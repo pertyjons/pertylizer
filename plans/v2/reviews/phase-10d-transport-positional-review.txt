@@ -1,0 +1,34 @@
+The original finding is fixed: a short array-form parent can no longer be read as its own missing signature or row grid. One instance of the same bug remains, at the project root. I only read the code and ran nothing, so none of this says a test passes.
+
+## Remaining defect (same class)
+
+**`song_transport.rs:222-228` still looks up `song` without checking the field exists.**
+- `field_path(&root, "song")` falls back to the root's own path `""` when an array-form root has fewer than 6 elements (`metadata.rs:210`). `state.record("", Song)` then succeeds and reads the whole project as the Song. That is the same wrong-parent-as-child bug as the original finding, one level up.
+- **Reachable?** `convert_project_transport` is public and takes any `Arc<SourceDocument>`, and `SourceDocument::decode` (`source.rs:117`) is also public and accepts any JSON. So `values()` and `apply_to()` can return values taken from the wrong record. Report emission still fails safely: `binds_source` requires the capture's primary document, which format dispatch only produces for an object root.
+- **The other root readers check first:** `convert_project_metadata` (`metadata.rs:96-100`) and `convert_project_global_controls` (`global_controls.rs:250-269`) both call `root.field(...)` before capturing. Transport is the only root reader that doesn't.
+- **Expected:** call `state.record` only when `root.field("song")?` is `Some`, and otherwise fall back to `parent_defaults` anchored at `root.path().member("song")`, as metadata does.
+
+## Confirmed, no defect
+- **`meter()` (`scalars.rs:52-56`):** it calls `state.record` only on `parent.field(key)?` = `Some(field)`, using `field.path()`. `field_path` is now used only to anchor the `NativeDefault` row.
+- **`row_grid()` (`scalars.rs:159-165`):** `missing` controls both the read and the reason, so an absent `row_resolution` reports `SourceDefault` anchored at the parent. A present but malformed one reports `NativeDefault` at the field. That matches V1, where `row_resolution` has `#[serde(default)]`.
+- **Every other `State.record` and `field_path` use in this scope:**
+  - In `pool`, a missing pool only anchors a row. Each row record is captured from an index of an array that exists, and the bounded `signature` capture is guarded by `record.field("signature")?`.
+  - `loop_region` returns before `state.record` when the field is absent.
+  - In `tempo`, `meter_unit` and `State::field`, `field_path` is used only to anchor rows.
+  - The `ramp` row marked `Unqualified` is only emitted when `ramp` parsed, so the field exists.
+  - `tick` field rows only follow a successful `tick` parse.
+- **V1 field order:** the `SONG` profile matches the order of the V1 `Song` struct fields, and the trailing fields marked `#[serde(skip)]` take no array position. Index 13 is `default_time_signature` (required in V1) and index 14 is `row_resolution` (has `#[serde(default)]`). So the test's V1 admission check, accepting 14 elements but not 13, matches the source. `TimeSignatureChange.signature` has no default, so `NativeDefault` for the `[[99]]` row is the right disposition.
+- **The new test catches the old behaviour:**
+  - **`[[99]]` row:** the old code would have produced numerator 99 with an `Exact` row, which the numerator-is-4 check and the no-`Exact` check both catch.
+  - **13- and 14-element Song:** the old code would have produced rows at `/song/0` and `/song/1` plus spurious `UnknownField` omissions, and would have dropped the `SourceDefault` for the row grid. The assertions catch all three.
+- **Earlier behaviour unchanged:**
+  - **Parent defaults:** `parent_defaults` still writes six rows under one policy.
+  - **Absent vs malformed Song:** `Shape` and `Missing` still map to "no record".
+  - **Limits:** `Limit`, `Context` and `Json` still propagate, and the raw limit test still expects `Limit` and `Record(Limit)`.
+  - **Report emission:** `emit_checked` still checks the version, then source binding, then final values, and every failure goes through `reject`.
+- **Test list:** `crate_boundary.rs:2111-2125` lists 11 names and expects `11 passed`. Those names exactly match the 11 `#[test]` functions in `tests/project_transport.rs`.
+
+The test has a few gaps, but none block acceptance:
+- The `[[99]]` case doesn't check the destination or policy of the `NativeDefault` row.
+- The 13-element case doesn't assert the `/transport/default_meter` row at `/song`.
+- There is no case for an array-form root shorter than 6 elements.

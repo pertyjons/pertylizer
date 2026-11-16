@@ -1,0 +1,31 @@
+I found no false claims in `project_root_composition.rs`. It has two fixture-fidelity weaknesses and three spots where the assertions are too weak to catch the mistakes the brief cares about. I haven't run the test and don't assume it passes; the final test runs are still in progress.
+
+## What holds up
+
+- **Root and allocation.** The test starts from `prepare_fresh_project_root`, which builds a 12-TET tuning and starts the batch. That same batch runs through census, owner reservation, instruments, returns, tracks, sections, global effects and sends. `candidate_snapshot` happens only after the last allocation (`project_root_composition.rs:181`). `authority.snapshot().high_water() == 0` is checked both before and after the report (`:183`, `:215`), so nothing is committed to the authority.
+- **One candidate, every trace.** One plain candidate is validated. Nine aggregate traces are emitted against the same capture and `native`, followed by `finish()` and `verify_candidate(&native)`. Every prepared struct is fully destructured except `PreparedInstrumentSet`, where `..` hides only `bindings`. That field is not a trace, and no implemented stage takes it as input.
+- **V1 shapes.** The module prefixes `osc`, `amp` and `dly` match `ModuleType::prefix()` (`synth_core/src/params/mod.rs:530-540`). The module `"type"` values come from the real `ModuleType`. Track colour `r/g/b`, section colour `red/green/blue`, `kind: "verse"`, the `TrackSend` fields and the `ReturnBus` fields all match the V1 serde shapes.
+- **Distinct IDs.** Instrument 7, track 1, return 2 and section 0 are all different. A converter that resolved `track.instrument` or `send.target` by position, or fell back to V1's `InstrumentId` default of 0, would produce `None` or an out-of-range result. The assertions at `:191` and `:193` would catch that.
+- **Driver.** `crate_boundary.rs:2111-2117` adds exactly the one test name, and its summary string `ok. 1 passed; 0 failed; 0 ignored` matches the file's single `#[test]`. It runs through `run_legacy_conversion_feature_controls`, which is called for each of the eight `serde_json` feature combinations (`:1835-1887`).
+
+## Defects
+
+1. **V1 itself would refuse to load the fixture.** Fields that V1 requires (no serde default) are missing:
+   - root `active_instrument_id`
+   - `song.next_pattern_id` and `song.next_track_id`
+   - instrument `channel`, `pan`, `muted` and `solo` (`patch.rs:841-847`, a custom `Raw` deserializer)
+   - track `solo`
+
+   So the instrument-control stage composes through its missing-field paths, not the shape of a real save. The test doesn't claim to be loadable, but it doesn't show that an actual V1 save composes.
+
+2. **The send flag checks can't catch an ignored field.** `pre_fader: false` and `enabled: true` are the V1 serde defaults (`track.rs:22-29`). The assertions at `:195-196` would still pass if the converter misnamed or ignored those fields. Only `level == 0.25` actually tests what was read.
+
+3. **The insert effect order isn't tested.** `effect_chain_order: ["dly-2"]` names the only effect. The patch-settings rule appends effects the order doesn't mention in source order. So a converter that failed to read `effect_chain_order`, or looked it up with the wrong ID, would give the same `insert_order`. `insert_order` isn't asserted anyway; only `inserts.nodes.len()` is.
+
+4. **The two effect counts can't tell sources apart.** Both the instrument insert and the master chain contain exactly one Delay, and only their counts are asserted (`:186`, `:199`). The report-path checks (`:216-221`) include neither `/global/master_effects/0` nor the instrument's `/patch/modules/2`. So if one stage read the other's source, the counts would still pass.
+
+5. **Bindings with only one candidate each.** With one instrument and one return, `:191` and `:193` can't tell a correct ID lookup from a "first retained element" fallback. This is lower severity, because the distinct source IDs already catch positional and default-0 mistakes.
+
+## Not covered (no false claim)
+
+The fixture has no `global.return_bus_effects`, so the global-effect stage only exercises the master chain. Its return-chain binding isn't part of this composition.

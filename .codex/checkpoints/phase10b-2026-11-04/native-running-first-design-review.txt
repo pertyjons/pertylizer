@@ -1,0 +1,59 @@
+I found nine problems in the frame. Items 1–6 block acceptance under the frame's own stopping rule; 7–9 are smaller gaps. I only read files; I wrote no code and no replacement design.
+
+**1. Ending during a fade can get stuck, or force a fake render**
+- The new abort only accepts a packet that passes the existing `fade_position` checks. Those checks require the installed audio owner to be open, unfaulted and still marked as mid-transition (`running/hot.rs:400-409`).
+- The current end path closes that owner first: `request_runtime_end` calls `close_after_quiescence` (`owned_patch_runtime.rs:538-546`), which closes the runtime (`transfer.rs:537-540`, `session.rs:74-78`).
+- An ordinary `render` call during a fade does the same: it sets a fault and closes the owner, but gives the packet no outcome (`transfer/hot.rs:100-106`).
+- After either of these, the packet has the right origin and is still Fading, but the abort refuses it. That case is not in the frame's refusal list. The only remaining way to finish the packet is `render_running_replacement`, which needs an audio block. That is the "fictitious audio" falsifier. The frame does not say the abort must run before the close, and it does not cover an owner that is already closed or faulted.
+
+**2. The existing end path would drop the old session while the packet is still held**
+- `collect_runtime` drops `self.session` whenever `ending && self.pending.is_none()` (`owned_patch_runtime.rs:493-499`).
+- The frame moves the pending token into `NativeReplacement`, so `pending` is `None` during a replacement.
+- That branch would then drop the old control, which holds the packet's credit, so the packet could never be collected. It would also drop the old program and lease while the packet still holds the old audio owner that lease pays for.
+- The frame does not require that branch to wait for the replacement, and it gives no drop order between `session` and the new replacement field.
+
+**3. After `begin`, each owner holds data paid for by the other's lease, and the frame doesn't say how that is resolved**
+- `begin` swaps the audio owners in place (`running/hot.rs:208`). `NativeSession.audio` then holds the new audio, paid for by the incoming lease in `NativeReplacement`. The packet holds the old audio, paid for by the old lease in `NativeSession`.
+- After an Interrupted collection, the collector also swaps the controls (`replacement.rs:436-439`). `NativeSession.control` and `.audio` are then both new owners, but `NativeSession.program` and `.reservation` are still the old ones.
+- For Interrupted, the frame only says "retain actual new core ownership". It doesn't say:
+  - whether the incoming program and lease move into the active slot;
+  - when the old program and lease are dropped;
+  - what ledger role the incoming program has. It stays Pending even though it is physically installed, and the old program stays Live with its owners already destroyed.
+
+**4. The PCM take is not paid for across the reset**
+- At `begin`, the old take is interrupted and moved into the installed new owner (`running/hot.rs:207-210`). Collecting a replacement never releases it (`pcm.rs:108-113`), so it outlives the old program's retirement.
+- The frame says the old grant stays charged only through retirement, and it prices nothing for the take itself (`Box<PcmStorage>` plus its entitlement).
+- The `Arc<PcmCustody>` charge is not an independent view: `Arc::clone` allocates nothing (`running.rs:297`). The real body was allocated lazily under the old control (`pcm.rs:69-71`). The frame needs to name which lease owns the body and the take after the old lease is dropped.
+- The abort step "interrupt both PCM owners with Closed" doesn't match the code. After `begin`, the packet's old audio owner holds no take. The installed owner's take is already `Interrupted(Binding)`, and `interrupt` keeps the first reason (`recording/pcm/hot.rs:12-19`). So the take's terminal reason is Binding at the boundary, not Closed, and the witnesses must expect that.
+
+**5. Choosing shutdown handling by stage is wrong**
+- If `begin` refuses, it returns `Ok` with the stage still Ready and the outcome set to Refused (`running/hot.rs:194-199`).
+- `cancel_replacement` rejects any packet that has an outcome (`replacement.rs:374-384`).
+- So "Ready shutdown uses cancel_replacement" fails for a packet refused at `begin`. The choice between cancel and collect has to depend on whether an outcome exists, not on the stage.
+
+**6. The abort doesn't reject observed packets**
+- Observation handoff is declared out of scope, but the abort's checks don't refuse `observation.is_some()` or a HandedOff observation.
+- `interrupt_running` never updates `observation_outcome` (`running/hot.rs:253-272`). An observed fading packet would therefore be collected with a receipt that still says HandedOff.
+
+**7. The fault value and terminal clock are unspecified**
+- `interrupt_running` needs a `ScheduledRenderError` to store as the fault. The only matching variant is `RunningReplacementState`, which means "state or ownership is inconsistent" and exists only with the `simulated-ingress` feature (`schedule.rs:509-511`). A deliberate quiet shutdown would be recorded as an inconsistency fault.
+- The Interrupted snapshot uses `self.clock()`. During a partial fade that is the boundary plus one quantum, which includes output frames not yet emitted. The collector stores it as the acknowledged clock (`replacement.rs:436`), so it must not be reported as the last audible position.
+
+**8. Some byte and slot refusals happen after the coordinator token is taken**
+- Core preparation can still refuse after the token on byte or slot grounds:
+  - `RunningBytes`, from the core's own per-credit scratch allowance (`running.rs:150-160`);
+  - `Full`, when all replacement credits are in use;
+  - `RunningTimeline`, when the timeline exceeds its event limit.
+- The proposed `reserve_activation` pre-checks cover only host ledger bytes and role. This contradicts the falsifier "taking a coordinator token before byte/slot preparation succeeds". The pre-checks need to include these limits, or the frame must explicitly accept them as post-token refusals.
+
+**9. Factual gaps in the description of the core path**
+- **Stopped successor:** "Initializes actual Play" is incomplete. If `song_end` is set and the boundary is at or past it, the new session starts Stopped and no Play is issued (`running.rs:86-88, 306-310`). The host must either pass `song_end: None` or handle an Installed outcome whose playback is Stopped.
+- **No Play receipt:** The new session's Play receipt is used up inside core (`initialize_at`, `running.rs:118-126`), so the host never gets a `SessionReceipt` for it. The current confirmation check requires `start_receipt` to show Applied and the audio and control plan IDs to match (`owned_patch_runtime.rs:510-515`). The frame says "stored native receipt" but doesn't say that this check is replaced or that the stale `start_receipt` is cleared.
+
+**Confirmed accurate:**
+- The credit is recorded only when preparation succeeds.
+- The boundary distance includes output carry.
+- `begin` keeps the old owner in the packet; only a finished fade or an error produces Installed or Interrupted.
+- The collector checks the outgoing table and the single credit before destroying the old owners.
+- The `begin` and render paths don't allocate, drop or lock.
+- `PcmCustody` is a fixed `Mutex<State>` with no heap children.

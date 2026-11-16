@@ -1,0 +1,477 @@
+--- initial/crates/synth_engine_v2/src/compile.rs
++++ crates/synth_engine_v2/src/compile.rs
+@@ -2166,6 +2166,13 @@
+                 lowering_tables::push(
+                     &mut parameter_targets,
+                     ParameterTarget {
++                        sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
++                            && ir.sampler_in_direct_note_island(*id)
++                        {
++                            crate::plan::SamplerTransportCut::DirectIsland
++                        } else {
++                            crate::plan::SamplerTransportCut::Legacy
++                        },
+                         sampler_map: match prepared {
+                             crate::node::kernels::PreparedNode::Sampler { map, .. }
+                             | crate::node::kernels::PreparedNode::NoteSampler { map, .. }
+--- initial/crates/synth_engine_v2/src/ir.rs
++++ crates/synth_engine_v2/src/ir.rs
+@@ -2045,6 +2045,27 @@
+         self.resources.islands()
+     }
+ 
++    /// Cold classification shared by all sampler triggers in the played island.
++    /// Runtime cuts read the prepared policy instead of searching the graph.
++    pub(crate) fn sampler_in_direct_note_island(&self, node: NodeId) -> bool {
++        if !self.node(node).is_some_and(|node| {
++            matches!(
++                node.kind(),
++                IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. }
++            )
++        }) {
++            return false;
++        }
++        let islands = self.note_islands();
++        let Some(island) = islands.get(&node) else {
++            return false;
++        };
++        self.nodes().iter().any(|candidate| {
++            matches!(candidate.kind(), IrNodeKind::NoteSampler { .. })
++                && islands.get(&candidate.id()) == Some(island)
++        })
++    }
++
+     /// The mutable state bytes this plan's nodes occupy, with the node responsible.
+     ///
+     /// One state record per scheduled record, plus the parameter slots (`SOUND-INV-023`)
+--- initial/crates/synth_engine_v2/src/plan.rs
++++ crates/synth_engine_v2/src/plan.rs
+@@ -980,6 +980,8 @@
+ #[derive(Debug, Clone, Copy, PartialEq)]
+ #[must_use]
+ pub struct ParameterTarget {
++    /// Compiled once for every sampler trigger in a directly addressed island.
++    pub(crate) sampler_cut: SamplerTransportCut,
+     pub write_policy: ParameterWritePolicy,
+     /// Owning map for every sampler trigger, including singleton scalar triggers.
+     /// Other controls have no map; write policy independently governs context writes.
+@@ -1013,6 +1015,13 @@
+     /// deciding it. A gate is [`ControlRate::Sample`] however it was addressed, which is
+     /// what keeps ADR-0001 clause 14 from being violable by choosing another payload.
+     pub rate: ControlRate,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[must_use]
++pub(crate) enum SamplerTransportCut {
++    Legacy,
++    DirectIsland,
+ }
+ 
+ /// One prepared tuning of a plan, by index.
+--- initial/crates/synth_engine_v2/src/node/kernels.rs
++++ crates/synth_engine_v2/src/node/kernels.rs
+@@ -3730,7 +3730,7 @@
+                 run.rate
+             };
+             run.position += step;
+-            if looping {
++            if looping && step != 0.0 {
+                 let span = (loop_end - loop_start) as f64;
+                 let advances_reverse =
+                     (*direction == crate::sample::PlayDirection::Reverse) != (run.rate < 0.0);
+--- initial/crates/synth_engine_v2/src/plan/sampler_hot.rs
++++ crates/synth_engine_v2/src/plan/sampler_hot.rs
+@@ -41,15 +41,9 @@
+     ) -> Option<crate::sample::prepared::SamplerContext> {
+         let target = self.parameter_targets.get(row)?;
+         let map = target.sampler_map?;
+-        // A direct address owns its player even with the legacy singleton map.
+-        // Stop must cut that player's released OneShot tail as well as a held
+-        // note. Ordinary singleton samplers retain their existing scalar path.
+-        let direct = target.control == crate::node::kernels::SAMPLER_TRIGGER
+-            && matches!(
+-                self.prepared_for_node(target.node),
+-                Some(crate::node::kernels::PreparedNode::NoteSampler { map: owned, .. })
+-                    if *owned == map
+-            );
++        // Includes ordinary companion samplers whose OneShot tails would
++        // otherwise outlive a cut of the island's direct sampler address.
++        let direct = target.sampler_cut == super::SamplerTransportCut::DirectIsland;
+         if !direct
+             && (target.write_policy != ParameterWritePolicy::NoteContext
+                 || !self.sampler_map_resources().uses_selection(map))
+--- initial/crates/synth_engine_v2/src/compile/lookup_original.rs
++++ crates/synth_engine_v2/src/compile/lookup_original.rs
+@@ -531,6 +531,13 @@
+             }
+             for instance in 0..instances {
+                 parameter_targets.push(ParameterTarget {
++                    sampler_cut: if spec.control == crate::node::kernels::SAMPLER_TRIGGER
++                        && ir.sampler_in_direct_note_island(*id)
++                    {
++                        crate::plan::SamplerTransportCut::DirectIsland
++                    } else {
++                        crate::plan::SamplerTransportCut::Legacy
++                    },
+                     sampler_map: match prepared {
+                         crate::node::kernels::PreparedNode::Sampler { map, .. }
+                         | crate::node::kernels::PreparedNode::NoteSampler { map, .. }
+--- initial/plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md
++++ plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md
+@@ -270,12 +270,12 @@
+ The recorded-audio consumer has an authored sampler without an envelope. Its
+ actual `Reverse`, `Sustain`, fixed pitch, fine tuning, crop and offset must reach
+ Core unchanged. This extends clauses 5, 7 and 10; it does not add a persisted
+-sampler kind or permit a second playable node in one execution scope.
++sampler kind or permit a second playable node in one connected note island.
+ 
+ **Explicit address role.** Ordinary `IrNodeKind::Sampler` retains clause 5's
+ indirect trigger role, including beside an envelope. `IrNodeKind::NoteSampler`
+ uses the same sampler controls, preparation and kernel but declares its own
+-trigger as `note_control`. It can be the scope's sole note address. An envelope
++trigger as `note_control`. It can be its connected island's sole note address. An envelope
+ plus `NoteSampler`, or two `NoteSampler` nodes in one scope, still refuses as
+ `AmbiguousNoteScope`. A lowerer preserves an existing envelope address; without
+ one it selects an actual authored sampler by stable node identity. It does not
+@@ -286,7 +286,9 @@
+ the latter. Selection and its miss/reset precede trigger delivery, and a miss
+ must never be restarted by an unconditional scalar gate. Admission requires
+ exactly one binding for the address's own trigger. Counting and writing follow
+-the same route for note-on, release, compiled cuts and mixed-source completion;
++the same route for note-on, release, compiled cuts and mixed-source completion.
++Compiled cuts stop every sampler in the directly addressed island, including
++ordinary singleton OneShot companions, while retaining live rows;
+ the conservative scalar-cell reservation floor remains charged. Live identity,
+ slot ownership and off-edge matching remain required even without a scalar gate.
+ 
+@@ -302,11 +304,14 @@
+ a rounded exclusive end wraps to the start. Forward upper crossings retain
+ clause 7's subtract-once then bounded remainder law. Initial crop positions
+ outside the loop but inside the crop may play their initial head or tail.
+-Interpolation, mono downmix, velocity and the 512-frame release fade retain
++For an in-crop start beyond the loop in the effective direction, native reads
++the initial head or tail before advancing; V1 normalizes that start before its
++first read. Zero rate holds the native initial position. This is also a reported
++loop execution difference. Interpolation, mono downmix, velocity and the 512-frame release fade retain
+ their existing laws. Playback direction is part of prepared state identity;
+ a plan change cannot silently carry a player's position across a direction change.
+ 
+-These bounds deliberately differ from V1 at the exclusive crop end and in
++These bounds deliberately differ from V1 at the reverse exclusive crop end and in
+ reverse loop wrap: V1's reverse subtraction uses a different period and can
+ leave the crop. Native playback uses the full valid loop span. Large-step
+ rounding also follows bounded arithmetic rather than an unbounded subtraction
+--- initial/crates/synth_project_v2/src/authoring/saved_parameters/sampler.rs
++++ crates/synth_project_v2/src/authoring/saved_parameters/sampler.rs
+@@ -23,10 +23,10 @@
+     pub const fn message(self) -> &'static str {
+         match self {
+             Self::HalfOpenCropEnd => {
+-                "Native playback never reads the exclusive crop end: offset one ends finite playback, and a loop normalizes its phase before reading."
++                "Reverse native playback never reads the exclusive crop end: offset one ends finite playback, and a loop normalizes its phase before reading."
+             }
+             Self::BoundedLoopAdvance => {
+-                "Native loop advance has bounded work; reverse uses the full half-open loop span, and large-step rounding can differ from V1."
++                "Native loop advance has bounded work and a full half-open span. An initial in-crop head or tail is read before advancing, and zero rate holds it; V1 can normalize it before its first read. Reverse wrap and large-step rounding can also differ from V1."
+             }
+         }
+     }
+@@ -41,7 +41,8 @@
+         return [None, None].into_iter().flatten();
+     };
+     [
+-        (sampler.start_offset == crate::sampling::UnitValue::MAX)
++        (sampler.start_offset == crate::sampling::UnitValue::MAX
++            && sampler.direction == synth_core::params::PlayDirection::Reverse)
+             .then_some(SamplerPlaybackDifference::HalfOpenCropEnd),
+         (sampler.play_mode == synth_core::params::SamplerPlayMode::Loop
+             && sampler.direction != synth_core::params::PlayDirection::PingPong)
+@@ -72,6 +73,12 @@
+             ),
+             (
+                 PlayDirection::Forward,
++                SamplerPlayMode::Sustain,
++                1.0,
++                vec![],
++            ),
++            (
++                PlayDirection::Reverse,
+                 SamplerPlayMode::Sustain,
+                 1.0,
+                 vec![SamplerPlaybackDifference::HalfOpenCropEnd],
+--- initial/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
++++ crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+@@ -75,7 +75,13 @@
+         )
+         .unwrap();
+         let program = managed.outcome().as_ref().unwrap();
+-        assert!(program.target.is_some());
++        let sampler = snapshot.document().data().instruments[0].patch.graph.nodes[0].id;
++        assert!(
++            program
++                .plan()
++                .resolve_note(program.authored()[&sampler])
++                .is_some()
++        );
+         assert_eq!(program.authored().len(), 1);
+         assert_eq!(
+             program
+--- initial/plans/v2/specs/spec-sound-core-render-contract.md
++++ plans/v2/specs/spec-sound-core-render-contract.md
+@@ -1261,7 +1261,8 @@
+     trigger magnitude exactly once, without a second scalar gate. A selection
+     miss resets the player and cannot be restarted by scalar gate delivery.
+     Counting and writing use that same route on release and compiled transport
+-    cuts; live rows retain their own context. This extends addressing, without
++    cuts, including ordinary singleton sampler companions in that island; live
++    rows retain their own context. This extends addressing, without
+     qualifying instrument voice-group execution or removing its admission fence.
+ 
+     **The rate law is V1's, through the tuning.** The rate is the frequency the scope's
+@@ -1291,7 +1292,9 @@
+     loop before reading. Reverse lower crossings wrap by distance from loop
+     start modulo the full span, with a rounded exclusive end becoming loop start.
+     Forward upper crossings retain the bounded law above. This deliberately
+-    replaces V1's reverse wrap period and crop-end reads; conversion reports
++    replaces V1's reverse wrap period and reverse crop-end reads. Native reads
++    an initial in-crop head or tail before advancing, including holding it at zero
++    rate, where V1 can normalize before its first read; conversion reports
+     expose applicable differences without rewriting the authored fields.
+     Direction changes cannot silently carry old player state across plans.
+     [ADR-0026's amendment](../decisions/ADR-0026-minimum-sample-map-and-zone-model.md#phase-10b-direct-note-sampler-and-reverse-playback-amendment)
+--- initial/crates/synth_engine_v2/src/tests/sampler/note_sampler.rs
++++ crates/synth_engine_v2/src/tests/sampler/note_sampler.rs
+@@ -371,6 +371,46 @@
+     let audio = render(&plan, &[events], 2);
+     assert_eq!(audio[0], 8.0);
+     assert!(audio[1..].iter().all(|value| *value == 7.0));
++}
++
++#[test]
++fn zero_pitch_holds_far_side_loop_starts_in_both_directions() {
++    for (direction, offset, expected) in [
++        (PlayDirection::Reverse, 0.25, 4.0),
++        (PlayDirection::Forward, 0.875, 9.0),
++    ] {
++        let crop = region(2, 10);
++        let looping = LoopRegion::new(SampleFrame::new(6), SampleFrame::new(8), crop).unwrap();
++        let (ir, host) = direct(
++            vec![sample((0_u8..12).map(f32::from).collect())],
++            SampleMap::new(vec![
++                SampleZone::new(SampleRef::new(0), key(60), crop).looping(looping),
++            ]),
++            Authored {
++                direction,
++                start_offset: NormalizedLevel::new(offset).unwrap(),
++                play_mode: PlayMode::Loop,
++                velocity_sensitivity: NormalizedLevel::ZERO,
++                ..PLAIN
++            },
++        );
++        let plan = admitted(&ir, host);
++        let mut events = notes(&plan, 60, 1.0, 0, 128);
++        events.push(PlanEvent::new(
++            PlanPosition::ZERO,
++            CompiledPayload::SetParameter {
++                slot: plan
++                    .resolve_parameter(SAMPLER, crate::ir::parameters::SAMPLER_PITCH)
++                    .unwrap(),
++                value: crate::quantities::ParameterValue::ZERO,
++            },
++        ));
++        let audio = render(&plan, &[events], 2);
++        assert!(
++            audio.iter().all(|value| *value == expected),
++            "{direction:?}: {audio:?}"
++        );
++    }
+ }
+ 
+ #[cfg(feature = "simulated-ingress")]
+--- initial/crates/synth_engine_v2/src/stream/mixed/timeline_sampler_tests.rs
++++ crates/synth_engine_v2/src/stream/mixed/timeline_sampler_tests.rs
+@@ -9,6 +9,13 @@
+ };
+ 
+ fn prepared(compiled_first: bool, mode: PlayMode) -> MixedJoinedPrepared {
++    prepared_with_companion(compiled_first, mode, false)
++}
++fn prepared_with_companion(
++    compiled_first: bool,
++    mode: PlayMode,
++    companion: bool,
++) -> MixedJoinedPrepared {
+     let compiled = NoteProducerDeclaration {
+         compiled: true,
+         simultaneous_notes: HeldNoteCount::measured(2),
+@@ -30,7 +37,7 @@
+         key(60),
+         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(4096)).unwrap(),
+     );
+-    let ir = GraphIr::builder()
++    let mut builder = GraphIr::builder()
+         .sample(sample)
+         .sample_map(SampleMap::new(vec![zone]))
+         .node(
+@@ -48,11 +55,6 @@
+             ExecutionScope::Voice,
+         )
+         .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+-        .connect(
+-            (SOURCE, PortId::FIRST),
+-            (OUTPUT, PortId::FIRST),
+-            SignalDomain::Audio,
+-        )
+         .tuning(
+             ExecutionScope::Voice,
+             crate::tuning::PreparedTuning::equal_temperament().unwrap(),
+@@ -65,17 +67,103 @@
+             },
+             held_notes: HeldNoteCount::measured(4),
+             ..PlanDeclarations::default()
+-        })
+-        .build()
+-        .unwrap();
++        });
++    if companion {
++        use crate::script::{
++            ProjectSeed, ScriptBinding, ScriptChannel, ScriptIdentity, ScriptSource, ScriptStateId,
++        };
++        let bindings = [(SOURCE, 1), (ENVELOPE, 2)].map(|(node, instance)| ScriptBinding {
++            input: synth_script::compile::SourceInput::Module {
++                module: "sampler".to_owned(),
++                instance,
++                member: "out".to_owned(),
++            },
++            source: ScriptSource::AudioSignal {
++                node,
++                port: PortId::FIRST,
++                layout: ChannelLayout::Mono,
++                channel: ScriptChannel::Left,
++            },
++        });
++        let sum = ScriptIdentity::new(AMPLIFIER, ScriptStateId::new(1), ProjectSeed::new(2))
++            .compile_audio(
++                "src a = sampler-1.out\nsrc b = sampler-2.out\nout = a + b",
++                SampleRate::new(48_000.0).unwrap(),
++                ChannelLayout::Mono,
++                &bindings,
++            )
++            .unwrap();
++        builder = builder
++            .node(
++                ENVELOPE,
++                IrNodeKind::Sampler {
++                    pitch_tracking: PitchTracking::Fixed,
++                    fine_tune: crate::quantities::Cents::ZERO,
++                    map: SampleMapRef::new(0),
++                    level: Amplitude::UNITY,
++                    velocity_sensitivity: NormalizedLevel::ZERO,
++                    start_offset: NormalizedLevel::ZERO,
++                    play_mode: PlayMode::OneShot,
++                    direction: PlayDirection::Forward,
++                },
++                ExecutionScope::Voice,
++            )
++            .script(sum, ExecutionScope::Voice)
++            .connect(
++                (AMPLIFIER, PortId::FIRST),
++                (OUTPUT, PortId::FIRST),
++                SignalDomain::Audio,
++            );
++    } else {
++        builder = builder.connect(
++            (SOURCE, PortId::FIRST),
++            (OUTPUT, PortId::FIRST),
++            SignalDomain::Audio,
++        );
++    }
++    let ir = builder.build().unwrap();
+     let plan = compile(&ir, &RenderConfig::new(mixed_profile()))
+         .into_plan()
+         .unwrap();
+-    bound_address(plan, SOURCE)
++    let note = plan.resolve_note(SOURCE).unwrap();
++    let events = [
++        (10, 60, true),
++        (160, 61, true),
++        (240, 61, false),
++        (300, 60, false),
++    ]
++    .into_iter()
++    .map(|(at, key_raw, on)| {
++        PlanEvent::new(
++            PlanPosition::new(at),
++            if on {
++                CompiledPayload::NoteOn {
++                    slot: note,
++                    key: key(key_raw),
++                    velocity: NoteVelocity::FULL,
++                }
++            } else {
++                CompiledPayload::NoteOff {
++                    slot: note,
++                    key: key(key_raw),
++                }
++            },
++        )
++    })
++    .collect::<Vec<_>>();
++    let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
++    let binding = MixedTargetAdmission::admit(plan, stream, note).unwrap();
++    MixedJoinedStream::open(
++        binding,
++        StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
++    )
++    .unwrap()
++    .prepare_initial()
++    .unwrap()
+ }
+ 
+ #[test]
+-fn direct_reverse_sampler_compiled_stop_cuts_only_compiled_rows_and_start_restores_its_context() {
++fn direct_sampler_stop_cuts_crossing_notes_and_start_resumes_only_future_edges() {
+     for compiled_first in [false, true] {
+         for mode in [PlayMode::OneShot, PlayMode::Sustain] {
+             let mut reference = None;
+@@ -97,8 +185,8 @@
+                 assert_eq!(&driver.samples[64..74], &[0.25; 10]);
+                 assert_eq!(&driver.samples[74..256], &[0.5; 182]);
+                 // No fading compiled tail and no accidental live cut at Stop.
+-                assert_eq!(&driver.samples[256..384], &[0.25; 128]);
+-                assert_eq!(&driver.samples[384..450], &[0.5; 66]);
++                assert_eq!(&driver.samples[256..406], &[0.25; 150]);
++                assert_eq!(&driver.samples[406..486], &[0.5; 80]);
+                 if let Some(previous) = &reference {
+                     assert_eq!(&driver.samples, previous);
+                 } else {
+@@ -134,3 +222,28 @@
+         }
+     }
+ }
++
++#[test]
++fn compiled_stop_cuts_an_ordinary_singleton_oneshot_companion_in_the_direct_island() {
++    for compiled_first in [false, true] {
++        for pattern in PARTITIONS {
++            let mut driver = Driver::new(
++                prepared_with_companion(compiled_first, PlayMode::OneShot, true),
++                pattern,
++            );
++            let live = driver
++                .audio
++                .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
++                .unwrap();
++            driver
++                .audio
++                .offer_live_note_off(SampleTime::new(560), live)
++                .unwrap();
++            let (driver, held) = driver.run(Script::StopStart);
++            assert_eq!(held, vec![Some(PlanPosition::new(HELD))]);
++            assert_eq!(&driver.samples[74..256], &[1.0; 182]);
++            assert_eq!(&driver.samples[256..406], &[0.5; 150]);
++            assert_eq!(&driver.samples[406..486], &[1.0; 80]);
++        }
++    }
++}

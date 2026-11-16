@@ -1,0 +1,61 @@
+**Verdict: not accepted yet.** I found two narrow blocking defects. The B1 and B2 repairs themselves hold up. I only read code and documents: I ran nothing, hashed nothing and accepted nothing.
+
+## Blocking
+
+**D1. The archived initial receipt still makes the false claim and points at the repaired files.**
+- `phase-10d-native-sampler-resource-tests-initial.txt:18-19` still says "The 28 empty placeholders are editing-only unassigned maps". Nothing in that file marks it as archived or unaccepted, and line 34 still says the independent read is "pending".
+- Its header (lines 3-4) names the current `-source.sha256` and `-results.json` as its inputs and result. Those files now hold the repaired hashes (`ab07…`, `39bd…`, `ae17…`) and a v2 result with `excluded_bound_empty_map`. A reader who follows the archive's own pointers lands on data that contradicts it.
+- There are two different "initial" source lists, and they disagree on the probe hash:
+  - `-source-initial.sha256` has probe `7808…`;
+  - `-first-pass-source.sha256` has probe `fcb4…`.
+- No document references either file. The work note (lines 63-64) and the receipt (lines 31-33) say the initial artifacts are unaccepted, but they don't say which source list goes with `-tests-initial`/`-results-initial`.
+- **Falsifier:** read `-tests-initial.txt` alone and follow its line 3-4 pointers.
+
+**D2. The transport accepts unknown fields on the empty-map outcomes, despite the "unknown fields must fail" claim.**
+- `MapOutcome` (`native_sampler_map_runtime_protocol.rs:69-80`) is internally tagged with `deny_unknown_fields`. In serde_derive 1.0.228/1.0.229 (`de/enum_internally.rs:82-93`), unit variants decode through `InternallyTaggedUnitVisitor`. That visitor skips every remaining entry (`serde private/de.rs:2994`) and ignores `deny_unknown_fields`.
+- **Falsifier:** `{"status":"excluded_bound_empty_map","extra":1}` decodes as `ExcludedBoundEmptyMap`. The same applies to `excluded_unbound_empty_map`.
+- This contradicts work note lines 53-54 ("malformed, missing or unknown fields must fail") and the "closed-version/field controls" wording in the receipt (line 13). No test covers unknown fields at the `MapOutcome` level; the tests only cover `ProbeInput` and `SourcePcmCheck`, whose struct variants do reject them.
+- The practical impact is small: the probe is the only writer, and these variants carry no data. Under the stopping rule it is still a false contract claim.
+
+## Confirmed true
+
+**B1: Sampler locations and bound/unbound outcomes**
+- `sampler_bindings` covers every place a native Sampler can appear:
+  - `NodeDefinition` appears only in `GraphNode.definition` (`graph.rs:115`) and `ModGridConfig::Module` (`mod_grid.rs:128`).
+  - The project's DSP graphs are exactly patch, channel, master and return (`document.rs:709-737`).
+  - `SampleMapId` is held only by `SamplerDefinition.map`.
+  - NoteGrid holds no `NodeDefinition`, and the ModMatrix type holds no nested Sampler.
+- An empty map is classified bound or unbound from its actual node users (`probe.rs:102-125`).
+- The App enforces this:
+  - "unbound" requires no nodes and "bound" requires at least one (`best_effort_corpus.rs:446-453`);
+  - each map's node list must equal the bindings exactly (line 437);
+  - totals are pinned at `(37, 9, 28, 9, 9, 10)` (lines 535-538);
+  - the bound-empty list must be exactly `[("all-modules-reference.ptz", 1)]` (lines 539-542).
+- Missing or extra cases, maps, hosts or results still fail through the length checks and ordered zips.
+
+**B2: Source PCM check**
+- `Exact` is returned only after the prepared PCM re-encodes to the zone's own `source.pcm()` (`probe.rs:72-83`).
+- The App compares the asset and rate against its own canonical sample and asset, requires `exact` exactly when the host rate equals the source rate, and requires a total of 9 (lines 479-486, 537).
+- The results file is consistent: all nine sources are at 48000 Hz, with nine `exact` outcomes, two bound-empty and 54 unbound-empty outcomes.
+- The zero-rate rule holds: `SourceSampleRate::try_from` rejects 0 (`assets.rs:151-158`). The native type has no Serde derive, so it is unchanged. v1 and top-level missing or unknown fields are rejected.
+
+**Optional repairs**
+- The second read is rehashed (lines 371-376).
+- The four-file patch census is exact.
+- The before-bytes are copied with `to_vec` before the assets move into the snapshot (`probe.rs:165-168, 207-209`).
+
+**B3: current documents**
+- The current work note and receipt agree: same status (pipeline passed, focused reread pending), totals 37/9/10, outcomes 18/2/54, 9 exact and 9 resampled.
+- The 5 terminal tests listed match the captured stdout.
+- Neither current document still claims that all 28 empty maps are unused.
+
+## Optional (non-blocking)
+- **Resampled outcomes prove less than the wording suggests.** Their asset and rate are copied from the canonical zone, not derived from the prepared PCM, so the App's comparison of them is circular. A wrong lease of a same-shape asset that happened only at 44.1 kHz would pass. The 48 kHz Exact check covers the shared selection path, and note line 50 disclaims waveform parity. Still, "nine further … 44100 Hz resampling checks" (receipt lines 26-27) and "nine resampled source bindings" (note line 77) overstate it slightly.
+- **The node comparison is not independent.** `sampler_bindings` is shared by the probe and the App, so the per-map node equality isn't an independent check. Only the pinned totals are. A future new graph location would be missed by both sides at once.
+- **Unbound nonempty maps are allowed.** Nothing asserts that each compiled map has a user; only the pinned totals constrain this.
+- **Volatile details in a durable note.** Work note lines 85-87 put a live session ID and a `/tmp` path in the note.
+
+## Not inspected
+- The four frozen hashes, the log and results SHA256s, and whether `results.json` byte-matches the stdout marker.
+- `sampling.validate`, and Sampler bank internals beyond `lower` (`sampler_core_bridge.rs:538-560`).
+- The focused-review target file exists but was empty when I read it, so the work note's link resolves.

@@ -1,0 +1,67 @@
+1/33 python3 -B scripts/check_v2_docs.py --evidence
+{'command': 'python3 -B scripts/check_v2_docs.py --evidence', 'exit': 0, 'seconds': 17.72, 'unchanged': True}
+2/33 python3 -B -m unittest scripts/test_check_v2_docs.py
+{'command': 'python3 -B -m unittest scripts/test_check_v2_docs.py', 'exit': 0, 'seconds': 0.26, 'unchanged': True}
+3/33 cargo fmt --check
+{'command': 'cargo fmt --check', 'exit': 0, 'seconds': 6.73, 'unchanged': True}
+4/33 cargo build --workspace
+{'command': 'cargo build --workspace', 'exit': 0, 'seconds': 22.36, 'unchanged': True}
+5/33 cargo clippy --workspace --all-targets
+{'command': 'cargo clippy --workspace --all-targets', 'exit': 0, 'seconds': 10.98, 'unchanged': True}
+6/33 cargo clippy -p pertylizer --all-targets --features v2-lowering
+{'command': 'cargo clippy -p pertylizer --all-targets --features v2-lowering', 'exit': 0, 'seconds': 4.22, 'unchanged': True}
+7/33 cargo test --workspace
+{'command': 'cargo test --workspace', 'exit': 0, 'seconds': 155.87, 'unchanged': True}
+8/33 cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+{'command': 'cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::', 'exit': 0, 'seconds': 2.81, 'unchanged': True}
+9/33 cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+{'command': 'cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::', 'exit': 0, 'seconds': 3.49, 'unchanged': True}
+10/33 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
+{'command': 'cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal', 'exit': 0, 'seconds': 0.13, 'unchanged': True}
+11/33 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge
+{'command': 'cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge', 'exit': 0, 'seconds': 25.65, 'unchanged': True}
+12/33 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
+{'command': 'cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib', 'exit': 0, 'seconds': 7.96, 'unchanged': True}
+13/33 cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+{'command': 'cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc', 'exit': 0, 'seconds': 1.24, 'unchanged': True}
+14/33 cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+{'command': 'cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal', 'exit': 0, 'seconds': 0.2, 'unchanged': True}
+15/33 cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+{'command': 'cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal', 'exit': 0, 'seconds': 0.18, 'unchanged': True}
+16/33 cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
+{'command': 'cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge', 'exit': 0, 'seconds': 11.09, 'unchanged': True}
+17/33 cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
+{'command': 'cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact', 'exit': 0, 'seconds': 5.66, 'unchanged': True}
+18/33 cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+{'command': 'cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure', 'exit': 0, 'seconds': 0.14, 'unchanged': True}
+19/33 cargo doc --workspace --no-deps
+{'command': 'cargo doc --workspace --no-deps', 'exit': 0, 'seconds': 6.97, 'unchanged': True}
+20/33 cargo check --workspace --all-targets --no-default-features
+{'command': 'cargo check --workspace --all-targets --no-default-features', 'exit': 0, 'seconds': 7.14, 'unchanged': True}
+21/33 cargo check --workspace --all-targets --all-features
+{'command': 'cargo check --workspace --all-targets --all-features', 'exit': 0, 'seconds': 8.49, 'unchanged': True}
+22/33 cargo check -p pertylizer --no-default-features --features v2-lowering
+{'command': 'cargo check -p pertylizer --no-default-features --features v2-lowering', 'exit': 0, 'seconds': 0.18, 'unchanged': True}
+23/33 cargo check -p pertylizer --no-default-features --features v2-mixed-app
+{'command': 'cargo check -p pertylizer --no-default-features --features v2-mixed-app', 'exit': 0, 'seconds': 0.18, 'unchanged': True}
+24/33 cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app
+{'command': 'cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app', 'exit': 0, 'seconds': 3.05, 'unchanged': True}
+25/33 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
+{'command': 'cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::', 'exit': 0, 'seconds': 31.28, 'unchanged': True}
+26/33 cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
+{'command': 'cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::', 'exit': 0, 'seconds': 4.52, 'unchanged': True}
+27/33 cargo +1.98.0 check --workspace
+{'command': 'cargo +1.98.0 check --workspace', 'exit': 0, 'seconds': 5.77, 'unchanged': True}
+28/33 cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+{'command': 'cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal', 'exit': 0, 'seconds': 7.32, 'unchanged': True}
+29/33 cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
+{'command': 'cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings', 'exit': 0, 'seconds': 5.76, 'unchanged': True}
+30/33 cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+{'command': 'cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets', 'exit': 0, 'seconds': 5.59, 'unchanged': True}
+31/33 cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
+{'command': 'cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings', 'exit': 0, 'seconds': 5.58, 'unchanged': True}
+32/33 cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets
+{'command': 'cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets', 'exit': 0, 'seconds': 5.68, 'unchanged': True}
+33/33 git diff --check
+{'command': 'git diff --check', 'exit': 0, 'seconds': 0.1, 'unchanged': True}
+COMPLETE: all required commands passed against unchanged scope

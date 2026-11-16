@@ -1,0 +1,41 @@
+No blocking defects in the declared exclusive-group admission delta. I read the code myself, didn't delegate, and changed nothing.
+
+**What I checked on the path this delta opens:**
+- **The new fence** (`compile.rs` around line 368) admits a grouped plan only when it has exactly one producer and that producer is compiled. Live-only, mixed, multi-producer and empty producer lists all still get `VoiceGroupExecutionUnavailable`. It runs after validation, so earlier structural and preflight diagnostics are unchanged.
+- **Other note sources can't ride on the one compiled producer:**
+  - **Authored sources:** the validator refuses any authored source that names a compiled producer (`validate.rs:437`).
+  - **Live ingress:** it refuses with `CompiledProducer`, `UnknownProducer` or `MixedProducerPlan` (`ingress.rs:861-879`).
+  - **Mixed targets:** they still require one compiled and one live producer.
+  - **Note scripts:** sessions refuse them through `check_compiled_source`.
+  - **Internal producers:** they only clear delays; they never start notes.
+  - **Raw tables:** a policy-less table can't stamp a grouped plan, because `stamp_into` checks `matches_group_policy`.
+- **Validator:**
+  - It refuses duplicate, foreign or zero groups and grants, and any grant total above an instrument's maximum.
+  - Each producer's capacity must equal the sum of its grants, `Voice`-scope or global note-control nodes are refused, and grouped stealing is refused.
+  - So no group can borrow another group's capacity.
+- **Identity and minting:**
+  - `GroupPolicy::prepare` gives each grant its own disjoint index range.
+  - Both minting paths look up that range read-only and never allocate.
+  - At admission, both stamping families check each group's limit before any identity is minted; the grouped `stamp_into` path also works on a copy and commits only on success.
+- **Loops:** at runtime a wrap releases held notes before it mints. Each pass's open notes are a subset of the already-admitted linear timeline, so a pass can't exceed a group's limit. If minting still fails at a wrap, it raises an explicit `LoopFault::Identity`.
+- **Fees on the exclusive Native path:**
+  - The session, activation and identity quotes all include the policy's construction and retained bytes, with every alias charged at full size.
+  - The project source quote adds the fresh policy that exact admission builds.
+  - The native shape uses `with_voice_group_grants`, and `check_graph` refuses any grant count above the quote.
+  - The copy of the grants in the plan is priced after lowering.
+  - I found no unpriced new group owner.
+- **Evidence:** `initial-native.log` shows 201 passed, 0 failed, 0 ignored, 0 filtered, including `committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan`.
+
+**Minor findings (none blocks acceptance):**
+
+1. **Comments now contradict the delta.** These say public grouped compilation is still fenced, which is no longer true for the exclusive compiled case:
+   - `ir.rs:1201`
+   - `schedule/exact/storage.rs:47`
+   - `schedule/exact/notes_storage.rs:49`
+   - `ingress/group_tests.rs:1`
+   - `stream/group_tests.rs:1`
+   - the `lower_group_source_fixture` doc in `compile.rs`
+
+   Two of them (`storage.rs:47`, `notes_storage.rs:49`) carry the reasoning for leaving the group policy out of the producer-only quotes. Nothing in the repo is underpriced today: the only caller is the Native source quote, and its `for_project` adds the policy itself. But the stated reason is now false, and a future grouped caller of those quotes would be underpriced.
+2. **Running edits now fail outright for grouped plans.** A running `ContinueOrReset` on a keyed session with a grouped plan used to be unreachable. Now `prepare_continuation` returns `ContinuationError::VoiceGroupPolicy`, and `try_continuation` passes it on (`replacement/continuation.rs:78`). The edit is refused instead of falling back to a reset. It is safe (it fails before any credit or state changes) and consistent with making no continuation claim, and it doesn't touch the Native exact path, where `stream.keyed()` is `None` and the edit resets. It's just weaker than the mode's name suggests.
+3. **Thin Core test coverage for this exact shape.** The Core activation, loop and cut tests (`identity/groups/tests.rs`, `stream/group_tests.rs`) still use a two-producer compiled+live fixture through the test-only lowerer. The one-producer exclusive shape now admitted is tested at Core level only for admission. Its activation, loop and cut behaviour is covered indirectly, by the Native PCM integration tests. This is optional coverage, not a defect.

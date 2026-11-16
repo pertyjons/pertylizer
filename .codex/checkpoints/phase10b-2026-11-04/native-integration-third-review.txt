@@ -1,0 +1,50 @@
+I did this reread myself, without delegating. I found no blocking defect in (a), (b) or (c). There are two low-severity findings and one thing I couldn't verify. I couldn't run any gate commands, so nothing here is backed by `cargo` output.
+
+## Findings
+
+### 1. Low: the refusal paths in `refresh_requests` aren't tested through the real owner
+`owned_patch_runtime_tests.rs:625-635`
+
+The claim itself holds. `RecordingOwner::compile_runtime` (`recording/runtime.rs:123-124`) calls `reserve_compilation`, and therefore `refresh_requests`, before `begin_compilation`. So any refusal leaves the queued work in place.
+
+The tests don't show this, though:
+- The only refusal tested is the capacity overflow, and it calls `refresh_requests` on a bare `NativeBackend`.
+- Nothing checks that the queued ticket survives a refusal inside `compile_runtime`.
+- The automation-placement arm (line 145) and the invalid-binding catch-all (line 156) are never exercised.
+
+If someone later moves `refresh_requests` after `begin_compilation`, no test would fail.
+
+### 2. Low, outside this focus: an enabled transport loop is neither played nor refused
+`owned_patch_runtime.rs:165-170`, `owned_patch_sources.rs`
+
+- Every request uses `TransportPass::new(0)` and the fixed `source_stop`. The session plays straight through from `SampleTime::ZERO`.
+- Nothing in the native compile path reads `transport.loop_region`.
+- No authoring operation edits the loop region, but a document can be opened with `loop_region: Some(TransportLoop { enabled: true, .. })`.
+
+In that case the program is sealed and marked audible for a revision whose authored loop it ignores. It's the same "audible claim without full content" problem as the earlier finding 2, just on the transport side. Refusing an enabled loop region in `refresh_requests`, as automation placements are refused, would close it. The diff doesn't claim whole-host coverage, so this doesn't block, but it isn't recorded anywhere either.
+
+### Couldn't verify: formatting at `owned_patch_runtime.rs:153-156`
+These match arms are wider than 100 columns and keep a `{},` arm body that rustfmt would normally rewrite to `{}`. My guess is that rustfmt can't fit the arms, leaves the whole `match` as written, and `cargo fmt --check` still passes. I couldn't confirm that here.
+
+## What holds
+
+**(a) Repeat coverage**
+- `refresh_requests` walks passes through `placement_clock_binding` until it returns `Unoccupied`. That covers Clip (pass 0 only) and Repeat (every pass up to the length override).
+- A zero-period Repeat gives `local_end == 0`, so it's refused instead of looping forever.
+- Every push is checked against the paid capacity, which `try_reserve_exact` fixes and `new` checks. `clear` keeps that capacity, so the buffer never grows.
+- The new test's oracle is sound. The output matches the explicit pass-0/pass-1 reference bit for bit, and `later_pass_audible` requires the output to differ from a pass-0-only render. A list that left out pass 1 would fail one of those two checks.
+
+**(b) Compact counter failure**
+- `request` stores only the revision ordinal on exhaustion. It clears it on a successful enqueue (line 600) and in `begin_session` (line 833).
+- `begin_session` is the only place the session changes. `request` checks the snapshot lifetime first, so rebuilding the label with `with_ordinal` always uses the same instance.
+- The early-return paths in `request` can't leave a stale failure next to newly queued work.
+- The test checks three things: no allocation, the same session/revision/error label after a later deferred edit, and that `last_failure` is untouched.
+
+**(c) Manual activation bypass**
+- All four manual entry points now reject managed backends before doing anything.
+- The real managed paths call `self.application.*` directly and don't go through those gates: `prepare_runtime_activation` (line 139) and `collect_runtime` (lines 180, 189, 193).
+- Ordinary external hosts still reach the manual paths: `recording.rs:352-353, 488` and `preparation.rs`.
+- No consumer in `crates/pertylizer` uses `RecordingOwner`.
+- The rewritten tests check that a bypass leaves `prepared` and the notice unchanged, and that the real activation then still qualifies.
+
+**Pricing:** `host/session/transfer/storage.rs:95-100` now states that the worst-case crossing quote is conservative and can refuse earlier than the real allocation peak.

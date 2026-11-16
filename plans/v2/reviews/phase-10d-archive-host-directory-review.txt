@@ -1,0 +1,36 @@
+I found one medium defect and two low ones. The repairs you listed hold up on reread. I only read code and the pinned sources (zip 8.6.0, flate2 1.1.9); I didn't build or run any tests.
+
+## Defects
+
+**1. Medium: V1 root selection can still differ from the pinned reader.**
+- **Where:** `directory.rs:36-111` and `codec.rs:76-88`.
+- **The gap:** The host uses only the end-of-directory record nearest the end of the file. The pinned reader instead falls back to an earlier record whenever reading the central directory fails (`zip_archive.rs:167-173`). The host accepts every central directory the pinned reader accepts except in one case:
+  - zip 8.6.0 rejects any central entry that declares compression method 99 (AES) but has no 0x9901 AES field (`read.rs:569-571`).
+  - The host checks the method only for `project.json` (`member.rs:12`) and in native validation, so it accepts that directory for a V1 file.
+- **Concrete case:** File B contains a stored member that holds a complete archive A, plus a small extra entry with method 99 and no AES field.
+  - The host selects B's footer and returns B's `project.json`.
+  - The pinned reader rejects B's directory, finds A's footer and reads A's `project.json`.
+- **Impact:** This is the same "different source bytes from the pinned reader" problem the ZIP64 repair closed. It contradicts the work record's claim that V1 root selection follows the pinned reader. Native files are not affected because native validation requires method 8 for every member.
+- **Suggested fix:** Refuse method 99 for every central entry when the directory is admitted. Add a regression test with an embedded earlier archive.
+
+**2. Low: one writer error path is untested and undocumented.**
+- On any error before `archive.finish()` (`codec.rs:33-40`), zip's `Drop` (`write.rs:2022-2032`) finishes the archive anyway. It writes a central directory into the caller's staging output and prints any finishing error to stderr instead of returning it.
+- The caller does keep ownership, and the record says to discard the output, so the stated claim holds.
+- However, `refused_writer_leaves_staging_output_owned_by_its_caller` only covers the size-limit refusal after `finish`. The extra writes on the earlier error path are neither tested nor mentioned in the record.
+
+**3. Low: dependency wording is out of date in two places.**
+- `NOW.md` still says "review and qualify bounded ZIP admission using the application's existing dependency".
+- The older "Next archive consumer" paragraph still says the prototype uses "its existing `zip` dependency".
+- The slice now also adds `flate2` and `crc32fast` as dev-dependencies. The new "Native archive development host" section describes this correctly, so these two lines contradict it. "No shipping edge" is still true.
+
+## Repairs confirmed on reread
+
+- **Full 24-byte ZIP64 fields:** `expanded()` reads all three values when the field is at least 24 bytes, matching the pinned parser (`zip64_extended_information.rs:182-213`). It refuses when a short value is not 0xFFFFFFFF and disagrees with the 64-bit value. Duplicate ZIP64 fields are refused.
+- **Trailing footer candidates:** The nearest candidate whose comment fits but stops short of end-of-file is refused. The pinned reader skips the same oversized-comment candidates, so for zip32 and ZIP64 footers the two pick the same record whenever the host accepts.
+- **NTFS and timestamp extras:** Both pinned validators consume exactly the declared length. Running them on a cursor over exactly that slice therefore keeps field boundaries in step with the pinned reader. Unicode Comment (0x6375) and AES (0x9901) fields are explicitly refused. 0xa11e is the only other field zip 8.6.0 names as used, and it has no meaning there.
+- **zlib-rs:** The `ffi/mod.rs` precedence makes zlib-rs win over miniz_oxide, and no C zlib appears in the lock file. Resolver 2 keeps the dev-dependency features out of shipping builds.
+- **Borrowed writer output:** `encode` takes `&mut W`, so the caller keeps the handle on every error.
+- **Truncated DEFLATE test:** It cuts the real input and the declared compressed size by one byte. With no input left and no stream end, the decoder hits "truncated or stalled", so the test needs a real stream end rather than just end-of-file.
+- **Compressed-tail fix:** Still holds. A stream end with bytes left over, whether still unread or already read into the buffer, is refused.
+- **Unicode Path fix:** Still holds. The checksum chains over each override in turn as the pinned reader does, names must be valid UTF-8, and native requires the raw, local and effective names to agree.
+- **Native member closure:** Asset paths are always `assets/<hex>.ext`, so they can't collide with `project.json`. Duplicate names are refused. The `entries == records + 1` count check therefore leaves no room for an undeclared member.

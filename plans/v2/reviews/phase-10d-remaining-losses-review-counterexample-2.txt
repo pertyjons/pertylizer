@@ -1,0 +1,21 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 1 test
+test conversion::project::complete::tests::source_law_foreign_samples::invalid_final_script_compounds_report_active_and_inactive_payloads ... FAILED
+
+failures:
+
+---- conversion::project::complete::tests::source_law_foreign_samples::invalid_final_script_compounds_report_active_and_inactive_payloads stdout ----
+
+thread 'conversion::project::complete::tests::source_law_foreign_samples::invalid_final_script_compounds_report_active_and_inactive_payloads' (2980575) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs:338:77:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/patch/modules/4/parameters/drive/sample_id") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    conversion::project::complete::tests::source_law_foreign_samples::invalid_final_script_compounds_report_active_and_inactive_payloads
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 423 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

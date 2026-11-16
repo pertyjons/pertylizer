@@ -1,0 +1,37 @@
+## Focused reread: no remaining defects
+
+The persistent JSON coverage blocker is closed. I found nothing in the reread scope that blocks acceptance. This was read-only: Bash isn't available in this session, so I didn't run the gate or any tests. Whether the selected boundary invocation passes is still open.
+
+### Guard correctness
+- **Every union runs all three witnesses.** Inside the eight-union loop (`crate_boundary.rs:1753-1818`), each union runs:
+  - `tagged_tuning::`, with its 2 named tests and the summary check;
+  - `legacy_parameters::`, with both test names and an exact `2 passed; 0 failed` summary;
+  - `run_legacy_catalogue_feature_control`.
+
+  No union can skip a witness, and a failure inside the helper fails the outer test.
+- **Feature mapping is exhaustive.** The three probe feature names map one-to-one onto the probe's own `[features]` table (`serialization_probe/Cargo.toml:13-15`). The empty union passes no `--features`, and an unknown name panics instead of being dropped silently.
+- **Zero coverage can't pass.** The model control requires each of the five test names followed by `... ok`, plus `5 passed; 0 failed; 1 ignored`, plus a successful exit. Those counts match `legacy_catalogue.rs`: five active tests plus `regenerate_catalogue`, which is `#[ignore]`. A renamed, removed or newly added test fails visibly.
+- **The fixture filter is safe.** `legacy_parameters::` only matches the `#[cfg(test)]` module in the probe's library target. Other `--all-targets` binaries report `0 passed`, so they can't satisfy the `2 passed` check.
+
+### The model capture really runs under the unions
+- **Numeric decoding is exercised under every union.** The JSON-sensitive decoder (`InterpretedParameter::decode`, and `numeric` in `parameters.rs:417-427`) runs in:
+  - the normal-consumer probe, which has no V1 dependency;
+  - the model's `refused_*` and `overflow_*` tests, which use lexemes such as `16777217`, `1e-100` and `-0e999…`.
+- **Integer and f64 reads don't depend on `arbitrary_precision`.** Typed `from_str::<i64/u64/f64>` takes serde_json's typed-number path. Only `deserialize_any` produces the private Number map, and the probe's synthetic-Number refusal pins that behaviour.
+- **The byte comparison is real under every union.** `frozen_data_matches_*` compares `bytes(&captured)` with the committed `catalogue.json` under each union. Applying `widen_binary32` twice gives the same result, so the double application in `bytes()` changes nothing. `Catalogue::builtin()` also loads under each union.
+
+### No recursion or deadlock
+- **No recursion.** The child runs `-p synth_project_v2 --test legacy_catalogue`, so `synth_engine_v2` is built only as a library and none of its test targets can run. Neither `legacy_catalogue.rs` nor its oracle support starts any process except `git`, and only the ignored regenerator does that.
+- **No lock contention.** The child's `CARGO_TARGET_DIR` resolves exactly as `run_normal_consumer` does, as a subdirectory of the parent's target with its own build lock. That is the same pattern the existing fixture runs already use while the parent Cargo is alive. The runs within a union are sequential, and no other test uses `project-tuning-feature-probe`.
+- **No lockfile writes.** Both invocations use `--locked`, so neither can rewrite a lockfile.
+
+### The dependency boundary is unchanged
+- No manifest changes. `Cargo.toml` and the probe's `Cargo.toml` still have the same normal and dev edges.
+- The probe's `legacy_parameters.rs` uses only the public `synth_project_v2::conversion`, `synth_core` and `serde_json` APIs.
+- `conversion/parameters.rs` adds no imports beyond `synth_core`, `serde` and `serde_json`.
+- The real V1 oracles (`synth_modules`) are reachable only from the model's dev-only integration target.
+
+### Not defects (no action required)
+- **Artifact reuse is only partial.** The probe workspace and the root workspace share the subdirectory, but they likely fingerprint the path crate differently (member vs non-member source paths), so some units may be rebuilt on each switch. That costs time but never produces a stale result.
+- **One formatting line is worth a glance.** `legacy_catalogue.rs:349` is a single long `assert_eq!` line. Reformatted, its path argument comes to exactly 100 columns, so I can't tell from reading whether `cargo fmt --check` accepts it. The gate's fmt step will settle it.
+- **I agree with your disposition of the `widen_binary32` hardening note.** An equality check against a parsed f64 would wrongly reject the short decimals that `arbitrary_precision` emits for f32 values.

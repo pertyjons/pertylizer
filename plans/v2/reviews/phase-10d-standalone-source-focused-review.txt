@@ -1,0 +1,49 @@
+I found no remaining defects, and all four findings are resolved. I made no edits, ran no gates, delegated nothing and read nothing under `.codex`.
+
+## Finding 1 (blocking): resolved
+
+- **The guard covers all three converters.** The new check in `ProjectSourceRecord::capture` (`records.rs:502-506`) refuses any non-project source when `kind == ProjectRecordKind::Project`. It runs before `source.value`. Each converter calls it first, at the root, and propagates the error with `?` before any defaults are applied:
+  - `convert_project_global_controls`: `global_controls.rs:244-249`. The `SourceDefault` choice at `:252` now can't be reached.
+  - `convert_project_transport`: `song_transport.rs:216-221`. `scalars::parent_defaults` at `:236` can't be reached.
+  - `convert_project_metadata`: `metadata.rs:90-95`.
+- **No other path is open.** The only other captures of `ProjectRecordKind::Project` are in `root_fields.rs`, `arrangement.rs`, `pool_defaults.rs` and `global_effects/source.rs`. All of them get their source from `owners.census().source()`, so the census guard already blocks them. `analyze_source_voice_outputs` takes a source directly, but it reads graph data relative to a scope and creates no project defaults.
+- **The frame now matches the code.** `phase-10d-standalone-package-work.md:213-216` lists project-root record interpretation, global controls, transport and metadata alongside dispatch, SourceCapture, census and reports. That is now an accurate description of the boundary.
+
+## Finding 2: resolved
+
+The three wrapper errors (`ProjectGlobalControlsError`, `ProjectTransportError`, `ProjectMetadataError`) each have a `Record(#[from] SourceRecordError)` variant marked `#[error(transparent)]`, so the standalone message reaches the caller unchanged. The new dedicated variants are:
+
+- `ProjectCensusError::ProjectSourceRequired`: "requires a project source, not standalone content"
+- `ReportError::ProjectSourceRequired`: same wording for diagnostics
+- `SourceRecordError::ProjectSourceRequired`: "a standalone source cannot be interpreted as a project root"
+
+No exhaustive match remaps the new variant. The existing explicit `SourceRecordError` mappings (`mod_grids/source.rs`, `pooled/source.rs`, `parameter_object.rs`) only handle captures of other record kinds, which can't produce it.
+
+## Tests: every entry point and both kinds are covered
+
+`standalone_conversion_source.rs:129-177` loops over both `Patch` and `GroupTemplate`. For each one it checks for the exact error variant from:
+
+- the census
+- `ReportBuilder::new` and `new_v2`
+- a direct record capture with `ProjectRecordKind::Project`
+- each of the three converters
+
+`new_v3`, `new_v4` and `new_v5` take an `Arc<SourceCapture>`, which can only be built through `decode_bytes`, so a standalone source can't reach them. Each assertion would fail without its guard:
+
+- The source text includes `"instruments":[]`, so the census would otherwise succeed.
+- The three converters would otherwise return defaults.
+
+## Finding 3: resolved
+
+- **Rustdoc:** `source.rs:151-156` now says "object roots only; positional records are not admitted here". It keeps the input at its actual root and states that this is not a converted native package.
+- **Refusal:** `SourceError::StandaloneKind`'s message names the object requirement, and the test pins `[]`, `null` and `1`.
+- **Project policy is preserved:** `decode` and `decode_bytes` only gained `kind: Project`, and the frame says no application load fallback changes.
+
+## Finding 4: resolved
+
+`native_builtin_projects.rs:1` now reads "Programmatic V1 project conversion and direct standalone source decomposition", which matches the test at `:208`. That test admits each source directly and runs only `convert_graph_parts` at the root. The disclaimer on line 2 is still accurate, and so is the comment at `:293-294` that defers metadata, settings and qualification.
+
+## Not a defect
+
+- **Narrow guard (by design):** the guard covers only the root kind. A public caller can still capture other project-only kinds (`Song`, `Global`, `Track`, and so on) at real paths in a standalone source. That only bounds data that actually exists and invents no defaults, so it matches the frame's "project-root" wording. This is just a note on scope.
+- **Test name:** `project_census_and_project_reports_refuse_standalone_sources` is narrower than what the test covers, which now includes the three root converters. Renaming it is optional.

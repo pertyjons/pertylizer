@@ -1,0 +1,5 @@
+{
+  "crates/synth_project_v2/tests/support/owned_patch.rs": "4b99c791904e67cb464a6dc04b90570f0627e3ae4da2de47d46a48349c325de5",
+  "crates/synth_project_v2/tests/support/owned_patch_project_graph.rs": "b3d7d2f6d6cbb809fc8d30c8b2d7a96c0d11c2989e4b4d476a77e4673ec7a8af",
+  "crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs": "ec90352736ff5f88a05834308be122e5a2cc586317a85633e0c66936122f442f"
+}

@@ -1,0 +1,33 @@
+Remaining source-law findings: runtime reproduction checkpoint
+Scope excluded from the promoted16-path discriminator-family repair and its main
+core gate. Only two new isolated test modules and parent declarations changed;
+no foreign-identity or cable production repair has been implemented or reviewed.
+
+Foreign SampleId: five independent controls fail at Report/ProjectCoverage on
+the actual sample_id child: Filter cutoff, master Delay mix, Matrix slot amount,
+Matrix unknown key and Script Amount. Each scalar baseline validates first.
+Both source versions are in each control; failing1.0 prevents1.1 reaching that
+control's body until the repair. The first attempt stopped at compile warnings
+because the baseline product is must_use; the clean rerun names that product and
+actually executes all five controls. Raw first log is retained under/tmp and is
+NOT runtime evidence. Clean logs/results are separately saved.
+
+Cable: the actual frozen descriptor pair oscillator.out -> envelope.gate fails
+the shared can_drive rule, while complete conversion validates and provides no
+edge-specific omission or Unqualified row. The native graph's authoring contract
+permits that cable, so the reproduced defect is missing explicit qualification,
+not a proven native runtime failure. The control allows truthful per-edge
+qualification or deliberate omission; policy must be assessed before repair.
+V1 mod_grid_build.rs borrows the authored graph, attempts DSP connect and logs a
+rejection without changing that authored graph. Existing Phase10A import policy
+preserves authored data and separately qualifies execution. Consider preserving
+the cable with a precise known-V1-type warning, leaving native persisted meaning,
+source first-writer/cycle history and normal native validation unchanged.
+Do not describe the existing graph-level execution warning as this cable's
+explicit disposition. Do not claim the actual V1 DSP connect was executed: the
+control checks frozen descriptors and the shared compatibility routine.
+
+Next: repair foreign/unknown compound losses with explicit source ownership,
+add valid siblings/default/native-data and malformed/unknown/shadow controls,
+settle/review the precise cable policy, test compatibility and replay history,
+then run affected/full gates and independent review before promotion.

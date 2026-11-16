@@ -31,9 +31,7 @@ impl CopyContext {
         bindings.check_plan(self)?;
         let generated = self
             .source
-            .document()
-            .data()
-            .tunings
+            .tunings()
             .iter()
             .filter(|tuning| self.closure.contains(tuning.id()))
             .map(|tuning| {

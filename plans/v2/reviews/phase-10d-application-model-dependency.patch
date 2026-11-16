@@ -1,0 +1,53 @@
+--- a/crates/pertylizer/Cargo.toml
++++ b/crates/pertylizer/Cargo.toml
+@@ -60,6 +60,8 @@
+ # out until packaging and release-platform behavior are specified and tested.
+ 
+ [dependencies]
++# Canonical native project authoring, validation, conversion and file authority.
++synth_project_v2 = { path = "../synth_project_v2" }
+ synth_core = { path = "../synth_core" }
+ synth_config = { path = "../synth_config" }
+ synth_dsp = { path = "../synth_dsp" }
+@@ -164,8 +166,6 @@
+ crc32fast = "1.5.0"
+ # Deterministic failure injection for canonical V1 project opening tests.
+ getrandom = { workspace = true }
+-# Non-shipping canonical saved-value conversion conformance.
+-synth_project_v2 = { path = "../synth_project_v2" }
+ # Used only by the Linux V2 callback test binary; no shipping allocator change.
+ allocation-counter = { workspace = true }
+ # Stopped-plan mailbox for the non-shipping Linux V2 adapter.
+--- a/crates/synth_engine_v2/tests/crate_boundary.rs
++++ b/crates/synth_engine_v2/tests/crate_boundary.rs
+@@ -1472,7 +1472,7 @@
+ }
+ 
+ #[test]
+-fn application_saved_value_project_consumer_is_dev_only_under_every_feature_and_target() {
++fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge() {
+     let application = repo_root().join("crates/pertylizer");
+     let manifest = read(&application.join("Cargo.toml"));
+     assert_eq!(manifest.matches("synth_project_v2").count(), 2);
+@@ -1483,7 +1483,7 @@
+             section = line;
+         }
+         if line == r#"synth_project_v2 = { path = "../synth_project_v2" }"# {
+-            assert_eq!(section, "[dev-dependencies]");
++            assert_eq!(section, "[dependencies]");
+             declarations += 1;
+         }
+     }
+@@ -1670,7 +1670,11 @@
+         );
+         packages
+     };
+-    assert!(dependents("normal,build").is_empty());
++    assert_eq!(
++        dependents("normal"),
++        ["pertylizer".to_owned()].into_iter().collect()
++    );
++    assert!(dependents("build").is_empty());
+     assert_eq!(
+         dependents("normal,build,dev"),
+         ["pertylizer".to_owned()].into_iter().collect()

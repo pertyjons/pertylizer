@@ -1,0 +1,38 @@
+I found one defect. Everything else in the two repairs checks out against the code, and I didn't read `.codex/`.
+
+## Defect
+
+### The declaration guard doesn't fail closed when deserialization is redirected at the struct level
+`crates/pertylizer/tests/support/best_effort_project.rs:258-260` and `:261-319`. The same claim appears in the last work-log paragraph of `plans/v2/phase-10d-work.md` ("refusing unsupported addressing/syntax changes").
+
+`declaration_fields` only reads the field lines after `pub struct X {`. It never looks at anything above the struct or elsewhere in the file. So it can't see:
+- a struct-level `#[serde(from = …)]` or `#[serde(try_from = …)]`;
+- a missing `derive(Deserialize)` replaced by a handwritten `impl Deserialize`.
+
+Any of these makes the declared field order something other than the order V1 actually reads. `InstrumentState` already works this way: its declared struct isn't what V1 reads, which is why the guard points at `Raw` instead. Because of this gap, the comment's "Any source syntax or serde field-address rule outside this grammar fails closed" is false, and so is the work log's "refusing unsupported addressing/syntax changes".
+
+**Falsifier:** add `#[serde(from = "RawPattern")]` to `Pattern`, where `RawPattern` lists `automation` before `notes`, and swap the two names in both `records.rs` and the support table:
+- The guard still reads the unchanged `pub struct Pattern {` body and passes.
+- The round-trip still passes because `notes` and `automation` are both `[]`.
+
+That leaves the same equal-value blind spot the guard was added to close. Track no longer has this gap, because its fixture now has mute = true and solo = false, so the round-trip catches it. A struct-level `rename_all` is also covered, by the `fields.is_empty()` check in `sequence()`.
+
+Nothing is wrong today: none of the twelve structs has a struct-level serde attribute, and all of them except the `Raw` case use `derive(Deserialize)`. The defect is the overstated evidence claim. Either the guard should also reject those struct-level forms or a handwritten deserializer, or the claim should be narrowed.
+
+## Checked, no defects
+- **Metadata coordinates (`metadata.rs:101-103`, `:226-235`):**
+  - A missing object field gets its own path through `record.path().member(name)`.
+  - A missing Song uses `/song`, and a missing Project author uses `/author`.
+  - The parent is used only for missing positional fields, which are short prefixes of Song or Author, or for an existing invalid or `null` parent.
+  - The report accepts these paths in both forms: through `missing_member` (`report.rs:1012-1025`) without a source capture, and through `missing_field` plus `sources.rs:63-112` with one.
+- **Report poisoning:** every error inside `emit_checked` goes through `report.reject`, and `record_inner` also sets the failed flag.
+- **Sixth control:** it checks that the source value is missing at the exact paths `/song` ×3 and `/author`, with 200,000 bytes of padding and a 100,000-byte budget, plus the full set of object-field paths. Before the repair, the old root anchor would have failed the budget here.
+- **Guard against the actual structs:** all twelve declarations exist exactly once in the included files, and the paths resolve to the right crates. The parsed field lists match the tables:
+  - Song's two `#[serde(skip)]` counters are excluded.
+  - So are NoteGraph's `processing_order` and `stream_spine`.
+  - Private fields, `pub(crate)` fields, `//` comment lines and `#[schemars(...)]` lines parse correctly.
+  - `pub(super)`, multi-line fields and multi-line attributes fail closed.
+- **Swap falsifiers:** given the first loop, the two swap checks are redundant but true. `record_fields` ties the production table index-for-index to the support table, so a swap made in both tables does fail.
+- **Fixture values:** Instrument has muted = true and solo = false, and Track and Return both have mute = true. With equal values, the support table is still checked by real V1 deserialization and serialization.
+- **Driver (`crate_boundary.rs`):** `project_metadata` lists six names that exactly match the test file, with "6 passed". The single includer of `best_effort_project.rs` is pinned to `tests/native_project_parameters.rs`.
+- **Work log:** the latest paragraphs accurately describe both repairs and correctly withdraw the earlier "qualifies all twelve profiles" claim. The only overstatement is the one above.

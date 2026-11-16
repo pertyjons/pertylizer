@@ -1,0 +1,6 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+ Documenting synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+ Documenting synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+ Documenting pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 11.78s
+   Generated /home/per/github/pertylizer/target/doc/pertylizer/index.html and 18 other files

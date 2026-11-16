@@ -36,7 +36,6 @@ rust-version = "1.98"
 authors = ["Per Jonsson"]
 license = "MIT"
 repository = "https://github.com/pertyjons/pertylizer"
-description = "Pertylizer — a modular synthesizer with 75 module types (including 26 effects) and MCP integration"
 
 [workspace.dependencies]
 getrandom = { version = "=0.3.4", features = ["std"] }

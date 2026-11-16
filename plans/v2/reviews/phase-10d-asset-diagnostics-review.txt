@@ -1,0 +1,29 @@
+I found no blocking defects in the named asset-diagnostic repair.
+
+I read the work plan, `format.rs`, the untracked `format/package.rs`, `format/manifest.rs`, the asset bank in `assets.rs`, the native ZIP files `codec.rs` and `directory.rs`, the ZIP error type in `native_archive.rs`, and the tests in `tests/format.rs`, `standalone_format.rs` and the archive `tests.rs`. Following your instructions, I fixed nothing, authored no frames, delegated nothing and did not open `.codex`. I also did not compile or run the tests, so whether the gate passes is still unverified.
+
+**Claims that hold**
+
+- **Binary search ordering is valid.**
+  - `manifest::decode` only accepts records whose IDs strictly increase (`manifest.rs:56-61`).
+  - `AssetId` is a `[u8; 32]` with derived ordering. Its path is `assets/` plus 64 lowercase hex digits plus an extension (`format.rs:102-108`). Lowercase hex keeps byte order, and because the hex part has a fixed length and IDs are unique, the extension never decides the order. So the list of declared paths is strictly sorted, which the lookup of undeclared entries relies on.
+  - Directory entries are sorted with the same byte ordering the searches use, and `validate_native` rejects duplicate names before the sort. Both search closures compare in the right direction.
+- **What the ZIP host accepts has not changed.** The old rule was "entry count equals declared assets plus one". The new rule is: every declared path is present, every other entry is a declared path, and `project.json` appears exactly once (`Directory::project`). Asset paths always start with `assets/`, so they can never collide with `project.json`. The two rules accept exactly the same archives.
+- **Physical layout checks still run first.** `validate_native` and its offset-order walk run before the name sort (`codec.rs:89-95`). The directory is not used in offset order after that point.
+- **No asset is decoded before membership is checked.** Both membership passes run before any asset payload is decoded, and the only thing decoded earlier is `project.json`. A refusal returns before any document is built, so a partial project can't open. The sort and both searches allocate nothing.
+- **Shared closure checks keep the accepted sets.**
+  - The reader passes only when references, declarations and payloads all match, as before.
+  - The writer passes only when references match the supplied payloads.
+  - The standalone reader passes only when declarations match payloads, and body validation still follows.
+  - A closure error still comes before content, limit and document errors.
+  - Each check names the smallest missing ID first, because sorted-set differences iterate in ascending order.
+- **No other code depended on the old error.** Searching all crates found no other match on the old unit `AssetClosure` and nothing relying on the removed message "undeclared or missing native members".
+- **The corrupt-payload test really tests the preflight.** Decoding follows record order, and the corrupt member has the smallest ID. Any decode-first or inline-lookup version would therefore fail on the first record instead of reporting `Missing(second)` or `Member("extra.bin")`, in both file orders. The equal-count case (`project.json`, the corrupt first asset, `extra.bin`) passes the old count check, so it also catches a bypass by the old rule.
+- **Messages name the asset.** Each mismatch reason, the standalone check for both kinds, and the ZIP `Missing` and `Member` errors are tested for the exact ID or path, the reason and the message text.
+
+**Non-blocking observations**
+
+1. **One test cannot fail on what its name claims.** `unexpected_payload_diagnostics_are_independent_of_bank_insertion_order` (`tests/format.rs`) can't catch an ordering bug: `CanonicalAssets` always stores assets sorted by ID (`insert_shared`, `assets.rs:496-500`), and the closure check uses sorted sets anyway. It still pins the reported ID, so it is harmless.
+2. **The standalone "unexpected payload" case is tested for templates only.** The missing-payload case covers both kinds. Presets and templates share the same code path, so this is not a gap in the claim.
+3. **One check could still run after a decode.** The byte-length check (`entry.decoded != record.byte_length()`) still runs inside the decode loop, so a size mismatch on a later asset is only reported after earlier assets are decoded. This is not a membership refusal, so it doesn't contradict the plan.
+4. **One unrelated change in the diff was not reviewed.** It is the tempo-precision ("Nemesis") change in `native_envelope_round_trip_preserves_digest_identity_and_metadata`, which is outside this scope.

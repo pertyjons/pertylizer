@@ -1,0 +1,21 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 6.36s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)
+
+running 13 tests
+test owned_patch::program_storage::tests::native_checked_compiler_rejects_unsealed_foreign_owner_and_same_revision_stale_sequence ... ok
+test owned_patch::program_storage::tests::managed_program_retains_original_prefix_and_late_errors_until_cold_drop ... ok
+test owned_patch::program_storage::tests::managed_shared_plan_body_matches_the_supported_build_arc_layout ... ok
+test owned_patch::program_storage::tests::actual_native_view_thresholds_refuse_one_byte_short_and_accept_exact_without_allocation ... ok
+test owned_patch::program_storage::tests::underquoted_native_compiler_never_extends_credit_and_drops_its_rejected_artifact ... ok
+test owned_patch::program_storage::tests::managed_program_byte_and_role_refusals_precede_native_compiler_entry ... ok
+test owned_patch::program_storage::tests::actual_native_compile_failure_returns_diagnostic_loan_and_frees_pending_for_retry ... ok
+test owned_patch::program_storage::tests::managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases_pending ... ok
+test owned_patch::program_storage::tests::runtime_view_refusal_reports_actual_diagnostic_and_frees_pending_for_a_real_retry ... ok
+test owned_patch::program_storage::tests::managed_program_mixed_compiler_uses_the_same_ledger_and_actual_voice_split ... ok
+test owned_patch::program_storage::tests::exact_native_component_grants_still_compile_and_sound_without_late_credit ... ok
+test owned_patch::program_storage::tests::managed_program_empty_duplicate_and_request_allocation_failures_keep_bounded_custody ... ok
+test owned_patch::program_storage::tests::managed_program_price_is_pure_and_dominates_actual_compiler_peak_and_retention ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 175 filtered out; finished in 0.05s
+

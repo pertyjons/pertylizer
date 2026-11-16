@@ -1,0 +1,32 @@
+The production repair is correct. I found one test-evidence defect: the colliding first-owner control can't actually fail, so the work record overclaims what it proves. I read only `root_fields.rs`, the focus control in `project_complete_conversion.rs`, `focus_case`, V1's `resolved_active_instrument` and the census resolver. Nothing was compiled or run, and full Phase 10D remains open.
+
+## Defect
+
+**1. The colliding first-owner control (second loop, `mode == 4`) cannot detect promotion of a later owner.**
+- It sets `instruments[0].id = 9` (`project_complete_conversion.rs:229`). The fixture has only two instruments, and the second one is already id 9 (`root_composition_source.rs:35`).
+- So both rows are ambiguous, both are omitted, and the native candidate has no instruments at all. `focused_instrument.is_none()` holds whether or not the converter would promote a later owner.
+- `plans/v2/phase-10d-work.md` claims "Added malformed and colliding first-owner controls ensure neither promotes a later owner." For the colliding case that's false. Only the malformed case (`mode == 3`, a later id-9 owner survives) and the patch-omission case (`mode == 0`) can actually fail.
+- **Fix:** add a third instrument with a unique id that survives, while the first row collides with another row. Then `None` focus actually proves that nothing was promoted.
+
+## Minor test gap (production code is correct by inspection)
+
+**2. The second loop checks only that the expected rows exist, never that wrong rows are absent.**
+- It uses `rows.iter().any(...)` (`project_complete_conversion.rs:245-262`). It never asserts that `/active_instrument_id` has no `SourceType`/`v1_project_focus_first_source_fallback_v1` row, no `SourceRepair` row, and no `InvalidIdentity` row.
+- So the requirements "no false repair/type-transfer claim" and "invalid owner diagnostics remain with the instrument producer" are met by the code (`root_fields.rs:187-191, 209-228`) but aren't pinned. A regression that adds one of those rows would still pass.
+- Asserting the exact set of rows at that path for each mode would close this.
+
+## Verified, no defect
+
+- **Ordinary successful fallback** (requested id undeclared, first source row reserved and retained): the code emits only `Normalized { SourceType, "v1_project_focus_first_source_fallback_v1" }` with no omission row, and no `SourceRepair` exists anywhere in the focus path. First-loop `mode == 2` asserts this row, and every mode asserts there is no `SourceRepair` at `/active_instrument_id`. This matches V1, which falls back to `instruments.first()` (`project.rs:97-107`) and loads successfully.
+- **Fallback owner unavailable:** when the first entry's key is unrecoverable (`Undeclared`), colliding (`Ambiguous`), or reserved but omitted from the candidate:
+  - `used_fallback && focus.is_none()` forces `DependentOmission`.
+  - The destination row is `NativeAbsence` with `native_unavailable_saved_focus_absence_v1`, and there is no type or repair row.
+  - The fallback is always the first census entry, which is in source order, never a native retained instrument, so nothing is promoted.
+  - The earlier finding 3 (`InvalidIdentity` misattributed to the request) is resolved.
+- **Empty source:** a present, empty pool means the request is `Undeclared` and there are no entries, so the code produces focus `None` with an explicit `SourceType` row (`v1_project_saved_focus_empty_source_v1`), no omission and no fallback. An absent or unavailable pool resolves before the fallback branch and reports `DependentOmission` plus `NativeAbsence`.
+- **Real zero:** `synth_core::InstrumentId` is a plain derived `u64`, so `0` parses. `resolve` checks the requested key before any fallback, so a declared id 0 is matched directly (first-loop `mode == 1`, expected `Some(0)`).
+- **Missing or invalid request:**
+  - Missing gives `NativeDefault` with no omission row.
+  - An unparseable value gives an `InvalidValue` omission plus `NativeAbsence`.
+  - Both are asserted (second loop, `mode == 1` and `mode == 2`).
+- **Both source versions:** both loops iterate `"1.0"` and `"1.1"`. The four shared `focus_case` modes are also checked against the actual V1 resolver in `native_project_parameters.rs`.

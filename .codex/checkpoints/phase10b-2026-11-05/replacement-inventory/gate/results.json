@@ -1,0 +1,200 @@
+[
+  {
+    "command": "python3 -B scripts/check_v2_docs.py --evidence",
+    "exit": 0,
+    "seconds": 17.72,
+    "unchanged": true
+  },
+  {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit": 0,
+    "seconds": 0.26,
+    "unchanged": true
+  },
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "seconds": 6.73,
+    "unchanged": true
+  },
+  {
+    "command": "cargo build --workspace",
+    "exit": 0,
+    "seconds": 22.36,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy --workspace --all-targets",
+    "exit": 0,
+    "seconds": 10.98,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+    "exit": 0,
+    "seconds": 4.22,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test --workspace",
+    "exit": 0,
+    "seconds": 155.87,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+    "exit": 0,
+    "seconds": 2.81,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+    "exit": 0,
+    "seconds": 3.49,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+    "exit": 0,
+    "seconds": 0.13,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+    "exit": 0,
+    "seconds": 25.65,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+    "exit": 0,
+    "seconds": 7.96,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+    "exit": 0,
+    "seconds": 1.24,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+    "exit": 0,
+    "seconds": 0.2,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 0.18,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+    "exit": 0,
+    "seconds": 11.09,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+    "exit": 0,
+    "seconds": 5.66,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+    "exit": 0,
+    "seconds": 0.14,
+    "unchanged": true
+  },
+  {
+    "command": "cargo doc --workspace --no-deps",
+    "exit": 0,
+    "seconds": 6.97,
+    "unchanged": true
+  },
+  {
+    "command": "cargo check --workspace --all-targets --no-default-features",
+    "exit": 0,
+    "seconds": 7.14,
+    "unchanged": true
+  },
+  {
+    "command": "cargo check --workspace --all-targets --all-features",
+    "exit": 0,
+    "seconds": 8.49,
+    "unchanged": true
+  },
+  {
+    "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+    "exit": 0,
+    "seconds": 0.18,
+    "unchanged": true
+  },
+  {
+    "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+    "exit": 0,
+    "seconds": 0.18,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+    "exit": 0,
+    "seconds": 3.05,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+    "exit": 0,
+    "seconds": 31.28,
+    "unchanged": true
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+    "exit": 0,
+    "seconds": 4.52,
+    "unchanged": true
+  },
+  {
+    "command": "cargo +1.98.0 check --workspace",
+    "exit": 0,
+    "seconds": 5.77,
+    "unchanged": true
+  },
+  {
+    "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 7.32,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+    "exit": 0,
+    "seconds": 5.76,
+    "unchanged": true
+  },
+  {
+    "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+    "exit": 0,
+    "seconds": 5.59,
+    "unchanged": true
+  },
+  {
+    "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+    "exit": 0,
+    "seconds": 5.58,
+    "unchanged": true
+  },
+  {
+    "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+    "exit": 0,
+    "seconds": 5.68,
+    "unchanged": true
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0,
+    "seconds": 0.1,
+    "unchanged": true
+  }
+]

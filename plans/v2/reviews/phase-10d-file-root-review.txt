@@ -1,0 +1,43 @@
+I reviewed all four untracked files, their module registrations and the root-composition inventory, against `managed.rs`, `lifecycle.rs`, `revision.rs` and the frame in `plans/v2/phase-10d-protected-open-work.md`. I found one substantive defect and some weaker test predicates and error variants. I did not run any tests or gates.
+
+## Defects
+
+**1. `create_initial` mints an instance token before an ordinary refusal it could check first.** (`root.rs:157-169`)
+- **Order:** it mints through `open_loaded` (line 167) and only then calls `register_new` (line 169).
+- **The refusal comes after the mint:** `register_new` runs `prepare_registration` with `active = None` and `replace = None`. That returns `UntitledSessionOwned` whenever another untitled session is open (`lifecycle.rs:171`), such as a second `create_initial` or an untitled recovered session.
+- **The check could come first:** the refusal depends only on the session table, so nothing stops it running before the mint.
+- **Effect:** each refused attempt permanently burns a token. Repeating it exhausts the bounded mint with no document ever admitted.
+- **This breaks frame step 6:** "Mint the successor instance only after provenance and ordinary close checks… Requests rejected before this mint consume no instance token."
+- **Same pattern, lesser cases:** `check_extra` storage and `CounterExhausted` are also only checked after the mint. `open_saved` pre-checks storage before its load; `create_initial` does not.
+- **No control covers this:** both `create_initial` tests close the earlier untitled session first, or call it only once.
+
+**2. `close` and the admission paths report the wrong error class.**
+- **`close` (`root.rs:267-271`):** an unknown, expired or foreign session returns `FileOpenError::ExpiredRequest` ("open request belongs to another root or is no longer pending"). The real cause, `SaveError::ForeignHost` or `ExpiredSession`, is never surfaced.
+- **`create_initial`, `open_native` and `open_recovered`:** when every admitted row is taken they return `FileOpenError::Capacity` ("open request metadata capacity is exhausted"). Those rows are sized to the save-session count, so the real cause is session capacity. This error also comes before the host's own preflights, so for example `DestinationOwned` is hidden behind `Capacity`.
+
+## Test predicates that don't prove their claims
+
+**3. `root_keeps_one_mint_across_initial_native_and_recovered_lifetimes`** (`tests/file_root.rs:104-107`): the final refusal matches `SaveError::Open(_)`, which accepts any `RevisionError`. It should pin `RevisionError::Mint(InstanceMintError::Capacity)`, as the existing `tests.rs` control does.
+
+**4. `native_copies_may_share_a_namespace_and_both_exclude_fresh_generation`:** it closes the first copy and then only checks that the surviving copy excludes generation. "Both" is not shown, because the first copy's exclusion is never checked on its own.
+
+**5. `root_job_converts_…_without_publishing_or_retiring`** (`project_file_root.rs:143`): the "without retiring" check, `!incumbent.read().runtime().is_ended()`, can never fail here. The incumbent is a bare `ApplicationService` with no recorder or runtime, and `stage_import` has no runtime access anyway. The "without publishing" checks look only at the incumbent's session. Nothing asserts that the staged application is unregistered, for example that `files().observe(&session, staged.application())` is refused.
+
+**6. `conversion_failure_retains_source_and_reservation_until_explicit_cancel`:** it does not check the refusal reason (`.err().unwrap()`). Any conversion failure would pass, not specifically the `census.total = 0` limit.
+
+**7. Staging failure after the mint has no control.** If `stage_import` fails after minting (for example `ApplicationCore::new` → `InitialDocumentLimit`), it should:
+- return `converted` with the job,
+- leave the reservation pending,
+- consume exactly one token,
+- register nothing.
+
+No test exercises this path. The two staging-refusal tests both refuse before the mint, and the "partial registration after errors" property is only covered for `open_saved` in `tests.rs`.
+
+## Checked, no defect found
+
+- **Inventory:** the 25 names and the "25 passed" summary in `crate_boundary.rs` match the 25 `#[test]` items in the `project_root_composition` target. The `file_root` path resolution (`#[path = "project_file_root.rs"]` and `tests.rs` → `save/tests/file_root.rs`) is consistent.
+- **Jobs and provenance:** a job's provenance check is pointer identity on both root and request plus the namespace. Session close clears that session's pending rows.
+- **Refusal order:**
+  - `begin_import` refuses on capacity and source-namespace bounds before drawing entropy.
+  - `stage_import` checks provenance before the mint.
+- **Native and recovered opens:** rows are only filled after the host has fully succeeded.

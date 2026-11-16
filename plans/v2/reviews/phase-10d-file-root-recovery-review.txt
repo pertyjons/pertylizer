@@ -1,0 +1,21 @@
+I found no blocking defects. I ran no tests or gates, so nothing here claims that anything compiles or passes.
+
+One note on what I read: `save/tests/file_root.rs` changed while I was reading it. My first read had `assert_eq!(root.offer_recovery().unwrap().unwrap(), offer)` at line 476. That would have panicked, because `offer_recovery` returns `RecoveryOfferPending` while an offer is still open (`recovery.rs:144-145`). The current file instead asserts `matches!(…, Err(…RecoveryOfferPending))` (`file_root.rs:476-479`), which is correct. Everything below refers to that current version.
+
+## The four claims hold
+
+1. **Recovered opens check registration before minting.** In `recovery.rs:216-221`, `load_recovery` runs first, then `preflight_registration(path.as_ref(), None)` on the decoded path, and only then `open_loaded`. So `UntitledSessionOwned`, `DestinationOwned`, `RecoveryDestination`, the session-ordinal `CounterExhausted` and the path-storage part of `check_extra` all refuse before a token is spent. The later `prepare_registration` (`:226`) reruns the same function on unchanged host state. The `RecoveryDestination` loop can't trip on the row being opened, because `project_path()` is the recovery file itself (`types.rs:76`). The capture check and the capture-size `check_extra` stay after the mint, as the earlier review accepted.
+2. **The offer is validated before the root's own capacity check.** `ProjectFileRoot::open_recovered` calls `preflight_recovery_open` (`root.rs:216`) before looking for a free admitted row (`:217-221`). A foreign or expired offer now reports `ForeignHost` or `ExpiredRecovery` before any `Capacity`. The only check that comes first is the receipt-size check (`recovery.rs:190`), which depends on the type alone, not on the offer.
+3. **Standalone native opens use the same preflight.** `SaveHost::open_saved` calls `preflight_registration(Some(&path), None)` before `load_project` and the mint (`lifecycle.rs:263-268`). `prepare_registration` reuses it (`:211`).
+4. **The repeated-refusal test checks what it needs to.** `recovered_untitled_refusals_preserve_the_offer_and_instance_capacity`:
+   - The memory backend has no `recovery_originals` entry, so the recovered document is untitled (`tests.rs:76-84`).
+   - Eight `UntitledSessionOwned` refusals leave the token count at 1 out of a capacity of 2. A mint on any attempt would have raised it to 2, and the next attempt would then fail with a mint-capacity error instead, so this pins the order.
+   - `RecoveryOfferPending` shows the offer was kept.
+   - After closing the incumbent, the same offer opens successfully as `Unsaved`, and the count becomes 2.
+
+## Remaining defect (minor)
+
+- **The recovery counter is still checked after the mint.** `recovery.rs:240` calls `self.next_recovery()?` after `open_loaded`, so a `CounterExhausted` refusal there would burn a token while the offer stays pending. That is the same class of problem as the blocker. It's a pure state check that could run before the mint, in `preflight_recovery_open` or next to the new preflight. It's practically unreachable, since the `u64` counter goes up by one per discovery or open, so it doesn't block acceptance.
+- **The comment above it is wrong.** "No fallible work remains after registration and offer resolution" (`:235`) is followed by that fallible `next_recovery()` and by `install_registration`. Moving the check earlier fixes both.
+
+The stale doc comment on `open_loaded` from the earlier review's optional details is fixed (`lifecycle.rs:273-276`).

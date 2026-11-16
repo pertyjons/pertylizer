@@ -1,0 +1,30 @@
+**One blocking defect.** The repair code itself looks sound, but the second new test, which checks invalid modes, will fail in the frozen artifact for both object-form invalid modes.
+
+## Blocking
+
+**The invalid-mode test asserts a report row the producer can never emit.** See `complete/source_law_track_mode.rs` (patch lines 206–219). For each invalid mode that is present, the test requires a `DependentOmission` row exactly at `/song/tracks/0/mode` whose original is the whole value. That works for `null` and `"Mono"`, which are leaves. It fails for `{"Polyphonic":125}` and `{"Unknown":null}`, in both 1.0 and 1.1:
+- The track is dropped through `omit_at_interpreted_value` (`report.rs:921-947`). That writes the owner row, then one row per descendant from `json_leaf_descendants`.
+- `leaf_descendants` (`source.rs:296-319`) returns only scalars and empty containers. A non-empty object like `/mode` is skipped. The only rows produced are `/song/tracks/0/mode/Polyphonic` (original `125`) and `/song/tracks/0/mode/Unknown` (original `null`).
+- Nothing else writes a row for the omitted track. `track_controls` returns `InvalidMode` before it records any transfer, and sends only covers retained tracks (`sends.rs:220-233`).
+
+Your work note already says "no passing negative control is claimed", so this isn't a false claim. But the frozen diff still contains the wrong assertion. Until it checks the leaf paths for object values, this control fails and can't be accepted as the declared negative control.
+
+## Checked, no defect found
+
+- **V1 semantics:** `TrackMode` has one variant (`synth_sequencer/src/track.rs:157-162`), and `SequencerTrack.mode` is required. serde_json accepts both `"Polyphonic"` and `{"Polyphonic":null}`. It rejects a non-null payload, an unknown variant, extra keys, `null` and `"Mono"`. The mode only decides that the result is an event-bearing track. Nothing writes it into instance allocation.
+- **Tagged-unit projection:** the null-payload row is only added after `SourceTrackMode` has already accepted the raw value (`track_controls.rs:252-257`). Given that, `starts_with('{')` can only mean `{"Polyphonic":null}`, so it can't cover unvalidated data. It uses the record's own field path, so the positional form becomes `/song/tracks/0/9/Polyphonic`. Outside the complete producer, `ProjectProjection` emits nothing (`metadata.rs:72`).
+- **Whole-owner omission:** every entry in `TrackSetTrace.omitted` really does discard a whole source track: the non-unique census entries and `InvalidMode`. Sends are only built for retained tracks, so the dependent leaf rows don't conflict with a later stage. Retained tracks still report their own fields, and no blanket subtree grant was added.
+- **Partial V4:** outside the complete producer, `omit_interpreted_value` falls back to `record_interpreted`, which calls the same generic `record` as before. Track sets never run in captured mode, so that output is unchanged.
+- **Budgets and failure:** each added row goes through `record_checked`'s entry and byte budgets. Errors propagate with `?`, and `emit_report` marks the report failed.
+- **Positive test:** it covers both record shapes, both mode shapes, both V1 versions and all four allocation modes. It compares native JSON as parsed values and checks the destination, the original, and that the mode path has no omission.
+
+## Non-blocking gaps
+- In complete conversion, the changed line also changes the rows for duplicate-ID and invalid-owner track entries (owner row now marked as interpreted, plus dependent leaves). No new test targets that case.
+- The negative test uses only object-form tracks. It doesn't check that the retained sibling has no false omissions.
+- If a source key is written with escapes (e.g. `"Polyphoni\u0063"`), the projection depends on how the source index decodes keys. If the path doesn't resolve, the report fails rather than claiming coverage, so this fails safe.
+
+## Not inspected
+- I didn't check the SHA-256 list against the frozen files, since I was told not to run commands.
+- I didn't look at component or corpus tests or golden report digests outside `complete/` that the duplicate-track change might affect, such as `crates/pertylizer/tests/support/best_effort_corpus.rs`.
+- I didn't inspect the full `complete/tests.rs` or the `rich_source` fixture.
+- Excluded as you asked: the rest of 10D and source-law work, native format and shipping edges, and the main core gate.

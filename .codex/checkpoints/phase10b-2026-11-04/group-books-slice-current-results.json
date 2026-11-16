@@ -1,0 +1,73 @@
+{
+  "scope": "Group-aware cold admission/stamping, component evidence only; whole10B remains active",
+  "final_source_hashes": "source-hashes-group-books-final.txt",
+  "stable_group_tests": {
+    "exit": 0,
+    "passed": 35
+  },
+  "final_core_mixed_library": {
+    "exit": 0,
+    "passed": 1474,
+    "existing_ignored": 2
+  },
+  "repair_integration": {
+    "exit": 0,
+    "passed": 203,
+    "existing_ignored": 2,
+    "targets": [
+      "admission",
+      "mixed_transfer_rehearsal",
+      "mixed_source_bridge",
+      "note_magnitudes",
+      "scripts"
+    ],
+    "reuse": "final changes only equivalent guarded match and comment; integration passed after semantic repairs"
+  },
+  "final_core_mixed_alltargets_clippy": {
+    "exit": 0,
+    "warnings": 0
+  },
+  "final_msrv_1_98_group_tests": {
+    "exit": 0,
+    "passed": 35
+  },
+  "final_evidence": {
+    "exit": 0
+  },
+  "final_python_tests": {
+    "exit": 0,
+    "passed": 52
+  },
+  "final_fmt_diff_hash_checks": {
+    "exit": 0
+  },
+  "project_mixed_and_product_v2_lowering_clippy_before_repairs": {
+    "exit": 0
+  },
+  "independent_review": {
+    "exit": 0,
+    "blocking_findings": 0,
+    "low_findings": 2,
+    "repairs_reported_and_reviewed": true,
+    "log": "phase10b-group-books-code-review-2026-11-04.log"
+  },
+  "focused_reread": {
+    "exit": 0,
+    "blocking_findings": 0,
+    "comment_finding": 1,
+    "final_self_audit": "group-books-final-self-audit.txt",
+    "log": "phase10b-group-books-focused-reread-2026-11-04.log"
+  },
+  "live_readers": [],
+  "public_group_execution": "still fenced",
+  "native_two_instrument_capture_success": "still unresolved; previous verified RED; not rerun in this slice",
+  "complete_repository_gate": "not run; no commit",
+  "cargo_clean": {
+    "exit": 0,
+    "removed_files": 169456,
+    "reported_artifact_size": "183.0 GiB",
+    "disk_after_human": "953G total,204G used,695G available,23% used",
+    "log": "phase10b-group-books-cargo-clean.log",
+    "timing": "after all active verification terminal and logs archived"
+  }
+}

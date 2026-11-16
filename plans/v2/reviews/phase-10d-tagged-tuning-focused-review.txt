@@ -1,0 +1,33 @@
+I've finished the reread; there are two blocking findings. I could only read files, so I ran no cargo commands and confirmed nothing by running a test.
+
+## Blocking findings
+
+**1. The probe's lock file doesn't use the workspace versions, so an existing boundary test should now fail.**
+- The fixture `Cargo.lock` pins `indexmap 2.14.2` and `equivalent 1.0.3`. The workspace `Cargo.lock` has `indexmap 2.14.0` (line 2448) and `equivalent 1.0.2` (line 1625). Only `hashbrown 0.17.1` matches.
+- `serialization_graph` runs `cargo tree --all-features` (`crate_boundary.rs:1506-1511`). Now that the fixture declares `preserve-order`, that turns on `serde_json/preserve_order` and puts `indexmap v2.14.2` and `equivalent v1.0.3` in the fixture graph.
+- `project_document_serializes_in_an_independent_normal_dependency_consumer` (`crate_boundary.rs:1614-1618`) checks every fixture package against the workspace's `--all-features` graph. That graph only has the older versions, so the test should fail with "consumer resolved a different package/version from the workspace". The scope's claim that the lock uses the workspace versions is false.
+
+**2. The `-0` documentation under `arbitrary_precision` is false, and no test checks it.**
+- `Cents` is a `#[serde(transparent)]` `f32`. Under `arbitrary_precision`, the old derived reader buffered every JSON number as serde_json's private Number map. `deserialize_f32` then failed with "invalid type: map, expected f32".
+- So with that feature the old reader rejected every cents number, whole numbers and bare `-0` included. It never produced positive zero.
+- The new reader accepts `-0` and returns +0.0, because `Number::as_i64` parses the text `"-0"` as 0. That is a meaning chosen now, not one carried over. Three places say otherwise:
+  - The `BufferedCents` doc (`interval_json.rs:13-14`): "a bare -0 token retains the prior feature-dependent result".
+  - `phase-10d-work.md`: "negative zero without arbitrary_precision, positive zero with it".
+  - `phase-10d-work.md`: "The prior-reader oracle explicitly covers both".
+- The old-reader comparison doesn't cover that feature. `tuning_numeric.rs` runs only in the workspace, and nothing in the workspace enables `arbitrary_precision`. The feature-union probe (`tagged_tuning.rs`) never tests bare `-0`.
+- If `tuning_numeric.rs` did run with `arbitrary_precision`, it would fail in two places:
+  - The fallback branch (`tuning_numeric.rs:88-96`) expects -0.0 for `-0`, because a typed `f64` read of `-0` gives -0.0. The new reader returns +0.0.
+  - `bare_negative_zero_retains_the_prior_feature_selected_meaning` unwraps the old reader's result (line 163), which would panic.
+- So the earlier review's guess was wrong for this feature, and the new test doesn't check that half.
+
+## Non-blocking
+- The comment at `tuning_numeric.rs:85-87` says `arbitrary_precision` "previously refuses floating tokens". The old reader refused every number, whole numbers included.
+- The comment at `crate_boundary.rs:1764-1765` describes one-thread output, but the command never passes `--test-threads=1`. The checks still work with either thread count, because the test name, the result summary and the digest (found anywhere in a line) are matched separately.
+- The work note's list of failure conditions names default, preserve_order and arbitrary_precision only. It leaves out `float_roundtrip`, which the boundary test does cover.
+
+## Items in scope that hold
+- `BufferedCents` has `#[must_use]`, and the text about serialized `-0.0` is accurate: it stays negative in every mode.
+- The public `ScaleInterval` doc names the direct named-JSON reader, the unsupported content buffers, and the refusal of numeric tags and positional sequences.
+- `tuning_numeric.rs` checks the old derived reader for numeric tags (line 109) and rejects numeric tags and positional input through the new reader.
+- The boundary test covers all eight feature combinations through the declared features.
+- No production manifest changed. I excluded `.codex/`.

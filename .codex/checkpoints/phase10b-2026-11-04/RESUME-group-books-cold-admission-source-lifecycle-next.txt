@@ -1,0 +1,132 @@
+FINAL CURRENT STATE: all current slice gates terminal0; BOTH Claude reviews
+terminal0, NO live reviewers/builds/waits. No commit or whole10B acceptance.
+User-requested cargo clean COMPLETED terminal0 after gates/log archival:
+169456 files,183.0GiB reported artifact size removed; disk now204G used/695G
+available(23%), previously379G used/522G available(43%). Build outputs removed;
+future Cargo checks will rebuild. All review/test logs and final source hashes
+preserved adjacent. Do NOT rerun finished checks merely because target is gone.
+Cold source-book component now qualified within declared slice. Next actual
+work remains source activation/loop/mixed/living ingress lifecycle+fees BEFORE
+public group execution and actual whole-project/native recording success.
+Read full retained goal/next-work below. Goal ACTIVE; no10C-E.
+
+LATEST 2026-11-04: ALL10B active, stop BEFORE10C-E. Current turn makes concrete
+source-book progress after previous user status-answer turn (no code progress).
+No commit/stage/merge/push/release, manifest/shipping/persisted/wire/unsafe change.
+No implementation delegation, Gemini/agy forbidden. Full prior WIP preserved.
+
+FIRST this, group-books-slice-frame.txt, group-books-slice-current-results.json,
+exact10file paths group-books-slice-paths.json and FINAL hashes
+source-hashes-group-books-final.txt. Original/repaired hashes are historical.
+Previous RESUME-native-group-identity-minters-reviewed-source-books-next.txt and
+its ancestor checkpoints preserve actual PCM managed lifecycle, multi-instrument
+V3 design and the full remaining ALL10B scope. Do not redefine success.
+
+CURRENT IMPLEMENTATION:
+New schedule/groups.rs common cold read-only group check maps actual plan target
+to full instrument and actual producer grant, counts every unexpired live or
+committed entry within that group. No allocation/purge/book mutation on denial.
+Keyed AdmittedCompiledStream.admit preserves existing order/slot/context/density
+priority then validates whole grouped lifetimes before retaining events. New pure
+CompiledAdmissionStorageQuote covers positions + max(book,retained), and retained
+array. Fixed reservation/push errors typed, no infallible Vec copies at this site.
+Grouped orphan release/expression have explicit typed lifecycle faults. Legacy
+non-group keyed admission keeps its prior lifecycle permissiveness.
+Keyed stamp_all first completes the entire structural/pairing walk, then shared
+groups::preflight reuses and clears that SAME local scratch book to check groups
+before each dry open, with no extra allocation. Shared keyed/exact commit checks
+the SAME group rule before book open or mint. This preserves original structural/
+pairing first-fault priority; dry scratch walks carry no mutable source authority. Actual exact admission already executes that commit
+against a fresh plan-bound table, now using the new rule without separate oracle.
+Grouped public stamp_into now commits a candidate table only on total success:
+preexisting actual A hold can make later A mint fail after B succeeded; original
+must retain exact slot/generation/hold state. New public stamp_into_storage_bound
+charges schedule peak PLUS full independent candidate identity/policy view, even
+when policy body physically Arc-shared; original borrowed table excluded.
+IdentityTable.matches_group_policy compares actual private policy PlanId and
+presence before quoting/copying. Grouped raw range tables or foreign-plan tables
+refuse SchedulePrepareError::GroupPlanBinding with0allocation; new error rebases
+unchanged as it has no event index. This closes an actual public API bypass found
+during author audit. Identity helper exposes no new public mint authority.
+Actual mixed tokenize_compiled likewise completes structural/pairing first pass,
+then calls shared preflight reusing SAME scratch; token pass checks same group
+rule before opening/assigning tokens. Independent token labels remain total-span
+indices; actual audio-side group-aware minters still enforce physical subranges.
+
+UNIT-ONLY FIXTURE / EXECUTION FENCE:
+Reexport cfg(test) crate-private real grouped fixture to internal tests. It still
+asserts public compile returns VoiceGroupExecutionUnavailable, then uses existing
+real unit-only lowering helper. No production/integration access, no fabricated
+native acceptance. Public group execution fence MUST remain until full source/
+lifecycle/fees qualified. Grouped stealing and continuation still unsupported.
+Ten new schedule tests +two actual mixed-tokenizer tests cover same group/two
+targets/idle B, release same-position, no mutation/missinggrant/noalloc, exact
+concordance, actual preheld late rollback, raw/foreign binding refusal, pure and
+actual peak/retained quotes, all3keyed admit allocations and2candidate+5schedule
+allocation refusal points preserving original. These are COMPONENT witnesses.
+
+CURRENT TERMINAL CHECKS (all exit0):
+- Group filter:35pass stable AND Rust1.98.0.
+- Core mixed full lib1474pass/2existingignored.
+- Integration203pass/2existingignored across admission30,mixed120,bridge14,
+  note_magnitudes25,scripts14.
+- Core mixed alltargets Clippy0 warnings.
+- evidence gate0; Python52pass; fmt/diff/hash checks0.
+Logs copied adjacent under phase10b-group-books-*.log; current-results.json.
+No full core/repository precommit gate and no phase acceptance. No commits.
+
+INDEPENDENT REVIEWS TERMINAL0; NO LIVE READERS:
+Initial Claude review found no blockers,2low defects. Reported before repair.
+Repair preserves complete structural/pairing precedence via shared preflight as
+above, and fixes GroupIdentity/per-note update wording. Two new priority tests.
+Focused Claude reread terminal0 accepted repairs, one comment-only nit reported
+before fixing. Final cleanup: equivalent guarded NoteOff match for Clippy +that
+comment. Author self-audit per rule6, no further broad review. Both logs adjacent:
+phase10b-group-books-code-review-2026-11-04.log and
+phase10b-group-books-focused-reread-2026-11-04.log. Final self-audit file adjacent.
+All final checks above terminal0 including Clippy,lib,MSRV,evidence/Python,
+fmt/diff/finalhash. Integration rerun passed after semantic repair; final two
+mechanical/comment edits covered by full library and author audit.
+Project mixed and product v2-lowering Clippy terminal0 before repairs, historical
+not full current cross-config qualification. No full repository gate or commit.
+User-authorized cargo clean completed after gate results archival; see current
+state above and results JSON. Source hashes and logs survived cleanup.
+
+NEXT: source lifecycle and fee qualification (whole objective intact)
+1 Audit actual activation/loop/mixed history book sites (rg open_at), testing real
+admitted group plans through construction/prepare/cancel/reset/seek/wrap/retire.
+Books often reconstruct already sealed subsets but do not simply infer safety;
+show admission/prepare consistency and original owner unchanged on refusal.
+2 Actual live ingress from bound StreamControl and mixed owner: offer minter group
+capacity/missinggrant/foreigntarget failures, holds/entries/capture/error counters,
+no drift/no allocation on hot paths. Current ingress/offers.rs mint errors become
+Dropped Identity; comments wrongly only mention unknown producer, update when
+adding tests. Ordinary offers mint before taking holds; actual paths must prove.
+3 RangeMinter full retained-policy+slots fee accessors, split/copy/packet/header
+populations and mixed construction peak/full independent policy-view pricing.
+4 Independent source/lifecycle/fee review, then genuinely qualify public grouped
+compile before removing fence. Preserve legacy behavior and named unsupported
+continuation/stealing; never permit global cross-group victim fallback.
+5 Real native ONE whole-project GraphIr/CompiledPlan + merged exact stream, ONE
+owning session/reset/retirement, deterministic sum and master once, target map by
+full stable instrumentID, each tuning/performance and shared valid sample/map bank,
+all IR/source/native construction/retention fees before ticket. Empty project
+and first recording fromempty must be real silence/change, not previousplan kept.
+
+REQUIRED TRUE POSITIVE STILL RED:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan
+Latest verified PCMsubset9pass/1fail at Track24 secondinstrument devbinding refusal,
+/tmp/phase10b-group-minters-pcm-regression.log. Not rerun after this sourcebook
+slice; no claim fixed. Paired actual recordedsignal vszeroPCM windows must differ,
+then later original probe audible inBOTH, all original+recorded tracks retained.
+No expected-refusal/ignore/filter/mute/independently-mastered summation workaround.
+
+FULL10B STILL: all8master exits, full domain vocabulary and direct/MCP/CLI/import/
+test conformance, V1 projection/immutable revision reads+telemetry, actual notes
+capture/recovery and PCM recovery/arbitrary replace/overdub, concrete pinned jobs,
+symbolic domain, PRODUCTION host placement (currentcompiler/backend dev-only),
+final complete repository/MSRV gate +independent code/evidence reviews+requirement
+audit. Production placement proposal remains candidate; specific shipping edge
+notapproved, prepare concrete reviewable result before approval question. Existing
+authorized Core/dev work remains. No10C history/dirty/save,10Dcodec,10Eprotocol
+migration work. Recording recovery within10B remains required. Goal ACTIVE.

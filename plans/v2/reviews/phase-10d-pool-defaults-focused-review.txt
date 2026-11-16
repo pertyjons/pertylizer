@@ -1,0 +1,26 @@
+I found no remaining defects in the empty-pool evidence repair. I only read the code and didn't run any tests.
+
+**Previous findings, now fixed**
+- **Root-limit test:** `project_return_set.rs:224-233` now expects `ReturnSetError::Record(SourceRecordError::Limit)` for the non-empty pool with `SourceRecordFieldCount::new(1)`. That matches `empty_pool_projection`, which reads the root record before the per-entry loop (`pool_defaults.rs:95-100`, `return_set.rs:95`).
+- **Repair evidence for missing or invalid required tracks:** this is no longer lost when derived automation is present. `pool_defaults.rs:56-73` now writes `SourceType` only when the source is an authored `[]`. Missing, `null` or otherwise unavailable tracks get `SourceRepair` with `v1_source_tracks_native_empty_repair_then_derived_tracks_v1`. `project_track_set.rs:449-458` pins both cases, and the whole-array cases without derived automation still get Exact or `NativeDefault` (`:460-471`).
+- **Instrument test gap:** the present-empty `[]` pool now asserts an Exact row at `/instruments` (`instrument_preparation.rs:830-836`). The field limit (`:911-929`), the source-binding check and the budget check (`:880-910`) are covered for an empty pool.
+
+**Source rule**
+- Every report version that can reach `emit` is V4 or later (each trace's `emit_checked` checks this first). V4 and V5 builders always have a capture, so `record()` always resolves a source coordinate.
+- A `SourceRepair` row at a missing pointer, such as `/song/tracks` absent from an object Song, is accepted only by the existing V4 rule (`sources.rs:95-104`). The `missing_member` check at `report.rs:1012` doesn't apply when a coordinate exists. The report validator is unchanged, as you said.
+
+**Destination rule**
+- When the native array isn't empty, Instruments and Returns still reject the row (`pool_defaults.rs:51-53`).
+- For Tracks, a non-empty native array is allowed only when it holds nothing but derived automation, and the caller enforces that. `self.order` and `self.retained` are empty whenever the empty-pool row exists, so any instrument track fails at `track_set.rs:88`.
+- Automation that reuses a reserved source ordinal fails at `:78-80`. The test at `project_track_set.rs:538-587` exercises this with an omitted instrument's effects-graph ordinal while the tracks pool is unavailable.
+
+**Rejected reports stay rejected**
+- All three `emit_report` wrappers pass errors through `report.reject`, including `Destination`, `PolicyId::new` and `SnapshotFieldPath::parse` failures that happen before `record()`.
+- Errors from `record()` already mark the report as failed.
+
+**Test name pins**
+- In `crate_boundary.rs`, the lists at `:2150-2157`, `:2160-2173` and `:2403-2422` match the actual `#[test]` functions: 4 return, 10 track and 16 instrument names, with matching pass counts.
+
+**Two notes, neither of them defects**
+- The `Some(Normalization::SourceDefault)` arm at `pool_defaults.rs:64-67` can never run for Tracks. Tracks are a required pool, so the census at `census.rs:346` never marks them Absent. The claim that the tests pin "each case" can't apply to that arm.
+- No test combines derived automation with a missing or invalid Song (missing, `false`, or a short positional Song). Those cases use the same anchor and validator branches as the cases that are tested.

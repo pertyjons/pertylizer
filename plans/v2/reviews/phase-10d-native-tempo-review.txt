@@ -1,0 +1,21 @@
+**No defects found in the TempoBpm binary64 repair.** I read the code and checked the `serde_json` 1.0.151 source; I didn't run anything, and the gate runs are still pending as you said.
+
+**What I verified**
+
+- **Exact binary64 round trip.** `RawValue` captures the number exactly as written, and Rust's `str::parse::<f64>` rounds correctly for every input. Serialization still goes through `into = "f64"`, which `serde_json` writes as the shortest decimal that reads back to the same value. So write-then-read now keeps the bits in every JSON feature profile, not only with `float_roundtrip`. `TempoBpm` is the only native `f64` field, so the problem doesn't affect other native fields.
+- **Invalid and non-number input is rejected.** `RawValue` only ever holds valid JSON, so the only text Rust's parser accepts is a JSON number:
+  - Strings keep their quotes and fail to parse.
+  - `null`, `true`, objects and arrays fail to parse.
+  - Text Rust would accept but JSON would not (`inf`, `NaN`, a leading `+`) never gets that far.
+  - Values that pass the parse still go through the unchanged `TryFrom<f64>` check. `1e400` becomes infinity and is rejected; `1e-400` and `-0` become a zero and are rejected.
+- **Native field shape, meaning and serialization are unchanged.** It is still a bare JSON number meaning binary64 BPM, used by `Transport.default_tempo` and `TempoChange.bpm`. The `scalar!` snapshot registration and `Copy` behaviour are untouched.
+- **No V1 decoding change.** None of the V1 paths deserialize `TempoBpm`. They decode `synth_core::Bpm` or their own `f32` and then call `TempoBpm::try_from` (`song_transport/scalars.rs:44`, `copy/.../song/stage.rs:40`, `fresh.rs`, `saved_legacy_project/open.rs`).
+- **Works with the strict native reader.** `Box<RawValue>` asks for the special newtype struct name `serde_json` uses for raw values. `Strict` passes `deserialize_newtype_struct` through with that name unchanged (`schema/json.rs:187`). Its wrapped map and seed hand the raw string back as a string. This is the same mechanism the envelope already uses for its borrowed `&RawValue` members (`format.rs:147-150`), and existing positive `DecodedEnvelope::decode` tests run it on every native tempo.
+- **Works with `from_value`.** `raw_value` is enabled for the whole workspace (`Cargo.toml:55`). The `Value` deserializer turns the value back into text when it sees that name (serde_json `value/de.rs:361,890`). So test and support code that calls `from_value::<ProjectCandidate>` still works, under both default and `arbitrary_precision`.
+- **Boundary test list.** `project_transport.rs` has exactly 12 `#[test]` functions, matching the 12 names and the "12 passed" line in `crate_boundary.rs`. The new control runs in every JSON feature combination through `run_legacy_conversion_feature_controls`.
+- **Corpus assertion.** `project_complete_corpus.rs:66-77` writes the document with `to_vec`, reads it back with `from_slice`, re-validates against the same assets, and calls `verify_candidate`. That covers the semantic digest change you described.
+
+**Things to be aware of (not defects)**
+
+- `TempoBpm` can now only be deserialized by a `serde_json` deserializer or a `serde_json::Value`. Serde's own buffered paths would fail: `untagged`, internally tagged, `flatten`, and `serde::de::value` deserializers. Nothing in the repository, including the serialization probe, puts `Transport`, `TempoChange` or `ProjectCandidate` in such a context, and native persistence is JSON-only. A future non-JSON consumer would break, though, so the type comment could say this outright.
+- The new control and the corpus both use plain `serde_json::from_str`/`from_slice`. Neither checks the exact bits through `DecodedEnvelope`/`Strict` or `from_value`. By reading the code it is the same lexeme path, but it is untested. An envelope round trip of `93.98351287841797` would close that gap if you want one.

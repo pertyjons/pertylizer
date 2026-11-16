@@ -1,0 +1,4 @@
+[
+  "crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests.rs",
+  "crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests/group_tests.rs"
+]

@@ -1,0 +1,67 @@
+# Design consultation: direct SAMPLER note target with a typed `NoteGateDelivery` split
+
+The frame can't be accepted as written. Five of the problems below block it under the frame's own stopping rule. One more is a pre-existing gap the frame would have to resolve. I read the code, made no edits and delegated nothing.
+
+## What the code confirms
+
+- **The revival hole is real.** On a miss, the context collector stops the sampler (`render/hot.rs:1320`, kernel `node/kernels.rs:3575-3577`, which clears `held`). The final unconditional gate write (`hot.rs:1460-1466`) then sends ONE, and `raised && !run.held` (`kernels.rs:3585`) restarts the sampler on the old zone. A singleton map has the same hole through the scalar magnitude path (`hot.rs:1350-1368`).
+- **Counting stays symmetric when `note_target` returns `None`.** The count and emit passes pair up at `1024`/`1460`, `1043`/`1240`, `1051`/`1247` and `1141`/`1380`. In `resolve_nodes`, a missing target is never read as an orphan; orphans come only from `live_notes` (`hot.rs:1657-1758`).
+- **Several other paths already handle a gate that aliases a trigger:**
+  - `gate_at` skips `magnitude.parameter == main` (`stream/crossing/hot.rs:18`), so crossing and loop restores (`looping/hot.rs:132`) don't double-write.
+  - Stream `gate_rows` filters target rows, so duplicates can't occur (`stream.rs:421-433`).
+  - Mixed `expand_slot` inserts each row once (`host/mixed_targets.rs:902-903`).
+  - Seek history forces open gates and triggers to ZERO and refuses a nonzero NoteContext row (`stream.rs:1339-1370`), so history can't revive a note.
+- **The fine-tune factor is already finite.** `Cents::LIMIT` is ±12000 (`quantities.rs:1282-1300`), so the factor stays within 2^±20. No new check is needed for that term.
+
+## Blockers
+
+**B1. Playability belongs to the node kind in Core, not to whatever the lowerer picks.**
+- With `note_control=Some`, `compile.rs:2302-2351` mints a NoteTarget and NoteAddress for every sampler node.
+- `note_binding.rs:201-217` then refuses `AmbiguousNoteScope` whenever one island has two playable nodes.
+- So every existing Envelope+Sampler island fails to compile, and so does any instrument with several connected samplers. The common test builder puts the sampler in the envelope's island on purpose (`tests/sampler.rs:177-227`).
+- That makes three of the frame's claims false: "preserve the Envelope gate when present", "multiple samplers each receive their context once", and "existing goldens remain valid". Project-side selection can't fix this. It needs a Core admission rule that the frame doesn't state.
+- Knock-on effects to inventory:
+  - `ir/resources.rs:272` marks new islands playable, which changes `max_writes_per_note` and `tuning_bytes`.
+  - Sampler-only islands without tuning now hit `ScopeWithoutTuning` (`note_binding.rs:259`).
+  - A sampler outside voice scope in a grouped plan now hits `MissingGroup` (`ir/voice_groups.rs:178-181`).
+  - The catalog's `playable` flag changes.
+  - Uncabled samplers become separate note addresses.
+
+**B2. The design contradicts written decisions, and the frame doesn't plan an amendment.**
+- ADR-0026 Q2 chose option 1 and decision 5 says the sampler "is therefore never a note's address… a note naming the sampler itself is refused". Option 2 was rejected.
+- ADR-0026 Q3 and decision 7 refuse Reverse by name.
+- The code says the same: `NoteMagnitude::Trigger` is for a kind "without being its address" (`node.rs:44-47`), and the SAMPLER doc says "address of none" (`node.rs:3291-3295`).
+- Under the process rules this is a normative change that needs its own semantic review.
+
+**B3. `note_target()` isn't the only writer of note gates.**
+- `queue_ended_notes` (`hot.rs:362-381`) and `end_mixed_compiled_producer` (`hot.rs:505-534`) read `target.control` and `target.parameter` directly, then also add the Trigger magnitudes.
+- For a direct sampler both refer to the same row, so each ended note writes ZERO twice. This happens on transport activation (`hot.rs:303-308`) and on mixed adopt and Stop.
+- It isn't audible, because the kernel only reacts to edges (`kernels.rs:3583-3606`). It still breaks the frame's "no double write / counter exactly" falsifier, and it disproves the claim that returning `None` covers cut, retirement and boundary paths.
+
+**B4. The Reverse loop wrap conflicts with the frame's own bounds rule.**
+- V1 wraps with `le-1-((ls-pos)%span)`, which equals `pos+span-1` (`synth_sampler/src/playback.rs:290-292`). That is one frame off from mirroring the forward wrap, so the reverse loop period is span−1.
+- A fractional undershoot can land in (ls−1, ls). The read then floors to ls−1, which is outside the loop, and outside the crop when the loop starts at the crop start. With ls=0 the native `floor(-x) as usize` saturates to 0 with a positive fraction, giving a wrong value.
+- The frame cites V1's formula and also requires no out-of-region read. It has to pick one, and report the difference from V1 if it picks the bounded version.
+
+**B5. The premise for the offset-1 choice is factually wrong.**
+- Existing native Forward with offset 1 sets `position = end` (`kernels.rs:3589-3593`). It then reads `frames[end]` from the whole prepared sample (`sampler_source`, `kernels.rs:3750-3758`; read at `3636-3649`) before the end check that runs after the advance (`3687`).
+- So Forward is silent only when the crop end equals the sample length. Otherwise it emits one frame from outside the crop. In Loop mode with loop end equal to crop end it wraps and keeps looping.
+- The frame justifies its Reverse offset-1 policy partly by saying Forward offset 1 is silent. That premise has to be corrected. Keeping Forward's arithmetic exactly the same also keeps this out-of-crop read, which the frame's stopping rule calls blocking.
+- The frame also doesn't say what Reverse **Loop** does at offset 1. Silencing it ends a note that V1 would loop forever, and that difference would have to be reported.
+
+## Pre-existing gap the frame must still address
+
+**B6. Negative playback rate leaves the region with no bound.**
+- `SAMPLER_PITCH` is a Hertz control. Any finite value is allowed, negative included (`node.rs:78-79`, `quantities.rs:1074`), and its law admits writes. So with pitch tracking (not Fixed), `sampler_rate` (`kernels.rs:3762-3777`) can come out negative.
+- Forward only checks the upper bound, so a negative rate travels below the start forever. A mirrored Reverse that only checks the lower bound would travel above the end forever, in Loop mode too.
+- That breaks the frame's "never outside the validated region" for reachable input. The recorded fixture uses Fixed tracking, so it isn't affected.
+
+## Non-blocking details
+
+- **Validate that a trigger-delivered note can actually start.** `note_binding.rs:228-233` leaves an empty magnitude range when a node has no scope or island. With trigger delivery, that note would silently write nothing. A compile-time check that the range holds exactly one Trigger on `(target.node, target.control)` would close this.
+- **Doc comment goes stale.** The `WritesPerNote::GATE_ONLY` doc says "every note writes at least its gate". That stops being true, although the bound is still safe because it over-counts.
+- **Changing direction across plans.** Continuation note equality (`plan/continuation/voice.rs:269`) will refuse a change of delivery type, which is safe. Carrying a sampler's state across a direction change (keep it or reset it) still needs a decision. `dormant_global_gate` requires an Envelope (`structural.rs:280`), so that path refuses, which is safe.
+- **Reverse pre-loop tail matches V1.** Between `end-1` and `loop_end`, the second interpolation tap wraps to `loop_start` (`kernels.rs:3639-3641`, V1 `playback.rs:306-321`).
+- **Already-held voice doesn't restart.** A Selected trigger on a voice whose `held` is still set doesn't restart the sample. This was already true for Envelope+Sampler.
+
+Nothing here touches the group fence or bypasses a test. The mandatory whole-PCM test stays red and 10B is unfinished.

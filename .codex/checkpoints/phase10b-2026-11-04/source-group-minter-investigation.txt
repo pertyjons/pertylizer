@@ -1,0 +1,51 @@
+IMPLEMENTATION INVESTIGATION, not an additional accepted requirement or an exit.
+Read actual files before choosing/implementing. Accepted V3 static producer shares
+remain binding; do not introduce shared mutable quota locks or post-mint refusal.
+
+Observed all real mint_keyed paths already take NoteSlot. Slot::Live retains that
+slot, key, age and generation. RangeMinter::mint_keyed (identity/hot.rs:16) and
+IdentityTable::mint_keyed (:185) are the two actual mutation points; wrappers
+CompiledRangeMinter and LiveRangeMinter delegate. Public IdentityTable::mint also
+delegates; legacy from_admitted_ranges lacks plan/slot metadata. Source callers
+schedule.rs:1587, ingress/offers.rs:92/504/614, authored/hot.rs:132,
+looping/hot.rs:257, stream/mixed/hot.rs:334.
+
+Candidate within accepted static shares: assign every producer/group grant a
+fixed disjoint identity SUBRANGE of that producer's existing range, ordered by
+full logical instrument identity. Per-producer grant sum already equals its range
+width; per-group sum across producers is <=authored max. A target-group onset
+may search only its own subrange, so B's idle indices cannot be borrowed by A and
+no mutable cross-thread counter is needed. Scalar indices remain execution
+addresses; stable instrument/group policy identity stays full logical ID.
+Compare against per-group counting before selecting, inspect actual split/copy/
+relocation/pricing machinery. This is a candidate, not implemented or qualified.
+
+Required actual work whichever representation is chosen:
+- Plan-sealed NoteSlot->group mapping and producer->grant/span, original PlanId
+  validation before mutation. No legacy range-only constructor or minter wrapper
+  may bypass policy for an actual grouped source family. Actual source origin
+  registration must reject foreign/generic tables; do not infer authority from
+  cloned plan views, labels or counters.
+- Every table/range/minter full metadata backing and copied views priced before
+  allocation or identity; preserve all originals on refusal. Split compiled/live
+  owners need their own complete charged metadata; no alias credit.
+- Whole-artifact OpenNotes admission must check the SAME group source shares;
+  otherwise an artifact could pass admission and fail later while stamping.
+  Check before mutative purge/open/steal or mint; grouped refusal leaves source
+  book/generation/minted/live state unchanged. Unsupported grouped stealing must
+  refuse; do not enable global victim selection across groups.
+- Release, stale/foreign identity, generation erosion, rebuild, panic/seek/loop,
+  whole reset/end and carry all retain original authority/accounting. A group's
+  eroded range cannot silently borrow another group's fresh indices.
+- Compatible continuation remaps PlanId/NoteSlot and may reorder targets; cached
+  maps cannot stay on old plan. Do not allocate/drop old metadata in RT. Actual
+  prepared successor packet must own both old/new charged metadata until cold
+  collection, or explicitly refuse unsupported grouped continuation preserving
+  old owners. Actual native host already uses whole-plan reset, but generic
+  contracts and existing legacy paths cannot be silently weakened. Any live
+  group/capacity relocation needs an actual proof; same aggregate width isn't one.
+- Keep execution fence until actual compiled/exact/keyed/live/authored/loop paths
+  enforce policy and all plan/source metadata is retained/priced. Scope identity
+  and pure declarations are not enforcement. Final native multi-instrument PCM
+  positive test must really pass with both instruments, zero-PCM control and
+  future original probe. All other10B work remains, no10C-E.

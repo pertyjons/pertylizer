@@ -1,0 +1,31 @@
+I found one blocker, in the new tests rather than the converter. The return-controls code itself checks out against the V1 `ReturnBus` oracle.
+
+## Blocker
+
+**1. `short_positional_return_defaults_and_explicit_invalid_optional_fields_have_distinct_evidence` asserts report paths that are never written, so the test and the new boundary entry should both fail.**
+`project_return_controls.rs:397-406` expects `SourceDefault` entries at `/song/return_busses/0/4`, `/0/6` and `/0/7` for the row `[0, "Bus", 1.0, 0.0]`. Those positions don't exist in that row. When a positional record is missing a field, `field_path` and `text` report it against the record itself (`/song/return_busses/0`), not a made-up index (`metadata.rs:209-210`, `metadata.rs:189-194`). The report builder would also refuse those coordinates: `missing_field` accepts a missing member only when its parent is an object (`source/capture.rs:163-169`). The send tests already use the record-level convention for short positional rows (`project_sends.rs:69-103`).
+- The converter is right; the test is wrong. Assert the record path, and tell the three entries apart by their snapshot destinations: `/returns/0/mix/mute`, `/metadata/color` and `/metadata/description`.
+- This also makes the hard-coded `"test result: ok. 7 passed"` for `project_return_controls` in `crate_boundary.rs:2081-2092` fail. It suggests that result was recorded without the target actually being run green.
+- The work-log falsifier "absent optional fields become exact or NativeDefault" has no working positional evidence until this is fixed. The object-form version, in the second test, is correct.
+
+## Optional detail (not blocking)
+
+**2. No track test covers the branch the shared helper newly gates.** The first work-log falsifier says the shared-helper change must not alter existing track values or reports. Reading the code, it doesn't: `MixerSourceKind::Track` still gives `NativeDefault` when `color` or `mute` is missing, matching V1, where `SequencerTrack.mute` and `color` are required. But `project_track_controls.rs` only tests invalid present values (`:450-486`), never a track with `color` or `mute` absent. If the `kind` were passed wrong or the condition inverted, those would flip to `SourceDefault` and every track test would still pass. A small regression test, one track with `color` and `mute` removed expecting `NativeDefault`, would turn this falsifier from inspection into a test.
+
+**3. `MixerControlFields::new(record, kind)` takes the kind separately from `record.kind()`** (`mixer_controls.rs:190`). Both callers are correct today. Deriving the kind from `ProjectRecordKind::Track` / `ReturnBus` (or rejecting a mismatch) would remove the chance of the two drifting apart.
+
+**4. The positional test is thinner than its object-form counterpart.** It doesn't check that a missing `solo` (index 5) produces no entry, and it doesn't cover a short positional row missing a required leaf (e.g. `[0, "Bus"]`, which should give `NativeDefault` for volume and pan).
+
+## Checked, no defect found
+
+- **Track behavior preserved:** apart from the new `kind` gate, `scalar`, `metadata`, `mix` and `row` moved over unchanged. Errors map to the same `ProjectTrackControlsError` variants as before.
+- **Defaults match V1:**
+  - name, volume and pan are required in V1, and are `NativeDefault` when missing.
+  - mute, color and description have V1 defaults, and are `SourceDefault` when missing.
+  - Present but invalid values (`null`, out-of-range RGB, a bool description) are `NativeDefault`.
+  - Field order matches V1's positional order. A present `solo` is reported as `SourceIgnored`, which the work log records as approved and which needs report V4 or later.
+- **Source and allocation binding:** owners resolve through the original batch; a foreign batch fails with `BatchContext` and an ambiguous key with `Context`. `apply_to` refuses a mismatched bus or effects ID before changing anything, and leaves sends alone.
+- **Final report coordinates:** `/returns/{index}` is looked up by stable bus ID in the final candidate, so reordering is handled. The effects ID and captured values are re-checked at that point.
+- **Poisoning:** a changed value, changed role, different source or exhausted budget all go through `report.reject`, and `finish` then fails.
+- **Fixture extraction:** `project_mixer_fixture.rs` matches the main checkout's inline send fixture exactly, and the send tests reuse it with only their own helpers left local.
+- **Boundary entries:** the oracle file list now includes the three test files that use `synth_sequencer`, and the seven listed return test names match the file.

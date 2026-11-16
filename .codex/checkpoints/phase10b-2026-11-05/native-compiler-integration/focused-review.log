@@ -1,0 +1,24 @@
+I found no defects. The blocker from `initial-review.log` is resolved: the false post-decode claim is gone, and the new test proves the timing it claims.
+
+**The tuning tests now say what actually happens.** In `SamplerResourceBank::prepare` (`sampler_core_bridge.rs`), the order is:
+1. Staged references, leases and zones are reserved and filled (165–284).
+2. `prepare_tuning` runs (287).
+3. Only then are the `decoded` staging array (288) and both candidate arrays (293–303) reserved, and the decode loop runs (304–339).
+
+- `refused_tuning_does_not_publish_staged_sample_references` says tuning is checked "after source-reference staging and before PCM decoding". That is correct.
+- Its `"tuning"` error check can only match the tuning failure. The same node then prepares successfully with the valid tuning, so the node and zone fine-tuning checks pass.
+- The semantic half of `every_fallible_bank_path_…` no longer claims anything about decoded PCM. It only compares against the old bank and checks backing.
+- No "after PCM / post-decode" claim remains in `crates/synth_project_v2` (grep is empty). `frame.txt` and `custody-repair.txt` both describe the tuning failure as pre-decode.
+
+**The new `second_payload_refusal…` test proves its timing:**
+- **Fault hook.** `faults::refuse` counts only `reserve_with` calls with more than zero entries; `push` and `insert` don't count. `PreparedSample::prepare` and `prepare_tuning` don't use this hook.
+- **Order of counted reservations.** Staged refs (2), leases (2), zones (2), decoded (2), candidate bank (3), candidate cache (3) come first. Then come the first payload (8) and the second payload (8).
+  - `after(6)` refuses the first payload, before any decode.
+  - `after(7)` lets the first payload through, runs `PreparedSample::prepare`, and pushes the result into `decoded`. It then refuses the second payload.
+  - The error is `Allocation{"PCM payload"}`. A failure inside `prepare` would surface as `"prepared PCM"`, and a failed push as `Capacity("PCM staging")`. So the error kind alone proves one complete PreparedSample was owned at the refusal. Both candidate arrays already exist then, because there are leases.
+- **Three distinct assets.** The fixture, "Second PCM" (0.375×8) and "existing" (0.625×8) have different contents, so their sha256 asset IDs differ. All are 8 mono frames, i.e. 32 bytes each, which matches the `(inherited+2)*32` check. In the warm case the bank holds only "existing", so both candidate assets are new and there are two leases.
+- **Peak check.** For 8 values the retained bound is 16 + 32 = 48 bytes; the bare payload Vec is 32. A delta of at least 48 therefore can't be met by the payload Vec alone, and it backs up the error-kind argument.
+- **Cleanup and retry.** Each refusal ends with zero net bytes and leaves samples, assets, used, both capacities and full backing exactly as before, under both cold and warm banks. The same bank then really retries: old indices are kept, the new zones map to `inherited + index`, and the old prefix is unchanged.
+- **Scope of the claim.** The test name, its comment and both evidence files describe this as an allocation refusal after the first PCM completes. None claims a semantic failure after all decoding. The other late failure points (`"prepared PCM"` inside the loop, `node.level` after it) are correctly left unclaimed.
+
+Limits: I worked read-only, so I did not run the tests or check file hashes. The pass counts, the still-red mandatory PCM test and the hash-identical production code are taken from the author's notes.

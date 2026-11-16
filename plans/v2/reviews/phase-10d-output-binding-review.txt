@@ -1,0 +1,53 @@
+I found one blocking defect, which comes from how the new code interacts with existing code, plus five optional ones. The B1 repair holds. I read the scoped files directly, did not open `.codex/`, and changed nothing. I did not run any tests.
+
+## Scope 1: focused reread of B1 — fixed
+
+- **The row checks match V1's own decoder.** `qualification.rs` has the same fields, required/default split, open (unknown) fields, `rename = "type"` and untagged `ParamValue` order (Bool, Int, Float, Choice, SampleId) as `patch.rs:113-159,370-376,578-583`. Both use derived structs, so they behave the same on duplicate keys, short sequences, extra trailing elements and the sequence form of `SampleId`.
+- **No buffering difference in V1's real path.** V1 decodes `ProjectFile` → `InstrumentState` → `Patch` directly (`project.rs:261`, `patch.rs:834-879`), with no `flatten`, untagged or content buffering in between. `serde_json` features are unified within one build, so the copied decoder and V1 agree in every configuration.
+- **The real-decoder control works.** `output_source_row_qualification_controls` compares `knowledge()` and `repaired_rows()` against real `ModuleState`/`ConnectionState` decoding for 15 module rows and 6 connection rows, under both source versions.
+- **Repaired is kept separate from genuine silence.** A graph whose IDs V1 skips at runtime stays `DecodedGraphRows`; rows V1 cannot decode become `RepairedGraphRows`. A missing or non-array pool returns `Location`.
+- **N1–N6 are addressed:**
+  - N1: the plan now says the setup rules are copied, not run.
+  - N2: new controls cover osc → KeyboardPanner with an unconnected lfo, and a graph where every cable is rejected.
+  - N3: `terminal()` is now checked directly against `find_module_by_type` over the three tiers.
+  - N4 and N5: both are documented in the plan.
+  - N6: the `metadata.rs` header is reworded.
+
+## Scope 2: `outputs.rs` and the related changes
+
+### Blocking
+
+**Blocking: a cable V1 rejects is kept in the native graph and reported as exact.**
+- **Where:** the defect is in already-committed `graph_parts.rs`; your new test exposes it.
+- **What happens:** `graph_parts` checks for cycles only among the nodes it keeps (`graph_parts.rs:916-917`) and records each kept cable as `Disposition::Exact` (`:953-964`).
+- **Falsifier, in `instrument_outputs.rs:180-212`:**
+  - With rows `amp-1→body`, `body→amp-3`, `amp-3→amp-1`, V1 rejects the third cable because it closes the cycle. The source analysis keeps 2 edges (`output_source.rs` test, lines 104-105).
+  - Once the source-only BodyResonance is dropped, the native graph keeps `amp-3→amp-1`. The test asserts that this edge exists, and the report calls it exact.
+- **Why it blocks:** this is the plan's own falsifier, "accepting a cable V1 rejects", occurring in the native graph. The graph-wide `v1_graph_execution` capability does not make a per-row "exact" claim true.
+- **Possible repair:** the output receipt already holds V1's accepted edge set (`connections()`). Either compare native edges against that set in `graph_parts`, or report the difference here. Add a control for it.
+
+### Non-blocking
+
+1. **`apply_to` silently overwrites an existing output.** It replaces `output` before comparing (`outputs.rs:125-131`), so a graph that already has a different output passes and gets replaced. That contradicts "Apply only to the original complete graph", since the original has `output: None`, which `bind` checks at line 253. Fix: require the existing output to be `None` or equal to the receipt's.
+2. **Stale worklog status.** The last paragraph of `phase-10d-work.md` says "Six initial controls pass… positional owner binding and repair report controls… remain due". Eight controls exist and `crate_boundary.rs` registers all eight with "8 passed".
+3. **One test name overstates.** `repaired_source_rows_are_explicit_in_both_receipt_and_completed_report` says repaired rows appear in the final report. In fact the report carries only one capability at the patch scope, deduplicated per (owner, capability) (`report.rs:1026-1038`). The row coordinates exist only in the receipt. The worklog wording is accurate; rename the test or emit the rows.
+4. **Gaps in the B1 control rows.**
+   - Changes to V1's `ParamValue` variants are caught only by the sample rows. `source_declaration_layouts` checks `ModuleState` fields, not `ParamValue` variants.
+   - Worth adding: a duplicate-key module object (the borrowed field view keeps the last value, while V1 rejects), an integer outside the `i32` range (falls through to Float), `{"sample_id"}` in sequence form `[5]`, and a non-string connection ID.
+5. **Port check uses V1 metadata, not the native node.** The endpoint port is checked against the V1 catalogue (`outputs.rs:344-345`). Native validation of `graph.output` checks only node ownership (`graph.rs:161-177`), never the port name. I did not check whether native Script/AudioScript domains expose the same output port names; no control covers this.
+
+### Checked and correct
+
+- **Bindings:**
+  - The receipt is tied to the original batch, allocation authority, the source document `Arc`, the unique owner path and the patch scope.
+  - All five owner identities are checked, and the effects graph output stays absent.
+- **Order of selection and losses:**
+  - Selection happens before native filtering, and an omitted owner is never replaced by another node.
+  - The ambiguity count uses the same canonical address count as `graph_parts`.
+  - Ambiguous, source-only and other omitted owners each get their own loss, separate from `Absent`.
+- **Native output meaning:** only mono `out` is written to the native graph output, matching the strict adapter (`connections.rs:545-552`). Terminal, left and right are kept as separate data-only bindings.
+- **Final report:**
+  - The report checks the final canonical graph, the owner, the source and the catalogue revision before writing anything.
+  - Every failure poisons the builder (`report.reject`, `record_inner`), and the receipt stays available after the report is written.
+- **Registration:** the export in `project.rs` and the test names and counts in `crate_boundary.rs` (7 and 8) match the test files.
+- **Worklog:** the scope statements correctly leave whole-ProjectFile decoding and DSP parity unclaimed.

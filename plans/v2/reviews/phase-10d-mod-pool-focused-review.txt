@@ -1,0 +1,38 @@
+I found three defects. All three block acceptance: one false claim, one contradiction, and one remaining hole in the conservative cable history. I read the code and tests myself, ran nothing, and didn't open `.codex/`.
+
+### Blocking
+
+**1. The report says a node's capability was unreadable when only a cable was malformed.**
+- `topology.rs:116-118` now raises `native_repair` for any malformed cable, even when every node is readable. That part is correct.
+- But `mod_grids.rs:552-558` still attaches the capability `native_mod_grid_unreadable_node_capability_projection` to the graph whenever `native_repair` is set.
+- So a graph whose only problem is a cable like `from:"bad"` or `from_port:false` is reported as having an unreadable node. That isn't true.
+- The new control at `project_mod_grids.rs:508-529` is exactly this case: all nodes readable, a malformed first cable. It checks for the `/connections` SourceRepair row but doesn't check that this capability row is absent, so the false row passes.
+- Fix direction: emit that capability only when an unknown-capability source cable was accepted, or give malformed-cable recovery its own name.
+
+**2. A Target with no `target` field gets two different omission reasons at the same path.**
+- `targets.rs:282-284` records `Omitted{InvalidValue}` at the body path when `target` is missing.
+- `config.rs:290` then records `Omitted{DependentOmission}` at that same body path.
+- `ReportBuilder::record_checked` (`report.rs:951-1040`) doesn't reject a second row for the same source path, so both rows end up in the report.
+- The other failure paths are fine because their precise reason is recorded at a child path (`…/target`, `…/target/<Variant>`) and doesn't collide with the body row.
+- The new control (`project_mod_grids.rs:567`) only covers an unresolved Instrument owner, so this case is untested.
+
+**3. A cable whose only malformed field is `to_port` leaves no cycle history.**
+- The cycle edge is recorded only inside the `if let (Some(to), Some(to_port))` branch (`topology.rs:119-135`).
+- When `from` and `to` are readable and declared but `to_port` isn't a string, no edge is recorded, even though the cycle check (`reaches`) only uses node keys.
+- Example: `{"from":10,"from_port":"out","to":20,"to_port":false}` followed by `{"from":20,"from_port":"out","to":10,"to_port":"reset"}`.
+  - Whatever string the first cable's `to_port` had, V1 would reject the second cable as closing a cycle.
+  - Native keeps it, under a `/edges` row labelled `native_mod_grid_conservative_cable_replay_v1`, so the "conservative" label is wrong here.
+- The original finding 3 named `to_port`, and the stated repair says cycle history is "recorded where possible". This case is possible but isn't covered. Leaving the input unclaimed is fine, because the port is unknown.
+
+### Checked, no defects found
+- **Repair 1 (SignalMonitor):** `port()` now looks up the module kind from the retained source/catalogue for every hosted module, and the hand-written switch is gone. Target accepts only input `in`; cheap sources accept any output label. The SignalMonitor control matches V1's four connections.
+- **Repair 2 (metadata):** for both description and position keys, undeclared or unparseable keys get InvalidIdentity, declared-but-omitted keys get DependentOmission, and colliding position keys get InvalidIdentity. The test now asserts InvalidIdentity for `"99"`.
+- **Repair 3, `from`/`from_port` part:** the sink is claimed only when `to`/`to_port` are readable and declared, a known Target source or a cycle refuses the claim, and the history edge is added only when `from` is known. No IDs are invented. Both malformed-writer controls reject the later shadowed writer, and the actual V1 decoder refuses those inputs.
+- **Repair 6 (repair flag):** bad node keys and Target-tagged nodes with unreadable bodies no longer set `native_repair`. A missing `connections` field gets SourceDefault first. A well-formed cable from an unknown-capability node is flagged only after it passes the sink, claim and cycle checks.
+- **Repair 4 (cheap-source labels):** non-`out` labels are normalised to `out` under the SourceType policy `v1_mod_grid_ignored_cheap_source_label_v1`. Bad Target inputs are still omitted, which matches V1: Target dispatch requires `to_port == "in"` (`mod_grid_build.rs:201`).
+- **Repair 7 (`combine`):** it now uses a derived `SourceCombine{Add}`, which accepts both the string and map forms, matching V1's derived `CombineMode`. `scope`, transport `source` and the Global target also accept the map form, as the control checks.
+- **Repair 8 (metadata maps):** `node_positions` that isn't a map gets a NativeDefault row at the layout's nodes; `node_descriptions` that isn't a map gets an explicit omission, even when no nodes are kept.
+- **Repair 9 (budget):** preflight bounds `scope`, `combine`, transport `source`, AudioTap `source`, the Global target value, Track/Instrument `param` and both `module_type` fields before owner filtering. All six oversized controls use an invalid graph ID and assert `Record(Limit)` with the allocation unchanged.
+- **Pending profiles:** AudioTap and the resource-module and non-voice profiles still stop with Pending before child allocation, rather than being reported as unsupported.
+- **Test plumbing:** the driver's nine names and the "9 passed" line match the test file. The root composition still asserts 8 nodes and 6 edges and emits its report against one final candidate.
+- **No forbidden changes:** no wire, schema, `unsafe` or shipping-dependency changes in scope.

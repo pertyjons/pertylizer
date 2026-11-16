@@ -1,0 +1,27 @@
+Independent focused semantic review by Claude; read-only, no delegation; exit 0.
+
+Review is finished; I read the inventory, the retained review, the bridge sources, the corpus projects and the master plan. Findings below.
+
+**No remaining blocking defects in the focused scope.** All four repairs hold against source, and both master-plan prerequisites are stated correctly. Three low, non-blocking defects remain.
+
+## Defects (all low)
+
+1. **`module-readiness.md:185` — "Both … are gaps" undercounts.** `sends-returns-master.ptz:89` also authors filter `env_amt: 0.0`, the same refusal recorded for subtractive-voice. Fixing return admission and Reverb would still leave the project refused as authored. The row does not say Reverb alone suffices, so check (1) passes; the word "Both" just reads as exhaustive.
+
+2. **`module-readiness.md:183-184` — the 0.25 requirement is only implied.** The mod-matrix and instrument-inserts rows name the source `env_amt: 0.0` but rely on "also" pointing back to row 180 for the host's 0.25 requirement. Each row is otherwise accurate; a reader taking a row alone does not see the requirement.
+
+3. **`module-readiness.md:98-105` — the refusal test is not cited.** The source list omits `owned_patch_native_dsp.rs`, whose case `(3, "env_amt", json!(0.0), "envelope_amount")` at line 167 is the direct evidence for the claim in rows 180, 183 and 184.
+
+## Verified
+
+- **(1) Returns and Reverb:** `owned_patch.rs:1016-1027` refuses non-empty `data.returns` in `validate_settings`, called at `:1373` before effect preparation at `:1375-1382`. The reverb sits in `return_bus_effects` (`sends-returns-master.ptz:290-296`) and `owned_patch_effects.rs` has no Reverb arm. Row 185 and ordering item 5 (lines 213-215) both state the two gaps separately.
+- **(2) `env_amt` 0 versus 0.25:** all three projects have `env_amt: 0.0` at line 89. The bridge requires `envelope_amount` 0.25 (`owned_patch_native_kinds.rs:78-82`). The test `saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication` expects `Fault::Unsupported` with field `envelope_amount` for exactly that value.
+- **(3) K definition:** line 48 defines K as a same-family Core kernel and excludes generic utility primitives. `limiter` and `mixer` are M with that exclusion stated; `Mix`, `SoftClip` and `HardClamp` in `node.rs` are generic. K is given only to `script` and `audio_script`, which have `Script` and `AudioScript` kinds.
+- **(4) All-modules fixture:** the snapshot lists 71 types for `all-modules-reference.ptz`, and the fixture has zero occurrences of `sid_oscillator`, `signal_monitor`, `spatial_panner` and `transient_shaper`. Line 188 matches.
+- **Phase 12:** lines 113-114 match the precondition at `master-plan.md:2537-2538` (native V2 node or reviewed intentional exclusion).
+- **Phase 10D recovery:** lines 218-220 are consistent with P10C-R003 (`master-plan.md:2212-2219`, `:2300-2306`, `:2351-2353`, `:2444`). The plan is stricter in wording: R003 must be discharged before 10D may exit, as well as before any native recovery consumer activates. The document's "before activation" does not contradict that.
+
+## Not verified
+
+- This was a source reading only; no refusal was observed by running anything.
+- I did not re-check the unchanged rows, counts or hashes covered by the earlier review.

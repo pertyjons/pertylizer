@@ -1,0 +1,86 @@
+{
+  "scope": "Repaired grouped software source/callback/raw-epoch witnesses + owned stamp factory and actual app consumer; not full Native/group/10B acceptance",
+  "final_hashes": "source-hashes-command-capture-final.txt",
+  "bridge_tests": {
+    "exit": 0,
+    "passed": 3,
+    "reset_variants": 2
+  },
+  "stamp_test": {
+    "exit": 0,
+    "passed": 1
+  },
+  "core_mixed_lib": {
+    "exit": 0,
+    "passed": 1490,
+    "existing_ignored": 2
+  },
+  "mixed_integrations": {
+    "exit": 0,
+    "passed": 134,
+    "existing_ignored": 2
+  },
+  "core_mixed_clippy": {
+    "exit": 0,
+    "warnings": 0
+  },
+  "msrv_1_98_core": {
+    "exit": 0,
+    "bridge": 3,
+    "stamp": 1
+  },
+  "featureless_group": {
+    "exit": 0,
+    "passed": 38
+  },
+  "evidence": {
+    "exit": 0
+  },
+  "python_tests": {
+    "exit": 0,
+    "passed": 52
+  },
+  "headless_product_mixed_clippy": {
+    "exit": 0,
+    "warnings": 0
+  },
+  "headless_product_lowering_tests": {
+    "exit": 0,
+    "passed": 402,
+    "existing_ignored": 3
+  },
+  "headless_product_msrv_check": {
+    "exit": 0
+  },
+  "fmt_diff_hash": {
+    "exit": 0
+  },
+  "reviews": {
+    "original": {
+      "process_exit": 0,
+      "blocking_findings": 4,
+      "minor_findings": 2,
+      "qualification": "rejected historical proof; repaired before reread"
+    },
+    "focused": {
+      "process_exit": 0,
+      "blocking_findings": 0,
+      "qualification": "all6 findings repaired/accurately scoped",
+      "notes": [
+        "compiled policy not directly observed; wording corrected",
+        "public method only internal callers at review; actual app consumer subsequently wired"
+      ]
+    },
+    "consumer": {
+      "process_exit": 0,
+      "defects": 0,
+      "qualification": "actual external caller validates pub; no behaviour/fee/feature change",
+      "optional_observation": "existing parent/core epoch copies immutable and equal; no current defect; no further change"
+    }
+  },
+  "live_reviewers_and_builds": [],
+  "complete_repository_gate": "not run; no commit",
+  "public_group_compile": "still fenced",
+  "native_recorded_asset_positive": "previous verifiedRED at secondinstrument binding; no native compiler change/rerun",
+  "goal": "ALL10B active; stopbefore10C-E"
+}

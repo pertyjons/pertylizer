@@ -1,0 +1,81 @@
+{
+  "goal": "whole10Bactive",
+  "phase_acceptance": false,
+  "index_implementation": "uncommitted pending independent review",
+  "core_lib": {
+    "exit": 0,
+    "passed": 1402,
+    "failed": 0,
+    "ignored": 1,
+    "filtered": 0
+  },
+  "purity": {
+    "exit": 0,
+    "passed": 15
+  },
+  "workspace": {
+    "exit": 0,
+    "session": 29323
+  },
+  "core_default_clippy": {
+    "exit": 0,
+    "session": 70259
+  },
+  "core_mixed_clippy": {
+    "log": "clippy-mixed.log",
+    "note": "combined shell ran clippy then mixed-lib; extra-gate explicitly recaptures clippy exit"
+  },
+  "mixed_lib": {
+    "exit": 0,
+    "passed": 1552,
+    "failed": 0,
+    "ignored": 2,
+    "filtered": 0
+  },
+  "msrv_core_mixed_alltargets": {
+    "exit": 0,
+    "session": 95521
+  },
+  "evidence": {
+    "exit": 0,
+    "session": 77945
+  },
+  "python": {
+    "exit": 0,
+    "note": "52tests; shell subsequent rg found no stale symbols and returned1"
+  },
+  "independent_review": {
+    "state": "terminal",
+    "session": 60519,
+    "exit": 0,
+    "blockers": 0,
+    "minor_findings": 2,
+    "log": "code-review.log",
+    "findings_read_and_reported": true,
+    "repairs": "Documented pre-plan group exclusions; positive faults::after(5) control. No runtime behavior or evidence method changed after review."
+  },
+  "extra_gate": {
+    "state": "terminal",
+    "session": 10805,
+    "exit": 1,
+    "results": "gate/results.json",
+    "only_failure": "Untouched whole recorded PCM positive at public VoiceGroupExecutionUnavailable, 199 passed/1 failed/0 ignored/0 filtered"
+  },
+  "final_author_checks": {
+    "core_lib": {
+      "session": 5899,
+      "exit": 0,
+      "passed": 1402,
+      "failed": 0,
+      "ignored": 1,
+      "filtered": 0
+    },
+    "docs_python": {
+      "session": 68648,
+      "exit": 0,
+      "python_passed": 52
+    },
+    "diff_check": 0
+  },
+  "scope_status": "Independent review closed with no blockers; two minor repairs author-audited and affected checks passed. No full-phase or complete-current-repository acceptance."
+}

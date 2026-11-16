@@ -1,0 +1,17 @@
+Reviewed native sampler resource test promotion
+
+Four explicit Rust test paths copied after declared blockers were repaired,
+targeted checks passed and the final narrow read found no blocker. Existing
+prefixes were verified unchanged, new paths absent and all source/destination
+hashes checked. Backups: /home/per/.cache/pertylizer-10d-sampler-resource-promotion-bzqot2_y
+No production type/schema/runtime/dependency/format or .codex content changed.
+No staging, commit, branch change, merge or push occurred. The earlier core gate
+failed on linker SIGBUS and remains a failed record. Workspace doctests then
+passed in a separate disk-backed TMPDIR run. Its crash cause remains unproven;
+that retry does not qualify the whole gate. A fresh 19-command run is due.
+
+Promoted SHA256:
+89caa4fd48433ae2bb99b3a78a71b50c30e9bcc563bfa7c7869cecdb398c5d5b  crates/pertylizer/tests/support/best_effort_corpus.rs
+c0336306aadff68fe50696e749e8d0bbecf052faa9c07bf6ac9cefc45d328893  crates/synth_project_v2/tests/sampler_runtime_bridge.rs
+a76f73fc70ea390a73e31089866be763f61f34a9d27cdf1e3624b11742588078  crates/synth_project_v2/tests/support/native_sampler_map_runtime_protocol.rs
+643edcfe5263400d55d08321e4fb83eccc283bf090655fe12e66e58d6d5c2ca0  crates/synth_project_v2/tests/support/native_sampler_map_runtime_probe.rs

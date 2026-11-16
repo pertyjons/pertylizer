@@ -1,0 +1,41 @@
+I reread the bounded repair scope and found one remaining defect. It is a single false phrase in the work record, not in code or tests. I didn't run anything, and I didn't open `.codex`.
+
+## Defect
+
+**The repair summary misstates which fixture modules lack ports** (`plans/v2/phase-10d-work.md`, final repair paragraph).
+- It says "only the fixture's Chorus lacked effect module ports". That is false. The fixture's Delay (node 3) and LevelMeter (node 4) also have no ports: Delay has `"ports": []` at `catalogue.json:655`, and the review lists all three visualizers as port-less.
+- It also misreports the review, which said the omission reason held for eight of the ten unhosted kinds and failed only for Compressor and EQ.
+- The corrected checkpoint sentence ("because Chorus has no catalogue module ports … Compressor and EQ do have catalogue ports") is accurate. Only this summary phrase is wrong.
+- A wording fix closes it, for example: "only the fixture's Chorus cables are omitted because the module has no ports; Compressor and EQ declare ports."
+
+## Blocker 1 (register counts): closed
+- The register has 13 `"status": "gap"` entries out of 104 total, leaving 91 field addresses. The 13 are 3 `hosted_descriptor_mapping`, 9 `legacy_target_resolution` and 1 `note_input_ordinal`.
+- `state-ownership.md:780` and `:787-788` now say the same, and the master-tap gap is gone.
+- `Module.seed` is a `field_address` (`mod.module.seed`). The ledger table's extra seed row is therefore a route declaration, not a fourth gap, which matches the work record ("three Module fields and seed").
+
+## Blocker 2 (cable reason): closed, apart from the phrase above
+- The checkpoint text now limits the omission to Chorus and says Compressor/EQ edges are kept with the factory-unhosted disclosure.
+- I traced the fixture's cables by hand:
+  - Cables 0–1 go to or from Chorus and are omitted.
+  - Cable 2 is shadowed by cable 1.
+  - Cable 3 depends on the omitted AudioScript.
+  - Cable 4 is shadowed by cable 3.
+  - Cables 5–6 go to or from the Compressor and are kept.
+- That gives exactly the 8 nodes and 2 edges the control asserts. It also checks that the Compressor's `in_l` and `out_l` edges exist, that cables 5–6 have Exact rows and no omission, and that the Compressor (`grid.nodes[4]`) gets both unhosted capabilities.
+- The production oracle (`native_project_parameters.rs:14153`) asserts no host ID for nodes 2, 3, 4 and 5 (including the Compressor), host IDs for 7, 8 and 10, two targets, and `source.is_none()` on both.
+
+## Optional hardening: all present as claimed
+- **Positional missing params:** case 0 requires a NativeDefault row with the missing-parameter policy at the exact `…/Module` anchor, and no row under `…/Module/1`, so no positional index is fabricated.
+- **Null container and invalid leaves:** the null container and each invalid leaf (`mix`, `voices`) require both a `ValueChange(NativeDefault)` row and an `Omitted(InvalidValue)` row at the exact path. This matches `parameter_object.rs:399-401`.
+- **Comment:** `parameter_object.rs:389-390` is corrected.
+- **Width, foreign batch, budget:** the new two-version control covers:
+  - an actual f32 width change (`0.10000000000000002`, SourceNumeric with `v1_mod_grid_direct_f32_decode_v1`);
+  - a foreign batch from the same authority, refused as `Reservation(BatchContext)` with an unchanged snapshot;
+  - a budget of `count - 1` rows, which gives `Budget` and then `Failed`. That limit is exact because `emit` emits only this one trace.
+- **Test list:** `crate_boundary.rs:2149-2182` names 31 tests and expects 31 passes, and the third oracle is named at line 2694.
+
+## Nits (not blocking)
+- At `state-ownership.md:792-793`, "the latter" now follows the inserted pooled-conversion sentence, so it no longer clearly refers to the input-ordinal and legacy-target gaps.
+- The oracle's `create_voice_module` refusal list leaves out Compressor. Its missing host ID already covers this.
+
+Once the one phrase is fixed, this bounded repair scope is clean. I didn't reopen the Matrix, target, Sampler or Script work. Full original Phase 10D and its automation remain incomplete.

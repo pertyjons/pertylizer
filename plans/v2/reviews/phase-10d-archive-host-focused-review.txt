@@ -1,0 +1,51 @@
+The ZIP64 extra-field and EOCD findings are parser differentials, not exploits. I didn't run any code; every finding comes from reading the host sources next to the pinned `zip` 8.6.0, `flate2` 1.1.9 and the `synth_project_v2` format reader. I found four defects. The three repairs you asked about hold up, with one gap: truncation is still untested (finding 5). `.codex/` was not reviewed.
+
+## Defects
+
+**1. ZIP64 extra fields are read differently from the pinned reader, so V1 dispatch can return JSON the product would never read (medium).**
+- `expanded()` (`crates/pertylizer/tests/support/native_archive/directory.rs:279-330`) follows the spec: it reads a ZIP64 value only when the matching 32-bit field is `0xFFFFFFFF`.
+- The pinned `zip` 8.6.0 (`extra_fields/zip64_extended_information.rs:182-213`) does something else. When the field length is 24 or more, it reads uncompressed size, compressed size and header offset unconditionally.
+- So a central record can carry ordinary 32-bit values plus a 24-byte ZIP64 field with different ones. The host then reads `project.json` from one local header and span, and `bundle.rs`'s `by_name` reads another.
+- Both readers check the same central CRC, but a CRC32 collision is trivial to forge. So `DecodedArchive::Legacy { project_json }` can hold JSON the V1 reader would never see.
+- On the native side, an archive whose ZIP64 values contradict its 32-bit fields is accepted, and other readers would read it differently.
+- No test covers this. The `unicode_path_dispatch_matches_pinned_reader…` test proves name parity only.
+
+**2. NOW.md's pending approval is too narrow for the codec it plans to integrate (medium).**
+- NOW.md's next actions ask only for the production `synth_project_v2` → `zip` edge, then say "integrate the codec".
+- The decoder being qualified calls `flate2::Decompress` directly (`member.rs:3,120`) and `crc32fast` directly (`member.rs:26`, `directory.rs:261`).
+- Placing it as qualified therefore needs direct `flate2` and `crc32fast` shipping edges, and the plan doesn't name them. Either the approval request must list them, or the plan must state that integration will re-qualify against a `zip`-only implementation.
+
+**3. The `rust_backend` setting on the new `flate2` dev-dependency has no effect (low).**
+- `crates/pertylizer/Cargo.toml:163` requests `rust_backend`.
+- But `zip`'s `deflate` feature turns on `flate2/zlib-rs` (`zip-8.6.0/Cargo.toml:95-118`).
+- With both on, `flate2` 1.1.9 always picks zlib-rs (`ffi/mod.rs:69-77`).
+- So the exact-StreamEnd and `total_in` behaviour the tests confirm is zlib-rs's, not miniz_oxide's. If production copied this declaration without `zip`'s features, it would silently switch to a backend that was never tested.
+
+**4. The work record still makes one premature qualification claim (low).**
+- `phase-10d-work.md` opens the section with "Candidate under qualification".
+- It later says "The host qualifies container/data behavior only…", which is present-tense qualification.
+- It should be conditional or prospective ("can qualify only…"), matching NOW.md's "review and qualify".
+
+## Test gap in a repaired claim
+
+**5. The test named for truncated streams doesn't actually truncate (low).**
+- `compressed_tail_and_truncated_stream_refuse_even_with_matching_decoded_crc` (`tests.rs:641-650`) zeroes the compressed span.
+- `0x00` decodes as a non-final stored block with LEN=0 and NLEN=0. That is invalid, so the decoder raises a corrupt-data error. The stream is never cut short.
+- The branch that rejects a truncated or stalled stream (`member.rs:143-145`) is never reached. A real test would cut the compressed span short while the declared length and CRC stay consistent.
+
+## Lower-severity dispatch differences
+
+**6. V1 root selection matches the pinned reader only for Unicode Path overrides (low).** These cases fail open: the host returns Legacy dispatch for archives the product reader rejects or reads as empty.
+- **End-of-directory selection** (`directory.rs:121-141`): the host needs a footer whose comment ends exactly at end-of-file. The pinned reader (`spec.rs:811-865`) takes the first footer found scanning backwards whose comment fits, and returns at once for an empty one. A fake empty footer hidden in the real footer's comment makes the product see an empty archive, while the host dispatches V1.
+- **Extra fields the pinned reader checks and the host ignores:** Unicode Comment `0x6375` (CRC and UTF-8), NTFS with a length other than 32, extended-timestamp flag/length mismatches, and AES. On these the product rejects the whole archive and the host still dispatches.
+
+**7. `encode()` leaves output in the writer after refusing (low; the document puts durability out of scope).**
+- `InputLimit` is checked only after `archive.finish()` (`codec.rs:41-44`), so a complete, valid archive is already written when `Err` comes back.
+- On any earlier `?` failure, `ZipWriter`'s `Drop` (`zip-8.6.0/src/write.rs:2022-2032`) finishes a partial archive into the writer.
+- In both cases the writer has been consumed, so the caller has no handle left to discard the output.
+
+## Repairs that check out
+
+- **Compressed-stream tail:** `finish()` (`member.rs:91-101`) rejects any compressed bytes still unread or still in the input buffer after StreamEnd. It also rejects a decoded length or CRC mismatch. The budget's 1-byte probe read (`format/read.rs:147`) always triggers this check.
+- **Unicode Path effective name:** it reproduces the pinned reader's sequential override, checking each CRC over the current name and requiring UTF-8. It's applied to central names for dispatch. Native names must match their raw, local and effective forms.
+- **ZIP64 writer sizing:** `large_file(true)` makes the writer emit ZIP64 sizes for both local and central headers. The host parses these correctly, including header offsets at or above 4 GiB.

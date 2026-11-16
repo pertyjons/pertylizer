@@ -1,0 +1,39 @@
+I found two defects. Neither is a false native value or an endpoint substitution. The first is a wrong report classification, the second a missing control.
+
+## Defects
+
+**1. A reference to an owner that was never declared is reported as `DependentOmission` instead of `InvalidIdentity`.** In `crates/synth_project_v2/src/conversion/project/arrangement.rs:258` and `:268`, the `_ =>` arm of both endpoint resolutions treats `Undeclared` the same as `AbsentPool` and `UnavailablePool`:
+
+```rust
+ReservedOwnerResolution::Ambiguous(_) => return Ok(Err(Omission::InvalidIdentity)),
+_ => return Ok(Err(Omission::DependentOmission)),
+```
+
+- **Wrong claim in the report:** a `pattern_id` or `track_id` with no source declaration is reported as if its target existed and was later omitted. ADR-0102 lines 60–63 and 76–78 treat an invalid required identity as its own omission category.
+- **Inconsistent with every sibling:** `sends/source.rs:63`, `track_controls.rs:318`, `global_effects/source.rs:219` and `sidechain.rs:231` all map `Ambiguous | Undeclared` to `InvalidIdentity`, and only `AbsentPool | UnavailablePool` to `DependentOmission`.
+- **Wrong-kind results are hidden:** the same wildcard also catches `Reserved(<non-Pattern or non-Track owner>)`. That is an internal role inconsistency, and `sends` treats it as a fatal `Context` error (`sends/source.rs:68`). Here it is silently reported as a dependent omission.
+- **No test pins this:** `ambiguous_missing_omitted_and_invalid_endpoints_never_choose_a_replacement` only checks that there are 6 `Omitted` rows. It never checks the reason per row, so the undeclared case (`{"pattern_id":8,...}`) and the omitted-pattern case (`{"pattern_id":5,...}`) can't be told apart.
+
+**2. No control tests the declared fail-closed binding contract.** `ProjectArrangementError::BindingsPending` (`arrangement.rs:281-287`) is the stated guard until the automation join exists. None of the eight `project_arrangement` tests creates a retained pattern with non-empty `node_slots` and requires preparation to refuse. If the guard regressed, the result would be a placement whose bindings don't match its pattern's slots, and only later native validation would catch it. Since you list this behaviour as part of the scope, it needs its own falsifier.
+
+## Checked and found consistent
+
+- **Field order:** `PATTERN_PLACEMENT` matches V1 `synth_sequencer::PatternPlacement` (`song.rs:253-273`).
+- **V1 defaults:**
+  - Only `length_override` and `loop_mode` carry `#[serde(default)]`, so the short sequence `[9,4,0,0.5,1.5]` gets `SourceDefault`, anchored at the parent.
+  - A `null` override is `Exact` absence.
+  - `PlacementLoopMode::default()` is `Repeat`, and both the V1 and native loop modes are `snake_case`.
+- **`arrangement` field:** it is required on V1 `Song` (no `#[serde(default)]`, `song.rs:378`), so `NativeDefault` for a missing or unreadable pool is correct.
+- **Key and type widths:**
+  - `LegacyPatternKey` is u32 and `LegacyTrackKey` is u16, matching V1.
+  - V1 `Tick(u64)` maps to `SongTick(u64)`.
+  - V1 `Duration(u32)` maps to `TickSpan(u64)`, and the `SourceRepair` for values wider than u32 is correctly scoped.
+- **Scalars:**
+  - V1 `Gain` and `Semitones` are transparent f32. The binary32 decode comes before checked construction of `LinearGain` (which requires ≥0 and turns −0.0 into +0.0) and `Transpose` (any finite value, keeps −0.0).
+  - V1 accepts a negative gain such as −1 (the test calls it "bad"), but native `LinearGain` can't store it and V1 has no setter. A `NativeDefault` of unity, reported as such, follows ADR-0102 lines 64–78.
+  - Policy names reuse the shared `v1_direct_binary32_decode_v1` and `native_zero_canonicalization_v1` names.
+- **Missing positional members:** they anchor at the parent through `metadata::field_path` (`metadata.rs:203-211`), so no source coordinate is invented.
+- **Preflight order:** the raw count and every record's field budget are checked in `raw_pool` before any endpoint resolution. Allocation happens only after the end-overflow check, so an omitted occurrence never takes an ID.
+- **Report coordinates:** `/placements/{index}/pattern/{field}` matches the externally tagged `snake_case` `Placement` serialization and the native field names. Indices come from the final mixed order.
+- **Report-time checks:** the pattern subsequence is compared exactly (order, values, endpoints, bindings). The endpoint map and instrument-track set are re-captured from the final candidate. Duplicate placement IDs are refused, and automation placements on protected ordinals are refused.
+- **Boundary driver:** the test names listed for `project_arrangement`, `project_track_set`, `project_transport`, `project_return_set` and `project_root_composition` match the actual `#[test]` functions. The legacy-oracle allowlist only covers files that literally mention `synth_sequencer`, and the new shared fixture doesn't.

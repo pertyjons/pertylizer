@@ -1,0 +1,48 @@
+**Verdict: no blocking defects.** All of B1–B4 and N1–N6 are resolved. I found no remaining contradiction, false claim or contract hole that an implementer couldn't fill. This read does not accept the future complete sample converter.
+
+## How the original findings are resolved
+
+- **B1 (ambiguous aliases): resolved.**
+  - Aliases are refused in three places: when the map is built (extension lines 31–36), when evidence is prepared (87–90), and in controls that include aliases with equal bytes (158–159).
+  - Reusing the planner's last-wins alias rule is explicitly forbidden.
+  - The premise checks out in the source: `LegacyWaveKey::parse` uses `u64::from_str`, which accepts `01` and `+1`. The census logic already exists at `capture.rs:226-229`.
+  - Omitted and decoded rows on the same member refuse each other in either order (124–125).
+- **B2 (one-to-one mapping): resolved.**
+  - The map is one-to-one (37–40), can be bound only once (51–52), and every record path checks rows against it (52–54).
+  - Repeated rows are idempotent (122–124).
+  - There is a control for two sources with equal bytes (162–164).
+  - Native IDs are opaque, so the map is now the declared identity, which settles the many-to-one question.
+- **B3 (policy drift): resolved.** Lines 57–83 state the law as fixed and require a new policy ID for any change. The numerics match the code:
+  - PCM16 divides by `i16::MAX`, i.e. `/32767` (`legacy_sample_assets.rs:232`).
+  - PCM24 uses `exact_pcm24(..) / 8_388_607.0` (line 238).
+  - Non-finite values are refused (`assets.rs:331-334`).
+  - The PCM header layout matches (`assets.rs:342-345`).
+  - V1 ignores `_target_rate` (`bundle.rs:310`), so "no resampling" also matches V1.
+- **B4 (contradiction with V3): resolved.** V3 lines 61–70 and 132–144 are rewritten, and extension lines 138–141 name the superseded rules. I found no leftover sentence that conflicts.
+- **N1–N6: resolved.**
+  - Evidence is prepared before the waves are consumed, which fits `plan_legacy_library_graph`'s `Vec<LegacyWaveCapture>` (`library.rs:206`).
+  - The `AssetId` wording is now correct (`assets.rs:80-89`).
+  - Both rows must share a coordinate, and every mapping needs both rows at finish (128–131).
+  - The controls are now testable.
+  - Metadata and Sampler references are separated (146–153).
+  - The original `AssetId` is kept (95–96).
+
+## Non-blocking points
+
+1. **"Pinned hound 3.5.1" is only true through `Cargo.lock`.** The workspace manifest has `hound = "3.5.1"` (`Cargo.toml:110`), which is a caret requirement, so the exact version is fixed only by `Cargo.lock:2180-2181`. A semver-compatible `cargo update` would swap the parser under an unchanged policy ID. Line 81 already requires a control that pins the parser version, so this is fillable. Choosing between a manifest `=` pin (a dependency edit) and a test that checks the version in the lockfile is an implementation decision.
+2. **The doc never says a `DecodedSample` action must be unforgeable.** `ReportAction` is a public, `Clone` enum with public fields (`report.rs:208-233`), and `record_at` is public (`report.rs:781`). Line 115's check against "the prepared proof" assumes the action carries the opaque `SampleDecodeEvidence`. The doc should say that variant can only be built from that evidence. Otherwise a caller could emit a decoded row with no decoder proof. Line 17 already rules this out, so it's fillable.
+3. **"No invented path hint" (line 115) is vague.** Say `path_hint: None` explicitly. The existing producer already does this (`metadata.rs:300-302`), and the "wrong native origin" control needs a fixed expected value.
+4. **The map is not checked against metadata rows.** "All Sampler/metadata/reference traces must consume this same map" (43–44, 148–150) is a converter obligation. The builder does not check `Entity(Sample)` rows at metadata coordinates against the bound map, yet the map's defence against equal-content swaps relies on that later frame. Lines 151–153 defer it. One sentence saying generic rows are not checked against the map would stop readers assuming they are.
+5. **The refusal list omits a zero sample rate.** `SourceSampleRate::try_from` already refuses it (`assets.rs:144-151`), and "representable checked PCM shape" covers it. Wording only.
+6. **Two minor wording points:**
+   - The "old profiles refuse…" sentence (133–134) can only apply to bind and record. `SampleMappings::new` and `SampleDecodeEvidence::capture` run before any builder exists.
+   - "Unique chosen member" (V3 line 66) is left over from the alias-selection wording. Harmless.
+
+## Checked and correct
+
+- Native `SampleId` serializes as a decimal string (`identity.rs:136-139`, `72-75`).
+- `v1_wav_decode_v1` is a valid `PolicyId` (`report.rs:57-66`).
+- `AllocationBatch` exists (`authoring.rs:95`).
+- The existing rules for repeated `Unqualified` rows match V3's text: same coordinate is idempotent, a different coordinate refuses (`report.rs:850-862`).
+- Blob rows already get the blob source shape (`report.rs:511-514`).
+- The status text in `phase-10d-work.md:1088-1100` claims nothing beyond the design.

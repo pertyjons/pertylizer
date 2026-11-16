@@ -1,0 +1,12 @@
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+enum HeadState { Retired {} }
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Association { Untitled {} }
+fn main() {
+    assert_eq!(serde_json::to_string(&HeadState::Retired {}).unwrap(), r#"{"state":"retired"}"#);
+    assert_eq!(serde_json::to_string(&Association::Untitled {}).unwrap(), r#"{"kind":"untitled"}"#);
+    println!("retired unknown field rejected: {}", serde_json::from_str::<HeadState>(r#"{"state":"retired","capture":"unexpected"}"#).is_err());
+    println!("untitled unknown field rejected: {}", serde_json::from_str::<Association>(r#"{"kind":"untitled","original":"unexpected"}"#).is_err());
+}

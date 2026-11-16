@@ -1,0 +1,38 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.13s
+     Running tests/project_root_composition.rs (target/debug/build/synth_project_v2/478a99fa585d94ea/out/project_root_composition-478a99fa585d94ea)
+
+running 31 tests
+test complete_conversion::file_root::conversion_failure_retains_source_and_reservation_until_explicit_cancel ... ok
+test automation_join::occurrence_absence_defaults_and_invalid_clocks_have_explicit_dispositions ... ok
+test automation_targets::automation_module_selectors_follow_actual_script_histories_and_keep_resource_identities_distinct ... ok
+test automation_join::unplaced_fixed_curves_get_generated_zero_occurrences_and_relative_curves_stay_unplaced ... ok
+test complete_conversion::file_root::foreign_and_cancelled_converted_jobs_refuse_before_instance_mint_and_return_the_job ... ok
+test complete_conversion::preparation_and_late_report_limits_return_no_validated_conversion_product ... ok
+test complete_conversion::file_root::root_job_converts_its_exact_source_and_namespace_then_stages_without_registering_the_successor ... ok
+test complete_conversion::file_root::post_mint_staging_refusal_keeps_job_reservation_and_never_registers_the_successor ... ok
+test complete_conversion::bundled_assets_survive_complete_conversion_and_asset_limits_fail_before_output ... ok
+test automation_targets::retained_instrument_descriptor_mismatches_are_inactive_not_invalid_source_identities ... ok
+test automation_join::fixed_occurrences_survive_source_host_collisions_while_absent_hosts_are_explicit ... ok
+test automation_join::extracted_lanes_create_independent_clips_and_copy_source_windows_without_flattening ... ok
+test automation_targets::automation_target_resolution_rejects_foreign_source_plans_and_foreign_batches_without_allocating ... ok
+test automation_join::unreadable_track_pools_and_relative_host_losses_name_the_actual_dependency ... ok
+test automation_targets::session_dependent_instrument_winners_are_not_guessed_and_signal_monitor_dispatch_is_qualified ... ok
+test automation_targets::instrument_automation_selects_lowest_existing_source_instance_and_never_promotes_an_omitted_winner ... ok
+test complete_conversion::complete_conversion_returns_one_validated_document_assets_and_mandatory_report ... ok
+test complete_conversion::resource_review_mod_grid_compound_sampler_reference_has_complete_dispositions ... ok
+test automation_join::derived_limits_and_omitted_lane_ordinal_reuse_refuse_before_allocation ... ok
+test external_targets::changed_external_script_selectors_and_owners_poison_the_target_report ... ok
+test composed_root_traces_accept_a_final_join_with_derived_tracks_and_placements ... ok
+test complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions ... ok
+test automation_join::joined_reports_reject_changed_values_owners_placements_and_wrong_lineage ... ok
+test external_targets::external_target_trace_refuses_old_reports_and_an_exact_late_row_budget ... ok
+test external_targets::concrete_script_histories_and_resource_scalar_spaces_survive_prefix_mismatches ... ok
+test implemented_root_stages_keep_one_original_batch_and_emit_against_one_final_candidate ... ok
+test complete_conversion::resource_review_invalid_metadata_compounds_and_empty_tables_have_leaf_dispositions ... ok
+test complete_conversion::resource_review_metadata_omissions_keep_native_values_and_exact_child_originals ... ok
+test complete_conversion::saved_focus_uses_real_zero_and_source_first_fallback_without_native_promotion ... ok
+test complete_conversion::resource_review_invalid_root_and_grid_sampler_compounds_preserve_fallback_and_originals ... ok
+test complete_corpus::bundled_plain_projects_convert_and_round_trip_with_verified_mandatory_reports ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.68s
+

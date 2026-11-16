@@ -1,0 +1,13 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.10s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-40630298d809f252)
+
+running 5 tests
+test stream::mixed::initial_storage_tests::structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_their_tokens ... ok
+test stream::mixed::initial_storage_tests::initial_quote_is_pure_and_bounds_actual_keyed_exact_peak_and_full_retained_owner ... ok
+test stream::mixed::initial_storage_tests::bounded_placement_preserves_parent_timing_errors_for_both_input_families ... ok
+test stream::mixed::initial_storage_tests::fixed_tokenizer_matches_parent_on_grouped_and_legacy_structural_and_capacity_errors ... ok
+test stream::mixed::initial_storage_tests::every_initial_allocation_failure_returns_unchanged_usable_owner_and_only_refusal_box ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 783 filtered out; finished in 0.11s
+

@@ -1,0 +1,60 @@
+I found one blocking false claim and one unresolved asymmetry that block acceptance as framed. Everything else I checked holds up.
+
+## Blocking 1 — master volume and glide are not stored patch intent
+
+**Plan location:** the "Preset settings and scope" opening paragraph, and the `settings.master_volume`, `settings.glide_time` and "Remaining…" table rows.
+
+The plan says the profile "preserves stored patch intent". It treats `master_volume` and `glide_time` as source-controlled values that typed creation inputs cannot override. The V1 code shows these fields are never authored per patch:
+
+- **GUI save** writes current global state: `patch_bridge.rs:589` copies the engine's global master volume (`handle.master_volume()`), and `:590` copies the app-wide glide time.
+- **Headless/MCP save** (`build_patch_from_engine`, `project_apply.rs:712`) uses `Patch::new`, which takes `PatchSettings::default()` (`patch.rs:654-664`). It always writes 0.8 and 0.0, whatever the engine state is. Only `effect_chain_order` is written afterwards (`:756`).
+- **Built-ins:** none of the 68 constructors sets either field (no matches in `patches/`). Every built-in carries the constructor default 0.8 / 0.0.
+- **No load path reads them back.** Every caller of `load_patch` passes `apply_global = false`: `project_flow.rs:250` in production, and `project_apply.rs:1970, 2033` inside the test module. `session::apply_patch` and `apply_patch_as_single_instrument` ignore both fields.
+
+**Falsifying examples:**
+- Every converted built-in gets `trim` 0.8 and `glide_override: Some(0.0)`. By the plan's own rule, the caller can't override either one. Import that preset into a project whose default glide is 0.3 and glide is permanently off. In V1, the same built-in loaded in the GUI follows global glide.
+- A patch saved headlessly from an instrument with the master at 1.5 records 0.8. That value would then be transferred as Exact "intent".
+
+**Unnamed cross-kind asymmetry:** the same Patch record embedded in a project converts to unity trim and `glide_override: None`, with the settings rows marked SourceIgnored (`patch_settings.rs:377-384`, `instruments.rs:186-215`). As a standalone file, it would convert to 0.8 trim and `Some(0.0)`.
+
+The scope qualification has to describe what the value really is: either a snapshot of the global state at save time, or a serializer default whose origin can't be determined. Whether to still materialize it, and whether to forbid caller override, is the author's decision. It can't rest on the "intent" premise.
+
+`octave_offset` is not affected. It is also saved from the global keyboard (`patch_bridge.rs:588`), but every load surface applies it.
+
+## Blocking 2 — no V1 law is chosen for GroupTemplate sources
+
+**Plan location:** "Unhosted group graph", which says the new mode "shares module/default/parameter kernels" and retains "voice/effect classification for source reference and cable decisions".
+
+V1's only consumer of a GroupTemplate is `insert_group_template` (`patch_bridge.rs:741-845`). Its rules differ from the patch-load rules built into the shared kernel in `graph_parts.rs`:
+
+| V1 template insertion | Shared kernel (patch-load law) |
+|---|---|
+| Fresh IDs created from the stored type; connections and exposed ports keyed by the raw ID string (`HashMap`) | Parsed `LegacyModuleAddress`; duplicate or unparsable IDs omitted (`:533-538`) |
+| `session.connect` with no stereo-out port migration (`:798`; compare `session.rs:1356`) | `left`→`out_l` migration (`:1022-1033`); Exact vs SourceRepair labels come from replaying V1 patch loading (`:964-1119`) |
+| No Script programs installed, no module descriptions | Script programs staged (`:571-582`), descriptions kept |
+| Parameters applied verbatim: Mod Matrix/Script address strings are not remapped | Matrix references bound to template members |
+| Empty template refused (`:752`) | Not specified |
+
+**Falsifying examples:**
+- **(a) Stereo cable V1 rejects:** `{"id":"amp-1","type":"Amplifier"}` with a cable `["amp-1","left"]→["out-1","in_l"]`. The kernel keeps it as a migrated edge, but V1's connect call fails. A cable V1 never had becomes active.
+- **(b) Script program:** a Script module with a program. The kernel activates code that V1 insertion never installs.
+- **(c) Non-standard ID:** an Oscillator with id `"a"`. V1 inserts and connects it; the kernel reports InvalidIdentity.
+- **(d) Matrix target:** a Mod Matrix targeting `"flt-1"`. V1 leaves the raw address, which resolves to the host instrument's `flt-1` or to nothing. The kernel binds it to the template's own node.
+
+None of the 12 built-ins exercises these cases (no Script, no Mod Matrix, no Amplifier `left` output), so the corpus can't detect the problem. The plan still claims complete source dispositions and no activation of originally invalid cables. For presets it explicitly says it does not replay the GUI surface; it needs a matching statement for templates. That statement should say which V1 law governs the template result and the Exact/SourceRepair labels, and how each listed difference is reported.
+
+## Non-blocking holes
+
+- **No rule for the result's namespace.** The plan says one allocation batch supplies every identity, but not where the namespace comes from: caller-supplied, or derived from the source. Without that, the "unstable IDs" falsifier has no observable test across repeated conversions of the same bytes.
+- **Fields with no row.** No row covers `InstrumentInstance.description/category/color`, or how the template's name and color reach the native `ModuleGroup` (V1 uses `template.name` and `template.color`, `patch_bridge.rs:834-842`). An implementer can fill these.
+
+## Claims I verified as correct
+
+- **V1 load and save paths:** the GUI uses `apply_global = false`, skips master volume and glide, always applies the octave, and restores the effect order only when it's non-empty. `session::apply_patch` mirrors the octave but not the order.
+- **BPM defaults:** whole missing `settings` gives `Some(120)`; a missing `bpm` field gives `None`.
+- **Native value types:**
+  - The fader's `UnitValue` only accepts 0 to 1.
+  - `LinearGain` and `GlideTime` only require ≥ 0.
+  - V1's engine clamps master volume to 0–2 and glide to 0–5. The project converter keeps out-of-range authored values natively and reports them as unqualified.
+- **Effect ports and the graph alias check:** Chorus and Reverb declare no ports in the frozen catalogue (`"ports": []`), even though the Chorus + Reverb template has stereo wires. `InstrumentGraphTargets::new` rejects aliased graph IDs.
+- **Corpus and template shape:** the corpus counts are 68 patches and 12 templates, and the built-ins contain no Sampler. Template validation requires the group's members to equal the graph's nodes. The project producers being reused all currently take `ReservedProjectOwners`, so the plan's wrapper refactor is needed but feasible.

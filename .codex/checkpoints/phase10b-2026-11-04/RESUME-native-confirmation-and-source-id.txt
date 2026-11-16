@@ -1,0 +1,108 @@
+LATEST CHECKPOINT 2026-11-04. Goal ACTIVE: finish ALL 10B then STOP before10C-E.
+Preceding actual implementation checkpoint: RESUME-native-running-and-pcm-quote.txt.
+Original earlier checkpoint: RESUME-native-reset-and-unavailability.txt.
+No commit/merge/push/release. Large preexisting WIP retained. No delegation.
+
+THIS TURN PROGRESS:
+1. Fresh Claude V2 confirmation design reread found an actual arm-time hole:
+   A2 installed before cold collect could combine A1 view with A2 Core binding.
+   Reported BEFORE repair. V3 amendment selects saved PREPUBLICATION NativeBinding
+   retained from qualification, qualified status, no pending token/packet/physical
+   transition and both actual control/audio plan/epoch matching it at arm.
+   Booked is accounting only; own native ledger and original source slot still
+   required for native evidence. Full independently retained ledger backing added
+   to each confirmation/diagnostic body quote (last reader can outlive backend).
+2. Fresh Claude V3 focused design reread terminal0: A/B/C CLOSED, no blockers.
+   Minor dispositions: prepare_arm+arm are one exclusive owner call (no intervening
+   mutation), but actual arm installation recheck still required when enabled;
+   reserve-only private fields guarantee sufficient quote; actual Weak<Shared>
+   test now witnesses loan as SOLE ledger owner, without observing storage handle.
+3. Implemented compilation/confirmation.rs +tests:
+   - original ConfirmedActivation stays nonClone unique fault-report capability;
+   - ActiveConfirmation owns original notice +separate ConfirmationView Arc of
+     read facts (owner/session/full Work); rows never own report capability;
+   - ConfirmationGrant reserves BEFORE token, binds only to expected same ledger;
+   - body owns RuntimeConfirmationReservation until LAST read view; data/owner
+     precede loan. Public unbooked constructor needs real notice, no native proof.
+   - view exposes exact facts/matches/same_observation/is_charged_to, no report
+     conversion; compile_fail witness verifies no view->notice route.
+4. RuntimeStorage dedicated confirmation byte/member bucket shares SAME total
+   budget, no program role. Snapshot exposes confirmations/confirmation_loans;
+   programs_released permits only paid diag+confirmation readers, is_empty strict.
+   Checked reserve/refund, wrong-ledger and overflow/no-mutation tests. Weak test
+   drops original storage/coordinator/active owner, confirms only view loan keeps
+   Shared alive, and final view drop releases it. No locks/loans on RT.
+5. RecordedPcmEvidence/OwnedAudioProjection now take &ConfirmationView. Common
+   minimum includes complete independent read-body/owner/ledger view price.
+   Synthetic fixtures migrated, no native certification. Exact omitted-view fee
+   fails common floor. Diagnostic quote also adds own full ledger backing.
+6. Actual NativeBackend activation grants now combine fatal diag +reserved
+   confirmation grant; queued preparation/Applied/failed-confirmation retain both,
+   refusals refund unused read grant. On real qualification family stores unique
+   ActiveConfirmation plus ORIGINAL prepublication native binding. Source helper
+   checks own ledger, exact runtime Work, qualified status, no pending/physical
+   transition and actual both-halves binding. Actual Unavailable consumes original
+   notice while historical read views persist paid. Capture is STILL CLOSED.
+7. Two real native tests: every Ready/Fading/Installed-before-collect stage refuses
+   source arm precondition, A1 view stays original until actual A2 qualification,
+   A2 fresh preconditions succeed up to intentional incomplete-source refusal;
+   actual render fault reports once while historical view survives runtime/end/
+   owner. Old read views alone don't block safe runtime release/new session.
+   Existing promotion-failure fee assertion now excludes independent confirmation
+   bytes when comparing actual P/native fee retention.
+8. Added Core PreparedPcmCapture.source_generation() exposing actual existing
+   SoftwareSource ConnectionGeneration before first descriptor. No mint/allocation
+   or ownership change. Actual two same-plan sources differ, descriptors/detached
+   raw retain same source ID; real installed/interrupted reset tests preserve it.
+   New test initially rendered256 and saw Capturing (not production defect), now
+   renders512 through terminal publication;16 PCM +actual reset witness pass.
+
+CURRENT VERIFICATION (terminal results; see native-confirmation-intermediate-check-results.json):
+- Stable AND MSRV1.98: six mixed project targets 184lib+13coordinator+14recording+
+  1recording_exact+24recording_runtime+174sampler =410 each, ALL PASSED.
+- Project mixed all-target Clippy clean;31 project docs passed incl view->notice
+  compile_fail. fmt/diff clean before Core getter, latest chain below pending.
+- Core mixed integrations before read-only source getter:14 transfer +120 bridge
+  (2 ignored),23 doc tests passed.
+- Latest Core PCM subset16 passed, actual reset_packet_never_hides...1 passed,
+  mixed all-target Clippy clean. An earlier path filter matched0 and is NOT proof.
+- Evidence/docs/fmt/diff chain session85229 terminal EXIT0: Core V2 documentation
+  and evidence checks passed,52 Python checker tests passed, fmt/diff clean.
+- No complete final repository gate, no whole 10B exit.
+
+REVIEW STATUS AND WAIVER:
+- Claude final CODE review hit 5-hour quota: log exit1, NO verdict. Reset message
+  said21:30 Europe/Stockholm; actual time then20:41 local. Do not call this passed.
+- Gemini installed but auth exits55 UNSUPPORTED_CLIENT; no review. Temp system
+  settings in /tmp were ignored because parent insecure; NO tools executed before
+  auth failed. Do NOT reuse that settings location for future reader isolation.
+  Use secure owned parent if Gemini auth ever repaired, core read-only allowlist,
+  hooks/skills/agents disabled, no MCP/extensions. No auth changes authorized.
+- Under explicit AGENTS waiver, ran fresh Codex gpt-6.1-sol read-only/noapproval/
+  no multi_agent readers. Confirmation scope session57636 terminal0 NO actionable
+  defects; source getter focused session46795 terminal0 NO defects.
+- These are SAME-FAMILY FRESH-READER WAIVERS, NOT qualifying different-family
+  independence. No commit made. Any commit relying on waiver must NAME waiver and
+  Claude quota/Gemini auth reason. Waiver NOT available for main merge or release.
+- All review logs copied to this checkpoint. Full source hashes for84 Rust files
+  in source-hashes-native-confirmation-and-source-id.txt. Check current hashes.
+
+NEXT ACTION:
+Read native-pcm-integration-next-frame.txt (new concrete API facts/direction).
+Implement actual bounded source registry and source/map/custody/evidence integration,
+replacing uninhabited Take and count0/false stubs. Core now exposes real source ID.
+Use original active view+saved binding, actual Playing anchor and ACTUAL compiled
+program tempo_map+snapshot, pure PCM construction quote before copies, original
+slot provenance and own-ledger checks. Every backend source slot status counted;
+terminal raw must detach into original registered slot before Core release.
+Partial recovery/audio replace and actual note capture remain mandatory, not
+refused out of phase. Current audio validate_recovery unimplemented and Core
+projection requires Complete: design checked prefix mapping explicitly before
+recovery implementation, consult if asymmetry remains. No tentative failed quantum
+silently finalized. Current host remains tests/support only; production placement
+specific shipping-edge approval proposal still required, no test-only phase exit.
+
+Keep ALL operation/adapters/V1/symbolic/concrete revision-pinned job streams and
+all8 master-plan exits, final COMPLETE gate+independent code/evidence audit. No
+10C history/save,10D codec,10E protocol migration. No unsafe/persisted/wire/shipping
+edge break without specific approval. Swedish chat, English repository artifacts.

@@ -1,0 +1,68 @@
+{
+  "parent": "6eabd5a8",
+  "records": [
+    {
+      "source": "stream",
+      "name": "plan_addressed_activation",
+      "range": {
+        "start": 38671,
+        "end": 67501
+      },
+      "sha256": "6b9587bb59657e60beb2a927974c68fd0a65c352a1f7f4625c83963d8676ee18"
+    },
+    {
+      "source": "stream",
+      "name": "catch_up",
+      "range": {
+        "start": 74629,
+        "end": 76822
+      },
+      "sha256": "b8c779904a920450c9449c3ade03c7969c3c06d7f2214487ceef8433f71c64c5"
+    },
+    {
+      "source": "stream",
+      "name": "repeating_pass",
+      "range": {
+        "start": 79633,
+        "end": 85499
+      },
+      "sha256": "27a60b2ac4f9b32219a9ef65c43603559316a43092baaaab68047c99dee93512"
+    },
+    {
+      "source": "stream",
+      "name": "note_producers",
+      "range": {
+        "start": 86521,
+        "end": 86940
+      },
+      "sha256": "029f12757422db734854fb640fac1205dae9ed004f66b8ff4581957372759b6a"
+    },
+    {
+      "source": "stream",
+      "name": "index_space",
+      "range": {
+        "start": 87036,
+        "end": 87214
+      },
+      "sha256": "7d7173174a1c49a40a290cbcef3c35d5d7ab03976ff0c1f45116507f9d81fb20"
+    },
+    {
+      "source": "stream",
+      "name": "gate_rows",
+      "range": {
+        "start": 20902,
+        "end": 21978
+      },
+      "sha256": "a1f4b3a5179ab0ae887f44d4b2d44909f2bf7d5e1aa080214d2199487a26e0f4"
+    },
+    {
+      "source": "crossing",
+      "name": "expand",
+      "range": {
+        "start": 1129,
+        "end": 6863
+      },
+      "sha256": "c329e77076371c0e74403c696e5f2bf877631a5b3c70a6009822d62c99f01084"
+    }
+  ]
+}

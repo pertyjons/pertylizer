@@ -1,0 +1,70 @@
+I found four blocking problems, all of which can be fixed in the plan text before implementation, and two medium ones. I didn't modify any files.
+
+## Blocking under the plan's stopping rule
+
+**B1. The zone design plays V1's crop and loop, which V1 never did, and the plan says it won't.**
+- **Plan:** lines 72–76 put the converted Sample's crop into the zone region and its loop into the zone loop. Lines 126–127 say keeping crop/loop "never activates a rendering effect V1 did not read".
+- **Source:**
+  - V1 project hydration always loads with no crop and no loop: `load_sample_data` calls `load_sample(data, …, None, None, root_note)` (`crates/synth_modules/src/sampler.rs:399-407`).
+  - The command builder carries only PCM, channels, frame count and root (`crates/pertylizer/src/audio/preview.rs:28-44`).
+  - Nothing else calls `load_sample(` outside tests.
+  - The existing strict planner documents this ("V1 hydration passes neither crop nor loop", `authoring/copy/legacy_modules/library.rs:164-167`) and builds full-frame, loop-free zones (`:334-342`).
+- **Native side:** the zone's region and loop are the native playback mapping (`sampling.rs:674-735`), so this is an audible difference.
+- **Reporting:** the "existing documented crop/loop playback differences" are only `HalfOpenCropEnd` and `BoundedLoopAdvance` (`authoring/saved_parameters/sampler.rs:18-33`). Neither describes "V1 ignored crop/loop entirely", so the report contract can't express this as written.
+
+**B2. The plan misdescribes V1 hydration, and the trace has no field for what V1 actually loaded.**
+- **What V1 does:**
+  - Hydration reads only `parameters.get("sample_select")` when it holds a `ParamValue::SampleId` (`crates/pertylizer/src/project_apply.rs:1099-1102`).
+  - It sends `LoadSampleData` for that ID whatever the module's stored selection is (`:1116-1130`).
+  - The engine loads that audio into the template and every voice without checking the selection (`crates/synth_engine/src/synth_engine.rs:1874-1897`).
+  - Nothing reads `needs_sample_reload()`.
+- **Case A — wrong audio:** an exact-key object selects sample A, then a later-sorting key such as `start_offset` or `velocity_sensitivity` holds `{"sample_id": B}`. V1 stores B but plays A's PCM at A's root note. Lines 49–50 describe only the silent case ("without hydrating that audio").
+- **Case B — not an alias case:** a numeric, bool or string value on the exact `sample_select` key selects an ID through `with_f32` but is never hydrated. Line 49's list of examples doesn't cover it.
+- **Trace gap:** the trace (lines 115–117) binds the selected map and sample, but has no slot for the V1-hydrated source ID. A report can't say "V1 played A", which is a silent hydration difference under the plan's own falsifier on line 18.
+
+**B3. The rules for turning a reference value into "valid", "zero" or "invalid" are undefined and contradict each other.**
+- **Plan:** lines 40–44 require the binary32 route. Line 19 makes "numeric precision masquerading as identity" a falsifier. Line 89 treats zero as a valid explicit unassigned selection. Line 91 omits the Sampler on an "invalid final identity". No rule says which inputs land in which class.
+- **What the real route produces:** `SampleSelect::with_f32` is `value as u64` (`synth_core/src/params/kind_impls.rs:2960`). Through `InterpretedParameter::decode` (`conversion/parameters.rs:351-362, 388`):
+  - `16777217` becomes sample 16777216, an existing different sample.
+  - `3.7` becomes 3.
+  - `true` becomes 1.
+  - `-5`, `false` and any string become 0.
+  - `1e39` overflows to infinity and becomes `u64::MAX`.
+
+  The existing flags (`source_numeric_changed_value`, `parameter_type_changed_value`, `unknown_choice_fell_back_to_zero`) can detect these cases, but the plan never says whether they make a reference invalid. Binding the 16777216 result either breaks line 19 or must be classed as invalid. A `-5` treated as "valid zero" keeps an empty Sampler. If it's invalid, the node is removed instead.
+- **Malformed objects:** `{"sample_id": -1}`, `{"sample_id": 1.0}`, `{}` and `null` fail V1's untagged `ParamValue` (`crates/pertylizer/src/patch.rs:368-376`), so V1 refuses the whole project. Decode returns a `Json`/`Shape` error. The plan doesn't say whether this is a per-leaf invalid value or fatal.
+- **ADR conflict:** ADR-0102 lines 72–77 apply a declared native default first to any still-invalid value leaf. The constructor's zero, meaning the empty map, is such a default, and the plan already uses it for a missing selection (line 92). Omitting the Sampler for an invalid one is only consistent with the ADR if the reference counts as "required identity/topology". The plan doesn't argue that.
+- **Superseded writes:** the separate rule for superseded writes (report an omission at the write, keep the node if the final write is valid, no fallback to an earlier positive reference) is consistent with the ADR's final-state basis. It can't be applied until the classification above exists.
+
+**B4. False claim about the already-qualified library.**
+Line 61 says undeclared, ambiguous and corrupt/omitted resources "remain distinct classified failures". `LibraryWaveBindings::resolve` returns only `Retained`, `Omitted` or `Undeclared` (`conversion/sample_library.rs:102-130`). Ambiguous IDs (`:203-211`) and corrupt WAVs (`:217-249`) both become `Omitted`, and both member omissions use `Omission::InvalidAsset`. The Sampler trace can't separate them without changing the qualified library API, which would need re-qualification, or re-reading the capture's member list. The plan does neither.
+
+## Medium
+
+**M1. The plan doesn't say which V1 owners it covers, and Mod Grid Samplers follow a different law.**
+- **What differs:** Mod Grid Sampler nodes use:
+  - exact, case-sensitive `type_id` lookup;
+  - f32-only values through `with_f32`;
+  - no object form;
+  - no hydration at all.
+
+  Sources: `crates/pertylizer/src/mod_grid_build.rs:118-120`, `phase-10a-mod-grid-sampler-import.md:22-36`, and the private adapter at `saved_parameters/sampler.rs:289-354`.
+- **Why it matters:** lines 33–53 state the instrument-patch law as if it were the Sampler law. The per-node "alias-versus-exact-key hydration" report (line 124) would be wrong for Mod Grid nodes.
+- **Severity:** the current 10D graph conversion covers only patch module pools (`conversion/graph_parts.rs:1-2`). An explicit scope statement or exclusion fixes this. It becomes blocking only if the component is meant to cover Mod Grid Samplers.
+
+**M2. Zone root note when the metadata table was repaired.**
+Line 74 copies the converted Sample's root into the zone, with V1's C4 fallback "when absent". Under the library's metadata repair, a table V1 rejects as a whole still gives a salvaged root in the native Sample, while V1 plays at C4 (`preview.rs:39-42`). The resulting pitch difference isn't in the plan's list of differences to report (lines 123–126). The library's document-level repair diagnostic records that the table was repaired, not this playback change. That makes it another silent hydration difference under line 18.
+
+## Claims checked and accurate
+- Constructor values (`sampler.rs:71-80`).
+- Eight descriptor entries: seven scalars plus a hidden `sample_select` (`:147-259`).
+- An object is turned into `SampleSelect` before the descriptor's own conversion, on any key (`patch.rs:407-410`).
+- Normalized type-ID-then-display-name lookup on the instrument path (`session.rs:985`, `module_traits.rs:1617-1627`).
+- `BTreeMap` replay order.
+- A selection change doesn't reset the scalar fields (`sampler.rs:336-354`).
+- The strict adapter's selected-versus-hydrated refusal (`saved_parameters/sampler.rs:393-399`).
+- Eighteen reference-free modules in the catalogue (`catalogue.rs:142`).
+- Source WAV ID 0 is never a library member (`legacy_sample_assets.rs:56`).
+- The native map, zone and duplicate-ID invariants (`sampling.rs:845-885, 946-968`).
+
+I didn't open `echoing.ptz.zip`, so I haven't checked the "nine Echoing Samplers" count.

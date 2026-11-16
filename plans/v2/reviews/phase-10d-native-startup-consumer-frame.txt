@@ -1,0 +1,59 @@
+Proposed Phase 10D first product file consumer — not accepted or implemented
+
+Read master-plan.md Phase 10D and migration principles: V1 remains default until
+Phase 12; full GUI/workflow migration is Phase 11. The existing service review
+correctly rejects a fabricated empty canonical ledger as proof of V1 retirement.
+The current V1 silence_v1 only sends Stop and ResetDsp; it is no destruction or
+quiescence witness. Do not use that as a native replacement proof.
+
+Proposal: an explicit experimental native-file startup mode, selected before
+constructing SynthApp, V1 EngineHandle, audio backend, MCP server or V1 recovery.
+It runs an actual egui file workspace over one retained NativeProjectFiles /
+ProjectFileRoot and canonical ApplicationService per admitted native document.
+There is no transition from a running V1 instance in this milestone. The launch
+branch must prove those V1 constructors and writers are unreachable, rather than
+asserting an unrelated owner is idle. This is a product GUI file handler, not a
+library constructor masquerading as a frontend. Ordinary/default V1 startup
+retains its Phase-12 policy.
+
+The mode is explicitly editing-only. No renderer, playback or live input can be
+activated through it; the UI names that limitation. Expose canonical snapshots,
+validation/unsupported diagnostics, metadata editing through AtomicEdit, dirty
+observation, file actions and immutable import reports. Full musical editor and
+renderer migration stays with its declared later phase, not falsely discharged.
+Check first-consumer obligations individually: the GUI must read canonical state,
+not an engine mirror (P05-R002/P04-R004); no CaptureRuntimeBackend or product
+runtime activation is added (P10C-R001/R002 are evaluated for applicability, not
+silently marked complete). No new normal renderer edge or unsafe code.
+
+Native new/open/import/close/replacement use the retained root and declared
+non-undoable intents. The actual incumbent is one of this workspace's canonical
+cold owners. Preflight loading, limits, source evidence and destination admission
+before releasing it. An idle ledger is truthful here because no runtime API is
+reachable. Failure keeps its dirty state, document, path and undo. For native
+replacement, commit only after successful preflight of that actual incumbent;
+never create a dummy incumbent to claim a live V1 owner was retired.
+
+V1 import goes through the existing retained import-job/source-protection API,
+with visible differences/omissions and a fresh untitled unsaved native identity.
+Never auto-save over the source or fabricate its manual publication. Save As and
+Export Copy confirm exactly the normalized native destination before write.
+Distinguish durable and replaced-without-durability outcomes. Native open refuses
+unsupported format versions and never falls back to V1 interpretation. Recent
+files and dialogs inside this mode route solely through that retained authority.
+
+Native recovery is enabled only after the store/adapter qualification. Use the
+configured reserved namespace even if recovery is unavailable; no cache fault
+blocks manual publication. Startup offers and separate inspections are bounded,
+explicitly accepted/discarded/abandoned, with accepted-time original checks. V1
+recovery code is unreachable in this launch branch. The service holds exact
+line/head custody and returns all close/cleanup outcomes to the workspace UI.
+
+Falsifiers: a V1 constructor/handle/writer/recovery path is reachable in the native
+launch branch; a native-mode path is written by V1; failed replacement drops the
+actual incumbent; fabricated idle ownership covers a live runtime; imported input
+gets a saved marker or source overwrite authority; frontend-decoded bytes enter a
+native saved session; a hidden playback path exists; an applicable Phase 10D
+requirement is merely relabeled as Phase 11. Any concrete instance blocks this
+proposal. Optional implementation detail does not. No claim of Phase 10D exit
+is made by this frame.

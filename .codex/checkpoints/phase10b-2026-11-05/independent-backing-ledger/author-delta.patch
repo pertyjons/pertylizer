@@ -1,0 +1,408 @@
+--- before/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
++++ current/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+@@ -69,6 +69,15 @@
+         self.0
+     }
+ }
++/// Independently retained runtime owners, without a program-slot lifetime.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[must_use]
++pub struct RuntimeBackingLoanCount(usize);
++impl RuntimeBackingLoanCount {
++    pub const fn get(self) -> usize {
++        self.0
++    }
++}
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ #[must_use]
+ pub struct RuntimeStorageSnapshot {
+@@ -77,6 +86,8 @@
+     pub diagnostic_loans: RuntimeDiagnosticLoanCount,
+     pub confirmations: RuntimeBytes,
+     pub confirmation_loans: RuntimeConfirmationLoanCount,
++    pub backing: RuntimeBytes,
++    pub backing_loans: RuntimeBackingLoanCount,
+     pub pending: bool,
+     pub live: bool,
+     pub retiring: bool,
+@@ -90,14 +101,19 @@
+             && self.charged.0 == 0
+             && self.diagnostic_loans.0 == 0
+             && self.confirmation_loans.0 == 0
++            && self.backing.0 == 0
++            && self.backing_loans.0 == 0
+             && matches!(self.health, RuntimeStorageHealth::Healthy)
+     }
+-    /// Native/program ownership is gone. Diagnostic payloads and immutable
+-    /// confirmation observations may remain in readers and stay charged.
++    /// Program and independent runtime backing ownership is gone. Diagnostic
++    /// payloads and immutable confirmation observations may remain in readers
++    /// and stay charged.
+     pub const fn programs_released(self) -> bool {
+         !self.pending
+             && !self.live
+             && !self.retiring
++            && self.backing.0 == 0
++            && self.backing_loans.0 == 0
+             && match self.diagnostics.0.checked_add(self.confirmations.0) {
+                 Some(read_bytes) => self.charged.0 == read_bytes,
+                 None => false,
+@@ -155,6 +171,8 @@
+     diagnostic_members: RuntimeDiagnosticLoanCount,
+     confirmation_bytes: u64,
+     confirmation_members: RuntimeConfirmationLoanCount,
++    backing_bytes: u64,
++    backing_members: RuntimeBackingLoanCount,
+     inconsistent: bool,
+ }
+ struct Shared {
+@@ -170,6 +188,7 @@
+         if state.inconsistent
+             || ((state.diagnostic_members.0 == 0) != (state.diagnostic_bytes == 0))
+             || ((state.confirmation_members.0 == 0) != (state.confirmation_bytes == 0))
++            || ((state.backing_members.0 == 0) != (state.backing_bytes == 0))
+         {
+             Err(RuntimeStorageError::Inconsistent)
+         } else {
+@@ -248,6 +267,8 @@
+                     diagnostic_members: RuntimeDiagnosticLoanCount(0),
+                     confirmation_bytes: 0,
+                     confirmation_members: RuntimeConfirmationLoanCount(0),
++                    backing_bytes: 0,
++                    backing_members: RuntimeBackingLoanCount(0),
+                     inconsistent: false,
+                 }),
+             }),
+@@ -308,12 +329,15 @@
+             diagnostic_loans: state.diagnostic_members,
+             confirmations: RuntimeBytes(state.confirmation_bytes),
+             confirmation_loans: state.confirmation_members,
++            backing: RuntimeBytes(state.backing_bytes),
++            backing_loans: state.backing_members,
+             pending: has(RuntimeProgramStage::Pending),
+             live: has(RuntimeProgramStage::Live),
+             retiring: has(RuntimeProgramStage::Retiring),
+             health: if state.inconsistent
+                 || ((state.diagnostic_members.0 == 0) != (state.diagnostic_bytes == 0))
+                 || ((state.confirmation_members.0 == 0) != (state.confirmation_bytes == 0))
++                || ((state.backing_members.0 == 0) != (state.backing_bytes == 0))
+             {
+                 RuntimeStorageHealth::Inconsistent
+             } else if poisoned {
+@@ -385,6 +409,38 @@
+         })
+     }
+     pub fn owns_confirmation(&self, reservation: &RuntimeConfirmationReservation) -> bool {
++        Arc::ptr_eq(&self.shared, &reservation.shared)
++    }
++    /// Reserve cold backing independently of program roles, before creating or
++    /// taking its actual owners. The trusted host must keep those owners within
++    /// the payload bound and destroy them before this loan. This is accounting,
++    /// not an owner, admission proof, or permission to allocate on audio.
++    pub fn reserve_backing(
++        &self,
++        payload: RuntimeBytes,
++    ) -> Result<RuntimeBackingReservation, RuntimeStorageError> {
++        let bytes = RuntimeBackingReservation::required_bytes(payload)?.0;
++        let mut state = self.shared.lock()?;
++        let members = state
++            .backing_members
++            .0
++            .checked_add(1)
++            .ok_or(RuntimeStorageError::Overflow)?;
++        let backing = state
++            .backing_bytes
++            .checked_add(bytes)
++            .ok_or(RuntimeStorageError::Overflow)?;
++        let total = self.shared.add_bytes(&state, bytes)?;
++        state.backing_members = RuntimeBackingLoanCount(members);
++        state.backing_bytes = backing;
++        state.bytes = total;
++        drop(state);
++        Ok(RuntimeBackingReservation {
++            shared: Arc::clone(&self.shared),
++            bytes,
++        })
++    }
++    pub fn owns_backing(&self, reservation: &RuntimeBackingReservation) -> bool {
+         Arc::ptr_eq(&self.shared, &reservation.shared)
+     }
+     /// Reserve the full inline wrapper header plus an independently justified
+@@ -703,5 +759,61 @@
+     }
+ }
+ 
++/// A non-duplicable cold loan for a retained runtime owner or returned report.
++/// It keeps no program slot alive. It must live inside the trusted host's
++/// ownership wrapper, after its data fields, and must never be dropped on audio.
++#[must_use]
++pub struct RuntimeBackingReservation {
++    shared: Arc<Shared>,
++    bytes: u64,
++}
++impl RuntimeBackingReservation {
++    /// The payload bound plus this inline reservation header, before allocation.
++    pub fn required_bytes(payload: RuntimeBytes) -> Result<RuntimeBytes, RuntimeStorageError> {
++        payload
++            .0
++            .checked_add(header::<Self>()?)
++            .map(RuntimeBytes)
++            .ok_or(RuntimeStorageError::Overflow)
++    }
++    pub const fn charged_bytes(&self) -> RuntimeBytes {
++        RuntimeBytes(self.bytes)
++    }
++}
++impl std::fmt::Debug for RuntimeBackingReservation {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("RuntimeBackingReservation")
++            .field("bytes", &self.charged_bytes())
++            .finish()
++    }
++}
++impl Drop for RuntimeBackingReservation {
++    fn drop(&mut self) {
++        let mut state = match self.shared.state.lock() {
++            Ok(state) => state,
++            Err(error) => error.into_inner(),
++        };
++        let Some(members) = state.backing_members.0.checked_sub(1) else {
++            state.inconsistent = true;
++            return;
++        };
++        let Some(backing) = state.backing_bytes.checked_sub(self.bytes) else {
++            state.inconsistent = true;
++            return;
++        };
++        let Some(total) = state.bytes.checked_sub(self.bytes) else {
++            state.inconsistent = true;
++            return;
++        };
++        if (members == 0) != (backing == 0) {
++            state.inconsistent = true;
++            return;
++        }
++        state.backing_members = RuntimeBackingLoanCount(members);
++        state.backing_bytes = backing;
++        state.bytes = total;
++    }
++}
++
+ #[cfg(test)]
+ mod tests;
+--- before/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
++++ current/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+@@ -14,6 +14,213 @@
+ }
+ fn native_bytes(payload: u64) -> u64 {
+     u64::try_from(size_of::<RuntimeMemoryReservation>()).unwrap() + payload
++}
++
++#[test]
++fn independent_backing_owners_outlive_multiple_program_promotions_without_pinning_roles() {
++    let s = storage(100_000, 3);
++    let mut loans = Vec::with_capacity(8);
++    let measured = allocation_counter::measure(|| {
++        for _ in 0..8 {
++            loans.push(s.reserve_backing(RuntimeBytes::new(32)).unwrap());
++        }
++    });
++    assert_eq!(measured.count_total, 0);
++    assert_eq!(s.snapshot().backing_loans.get(), 8);
++    let backing = s.snapshot().charged;
++    assert_eq!(s.snapshot().backing, backing);
++    assert!(!s.snapshot().programs_released());
++    let mut active = s.build_program(RuntimeBytes::new(0), |_| ()).unwrap();
++    active.promote_live().unwrap();
++    for _ in 0..4 {
++        let mut next = s.build_program(RuntimeBytes::new(0), |_| ()).unwrap();
++        next.promote_live().unwrap();
++        assert!(s.snapshot().retiring);
++        drop(active);
++        assert!(!s.snapshot().retiring);
++        active = next;
++    }
++    drop(active);
++    assert!(!s.snapshot().pending);
++    assert!(!s.snapshot().live);
++    assert!(!s.snapshot().retiring);
++    assert_eq!(s.snapshot().charged, backing);
++    // Releasing an arbitrary subset refunds only those owners, not a generation.
++    let one = loans.remove(3);
++    let charged = one.charged_bytes().as_u64();
++    drop(one);
++    assert_eq!(s.snapshot().charged.as_u64(), backing.as_u64() - charged);
++    assert_eq!(s.snapshot().backing_loans.get(), 7);
++    drop(loans);
++    assert!(s.snapshot().is_empty());
++}
++
++#[test]
++fn backing_shares_the_total_budget_without_becoming_an_allowed_reader_leftover() {
++    let backing = RuntimeBackingReservation::required_bytes(RuntimeBytes::new(128)).unwrap();
++    let diagnostic = 64 + u64::try_from(size_of::<RuntimeDiagnosticReservation>()).unwrap();
++    let confirmation = 96 + u64::try_from(size_of::<RuntimeConfirmationReservation>()).unwrap();
++    let program = payload_bytes::<()>(0);
++    let s = storage(backing.as_u64() + diagnostic + confirmation + program, 1);
++    let owner = s.reserve_backing(RuntimeBytes::new(128)).unwrap();
++    let diagnostic = s.reserve_diagnostic(RuntimeBytes::new(64)).unwrap();
++    let confirmation = s.reserve_confirmation(RuntimeBytes::new(96)).unwrap();
++    let program = s.build_program(RuntimeBytes::new(0), |_| ()).unwrap();
++    assert_eq!(s.snapshot().charged, s.limits().bytes);
++    let before = s.snapshot();
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(0)),
++        Err(RuntimeStorageError::Bytes { .. })
++    ));
++    assert_eq!(s.snapshot(), before);
++    let clone = s.clone();
++    let foreign = storage(s.limits().bytes.as_u64(), 1);
++    assert!(s.owns_backing(&owner));
++    assert!(clone.owns_backing(&owner));
++    assert!(!foreign.owns_backing(&owner));
++    drop(program);
++    assert!(!s.snapshot().programs_released());
++    assert_eq!(s.snapshot().backing, backing);
++    assert_eq!(s.snapshot().diagnostic_loans.get(), 1);
++    assert_eq!(s.snapshot().confirmation_loans.get(), 1);
++    drop(owner);
++    assert_eq!(s.snapshot().backing, RuntimeBytes::new(0));
++    assert_eq!(s.snapshot().backing_loans.get(), 0);
++    assert!(s.snapshot().programs_released());
++    assert!(!s.snapshot().is_empty());
++    drop(diagnostic);
++    drop(confirmation);
++    assert!(s.snapshot().is_empty());
++}
++
++#[test]
++fn backing_exact_limit_zero_payload_and_overflow_refusals_are_atomic() {
++    let header = RuntimeBackingReservation::required_bytes(RuntimeBytes::new(0)).unwrap();
++    assert!(header.as_u64() > 0);
++    let s = storage(header.as_u64() - 1, 1);
++    let before = s.snapshot();
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(0)),
++        Err(RuntimeStorageError::Bytes { .. })
++    ));
++    assert_eq!(s.snapshot(), before);
++    let s = storage(header.as_u64(), 1);
++    let loan = s.reserve_backing(RuntimeBytes::new(0)).unwrap();
++    assert_eq!(loan.charged_bytes(), header);
++    assert_eq!(s.snapshot().backing_loans.get(), 1);
++    drop(loan);
++    assert!(s.snapshot().is_empty());
++
++    let s = storage(u64::MAX, 3);
++    let before = s.snapshot();
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(u64::MAX)),
++        Err(RuntimeStorageError::Overflow)
++    ));
++    assert_eq!(s.snapshot(), before);
++    let diagnostic = s.reserve_diagnostic(RuntimeBytes::new(0)).unwrap();
++    let before = s.snapshot();
++    // The new category would fit by itself; the aggregate would overflow.
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(u64::MAX - header.as_u64())),
++        Err(RuntimeStorageError::Overflow)
++    ));
++    assert_eq!(s.snapshot(), before);
++    drop(diagnostic);
++    let loan = s.reserve_backing(RuntimeBytes::new(0)).unwrap();
++    s.shared.state.lock().unwrap().backing_members = RuntimeBackingLoanCount(usize::MAX);
++    let before = s.snapshot();
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(0)),
++        Err(RuntimeStorageError::Overflow)
++    ));
++    assert_eq!(s.snapshot(), before);
++    // Undo only the injected test corruption before dropping the real loan.
++    s.shared.state.lock().unwrap().backing_members = RuntimeBackingLoanCount(1);
++    drop(loan);
++    assert!(s.snapshot().is_empty());
++}
++
++#[test]
++fn backing_owner_destroys_real_output_before_refunding_and_last_loan_keeps_ledger_alive() {
++    struct Output {
++        storage: RuntimeStorage,
++        bytes: Vec<u8>,
++        destroyed: Arc<AtomicBool>,
++    }
++    impl Drop for Output {
++        fn drop(&mut self) {
++            assert_eq!(self.bytes.len(), 128);
++            assert_eq!(self.storage.snapshot().backing_loans.get(), 1);
++            assert!(!self.storage.snapshot().programs_released());
++            self.destroyed.store(true, Ordering::SeqCst);
++        }
++    }
++    struct OwnedOutput {
++        _data: Output,
++        _loan: RuntimeBackingReservation,
++    }
++    let s = storage(100_000, 1);
++    let program = s.build_program(RuntimeBytes::new(0), |_| ()).unwrap();
++    let loan = s
++        .reserve_backing(RuntimeBytes::new(
++            128 + u64::try_from(size_of::<Output>()).unwrap(),
++        ))
++        .unwrap();
++    let destroyed = Arc::new(AtomicBool::new(false));
++    let output = OwnedOutput {
++        _data: Output {
++            storage: s.clone(),
++            bytes: vec![1; 128],
++            destroyed: Arc::clone(&destroyed),
++        },
++        _loan: loan,
++    };
++    drop(program);
++    assert!(!s.snapshot().programs_released());
++    drop(output);
++    assert!(destroyed.load(Ordering::SeqCst));
++    assert!(s.snapshot().is_empty());
++
++    let loan = s.reserve_backing(RuntimeBytes::new(16)).unwrap();
++    let charged = loan.charged_bytes().as_u64();
++    let weak = Arc::downgrade(&s.shared);
++    drop(s);
++    assert_eq!(weak.strong_count(), 1);
++    assert_eq!(weak.upgrade().unwrap().state.lock().unwrap().bytes, charged);
++    drop(loan);
++    assert!(weak.upgrade().is_none());
++}
++
++#[test]
++fn backing_drop_cannot_hide_corrupt_credit_or_heal_a_poisoned_ledger() {
++    let s = storage(100_000, 1);
++    let loan = s.reserve_backing(RuntimeBytes::new(16)).unwrap();
++    s.shared.state.lock().unwrap().backing_bytes = 0;
++    assert_eq!(s.snapshot().health, RuntimeStorageHealth::Inconsistent);
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(0)),
++        Err(RuntimeStorageError::Inconsistent)
++    ));
++    drop(loan);
++    assert_eq!(s.snapshot().health, RuntimeStorageHealth::Inconsistent);
++    assert!(!s.snapshot().programs_released());
++
++    let s = storage(100_000, 1);
++    let loan = s.reserve_backing(RuntimeBytes::new(16)).unwrap();
++    let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++        let _guard = s.shared.state.lock().unwrap();
++        panic!("injected cold backing ledger poison");
++    }));
++    assert!(unwind.is_err());
++    assert!(matches!(
++        s.reserve_backing(RuntimeBytes::new(0)),
++        Err(RuntimeStorageError::Poisoned)
++    ));
++    drop(loan);
++    assert_eq!(s.snapshot().charged, RuntimeBytes::new(0));
++    assert_eq!(s.snapshot().health, RuntimeStorageHealth::Poisoned);
++    assert!(!s.snapshot().is_empty());
+ }
+ 
+ #[test]

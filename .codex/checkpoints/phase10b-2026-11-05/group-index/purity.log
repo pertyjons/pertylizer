@@ -1,0 +1,23 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 7.20s
+     Running tests/render_loop_purity.rs (target/debug/deps/render_loop_purity-510b060c75ba45d3)
+
+running 15 tests
+test a_vm_import_waiver_requires_the_scanned_origin ... ok
+test portable_math_qualification_requires_the_pinned_software_dependency ... ok
+test test_module_exclusion_cannot_hide_a_production_suffix ... ok
+test the_region_modules_are_all_scanned ... ok
+test the_vm_imports_have_scanned_definitions ... ok
+test the_check_is_reading_the_file_it_thinks_it_is ... ok
+test the_render_loop_dispatches_every_node_through_one_site ... ok
+test the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel ... ok
+test the_render_loop_cannot_panic_through_an_unchecked_accessor ... ok
+test the_render_loop_imports_no_free_function ... ok
+test the_render_loop_makes_no_topology_or_naming_decision ... ok
+test the_render_loop_takes_no_lock_and_performs_no_io_or_logging ... ok
+test the_render_loop_contains_no_allocating_construct ... ok
+test every_call_the_render_loop_makes_is_inside_the_checked_region ... ok
+test a_kernel_composes_nothing_and_the_law_is_applied_in_one_place ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+

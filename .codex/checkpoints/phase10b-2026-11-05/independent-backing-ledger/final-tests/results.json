@@ -1,0 +1,47 @@
+[
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "seconds": 6.79,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "022f758f1d4631b4a19cf1f3ea2d9b87f8158c17f5a839a3bbcabdc3e12fac90"
+    }
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0,
+    "seconds": 0.09,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "022f758f1d4631b4a19cf1f3ea2d9b87f8158c17f5a839a3bbcabdc3e12fac90"
+    }
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --lib authoring::recording::runtime_storage::tests::",
+    "exit": 0,
+    "seconds": 9.96,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "022f758f1d4631b4a19cf1f3ea2d9b87f8158c17f5a839a3bbcabdc3e12fac90"
+    }
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --lib authoring::recording::runtime_storage::tests::",
+    "exit": 0,
+    "seconds": 9.59,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "022f758f1d4631b4a19cf1f3ea2d9b87f8158c17f5a839a3bbcabdc3e12fac90"
+    }
+  },
+  {
+    "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 3.93,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "022f758f1d4631b4a19cf1f3ea2d9b87f8158c17f5a839a3bbcabdc3e12fac90"
+    }
+  }
+]

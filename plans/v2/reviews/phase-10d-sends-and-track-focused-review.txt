@@ -1,0 +1,75 @@
+I found three blocking defects: one in the track repair scope and two in the new send code. Most of what you asked me to check holds up. I didn't run tests or change any files. One repository-wide search happened to list some `.codex/` paths; I didn't open or use them.
+
+## Scope 1: focused reread of the track repairs
+
+**What holds:**
+- **Numeric goldens:** `assert_scalar_rows` (`tests/project_track_controls.rs:231-247`) compares the complete ordered list of normalized reason/policy rows at each path, so an unexpected `SourceType` row now fails. I traced every case against `scalar()` (`track_controls.rs:243-284`) and the goldens are correct.
+  - `-2.0`/`2.0` gives `SourceType` only.
+  - `1e38` gives `SourceNumeric` then `SourceType`.
+  - `1e-9999` and `0.10000000000000001` give `SourceNumeric` only.
+  - `1e9999` gives `NativeDefault`, and V1 rejects it.
+- **Zero policy in both fields:** `-0.0` gives `native_zero_canonicalization_v1` at both volume and pan. `Pan` and `UnitValue` both turn `-0.0` into `0.0`, so the path/destination match at `track_controls.rs:151-153` holds.
+- **Source IDs 5/2:** the test now uses IDs 5 and 2 at source positions 0 and 1, so treating position as identity would fail.
+- **`apply_to`:** the positive apply and the wrong-ID `Context` refusal with no mutation are both tested.
+- **InvalidIdentity wording:** the plan wording and the test name are fixed.
+- **Fatal context check before `InvalidMode`:** `retained_instruments` (line 315) now runs before the mode check, and the combined bad-mode plus duplicate-instance control pins it.
+
+### Blocking
+
+**T1. The work log claims evidence the test doesn't provide.**
+- `phase-10d-work.md:2874-2876` says the controls pin "exact report coordinates after native reordering".
+- The reorder control (`tests/project_track_controls.rs:337-344`) only emits the report, finishes it and calls `verify_candidate`. That call compares a digest and nothing else (`report.rs:612-617`).
+- `ReportBuilder::record` reads the native JSON at the destination but never compares it with the source (`report.rs:1061-1065`).
+- So if `emit_checked` used the source position instead of the native index, both tracks' rows would land on the other track's existing fields and the test would still pass.
+- **Fix:** after `reverse()`, assert that the rows for source track 5 point at `/tracks/1/instrument/...` (for example `/mix/volume`) and those for track 2 at `/tracks/0/...`. Otherwise, remove the claim.
+
+### Optional
+- **Stale result claim:** the "Seven controls pass…" paragraph (`phase-10d-work.md:2861`) was written before the numeric and shared-instance tests were rewritten. Re-run them or mark the claim as pre-repair.
+- **Golden filter:** `assert_scalar_rows` drops `Exact` and `Omitted` rows, so a stray extra `Exact` row at a scalar path wouldn't be caught.
+- **Earlier suggestion 3:** test 1's `performance == original` assertion still can't fail. This is unchanged from the earlier review.
+
+## Scope 2: send construction
+
+**What holds:**
+- **Guards:** the original batch is checked first (`check_allocation`). Each constructed track and return must be a unique reserved owner, and a return's effects graph must match its reservation. Duplicates in the caller's lists fail.
+- **Limits:** the raw list is bounded (`bounded_array`), and each row's field limit is checked, before shape or collision filtering.
+- **Collisions:** every row in a target collision is omitted, and the survivors keep source order.
+- **Target dispositions:** a declared but omitted bus gives `DependentOmission` and is never replaced.
+- **V1 decoding:** the `TrackSend`/`ReturnSend` profiles match V1's field order. Object and positional defaults (`pre_fader=false`, `enabled=true`) and the default for a missing `sends` list match the serde attributes at `synth_sequencer/src/track.rs:15-30,57-66,114,194`.
+- **Level:** the level is decoded the V1 way (clamp to `NormalizedValue`, then `UnitValue`), with the native-zero policy recorded separately.
+- **Capacity:** lists longer than V1's 16-send runtime cap are kept whole.
+- **Cycles:** active cycles pass native validation, which has no cycle check (`document.rs:916-929`).
+- **Apply and report:** apply validates everything before mutating. The report rechecks the source, the full owner set, roles and final values, and every failure goes through `report.reject`.
+- **Registration:** the boundary driver's 8 send and 7 track test names match the `#[test]` functions exactly.
+
+### Blocking
+
+**S1. Any automation track makes the send component fail.**
+- `matches` (`sends.rs:99,104-106`) and `source_owners` (`sends.rs:194-196`) reject any `Track::Automation`. The count `tracks.len() + returns.len() == owners.len()` also requires every native track to be an instrument track that owns sends.
+- The converter plan proposes derived `AutomationTrack`s in the final candidate (`phase-10d-project-converter-work.md:216-220`). It also requires every diagnostic to be emitted against the complete validated candidate (step 6, lines 53-55).
+- **Consequence:**
+  - If automation tracks are built after sends, `emit_report` always returns `Destination` and poisons the whole report.
+  - If they are built before, `prepare_project_sends` fails with `Context`.
+- The future producer can't work around this without changing this component.
+- **Fix:** leave automation tracks out of the role set while still requiring an exact match for the instrument tracks. Otherwise, record a decision that the converter never produces native automation tracks.
+
+**S2. The plan claims distinct omission categories that the code doesn't produce.**
+- `phase-10d-work.md:2885-2887` says "invalid, ambiguous and declared-but-omitted target identities remain distinct omissions".
+- In the code, a missing, null or unparsable target, an undeclared target, an ambiguous target and a collision all become `InvalidIdentity` (`sends/source.rs:63-65, 240-243`).
+- This is the same false-distinctness claim that the track repair just removed from the track text.
+- It also differs from the track and sidechain components, where a null or bad reference gives `InvalidValue` (`track_controls.rs:473`, `sidechain.rs:207-209`).
+- `tests/project_sends.rs` never tests a malformed, null or missing target.
+- **Fix:** either reword the plan to say these share `InvalidIdentity` (the patch-settings convention), or map unparsable/null targets to `InvalidValue`. Either way, add a control for malformed, null and missing targets.
+
+### Optional
+- **Report coordinates after filtering:** these aren't pinned. Test 2 checks the native target order but not that source `/song/tracks/0/sends/3/level` maps to native `/tracks/0/instrument/sends/1/level`. That remapping is exactly what the "changed target after filtering" falsifier is about.
+- **Cycle label accuracy:** both labels are unqualified, so nothing is falsely claimed, but the cycle label is imprecise.
+  - V1's runtime drops an enabled self-send (`synth_engine.rs:3454`), yet `cyclic()` labels it as a cycle.
+  - Buses downstream of a cycle are also misordered by V1's leftover handling (`synth_engine.rs:3486-3495`), yet they get the non-cycle label.
+- **Test names that claim more than they check:**
+  - "before_level_validation" (test 2) doesn't assert that colliding rows have no level rows.
+  - Test 1's "defaults" doesn't check the `SourceDefault` rows for missing `pre_fader` and `enabled`.
+- **Missing send controls:** there is no foreign-capture report case, no per-row field-limit case, and no level cases for `1e38` (`SourceNumeric` plus `SourceType`) or `1e9999`.
+- **Noisy diagnostic:** `v1_track_send_channel_resolution_unqualified` is emitted for every track, including tracks with no sends and no shared instance. It's correct but noisy.
+- **Positional rows:** a positional send row with extra elements is reported as `UnknownField`, while V1 rejects the whole record. This is the same as earlier track suggestion 6.
+- **Work log:** it has no status entry for the implemented send component, even though the boundary driver now requires its 8 tests.

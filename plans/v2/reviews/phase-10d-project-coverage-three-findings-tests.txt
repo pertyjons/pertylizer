@@ -1,0 +1,553 @@
+Phase 10D — isolated three-finding repair checkpoint
+Source: /home/per/.cache/pertylizer-10d-coverage-85t_36s_
+Frozen inputs: phase-10d-project-coverage-three-findings-source.sha256
+Every input hash rechecked after the gate pipeline terminated with status 0.
+
+Commands, sequential with set -e, all successful:
+  cargo test -p synth_project_v2
+  cargo clippy -p synth_project_v2 --all-targets
+  cargo test -p pertylizer --no-default-features --test native_project_parameters best_effort_corpus:: -- --nocapture
+  cargo fmt --all --check
+
+Separate completed command:
+  cargo test -p synth_project_v2 --lib conversion::project::complete::tests:: -- --nocapture
+  34 passed; 0 failed; 0 ignored; 342 filtered out.
+
+Earlier attempts: the new tests initially failed compilation because the author
+omitted a Normalization import, then one expected a string for the native
+Exponential curve instead of its actual {"exponential":0} representation.
+Both test defects were fixed before the successful frozen runs recorded here.
+No Rust was edited during those successful runs.
+
+Model aggregate: 106 suites, 1910 passed, 0 failed, 4 ignored.
+This is not a complete repository gate or phase exit. Source disposition and
+native data round trips do not prove full source-law or execution fidelity.
+Shipping dependency, native format and recovery approvals remain outstanding.
+
+Model suite summaries and ignored controls:
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+test result: ok. 376 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+     Running tests/arp_octave_request.rs (target/debug/deps/arp_octave_request-baa4dd7d4e8ab367)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/assets.rs (target/debug/deps/assets-f84f9b1bbf248949)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/chord_selection.rs (target/debug/deps/chord_selection-7d2260810700b130)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/compilation_coordinator.rs (target/debug/deps/compilation_coordinator-7be5b63141385caf)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/conversion_report.rs (target/debug/deps/conversion_report-9623eec558be7b1e)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/conversion_report_v3.rs (target/debug/deps/conversion_report_v3-d3b1d96aa8875046)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/conversion_report_v4.rs (target/debug/deps/conversion_report_v4-b832004bbd0691b3)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/copy_binding_traits.rs (target/debug/deps/copy_binding_traits-8ab1110fcb7446e4)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/decoded_sample_report.rs (target/debug/deps/decoded_sample_report-001631e80fa818b3)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/delay_semantic_audit.rs (target/debug/deps/delay_semantic_audit-9d09f13c8f54b98e)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+     Running tests/derived_pcm.rs (target/debug/deps/derived_pcm-1cda2779cbf4bacd)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/derived_pcm_geometry.rs (target/debug/deps/derived_pcm_geometry-8fc454d11a276048)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/document.rs (target/debug/deps/document-c4468cacdadbaeb5)
+test result: ok. 334 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.45s
+     Running tests/format.rs (target/debug/deps/format-ba4719951834e1c2)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/format_read.rs (target/debug/deps/format_read-ed28728583491a2a)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/global_effect_chain.rs (target/debug/deps/global_effect_chain-e4e837c29890550e)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/graph_parts.rs (target/debug/deps/graph_parts-dd4bb92d1fca9017)
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+     Running tests/group_color.rs (target/debug/deps/group_color-56fc3a1b6ae34a0e)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/history_retention.rs (target/debug/deps/history_retention-b6b09e25cb966289)
+test history_retention_matrix ... ignored, EVD-0029 allocation experiment; run explicitly
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/identity.rs (target/debug/deps/identity-748700af8f118798)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/identity_table.rs (target/debug/deps/identity_table-3e6ef1cd29bb99ac)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/instrument_controls.rs (target/debug/deps/instrument_controls-2071394e93dd1ad9)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+     Running tests/instrument_groups.rs (target/debug/deps/instrument_groups-97062139229d3baf)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/instrument_outputs.rs (target/debug/deps/instrument_outputs-17cc5b76b805e1a5)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/instrument_preparation.rs (target/debug/deps/instrument_preparation-61a19213284b986f)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/jobs.rs (target/debug/deps/jobs-ccb50153ef625ca4)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/legacy_catalogue.rs (target/debug/deps/legacy_catalogue-d17a797f4ec970f8)
+test regenerate_catalogue ... ignored, explicit deterministic catalogue regeneration; inspect the diff
+test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/matrix_programs.rs (target/debug/deps/matrix_programs-9518cdc8dc9d0d36)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/matrix_references.rs (target/debug/deps/matrix_references-f9cabdd08ee7ff20)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/mod_grid.rs (target/debug/deps/mod_grid-603e1bc92372621d)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/mod_grid_parameters.rs (target/debug/deps/mod_grid_parameters-41337bd856dd806d)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/mod_matrix.rs (target/debug/deps/mod_matrix-cc1060025dd1517b)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/mod_midi_request.rs (target/debug/deps/mod_midi_request-e24180e9283ed5a9)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/module_parameter_fields.rs (target/debug/deps/module_parameter_fields-29ddc4779eded6df)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/native.rs (target/debug/deps/native-b9d99a308bb2482b)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/native_conversion_values.rs (target/debug/deps/native_conversion_values-a725926bf7209bbe)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+     Running tests/native_parameter_values.rs (target/debug/deps/native_parameter_values-ee7e47e7d8801da3)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.40s
+     Running tests/native_source_values.rs (target/debug/deps/native_source_values-73ebdc780223cf67)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/note_mod_graph_fields.rs (target/debug/deps/note_mod_graph_fields-1ebf4f8733f6356f)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/note_rack.rs (target/debug/deps/note_rack-8d7e943be07783fe)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/note_request_source_values.rs (target/debug/deps/note_request_source_values-f532893e9e8d4b06)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+     Running tests/notes.rs (target/debug/deps/notes-c220f6fcf26cf2aa)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/observation_digest.rs (target/debug/deps/observation_digest-97a40160bebd5cc6)
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/operation_recorded_audio.rs (target/debug/deps/operation_recorded_audio-7cda68dcb1922328)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/operation_samples.rs (target/debug/deps/operation_samples-1817c47021a81428)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/operations.rs (target/debug/deps/operations-aca925fd7ba38033)
+test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/output_source.rs (target/debug/deps/output_source-cf201920f98dacce)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/parameter_objects.rs (target/debug/deps/parameter_objects-3e98bb95dea13d25)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+     Running tests/patch_metadata.rs (target/debug/deps/patch_metadata-f02ddfd89ab11193)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/patch_settings.rs (target/debug/deps/patch_settings-60c265497d102923)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/portable_package.rs (target/debug/deps/portable_package-41c81f2f44b69138)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/portable_project.rs (target/debug/deps/portable_project-faf6ebc0b8e07e8d)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/preparation.rs (target/debug/deps/preparation-bf4b3edc89625b36)
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_arrangement.rs (target/debug/deps/project_arrangement-c76bee5f6416281d)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/project_census.rs (target/debug/deps/project_census-d116441735df7494)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_fresh_root.rs (target/debug/deps/project_fresh_root-3694d063fd671cf7)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_global_controls.rs (target/debug/deps/project_global_controls-005870898108eb9d)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/project_global_effects.rs (target/debug/deps/project_global_effects-60988e1c998be672)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/project_metadata.rs (target/debug/deps/project_metadata-d9d90ca8e4233305)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/project_mod_graphs_source.rs (target/debug/deps/project_mod_graphs_source-7dffe225c82aa40b)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_mod_grids.rs (target/debug/deps/project_mod_grids-bb95161d99c7fc1d)
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+     Running tests/project_note_bindings.rs (target/debug/deps/project_note_bindings-52c76d799ecc06ec)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/project_note_graphs.rs (target/debug/deps/project_note_graphs-a4acc50dec1f6b20)
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/project_note_owners.rs (target/debug/deps/project_note_owners-4a1650b3ceb24422)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_owners.rs (target/debug/deps/project_owners-6e7325234ec694d3)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_patterns.rs (target/debug/deps/project_patterns-e3679abc2fb99612)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/project_racks.rs (target/debug/deps/project_racks-282c5cad78b5e12f)
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/project_records.rs (target/debug/deps/project_records-5b44c55db34763e1)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_return_controls.rs (target/debug/deps/project_return_controls-7c153595f5f4e10d)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/project_return_set.rs (target/debug/deps/project_return_set-f797581088237c5a)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/project_root_composition.rs (target/debug/deps/project_root_composition-04fb2fc997b3b13a)
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.71s
+     Running tests/project_sections.rs (target/debug/deps/project_sections-2ba91bd67e2cce97)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+     Running tests/project_sends.rs (target/debug/deps/project_sends-d166b73a2d95f3af)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/project_source_fields.rs (target/debug/deps/project_source_fields-dceb3da7f3b71002)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/project_track_controls.rs (target/debug/deps/project_track_controls-422394e7f88ae077)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/project_track_set.rs (target/debug/deps/project_track_set-8f3eb59fdbf51689)
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+     Running tests/project_transport.rs (target/debug/deps/project_transport-b9a379e195f706bb)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/recording.rs (target/debug/deps/recording-22802aedd15a4ffb)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/recording_exact.rs (target/debug/deps/recording_exact-ba1ec180948d2de3)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/recording_runtime.rs (target/debug/deps/recording_runtime-7dfe059ca1d78901)
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/sample_library.rs (target/debug/deps/sample_library-7ea24f88f2ee3908)
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/sampler_resources.rs (target/debug/deps/sampler_resources-8c5c2eca8a5aaf4a)
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-f12aaeb6c0cbd9bc)
+test standalone_runtime_probe::qualify_actual_native_instrument_packages ... ignored, invoked with the actual native preset corpus by native_builtin_projects
+test standalone_template_runtime_probe::qualify_actual_native_template_packages ... ignored, invoked with the actual native template corpus by native_builtin_projects
+test result: ok. 169 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 13.86s
+     Running tests/sampling.rs (target/debug/deps/sampling-971277f0476553de)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/script_bindings.rs (target/debug/deps/script_bindings-d37978a69959e67f)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/script_census.rs (target/debug/deps/script_census-dd2d6cd5cc42ebca)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/script_parameters.rs (target/debug/deps/script_parameters-55dac3574f196085)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/scripts.rs (target/debug/deps/scripts-34a23690f030179c)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.11s
+     Running tests/sidechain.rs (target/debug/deps/sidechain-f044da2a7e38370f)
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/snapshot_package_export.rs (target/debug/deps/snapshot_package_export-a413d7037ebb715a)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/source_capture.rs (target/debug/deps/source_capture-255db2978ea69d5e)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/standalone_bare_import.rs (target/debug/deps/standalone_bare_import-d1279b62842be223)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/standalone_candidates.rs (target/debug/deps/standalone_candidates-1cb660b26c99cce0)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/standalone_conversion_report.rs (target/debug/deps/standalone_conversion_report-b6567cb9b069dd5b)
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running tests/standalone_conversion_source.rs (target/debug/deps/standalone_conversion_source-a6435b68f96d9282)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/standalone_format.rs (target/debug/deps/standalone_format-7bbae25a6b0ab7c8)
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/standalone_import.rs (target/debug/deps/standalone_import-c535921b18e93b0c)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/standalone_sampler_capture.rs (target/debug/deps/standalone_sampler_capture-89fd29a8a16f5029)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running tests/standalone_sampler_nodes.rs (target/debug/deps/standalone_sampler_nodes-36fe39a5760797e3)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+     Running tests/standalone_template_import.rs (target/debug/deps/standalone_template_import-cf0e08ab16071fab)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/standalone_validation.rs (target/debug/deps/standalone_validation-4c0fd73740d914f0)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/symbolic.rs (target/debug/deps/symbolic-22e9131976b999da)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/tuning.rs (target/debug/deps/tuning-f743b9ff2ca900b5)
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running tests/tuning_numeric.rs (target/debug/deps/tuning_numeric-6948b3de6b9df228)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+   Doc-tests synth_project_v2
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+
+Clippy output:
+    Checking synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 7.09s
+
+Frozen 28-project corpus output:
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+   Compiling pertylizer v0.317.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 25.95s
+     Running tests/native_project_parameters.rs (target/debug/deps/native_project_parameters-c2fe299cb52d2403)
+
+running 2 tests
+assets/examples/projects/Chrome & Graph Teaching Demo.ptz: assets=0, report_entries=831
+test best_effort_corpus::bundled_conversion_inventory_covers_both_roots_with_exact_container_version_and_bytes ... ok
+assets/examples/projects/Classic Amiga module.ptz: assets=0, report_entries=2833
+assets/examples/projects/Escape from Stockholm.ptz: assets=0, report_entries=8293
+assets/examples/projects/Expression & Note-Processor Demo.ptz: assets=0, report_entries=3242
+assets/examples/projects/Karu Sydän — Suomalainen Tango.ptz: assets=0, report_entries=20591
+assets/examples/projects/Nemesis_the_Warlock.ptz: assets=0, report_entries=140461
+assets/examples/projects/Neon Horizon.ptz: assets=0, report_entries=14063
+assets/examples/projects/Neuro F#m 174-extended.ptz: assets=0, report_entries=20584
+assets/examples/projects/Ornament Demo.ptz: assets=0, report_entries=1093
+assets/examples/projects/Oxygene Dreams (80s Techno).ptz: assets=0, report_entries=10800
+assets/examples/projects/Sidechain Demo.ptz: assets=0, report_entries=927
+assets/examples/projects/Synth Pop a la Codex.ptz: assets=0, report_entries=7529
+assets/examples/projects/YAMS AudioScript Wavefolder.ptz: assets=0, report_entries=223
+assets/examples/projects/YAMS Script Demo.ptz: assets=0, report_entries=588
+assets/examples/projects/YAMS Script Lab.ptz: assets=0, report_entries=480
+assets/examples/projects/all-modules-reference.ptz: assets=0, report_entries=1014
+assets/examples/projects/echoing.ptz.zip: assets=18, report_entries=10183
+assets/examples/projects/oxygene-dreams-2-fixed.ptz: assets=0, report_entries=14828
+corpus/v2-reference/projects/instrument-inserts.ptz: assets=0, report_entries=284
+corpus/v2-reference/projects/keyboard-panner-stereo.ptz: assets=0, report_entries=256
+corpus/v2-reference/projects/mod-matrix.ptz: assets=0, report_entries=344
+corpus/v2-reference/projects/polyphonic-voice-stealing.ptz: assets=0, report_entries=327
+corpus/v2-reference/projects/sends-returns-master.ptz: assets=0, report_entries=317
+corpus/v2-reference/projects/shared-instrument-tracks.ptz: assets=0, report_entries=280
+corpus/v2-reference/projects/subtractive-voice.ptz: assets=0, report_entries=271
+corpus/v2-reference/projects/tempo-map-arrangement.ptz: assets=0, report_entries=309
+corpus/v2-reference/projects/yams-audio-script.ptz: assets=0, report_entries=240
+corpus/v2-reference/projects/yams-control.ptz: assets=0, report_entries=249
+test best_effort_corpus::every_inventory_project_converts_with_retained_report_and_exact_native_round_trip ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 3.61s
+
+
+Formatting output (empty on success):
+
+Additional application consumer run, terminated with status 101:
+  cargo test -p pertylizer --no-default-features --test native_builtin_projects -- --nocapture
+  8 passed; 1 failed.
+  every_programmatic_group_converts_with_members_and_explicit_port_dispositions
+  refuses Chorus + Reverb at
+  /instruments/0/patch/groups/0/exposed_inputs/0/label.
+  The complete-source gate found a previously unexplained omitted-port child.
+  This remains a failure, not an intentional runtime-host exclusion. The three
+  repaired findings do not establish all builtin project conversion coverage.
+
+    Blocking waiting for file lock on build directory
+   Compiling pertylizer v0.317.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 17.90s
+     Running tests/native_builtin_projects.rs (target/debug/deps/native_builtin_projects-f8f7df88e40d1204)
+
+running 9 tests
+test native_template_runtime_receipt_preserves_closed_typed_amounts ... ok
+Basic Synth Voice: omitted_modules=[], omitted_connections=[]
+Basic Synth Voice: report_entries=205
+Grand Piano: omitted_modules=[("sub-1", SubOscillator), ("kbp-1", KeyboardPanner)], omitted_connections=[4, 8, 9, 10]
+Grand Piano: report_entries=334
+Dual Oscillator Voice: omitted_modules=[], omitted_connections=[]
+Dual Oscillator Voice: report_entries=264
+Ambient Keys: omitted_modules=[], omitted_connections=[]
+FM Pair: omitted_modules=[], omitted_connections=[]
+Ambient Keys: report_entries=263
+FM Pair: report_entries=207
+
+thread 'every_programmatic_group_converts_with_members_and_explicit_port_dispositions' (2244873) panicked at crates/pertylizer/tests/native_builtin_projects.rs:136:29:
+Chorus + Reverb: validation/report: project conversion failed during Report: project conversion has no source disposition for SourceMemberName("project") at JsonPointer("/instruments/0/patch/groups/0/exposed_inputs/0/label")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test every_programmatic_group_converts_with_members_and_explicit_port_dispositions ... FAILED
+Fluid Keys: omitted_modules=[], omitted_connections=[]
+Fluid Keys: report_entries=303
+PWM E-Piano: omitted_modules=[], omitted_connections=[]
+PWM E-Piano: report_entries=313
+test every_programmatic_group_constructs_an_actual_unhosted_template ... ok
+Vintage Electric Piano: omitted_modules=[("mec-1", MechanicalNoise), ("enc-1", EnsembleChorus), ("bbd-1", BbdDelay), ("cnv-1", Convolver)], omitted_connections=[2]
+Vintage Electric Piano: report_entries=402
+Spacey Bass: omitted_modules=[], omitted_connections=[]
+Spacey Bass: report_entries=254
+Aggressive Bass: omitted_modules=[("sub-1", SubOscillator)], omitted_connections=[1]
+Aggressive Bass: report_entries=245
+Sub Bass: omitted_modules=[("sub-1", SubOscillator)], omitted_connections=[1]
+Sub Bass: report_entries=246
+Acid Bass: omitted_modules=[], omitted_connections=[]
+Acid Bass: report_entries=320
+Wave Folder Bass: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0, 4]
+Wave Folder Bass: report_entries=225
+Auto-Wah Bass: omitted_modules=[("efl-1", EnvelopeFollower)], omitted_connections=[3]
+Auto-Wah Bass: report_entries=294
+Vintage Lead: omitted_modules=[("drf-1", DriftGenerator)], omitted_connections=[0, 1]
+Vintage Lead: report_entries=367
+Moog Resonant Sweep: omitted_modules=[("sub-1", SubOscillator)], omitted_connections=[2]
+Moog Resonant Sweep: report_entries=316
+Expressive Lead: omitted_modules=[], omitted_connections=[]
+Expressive Lead: report_entries=347
+Waveshaper Lead: omitted_modules=[("wsh-1", Waveshaper)], omitted_connections=[]
+Waveshaper Lead: report_entries=303
+Screamer Lead: omitted_modules=[("teq-1", TiltEq)], omitted_connections=[]
+Screamer Lead: report_entries=302
+Unison Supersaw: omitted_modules=[], omitted_connections=[]
+Unison Supersaw: report_entries=304
+Unison Sync Lead: omitted_modules=[("wsh-1", Waveshaper)], omitted_connections=[]
+Unison Sync Lead: report_entries=331
+Harmonic Lead: omitted_modules=[], omitted_connections=[]
+Harmonic Lead: report_entries=220
+test every_builtin_has_direct_standalone_source_and_root_graph_decomposition ... ok
+MSEG Crystal Lead: omitted_modules=[("add-1", AdditiveOsc), ("fln-1", Flanger), ("bbd-1", BbdDelay)], omitted_connections=[0]
+MSEG Crystal Lead: report_entries=391
+Deep Space Pad: omitted_modules=[("drf-1", DriftGenerator)], omitted_connections=[0]
+Deep Space Pad: report_entries=372
+Velocity Pad: omitted_modules=[], omitted_connections=[]
+Velocity Pad: report_entries=333
+Glitch Pad: omitted_modules=[("wsh-1", Waveshaper)], omitted_connections=[]
+Glitch Pad: report_entries=302
+Fluid Pad: omitted_modules=[], omitted_connections=[]
+Fluid Pad: report_entries=321
+Stereo Unison Pad: omitted_modules=[("mds-1", MidSide)], omitted_connections=[]
+Stereo Unison Pad: report_entries=218
+Vocal Pad: omitted_modules=[("fmt-1", FormantFilter)], omitted_connections=[2, 3, 5]
+Vocal Pad: report_entries=232
+Vector Pad: omitted_modules=[("vec-1", VectorMixer)], omitted_connections=[0, 1, 2, 3, 4, 5, 6]
+Vector Pad: report_entries=332
+Ethereal Shimmer Pad: omitted_modules=[("add-1", AdditiveOsc), ("enc-1", EnsembleChorus), ("shr-1", ShimmerReverb), ("mds-1", MidSide)], omitted_connections=[0]
+Ethereal Shimmer Pad: report_entries=286
+Spectral Freeze Pad: omitted_modules=[("add-1", AdditiveOsc), ("pvc-1", PhaseVocoder), ("sbl-1", SpectralBlur), ("shr-1", ShimmerReverb), ("cxo-1", CrossoverSplitter)], omitted_connections=[0]
+Spectral Freeze Pad: report_entries=270
+Fractal Cosmos: omitted_modules=[("frc-1", FractalOsc), ("frc-2", FractalOsc), ("frc-3", FractalOsc)], omitted_connections=[0, 1, 2, 8]
+Fractal Cosmos: report_entries=322
+Kick Drum: omitted_modules=[], omitted_connections=[]
+Kick Drum: report_entries=212
+Snare Drum: omitted_modules=[], omitted_connections=[]
+Snare Drum: report_entries=255
+Hi-Hat: omitted_modules=[], omitted_connections=[]
+Hi-Hat: report_entries=187
+Resonant Percussion: omitted_modules=[("mec-1", MechanicalNoise), ("mdr-1", ModalResonator), ("rgr-1", ReverseGateReverb)], omitted_connections=[1]
+Resonant Percussion: report_entries=269
+String Ensemble: omitted_modules=[("mth-1", MathOscillator), ("uvb-1", Univibe)], omitted_connections=[0, 6]
+String Ensemble: report_entries=342
+Unison PWM Strings: omitted_modules=[], omitted_connections=[]
+Unison PWM Strings: report_entries=340
+FM Bell: omitted_modules=[], omitted_connections=[]
+FM Bell: report_entries=282
+Metallic Bell: omitted_modules=[("rng-1", RingMod)], omitted_connections=[0, 1]
+Metallic Bell: report_entries=229
+Pluck Synth: omitted_modules=[], omitted_connections=[]
+Pluck Synth: report_entries=235
+Punchy Stab: omitted_modules=[], omitted_connections=[]
+Punchy Stab: report_entries=260
+Chaos Drone: omitted_modules=[("mth-1", MathOscillator), ("cha-1", ChaoticOsc)], omitted_connections=[0, 1, 4]
+Chaos Drone: report_entries=236
+Karplus Guitar: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0]
+Karplus Guitar: report_entries=194
+Shepard Riser: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0, 3]
+Shepard Riser: report_entries=208
+Bytebeat Glitch: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0]
+Bytebeat Glitch: report_entries=205
+Formant Voice: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0, 3]
+test every_programmatic_patch_constructs_an_actual_standalone_preset ... ok
+Formant Voice: report_entries=231
+Hybrid Resonator: omitted_modules=[("mth-1", MathOscillator), ("sub-1", SubOscillator), ("rng-1", RingMod), ("bdy-1", BodyResonance), ("kbp-1", KeyboardPanner)], omitted_connections=[1, 2, 3, 5, 7, 8, 9, 10, 11]
+Hybrid Resonator: report_entries=386
+Digital Chime: omitted_modules=[], omitted_connections=[]
+Digital Chime: report_entries=225
+Kinetic Pluck: omitted_modules=[("kin-1", KineticModulator)], omitted_connections=[]
+Kinetic Pluck: report_entries=291
+Kinetic Pad: omitted_modules=[("kin-1", KineticModulator)], omitted_connections=[]
+Kinetic Pad: report_entries=353
+LA Synth Pluck: omitted_modules=[("las-1", LaSynth)], omitted_connections=[0, 1]
+LA Synth Pluck: report_entries=236
+Euclidean Texture: omitted_modules=[("euc-1", Euclidean), ("tur-1", TuringMachine), ("rgt-1", RandomGates), ("pvc-1", PhaseVocoder), ("rgr-1", ReverseGateReverb)], omitted_connections=[0, 1, 2, 3, 4, 5]
+Euclidean Texture: report_entries=332
+Pitch Following Drone: omitted_modules=[("grn-1", GranularOsc), ("ptr-1", PitchTracker), ("mdr-1", ModalResonator), ("enc-1", EnsembleChorus)], omitted_connections=[1, 2, 3]
+Pitch Following Drone: report_entries=337
+Solo Voice: omitted_modules=[("vox-1", VoiceSynth)], omitted_connections=[0]
+Solo Voice: report_entries=176
+Choir: omitted_modules=[("vox-1", VoiceSynth), ("mds-1", MidSide)], omitted_connections=[0, 1, 3]
+Choir: report_entries=212
+FOF Choir: omitted_modules=[("fof-1", Fof), ("mds-1", MidSide)], omitted_connections=[0, 1, 3]
+FOF Choir: report_entries=214
+Vocal Tract: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+Vocal Tract: report_entries=193
+SATB Soprano: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Soprano: report_entries=193
+SATB Alto: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Alto: report_entries=193
+SATB Tenor: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Tenor: report_entries=193
+SATB Bass: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Bass: report_entries=193
+Brown Drone: omitted_modules=[], omitted_connections=[]
+Brown Drone: report_entries=220
+Noise Sweep: omitted_modules=[], omitted_connections=[]
+Noise Sweep: report_entries=231
+Ring Mod Drone: omitted_modules=[("rng-1", RingMod)], omitted_connections=[0, 1, 2]
+Ring Mod Drone: report_entries=238
+Warm Evolving: omitted_modules=[], omitted_connections=[]
+Warm Evolving: report_entries=231
+Spectral Drone: omitted_modules=[("fsf-1", FrequencyShifter), ("cha-1", ChaoticOsc)], omitted_connections=[5]
+Spectral Drone: report_entries=286
+Granular Cathedral: omitted_modules=[("grn-1", GranularOsc), ("sbl-1", SpectralBlur), ("gfx-1", GranularFx), ("cnv-1", Convolver)], omitted_connections=[0]
+Granular Cathedral: report_entries=287
+Granular Storm: omitted_modules=[("grn-1", GranularOsc), ("gfx-1", GranularFx), ("phs-1", Phaser), ("mds-1", MidSide)], omitted_connections=[0]
+Granular Storm: report_entries=289
+test every_programmatic_owner_constructs_a_complete_captured_package_and_report ... ok
+Analog Dream Machine: omitted_modules=[("phs-1", Phaser), ("fln-1", Flanger), ("bbd-1", BbdDelay)], omitted_connections=[]
+Analog Dream Machine: report_entries=502
+test every_programmatic_patch_converts_as_project_and_round_trips_native_json ... ok
+test actual_native_preset_packages_compile_or_name_their_development_host_exclusion has been running for over 60 seconds
+test actual_native_template_packages_compile_or_name_their_explicit_host_exclusion has been running for over 60 seconds
+Basic Synth Voice: Excluded { owner: Node { source: NodeId(EntityOrdinal(4)), definition: "oscillator" }, field: "unison_phase_random" }
+Dual Oscillator Voice: Excluded { owner: Node { source: NodeId(EntityOrdinal(4)), definition: "oscillator" }, field: "unison_phase_random" }
+FM Pair: Excluded { owner: Node { source: NodeId(EntityOrdinal(4)), definition: "oscillator" }, field: "unison_phase_random" }
+Chorus + Reverb: Excluded { owner: Node { source: NodeId(EntityOrdinal(4)), definition: "chorus" }, field: "effect node kind" }
+Delay + Reverb: Excluded { owner: Node { source: NodeId(EntityOrdinal(4)), definition: "delay" }, field: "delay mode" }
+Distortion + EQ: Excluded { owner: Node { source: NodeId(EntityOrdinal(5)), definition: "eq" }, field: "effect node kind" }
+Filter Sweep: Excluded { owner: Edge { source: EdgeId(EntityOrdinal(6)), from: GraphEndpoint { node: NodeId(EntityOrdinal(5)), port: PortKey("out") }, to: GraphEndpoint { node: NodeId(EntityOrdinal(4)), port: PortKey("cutoff_cv") } }, field: "target port/domain" }
+Vibrato LFO: Compiled(TemplateCompiled { authored_template_nodes: 1, authored_host_nodes: 4, rendered_frames: 8128, maximum_absolute_sample: 0.11777162, dispositions: [Compiler { scope: UnqualifiedWholePerformance }, Compiler { scope: NativeConfiguredNoteResources }, Compiler { scope: HarnessUnityPlacementGainNotApplied }, HostModulationContainer], influence: FilterModulation { source: NodeId(EntityOrdinal(4)), slot_amount: BipolarAmount(BipolarValue(0.25)), depth_semitones: 12.0, compared_frames: 8128, maximum_absolute_difference: 0.01686645 } })
+Slow Modulation: Compiled(TemplateCompiled { authored_template_nodes: 1, authored_host_nodes: 4, rendered_frames: 8128, maximum_absolute_sample: 0.11191411, dispositions: [Compiler { scope: UnqualifiedWholePerformance }, Compiler { scope: NativeConfiguredNoteResources }, Compiler { scope: HarnessUnityPlacementGainNotApplied }, HostModulationContainer], influence: FilterModulation { source: NodeId(EntityOrdinal(4)), slot_amount: BipolarAmount(BipolarValue(0.25)), depth_semitones: 12.0, compared_frames: 8128, maximum_absolute_difference: 0.0016462654 } })
+Dual Envelope: Excluded { owner: SourceEnvelopeMultiplicityInDestinationPatch { source_envelopes: [NodeId(EntityOrdinal(4)), NodeId(EntityOrdinal(5))] }, field: "multiple playable targets" }
+Subtractive 101: Excluded { owner: Node { source: NodeId(EntityOrdinal(4)), definition: "oscillator" }, field: "unison_phase_random" }
+AM Synthesis: Compiled(TemplateCompiled { authored_template_nodes: 2, authored_host_nodes: 0, rendered_frames: 192, maximum_absolute_sample: 0.0, dispositions: [Compiler { scope: UnqualifiedWholePerformance }, Compiler { scope: NativeConfiguredNoteResources }, Compiler { scope: HarnessUnityPlacementGainNotApplied }, Compiler { scope: InertNode { source: NodeId(EntityOrdinal(4)) } }, Compiler { scope: InertNode { source: NodeId(EntityOrdinal(5)) } }], influence: NotCompared })
+test actual_native_template_packages_compile_or_name_their_explicit_host_exclusion ... ok
+Grand Piano: Excluded { owner: Graph, field: "missing authored playable target" }
+Ambient Keys: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Fluid Keys: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+PWM E-Piano: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Vintage Electric Piano: Excluded { owner: Node { definition: "eq" }, field: "effect node kind" }
+Spacey Bass: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+Aggressive Bass: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Sub Bass: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Acid Bass: Excluded { owner: Node { definition: "mod_matrix" }, field: "modulation source kind" }
+Wave Folder Bass: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Auto-Wah Bass: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+Vintage Lead: Excluded { owner: Node { definition: "delay" }, field: "delay mode" }
+Moog Resonant Sweep: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Expressive Lead: Excluded { owner: Node { definition: "delay" }, field: "delay mode" }
+Waveshaper Lead: Excluded { owner: Node { definition: "mod_matrix" }, field: "modulation source kind" }
+Screamer Lead: Excluded { owner: Node { definition: "mod_matrix" }, field: "modulation source kind" }
+Unison Supersaw: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Unison Sync Lead: Excluded { owner: Node { definition: "mod_matrix" }, field: "modulation source kind" }
+Harmonic Lead: Excluded { owner: Node { definition: "delay" }, field: "delay mode" }
+MSEG Crystal Lead: Excluded { owner: Node { definition: "oscillator" }, field: "detune" }
+Deep Space Pad: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Velocity Pad: Excluded { owner: Node { definition: "mod_matrix" }, field: "modulation source kind" }
+Glitch Pad: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+Fluid Pad: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Stereo Unison Pad: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Vocal Pad: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Vector Pad: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Ethereal Shimmer Pad: Excluded { owner: Node { definition: "eq" }, field: "effect node kind" }
+Spectral Freeze Pad: Excluded { owner: Node { definition: "limiter" }, field: "effect node kind" }
+Fractal Cosmos: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Kick Drum: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Snare Drum: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Hi-Hat: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Resonant Percussion: Excluded { owner: Node { definition: "eq" }, field: "effect node kind" }
+String Ensemble: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Unison PWM Strings: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+FM Bell: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Metallic Bell: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Pluck Synth: Excluded { owner: Node { definition: "delay" }, field: "delay mode" }
+Punchy Stab: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Chaos Drone: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Karplus Guitar: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Shepard Riser: Excluded { owner: Node { definition: "oscilloscope" }, field: "effect node kind" }
+Bytebeat Glitch: Excluded { owner: Node { definition: "delay" }, field: "delay mode" }
+Formant Voice: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Hybrid Resonator: Excluded { owner: Graph, field: "missing authored playable target" }
+Digital Chime: Excluded { owner: Node { definition: "chorus" }, field: "effect node kind" }
+Kinetic Pluck: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+Kinetic Pad: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+LA Synth Pluck: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Euclidean Texture: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+Pitch Following Drone: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+Solo Voice: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Choir: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+FOF Choir: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Vocal Tract: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+SATB Soprano: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+SATB Alto: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+SATB Tenor: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+SATB Bass: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Brown Drone: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Noise Sweep: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Ring Mod Drone: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Warm Evolving: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Spectral Drone: Excluded { owner: Node { definition: "reverb" }, field: "effect node kind" }
+Granular Cathedral: Excluded { owner: Node { definition: "limiter" }, field: "effect node kind" }
+Granular Storm: Excluded { owner: Node { definition: "filter" }, field: "mode" }
+Analog Dream Machine: Excluded { owner: Node { definition: "oscillator" }, field: "unison_phase_random" }
+test actual_native_preset_packages_compile_or_name_their_development_host_exclusion ... ok
+
+failures:
+
+failures:
+    every_programmatic_group_converts_with_members_and_explicit_port_dispositions
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 83.94s
+
+error: test failed, to rerun pass `-p pertylizer --test native_builtin_projects`

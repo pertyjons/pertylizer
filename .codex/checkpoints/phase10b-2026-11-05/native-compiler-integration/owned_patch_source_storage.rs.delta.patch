@@ -1,0 +1,53 @@
+--- .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_source_storage.rs.before
++++ crates/synth_project_v2/tests/support/owned_patch_source_storage.rs
+@@ -95,9 +95,49 @@
+             .and_then(|n| n.checked_add(1))
+             .and_then(|n| n.checked_add(timing.global_entries().get()))
+             .ok_or(SourceStorageError::Layout("dispositions"))?;
++        Self::for_shape(
++            snapshot,
++            requests,
++            limits,
++            timing,
++            shape,
++            SourceStorageEntries::new(dispositions),
++        )
++    }
++    pub(super) fn for_project(
++        snapshot: &ProjectSnapshot,
++        requests: &[PlacementSourceRequest],
++        limits: &NativeLimits,
++        timing: TimingSiteStorageQuote,
++        graph: project_graph::ProjectGraphQuote,
++    ) -> Result<Self> {
++        let dispositions = graph
++            .dispositions
++            .get()
++            .checked_add(requests.len())
++            .and_then(|n| n.checked_add(1))
++            .and_then(|n| n.checked_add(timing.global_entries().get()))
++            .ok_or(SourceStorageError::Layout("project source dispositions"))?;
++        Self::for_shape(
++            snapshot,
++            requests,
++            limits,
++            timing,
++            VoiceOwnership::Exclusive.producer_shape(graph.voices),
++            SourceStorageEntries::new(dispositions),
++        )
++    }
++    fn for_shape(
++        snapshot: &ProjectSnapshot,
++        requests: &[PlacementSourceRequest],
++        limits: &NativeLimits,
++        timing: TimingSiteStorageQuote,
++        shape: ProducerShape,
++        dispositions: SourceStorageEntries,
++    ) -> Result<Self> {
++        let data = snapshot.document().data();
+         let contexts = SourceStorageEntries::new(requests.len());
+         let inputs = SourceStorageEntries::new(limits.source.material.get());
+-        let dispositions = SourceStorageEntries::new(dispositions);
+         let changes = SourceStorageEntries::new(data.transport.tempo_changes.len());
+         let own = add(
+             add(

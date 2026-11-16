@@ -1,0 +1,34 @@
+Claude read-only review, exit status 0. No delegation or edits.
+
+**No blocking defect found in the V3 publication witness slice; two non-blocking findings (one stale status document, one stale test fixture).** I had no shell, so I reviewed the current file contents rather than `git diff`, and I ran no tests or gate commands.
+
+## Review qualification
+
+- **Did not author the change:** fresh context, read-only (`Read`/`Grep`/`Glob`), no edits, no delegation.
+- **Different model family:** I am Claude. The waiver and the `review-unavailable` receipt record Claude as the qualifying reader that was unavailable, which implies a Codex author; I cannot verify authorship independently.
+- **Effect:** on that basis this is a qualifying independent read of the current worktree state for this slice. The same-family waiver in `plans/v2/reviews/phase-10d-v3-publication-review-waiver.txt` is no longer the only review on record.
+- **Limit:** it covers the files as they are now. It does not cover the gate result, and any later repair to witness custody or the envelope needs a focused reread.
+
+## Defects
+
+1. **Non-blocking — the exit audit contradicts the delivered format** (`plans/v2/phase-10d-exit-audit.md`).
+   - Line 118 (W03) cites `format.rs` and `tests/format.rs` as "current project-envelope version 2" evidence; both are now version 3 and refuse version 2.
+   - Lines 31–46 and 207 still say the three approvals are unanswered and "Native version 2 retains its existing meaning".
+   - `NOW.md:37-39` marks the pending-approval entries as historical, but line 49 of the audit declares its W/E/G table authoritative, so the W03 row is a false present-tense claim.
+   - The plan's instruction to update "active format specifications together" did not reach this file.
+
+2. **Non-blocking — one stale native fixture of the same class as the corrected conversion-report test** (`crates/synth_project_v2/tests/standalone_conversion_source.rs:72`).
+   - `explicit_standalone_entry_refuses_project_native_markers_and_nonobjects` still uses `{"format":"pertylizer-project","version":2}` as the native marker.
+   - It passes only because `conversion/source.rs:187` checks key presence, not version, so the current V3 marker is not what it exercises.
+   - Production behaviour is unaffected.
+
+## Declared contract points checked
+
+- **Schema:** five required root fields, unknown fields denied, version 2 refused as `Unsupported` before body decode, and publication parsed only as 64 lowercase hex digits (`format.rs:162-174`, `format/publication.rs:39-57`).
+- **Metadata custody:** publication is retained outside `ProjectDocument` and the semantic digest hashes the document only (`archive/codec.rs:148-154`, `format.rs:472-488`).
+- **Writer:** the native backend mints the identity before the temporary file exists, and entropy failure returns before any destination change (`io/native_project.rs:148-151`).
+- **Incumbent preserved:** on write error, on Export Copy, and on durability failure at a distinct target (`save/publication.rs:131-147`).
+- **Invalidation:** only a replaced active file with failed durability clears the witness (`save/publication.rs:138-141`).
+- **Managed replacement:** the successor witness is installed only at `commit`; `abort` leaves the incumbent untouched (`save/managed.rs:73-86`, `311-316`).
+- **Recovery:** `open_recovered` discards the capture's publication and registers with no witness (`save/recovery.rs:227-233`).
+- **Stale-test repair:** the conversion-report input now uses version 3 and reaches `SourceError::Version` through `conversion/source.rs:148-150`, consistent with the claim that production code is unchanged.

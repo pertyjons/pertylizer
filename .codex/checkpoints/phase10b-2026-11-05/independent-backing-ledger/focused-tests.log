@@ -1,0 +1,35 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 24.59s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-5d383e6c46ad3be8)
+
+running 26 tests
+test authoring::recording::runtime_storage::tests::activation_preflight_is_readonly_and_uses_the_same_role_guard_as_promotion ... ok
+test authoring::recording::runtime_storage::tests::aggregate_native_and_program_growth_refusals_preserve_all_existing_credit ... ok
+test authoring::recording::runtime_storage::tests::backing_exact_limit_zero_payload_and_overflow_refusals_are_atomic ... ok
+test authoring::recording::runtime_storage::tests::backing_shares_the_total_budget_without_becoming_an_allowed_reader_leftover ... ok
+test authoring::recording::runtime_storage::tests::backing_drop_cannot_hide_corrupt_credit_or_heal_a_poisoned_ledger ... ok
+test authoring::recording::runtime_storage::tests::backing_owner_destroys_real_output_before_refunding_and_last_loan_keeps_ledger_alive ... ok
+test authoring::recording::runtime_storage::tests::corrupt_credit_fails_closed_instead_of_panicking_or_forgiving_missing_bytes ... ok
+test authoring::recording::runtime_storage::tests::cloned_handles_share_limit_and_cold_worker_drop_returns_the_same_credit ... ok
+test authoring::recording::runtime_storage::tests::confirmation_and_diagnostic_loans_share_budget_and_refund_independently ... ok
+test authoring::recording::runtime_storage::tests::builder_unwind_releases_only_after_its_partial_payload_destructors ... ok
+test authoring::recording::runtime_storage::tests::diagnostic_bytes_share_the_total_limit_without_holding_program_roles ... ok
+test authoring::recording::runtime_storage::tests::concurrent_native_grants_cannot_both_spend_the_last_bytes ... ok
+test authoring::recording::runtime_storage::tests::diagnostic_overflow_refuses_without_ledger_mutation ... ok
+test authoring::recording::runtime_storage::tests::exact_header_quote_and_one_byte_short_refuse_before_builder ... ok
+test authoring::recording::runtime_storage::tests::failed_compiler_result_payload_keeps_credit_until_error_storage_is_destroyed ... ok
+test authoring::recording::runtime_storage::tests::growth_and_native_header_overflow_preserve_the_existing_reservation ... ok
+test authoring::recording::runtime_storage::tests::identical_limit_labels_do_not_merge_independent_ledger_capabilities ... ok
+test authoring::recording::runtime_storage::tests::independent_backing_owners_outlive_multiple_program_promotions_without_pinning_roles ... ok
+test authoring::recording::runtime_storage::tests::native_ownership_keeps_slot_and_bytes_after_program_destruction ... ok
+test authoring::recording::runtime_storage::tests::native_retirement_member_blocks_next_promotion_until_its_actual_cold_drop ... ok
+test authoring::recording::runtime_storage::tests::overflow_and_exhausted_generation_refuse_without_partial_admission ... ok
+test authoring::recording::runtime_storage::tests::payload_destructor_runs_while_its_full_entitlement_is_still_held ... ok
+test authoring::recording::runtime_storage::tests::poison_is_reported_and_never_reinitializes_existing_program_or_native_credit ... ok
+test authoring::recording::runtime_storage::tests::program_limit_domain_and_fixed_header_accounting_are_explicit ... ok
+test authoring::recording::runtime_storage::tests::roles_follow_promotion_and_failed_transition_is_atomic ... ok
+test authoring::recording::runtime_storage::tests::last_confirmation_reader_alone_keeps_the_ledger_allocation_alive ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 165 filtered out; finished in 0.00s
+

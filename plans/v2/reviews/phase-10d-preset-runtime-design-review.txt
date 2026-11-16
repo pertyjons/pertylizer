@@ -1,0 +1,45 @@
+I don't think the method can be accepted as written. There are three blocking holes and one false claim. The strict-Unsupported rule, the positive control and the pinned inventory are the right ingredients, but the classification rule doesn't enforce what the method says it enforces. As a result, a broken harness can still show up as named exclusions. I only read code; I didn't run anything or change any files.
+
+## Blocking holes
+
+**1. An owner inside the copied package doesn't mean the package caused the refusal, so the claim that "scaffold, project/host failures FAIL the probe" is false.**
+The compiler often names the imported instrument or one of its nodes as the owner when the real cause is the host, the destination project or the harness:
+
+- **Host setting:** `owned_patch.rs:985-987` reports `unsupported(instance.id, "stereo program layout")` based on the host's channel layout.
+- **Destination glide:** `owned_patch.rs:1004-1005` reports `"effective glide"` from the destination's `data.default_glide`.
+- **Destination tuning:** `owned_patch.rs:1420-1428` reports `"tuning binding"` (owner: the instrument) when the destination has no default tuning.
+- **Harness track:** `owned_patch.rs:946-954` reports `"source track"` (owner: the instrument id) when the harness hasn't bound a track to it.
+- **Resource import:** `owned_patch.rs:1177-1186` reports `"sample map"` or `"empty runtime map"` (owner: a sampler node) when resources are missing in the destination. That is an import failure under a node owner. It matters for the positive control and for any future corpus member that uses samplers.
+
+Every one of these owners is a remapped member of the imported closure, so the method's rule turns scaffolding, host and import failures into allowed exclusions. The current creation values (`native_builtin_projects.rs:451-457`) don't trigger these refusals. That makes it worse: they would appear only when the harness is broken, which is exactly the case the rule is meant to catch.
+
+The positive control only catches breakage that affects every case the same way. It can't catch per-case or content-dependent breakage. The method needs to say which (owner kind, field) pairs are admissible. That should be decided by what the refusal check reads, not by which identity it names.
+
+**2. The identity domain for "in the closure" isn't defined, and taking it literally gives false matches.**
+- `EntityIdentity` is only (ordinal, kind) and has no namespace (`identity_table.rs:19-30`).
+- `OwnedEntityClosure` holds source-side identities (`identity_table.rs:114-137`).
+- `Fault::Unsupported.owner` is a destination identity.
+- The import documentation itself says matching ordinals carry no authority (`package.rs:31-32`).
+
+So calling `plan.closure().contains(owner)` is wrong. Same-kind destination entities could collide with source ordinals, for example the fresh root's master effects graph against a package graph. The method must say that membership is checked against the destination side of `plan.mappings()` (`package.rs:153`), and that this set is disjoint from identities the harness or destination allocated. This is the "namespace/remap provenance" falsifier, and right now nothing tests it.
+
+**3. A "compiled" entry hides how much of the patch actually compiled, so changes in that scope pass silently.**
+The success check only needs one lowered authored node. A successful compile can still leave much of the patch as `InertNode`, `DormantEffectField` or `ModulationContainer` (`owned_patch.rs:322-349, 1756-1767`). Because the inventory records just "compiled", a later compiler change that makes more of a patch inert leaves the result unchanged. "New or changed results must fail" doesn't hold, and "compiled" overstates the scope. Compiled entries need their dispositions pinned too.
+
+**4. The falsifier "changed authored fields to make the compiler accept them" has nothing that can detect it.**
+The method states the rule but names no check. Per CLAUDE.md, a criterion must name an observable. For example, compare the instrument in the compiled `NativeProgram::snapshot()` against the package content, allowing only the reported remap. Without that, the falsifier is unenforced.
+
+## False claim to fix in the wording
+
+The compiler refuses the whole program at the first unsupported field. An exclusion therefore records the first refusal in evaluation order, not the full set of unsupported things in the package. If the inventory or report presents it as *the* reason a package is excluded, that claim is false. It also means a reordering inside the compiler can change the pinned field even though the package's scope didn't change.
+
+## Checked and not blocking
+
+- **The positive control's route really is shared.** The fixture's performance settings (`owned_patch_cases.rs:78`) match the corpus creation values except `max_voices` (2 vs 8). Both use the project-default tuning and no glide override, so "follow destination" is valid for both (`model.rs:126-157, 227-246`).
+  - The control package carries a source context and resources (`extraction.rs:354-374`); the corpus packages carry neither. Import therefore runs on different content, but an import error is a hard failure, so nothing gets hidden. This holds only if the control uses no control-specific import choices, such as `MaterializeCaptured` or binding to a copied tuning.
+- **Silent "compiled" output.** Corpus cases don't require the note to actually reach a voice; a key-range or transpose filter would leave the program with no note target. With key range 0–127, transpose 0 and the shared, audible control, this isn't reachable. Asserting that `notes()` has a target is still a cheap check.
+- **Child test process.** A cargo name filter that matches no tests still exits 0. The parent therefore has to create a fresh outcome path and require the outcome to be bound to its request. "I/O failures FAIL" covers this only if both are stated.
+
+## On the unresolved asymmetry
+
+Once holes 1–4 are closed, the strict Unsupported rule plus the same-route control and pinned inventory is enough to report honestly. The report must say that an exclusion is the first refusal from the current development compiler, not proof that the package can't be played. It must also make no claim of V1 sound parity, and it must keep the all-12 template qualification and the original 10D "compile each" requirement open for templates.

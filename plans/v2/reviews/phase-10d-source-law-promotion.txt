@@ -1,0 +1,14 @@
+Phase 10D source-law test promotion
+Status: Two reviewed test paths promoted; full main core gate remains due.
+Independent first review: phase-10d-source-law-review.txt (D1 repaired)
+Focused repair review: phase-10d-source-law-focused-review.txt (no blocking defect)
+Frozen promoted sources: phase-10d-source-law-source.sha256
+Isolated sequential tests/Clippy/fmt: terminal 0; 39 complete controls passed.
+
+The existing parent matched the frozen pre-promotion SHA256 and differed only
+by the source_law module declaration. The new module was absent. Both source
+hashes were verified before and after copying; the existing parent was backed up.
+No converter behavior, native format/schema, dependencies or manifest changed.
+No staging, commit, branch change, merge or push occurred. This is scoped source
+conformance evidence, not complete 10D/source-law/production qualification.
+Backup: /home/per/.cache/pertylizer-10d-source-law-promotion-xe4y15ij

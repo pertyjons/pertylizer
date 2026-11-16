@@ -1,0 +1,178 @@
+{
+  "format_version": 1,
+  "scope": "All V1 project .ptz/.ptz.zip files under both named bundled-project roots. Negative and synthetic source-field fixtures are a separate conformance matrix, not replacements for these inputs. New bundled roots or files must be added before exit qualification.",
+  "roots": [
+    "assets/examples/projects",
+    "corpus/v2-reference/projects"
+  ],
+  "projects": [
+    {
+      "path": "assets/examples/projects/Chrome & Graph Teaching Demo.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "ecd7da811baaa71e2cdabf0bcf88932b1a7ed1f2deacbec8c4d3708e45083285"
+    },
+    {
+      "path": "assets/examples/projects/Classic Amiga module.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "a1afca077eb285bf7e821d75d9d434c689ef772f454b98f905a2db35181c6565"
+    },
+    {
+      "path": "assets/examples/projects/Escape from Stockholm.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "d1adc89dc50b3b3c041f2911564ff035ea0f9c16a0057d966d588bd644987445"
+    },
+    {
+      "path": "assets/examples/projects/Expression & Note-Processor Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "b0e558b0c91a9a40bdd2bdb342004bdfd6ccef244da3cb0b187b5d529137256a"
+    },
+    {
+      "path": "assets/examples/projects/Karu Syd\u00e4n \u2014 Suomalainen Tango.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "33af4dd26e01fbb0df4a2eda22e5e8fb768ddbb50adb17987c47d78ff96d336e"
+    },
+    {
+      "path": "assets/examples/projects/Nemesis_the_Warlock.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "dbc3d115465a7511c9fc163fb7f9425604eb5ff09f4e90bf7abe2d9669b35ec4"
+    },
+    {
+      "path": "assets/examples/projects/Neon Horizon.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "a16eba9eb847913f2044f7f44a990c85f75ea8b8685c0e13c69f584441680a00"
+    },
+    {
+      "path": "assets/examples/projects/Neuro F#m 174-extended.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "bba02f5fc3f57e1935eab41be60015e07dc02f9f13181423e98ff2568d067ebe"
+    },
+    {
+      "path": "assets/examples/projects/Ornament Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "c22f34387026f79070da803370ede6d2603c200ddb9d5e670356b71a76d6dd90"
+    },
+    {
+      "path": "assets/examples/projects/Oxygene Dreams (80s Techno).ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "687187a2643d0db93b898e2e0b2f75a0da31a273fbcda26f2a426ee6b1124810"
+    },
+    {
+      "path": "assets/examples/projects/Sidechain Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "5aa3fe8831765c162cbb2428e979844bb07f52e8db577a7845ab2607200f08fc"
+    },
+    {
+      "path": "assets/examples/projects/Synth Pop a la Codex.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "8dd796ffede88dcbbdc839dc69a4bffd581fa6ac9427f7d4d48affad44ffb398"
+    },
+    {
+      "path": "assets/examples/projects/YAMS AudioScript Wavefolder.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "4e23cd5c607d17f5bb60fa701e3d62f7d20007fd2705916b145af137e2404758"
+    },
+    {
+      "path": "assets/examples/projects/YAMS Script Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "08e9fcb287a7825d449232088a6e44f481bd494a007571588804689615f6db0e"
+    },
+    {
+      "path": "assets/examples/projects/YAMS Script Lab.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "ecea97382384324ec3e9dc577703bca8956088b3cef63c0f17e4ac8b6d5e457b"
+    },
+    {
+      "path": "assets/examples/projects/all-modules-reference.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "9cbd07ae9648ce698a312b5647d4b849ca95228faebb387594296358153e3439"
+    },
+    {
+      "path": "assets/examples/projects/echoing.ptz.zip",
+      "container": "zip",
+      "source_version": "1.0",
+      "sha256": "ae971b43e31f9e8587e2fd505a1966d54ca3de31feff90a4c21807f8c3a82e56"
+    },
+    {
+      "path": "assets/examples/projects/oxygene-dreams-2-fixed.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "6ca30641d731288d070eb366a2b0f9dd76721b1c76a3c9144ed238c13eb56b37"
+    },
+    {
+      "path": "corpus/v2-reference/projects/instrument-inserts.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "1d55668d424e71cb49d23c5da46f7f35541b8c16669dc1399a8ef28fefe12dbc"
+    },
+    {
+      "path": "corpus/v2-reference/projects/keyboard-panner-stereo.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "3673c69959eb75015ec64880b1e1cd80fa88c201d5412f2601cec232a162fa02"
+    },
+    {
+      "path": "corpus/v2-reference/projects/mod-matrix.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "8c1aec966220c4d564d6308f9a7448af6fe2dad91f755f3ba2f94e25d6fcdfef"
+    },
+    {
+      "path": "corpus/v2-reference/projects/polyphonic-voice-stealing.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "84894bb855d412d7ca2327290f36822910f56e08c304a111ac1a53ce1baec69e"
+    },
+    {
+      "path": "corpus/v2-reference/projects/sends-returns-master.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "acc070732534c86d3d7972e3be091f9e7455fa81455b61044ba63726c937c878"
+    },
+    {
+      "path": "corpus/v2-reference/projects/shared-instrument-tracks.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "9f89a955bee104063af9c8d5ba657e4f8e023cb62124b85941ae6e538d1fdca6"
+    },
+    {
+      "path": "corpus/v2-reference/projects/subtractive-voice.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "ef5f77d2fb8081563b9cef2a10783bfaf493ca02fbc95d977307e84d9953a7d3"
+    },
+    {
+      "path": "corpus/v2-reference/projects/tempo-map-arrangement.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "8fde10b1a1044543d3b8d73d3910a08d3e4619145d105949a58457add39a8bba"
+    },
+    {
+      "path": "corpus/v2-reference/projects/yams-audio-script.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "67154f00b7b200fa902fddd233a7bda95562dcbf30ed6a61b5d2524093b32732"
+    },
+    {
+      "path": "corpus/v2-reference/projects/yams-control.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "bbf14e71f67e8d3a887f4735268accbcc5f9848130c4d5b2317c90786a30389c"
+    }
+  ]
+}

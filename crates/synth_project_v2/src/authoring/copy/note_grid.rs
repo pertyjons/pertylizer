@@ -31,7 +31,7 @@ impl CopyContext {
         bindings: &CopyModelBindings<'_>,
     ) -> Result<CopiedNoteGrids, CopyModelError> {
         bindings.check_plan(self)?;
-        let source = self.source.document().data();
+        let source = self.source.project()?.data();
         let mut graphs = Vec::new();
         let mut layouts = Vec::new();
         for graph in source
@@ -214,7 +214,7 @@ fn verify_coverage(
     graphs: &[NoteGrid],
     layouts: &[GraphLayout],
 ) -> Result<(), CopyModelError> {
-    let source = plan.source.document().data();
+    let source = plan.source.project()?.data();
     let associated = source.editor.layouts.iter().filter(|l| {
         source
             .note_graphs

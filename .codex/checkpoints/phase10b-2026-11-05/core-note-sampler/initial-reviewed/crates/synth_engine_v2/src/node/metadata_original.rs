@@ -1,0 +1,128 @@
+//! Frozen 10f5d043 descriptor producers; imports/callers/owned record name only.
+use super::*;
+#[derive(Debug, Clone)]
+pub(crate) struct OriginalDescriptor {
+    /// The kernel that renders it.
+    pub(crate) kernel: Kernel,
+    /// The ports it declares, given the stream the plan renders into.
+    pub(crate) ports: Vec<PortSpec>,
+    /// The controls a parameter event can move.
+    pub(crate) controls: Vec<ControlSpec>,
+    /// Whether writing its output over its first input changes its result.
+    ///
+    /// ADR-0005 clause 5's *first* condition. The arena's second condition — that the
+    /// input is not read again — is not a property of the node and stays there.
+    pub(crate) in_place_safe: bool,
+    /// The control a note edge moves, where the kind can be played at all.
+    ///
+    /// `None` for every kind that is not playable, which is what makes
+    /// [`crate::plan::CompiledPlan::resolve_note`] able to refuse a node a caller cannot
+    /// send a note to instead of accepting an event that would do nothing.
+    pub(crate) note_control: Option<ControlIndex>,
+}
+impl NodeDeclaration {
+    pub(super) fn descriptor_original(&self) -> OriginalDescriptor {
+        OriginalDescriptor {
+            kernel: self.kernel,
+            ports: self.ports.to_vec(),
+            controls: self.controls.to_vec(),
+            in_place_safe: self.in_place_safe,
+            note_control: self.note_control,
+        }
+    }
+}
+pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor> {
+    let declared = declaration(kind);
+    // Every kind but the output node is declared, so every arm below defers to its
+    // declaration and states nothing; `tests/node_representation.rs` holds each to that
+    // form. The match stays exhaustive rather than collapsing to `declared.map(..)` so that
+    // a kind added to the IR is a compile error here until `declaration` knows it.
+    match kind {
+        IrNodeKind::Output => None,
+        IrNodeKind::Silence => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Constant { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Impulse { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Sine { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Saw { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Envelope { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Amplifier => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::VoiceAmplifier { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Monitor => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::StereoMonitor => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::StereoToMono => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Filter { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Gain { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::VelocityScaler { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::StereoVelocityScaler { .. } => {
+            declared.map(NodeDeclaration::descriptor_original)
+        }
+        IrNodeKind::Channel { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Mix => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Balance { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Trim { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::PostFaderSend { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Distortion { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::HardClipDistortion { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::TubeDistortion { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::FoldbackDistortion { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::BitcrushDistortion { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::VariableDistortion { .. } => declared.map(NodeDeclaration::descriptor_original),
+
+        IrNodeKind::Delay { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Latency { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::FeedbackDelay => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Sampler { .. } | IrNodeKind::NoteSampler { .. } => {
+            declared.map(NodeDeclaration::descriptor_original)
+        }
+        IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
+            declared.map(NodeDeclaration::descriptor_original)
+        }
+        IrNodeKind::Lfo { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Script { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::AudioScript { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::NoteScript { .. } => declared.map(NodeDeclaration::descriptor_original),
+    }
+}
+pub fn ports_original(kind: IrNodeKind, stream: ChannelLayout) -> Vec<PortSpec> {
+    match descriptor_original(kind) {
+        Some(descriptor) => descriptor.ports,
+        None => vec![PortSpec::new(
+            crate::ir::PortId::FIRST,
+            PortDirection::Input,
+            SignalDomain::Audio,
+            stream,
+        )],
+    }
+}
+pub(crate) fn copy_descriptor_original() -> OriginalDescriptor {
+    OriginalDescriptor {
+        kernel: kernels::COPY,
+        ports: vec![audio_in(crate::ir::PortId::FIRST), audio_out()],
+        controls: Vec::new(),
+        // A copy exists to produce a second buffer. Writing it over its own input would
+        // leave one buffer where the plan needs two.
+        in_place_safe: false,
+        note_control: None,
+    }
+}
+pub(crate) fn accumulate_descriptor_original() -> OriginalDescriptor {
+    OriginalDescriptor {
+        kernel: kernels::ACCUMULATE,
+        ports: vec![
+            audio_in(crate::ir::PortId::FIRST),
+            audio_in(crate::ir::PortId::new(1)),
+            audio_out(),
+        ],
+        controls: Vec::new(),
+        in_place_safe: false,
+        note_control: None,
+    }
+}
+pub(crate) fn latency_descriptor_original() -> OriginalDescriptor {
+    LATENCY.descriptor_original()
+}

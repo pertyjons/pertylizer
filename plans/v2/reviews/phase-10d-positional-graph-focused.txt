@@ -1,0 +1,27 @@
+I found no blocking defects. Both findings in `phase-10d-positional-graph-review.txt` are repaired, and so is the source-kind admission correction. I did not run any tests and did not read `.codex/`.
+
+**Finding 1 (short Sampler record failing the whole graph): repaired**
+- When the record is short, the fallback coordinate (`sampler/nodes.rs:247-257`) now points at the module record itself, e.g. `/node` or `/patch/7/0`. Before, it pointed at the missing `/4` slot. `capture.coordinate` accepts this because the record exists.
+- The other shapes behave as before:
+  - A present non-object `/4` still anchors at `/4`.
+  - An object record with no `parameters` still anchors at `…/parameters`, which `missing_field` accepts.
+  - A present but empty `/4` object still anchors at `…/4/sample_select`.
+- Coordinates built from `params.member(key)` can only be reached when the parameters value is an object.
+- `convert_sampler_scalars` now receives the record path. For a short record, `ParameterLocation::module` sets the positional owner, and `convert_with_values` puts both the per-field defaults and the summary on that record (`parameter_object.rs:222-241, 327, 336`).
+
+**Finding 2 (public `convert_parameters` accepting any missing index 4): repaired**
+- The public `convert_parameters` builds its location with `positional_owner: None`. Any missing array index that `missing_member` does not cover now returns `Location` again, which was the original behaviour.
+- `ParameterLocation` is private. Only the two crate-internal entry points (`convert_module_parameters` and `convert_sampler_scalars`) construct it. Each takes the record path, checks the decoded `type` against `module.kind()`, and works out the parameters coordinate itself.
+- The graph-parts caller (`graph_parts.rs:512`) passes the module record. For object records it reaches the same `…/parameters` path as before, and the added type check cannot fail there because `module` comes from that decoded `kind`.
+- The new tenth control in `parameter_objects` discriminates properly. `/patch/7/4` (`/patch/7` is `[]` at the module-pool index) was accepted under the earlier repair and is rejected now. `/tags/4` and the short `/module/4` reach the same `Location` branch, and an earlier version mismatch would raise a different error. The test names and the 10/24/15 counts in `crate_boundary.rs` match the test files.
+
+**Tagged unit `ModuleType` headers: correct**
+- `ModuleType` in `synth_core/src/params/mod.rs:135-151` is a derived `Deserialize` with `rename_all = "snake_case"` and only unit variants. It has no `other` or `alias`.
+- In serde_json, an enum written as an object goes through `VariantAccess::unit_variant`, which decodes `()` and therefore accepts only `null`. So `{"oscillator":null}` is accepted and `{"filter":0}` is rejected, which is what the graph control asserts.
+- The V1 control decodes a real `pertylizer::patch::ModuleState` whose `type` is `{label:null}`. That is the actual V1 field (`patch.rs:138-139`, the only `rename = "type"`). The short `[id,type,position]` check confirms that the three omitted fields default to empty.
+- Every remaining `type` reader (graph_parts, matrix/values, sampler/nodes, parameter_object) uses `ModuleType` decoding. I found no pre-scan that recognises Sampler by its string form only, so a tagged `{"sampler":null}` cannot skip resource setup. It hits the `PendingKind` guard at `graph_parts.rs:440`.
+
+**One non-blocking control weakness**
+- In the short Sampler controls, the positive checks that an entry exists at `/node` (`assert_short_sampler_report`) or `/patch/7/0` (mode 2 of the graph-parent test) always pass. The `v1_sampler_execution` row and the fallback reference event are always recorded at the owner record. So those checks would not catch a regression that moved the Sampler default or summary anchor to the pool (`/patch/7`) or to the document root.
+- What does constrain it: the `!…/4` exclusions, the report having to complete, and the shared `convert_with_values` anchoring, which the amplifier control covers with its `!= "/patch/7"` check.
+- The work log's description of these controls ("emits their full V5 reports and excludes absent /4 paths") is accurate as written.

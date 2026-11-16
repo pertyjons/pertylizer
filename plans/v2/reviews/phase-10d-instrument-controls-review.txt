@@ -1,0 +1,38 @@
+I found no blocking defect in the declared instrument-controls scope, and one low-severity disposition mislabel. I didn't run any tests; this is a read-only review.
+
+## Defect
+
+**1. Low: signed zero is labelled `SourceType`, but V1's type law keeps the sign.**
+- **Where:** `crates/synth_project_v2/src/conversion/project/instrument_controls.rs:303-304`. A test pins the label at `crates/synth_project_v2/tests/instrument_controls.rs:210`.
+- **Falsifier:** give `"pan": -0.0`, or `-0.0` on `volume`, `unison_spread` or either velocity field.
+  - V1 keeps `-0.0`. `BipolarValue::new` and `NormalizedValue::new` use `f32::clamp`, which preserves the sign (`synth_core/src/types/normalized.rs:82,338`).
+  - Native turns it into `+0.0`, in `checked_bipolar` (`values.rs:166`) and `UnitValue::try_from` (`sampling.rs:170`).
+  - The bit comparison at line 303 still records `SourceType`, so the report blames V1's type law for a change that native made.
+  - The same happens when a small negative number underflows to zero, such as `-1e-50`: you get `SourceNumeric` plus `SourceType`.
+  - The oracle's `canonical` closure (`best_effort_project.rs:695`) already treats this as native canonicalization, so the report and the oracle disagree about the cause.
+- **Effect:** no audible difference. Only the attribution is wrong.
+- **Fix options:** pick a different disposition when the only difference is the sign of zero, or document that `SourceType` also covers native signed-zero canonicalization.
+
+## Checked and consistent
+- **Numeric order.** The converter tries the native value first, decoded with V1's own number parser (`parse_legacy_value`, using the same parser as `source_scalar`). If native can't represent it, it applies V1's type law, then the transpose setter only for nonfinite values, then a native default. All of these match V1:
+  - unit and pan clamping;
+  - volume using `Gain`, which doesn't clamp;
+  - `Instrument::set_transpose` clamping to ±24 (`instrument.rs:776-778`).
+- **Integer fields:**
+  - Channel matches `raw.channel.min(16)` (`patch.rs:883`) and `MidiChannel::new`.
+  - Key range matches `MidiNote::new` plus the swap in `synth_engine` `KeyRange::new`.
+  - Voice count matches `VoiceCount` (`#[serde(from = "u8")]`, clamped to 1–128). Zero becomes 1 as `SourceType`; 129–255 are kept with the capability diagnostic.
+  - Category matches `InstrumentCategory::from_u8`.
+- **Oversampling:** the converter (`instrument_controls.rs:506-510`) and the oracle (`best_effort_project.rs:680-684`) both use the same three cases as `project_apply::saved_oversampling_factor` (`project_apply.rs:1014-1020`): 2, 4, everything else. The review item for this mapping can be closed.
+- **Defaults:** every source default matches V1's `Raw` serde defaults (Oldest, Polyphonic, 8 voices, detune 10, velocity amp 1, the others 0). Required `name`, `channel`, `volume`, `pan` and `muted` get native defaults.
+- **Binding and reporting:**
+  - Source text, batch and owner are all checked before the record is read.
+  - `apply_to` checks both the instrument and channel IDs before changing anything, and leaves patch, settings, preview octave and glide alone.
+  - Sidechain is never read or reported. Solo gets a `SourceIgnored` row only when it is present.
+  - Report emission requires a V4+ report, bound to the same source, with every owned value equal. Any failure poisons the report.
+- **Rejected-overflow oracle repair (`best_effort_project.rs:563-594`):** it is independent and accurate.
+  - It parses `ProjectFile` directly from the wire, matching `load` and `load_file` (`project.rs:133,261`).
+  - It requires the "number out of range" error, and that at least one of the seven fields fails a plain f32 parse.
+  - It substitutes the declared defaults and requires the repaired file to load.
+  - Expected values never come from converter output.
+- **Registration and helpers:** the six registered test names and the count of six match the test file. The sole `best_effort_project.rs` includer is pinned. The shared fixture extraction and the `pub(super)` color helper keep the patch-metadata behaviour unchanged.

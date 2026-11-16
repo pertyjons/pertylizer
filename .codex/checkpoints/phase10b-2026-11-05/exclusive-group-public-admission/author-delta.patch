@@ -1,0 +1,107 @@
+--- before/crates/synth_engine_v2/src/compile.rs
++++ current/crates/synth_engine_v2/src/compile.rs
+@@ -356,9 +356,16 @@
+         return CompileOutcome::new(preflight, warnings, Err(cause.into()));
+     }
+ 
+-    if !ir.declarations().voice_groups.is_empty()
+-        || !ir.declarations().voice_group_grants.is_empty()
+-    {
++    let grouped = !ir.declarations().voice_groups.is_empty()
++        || !ir.declarations().voice_group_grants.is_empty();
++    // Whole-project Native playback has one explicit compiled source. Its
++    // admission, identity policy and session copies carry the complete group
++    // fees. Other source populations remain unavailable until qualified.
++    let exclusive_compiled = matches!(
++        ir.declarations().note_producers.as_slice(),
++        [producer] if producer.compiled
++    );
++    if grouped && !exclusive_compiled {
+         warnings.extend_from_slice(validated.warnings());
+         return CompileOutcome::new(
+             preflight,
+--- before/crates/synth_engine_v2/src/diagnostics.rs
++++ current/crates/synth_engine_v2/src/diagnostics.rs
+@@ -27,7 +27,7 @@
+ pub enum CompileError {
+     #[error(transparent)]
+     VoiceGroup(#[from] crate::ir::VoiceGroupError),
+-    #[error("instrument voice grants cannot execute until every source enforces them")]
++    #[error("instrument voice grants require a qualified exclusive compiled source")]
+     VoiceGroupExecutionUnavailable,
+     #[error(transparent)]
+     PreparationStorage(#[from] crate::compile::storage::PreparationStorageError),
+--- before/crates/synth_engine_v2/src/ir/voice_groups.rs
++++ current/crates/synth_engine_v2/src/ir/voice_groups.rs
+@@ -1,5 +1,5 @@
+-//! Cold instrument policies and disjoint producer grants. Execution admission is
+-//! fenced until every source book enforces the grants before minting identities.
++//! Cold instrument policies and disjoint producer grants. Public execution admits
++//! an exclusive compiled source; other source populations remain unavailable.
+ use super::{ExecutionScope, GraphIr, IrObject, IrStorageEntries, IrStorageError, storage};
+ use crate::{
+     identity::ProducerId,
+--- before/crates/synth_engine_v2/src/ir/voice_groups/tests.rs
++++ current/crates/synth_engine_v2/src/ir/voice_groups/tests.rs
+@@ -160,7 +160,33 @@
+     }
+ }
+ #[test]
+-fn exact_group_range_fits_but_source_enforcement_is_not_claimed_before_it_exists() {
++fn grouped_live_only_and_mixed_sources_remain_explicitly_unavailable() {
++    let mut live = declarations(1, 1);
++    live.note_producers[0].compiled = false;
++    live.note_producers[0].simultaneous_holds = EventCount::measured(2);
++    let mut mixed = declarations(1, 1);
++    mixed.note_producers[0].simultaneous_notes = HeldNoteCount::measured(1);
++    mixed.note_producers.push(NoteProducerDeclaration {
++        compiled: false,
++        simultaneous_notes: HeldNoteCount::measured(1),
++        simultaneous_holds: EventCount::measured(1),
++    });
++    mixed.voice_group_grants[1] = VoiceGroupGrant::new(
++        instrument(2),
++        ProducerId::new(1),
++        HeldNoteCount::measured(1),
++    )
++    .unwrap();
++    for declarations in [live, mixed] {
++        assert!(matches!(
++            compile(&graph(declarations), &RenderConfig::new(profile(1, 2))).into_plan(),
++            Err(CompileError::VoiceGroupExecutionUnavailable)
++        ));
++    }
++}
++
++#[test]
++fn exclusive_compiled_groups_admit_at_the_exact_instrument_limit() {
+     for (first, second) in [(4, 8), (8, 4)] {
+         let ir = graph(declarations(first, second));
+         let outcome = compile(&ir, &RenderConfig::new(profile(4, 8)));
+@@ -173,10 +199,10 @@
+             row.requested(),
+             ResourceAmount::Voices(VoiceCount::measured(8))
+         );
+-        assert!(matches!(
+-            outcome.into_plan(),
+-            Err(CompileError::VoiceGroupExecutionUnavailable)
+-        ));
++        let plan = outcome.into_plan().unwrap();
++        assert!(plan.has_voice_group_policy());
++        assert_eq!(plan.voice_group_grants().len(), 2);
++        assert_eq!(plan.note_producer_ranges().len(), 1);
+     }
+     let outcome = compile(
+         &graph(declarations(9, 4)),
+@@ -475,8 +501,6 @@
+                 output: NodeId::new(3)
+             })
+     );
+-    assert!(matches!(
+-        outcome.into_plan(),
+-        Err(CompileError::VoiceGroupExecutionUnavailable)
+-    ));
+-}
++    let plan = outcome.into_plan().unwrap();
++    assert!(plan.has_voice_group_policy());
++}

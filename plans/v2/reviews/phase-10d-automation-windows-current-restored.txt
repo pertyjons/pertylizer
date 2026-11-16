@@ -1,0 +1,12 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 39.72s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 2 tests
+test conversion::project::complete::tests::source_law_automation_windows::extracted_windows_keep_valid_zero_absent_wide_and_overflow_decisions ... ok
+test conversion::project::complete::tests::source_law_automation_windows::extracted_automation_uses_the_same_repaired_window_as_the_retained_pattern ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.24s
+

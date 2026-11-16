@@ -1,0 +1,33 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+warning: variant `WaveConversion` is never constructed
+  --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:85:5
+   |
+83 | enum NativeJobOptions {
+   |      ---------------- variant in this enum
+84 |     Audio { request: NativeJobRequest, host: HostProfile },
+85 |     WaveConversion(conversion::WaveConversionRequest),
+   |     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: fields `revision`, `encoding`, and `shape` are never read
+  --> crates/synth_project_v2/tests/support/owned_patch_wave_conversion.rs:19:16
+   |
+18 | pub(super) struct ConvertedWave {
+   |                   ------------- fields in this struct
+19 |     pub(super) revision: ProjectRevision,
+   |                ^^^^^^^^
+20 |     pub(super) original: CanonicalAssetLease,
+21 |     pub(super) encoding: WaveEncoding,
+   |                ^^^^^^^^
+22 |     pub(super) shape: PcmShape,
+   |                ^^^^^
+
+warning: function `admit` is never used
+  --> crates/synth_project_v2/tests/support/owned_patch_wave_conversion.rs:63:15
+   |
+63 | pub(super) fn admit<P>(jobs: &mut NativeJobs, service: &ApplicationService<P>, expected: ExpectedRevision, request: WaveConversionRe...
+   |               ^^^^^
+
+error: `synth_project_v2` (test "sampler_runtime_bridge") generated 3 warnings
+error: warnings are denied by `build.warnings` configuration

@@ -1,0 +1,116 @@
+LATEST 2026-11-04: ALL10B goal ACTIVE; stop BEFORE10C-E. Previous goal turn was
+progress: real generic named voice-scope code, audible two-scale witness, reviews,
+stronger actual PCM positive witness and exact verification. No whole phase exit.
+
+FIRST read this file, then native-multi-instrument-one-plan-design-v3.txt and
+instrument-voice-scopes-current-results.json. Preceding full actual PCM/managed
+ownership checkpoint remains RESUME-native-pcm-managed-and-multi-instrument-gap.txt.
+Preserve all prior WIP. No commits, branch switches, merges, pushes, releases,
+manifest/shipping-edge approval, unsafe or persisted/wire changes made here.
+
+CURRENT REAL CORE PREREQUISITE:
+ExecutionScope::InstrumentVoice(full LogicalInstrumentIdentity), same physical
+voice replication category as anonymous Voice, distinct exact scope key for tuning
+and note islands. is_voice classification migrated throughout runtime/compile/
+latency/resource/continuation paths (17 production classification files). Direct
+peer voice cables refuse with typed VoiceScopeCableCrossing; modulation and Script
+reads reject peer scopes through scope_read_allowed. Ordinary parent broadcasts
+and voice->shared audio sums remain existing behavior. Generic scope identity is
+NOT canonical per-instrument source/quota policy. The canonical compiler still
+rejects any second instrument. No native multi-instrument acceptance inferred.
+Tests/note_magnitudes.rs now has 25 passing tests, including actual combined
+stereo output with overlapping equal keys, 12/19-TET scopes and independent mono
+reference sums; A off at512 does not end B at1024. Pitch destinations, exact own
+prepared tuning, all4 physical replicas, shared/distinct tuning fees and both
+peer crossing directions checked. Stable+MSRV1.98 pass.
+
+Scope enum size growth exposed result_large_err in observation attach's generic
+PlanReplacementError tuple. Narrowed to actual two attachment refusals (State,
+Origin) via ObservationAttachmentError retaining original unpublished owner,
+into_parts(), no Box/allocation/allowance. Updated pertylizer lowering consumer.
+Real stopped-observation test proves returned actual map/plan origin, retry and
+state refusal preservation with zero allocations. Only frozen oracle mutation:
+validate/storage_original.rs exhaustive scope_depth arm for new variant; existing
+fixture meaning unchanged. Full scoped diff and baseline JSON are adjacent.
+
+REVIEW — collect BEFORE changing reviewed scope:
+Independent fresh Claude code reader LIVE last observed PID528062, exec33227;
+/tmp/phase10b-instrument-voice-scopes-code-review-2026-11-04.log.
+Guarded status+staged+unstaged pipeline, Read/Grep/Glob only, slash/MCP/subagents
+unavailable. Declared scope EXACT instrument-voice-scopes-review.diff (26files),
+source-hashes-instrument-voice-scopes.txt. No review acceptance yet. Poll same
+session/PID/rchar/elapsed; no silence/CPU hang diagnosis or duplicate retry.
+Read/report findings before fixes. Focused reread for boundary-sensitive repairs.
+
+DESIGN CONSULTATION COMPLETED (all Claude different-family fresh, no delegation):
+V1 log: ...native-multi-instrument-design-review-2026-11-04.log: exit0 TWO blockers,
+not acceptance: old master-nonzero test ambiguous, max group masks profile minimum.
+V2 focused log: ...design-focused-review...: exit0; paired PCM identity accepted,
+still original can be filtered/muted, and row treats0 as empty. Both repaired V3.
+V3 focused log: ...design-focused-v3-review...: exit0 accepts BOTH DESIGNS. It also
+caught invalid fixture note_order omission. Author independently caught/fixed it
+before collecting output; subsequent ACTUAL captures:: run terminal101:9pass/1fail
+at original second-instrument rejection, NOT fixture construction. Initial real
+single-instrument same-key overlapping probe activation therefore accepted.
+Logs copied to checkpoint directory. exec55293 may need final terminal collection;
+PID514532 was the V3 reader, now terminal per log. Do not launch another broad
+review for pure fixture order bookkeeping. No generic group-policy code exists.
+
+POSITIVE PCM TEST MUST REMAIN REAL AND RED UNTIL SOLVED:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan
+Now uses committed_pcm_window helper twice: captured signal and all-zero PCM,
+both retain original + recorded instruments and actual reset/commit/ack. First
+20x256 frames require zero control silent and signal different. Original fixture
+also has allocated/ordered probe at tick400..432 (same A4 crossing note0..960),
+after recorded trigger120..360. BOTH runs must hear original in later40x256
+frames, so leaving IDs while filtering/muting original cannot fake qualification.
+The original source request never gets filtered. Helper pcm_owner_with_service
+only factors trusted fixture construction. Private backend fields cannot be
+accessed via runtime_backend_status (returns NativeStatus); no hidden mirrors,
+telemetry or uncharged program views were added. No compiled-context assertion:
+real future original audio supplies execution evidence. Do not remove probe or
+change intended success to expected refusal/ignore. Current real failure names
+Track ordinal24 due correctly minted probe; old gap note ordinal23 is historical.
+Full zero control and future probe audio still cannot execute after refusal;
+these are required FUTURE observables, not already-qualified capture evidence.
+
+VERIFICATION: instrument-voice-scopes-current-results.json terminal outcomes:
+Core lib1446 pass/2 existing ignored; mixed_transfer120pass/2ignored +mixedsource14
++note_magnitudes25; docs23; MSRV scopes25; Core mixed Clippy; pertylizer alltargets
+v2-lowering Clippy; project mixed Clippy; deterministic evidence gate +52Python.
+Final fmt/diff checked. No final full repo gate (crate_boundary new test/support
+allowlist still needs truthful narrow audit, no broadened shipping exception).
+Older voice-scope-classification-results.json/hash files describe only the
+intermediate category-only green stage; current named scopes require CURRENT
+receipt/hashes. Prior actualPCM scope same-family waiver is not whole-phase review.
+
+NEXT:
+1 Collect live scope code review, report findings, repair/retest/reread as required.
+2 Implement accepted V3 Core VoiceGroup: private positive max constructor, typed
+producer/group grants, coverage/uniqueness/sum checks, declared max consistency,
+per-group min AND max; VoicesPerInstrument row picks stable first offending group
+with actual count +typed IrObject::Instrument, else max. Legacy empty no-group
+scalar behavior stays. Groupzero rejected before graph, not row's0 shortcut.
+3 Actual compiled/keyed/exact/live books enforce static group grant BEFORE mint;
+all producer combined grants<=authored max. One merged compiled producer. Price
+actual arrays/wrappers/replicas/header growth before construction. Grouped stealing
+must not escape its group; refuse until qualified. Scope-only tests prove no caps.
+4 Factor whole-project bounded emission into ONE graph/plan/master post-sum chain;
+retain ALL placements and stable InstId->actual NoteSlot, separate actual tunings,
+shared valid sample/map bank and full quoted source/IR/Core/native fees. Update
+all native actual managed program/session/reset/confirmation owners together.
+5 Make required positive test pass genuinely, including zero-PCM control AND
+future old audible probe. Then actual notes/recovery/audio replace, all operations/
+adapters/V1 projection/jobs/symbolic, full production placement and all8 master
+exits remain. No narrowed goal or 10C-E work.
+
+PRODUCTION PLACEMENT CANDIDATE, NO APPROVAL YET:
+production-application-placement-proposal-v1.txt and
+production-application-manifest-proposal.patch propose real pertylizer::application_v2
+behind existing opt-in v2-mixed-app; optional normal pertylizer->synth_project_v2
+edge, keep model engine-free; migrate native/compiler/runtime implementation into
+product modules, product tests call real product owner, default graph unchanged.
+No Cargo/lock/boundary/feature change applied. Prepare reviewable result before
+specific manifest/shipping-edge approval question required by AGENTS; useful
+Core/dev work continues. Do not ask vague permission or silently promote dev edge.
+User forbids Gemini/agy. No implementation delegation. Swedish chat, English files.

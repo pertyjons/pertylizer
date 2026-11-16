@@ -445,3 +445,91 @@ fn nested_required_and_duplicate_fields_are_checked_before_publication() {
     unmapped["mapping"]["degrees"][60] = json!("x");
     assert!(serde_json::from_value::<TuningDefinition>(unmapped).is_err());
 }
+
+#[test]
+fn every_shared_builtin_has_a_canonical_definition_and_all_128_pitches() {
+    use synth_core::tuning::TuningPreset;
+    assert_eq!(TuningPreset::ALL.len(), 5, "review new builtin definitions");
+    for preset in TuningPreset::ALL {
+        let native = TuningDefinition::from_builtin(
+            preset,
+            TuningId::try_from(1).unwrap(),
+            KeyboardMappingId::try_from(2).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(native.name(), preset.name());
+        assert!(native.provenance().is_none());
+        assert_eq!(native.reference_key(), MidiNote::A4);
+        assert_eq!(native.frequency_at(MidiNote::A4).unwrap(), Hertz::A4);
+        let expected = preset.to_table();
+        let derived = native.derive_frequencies().unwrap();
+        for key in 0..=127_u8 {
+            let key = MidiNote::new(key);
+            assert_hz(
+                derived.frequency_at(key),
+                expected.note_to_freq(key).as_f32(),
+            );
+        }
+        let encoded = serde_json::to_string(&native).unwrap();
+        let restored: TuningDefinition = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(native, restored);
+        assert_eq!(
+            native.derive_frequencies().unwrap(),
+            restored.derive_frequencies().unwrap()
+        );
+        assert!(!encoded.contains("frequencies"));
+        let count = match preset {
+            TuningPreset::ET19 => 19,
+            TuningPreset::ET31 => 31,
+            _ => 12,
+        };
+        assert_eq!(native.scale().degrees().len(), count);
+        if matches!(
+            preset,
+            TuningPreset::JustIntonation | TuningPreset::Pythagorean
+        ) {
+            assert_eq!(
+                native.mapping().degree_at(MidiNote::new(60)),
+                ScaleDegree::new(60)
+            );
+            assert!(
+                native
+                    .scale()
+                    .degrees()
+                    .iter()
+                    .all(|degree| matches!(degree, ScaleInterval::Ratio { .. }))
+            );
+        }
+    }
+}
+
+#[test]
+fn builtin_constructor_preserves_the_existing_fresh_root_default_and_rejects_overlapping_ids() {
+    use synth_core::tuning::TuningPreset;
+    let root = synth_project_v2::conversion::project::prepare_fresh_project_root(
+        synth_project_v2::identity::ProjectNamespace::from_bytes([233; 16]),
+    )
+    .unwrap();
+    let existing = &root.candidate.tunings[0];
+    let builtin = TuningDefinition::from_builtin(
+        TuningPreset::EqualTemperament,
+        existing.id(),
+        existing.mapping().id(),
+    )
+    .unwrap();
+    assert_eq!(&builtin, existing);
+    assert_eq!(
+        serde_json::to_string(&builtin).unwrap(),
+        serde_json::to_string(existing).unwrap()
+    );
+    for preset in TuningPreset::ALL {
+        assert!(matches!(
+            TuningDefinition::from_builtin(
+                preset,
+                TuningId::try_from(1).unwrap(),
+                KeyboardMappingId::try_from(1).unwrap()
+            ),
+            Err(TuningError::IdentityOverlap { .. })
+        ));
+    }
+}

@@ -1,0 +1,32 @@
+INTERMEDIATE RESULTS, not a phase acceptance or complete repository gate.
+Current source hashes: source-hashes-native-reset-and-faults-intermediate.txt.
+
+Terminal exit 0:
+cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib --quiet
+  1440 passed, 2 ignored.
+cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+  clean.
+cargo +1.98.0 test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib replacement::running:: --quiet
+  33 passed.
+cargo test -p synth_project_v2 --features mixed-source-rehearsal --lib --test compilation_coordinator --test recording --test recording_runtime --test sampler_runtime_bridge --quiet
+  177 + 13 + 14 + 24 + 163 passed.
+cargo +1.98.0 test -p synth_project_v2 --features mixed-source-rehearsal --lib --test compilation_coordinator --test recording --test recording_runtime --test sampler_runtime_bridge --quiet
+  177 + 13 + 14 + 24 + 163 passed.
+cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+  clean after final native repairs.
+cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge --quiet
+  mixed_source_bridge 120 passed/2 ignored; mixed_transfer_rehearsal 14 passed.
+cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc --quiet
+  1 + 22 passed.
+python3 -B scripts/check_v2_docs.py --evidence
+  passed after final Core changes (later changes only project native fault fixture).
+python3 -B -m unittest scripts/test_check_v2_docs.py
+  52 passed.
+cargo fmt --all --check
+  passed.
+git diff --check
+  passed.
+
+Core final independent focused reread exited 0, no blocking defects. Native final
+unavailability focused reread still running at last checkpoint (47328/PID225436),
+not accepted yet. Exact native running/capture and all remaining 10B stay required.

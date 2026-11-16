@@ -1,0 +1,13 @@
+{
+  "scope": "final16source snapshot, including two test-only source-oracle relocations",
+  "model": {
+    "passed": 1950,
+    "ignored": 5,
+    "suites": 106
+  },
+  "focused_tests": 15,
+  "legacy_boundary_test_passed": true,
+  "corpus_reused_unchanged_production": true,
+  "main_core": "pending",
+  "backup": "/home/per/.cache/pertylizer-10d-unit-discriminators-promotion-1jihrdyy"
+}

@@ -1,0 +1,9 @@
+FOCUSED reread of optional repair in constructor identity-error mapping and added failure-peak assertion. Initial independent review31727 terminal0 NO BLOCKERS; findings reported beforefix. Reuse accepted tenpath component/body/quote, no broadrestart. Onlythreefiles changed: stream/mixed.rs, stream/mixed/storage.rs, stream/mixed/storage_tests.rs; complete frozen10hashes source-hashes-mixed-stream-storage-repair.txt.
+Old inline root mapping was exactly:
+match cause {
+ crate::identity::IdentitySplitError::Partition => MixedStreamOpenError::Partition,
+ crate::identity::IdentitySplitError::Storage(error) => MixedStreamOpenError::Compile(IdentityError::Storage(error).into()),
+}
+It is replaced by storage::split_error(cause); existing identical helper onlyvisibility widened to pub(super). No other productionbody/fee/contract change, no newerror/branch. Focused reread used because this changes code at an identity/admission boundary even though mechanicaldedup.
+Optional reviewer finding1: refusal test only measured residual bytes, not peak. Added existingquote capture BEFOREmeasurement and assertion measured.bytes_max <= quote.construction_backing_bound for BOTH tokenfaults. No evidence method/threshold or quotedbound changed; simply covers alreadyframedfalsifier onrefusalpath. Finalfocused2tests pass; featureless/MSRV/Clippy followup running.
+Initial entiregate7888 terminal0: lib1503pass/2oldignored, integrations134pass/2oldignored, MSRV126storage, evidence0,Python52,fmt/diff0. Prior featureless2 andCorealltargetsClippy0. Finalaffectedchecks running. No fullNativeplan/input price, no sourcefenceenable, no newdependencies/manifests/unsafe. Report defects only; do notfix/delegate. Check identicalforwardedrefusals andtestpeak assertion, not new unrelatedscope.

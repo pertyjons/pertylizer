@@ -1,0 +1,35 @@
+I found no blocking defects in the seven declared paths. I couldn't run tests or recompute the sha256 hashes because this reader has no shell, so the six "PASS" results and the hashes in the frame are unverified. Everything below comes from reading the code next to the pre-slice backup and the frozen original.
+
+**Verified**
+- **Frozen original:** the `storage_original.rs` body is identical, line for line, to `prepare_for` in the backup (backup lines 814–933). Only the function's name and visibility changed.
+- **Error order unchanged:** in `ingress.rs:851-914` the checks run in the original order: foreign plan, unknown producer, compiled producer, authored producer, mixed-producer plan, unrepresentable capacity, capacity below entitlement, release-backlog share, stealing backlog share. The only edit is that `let Some(depth)` became an `is_none()` check, which gives the same refusal. The new storage errors come after all of these and before the store ID is issued, as the frame says.
+- **Five arrays and capacities:** the quote prices the same counts the original allocated, and it is the same array set the getter measures:
+  - entries: queue depth
+  - pending starts: sum of all producer ranges, now a checked u64 sum instead of a saturating usize fold
+  - delayed expressions: queue depth
+  - stolen holds: the producer's hold entitlement
+  - transferred releases: 4 × the range sum, now checked instead of saturating
+  `PerformanceIngress` has no other heap field. `filled` goes through `reserve_with`, which rejects any capacity different from the requested count, so the build peak and the retained bytes both equal the backing quote. The bend budget still uses the same queue depth.
+- **Actual fees:** `storage_bytes` is the five checked array sizes plus one inline store, the same terms as the old unchecked formula.
+- **Store ID issued last, failures cleaned up:**
+  - If an array allocation fails, the arrays already built are dropped by `?` and the issuer is never called.
+  - If the issuer is exhausted, all five buffers are freed.
+  - Production passes `issue_ingress_store_id`, which uses the same global counter as before.
+  - The constructor only borrows the renderer, so a refusal cannot change it.
+- **Feature builds:** in a build without the default `simulated-ingress` feature, `Buffers`, `prepare` and `prepare_with_id` are compiled out. The quote, `retained_backing_bytes`, `storage_bytes` and `STORAGE` are always compiled, and every import in `storage.rs` is still used there. The quote's otherwise-unread fields are read by its derived `PartialEq`, so I expect no dead-code warning. No feature-specific build log exists for this slice, so this is a reading, not a run.
+- **The two `Result` callers:**
+  - `host/live.rs:218` turns the error into `LiveInputError::Preparation`.
+  - `stream/mixed/transfer.rs:219` turns it into `RehearsalUsageError::Storage("performance ingress")`.
+  No other caller of `PerformanceIngress::storage_bytes` exists. `compile/storage.rs` has no exhaustive match on `PreparationStage`.
+- **Tests match the narrow claims:**
+  - There are exactly six tests.
+  - The precedence test runs under an Ingress-stage fault on the first allocation, so it would catch storage running too early. It covers only the four first errors the frame names.
+  - The overflow test's formula is independent: 8 entries, 5 pending, 8 expressions, 3 + 20 note identities.
+  - The capacity-tracking test grows each of the five arrays separately and checks that the fee follows.
+  - The exhausted-issuer test sees five allocations, a final balance of 0 and the exhaustion error, which proves the issuer runs after the buffers.
+
+**Non-blocking (not a cost or behaviour defect in this change)**
+1. `host/live.rs:195` and `:218` count the inline `PerformanceIngress` twice: once inside `size_of::<LiveInputStream>()` and again in `storage_bytes()`. The overcount predates this slice and errs on the safe side, so nothing is undercharged. The new doc comment ("excluding its enclosing owner's header") makes the mismatch easier to see.
+2. The `transfer.rs:219` caller replaces the detailed storage error with a fixed label. The failure is still reported, just with less detail.
+3. The "renderer/control unchanged on refusal" test is guaranteed by the immutable borrow rather than shown by the test.
+4. The exhausted-issuer test calls the issuer once. That the refusal is permanent rests on the existing `issuer_tests`, not this slice.

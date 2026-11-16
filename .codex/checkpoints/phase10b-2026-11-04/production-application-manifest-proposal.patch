@@ -1,0 +1,9 @@
+--- a/crates/pertylizer/Cargo.toml
++++ b/crates/pertylizer/Cargo.toml
+@@
+-v2-mixed-app = ["v2-lowering", "synth_engine_v2/mixed-transfer-rehearsal"]
++v2-mixed-app = ["v2-lowering", "synth_engine_v2/mixed-transfer-rehearsal", "dep:synth_project_v2"]
+@@
+ synth_engine_v2 = { path = "../synth_engine_v2", optional = true }
++# Canonical application authoring is opt-in through v2-mixed-app.
++synth_project_v2 = { path = "../synth_project_v2", optional = true }

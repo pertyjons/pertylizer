@@ -1,0 +1,30 @@
+No blocking design defects.
+
+I did this consultation myself: no delegation, no edits, and I didn't open `.codex/`. Here is what I checked, briefly:
+
+**Consistency with the approved best-effort conversion**
+- The 2026-10-26 approval, and FORMAT-INV-006 / STATE-INV-004 (`spec-project-state-boundaries.md:51-73,111-115`), allow a native result that differs from V1, as long as every replacement and unqualified behaviour is reported.
+- The frame meets that. `PreFader` is stored with its native meaning, carries its own `NativeDefault` row, and is explicitly not an Exact claim. A separate Unqualified row names the delay/follower/mute/click law.
+- Phase 10A said a converter had to qualify a signal point or refuse (`phase-10a-work.md:7016-7019`). That predates the best-effort approval. This frame closes the gap with a reported approximation rather than an unreported mapping, so it is not a silent reinterpretation.
+
+**Native semantics are preserved**
+- **Track taps.** V1 resolves a track to its instrument when the grid is built (`mod_grid_build.rs:259-262`). It then reads `effect_buffer`, which is after effects and before the fader (`instrument.rs:715`). Track controls are applied per voice before that buffer is filled (`instrument.rs:1374-1377,1514-1517`).
+- Native has the same structure. `InstrumentInstance` owns the `ChannelStrip`, `InstrumentTrack.instrument` is an `Option`, and "Track controls apply to their voices before the common instance/channel stage" (STATE-INV-004).
+- So mapping to `TrackSourceChannel` at `PreFader` binds the same owner role. That includes instruments shared across tracks.
+- The frame's claim that a tap reads the instrument output "rather than its performance-mix contribution" is accurate in that sense.
+- `validate_structure` already refuses a tap whose track is not an instrument track (`document.rs:853-859`).
+- **Master taps.** V1 reads the previous block's `mix_buffer`. That is after master effects and the metronome click, and before master volume (`synth_engine.rs:4355-4372`).
+- A concrete `Bus(master)` point at `PreFader`, with click and delay named as unqualified, matches the `ModGridAudioTap::Point` doc obligation (`mod_grid.rs:109-113`). The schema and runtime are unchanged.
+
+**Falsifiers and required evidence**
+These items close the contract:
+- the owner-role falsifier;
+- no host or master substitution;
+- the three omission classes (`InvalidValue` / `InvalidIdentity` / `DependentOmission`);
+- refusal of later track/instrument/master/tap mutation in the trace;
+- cables participating in source history so a dropped tap can't revive a later writer;
+- the bound on map-form `source`, which already exists at `source.rs:171-175`, plus reporting of unknown members.
+
+I found no gap here that an implementer would be unable to fill.
+
+**One edge case I checked and ruled out:** in V1, an instrument left out by solo also holds its last tap value. It isn't a hole because the import report already lists solo as not transferred (`spec-project-state-boundaries.md:115`), so that hold follows from a field that is already reported.

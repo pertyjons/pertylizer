@@ -1,0 +1,138 @@
+--- pre-slice/ingress.rs
++++ current/ingress.rs
+@@ -92,6 +92,12 @@
+ pub(crate) mod hot;
+ mod offers;
+ mod release;
++mod storage;
++pub use storage::IngressStorageQuote;
++#[cfg(all(test, feature = "simulated-ingress"))]
++mod storage_original;
++#[cfg(all(test, feature = "simulated-ingress"))]
++mod storage_tests;
+ #[cfg(all(test, feature = "simulated-ingress"))]
+ pub(crate) use offers::MixedBendOrigin;
+ pub(crate) use release::RELEASE_GROUP_CAPACITY;
+@@ -608,6 +614,8 @@
+ /// Why a store could not be prepared.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+ pub enum IngressPrepareError {
++    #[error(transparent)]
++    Storage(#[from] crate::compile::storage::PreparationStorageError),
+     /// The plan does not declare the named producer.
+     #[error("the plan declares no note producer {producer}")]
+     UnknownProducer {
+@@ -737,15 +745,15 @@
+ }
+ 
+ impl PerformanceIngress {
+-    /// Aggregate granted storage for a host preparation ceiling.
+-    pub fn storage_bytes(&self) -> crate::quantities::PreparedBytes {
+-        let bytes = size_of::<Self>()
+-            + self.entries.capacity() * size_of::<Option<IngressEntry>>()
+-            + self.pending.capacity() * size_of::<Option<PendingStart>>()
+-            + self.delayed_expressions.capacity() * size_of::<Option<TimedEvent>>()
+-            + (self.stolen_with_hold.capacity() + self.stolen_transferred.capacity())
+-                * size_of::<Option<NoteIdentity>>();
+-        crate::quantities::PreparedBytes::measured(bytes as u64)
++    /// Checked physical capacity of the inline store and all five arrays.
++    pub fn storage_bytes(
++        &self,
++    ) -> Result<crate::quantities::PreparedBytes, crate::compile::storage::PreparationStorageError>
++    {
++        storage::STORAGE.add(
++            self.retained_backing_bytes()?,
++            storage::STORAGE.bytes::<Self>(1)?,
++        )
+     }
+ 
+     /// Prepare the store for one declared live producer.
+@@ -819,6 +827,27 @@
+         mixed_rehearsal: bool,
+         time_source: crate::time::TimeSource,
+     ) -> Result<Self, IngressPrepareError> {
++        Self::prepare_with_id(
++            profile,
++            plan,
++            producer,
++            renderer,
++            mixed_rehearsal,
++            time_source,
++            issue_ingress_store_id,
++        )
++    }
++
++    #[cfg(feature = "simulated-ingress")]
++    fn prepare_with_id(
++        profile: &HostProfile,
++        plan: &CompiledPlan,
++        producer: ProducerId,
++        renderer: &crate::render::PreparedRenderer,
++        mixed_rehearsal: bool,
++        time_source: crate::time::TimeSource,
++        issue: impl FnOnce() -> Option<IngressStoreId>,
++    ) -> Result<Self, IngressPrepareError> {
+         let epoch = renderer.epoch();
+         // **The store's plan must be the renderer's**, because the entitlement comes from
+         // one and the identity range is minted through the other.
+@@ -854,9 +883,9 @@
+             .events()
+             .queues()
+             .performance_ingress_capacity();
+-        let Some(depth) = capacity.as_usize() else {
++        if capacity.as_usize().is_none() {
+             return Err(IngressPrepareError::CapacityUnrepresentable { capacity });
+-        };
++        }
+         if capacity < hold_entitlement {
+             return Err(IngressPrepareError::CapacityBelowEntitlement {
+                 capacity,
+@@ -884,39 +913,35 @@
+             }
+         }
+ 
+-        let Some(id) = issue_ingress_store_id() else {
++        let quote = IngressStorageQuote::for_plan(profile, plan, producer)?;
++        let buffers = quote.prepare()?;
++        let Some(id) = issue() else {
+             return Err(IngressPrepareError::IdentitySpaceExhausted);
+         };
+ 
+-        let partition = plan
+-            .note_producer_ranges()
+-            .iter()
+-            .fold(0_usize, |total, range| {
+-                total.saturating_add(range.get() as usize)
+-            });
+         Ok(Self {
+             time_source,
+             id,
+-            entries: vec![None; depth],
++            entries: buffers.entries,
+             head: 0,
+             tail: 0,
+             len: 0,
+             stealing: plan.stealing(),
+-            pending: vec![None; partition],
++            pending: buffers.pending,
+             pending_len: 0,
+-            delayed_expressions: vec![None; depth],
++            delayed_expressions: buffers.expressions,
+             expression_head: 0,
+             expression_tail: 0,
+             expression_len: 0,
+-            stolen_with_hold: vec![None; hold_entitlement.get() as usize],
+-            stolen_transferred: vec![None; partition.saturating_mul(4)],
++            stolen_with_hold: buffers.held,
++            stolen_transferred: buffers.transferred,
+             stolen_next: 0,
+             #[cfg(any(
+                 all(test, feature = "simulated-ingress"),
+                 feature = "mixed-transfer-rehearsal"
+             ))]
+             mixed_bend_budget: if mixed_rehearsal {
+-                Self::mixed_bend_budget_for(depth, hold_entitlement)
++                Self::mixed_bend_budget_for(quote.depth.get(), hold_entitlement)
+             } else {
+                 0
+             },

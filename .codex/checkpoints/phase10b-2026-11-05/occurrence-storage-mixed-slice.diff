@@ -1,0 +1,71 @@
+--- pre-slice/mixed
++++ current/mixed
+@@ -647,6 +647,12 @@
+ /// Why the private one-shot audio owner could not be armed off-thread.
+ #[derive(Debug, Clone, Copy, PartialEq, Error)]
+ pub(crate) enum MixedOneShotArmError {
++    #[cfg(any(
++        all(test, feature = "simulated-ingress"),
++        feature = "mixed-transfer-rehearsal"
++    ))]
++    #[error(transparent)]
++    Preparation(#[from] crate::compile::storage::PreparationStorageError),
+     /// The candidate belongs to another bound plan, stream or table.
+     #[error("mixed one-shot candidate belongs to another prepared owner")]
+     ForeignCandidate,
+@@ -4865,6 +4871,27 @@
+                 .unwrap_or(usize::MAX)
+                 .saturating_add(1),
+         );
++        #[cfg(any(
++            all(test, feature = "simulated-ingress"),
++            feature = "mixed-transfer-rehearsal"
++        ))]
++        let (occurrence_ledger, pedal_ledger, occurrences) =
++            match occurrence::MixedOccurrenceStorageQuote::for_shape(
++                occurrence_width,
++                ingress_capacity,
++                bend_tables.audio,
++            )
++            .and_then(occurrence::MixedOccurrenceStorageQuote::prepare)
++            {
++                Ok(buffers) => buffers,
++                Err(error) => {
++                    return Err(Box::new(MixedOneShotArmRefusal {
++                        reason: error.into(),
++                        owner: self,
++                        candidate,
++                    }));
++                }
++            };
+         let late_at_arm = candidate.anchor.time() < arm_clock;
+         let effective_anchor = StreamAnchor::new(effective, candidate.anchor.position());
+         let capsule = match candidate.into_audio_capsule() {
+@@ -4965,12 +4992,12 @@
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+                 ))]
+-                occurrence_ledger: MixedOccurrenceLedger::prepare(occurrence_width),
++                occurrence_ledger,
+                 #[cfg(any(
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+                 ))]
+-                pedal_ledger: MixedPedalLedger::prepare(ingress_capacity),
++                pedal_ledger,
+                 #[cfg(any(
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+@@ -5089,11 +5116,7 @@
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+                 ))]
+-                occurrences: MixedOccurrenceTable::prepare(
+-                    occurrence_width,
+-                    ingress_capacity,
+-                    bend_tables.audio,
+-                ),
++                occurrences,
+                 #[cfg(all(test, feature = "simulated-ingress"))]
+                 ingress_commands: OpaqueQueue(ingress_command_reader),
+                 #[cfg(all(test, feature = "simulated-ingress"))]

@@ -1,5 +1,7 @@
 //! Application-level mutation services shared by GUI and remote control paths.
 
+pub mod native_project;
+
 use synth_core::Bpm;
 use synth_sequencer::{SharedSong, Tick};
 

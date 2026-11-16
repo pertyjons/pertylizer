@@ -1,0 +1,29 @@
+PCM PREPARATION QUOTE — author frame, not implementation acceptance.
+The recording backend must price original/captured PCM, descriptors, immutable
+tempo/projection data and the actual capture owner before accepting a source row.
+No source/identity, generation, musical mapping authority or custody slot is
+created by a quote. All real binding, sample-value validation, aggregate live
+custody, endpoint lookup and attachment checks still run in actual preparation.
+
+Use the actual constructor's shared pure request layout and projection layout;
+borrow the tempo map and original frame count so pricing precedes any source/map
+copy. Quote per-take PcmStorage Box + source/slab/descriptors + PcmProjection Box,
+its retained tempo backing and table. Retained row price additionally includes
+one inline PreparedPcmCapture/entitlement header and a full independent custody
+body view. Baseline exposes actual custody body/configured inline-row charge.
+Fresh-minimum custody affordability uses baseline + actual payload, not the
+extra conservative logical row headers/views. Existing live usage is separate.
+Construction adds one further array/map backing population conservatively for
+copy/shrink preparation; this is supported-build requested Rust storage, not RSS,
+allocator internals or a promise against OS allocation failure. Caller source
+owners/wrappers and other copied views remain separate charges.
+
+Falsifiers: observed supported-build construction peak/retention exceeds bound;
+quote allocates or consumes identity/custody; formula diverges from constructors;
+source/descriptor/map budget/range error is silently accepted as authority; a
+persisted/wire meaning changes; native capture is claimed before actual custody,
+projection/row lifetime integration. Such a hole blocks; optional detail does not.
+Tests compare actual first and retained take allocations (including tempo copy),
+plain/projected cases and multiple frame/channel/descriptor sizes, and pure error
+paths. Existing full PCM tests must preserve behavior. Final independent code
+read and affected gates remain required. Full native capture/ALL 10B stay open.

@@ -1,0 +1,55 @@
+I found five remaining holes. None of them refutes the problem the design identifies, but three of them mean that "every view is prepaid" and "no source authority from a cloned observation" are not yet true. Everything was checked against the current tree using Read/Grep/Glob only.
+
+## Asymmetry: real
+
+- `NativeStatus.confirmed: Option<ConfirmedActivation>` (`tests/support/owned_patch_runtime.rs:37`) is the only thing that feeds `Unavailable`. Both fault paths need `confirmed.take()` and `active_diagnostics` together, otherwise they return `Pending` (`:644-653`, `:784-796`).
+- `RecordedPcmEvidence::confirmation() -> &ConfirmedActivation` (`recording/audio.rs:93`) needs an owned value inside `E`.
+- `ConfirmedActivation` has no `Clone` and no public constructor (`compilation.rs:381-408`). It is minted only by `confirm_bound_activation`, which is visible only within `crate::authoring`.
+
+So moving the value into a projection really would leave the fault report with nothing to send. Arc-sharing the same value does fix that.
+
+## Claims that hold
+
+- **Exact stale check.** `observe_unavailable` only reads fields. It checks owner by pointer and session (`check_ticket`), then compares the full `Work`: sequence, revision and impact (`compilation.rs:771-773`). An older same-revision sequence returns `IgnoredStale`, and existing tests cover this (`unavailable_tests.rs:106-140`). Sequences increase across sessions, so a cleared `Work` can never become audible again.
+- **Manual bypasses closed.** `RecordingOwner` refuses manual take/confirm/refuse/reject on managed hosts (`runtime.rs:9-72`), and `application()` only hands out a shared reference.
+- **AudioArmContext checks.** It checks source lifetime, transport, `confirmation().revision() == source.revision()` and selection. It does not call `matches(current)` (`audio.rs:354-366`).
+- **Rebind blocked.** `begin_session` goes through `can_close` (no rows) and `preflight_runtime_bind` (`!has_retained_pcm`, `released()`).
+- **Fee lifetimes.** Base is charged once, in `RecordingOwner::new` (`owner.rs:135-143`). A row's charge is refunded only after `discard` and `row = None` (`owner.rs:506-509`). Both are on the recording ledger, so retiring P cannot refund them.
+- **Mid-capture replacement.** Core already interrupts PCM capture with `Binding` on replacement and keeps `plan_id` (`replacement/continuation/hot.rs:124`, `replacement/tests.rs:980-985`).
+
+## Remaining holes
+
+1. **Nothing ties the evidence's acknowledgement to the row's original one (authority).**
+   - `AudioArmContext` stores no acknowledgement from arm time, and neither does a `RecordingOwner` row. The only common check is revision equality.
+   - The in-crate fixture shows how weak that is: `test_support.rs:121-125` mints its confirmation from a fresh, unrelated coordinator, and the commit tests accept it.
+   - A same-revision recompile through `request_runtime_plan` gives a newer sequence (A2) at the same revision, which passes every common check.
+   - The design says rows capture the original acknowledgement and that the private constructor checks native slot/map facts. It never says the constructor must require the evidence's view to be the row's arm-time view, as opposed to the backend's current active view, nor that this view must agree with Core's `pcm_capture().plan_id()` and epoch.
+   - Without that, the "relabelled native evidence" falsifier is only caught for a change of revision, not for a newer sequence at the same revision.
+
+2. **The fee ledger only works if views stay with the listed holders (ownership/fee).**
+   - The precedent this resembles, `RuntimeDiagnostics`, keeps its reservation inside the shared body. Reader-held `Arc<RuntimeFailure>` clones therefore keep the charge until the last drop (`unavailable_tests.rs:54-57`).
+   - This design instead uses outside logical fees: two base slots plus one per row and per projection, refunded at disposal. That is only complete if no other `Arc` clone can exist.
+   - The design never forbids handing out `&Arc<ConfirmedActivation>`. The current native host's `RuntimeStatus` is `NativeStatus`, which is the struct holding `confirmed`, and it is reachable through `RecordingOwner::runtime_backend_status()`.
+   - Changing that field's type in place would let any status reader, or anything with field access, make an uncharged clone that outlives row disposal and the backend.
+   - The "reader-held lifetime fees" witness also has no matching fee category in the policy.
+
+3. **"Exactly one fatal report" is no longer enforced by the types (authority).**
+   - With a value that is moved, a confirmation could be reported unavailable at most once.
+   - With `Arc`, the observer cannot tell the backend's active view from a row's clone. A backend that sends a row view while still holding its active slot would clear `audible`. Its own `released()` would then never become true, because `status.confirmed` stays `Some`.
+   - "An Unavailable event moves the backend's Arc view" is now an obligation on the trusted host only. None of the listed witnesses checks that the active slot is empty after the report, or that the reported view came from that slot.
+
+4. **The common floor does not include the projection view's fee (fee).**
+   - `OwnedAudioProjection::minimum_retained_bytes` covers the source pin, `size_of::<E>()` and the lease (`audio.rs:139-150`), not the `Arc` body or the identity body.
+   - So a projection that leaves out the view still passes `retained_bytes()` and `projection_capacity`. Only the private host's own declaration catches it.
+   - The fixture's `evidence_bytes` (`test_support.rs:92-105`) adds just an `Arc<()>` header. It undercharges as soon as fixture evidence holds an `Arc<ConfirmedActivation>`, even though "all local mocks change together".
+   - No required witness refuses a projection undercharged by exactly one view.
+
+5. **Row views held by the backend are invisible to the rebind and reconstruction checks (ownership).**
+   - `preflight_runtime_bind` and `RecordingOwner::new` only look at `released()`, `has_retained_pcm` (`cold_pcm`) and `retained_count()`/`has_active_capture()`. The native host returns a constant 0 and `false` for the last two (`owned_patch_runtime.rs:279-284`).
+   - `released()` only checks the backend's own `status.confirmed`.
+   - If a backend-held row view lives anywhere other than a `cold_pcm` slot or a counted row, `bind_runtime` (`self.session = None`, then a status reset) or a new `RecordingOwner` with a different application could start alongside old-owner views.
+   - The claim that new bind stays blocked therefore depends on where the view is stored, and the design doesn't pin that down.
+
+Minor, not blocking: base slot sizing is fine. The worst moment in the backend is the binding identity plus the old active view plus the new `Arc`, and the outstanding token's identity is already dropped inside `confirm_activation`. The existing three owner-identity charges in base (`owned_patch_runtime.rs:142-144`) plus two full view allowances over-cover that.
+
+REVIEW_EXIT_STATUS=0

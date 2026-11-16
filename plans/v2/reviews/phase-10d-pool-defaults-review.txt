@@ -1,0 +1,31 @@
+I found two defects and one test gap. I couldn't run anything, so the first item is from reading the code, not from a test run. Everything else in scope checks out.
+
+### Defects
+
+**1. A test that guards the normal (non-empty) path will fail.**
+- `prepare_project_returns` now calls `pool_defaults::empty_pool_projection` at `return_set.rs:95`, before the per-entry loop. That function always reads the root record, at `pool_defaults.rs:85-90`, even when the pool has entries.
+- The test fixture's root has four fields (`file_type`, `version`, `instruments`, `song`). With `SourceRecordFieldCount::new(1)`, that root read fails with `ReturnSetError::Record(SourceRecordError::Limit)` before the control conversion ever runs.
+- `tests/project_return_set.rs:224-235` uses a non-empty pool (`bus(7, 0.75)`) and still expects `Err(ReturnSetError::Controls(ProjectReturnControlsError::Record(SourceRecordError::Limit)))`. That `matches!` will panic.
+- Either way, the error variant on the normal construction path has changed. The same reordering affects `prepare_project_tracks` and `prepare_project_instruments` with non-empty pools, though no current test catches it there.
+- This is the `foreign_empty_batch_and_trusted_field_limit_abort_...` test, which is pinned as passing at `crate_boundary.rs:2155`.
+
+**2. A missing or invalid required tracks pool loses its NativeDefault repair evidence when derived automation exists.**
+- When the native tracks list isn't empty, `EmptyPoolProjection::emit` (`pool_defaults.rs:56-63`) replaces the census reason with `SourceType` / `v1_empty_source_tracks_then_derived_tracks_v1`.
+- So a missing `song.tracks`, `null`, or a short positional Song (`MissingRequired` / `Invalid`) produces the same row, at the same `/song/tracks` path, as an authored `[]`.
+- The test pins this at `project_track_set.rs:449-453` for the `None` and `Null` sources.
+- This breaks the frame's rule that missing/invalid required pools get NativeDefault, and the requirement to preserve the census distinctions. The report can no longer show that a required source field was repaired. Nothing in the policy ID or any other row carries that fact either.
+
+### Test gap (against "existing refusal controls must become positive empty-projection controls")
+
+- `instrument_preparation.rs:819-828` runs the present-empty `"[]"` instrument pool but only checks that emitting succeeds. It never checks that the `/instruments` row is Exact, so a NativeDefault or SourceDefault row there would pass. The `null` / `{}` / missing cases are checked; this one isn't.
+- No instrument-set control covers the root record limit on an empty pool. Returns and tracks have one (`project_track_set.rs:499-509`).
+
+### Checked, no defect found
+
+- **Census:** dispositions are left unchanged; the track test compares them before and after.
+- **Anchors:** Absent/MissingRequired in a positional Song anchor at `/song`, and MissingParent/InvalidParent anchor at `/song`. This matches how transport already anchors defaults.
+- **Optional returns:** an absent returns pool reports SourceDefault, and `null` reports NativeDefault.
+- **Order of checks:** `check_allocation` still runs first in all three producers. In the track set, the retained-instruments role check and `reserved_ordinals` still run when the pool is empty.
+- **Rejections on report:** version below 4, wrong source, set/order mismatch, and an exhausted budget still reject the report before or while the empty row is written.
+- **Instrument and return rows:** both require the whole native array to be empty.
+- **Test pins:** the names and counts in `crate_boundary.rs` match the three suites (4, 9 and 15 tests). The `synth_sequencer` consumer list matches the actual files (11).

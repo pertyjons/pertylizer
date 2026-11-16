@@ -1,0 +1,11 @@
+Shared occurrence-window promotion
+Status: seven reviewed/validated paths promoted; all19main core commands pass without warnings/errors.
+Exact final delta/hashes: phase-10d-automation-windows-final.patch and -source.sha256.
+Production review: phase-10d-automation-windows-review.txt. Its sole blocker was a loose test assertion; author repaired its source coordinate and required exact policy/destination, then reran the exact control, full Model and affected Clippy checks. The six other reviewed hashes are unchanged.
+Final isolated Model1969passes/5ignored/106suites; default/mixed all-target Clippy and fmt pass. All6corpus controls/all28projects pass and all28native resource inventory values match the prior checkpoint. Current expanded control fails against old production and passes after exact restoration.
+
+Promotion verified source hashes and regenerated delta first. Five existing paths backed up at /home/per/.cache/pertylizer-10d-automation-windows-promotion-cghegwn5; two new files copied. All seven main hashes match afterward. Full Rust/manifest/lock source inventory comparison finds only the older isolated crates/synth_engine_v2/tests/crate_boundary.rs differs; it was NOT copied. Production inputs therefore match the isolated component checkpoint. Main's previous19-command compound/cable result excludes this repair. The separate phase-10d-automation-windows-core-result.txt now passes all19commands for the current promoted scope; no final32-command pass or phase exit claimed.
+
+The separate remaining-value/resource read has no blocker. Its catalogue precondition is satisfied: actual frozen constructor/descriptor/source-hash test passed in main core log07, and all current catalogue source/build hashes match directly. Bool sampler route question requires no contract change: existing phase-10d-report-export.md defines Exact as the producer's declared authored-value/identity mapping, not JSON equality; the explicit resource evidence retains Bool and exact selected ID. No numeric evidence flags/report versions are reinterpreted. Remaining uninspected scope stays as the reader lists it.
+
+No manifest/lockfile/native-format change, staging, commit, merge or push. Full10D, production App/recovery,3specific approvals and final acceptance remain open.

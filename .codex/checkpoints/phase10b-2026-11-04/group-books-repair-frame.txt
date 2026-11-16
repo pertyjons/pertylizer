@@ -1,0 +1,35 @@
+FOCUSED REREAD: two low-severity findings from the terminal0 independent
+source-book review (phase10b-group-books-code-review-2026-11-04.log adjacent).
+Initial review found no blockers; author reported findings before this repair.
+Read group-books-slice-frame.txt for original bounded scope and known unfinished
+work; do not restart a broad review of unrelated WIP. No public group activation,
+whole source policy, native production host or10B completion claimed. Fence stays.
+
+Repair1: preserve raw stamping/tokenization first-fault precedence. An early
+group A overclaim must not hide a later foreign NoteSlot or unmatched release.
+Removed immediate group check in initial stamp_all and mixed tokenizer lifecycle
+walk. They now complete their original full structural/pairing walk first, then
+call common groups::preflight using the SAME scratch OpenNotes<()> allocation.
+preflight clears local entries/stolen (no authority/identity owner), replays group
+lifetimes with actual compiled producer, checks group before opening each entry,
+then the existing commit/token pass checks again. Legacy no-policy preflight
+returns immediately with no mutation. No extra arrays, allocations or quote fee;
+book backing constructed by first walk is sufficient for second (no stealing in
+grouped plans). A fixed open refusal is defensive GroupPolicyLayout. Any failure
+leaves actual minter/source unchanged (public stamp_into candidate discarded).
+Two new actual tests prove later foreignplan diagnostic wins in raw grouped
+stamp and mixed tokenizer; raw stamp also proves unmatched release wins. Existing
+quota denial/latepreheld rollback/exact concordance/quotes/fault tests retained.
+Keyed admitted artifact existing order/foreign/context/density priority remains.
+Its new grouped lifetime walk is a new policy; raw legacy pairing semantics are
+not broadened or made stricter. No claim all different source APIs have identical
+first error for multiply-invalid input with distinct lifecycle checking rules.
+
+Repair2: GroupIdentity outer text now says violates source policy (covers target,
+missinggrant,layout as well ascapacity). GroupedLifetimeFault::Expression message
+now per-note update (covers bend). No error variants or payload changes.
+
+Review ONLY these repairs and their safety/precedence/storage interactions.
+New focused files: schedule.rs, schedule/groups.rs and tests, stream/mixed.rs and
+group_tests.rs; exact10file hashes source-hashes-group-books-repair.txt includes
+unchanged original slice context. No delegation or fixes. Report defects only.

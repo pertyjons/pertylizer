@@ -1,0 +1,23 @@
+I found three defects in the note-owner reservation, mainly in how note reservations are bound to the original batch and to the reserved-ordinal guard. Raw budgets, local/parent collisions and source coordinates check out. I only read code and ran no tests, so I'm not assuming the pending checks passed.
+
+### Defects
+
+**1. Omitted notes' reserved IDs aren't protected from reuse** (`note_owners.rs`, `reservations.rs:138`, `track_set.rs:125`)
+Note IDs are minted from the same original batch as the other reserved owners. But the guard against later reuse, `ReservedProjectOwners::reserved_ordinals`, only lists the root owners from the census. `ReservedProjectNoteOwners` exposes no list of its reserved note ordinals, and `track_set` only asks the root owners. So if a note is reserved but later omitted (for example, an invalid scalar), its NoteId ordinal could be reused by a derived automation track and the aggregate report would not catch it. That is the same cross-kind hole the track-set reread just closed for the root owners. The work-record entry doesn't say whether note reservations join that guard.
+
+**2. Notes can be reserved twice from the same owners and batch** (`reserve_project_note_owners`)
+`reserve_project_owners` takes the census by value, so root owners can only be reserved once. `reserve_project_note_owners` only borrows `owners` and hands the batch back. Calling it again with that batch gives a second book that maps the same source notes to new NoteIds. Both books pass every check in `resolve` (same source, same batch identity, current authority, matching pattern ID), so the older book still answers. Nothing makes the reservation one-time, so "reserve native NoteIds only in the original root batch" doesn't give one stable mapping per source note.
+
+**3. An unavailable pattern pool resolves as `Undeclared`** (`ReservedProjectNoteOwners::resolve`)
+The `_ => Undeclared` arm swallows `ReservedOwnerResolution::UnavailablePool` (and `AbsentPool`) for the parent pattern pool. When the Song's required `patterns` pool is missing or invalid, or the Song itself is, every note lookup returns `Undeclared`. That erases the unavailable-versus-absent distinction the census keeps on purpose, and which the work record requires to stay separate. `ProjectNoteOwnerResolution::UnavailablePool` only carries a note pool, so this case can't be expressed. No test covers resolving notes under an unavailable pattern pool.
+
+### Test gaps (not defects)
+- No test uses a book with a different `ReservedProjectOwners` that shares the same source and batch. The `pattern != id` branch, which is the only guard against that mix-up, is never exercised. That is the scenario in defect 2.
+- The raw-limit tests don't cover an invalid note pool (`"notes": null`) under an invalid parent next to a valid pool. Budget counting looks correct by reading the code.
+
+### Confirmed correct
+- **Raw budgets:** the root and Song record limits are applied even when the pattern pool is empty. Every pattern row, including ambiguous ones and ones with invalid IDs, has its record and note rows counted before any filtering. The per-pattern and cumulative limits go through `bounded_array` correctly.
+- **Collisions:** a repeated note ID within one pattern marks every copy ambiguous and reserves none of them. The same local ID in different patterns doesn't alias. Ambiguous parent patterns reserve no notes and resolve to `AmbiguousPattern`.
+- **Field order:** `PATTERN_NOTE` matches the V1 `Note` struct (`synth_sequencer/src/note.rs:302`). `PATTERN` puts `notes` at index 4, as in V1's `Pattern`. `LegacyLocalNoteKey` is a transparent `u64`, the same as V1's `NoteId`.
+- **Source coordinates:** identity paths come from the actual record fields, positional or object, and the source document is never modified.
+- **No authority advance:** reservation consumes and returns the batch. The authority's own high-water is checked, the batch's candidate snapshot is used for reads, and stale or sibling batches are rejected.

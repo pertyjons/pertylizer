@@ -1,0 +1,27 @@
+Both low findings are resolved in the paths you named. I found no remaining defects there, only two test-strength nits that don't block. I reread the code but ran no gate commands, so nothing here is backed by `cargo` output.
+
+### Finding 1: refusals now run through the real owner
+- **Order:** `RecordingOwner::compile_runtime` (`recording/runtime.rs:120-124`) gets the queued input, then calls `reserve_compilation` → `refresh_requests`, and only then calls `begin_compilation`. A refusal can't consume the ticket.
+- **Shared assertions:** `assert_selection_refusal_preserves_queue` (`owned_patch_runtime_tests.rs:644-665`) calls the actual `owner.compile_runtime()`. It checks five things:
+  - zero allocations;
+  - the queued work is unchanged;
+  - nothing is compiling, prepared or audible;
+  - `last_failure` is still `None`;
+  - `storage.snapshot().is_empty()`, which covers no charged bytes, no diagnostic loans and no pending, live or retiring program.
+- **Capacity case:** it uses Repeat with `request_capacity` 1. Pass 1 is occupied, so the binding check passes and the capacity check refuses. The "capacity" substring matches only that message.
+- **Automation case:** the pattern placement comes first, then the automation placement hits the `let … else` at `owned_patch_runtime.rs:156-160`. The "automation" substring pins it. If the constructed document were invalid, `service_from_candidate` would panic, so the test can't pass by accident.
+- **Invalid-binding catch-all (`:167`):** valid snapshots can't reach it.
+  - `ClipLength` wraps `NonZeroU64`, so the period is never zero.
+  - `Placement::validate` (`timeline.rs:184-187, 214-216`) requires the source to exist and `start + effective` to fit. Since `offset < effective`, `Origin` can't overflow.
+  - `local_end = min(period, effective − offset)` is greater than zero whenever the binding returns `Ok`.
+  - A zero `length_override` returns `Unoccupied` at pass 0. That placement adds no requests and is not refused, which is correct for an empty placement.
+
+### Finding 2: enabled transport loop
+- `refresh_requests:144-154` refuses `loop_region.is_some_and(|r| r.enabled)` before any ticket or grant. `TransportLoop` is `Copy`, so the by-value `is_some_and` compiles on the borrowed field.
+- The enabled case runs the same shared assertions through the real owner. In the disabled case, the code takes the same path as having no loop region.
+
+### Nits (not blocking)
+1. **Disabled-loop test is weaker than its name** (`owned_patch_runtime_tests.rs:760-767`). The name says the region "remains ordinary playback", but the test only asserts `Prepared` with no audible claim. It doesn't render or compare against the reference. The code path is plainly the same as no loop, so this is test strength, not a behaviour gap.
+2. **Overflow test doesn't pin the reason** (`:735-740`). `open(..).is_err()` with `start = u64::MAX` would also pass if a different validator refused the document. Matching `TimelineError::EndOverflow` would tie the test to the guard it claims to show.
+
+Everything else stays open as you described: running replacement, real capture and the rest of Phase 10B.

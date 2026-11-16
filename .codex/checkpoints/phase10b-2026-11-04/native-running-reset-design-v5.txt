@@ -1,0 +1,67 @@
+AUTHOR FRAME V5 — V4 with the following overriding corrections.
+Unchanged V3/V4 clauses remain binding. V4's two blocking findings and the
+Inactive wording defect were reported before this amendment. This frame grants
+no implementation, full-host, recording or Phase 10B acceptance.
+
+1. Only errors returned by an ACTUAL SessionAudio or transition render mark a
+native fault. NativeRenderError::Inactive before first activation or during/after
+ending is an ordinary silent unavailable entry, not a new fatal render error.
+Keep the FIRST actual ScheduledRenderError (Copy) or static native invariant
+fault; later callbacks cannot overwrite its reason. Admission blocks immediately.
+
+2. Initial AND replacement collection use the same health rule. Even if the
+actual native receipt says Applied/Installed, any already recorded actual family
+fault makes the installing work RefusedAfterAdoption with its own reserved
+activation diagnostic buffer. Interrupted also uses that path. Settle actual
+ownership according to the real receipt first; never downgrade adoption to a
+pre-adoption refusal. Thus Installed followed by a later-callback render failure
+BEFORE collection cannot mint a healthy confirmation. No fault is relabeled as
+an error in the native receipt when that receipt itself succeeded.
+
+3. Never drop an activation diagnostic buffer when returning Applied. Retain it
+through the synchronous coordinator confirmation. Change the trusted local trait
+runtime_confirmed to return a new RuntimeConfirmation enum:
+  Qualified: backend retains the SAME notice plus its reserved buffer as the
+             active family's later fatal-report resources;
+  Unqualified(ConfirmedActivation, RuntimeDiagnostics): backend returns that SAME
+             notice with a diagnostic made from its still-retained buffer.
+RecordingOwner handles Unqualified within the SAME collect_runtime call by
+calling its private unavailable observer with the returned notice/diagnostic,
+then returns Applied(Unqualified). Thus no caller can observe a new coordinator
+audible label after an unqualified confirmation. The backend marks a persistent
+fault/admission block and stores no source qualification or notice on this path.
+All repository-local trusted mock implementations change together. No external
+protocol, shipping edge or persisted meaning changes.
+On Qualified replacement, the old healthy notice/fatal buffer can be destroyed
+cold only when the new real installation and coordinator confirmation supersede
+it. All notice/diagnostic views are independently charged; no sharing discount.
+If coordinator confirmation itself fails, the backend keeps actual owners and
+its pending activation buffer, marks fault and blocks release/admission. The
+coordinator error remains observable to caller; no owner is silently freed.
+
+4. Explicit fault-report state closes release ordering. The runtime-released
+predicate additionally requires:
+  - no pending confirmation diagnostic buffer or confirming work;
+  - no active confirmed notice/fatal buffer;
+  - no UNREPORTED actual native fault (already reported persistent telemetry
+    alone is allowed after actual native teardown).
+An active notice and fatal buffer form one checked pair; a missing half is an
+unresolved invariant fault retaining owners and blocking release, not permission
+to drop or bind. A recorded active fault emits Unavailable BEFORE normal end
+cleanup. Delivery consumes that pair; RecordingOwner observes it before checking
+runtime_end_ready. A post-adoption installing refusal consumes its diagnostic
+and records the fault instead; old notice/buffer can then be retired cold because
+the same refusal clears the actual audible claim. Mark a fault reported only on
+that emitted real event, never merely on close. Healthy end may discard unused
+notice/buffer only after checking there is no recorded pending fault. No event
+is needed for an idle family that never had an actual render/installation fault.
+preflight_runtime_bind uses this complete released predicate too. A fault before
+qualification is handled by the installing token/buffer (section 2); a fault in
+runtime_confirmed by its returned notice/buffer (section 3). No active fault lacks
+its reserved report path in an admitted state.
+
+All eight phase exits and real capture remain required. Add tests for actual
+Installed-then-later-fault-before-collection, first-activation-before-collection,
+Unqualified atomic clearing, active-fault plus immediate end, normal Inactive,
+and missing report-pair refusal. Core quiescent interruption and PCM tests are
+concrete code awaiting their own independent read, not proof of host completion.

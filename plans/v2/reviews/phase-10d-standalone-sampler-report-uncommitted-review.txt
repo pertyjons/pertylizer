@@ -1,0 +1,51 @@
+I found five defects. The first one blocks acceptance against the closed issuer rules in `plans/v2/phase-10d-standalone-sampler-report-work.md`. I read the code only and ran nothing.
+
+## Defects
+
+**1. Blocking: descendant coverage comes from the ambient origin, not from evidence issued by an interpreter.**
+- **Where:** `report/captured.rs:136-160`, `report.rs:765` (`with_captured_origin`) and `report.rs:798` (`rejected_compound`).
+- **What happens:** `State::accept` gives subtree credit to any `ReportAction::Omitted` row recorded while one of eight origins is set. Nothing checks which interpreter issued the row, its reason, or its schema role. The only exception is the standalone root pointer.
+- **Why it breaks the plan:**
+  - The plan says plain `record`/`record_at` calls cannot mint subtree credit, and that each claim binds its original coordinate and accepted disposition row. In practice, any crate code inside `with_captured_origin` can mint it with a plain `record`/`record_at`. `rejected_compound` can too, at any compound path.
+  - A `SourceIgnored` row gets subtree credit from the origin alone: graph `scripts` on non-script modules, and metadata `sample_rate`/`channels`/`frame_count`. The plan says a `SourceIgnored` reason alone grants no subtree credit; the evidence must verify the schema role.
+- **Concrete failure:** `with_captured_origin(CapturedOrigin::Library, |r| r.record_at(<export metadata.json "/samples/0">, Omitted{InvalidValue}))` covers a retained sample's `/samples/0/name` and its other leaves. Dropping their Exact rows still completes.
+- **Your own fault test shows it:** `captured/tests.rs:156-161,187-192` replays every row with plain `record_at` under the copied origin, marks stages by hand, and `finish()` plus `verify_package` succeed. No trace was consumed. The plan's status line "Public generic recording has no origin" holds only for callers outside the crate.
+
+**2. The unused metadata-record exclusion grants subtree credit without binding the record.**
+- **Where:** `CapturedEvidence::unused` and `validate` in `report/captured.rs:351-378,526-532`.
+- **What's missing:** For the `metadata: true` case, nothing checks that the record's `id` equals `proof.source_sample()`. Compare `MetadataDependency::emit` (`sample_library/reporting.rs:87-121`), which does check its source ID. Nothing checks that `proof`'s intended native target is `sample` either. Validation only checks that `sample` is absent from the package.
+- **Concrete failure:** pairing any absent `SampleId` with an arbitrary non-root `metadata.json` coordinate passes. That includes a retained sample's record, and its leaves are then covered.
+- Correctness currently depends only on the one call site in `reporting.rs:191-198`. The plan requires binding to the actual census-owned record and to the intended source/native pair.
+
+**3. A retained standalone Sampler gets duplicate rows.**
+- **Where:** `graph_parts/reporting.rs:175-205` runs for every module, including `ModuleParameters::StandaloneSampler`. `sampler/standalone.rs:71-95` (`StandaloneSamplerNodeTrace::emit_captured_report`) then emits the same rows again from line 219.
+- **What happens:** `record_checked` removes duplicates only for Unqualified rows.
+- **Concrete failures:**
+  - `"parameters":[{"bad":1}]` on `sam-1` (control case 1) gives three identical `omitted/invalid_value` rows at `/modules/0/parameters`. The third comes from the default-route compound check at `sampler/standalone.rs:98-115`.
+  - `"parameters":{}` on a Sampler gives two `empty_source_container` rows.
+- **Effect:** the report misstates dispositions and spends entry and byte budget on the extras. The control only asserts success.
+
+**4. Scalar tags that aren't an array get no explicit loss row.**
+- **Where:** `rejected_compound` (`report.rs:798-829`) records `InvalidValue` only when the raw value starts with `{` or `[`.
+- **Concrete failure:** `"tags": "lead"` or `"tags": 5` emits only the `NativeDefault` normalization at `/tags`.
+- The plan says non-array tags get the same explicit `InvalidValue` loss as a rejected parameters pool, alongside the native-default row. This applies to both the Patch and template paths (`patch_metadata.rs:101`, `template_metadata.rs:59-64`).
+
+**5. Other rejected compound values have no per-leaf rows, so the producer refuses with Coverage.**
+- **Where:** `graph_parts.rs:997-1080` and the settings/groups/outputs/interfaces emitters.
+- **Concrete failure:** a module `"description": {"a":1}` or `"position": {"x":[1],"y":2}` gets only `NativeDefault` at `/description` or `/position/x`. `/description/a` and `/position/x/0` are left uncovered, so `finish()` returns `ReportError::Coverage` instead of reporting the loss.
+- The plan requires checked per-leaf omission rows for any other compound disposition. The impact is small: V1 itself would reject these files, and the result is a refusal, not silent loss.
+
+## Tests that don't cover the claims they back
+
+- **Dependency witness:** nothing rejects a `MetadataDependency` whose source ID doesn't match. No test even asserts that `MissingAsset`/`DependentOmission` rows or `metadata_record` exclusions are emitted. `metadata_defaults_never_mask…` only asserts that there is no root `resource_not_selected`.
+- **"Generic subtree rows" fault control:** it only strips origins from every row. It doesn't test a plain row recorded inside an origin, which is the case in finding 1.
+- **Changed package:** no captured-report test checks that `verify_package` rejects a different package. The refusal is only tested on the plain standalone path (`standalone_conversion_report.rs:130,256`).
+
+## Checked with no defect found
+
+- **Old report isolation:** project headers and rows serialize unchanged, because the new fields are optional and skipped. Older profiles reject `Captured` and `SamplerResource` on packages.
+- **Source scopes:** they come from capture identity (pointer equality). An equal-byte foreign pair is refused.
+- **Final binding:** it requires `binds_node`, `expected.map == resource.map()` and `verify_projected_map`. Superseded and owner-omitted events serialize no map.
+- **Projection:** it includes only maps from final nodes and the samples in their zones.
+- **Changed target:** the report and package digests are bound through `TargetDigest::Package`.
+- **Completion:** `finish()` requires every stage plus all JSON leaves and every blob root in both captures. The export-project exclusion is limited to the export primary root.

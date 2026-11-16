@@ -1,0 +1,21 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 1 test
+test conversion::project::complete::tests::source_law_cable_types::incompatible_hosted_cable_is_explicitly_qualified_or_omitted ... FAILED
+
+failures:
+
+---- conversion::project::complete::tests::source_law_cable_types::incompatible_hosted_cable_is_explicitly_qualified_or_omitted stdout ----
+
+thread 'conversion::project::complete::tests::source_law_cable_types::incompatible_hosted_cable_is_explicitly_qualified_or_omitted' (2900627) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_cable_types.rs:43:9:
+known rejected cable needs its own disposition
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    conversion::project::complete::tests::source_law_cable_types::incompatible_hosted_cable_is_explicitly_qualified_or_omitted
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 412 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

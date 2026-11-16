@@ -1,0 +1,24 @@
+I found no blocking defect in the declared Core PCM storage scope. There is one test gap against the frame's central affordability claim, plus three minor findings below. I reviewed this myself with read-only tools and no subagents. **I did not run any gate or test**, so none of these results come from execution.
+
+**Checked and holding:**
+- **Formulas shared with the constructor.** The quote's per-take price is the same sum the actual constructor charges, built from `PcmRequestLayout::for_request`, `PcmProjection::layout` and `SoftwareSource::checked_end`. Projection table length equals the count from `ProjectionTable::count`.
+- **Tempo map pricing.** Both `TempoMap` constructors (`tempo.rs:311-323`, `original.rs:27-33`) allocate exactly the capacity they need, and `Vec::clone` allocates by length. So pricing from the borrowed map's capacity covers the owned clone.
+- **Fresh-minimum check.** Baseline plus per-take payload matches what the actual first take accepts. On a first take, the constructor's available bytes are the limit minus `metadata_bytes`, and every intermediate check stops at the same total.
+- **Retained and construction bounds.** The retained bound is payload + `size_of::<PreparedPcmCapture>()` + one custody body. That covers the actual first take, including the custody body allocation and the tempo clone. The construction bound adds one more copy of every array and the map on top.
+- **Custody body charge unchanged.** The new `body_backing_bound()` equals the old `size_of::<Self>() + 2*size_of::<Arc<Self>>()` for any alignment of 8 or less, so the baseline does not change.
+- **No side effects in pricing.** The quote calls no allocator, does not issue a source generation (that only happens after the copy in `SoftwareSource::prepare`), and does not touch the custody `Arc` or its lock. It returns only a byte value that the constructor cannot use as authority.
+- **Constructor behaviour unchanged.** In `PcmStorage::prepare` the old inline checks moved into the shared layout in the same order, with the same error variants. `CaptureWindow::new`'s only refusal (`start > end`) is already caught there. The `PcmProjection::layout` and `checked_end` refactors keep the same behaviour.
+
+**Findings:**
+
+1. **The fresh-minimum boundary is only tested on the success side** (`storage/tests.rs:161-194`, and case 4 at `:92-96`). The test proves the quote accepts exactly baseline + payload, and that a second take is refused. Nothing tests baseline + payload − 1. Case 4 uses a 1-byte limit, which the payload alone already exceeds. So a quote that checked only `payload > max_capture_bytes` and left the baseline out would pass every test. A test at baseline + payload − 1 that requires both the quote and the actual first take to refuse would catch this.
+
+2. **The error tests mostly check only `is_err()`** (`storage/tests.rs:115`). Each case would succeed if its guard were removed, so the test does catch a missing check. It does not catch a wrong variant, such as `FrameBudget` reported as `Range`, or `SourceShape`, `DescriptorBudget` or `ByteBudget` swapped. Only the map tick-limit and rate cases (`:136-158`) check the exact variant.
+
+3. **The descriptor count never varies on its own in the allocation test** (`storage/tests.rs:20-21`). The descriptor count is always exactly the minimum for the frame count. The source frames always equal the selected frames, starting at 0. As a result, the projected path never runs with descriptors above the minimum or with a source longer than the window. The plain stereo fresh-minimum test does cover both differences through its payload equality check, so this is a coverage gap rather than a hole.
+
+4. **The diff contains a hunk outside this scope.** The `pcm/tests.rs` change `plan` → `plan.into()` belongs to the `SessionControl::prepare` signature change in the out-of-scope `host/session` files. This scope therefore cannot be staged or gated alone without that change.
+
+This is preparatory Core pricing only. It does not cover native capture, custody lifetime, or Phase 10B acceptance.
+
+REVIEW_EXIT_STATUS=0

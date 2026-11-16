@@ -25,7 +25,8 @@ count!(CopyByteCount, u64, as_u64);
 
 /// Maximum measured quantities for a copy. Planning/input binding
 /// allocation precedes these checks; captured documents are counted twice even
-/// when source and destination refer to the same snapshot. Independent copies
+/// when source and destination refer to the same snapshot. Package sources count
+/// their canonical body JSON instead of an invented project document. Independent copies
 /// count the provisional document and generated tuning policies. Asset bytes describe
 /// the final referenced set, not new allocations or owner-lifetime retained data.
 #[derive(Debug, Clone, Copy)]

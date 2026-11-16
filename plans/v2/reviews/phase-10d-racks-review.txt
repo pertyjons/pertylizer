@@ -1,0 +1,43 @@
+I found five defects in the rack scope. Two are medium: one gives a false report classification, the other bridges an omitted stage. Three are low. I only read code; I ran no tests or gates.
+
+## Defects
+
+**1. Medium: the report wrongly calls V1's normal `note_graph` absence a `SourceRepair`**
+`crates/synth_project_v2/src/conversion/project/patterns.rs:449-463`
+- **What happens:** when a pattern has a rack, the `note_graph` row is `SourceType` if the field is `null` and `SourceRepair` in every other case. That includes the field being missing.
+- **Why it's wrong:** V1 declares this field as `#[serde(default, skip_serializing_if = "Option::is_none")]` (`synth_sequencer/src/pattern.rs:130`). So V1 never writes it, and a missing field is its normal, accepted form. Elsewhere `SourceRepair` means V1's decoder rejected the value and the converter recovered it (for example `parameter_object.rs`). The no-rack path (`absent_block`, `values.rs:287-300`) correctly gives a missing field `SourceDefault`.
+- **Trigger:** every real legacy rack, including the shared fixture `tests/support/root_composition_source.rs:16` (no `note_graph` key). Its `/song/patterns/0/note_graph` row comes out as `SourceRepair`. Missing and invalid values (such as `"x"`) also get the same classification.
+
+**2. Medium: an omitted last stage is bridged into the rack output, with no report row**
+`racks.rs:302-304`, with the omitted-stage branch at `racks.rs:272-281`
+- **What happens:** the output is set to `nodes.last()`, the last *kept* node, not the last source stage.
+- **Trigger:** `processors: [{"Humanize":{}},{"Future":{}}]`. The native output becomes `Node(Humanize)`, so Humanize's result feeds the pattern directly. In V1 the result went through stage 1 first. Only the Humanize→Future link is reported (a `DependentOmission` at `/processors/1`). Nothing records that the omitted stage's link to the output was lost and given to Humanize.
+- **Inconsistency:** with a middle omission (`[A, Future, C]`) the earlier stage is cut off and C reads the raw notes, so nothing is bridged. A trailing omission does bridge, which is the falsifier the work log names. The test `unsupported_stages_and_incident_adjacencies_are_omitted_without_a_bridge` only covers a middle omission.
+
+**3. Low: the report says a kept stage was omitted**
+`racks.rs:265-270`
+- **What happens:** a kept stage that follows an omitted one gets `Omitted { DependentOmission }` at its own source path. The same path also carries `Exact(Entity(node))` and the node-ID row.
+- **Trigger:** the existing test input `[Humanize, Future, Chord, Arp]`. `/song/patterns/0/processors/2` ends up both kept and "omitted". Anyone reading dispositions by path can't tell "stage omitted" from "incoming link omitted". The same ambiguity appears on omitted stages, which get two omission rows at one path.
+- The `!nodes.is_empty()` guard there never matters: it runs right after `nodes.push`, so it is always true.
+
+**4. Low: a refused pattern still advances the original allocation batch**
+`patterns.rs:543` against `patterns.rs:443-447` and `482-487`
+- **What happens:** `racks::prepare` allocates the graph, layout, node and edge IDs before `pattern()` returns `RelationsPending`. That refusal fires when a racked pattern also has a valid `note_graph`, or when its `automation` is non-empty.
+- **Trigger:** `"processors":[{"Humanize":{}}],"note_graph":0` raises the batch high-water mark by 3 and then fails.
+- **Why it matters:** `project_patterns.rs:428-452` pins that a pending refusal leaves the batch snapshot unchanged. That control never includes a rack, so the new path breaks the pinned property without any test noticing.
+
+**5. Low: the arp's `mode` and `velocity` and the chord's `direction` drop a form V1 accepts**
+`config.rs:134-150`, `180-191`, `314-321`, through `values.rs:237-267`
+- **What happens:** `State::variant` only accepts a JSON string token.
+- **Why it's wrong:** V1's enums are externally tagged unit variants. serde_json also accepts the map form for those, e.g. `{"Down":null}`.
+- **Trigger:** `{"Chord":{"direction":{"Down":null}}}`. V1 decodes `Down`, but the converter reports `NativeDefault` and stores `up`, so a valid V1 value is lost. In the same record, `rate` uses a derived `SourceRate` that does accept the map form. The helper predates this change, but routing these three rack fields through it is new.
+
+## Checked, no defect found
+- **Wire laws and defaults:** defaults and wire widths match V1 for all four kinds. That covers the mask default 2741, the chord bank `[0,4,7,0,…]` with count 3, `[i8;8]` length rejection, count as u8, strum and `Ticks` as u32, `MilliHz`, the octave request, unit clamping, and the seed as u64 with no host-salt XOR.
+- **Positional records:** field orders in `records.rs` match V1's positional struct order.
+- **Limits:** raw stage, tag, payload, rate and array limits are checked before parent and owner filtering. They fail rather than truncate to `MAX_NOTE_GRID_NODES`.
+- **Allocation:** IDs come only from the original batch, after `check_allocation`.
+- **Strum overflow:** it is replaced by an explicit, named native-default policy.
+- **Report paths:** graph and layout positions are resolved late. Changes to the graph, layout, namespace or source, or an exhausted budget, are refused.
+- **Pending relations:** pooled `note_graph`, `note_scope` and automation are refused explicitly.
+- **Test drivers:** the test names pinned in `crate_boundary.rs` match the actual tests in `project_racks` (7), `project_patterns` (9), `project_arrangement` (9) and `project_root_composition` (1).

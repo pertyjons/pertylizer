@@ -211,7 +211,7 @@ impl CaptureRuntimeBackend<Program> for Backend {
     fn reserve_compilation(
         &mut self,
         input: RuntimeCompilationInput<'_>,
-    ) -> Result<Grant, BackendError> {
+    ) -> Result<RuntimeReservation<Grant>, BackendError> {
         self.status.quoted_revision = Some(input.snapshot().revision());
         if self.controls.deny_compile.get() {
             return Err(BackendError::Message("grant unavailable".into()));
@@ -219,7 +219,9 @@ impl CaptureRuntimeBackend<Program> for Backend {
         self.controls
             .grants
             .set(CaptureRowCount::new(self.controls.grants.get().get() + 1));
-        Ok(Grant(Rc::clone(&self.controls)))
+        Ok(RuntimeReservation::Reserved(Grant(Rc::clone(
+            &self.controls,
+        ))))
     }
     fn compile_runtime(
         &mut self,
@@ -252,7 +254,7 @@ impl CaptureRuntimeBackend<Program> for Backend {
         &mut self,
         p: RuntimePreparedInput<'_, Program>,
         current: &ApplicationRead,
-    ) -> Result<(), BackendError> {
+    ) -> Result<RuntimeReservation<()>, BackendError> {
         if !current.same_project_lifetime(&p.program().snapshot)
             || p.revision() != p.program().snapshot.revision()
             || p.sequence() != p.program().sequence
@@ -266,7 +268,7 @@ impl CaptureRuntimeBackend<Program> for Backend {
         if self.controls.deny_activation.get() {
             Err(BackendError::Message("slot busy".into()))
         } else {
-            Ok(())
+            Ok(RuntimeReservation::Reserved(()))
         }
     }
     fn prepare_runtime(

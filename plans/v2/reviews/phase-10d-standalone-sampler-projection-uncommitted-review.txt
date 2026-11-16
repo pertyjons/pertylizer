@@ -1,0 +1,31 @@
+I found no code defect that blocks acceptance. There is one documentation contradiction in the two work frames, plus two minor notes. I read the files and their dependencies only; I ran nothing and could not run git.
+
+## Defect
+
+**The two frames contradict each other on whether projection exists (documentation; blocks acceptance of the node frame text, not the code).**
+- `phase-10d-standalone-sampler-node-work.md:57-60` still says "Resource projection and complete captured-report design remain necessary next consumers."
+- `phase-10d-standalone-sampler-projection-work.md:3` says projection is "implemented", and both frames are in this declared scope.
+- Lines 4-5 of the node frame ("Complete native package construction/resource closure … remain required") can stand, because closure across every node is still open. Lines 57-60 cannot: they say projection is unbuilt.
+
+## Requested properties: verified, no defect
+
+- **Batch, capture, library and graph binding are exact.** `projection.rs:44-47` compares the bindings by pointer, not by bytes, then reruns `check_batch` (batch handle, then authority generation, then namespace). Each node is checked by pointer against the scope's own capture and bindings, and by graph ID equality (`:53-56`). A foreign library with equal bytes and namespace is refused because the pointers differ (test `:287-295`).
+- **Trace and definition must agree.** The definition must equal the trace's expected definition (`:58`). The trace fields are private and `StandaloneSamplerNodeConversion` is not `Clone`, so an edited definition, or one set to `None`, is refused (tests `:262-274`).
+- **Repeated source paths cannot slip through as aliases.** The paths are compared as strings. That is sound because `JsonIndex::value` (`source.rs:266`) only looks up pointers the capture indexed itself, so a spelling like `/modules/00` matches nothing. Duplicate node IDs are refused as well.
+- **Only final-node resources are selected.**
+  - Map IDs come only from definitions that pass the agreement check, so every one is a bound row's map.
+  - `verify_sampling` runs before selection and checks those maps against the expected values.
+  - Samples come only from the selected maps' zones, and assets only from those samples' `asset_references`, each taken as a lease.
+  - Every count is cross-checked.
+  - The tests confirm the exclusions: a map that was only overwritten (7→8) stays out, the unassigned map stays out when no final node selects it, an unavailable 333 contributes nothing, and the unused sample 9 plus the oversized IDs stay out.
+- **Source and reference history survive.** `project_resources` takes only shared references. The test checks allocation, sampling and source text before and after, and checks both reference events of node 0.
+- **Distinct entities that share PCM stay distinct.** `insert_lease` returns the same ID without error for an identical lease. The test shows two different sample IDs with equal `pcm()` and two assets in total.
+- **Real package validation.** The test admits the exact projection through `PresetCandidate::validate` for both source kinds. Swapping in the full library is refused with `UnexpectedResource`.
+- **Asset lease lifetime is independent.** The test drops the projection, nodes, library, scope and capture, then reads PCM from the admitted package.
+- **`SamplerError::Allocation`.** No code matches `SamplerError` exhaustively and no wire string depends on it, so the new variant is a safe addition.
+- **Factual claims hold.** The projection frame's "Eleven combined standalone integration controls" matches the 11 tests in the file. The node frame's "three direct controls" matches `standalone/tests.rs`.
+
+## Notes (do not block)
+
+- `projection_refuses_missing_assets_modified_library_and_stale_authority` only asserts `.is_err()` for the missing-asset case. It does not check which error variant comes back.
+- The declared status lists neither `plans/v2/phase-10d-work.md` nor the node review file. Yet `phase-10d-work.md:7703-7729` describes this stage and links both untracked frames. If that text is already committed, HEAD links to files that are not tracked. If it is uncommitted, it is outside this diff. I could not tell which, because I have no git access.

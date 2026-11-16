@@ -1,0 +1,49 @@
+I found one gap that blocks under your stopping rule (an untested widening of what complete mode accepts) and a few weaker-control points. I found no wrong destination, no false preservation or default claim, and no change to native output. I read the code only; I ran nothing. Paths below are relative to the cache root, `/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2/src/conversion/`.
+
+## Blocking: the section omission change accepts more than the tests cover
+
+`project/sections.rs:74-79` sends **every** section `Row::Omitted` through `omit_interpreted_value` in complete mode, not just the malformed-kind case. Before this change these rows went through `report.record` (`report.rs:1342-1363`), which records them as `Ownership::Unproven`. The completion check in `report/project.rs:70-73` ignores those rows, so these projects used to fail with `ProjectCoverage`. They now pass:
+
+- duplicate-id and invalid-owner sections (`sections.rs:197-205`, `InvalidIdentity` / `InvalidTopology`);
+- sections rejected by `SectionLength::try_from` or the start+length overflow (`sections.rs:155-159`, `InvalidTopology`);
+- unknown section fields (`sections/fields.rs:168-173`) and unknown colour fields (`fields.rs:110-115`).
+
+The only new control covers the malformed-kind `InvalidValue` case (`source_law_unit_discriminators.rs:318-374`). `tests/project_sections.rs` only tests the partial component report. So, for example, a complete project with two sections both using id 0, or one section with `"future":{"x":1}`, or a length the native type rejects, now validates. No test checks that the whole loss is reported and that a valid sibling survives. Statically the results look correct, since `omit_at_interpreted_value` covers every descendant. What's missing is a test, not correct output.
+
+## Weaker controls (not blocking)
+
+1. **The rejection test can't catch a fault in the new helper.** At the four sites I traced, the owner is dropped before the new row code runs:
+   - patch module type: `graph_parts.rs:771-779`
+   - master/return effect type: `effect_chain.rs:154-162`
+   - section kind: `sections.rs:149-153`
+   - note port: `topology.rs:78-80`, `130-135`
+
+   I did not trace the order for the mod-grid `module_type`. If `unit_variant_path` wrongly accepted `{tag:1}`, nothing observable would change, so the "no false successful transfer" check can't fail for those sites. Its dependent-omission half was already true before this repair for the patch, effect and note-port sites; only the section case is new. The safety comes from the code order, not from the helper.
+2. **The empty-matrix test checks too little.** It asserts only a `SourceDefault` row at `/instruments/0/patch/modules/4/parameters` with original `{}`. It doesn't check the destination (`/mod_matrix/grid_size`), the native JSON or the policy, so a row pointing anywhere would pass. The mod-grid empty `params` case is only covered indirectly, because `check_modulation_module("mod_matrix")` has to complete.
+3. **No test covers partial or standalone mode.** Unchanged behaviour there depends on these gates:
+   - graph rows: `graph_parts/reporting.rs:390-394`
+   - section and note-port rows: `project/metadata.rs:72`
+   - mod-grid rows: `mod_grids/reporting.rs:176`
+   - matrix row: `matrix/nodes/reporting.rs:113`
+   - section omissions: `sections.rs:75`
+
+   I confirmed each gate by reading it, but no test would catch one being removed.
+4. **Some forms are never tested.** Not tested: positional records for the master/return effects, note-port and mod-grid sites; `NoteStream` and `Gate` ports; and positional records in the rejection matrix.
+
+## What I checked and found correct
+
+- **Unit-variant helper:** `graph_unit_variant_path` only reuses `graph_field_path`, which handles both object and positional records. The helper returns a child path only when the parse type `T` and the single unit-null-tag form both succeed.
+- **Same type as V1:** each site parses with the same type the converter uses. V1 patch modules use the derived `synth_core::ModuleType` (`pertylizer/src/patch.rs:138-139`). The native `transport::SectionKind` matches V1's variants and snake_case naming. The local note `Port` enum matches V1 `NotePortType`. The output-source decoders (`output_source/qualification.rs:19-20`, `outputs.rs:411`) also use `ModuleType`, so the object form isn't treated as a repair anywhere else.
+- **Destinations:** `Destination::Definition` resolves only through `locations.nodes`, which is filled after the exact node-equality check (`graph_parts/reporting.rs:262-267`) or after the effect-chain capture comparison (`effect_chain.rs:288-292`). Sampler nodes with no definition skip the new row.
+- **Precedent:** keeping the parent row as Exact (or Exact to the entity) while adding a `SourceType` row for the child matches existing code (`arrangement/fields.rs:195-211`, `track_controls.rs:264-275`).
+- **Empty matrix:** `empty_parameters` is only set from a decoded empty map, and the row is emitted after `binds_node` / `binds_mod_grid_node`. The parameter value passed in only selects the field path.
+
+## Not inspected
+
+- the start of mod-grid `config::node` (how a rejected `module_type` is handled);
+- how pooled note-graph destinations are rebased;
+- `ReportBuilder::resolve` for snapshot and node fields;
+- whether the best-effort corpus (`pertylizer/tests/support/best_effort_corpus.rs`) expects any section-mutation case to fail, which the widening above could break;
+- any of main's unrelated 10D changes.
+
+None of this amounts to phase-exit or full source-law proof.

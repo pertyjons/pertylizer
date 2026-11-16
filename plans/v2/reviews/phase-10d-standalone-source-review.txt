@@ -1,0 +1,37 @@
+I found one defect that blocks acceptance and three minor ones. I made no edits, ran no gates, delegated nothing and read nothing under `.codex`.
+
+## Blocking
+
+**1. Three public project-root converters still accept a standalone source and record project defaults that never existed.**
+
+The new guard only covers `ProjectOwnerCensus::capture` (`census.rs:259`) and `ReportBuilder::with_version` (`report.rs:831`). These public functions, re-exported through `conversion::project::*` (`project.rs:45,51,58,65`), take an `Arc<SourceDocument>` directly and never pass through either guard:
+
+- `convert_project_global_controls`, `global_controls.rs:239`. With a Patch or GroupTemplate root there is no `global` member, so `inherited` becomes `Normalization::SourceDefault` (`global_controls.rs:252-256`; per-field at `:133`). `apply_to(&mut ProjectCandidate)` (`:168`) needs no report, so these values can reach a candidate.
+- `convert_project_transport`, `song_transport.rs:212`. With no `song` member, `scalars::parent_defaults` runs (`:236`), which records `SourceDefault` (`song_transport/scalars.rs:109,171`).
+- `convert_project_metadata`, `metadata.rs:86`, and `ProjectSourceRecord::capture(.., ProjectRecordKind::Project, ..)`, `records.rs:494`. Both read a standalone root as a project root without complaint.
+
+So a standalone source can still acquire project-root context and report "defaults from the source project". That breaks "no source project/default is fabricated" and the frame's own falsifier, "invented wrapper/context" (`phase-10d-standalone-package-work.md:227-229`).
+
+The frame's sentence at `:213-215` lists only dispatch, SourceCapture, census and reports. Read as the complete boundary, it is a false claim. No test covers these entry points.
+
+**Fix:** refuse `ConversionSourceKind::Standalone` in these converters, or in `ProjectSourceRecord::capture` when `kind == ProjectRecordKind::Project`. Add one refusal test per entry point.
+
+## Non-blocking
+
+**2. Both guards reuse error variants whose messages describe a different failure.**
+- `census.rs:260` returns `ProjectCensusError::SourceContext`, whose message is "project census lookup does not belong to its immutable source" (`:230`).
+- `report.rs:832` returns `ReportError::Source`, whose message is "source location is absent and is not an object-member default" (`:295`).
+
+In both cases the real cause is "a standalone source is not admitted". A dedicated variant would stop the diagnostic from misstating that cause.
+
+**3. `decode_standalone` is described as following "current V1 standalone constructor/setter semantics" (`source.rs:151`), but it refuses array roots (`:169`).** serde's derived `Patch`/`GroupTemplate` deserialization does accept the sequence form, and the project converter handles positional records deliberately (`records.rs:649-653`). The input fails clearly rather than being misread, so this is safe. The rustdoc should say object roots only.
+
+**4. The module doc at `native_builtin_projects.rs:1` ("Programmatic V1 content embedded in projects") no longer describes the file.** The new test at `:208` admits sources directly with no project around them. Line 2's disclaimer still holds.
+
+## Checked, no defect
+- **No envelope markers:** `Patch` and `GroupTemplate` (`patch.rs:72,278`) have no `file_type` or `format` field and nothing flattened into them. The V1 save path (`patch.rs:699`, `group_template_manager.rs:168`) writes the struct directly. The test checks both markers are absent and that the inventory is exactly 68 patches and 12 templates.
+- **Marker list:** `file_type` and `format` are exactly the root keys `dispatch_envelope` uses (`format.rs:198-237`).
+- **Catalogue selection:** `Catalogue::module` treats V1_0 and V1_1 identically (`catalogue.rs:224-236`; the catalogue declares `source_versions == ["1.0","1.1"]`). V1_1 is therefore accurate. Provenance version checks compare against `source.version()`, so they stay consistent. The only place this version is serialized, `report.rs:863`, is now unreachable for standalone sources.
+- **Bounded indexing:** standalone admission reuses `check_bytes`, `JsonIndex::decode` (byte, depth, value and pointer limits) and duplicate-key refusal, in the same order as project `decode`. The limit tests cover the exact boundaries.
+- **Existing project admission:** `decode` and `decode_bytes` behave as before apart from setting `kind: Project`. `SourceCapture` only builds sources through `decode_bytes` (`capture.rs:411`). All five report constructors go through `with_version`, so serialized report meaning is unchanged for project sources.
+- **Source coordinates:** text and pointers stay at the actual root. Nothing is wrapped and no root, seed or song is injected.

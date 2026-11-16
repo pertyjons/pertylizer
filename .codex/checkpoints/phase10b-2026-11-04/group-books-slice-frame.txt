@@ -1,0 +1,55 @@
+AUTHOR FRAME: group-aware keyed/exact admission and cold stamping slice.
+ALL10B remains active, stop before10C-E. No commit or phase acceptance. Current
+source is authoritative. Paths: group-books-slice-paths.json; frozen source hashes
+source-hashes-group-books-slice.txt. Prior worktree is extensive; independent
+review is scoped to THIS source-book component, not all prior implementation.
+
+Falsifier: while public grouped compilation stays fenced, actual internally
+lowered grouped plans must refuse an A share overclaim with B idle, including
+multiple actual targets in A, before book/mint mutation. Exact admission and
+keyed admission/stamping and mixed tokenization must agree on static producer/
+group shares. A grouped public stamp_into must reject an unbound legacy or
+foreign-plan table before copying; against a valid table with preexisting holds,
+late mint refusal must roll back any earlier successful mint and generations.
+Quotes must cover actual simultaneous backing, charge the full immutable
+candidate policy view, allocate nothing, and storage refusal must free scratch
+without changing original state. Structural/order/density check priority and
+legacy non-group behavior must remain. Group stealing remains prohibited.
+
+Implementation:
+schedule/groups.rs checks actual NoteSlot/plan group, actual producer grant,
+and live or committed unexpired entries in THAT group, without mutating book.
+Keyed whole-artifact admit performs existing structural/order/density checks then
+runs bounded group lifetime book before bounded retained-copy allocation.
+CompiledAdmissionStorageQuote covers positions + max(group scratch,retained)
+and retained output, borrowed plan/input and later preparation separate.
+stamp_all pass1 and shared exact/keyed commit use the same check before open/mint.
+Grouped stamp_into uses a full working copy, commits only on total success.
+stamp_into_storage_bound covers schedule peak + full candidate view; excludes
+borrowed original table. matches_group_policy rejects missing or foreign binding
+before allocation; schedule GroupPlanBinding is rebased unchanged (no eventindex).
+Actual mixed tokenization uses same group check in both pairing passes; tokens
+are occurrence labels, actual audio source minters already enforce subranges.
+
+Tests share a cfg(test), crate-private real-lowered fixture; fixture first asserts
+public compile returns VoiceGroupExecutionUnavailable. Exposing it to internal
+unit tests does not open production or integration access. Nine new schedule
+and one mixed token test cover sharing/idle group, release boundary, missing
+grant/read-only/noalloc, exact concordance, preheld late rollback, wrong binding,
+actual pure/peak/retained quotes, all keyed admit allocation faults and candidate/
+schedule allocation faults. Current group-filter run:33pass, terminal0; Core mixed
+alltargets Clippy terminal0. Broad regressions/evidence still running.
+
+Bounded scope exclusions remain required NEXT WORK, not acceptance loopholes:
+activation/loop/mixed-history reconstruction books and live ingress hold/capture
+rollback need actual path coverage; mixed per-view/peak/retention fees remain;
+public grouped execution fence MUST remain until entire source/lifecycle/fee
+qualification is done. Real native two-instrument capture/audio success test
+still fails at existing dev single-instrument binding. No claim of production
+host integration, whole group policy completion or whole10B. Production shipping
+edge and other phase obligations still open. No10C-E work.
+
+Review defects only against actual code and CLAUDE.md invariants. Reader must
+perform review itself, no delegation, no changes. Please report defects in this
+declared slice, with concrete paths and observable failure, not unfinished
+outside-scope work already explicitly retained above as if it were claimed done.

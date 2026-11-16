@@ -33,7 +33,7 @@ impl CopyContext {
     ) -> Result<CopiedBus, CopyModelError> {
         bindings.check_plan(self)?;
         let _source = self.qualify_owned(bus)?;
-        let source = self.source.document().data();
+        let source = self.source.project()?.data();
         if source.master.id == bus {
             let MasterBus {
                 id,
@@ -124,7 +124,7 @@ fn effects(
     let order = order.ok_or(CopyModelError::GraphOrder(graph))?;
     let layouts = plan
         .source
-        .document()
+        .project()?
         .data()
         .editor
         .layouts

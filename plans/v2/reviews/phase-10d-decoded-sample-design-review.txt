@@ -1,0 +1,72 @@
+# Design consultation: `phase-10d-decoded-sample-report.md`
+
+**Verdict:** The `decoded_sample` action does close the exact gap: a valid WAV in a bundle with no metadata or no referencing Sampler gets a member-to-Sample/PCM witness, and no JSON declaration is invented. It keeps lifetimes intact and doesn't turn blobs into `Exact` rows. But as written, the checks can still accept a wrong or ambiguous member-to-Sample attribution. Below are four blocking holes and six optional points.
+
+I checked the premise and it holds. `ProjectFile` has no sample-library listing (`crates/pertylizer/src/project.rs:19-36`). `metadata.json` is optional (`crates/pertylizer/src/bundle.rs:200-209`). Every decoded `samples/<u64>.wav` is added with `add_with_id` (`bundle.rs:218-280`).
+
+## Blocking
+
+**B1. Ambiguous aliases aren't refused, and the existing producer picks a winner.**
+- `record_sample_decode` only compares the key text and bytes against one member. Nothing checks whether another member parses to the same legacy ID (for example `samples/7.wav` and `samples/07.wav`, which both V1 and `LegacyWaveKey::parse` accept).
+- The planner that will produce the native samples resolves aliases by last-wins: `stage_library_in_candidate` says "Replacement is the declared V1 alias law" (`authoring/copy/legacy_modules/library.rs:296-297`).
+- So a converter built on today's producer would emit `decoded_sample` for exactly the winner that V3 line 61-63 and this doc's lines 97-99 forbid. The report would accept it, and "ambiguous winner" is one of the doc's own blockers.
+- The builder already has the complete inventory and the alias check (`conversion/source/capture.rs:226-229`). The doc should require the refusal there (or in the source member check) and add a control for it. Also, a `decoded_sample` row and an `Omitted` row on the same member are never refused.
+
+**B2. One-to-one mapping and repeats are undefined, so equal-content mis-assignments pass every check.**
+- Checks 2–3 compare bytes and PCM identity only. Suppose two legacy IDs have identical WAV bytes, or legacy N is recorded against native Sample M, which has the same PCM. All four checks pass, yet the report names the wrong Sample. That is the "wrong member attribution" / silent retargeting falsifier.
+- The doc's only uniqueness rule is one direction (one member must not map to two Samples), and it is left to the converter.
+- Two things aren't stated:
+  - whether two members or legacy IDs may point to one native Sample;
+  - whether repeating a row is idempotent, refused, or allowed. "Charge … once per SampleId" implies repeats are allowed.
+- Whether many-to-one is legal is an identity decision, not something an implementer can fill in.
+
+**B3. The policy's serialized meaning can drift.**
+- `v1_wav_decode_v1` is defined as naming "the current synth_project_v2 authoring `LegacyWaveCapture` decoder".
+- That points at code that can change, so a later decoder edit would silently change what an existing wire value means. This conflicts with CLAUDE.md's rule against giving a serialized field a different meaning.
+- The policy needs a frozen law: formats, divisors, PCM24 exactness, finiteness, interleave/rate/channel preservation, and empty/partial-frame refusal. Any change to that law then needs a new policy ID.
+
+**B4. Integrating it would contradict the V3 design.**
+- `phase-10d-report-export-v3.md` still says:
+  - blob rows allow only `Omitted`/`Unqualified` (lines 128-131);
+  - PCM identity mappings belong to JSON declaration rows (131-133);
+  - a retained sample requires "the declaration-to-Sample row" (137-139);
+  - a successful mapping must witness the source declaration coordinate (63-66).
+- The extension changes all of these but doesn't name the sentences it supersedes.
+- The fix is mechanical, but once both documents are normative it is an internal contradiction.
+
+## Optional implementer detail
+
+**N1. The proof object's lifetime doesn't fit the pipeline.**
+- `plan_legacy_library_graph` consumes `Vec<LegacyWaveCapture>` (`library.rs:206`, `286`, `331`), and `LegacyWaveCapture` isn't `Clone`.
+- `ReportBuilder::new_v3` needs the final `&ProjectDocument` (`conversion/report.rs:672-676`).
+- So a `&LegacyWaveCapture` can't exist alongside the builder unless the WAV is decoded a second time from the captured bytes. That decode cost sits outside every budget the doc names.
+- Saying "decode, record and drop one member at a time, under `LegacyWaveLimits`" would fill this in.
+
+**N2. Two factual wording errors.**
+- `AssetId` is an untagged SHA-256 of the bytes (`assets.rs:80-82`) and serializes as `"sha256:<hex>"` (line 85+). "Encoding-tagged AssetId" and "quoted digest" are inaccurate.
+- A useful consequence: the original-bytes `AssetId` equals the exported blob `sha256`. That could be stated as part of the witness.
+
+**N3. Rows for the same Sample aren't cross-checked.**
+- Nothing requires the `pcm_decoding` `Unqualified` row for Sample S to share a coordinate with S's `decoded_sample` row.
+- Nothing requires every retained Sample to have both rows; that is a converter-only obligation.
+- Either is acceptable, but the doc should say which.
+
+**N4. Two controls can't be tested as worded.**
+- "Equal bytes from another capture" and "swapping another file's bytes": `LegacyWaveCapture` carries no record of which capture its bytes came from.
+- Only refusing a coordinate from another capture (`Arc::ptr_eq`) and refusing different bytes are testable. Equal-content swaps can't be told apart (see B2).
+
+**N5. "JSON sample declaration" isn't defined.**
+- It could mean a `metadata.json` entry or a Sampler reference, and Sampler bindings go to a SampleMap, not to the Sample.
+- That leaves the trigger for "its separate entity mapping is also reported" ambiguous. The future converter's design can settle it.
+
+**N6. Small inconsistency.** The completed row "retains only" a fixed list, but the proof also binds the original `AssetId`. This is harmless.
+
+## Verified, no defect
+
+- **Decoder numerics match V1** in the accepted domain:
+  - PCM16 is `/32767` in both.
+  - PCM24: V1's `s as f32` is exact for 24-bit values, and `exact_pcm24` gives the same value.
+- **V2 refuses inputs V1 accepts**: empty WAVs, partial frames, and non-finite floats (`assets.rs:332`). These correctly get no action; their omission is deferred to the converter.
+- **The asset-closure claim holds**: a `ProjectDocument` can only come from `validate(assets)` (`document.rs:628-634`).
+- **Capture binding** uses `Arc::ptr_eq`, so a coordinate from another capture is refused.
+- **Report lifetime**: the completed report keeps only the capture it already retains, and no native asset or document.

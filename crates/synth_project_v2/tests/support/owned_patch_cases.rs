@@ -203,6 +203,7 @@ pub(crate) fn limits() -> NativeLimits {
             work: ProjectionWork::new(4_000_000),
         },
         pcm: PreparedBytes::measured(32_768),
+        pcm_profile: sampler_core_bridge::preparation_profile(profile()).unwrap(),
     }
 }
 pub(crate) fn requests(snapshot: &ProjectSnapshot) -> Vec<PlacementSourceRequest> {
@@ -237,6 +238,17 @@ pub(crate) fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_pa
     program
 }
 pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
+    render_at(program, frames, profile())
+}
+pub(crate) fn render_at(
+    program: &owned_patch::NativeProgram,
+    frames: usize,
+    host: HostProfile,
+) -> Vec<f32> {
+    assert_eq!(
+        program.plan().sample_rate(),
+        host.capabilities().sample_rate()
+    );
     let (mut control, mut renderer) = StreamControl::open_shared(
         std::sync::Arc::clone(program.shared_plan()),
         StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
@@ -244,7 +256,7 @@ pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec
     .unwrap();
     let mut scheduler =
         CompiledEventScheduler::prepare_exact(&mut control, program.notes().stream()).unwrap();
-    let mut arbiter = PublicationArbiter::prepare(&profile()).unwrap();
+    let mut arbiter = PublicationArbiter::prepare(&host).unwrap();
     let mut samples = vec![0.0; frames * 2];
     for slice in samples.chunks_mut(256 * 2) {
         let count = slice.len() / 2;

@@ -1,0 +1,15 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 43.62s
+     Running tests/native_project_parameters.rs (target/debug/deps/native_project_parameters-da372215cb9f5e17)
+
+running 6 tests
+test application_v2_coexistence::canonical_save::real_symlinks_and_hard_links_cannot_overwrite_a_live_document ... ok
+test application_v2_coexistence::canonical_save::atomic_export_replaces_an_unowned_symlink_without_retargeting_its_referent ... ok
+test application_v2_coexistence::canonical_save::real_atomic_failure_and_file_modes_preserve_the_last_successful_saved_marker ... ok
+test application_v2_coexistence::canonical_save::replacement_preflight_holds_file_authority_until_actual_runtime_retirement ... ok
+test application_v2_coexistence::canonical_save::canonical_save_remains_pinned_while_edits_and_real_audio_render_during_atomic_write ... ok
+test application_v2_coexistence::canonical_save::every_real_file_consumer_preserves_pcm_and_protected_reopens_validate_it ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 3.32s
+

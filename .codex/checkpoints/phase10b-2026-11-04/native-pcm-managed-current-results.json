@@ -1,0 +1,63 @@
+{
+  "status": "Intermediate progress; goal ACTIVE. New required recorded-asset audible witness currently FAILS.",
+  "stable_and_msrv_before_last_two_tests": {
+    "log": "phase10b-native-pcm-managed-checks-2026-11-04.log",
+    "session": 8769,
+    "exit_status": 0,
+    "targets": {
+      "lib": 185,
+      "compilation_coordinator": 13,
+      "recording": 14,
+      "recording_exact": 1,
+      "recording_runtime": 24,
+      "sampler_runtime_bridge": 182
+    },
+    "total_each": 419,
+    "clippy": "mixed all-target clean",
+    "docs_passed": 31,
+    "fmt_and_diff": "clean"
+  },
+  "actual_pcm_arm_transition_addition": {
+    "stable_session": 58099,
+    "msrv_session": 92365,
+    "exit_status": 0,
+    "capture_subset": 9,
+    "note": "after code review; added test only, author self-audit/affected checks. Existing reviewed implementation unchanged."
+  },
+  "latest_capture_subset": {
+    "session": 79414,
+    "exit_status": 101,
+    "passed": 9,
+    "failed": 1,
+    "failing": "committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan",
+    "cause": "existing native development compiler rejects second distinct instrument ID",
+    "ignored": false,
+    "proof": "native-recorded-asset-multi-instrument-gap.txt"
+  },
+  "source_scope_review": {
+    "session": 47401,
+    "exit_status": 0,
+    "verdict": "No actionable defects in declared native PCM source-integration scope",
+    "waiver": "SAME-FAMILY fresh Codex gpt-6.1-sol, read-only/no delegation. Claude quota before21:30 Europe/Stockholm; user forbids Gemini/agy. Not different-family independence; not whole-host acceptance."
+  },
+  "recovery_design_only": {
+    "session": 78248,
+    "exit_status": 0,
+    "verdict": "No concrete blocking holes in selected explicit AudioFrames prefix recovery design",
+    "waiver": "same-family fresh context, not implementation qualification",
+    "frame": "recording-explicit-pcm-recovery-design-v1.txt"
+  },
+  "latest_clippy_fmt_diff": {
+    "session": 26457,
+    "exit_status": 0,
+    "clippy": "mixed all-target clean",
+    "fmt_diff": "clean"
+  },
+  "limits": "No final complete repository gate, no whole10B exit, no commit/merge/push/release. Source host remains tests/support.",
+  "review_hash_audit": {
+    "changed_since_review": [
+      "crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs"
+    ],
+    "explanation": "only capture test file: added real transition arm witness and required positive recorded-asset sound test; latter exposed current multi-instrument refusal. Implementation unchanged."
+  }
+}

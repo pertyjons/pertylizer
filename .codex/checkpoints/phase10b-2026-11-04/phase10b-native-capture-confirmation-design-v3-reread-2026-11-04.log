@@ -1,0 +1,35 @@
+I did the focused reread myself, with only Read, Grep and Glob, no subagents and no MCP. **I found no blocking defect: A is closed, and B and C are closed.** Three minor points that don't block are listed below. I didn't qualify native capture or the phase.
+
+## A: arm-time binding is closed
+The V3 rule (the saved binding must equal the actual control/audio pair, the carrier must be qualified, and no activation may be pending) holds against the real code:
+
+- **The saved binding is fixed before publication and never rebuilt from current Core.**
+  - For the first activation it is `NativeBinding::of(&audio)`, saved in `owned_patch_runtime_family.rs:125`.
+  - For a replacement it is the packet's own plan and prepared epoch, saved in `retain_running` (`:202-205`).
+  - Qualification checks it against both halves of Core's actual pair (`:24-29`, `:441-455`).
+- **A2 installed but not yet collected is refused three independent ways, as V3 claims:**
+  - At the start of the Fading phase, Core swaps the audio owner and stops the attached capture (`running/hot.rs:207-211`). So `audio.plan_id()` is A2's and no longer matches A1's binding.
+  - `physical_transition()` covers both the rendering transition and an installed outcome (`family.rs:210-221`). It clears `qualified` after that render (`owned_patch_runtime.rs:596-598`).
+  - `pending` stays set until `collect_runtime` runs.
+- **A2 merely Ready is refused** because `pending` and the packet are still set.
+- **No gap between "applied" and "confirmed" is reachable.** Collection, `confirm_bound_activation` and `runtime_confirmed` all run inside one `&mut` call (`runtime.rs:177-195`).
+- **Same for the activation grant.** It is reserved and used within one `prepare_runtime_activation` call (`:138-143`).
+- **Core adds its own guard.** `attach_pcm_capture` requires the capture's binding to equal `audio.pcm_binding()`, and preparation refuses while a replacement is outstanding (`pcm.rs:56`, `:86-98`). That backs the claim that A1 captures are stopped by an actual replacement.
+
+## B: booked versus certified is closed
+- The worktree draft matches the design. The only constructors are `ConfirmationGrant::reserve` plus `bind(notice, expected_storage)` (`confirmation.rs:131-145`), and `unbooked(notice)`, which needs a real coordinator notice.
+- Ledger membership uses the opaque pointer check (`runtime_storage.rs:377-379`).
+- Because `RuntimeStorage` is `Clone`, a different holder of the same ledger could produce a view that passes `is_charged_to`. That is harmless, because V3/V2 make the slot's stored view, taken from the native carrier, the only source of authority.
+
+## C: full ledger backing per body is closed
+- `ConfirmationView::backing_bytes` (`confirmation.rs:63-72`) includes `RuntimeStorage::fixed_bytes()`. That figure covers `ArcInner<Shared>` plus the handle (`runtime_storage.rs:267-281`, pinned by the test at `tests.rs:364-377`).
+- The loan keeps its `Arc<Shared>`, and its refund runs in `Drop` before that `Arc` is released (`:667-693`). So dropping the backend cannot refund it.
+
+## Minor points (not blocking)
+1. **The coordinator recheck at arm installation has no input.** `CaptureBackend::arm(&mut self, PreparedArm)` gets no `ApplicationRead` (`backend.rs:112`). Of the two calls V3 names, only `prepare_arm` can read the coordinator's audible Work. Today the recheck is empty in effect, because `RecordingOwner::arm` holds the same read between the two calls with nothing changing it in between (`owner.rs:216-266`). The implementer must either pass the read through (an API break the standing approval allows) or state that reason.
+2. **The required test can't observe what C claims.** The last-reader test can only read the charge through a surviving `RuntimeStorage` handle. Its "after original storage/backend handle drop via surviving clone" therefore never reaches the state where the loan alone keeps `Shared` alive. C's lifetime claim is true by construction, but no snapshot can witness that state.
+3. **The design text says more than the draft does.** V3 says `bind` checks a "sufficient fixed quote", but the draft `bind` checks only the pointer (`confirmation.rs:141`). It's still sufficient, because `reserve` is the only constructor and always charges `storage_bytes()`. Either note that, or add the check.
+
+Nothing was edited.
+
+REVIEW_EXIT_STATUS=0

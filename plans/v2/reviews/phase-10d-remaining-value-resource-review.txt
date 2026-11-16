@@ -1,0 +1,69 @@
+I found **no blocking defect** in the three families. There is one low-severity classification question (A below). Everything here comes from reading code: I ran nothing and edited nothing, so every finding is static inference unless it cites an existing test.
+
+## Findings
+
+### A. A Boolean `sample_select` gets an `Exact` row (low severity; contract question, not a proven false claim)
+
+- **Path:** `sampler/reference.rs:59` gives `true`/`false` the `Bool` route. `type_changed` (`:65-67`) only compares the resulting id with the scalar `1.0`. It never looks at the `true` token itself.
+- **Report:** in `sampler/nodes.rs:684-731` no normalization applies, so `emit_mapping` records `Exact` to `/sampler/map`.
+- **V1 behaviour:** `ParamValue::Bool(true)` becomes `to_f32` = 1.0, then `with_f32` gives `SampleId(1)` (`patch.rs:386-392,435`; `kind_impls.rs:2960`).
+- **Mutation:** in a root patch, set `"sample_select": true`, with `samples/1.wav` present.
+  - Expected: the same treatment the scalar path gives a Boolean landing on a numeric field. There, `primary_value` refuses it as `SourceRepresentation` and reports it as `SourceType` (`native_values.rs:539-549`, `parameter_object.rs:852-877`).
+  - Actual: `Exact` to the map for sample 1.
+- **Why it doesn't block:** the `SamplerResource` evidence row at the same coordinate records `route: "bool"` (`report/sampler_resource.rs:153`). `tests/sampler_resources.rs:341` also pins `(true, 1, Bool, false, false)` on purpose. Whether `Exact` may sit on top of a bool-to-id cast is for you to decide.
+
+### B. Already repaired; I did not re-review these
+- The foreign `{"sample_id":N}` case now emits child rows in complete projects (`parameter_object.rs:808-809`).
+- Incompatible hosted cable types are now named (`topology.rs:236`).
+
+### C. Precondition I could not check
+The descriptor and choice-ID oracle for all 26 modules is a byte comparison that includes source-file hashes (`legacy_catalogue.rs:200-234`). One hashed file, `crates/pertylizer/src/gui/patch_bridge.rs`, was modified in the session-start git snapshot. I couldn't see whether `catalogue.json` was regenerated. The running gate will show this; my family-1 conclusions assume that test passes.
+
+## Inspected versus uninspected
+
+### Family 1: native values and parameter interpretation
+
+| Area | Coverage | Evidence |
+|---|---|---|
+| `InterpretedParameter::decode` (number, bool, choice, `{sample_id}`) | 18 module types × every descriptor parameter × 21 fixed source texts plus every choice ID, V1.1 | Existing runtime oracle `native_project_parameters.rs:13739`. V1.0 uses the same catalogue entry (`catalogue.rs:224-236`). |
+| Setter and getter laws in `normalize` | Same 18 types | Runtime probes (`legacy_catalogue.rs:335`) plus the interpreted-source oracle |
+| Sampler scalar setters | Static | Only Level is clamped to 0..1, which matches `sampler.rs:336-353` |
+| Four visualizers (Level Meter, Oscilloscope, Signal Monitor, Spectrum Analyzer) | Static | V1 setters are identity (`oscilloscope.rs:221`, `signal_monitor.rs:281`, `level_meter.rs:112`, `spectrum_analyzer.rs:125`), matching `normalize` having no entries |
+| Constructor, descriptor, choices, ranges, curves and ports for all 26 types | Runtime byte capture | Valid only if precondition C holds |
+| `native_parameter_assignment` mapping to native fields (22 scalar types) | Static read | Units spot-checked: trigger_level is the same 0..1 knob with threshold 2x−1 in V1 and native; damping maps to high_cut_position and round-trips; Stereo Output master maps to level; milliseconds and seconds types line up |
+| `primary_value` and report classification branches | Static, all branches | Partial runtime coverage in `tests/native_source_values.rs` |
+| `AddressRule` and `source_state_unrepresentable` | Static | Not used by the report. The MSEG slot clamp can't be reached from catalogue templates (slots ≤15). |
+| Script, AudioScript, Mod Matrix values | **Not inspected** | Separate converters, outside these families |
+
+### Family 2: sampler reference and sample library
+
+| Area | Coverage |
+|---|---|
+| `reference.rs`, every route | Compared with `ParamValue::to_param` and `with_f32` (`value as u64`) |
+| Data loading (hydration) in `nodes.rs` | Compared with `project_apply.rs:1099-1131`: literal `sample_select` key, `SampleId` variant, non-zero id. Mismatches get Unqualified rows. V1 sends no crop, loop or sample rate with the loaded sample (`preview.rs:28-44`); only the node-level `v1_sampler_execution` row covers that. |
+| WAV preflight, entry key and decode | Compared with `bundle.rs:218-365`: same formats, same 16-bit and 24-bit scaling, source sample rate kept, case-sensitive `.wav`, id > 0. Some WAVs V1 loads are dropped as `InvalidAsset` (see note below). |
+| `sample_library/metadata.rs` and `reporting.rs`, `report/sample_decode.rs`, map construction after `sampler.rs:300`, standalone and Mod Grid sampler scalar paths | **Not inspected** |
+
+Note on the `InvalidAsset` omissions: V1 loads zero-frame WAVs, partial final frames, non-finite floats, 24-bit values outside the 24-bit range in 4-byte containers, and duplicate-id aliases (last one wins). The converter omits these and reports the omission, so the dependent Sampler node is dropped with `DependentOmission`. This is reported, not silent.
+
+### Family 3: Mod Grid targets, taps, matrices and reporting
+
+| File | Coverage |
+|---|---|
+| `targets.rs` | Compared with `mod_grid_build.rs:186-224`, dispatch in `synth_engine.rs:2590-2678`, `graph.rs:569` and `module_traits.rs:1760` (offsets apply only to modulatable descriptor parameters). Instrument parameters use fixed instance 1, as in V1. Owners and selectors match where V1 dispatches. |
+| `taps.rs` | Master reads the mix after master effects and click, before master volume (`synth_engine.rs:4352-4372`). Track follows the track's instrument. |
+| `matrices.rs` | Instance census compared with `ModuleGraph::add_module` counters. The factory set equals the `is_voice_module` set. Nodes are visited in numeric order. |
+| `reporting.rs` | Read fully |
+| `mod_grids.rs`, `source.rs`, `config.rs`, `topology.rs`, `scripts.rs`, matrix endpoint binding (`matrix/nodes.rs::bind_mod_grid`), amount/combine, projection helpers | **Not inspected** |
+
+### Execution differences covered only by `v1_mod_grid_target_dispatch_not_qualified`
+
+Each of these is a row on the Target node itself, not on an ancestor, so it truthfully limits what is claimed about execution. I don't count them as false claims:
+- **Track Mute targets:** V1 ignores them (`synth_engine.rs:2606`).
+- **Relative targets in Global-scope grids:** V1 drops them (`mod_grid_build.rs:193`).
+- **Non-modulatable targets:** for example, a Mod Matrix `slot_N_amount`, because the Mod Matrix has no offset store.
+- **Address/type mismatches:** a module whose id prefix differs from its stored type. The automation path names these cases specifically (`automation_targets.rs:436-454`); the Mod Grid path uses only the generic row.
+- **Assignments to tracks that don't exist:** these are omitted as `InvalidIdentity`, but V1 still builds that instance, so its absolute targets would still run there.
+
+## Limits
+None of this approves the pending app or archive shipping dependencies, recovery format 3, overall source-law completeness, or Phase 10D exit. Finding no defect here is not proof of the source law.

@@ -1,0 +1,40 @@
+I did the reread myself with read-only tools and no subagents. One authority hole remains open; findings 2–5 are closed. Two further points are non-blocking.
+
+## Status of the five findings
+
+- **1 (row provenance): partly closed.** Rows now store the original view. Evidence must use the row's stored view, never the current status, and must match `PreparedPcmCapture::plan_id()` and `window().epoch()`. `PlanId` is issued from a counter (`plan.rs:165-171`), so a same-revision recompile (A2) always gets a new id. What is still missing is in hole A.
+- **2 (uncharged clones): closed.** The byte loan now lives inside the shared body until the last view drops, as `RuntimeDiagnostics` already does. A clone taken through `runtime_backend_status()` stays charged.
+- **3 (exactly one report): closed.** Rows never hold `ConfirmedActivation`, and `into_notice` consumes the active carrier, so the report can only come from the backend's active slot, and it empties that slot. The other places that set the confirmation to `None` (`owned_patch_runtime.rs:732, 760, 770, 778, 821, 861`) and the overwrite on requalification (`:849`) drop the notice without reporting it. That is the existing behaviour and does not break "at most once".
+- **4 (projection floor): closed.** The common floor now includes one full view. Leaving that view out fails the floor, and the fixture has to use the same helper.
+- **5 (hidden holders at rebind): closed.** Every holder the backend can have is listed, bind and reconstruction check the slot count and activity, and `is_empty` stays strict. External read-only views may remain while still charged.
+
+## Remaining holes
+
+**A. Blocking (authority): nothing ties the stored view to the plan and epoch Core is actually rendering at arm time.**
+- Section 3 says the slot copies the view from the active carrier and the plan/epoch from Core, each read separately when the take is armed. The checks it then requires only compare stored values with each other, or with the capture's plan/epoch, which were recorded from the same Core.
+- So the evidence checks can confirm that the capture used the slot's plan. They never confirm that this plan is the one whose activation the view acknowledged.
+- The window where this goes wrong exists in today's code:
+  - A running replacement A2 gets installed by the renderer before `collect_runtime`.
+  - The active carrier still holds A1, and the coordinator still reports A1 as audible and A2 as installing.
+  - Core is already rendering A2's plan (`audio.plan_id()`).
+  - A capture armed now starts under A2, so Core's "interrupt the capture on replacement" never fires.
+- Nothing closes that window:
+  - `RecordingOwner`'s arm path does not check `installing()`.
+  - `status.qualified` is cleared on `physical_transition()`, but nothing reads it at arm.
+  - The carrier does not keep the plan/epoch binding it was qualified against (`acknowledgement`'s `NativeBinding`, `owned_patch_runtime_family.rs:441-455`).
+- The result: A2 audio would be certified as A1-confirmed. That is the falsifier "current view substituted for the original row", reached at arm time instead of at evidence time.
+- The design needs to state the arm-time precondition: the carrier is qualified, no activation is pending or in a physical transition, and Core's plan/epoch equals the binding retained from qualification.
+
+**B. Minor (authority/fee): "certified" and "same ledger" have no type-level meaning.**
+- `NativeBackend` lives in `tests/support`, which is outside `synth_project_v2`. The booked carrier constructor therefore has to be public. Any backend that receives a notice and holds a `RuntimeStorage` can call it, so "only `NativeBackend::runtime_confirmed`" cannot be enforced by the types.
+- The carrier constructor's "same ledger" check has nothing to compare against: a grant is trivially on its own ledger.
+- The check that actually matters is at evidence construction: the view's loan must belong to `NativeBackend.storage`. That needs a new way to read a reservation's ledger. Today `RuntimeStorage` has `owns_reservation` only for program reservations (`runtime_storage.rs:239-244`).
+- An implementer can fill this in, but the design should say that "booked" carries no certification. Certification exists only in `NativeBackend`'s private evidence constructor, which compares against its own ledger and its own slot.
+
+**C. Minor (lifetime, inherited from the precedent).** A view that outlives the backend keeps the ledger's shared allocation alive through the loan's `Arc`. That allocation was charged only in the backend's base (`RuntimeStorage::fixed_bytes`). So "remains charged" covers the body but not the ledger itself. `RuntimeFailure` has the same gap when the application outlives the backend, so this is not new.
+
+Finally, two checks are redundant because they compare the stored view with itself: "require same_observation with the arm-time view" (when the evidence takes the slot's own view) and the stored owner/session/sequence/revision fields. They are harmless. They do confirm that the only check with real force is the plan/epoch one, which is why A matters.
+
+Nothing was implemented or edited, and no native capture or phase acceptance is implied.
+
+REVIEW_EXIT_STATUS=0

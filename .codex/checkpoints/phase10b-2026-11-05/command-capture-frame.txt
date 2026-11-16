@@ -1,0 +1,66 @@
+AUTHOR FRAME 2026-11-05: actual GROUPED bridge command/callback/raw capture/
+unknown-ack closure/running reset witnesses. ALL10Bactive, stopbefore10C-E. No
+production code change in this slice, no commit, shipping/manifest/persisted/wire/
+unsafe change, no implementation delegation. Exact2file scope paths/hash adjacent.
+Huge prior WIP in fullstatus/diff is outside scope unless contradicting thisproof.
+
+Falsifiers and actual source witnesses (3new tests):
+1 P1 grantedA1+B1,2holds whileP0 also ownsreservedA1+B1. Actual selectedliveA source
+must refuse secondA as DroppedIdentity despiteothergroup/producerunusedcapacity.
+SoftwareInputPair issuesrealgenerationpair; actualtargetadmission, joinedmixed
+stream, initialcandidate and arm_software_bridge use realgrouped lowered plan.
+Publicgroupcompiler STILL refuses; cfg(test) real lowerer helper staysprivate.
+One actual HeapRb<sourcehandoff> supplies6samekey MIDI packets100..105 from host's
+checked packet type. Same owned packet first reaches real SoftwareNoteRecorder
+publish (0alloc) then actualstage/pump/command+result queues/callback. Callback
+render0alloc/free and nonzerooutput. No native endpoint/hardwareclock/concurrent
+source producer claim; host assigns serials using parentSource fixture. Rawowner
+is actual serial SimulatedNoteRecorder; NOT the separate InputCaptureAudio split.
+ON100accepted,ON101refused,OFF102releasesfirst,ON103acceptedSAME physicalindex with
+newNoteIdentity,OFF104 consumes refusedonset'stombstone,OFF105 releasesnewidentity.
+Only1actualDroppedIdentity,0DroppedHold,0outstandingholds/liveidentities.
+All6actualcollected reports correlate to exact sourcePacketIDs; rawstop+fence first
+cannotseal while realreports pending, then exactreconciliation sealsComplete.
+Raw retainsALL6originalpackets,3distinctnonemptyPerformedOccurrenceIds, FIFOlinks,
+originalnominalstamps, and exact actualaudition payloads (including refusal).
+Raw capture MUST NOT be gated by soundadmission orlose performedintent.
+
+2 Same actualcallback; either collectnone oronlyfirstrealreport, then joinwith
+actualports. JoinedcustodyComplete accounts remaining6/5IDs exactlyonce as
+Uncollected; outcomesare not reconstructedfromaggregateDropIdentitycounter.
+Actualclose_software marks remaining soundmetadataUnresolvedAtShutdown while
+preservingalready-stopped/fenced rawComplete take/all6records/FIFOIDs and any
+oneknownactualreport. This is actual joinedack-loss closure, notfake reportinput.
+
+3 Real running reset B448 overoldAon100+grouprefusedAon101. Oldreportsreconciled,
+nextSource comesfromfreshrealgroupplan/newPlanId/newSoundEpoch over SAMEsources.
+Actualsealedcontrol, ownerwrapper and runningReset offer. FutureON540 and old
+OFF560/OFF561/newOFF580 stagedwhileSealed, actualpump waitsResetSealed; actual
+callbackopensFading. Oldsourceepoch/plan doesn'tmove before receipt; commitmoves
+toactualsuccessor; oldowner cannotbetaken whilefading. Oldkeyupsbecome exactReset
+splits, ONLY newon/newreleaseforward throughsuccessorport. Everycallback0alloc/
+free. Actualretirement/coldjoin accounts oldaccepted+refused handles with no
+unclassified/unmatched, newbridge endswithnocustodyresidue. All6rawrecordsretain
+ORIGINALrawEpoch and3distinctFIFOoccurrences acrossnewSoundEpoch. RawComplete
+onlyafterallactual reports/splitsresolved. No projecttime mapping fabricated.
+
+Setup is the existing unit-only grouped fixture from prior independentlyreviewed
+source slice. It asserts publiccompilefence before realvalidate/lower/into_plan.
+Actualtargetbound isONE liveA slot; B isreservedunused, neverbypassed as a public
+multi-live-targetadapter. ActualSine/Envelope graphhasA/B scopes; scope here is
+quota/capture/custody, NOT nativeproject/master rendering qualification.
+
+Current3test run terminal0 and CoremixedalltargetsClippy0. Broader mixedlibrary+
+2integrations,MSRV,evidence/Python checks running. No fullrepositorygate orphase
+acceptance. Original requirednative recorded-asset positive remainspreviouslyRED
+atsecondinstrument binding refusal, unchanged/no newnativework; don't substitute
+these witnesses for it. NativeNotes backend stillunfinished; actualprojectcommit,
+projection/recovery, source-loan/ledger/old+newviewfee populations, immutable
+revisionbinding, fulladapterconformance and all8exitgates remainrequired.
+No10Chistory/dirty/save,10Dcodec,10Eprotocolmigration work.
+
+Review these actual tests and their claims against CLAUDE.md invariants. Focus on
+false positive oracles, fabricated/lost provenance, mutable group/handle drift,
+wrong closure/outcome claims, and missing authority/lifetime proof. No fixes or
+delegation. Defects only. A false claim or missing required observable blocks this
+bounded proof; outside-scope completion is not being claimed.

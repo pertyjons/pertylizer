@@ -1,0 +1,35 @@
+I reread the current proposed standalone construction policy and found **no remaining blocking defects**. Both blockers and both non-blocking holes are resolved, and the repairs don't add a new contradiction. The frame is still marked proposed (line 278), and no constructor code is implemented.
+
+## Blocking 1 — master volume and glide: resolved
+
+Every source fact the repaired text relies on checks out:
+- **GUI save:** it copies the global master volume and the app-wide glide (`patch_bridge.rs:589-590`).
+- **Headless save and built-ins:** headless save calls `Patch::new` (`project_apply.rs:712`), which writes the defaults 0.8 and 0.0 (`patch.rs:657,660`). There are no matches for either field under `patches/`, so the built-ins carry those defaults too.
+- **GUI patch load:** the GUI passes `apply_global = false` (`project_flow.rs:250`), and that path skips master volume and glide (`patch_bridge.rs:245-249`).
+- **Embedded project conversion:** it reports `master_volume` and `glide_time` as SourceIgnored with no destination (`patch_settings.rs:377-384`). It sets trim to unity and `glide_override` to `None` (`instruments.rs:186-215`).
+
+The table rows (lines 318-319) now match that ignored-global policy, so the cross-kind asymmetry is gone. Trim and glide come only from typed caller inputs. Line 324 no longer lists gain or glide among the values caller inputs can't override, and line 398 turns the original falsifier into a stopping rule. Nothing elsewhere in the plan still calls these values patch intent.
+
+## Blocking 2 — which V1 law governs GroupTemplate sources: resolved
+
+Lines 338-343 choose the native-first patch-load law and tie the Exact and SourceRepair labels to it. Each listed difference is accurate against `insert_group_template` (`patch_bridge.rs:741-845`) and the shared kernel:
+- **Stereo-out cables:** the kernel renames Amplifier `left`/`right` to `out_l`/`out_r` (`graph_parts.rs:1022-1033`) and labels the port SourceType. GUI insertion calls `session.connect` with the raw port name.
+- **Scripts and descriptions:** `ModuleState.scripts` and `description` exist (`patch.rs:147,158`). GUI insertion only creates the module and applies its parameters.
+- **Raw IDs:** GUI insertion keys modules by the raw ID string in a `HashMap`. The kernel parses each ID as a `LegacyModuleAddress`, which matches V1 `load_patch` skipping unparsable IDs (`patch_bridge.rs:267-275`).
+- **Unresolved references:** the kernel omits them with named reasons (`matrix/nodes/reporting.rs:256-261`). The plan's "omitted/refused" therefore doesn't fabricate a binding.
+- **Empty templates:** V1 refuses an empty template (`:752`). The added refusal for groups with no supported members fits template validation, which requires the group's members to equal the graph's nodes (`standalone/validation.rs:167-175`).
+
+## Role relaxation through a single graph: resolved
+
+This was a consequence I checked rather than one of the original findings. The Matrix and Script binders decide whether a reference crosses roles by comparing native graph IDs (`matrix/nodes.rs:381-384`, `scripts/nodes.rs:247-248`). The cable kernel instead checks `is_voice_module()` (`graph_parts.rs:1019`). A single native template graph (`TemplateCandidate.graph`) would make every graph-ID comparison pass. Lines 366-369 forbid exactly that: decisions must keep the frozen voice/effect classification, and equal graph IDs must never relax it. `InstrumentGraphTargets::new`'s alias refusal also stays intact. An implementer has a clear rule to follow.
+
+## Non-blocking hole 1 — result namespace: resolved
+
+The caller supplies the namespace (line 286). Lines 287-291 make the repeat rule deterministic: identical source bytes, namespace, creation inputs and profile produce the same result. They also state what differs when the namespace changes and what is not promised when source bytes are reordered. That makes the "unstable IDs" falsifier testable.
+
+## Non-blocking hole 2 — fields with no row: resolved
+
+Every repaired destination exists in the native types:
+- **Instrument presentation:** `InstrumentInstance.description/category/color` (`document.rs:487-490`) now gets typed presentation inputs, kept separate from `PatchMetadata.description/color` (line 325).
+- **Template name and color:** they go to both `TemplateMetadata` and the native `ModuleGroup` name and color (`editor.rs:46-48`), as V1 insertion does (`patch_bridge.rs:834-842`).
+- **Group position and collapsed state:** these are named as native defaults.

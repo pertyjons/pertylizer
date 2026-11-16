@@ -1,0 +1,15 @@
+**I found no defects in this provenance refresh.** That covers masked source drift, changed table meaning, omitted provenance and an unjustified reset. I only read files: I didn't edit anything or delegate.
+
+**What I checked:**
+
+- **The generator can't hide drift.** `regenerate_catalogue` (`crates/synth_project_v2/tests/legacy_catalogue.rs:124-198`) re-hashes every tracked `.rs` and `Cargo.toml` file in scope from its current bytes. It also refuses to run if there are untracked source files in scope (lines 180-185). Since it succeeded, there are no unstaged new files. Any other changed source in scope would have produced extra hash changes, and your diff shows only `patch_bridge.rs` changed, so no other in-scope file drifted.
+- **The build-snapshot hashes were not reset.** Regeneration hashes `Cargo.lock` and `Cargo.toml` fresh (lines 188-191), and their values (`catalogue.json:2-5`) came out unchanged. So they still match the current files.
+- **The revision is derived, not set by hand.** `source_revision` is the SHA-256 of the serialized source and build-snapshot hashes, both in the generator (lines 74-75) and in `Catalogue::parse` (`catalogue.rs:136-143`). `Catalogue::parse` rejects a revision that doesn't match the hashes, so an inconsistent pair can't load. The new value `4481f65e…` is only valid together with the new `patch_bridge.rs` hash `86664760…`.
+- **The table's meaning can't have changed.** Module, constructor, parameter and port data come only from `Legacy` in `tests/support/legacy_module_oracle.rs`. That file imports only `synth_core` and `synth_modules`, never `pertylizer`. A change to `patch_bridge.rs` therefore can't affect any table entry; it only affects provenance. This matches your report that only the two hashes changed.
+- **The new GUI test is fully covered by the hash.** The `#[cfg(test)] mod tests` block (`patch_bridge.rs:934-1127`) is written inline, and there's no `patch_bridge/` directory. The test's bytes are therefore inside the hashed file, not in a separate file outside the hashed scope.
+- **Nothing else pins the old revision.** The four `tests/fixtures/v1_report_export_v*.json` files use the `<catalogue_revision>` placeholder. The v3 and v4 tests substitute the live value, and the other tests compare against `catalogue.source_revision()`. The 40-hex `source_revision` values under `plans/` are git commit SHAs, unrelated to the catalogue. Neither new hash string appears anywhere except `catalogue.json`.
+
+**Two limits on this review:**
+
+- I had no shell, so I couldn't see `patch_bridge.rs` at HEAD. That its non-test code is unchanged relies on the diff you described. The new hash records the current file either way, but a non-test change to the GUI restore path would be absorbed by this refresh and not flagged.
+- I didn't run anything. After regenerating, the ordinary `frozen_data_matches_actual_constructors_descriptors_and_source_hashes` test plus `Catalogue::builtin()` are what confirm the new pair matches the file on disk. If you haven't re-run them since regenerating, do.

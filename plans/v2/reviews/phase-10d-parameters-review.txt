@@ -1,0 +1,59 @@
+I found one blocking defect, three medium ones and four low ones. All eighteen setter laws in `normalize()` match the real V1 setters, and the earlier refusal of non-finite input is the main problem. I read the code and V1 sources only; I did not run any tests.
+
+## Blocking
+
+**1. Non-finite values are refused before V1's interpretation and setter law run, which breaks ADR-0102's ordering.** (`parameters.rs:310-312`, `parameters.rs:55-57`, and the test at `legacy_catalogue.rs:308` that requires the refusal)
+- **What V1 does:** a lexeme too large for f32, such as `1e100`, `-1e100` or `3.4028236e38`, still matches `ParamValue::Float`. serde narrows the f64 with `as`, so the value becomes ±inf rather than an error. `to_param` then calls `desc.id.with_f32(±inf)`, and many paths turn that into a finite value:
+  - `NormalizedValue::new` clamps it to 1.0.
+  - The Delay time setter clamps it to 2.0 s.
+  - LFO rate and Mixer master go through `LFO_RANGE` and `MIXER_RANGE` clamps.
+  - Enum values saturate, so `from_index` falls back to the default; integers saturate; booleans become `true`.
+- **What ADR-0102 requires (lines 64-71):** use the source decoder's number first, then apply the setter law, then validate. The invalid-leaf rule applies only to a value that is still invalid after that.
+- **What happens here:** both stages refuse ±inf up front. The later converter can then only use the native default or omit the value, even where V1 produces a defined finite result. For example, Delay `time: 1e100` becomes the native default instead of 2.0 s.
+- **The frame repeats the conflict:** the falsifier in `phase-10d-work.md` treats a "nonfinite assignment" as something to refuse.
+- **Fix direction:** reject only when the value is still non-finite after the setter law, as with Envelope attack, where V1's `max(0.0)` keeps +inf. The emulation must also avoid any panics in V1's `new` constructors.
+
+## Medium
+
+**2. `{"sample_id":N}` on a reference-free parameter is misclassified.** (`parameters.rs:304-308`)
+- V1 accepts it: `to_param` (`patch.rs:408-410`) returns `Param::Sampler(SampleSelect)` whatever the descriptor is.
+- Every one of the eighteen setters checks for its own variant first (`if let Param::X`), so V1 ignores the assignment and the state does not change.
+- The component instead returns `InterpretationError::Resource`, saying the value "requires the resource-bearing converter". That is false for these modules. It turns an assignment V1 accepted and ignored into a refusal, or sends it down a resource path, instead of reporting it as ignored with the original value.
+
+**3. Changes made while reading the source number are not reported.** (comment at `parameters.rs:253`)
+- The comment says source normalization "is reported separately below". It isn't: only `unknown_choice_fell_back_to_zero` (the fallback for an unknown choice string) and `parameter_type_changed_value` (the parameter type changing the number) exist.
+- Converting the source text to f32 silently changes nonzero to zero (`1e-100` → `+0.0`, `-1e-100` → `-0.0`). It also loses integer precision (`16777217` → `16777216`).
+- The existing `values::parse_legacy_parameter_scalar` refuses nonzero underflow for exactly this reason.
+- This trips the frame's own falsifier: "a source/typed/setter normalization is hidden".
+
+**4. The untagged `SourceValue` decode depends on serde_json features.**
+- `#[serde(untagged)]` buffers numbers through serde's intermediate `Content` type. With serde_json's `arbitrary_precision` feature enabled, numbers buffer as maps, so `Int` and `Float` never match and every numeric V1 value is refused.
+- `arbitrary_precision` is one of the feature combinations the standalone serialization probe in the gate checks. The probe does not cover this new public API.
+- The existing helper decodes through `serde_json::Value`, so it does not have this problem.
+
+## Low
+
+**5. Stale module doc.** `conversion.rs:3-4` still says the module does not "qualify setter normalization"; `parameters` now does.
+
+**6. MSEG segment index 16 or above.** The V1 setter writes such indices into slot 15 (`(idx as usize).min(15)`). `ModuleValues::apply` returns `Unknown` instead. The frozen templates only use slots 0-15, so this can't happen through `decode`, but the public `apply` is narrower than the V1 law it models. It fails explicitly, not silently.
+
+**7. Delay link-both result has no matching stored entry.** For the Delay alias, `AppliedParameter::effective()` is `Time`, which never appears in `values()`. The result does not show that `TimeLeft` and `TimeRight` both changed, or that a different earlier `TimeRight` was overwritten, so a per-field report cannot see the fan-out.
+
+**8. Provenance only partly extended.** Only `patch.rs` was added to the hashed source files. The code that applies V1 parameters (lookup, then `to_param`, then `set_param`, in BTreeMap key order) is in `project_apply.rs`, `session.rs` and `gui/patch_bridge.rs`, and none of those are pinned. A change there would not trigger the drift check.
+
+## Test gaps
+
+- Neither test compares overflowing input (`1e100`, `3.4028236e38`), ±inf typed requests or `{"sample_id":…}` against actual V1. Findings 1 and 2 are therefore codified as refusals without any V1 comparison.
+- The app test's source list stops at finite values such as `3.4028235e38`.
+
+## Checked, no defect
+
+- **Setter laws:** all eighteen kinds match the real V1 code, including:
+  - the Amplifier, AudioInput, Mixer and StereoOutput gain splits;
+  - the Delay link-both alias, clamp to 0.001-2 s, and damping map / get_params `NormalizedValue` clamp;
+  - the EQ MidQ wrap, Chorus `VoiceCount` and Compressor `Ratio`;
+  - both glide `max(0)` laws and MSEG `min(15)`.
+- **Constructor seeding:** the state starts from the frozen constructor, not by replaying defaults through the setters.
+- **Dormant MSEG fields:** all 48 slot entries are kept, and `same_kind` takes the segment index into account.
+- **Errors leave state untouched:** both alias targets are found before either is written.
+- **Integer path:** going through a string gives the same result as V1's `*i as f32`.

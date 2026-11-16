@@ -1,0 +1,44 @@
+I found no blocking defects. All five earlier findings are closed in code, but three of the new checks have nothing that would catch them being deleted. This was a static read only: I ran no tests or gates, and none are assumed to pass.
+
+## The five remaining findings
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Seal and check the incumbent's owner, ledger and recording ceiling | **Closed in code.** `owner/project.rs:13-16` keeps the incumbent owner `Arc`, its ledger, its recording ceiling and the successor ledger. `check_incumbent` (`:28-71`) re-runs the capture fence, owner identity, both ledger identities, health and the full budget. Keeping the `Arc` clone also means a reconstructed owner can't reuse the old address. Test 3 isolates the owner-identity check: both owners use 16 MB through `owner_from_backend`, so the ceiling comparison can't be the cause. |
+| 2 | Explicit internal consuming handoff instead of abort | **Closed.** `into_managed_owner` is `pub(in crate::authoring)` and only the root uses it (`import/runtime.rs:309`). `PreparedImportRecording` can only be built by `prepare_import_recording`. `SaveHost::prepare_managed_replacement` remains a documented trusted seam, and `phase-10d-work.md:5942-5944` states this accurately. |
+| 3 | Ledger health after binding | **Closed in code.** `owner/project.rs:202-210`. No control covers it (Defect 1). |
+| 4 | Refused successor-proof control | **Closed.** `ProjectSuccessorProofRefused` returns `Bound` with the exact message (`replacement_tests.rs:767-788`). Only `preflight_replacement_successor` can produce that refusal. |
+| 5 | Isolated row and backend-counter controls | **Closed.** `ProjectRowFenceOnly` isolates the slot-row check in both the constructor and the managed fence. `ProjectRetainedOnlyAfterBind` and `ProjectActiveOnlyAfterBind` each trip exactly one backend predicate with no row. |
+
+I also checked the claims in your brief. The root holds whole-owner custody while it checks, before managed retirement. Every refusal and abort returns physical owners plus the job and inspection. Only `RecordingRelease::Closed` produces `ReadyManagedReplacement`. The inspection `Arc` and the selected admission row exist before the cut, so commit is infallible. Source and report are never written into native data. The successor is minted only after the provenance and close checks, which matches frame step 6.
+
+## Defects
+
+### 1. Three handoff rechecks can be deleted without failing any test (control gap, low)
+`owner/project.rs:46-62`, `:63-69`, `:202-210`
+
+- Nothing would catch deleting any of these:
+  - the incumbent-ledger check (`shares_ledger`, `:46`)
+  - the successor-ledger check (`shares_ledger`, `:58`)
+  - the health clause of `check_project_ledgers`, at the post-bind call or in `check_incumbent`
+- The only handoff refusal any test reaches is the owner-identity mismatch. The only post-bind control is `ProjectLedgerSwapOnBind`, which the identity check at `:190-201` catches first.
+- `phase-10d-work.md:5923-5926` presents these rechecks as part of the repair. As with the earlier finding 4, the code is there but nothing can falsify it.
+- **Possible controls:**
+  - A `NativeFailureControl` that swaps `storage` after binding (for example inside `compile_runtime` or `prepare_runtime_activation`) would reach the successor-ledger check at `:58`.
+  - Health may only be reachable through crate-internal poisoning. In that case, state that the health recheck is a trusted-adapter defence with no integration control.
+- The ceiling comparison at `:34` is redundant rather than missing a control: limits can't change for a given owner `Arc`.
+
+### 2. The composed import never checks that the document uses the reserved namespace (control gap, low)
+`owned_patch_runtime_import_tests.rs:327-342`, `import.rs:226-256`, `import/runtime.rs:399-403`
+
+- The root stores `job.namespace` in the new session's admission row without comparing it to the committed document's namespace (`allocation.namespace()`). It relies on `prepare_project_conversion` having stamped it.
+- The collision probe in test 1 only proves the root's row. `verify_candidate` compares a digest of whatever document the converter produced, so it doesn't bind the job's namespace either.
+- If the converter ignored its namespace argument, test 1 would still pass while the root excluded a namespace the document doesn't use. That is exactly the "fresh namespace" claim at `phase-10d-work.md:5960`.
+- A one-line check in test 1 closes it: compare the current document's `allocation.namespace()` to the job's namespace.
+
+### 3. The commit description overstates what commit does (wording, low)
+`phase-10d-work.md:5950-5951`
+
+- The text says "No mint, lookup, construction … remains in commit".
+- But `ReadyImportReplacement::commit` (`import/runtime.rs:404-411`) scans every pending row by session, and it builds `AdmittedNamespace` and the result struct.
+- This doesn't break frame step 10: the scan can't fail, allocates nothing, and works on storage selected before retirement. The sentence is still literally false. Saying "no fallible lookup" or "no slot rediscovery" would make it accurate.

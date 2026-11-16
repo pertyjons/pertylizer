@@ -1,0 +1,15 @@
+I found no defects in the three repaired files. The first review's other findings still stand. I only read the code; I didn't run any tests or gates.
+
+**Forwarded identity errors: identical**
+- `stream/mixed.rs:4204` now calls `storage::split_error(cause)`. That helper (`stream/mixed/storage.rs:15-22`) does exactly what the old inline match did:
+  - `Partition` still becomes `MixedStreamOpenError::Partition`.
+  - `Storage(e)` still becomes `MixedStreamOpenError::Compile(IdentityError::Storage(e).into())`.
+- The only change to the helper is that it is now `pub(super)`. No error variant, branch or other value changed.
+- The returned table (`_table`) is still dropped at the end of its match arm, after the error is boxed, the same as before. So drop order and peak memory on this path are unchanged.
+- `for_binding` already used this helper. The quote path and `open` now share one mapping and can't drift apart.
+- The separate `check_retained` refusal at `mixed.rs:4208-4212` still produces the same `Compile(IdentityError::Storage(..))` value as the helper's `Storage` branch. That code was not touched by this repair.
+
+**Peak assertion on the refusal path: correct**
+- In `storage_tests.rs:110`, the quote is computed from `original` before the measured closure runs. The quote is `Copy`, so moving `original` into `open` afterwards doesn't affect it. Neither the quote nor the `before` debug string is counted in the measurement.
+- `storage_tests.rs:121` asserts that the measured peak stays within the quote's construction bound for both injected token faults (`after` = 0 and 1). That peak includes the boxed `(MixedStreamOpenError, MixedTargetAdmission)` error. It is the exact term the success test can't reach, and it closes the first review's finding 1.
+- No quoted bound, threshold or production code changed with this test. The existing checks on leftover bytes, the error variant, the returned binding and the retry are all still in place.

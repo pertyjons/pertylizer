@@ -1,0 +1,11 @@
+--- .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_ir_original.rs.before
++++ crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
+@@ -143,7 +143,7 @@
+         snapshot: snapshot.clone(),
+         plan: std::sync::Arc::new(graph.plan),
+         #[cfg(feature = "mixed-source-rehearsal")]
+-        target: graph.target,
++        target: Some(graph.target),
+         notes,
+         contexts,
+         authored: graph.authored,

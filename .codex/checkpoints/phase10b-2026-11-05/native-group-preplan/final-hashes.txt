@@ -1,0 +1,2 @@
+cfc4d5504d7be228e3739a0695edd6d1c873f6509e6447537e1cb43c0f058559  crates/synth_project_v2/tests/support/owned_patch_source_storage.rs
+e004a06bfc827cac4e638cf9d0830051745b0abc2fc6fb0e2cb1a5a57a1967f0  crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs

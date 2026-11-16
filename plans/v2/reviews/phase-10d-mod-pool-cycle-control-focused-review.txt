@@ -1,0 +1,19 @@
+**No defects in this scope. The blocking cycle-control finding is closed.** The control now tells kept node cycle history apart from lost history when `to_port` is unreadable. I read the files only: I ran nothing, changed nothing and didn't open `.codex/`.
+
+**Ports:** the LFO in `conversion/catalogue.json:1595-1614` has inputs `retrigger` and `rate_cv` and output `out`. The repaired reverse cable `20.out → 10.rate_cv` uses ports that exist, so the port check at `topology.rs:187-205` can no longer reject it.
+
+**Fixture:** in `tests/project_mod_grids.rs:533-561`, node 10 is the `input()` LFO (`:56-63`) and node 20 is replaced with an LFO. `connections` is overwritten with only the two cables, so no other cable claims an input or adds a path:
+- **Forward cable** `{from:10, to:20, to_port:false}`: `to_port` doesn't decode as a string, so the cable takes the malformed branch. `to` = 20 is declared and `from` = 10 is a non-sink, there is no port to claim, and `reaches(20→10)` is false. Lines 136-138 therefore record the edge 10→20. No input claim is made, and the claimed input would be on node 20 anyway, not node 10.
+- **Reverse cable** `{from:20, to:10, to_port:"rate_cv"}` is well formed and both nodes are declared. Node 20 isn't a sink and `(10, rate_cv)` is unclaimed. The only thing that can reject it is `reaches(source_edges, 10, 20)` at `:154`, and that is true only if the 10→20 history was recorded.
+
+**Control without the malformed cable** (`:540-548`): removing the forward cable leaves exactly one kept edge. This shows the reverse cable survives every port, endpoint and identity check by itself, so the empty `edges` at `:551` can only come from the cycle history.
+
+**Logs:**
+- `/tmp/pertylizer-10d-mod-pool-cycle-control.log` shows the test passing against the current production code.
+- `/tmp/pertylizer-10d-mod-pool-cycle-mutation.log` shows it failing at exactly `:551` (`edges.is_empty()`), as expected when the history is missing.
+- My own reading agrees with the mutation result: with lines 136-138 removed, `source_edges` stays empty and the reverse cable is kept.
+- `topology.rs:133-138` currently contains the history recording, which is consistent with the file having been restored after the mutation run.
+
+**Work record:** the final paragraph of `plans/v2/phase-10d-work.md` is accurate. It records the review's rejection, the move to `rate_cv`, the control without the malformed cable, the mutation failure at the empty-edge assertion and the restored production file. It leaves final checks and a focused reread outstanding, and it makes no claim of resource/AudioTap or full Mod Grid acceptance.
+
+One small limit on the evidence, not a defect: the mutation log doesn't include the mutated diff. The claim that the mutation removed "only" the malformed-cable history therefore rests on the author's word. My reading of the code reaches the same failure on its own.

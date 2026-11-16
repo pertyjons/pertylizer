@@ -1,0 +1,33 @@
+I found one defect, in finding 3 (consultation status). The other three amendment findings are repaired, and none of the four repairs is blocking under the frame's stopping rule. I made no edits and delegated nothing. `plans/v2/reviews/phase-10d-project-coverage-design-operation-review.txt` is still empty; I did not write to it.
+
+## Defect
+
+**The consultation record leaves out the amendment review.**
+- The overstatement the amendment review flagged is fixed: line 3 now says "awaiting independent read", and line 122 limits the initial consultation to the original method.
+- But the record (lines 120–127 and 186–193) names only two reads: the initial consultation and the focused reader that found the cross-action blocker. The third read, `phase-10d-project-coverage-design-amendment-review.txt`, is neither named nor linked. That read found the blocking "nothing decides which Omitted row expands" defect, and the current direct-versus-whole-value text answers it.
+- A reader of the plan would conclude that the current text is the first amendment after the focused review and that no read has seen any form of it. In fact, a read of the earlier amendment blocked it.
+- The plan records how the initial reader's suggestions shaped the frame (lines 186–188). It records no such influence from the amendment reader, although that reader wrote "the interpreter has to declare the difference", which is the shape the new explicit operations take. This does not block, because a fresh reader is required anyway, but the history is incomplete.
+- Line 126, "The reader made no edits and delegated nothing", does not say which of the readers it means.
+
+## Repaired
+
+**Finding 1: direct versus whole-value operations, with observable refusal.**
+- Rule 5 makes `record_interpreted`/`record_at_interpreted` direct operations in complete-project mode. Only the separate private `omit_interpreted_value`/`omit_at_interpreted_value` operations expand, and the plan says that neither the action tag nor the reason selects expansion. The current expand-every-Omitted helper (`report.rs:819-838`) keeps its behaviour only in the preserved standalone mode, which matches "Preserve existing standalone … modes".
+- The falsifier no longer gets through. A runtime-only SourceIgnored recorded directly on a compound leaves its children without rows, so coverage fails. Calls to the whole-value operations are bounded by a registered source-path inventory that includes the central definitions in `report.rs`, such as `rejected_compound`.
+- The expected results are stated:
+  - completion returns ProjectCoverage naming a missing child;
+  - `validate` returns a Report-stage error and no conversion. That is observable through `ProjectConversionError::stage` (`complete.rs:63-80`), which keeps the source error.
+- The whole-producer control can only pass if the replaced decision has indexed children, so it cannot pass trivially on a scalar.
+
+**Finding 2: DecodedSample/SamplerResource evidence ownership.**
+- Rule 3 now admits these two typed operations explicitly, at their own coordinate only, and rule 4 names both actions.
+- The code supports the claim that the evidence owns its coordinate:
+  - `SampleDecodeEvidence::capture` (`sample_decode.rs:63-85`) requires the blob member root (pointer `""`), a member name equal to the wave key, and identical bytes. `DecodeState::target`/`validate` then check the bound capture, the mapping, and the native PCM and original asset.
+  - `SamplerResourceEvidence::capture` is `pub(crate)` and built only from a `SamplerNodeTrace` (`sampler_resource.rs:34`). Its `validate` checks that the coordinate is identical, that the source is bound, and the node binding and the resource resolution.
+
+**Finding 4: actual public API reach.**
+- The plan now names `prepare_project_conversion(...).validate()` as the admission boundary (`complete.rs:136,176`). Its consumers are `ImportOpenJob::convert` (`import.rs:39-41`) and the application integration tests (`best_effort_corpus.rs:220`, `native_builtin_projects.rs:128`).
+- The shipping-flow claim is true: `synth_project_v2` is only a dev-dependency (`crates/pertylizer/Cargo.toml:167-168`), and nothing in `crates/pertylizer/src` references it.
+- Every interpreter file the plan lists for migration exists and calls `record_interpreted`. The two other callers, `sampler/standalone.rs` and `standalone/captured.rs`, belong to the standalone producer.
+
+This is not implementation acceptance.

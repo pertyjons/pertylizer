@@ -1,0 +1,3167 @@
+OpenAI Codex v0.166.0
+--------
+workdir: /home/per/github/pertylizer
+model: gpt-6.1-sol
+provider: openai
+approval: never
+sandbox: read-only
+reasoning effort: medium
+reasoning summaries: none
+session id: 01a1a835-1ce0-7540-8148-1689369aa78f
+--------
+user
+Perform an independent-CONTEXT design consultation yourself, no delegation or fixes. This is SAME-FAMILY waiver under AGENTS while Claude quota remains unavailable before21:30 Europe/Stockholm; user forbids Gemini/agy. Do NOT call this different-family independence. Review author-selected .codex/checkpoints/phase10b-2026-11-04/recording-explicit-pcm-recovery-design-v1.txt against ADR-0103, TAKE-INV-005 and actual Core PCM/recording APIs. Scope: explicit in-memory AudioFrames recovery from checked terminal PUBLISHED prefix, original map/anchor/view/work and same ledger, quality/version both preparation and final source cut, retaining raw Interrupted status/fault/tentative data while copying selected canonical PCM only; transient clean-break selector/project request across sealed contexts. Need exact frame selectors to retain trimmed native edge369 whose musical roundtrip is368. Check authority/contract/quality/fee/alias holes, constructor/publication ordering and first-known-no-effect/successor laws; no caller authorizes source by supplying scalar selectors. Audio replace and real notes remain mandatory separate open work, not claimed. Inspect source. Report remaining concrete blocking holes only, do not author constraints or implementation. No changes, tests/builds, MCP or subagents.
+exec
+/bin/bash -lc 'git status --short; cat .codex/checkpoints/phase10b-2026-11-04/recording-explicit-pcm-recovery-design-v1.txt' in /home/per/github/pertylizer
+ succeeded in 0ms:
+ M crates/pertylizer/examples/support/v2_plan_transfer.rs
+ M crates/pertylizer/examples/v2_cpal_output.rs
+ M crates/pertylizer/src/lowering/live.rs
+ M crates/synth_engine_v2/src/host/session.rs
+ M crates/synth_engine_v2/src/host/session/transfer.rs
+ M crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/tests.rs
+ M crates/synth_engine_v2/src/host/session/types.rs
+ M crates/synth_engine_v2/src/profile.rs
+ M crates/synth_engine_v2/src/publish.rs
+ M crates/synth_engine_v2/src/recording/pcm.rs
+ M crates/synth_engine_v2/src/recording/pcm/custody.rs
+ M crates/synth_engine_v2/src/recording/pcm/projection.rs
+ M crates/synth_engine_v2/src/recording/pcm/source.rs
+ M crates/synth_engine_v2/src/recording/pcm/tests.rs
+ M crates/synth_engine_v2/src/render/migration/tests.rs
+ M crates/synth_engine_v2/src/schedule.rs
+ M crates/synth_engine_v2/src/schedule/exact.rs
+ M crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
+ M crates/synth_engine_v2/src/schedule/storage.rs
+ M crates/synth_engine_v2/src/stream.rs
+ M crates/synth_engine_v2/src/stream/crossing.rs
+ M crates/synth_engine_v2/src/stream/mixed.rs
+ M crates/synth_engine_v2/src/stream/mixed/history_tests.rs
+ M crates/synth_engine_v2/tests/support/schedule_storage_fixture.rs
+ M crates/synth_project_v2/src/assets.rs
+ M crates/synth_project_v2/src/authoring/application.rs
+ M crates/synth_project_v2/src/authoring/application_tests.rs
+ M crates/synth_project_v2/src/authoring/compilation.rs
+ M crates/synth_project_v2/src/authoring/recording/audio.rs
+ M crates/synth_project_v2/src/authoring/recording/audio_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/backend.rs
+ M crates/synth_project_v2/src/authoring/recording/commit.rs
+ M crates/synth_project_v2/src/authoring/recording/mixed_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/notes.rs
+ M crates/synth_project_v2/src/authoring/recording/retention_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+ M crates/synth_project_v2/src/authoring/recording/test_support.rs
+ M crates/synth_project_v2/src/authoring/recording/types.rs
+ M crates/synth_project_v2/src/authoring/revision.rs
+ M crates/synth_project_v2/src/snapshot_storage.rs
+ M crates/synth_project_v2/tests/compilation_coordinator.rs
+ M crates/synth_project_v2/tests/recording_runtime.rs
+ M crates/synth_project_v2/tests/support/exact_recording_backend.rs
+ M crates/synth_project_v2/tests/support/owned_patch.rs
+ M crates/synth_project_v2/tests/support/owned_patch_application.rs
+ M crates/synth_project_v2/tests/support/owned_patch_cases.rs
+ M crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
+ M crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs
+ M crates/synth_project_v2/tests/support/recording_fixture.rs
+?? .codex/
+?? crates/synth_engine_v2/src/host/session/transfer/replacement/running/pcm_tests.rs
+?? crates/synth_engine_v2/src/host/session/transfer/replacement/running/quiescent_tests.rs
+?? crates/synth_engine_v2/src/host/session/transfer/replacement/running/storage.rs
+?? crates/synth_engine_v2/src/host/session/transfer/storage.rs
+?? crates/synth_engine_v2/src/recording/pcm/storage.rs
+?? crates/synth_engine_v2/src/recording/pcm/storage/
+?? crates/synth_engine_v2/src/stream/storage.rs
+?? crates/synth_engine_v2/src/stream/storage/
+?? crates/synth_project_v2/src/assets/
+?? crates/synth_project_v2/src/authoring/compilation/
+?? crates/synth_project_v2/tests/support/native_recorded_audio_fixture.rs
+?? crates/synth_project_v2/tests/support/owned_patch_pcm.rs
+?? crates/synth_project_v2/tests/support/owned_patch_pcm_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_family.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_running_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_tests.rs
+AUTHOR DESIGN V1 — proposed explicit in-memory PCM recovery, NOT implemented.
+Scope only checked original PCM subrange recovery and necessary typed application
+request. All note-source/recovery, arbitrary audio-replace, production placement,
+other10B work and8 exits remain required. No persisted/wire/shipping/unsafe change.
+
+Authorities: ADR-0103 and TAKE-INV-005: incomplete material never auto-commits;
+explicit recovery names observed quality and selected material; original map/
+timestamps/residuals immutable, complete candidate before final source cut; first
+attempt stays exact arm, successor after known-no-effect ack; armed mode/source/
+quantization never silently change. Full armed replace interval must be explicitly
+previewed, never inferred from a shorter recovered prefix. Replace design is a
+separate REQUIRED boundary decision, not claimed by this recovery slice.
+
+Problem and asymmetry:
+Current Core projection() correctly demands Complete. Raw interrupted PCM retains
+qualified published descriptors plus possibly TENTATIVE failed quantum data. The
+existing RecoverySelection {quality, musical SourceInterval} cannot name all exact
+retained trimmed-frame ranges without either losing an edge or silently clamping:
+a raw start369 maps nearest tick16 whose forward frame368 is outside raw. We must
+not call an Interrupted take Complete, expose tentative bytes as qualified, or
+pretend that round-trip through musical ticks preserves that exact frame boundary.
+
+Selected API, before implementation:
+1. Clean-break transient RecoverySelection into closed typed selectors:
+   Notes { observed_quality: QualityVersion, interval: SourceInterval }
+   AudioFrames { observed_quality: QualityVersion, interval: RecordedFrameInterval }
+   RecordedFrameInterval uses existing application RecordedNominalFrame endpoints,
+   first<last, last EXCLUSIVE. These are selector values only, not source/epoch
+   capabilities and not Core SampleTime types. Existing first drafts remain None.
+   This is in-memory only; no recovery serialization/file/native meaning changes.
+   Every local consumer/test updated together. No compatibility shim/default.
+2. Sealed RecordingContext exposes recovery(draft) so owner can validate its
+   actual attempt. Introduce closed RecordingProjectionSelection::Complete or
+   Recovery(RecoverySelection) to CaptureBackend.project(take, selection, limits).
+   The backend receives this only from the serial owner, not a frontend shortcut.
+   Native code must independently verify the selected range against actual raw.
+3. Preparation AND final reservation require no armed/active sources, actual
+   sources_quiescent, no saturated/unavailable observation, exact observed_quality
+   == current row.version. Partial/Interrupted document change is allowed ONLY for
+   an explicit matching recovery selector and sealed context that supports it.
+   Automatic None path still requires Complete. A known-no-effect first attempt
+   must be acknowledged before explicit successor carrying AudioFrames; existing
+   stable attempt/replay/target/base/source/mode/quantization laws remain unchanged.
+   Stale quality before preparation or after prepared candidate refuses/preserves
+   raw; backend final source cut still independently compares actual quality.
+
+Core checked prefix view (distinct from existing ordinary projection):
+4. Factor shared validation of PUBLISHED descriptor chain: exact original source
+   generation/epoch/format, strictly contiguous nominal/input-frame chain starting
+   at original capture start, positive bounded frames, sum==qualified sample count,
+   count within slabs and finite qualified values. Prefix end <=original window end.
+   Any mismatch refuses ALL recovery, no searching for a plausible later chain.
+   Complete validator additionally keeps current Complete, no tentative and full
+   end/slab checks, so ordinary projection() behavior does not weaken.
+5. New explicitly named qualified_prefix_projection() only accepts terminal
+   Complete/Interrupted, nonempty validated PUBLISHED prefix and original stored
+   musical table. Returns borrowed view over qualified_samples ONLY, original map/
+   anchor, prefix frame bounds and project(at) only inside those bounds. It never
+   exposes pending/tentative bytes through samples, never changes raw status or
+   loses raw fault/quality, and adds no source authority. Native caller still must
+   validate its original registered view/work/plan/epoch/source/own ledger.
+   A terminal Interrupted owner cannot emit more qualified frames by existing
+   Core API, and borrowing excludes concurrent native mutation. No callback work.
+
+Private native recovery projection and canonical transaction:
+6. Native backend requires original registered slot provenance exactly as for
+   complete projection, plus terminal actual source and explicit AudioFrames.
+   Selected native first/last must lie ENTIRELY inside certified prefix; NO clamp,
+   padding, duration repair or automatic salvage. Select exact borrowed interleaved
+   sample subrange using checked channel/frame arithmetic. Selected original
+   nominal endpoints project through SAME retained table/anchor; signed Core error
+   convention unchanged. First trimmed sample369 can be selected AS369 rather than
+   converted to rounded frame368 through musical tick16.
+7. Before any canonical copy, price selected canonical shape through existing
+   CanonicalPcmStorageQuote, full source snapshot/read-view/E backing and common
+   boxed projection overhead against original row projection grant. Raw full
+   original source+slab+map and selected canonical copy remain independently paid.
+   Build private NativePcmEvidence carrying original source/view, selected mapping/
+   canonical PCM, and exact recovery selector (including observed quality).
+8. RecordedPcmEvidence explicitly exposes its optional recovery selector; all
+   local implementations updated, no default that fabricates support. Common
+   AudioArmContext requires exact draft selector==evidence selector and matching
+   kind, source remains original ARMED SourceInterval, original mapping/frame
+   count/format checks remain, no retarget to current status. Selected exact frame
+   subrange is deliberate omission under caller selection; entire raw stays owned.
+9. Successful recovered transaction must retain original source fault/overflow/
+   quality in ordinary receipt diagnostics with explicit recovery selection,
+   independent of committed Complete EFFECT. Do not label the RAW take Complete
+   or remove its quality warnings. Stable result/replay identity and separate
+   result/current-quality acknowledgements/disposal remain. No general history/
+   dirty/save/recovery format or 10C implementation is introduced.
+
+For armed Replace (later required design): AudioFrames cannot on its own authorize
+shortened deletion or become overdub. Native recovery data may be reusable but no
+replace transaction is accepted until its FULL ARMED destination cut membership,
+left/right survivors/crop residuals/identity/references/one atomic undo unit and
+explicit interrupted-replace preview have been separately selected and reviewed.
+This scope does not redefine whole10B completion around overdub-only behavior.
+Notes selector also remains refused until actual paired-note recovery is qualified;
+this frame never promotes a fixture recorder into real source authority.
+
+Falsifiers/stopping rule:
+- Any None/automatic partial commit, status changed to Complete, tentative/unfenced
+  sample included, noncontiguous chain salvaged, out-of-prefix frame clamped,
+  first trimmed raw sample unrecoverable due to tick roundtrip, or original map/
+  view replaced by current A2 is a blocker.
+- Foreign take/ledger/source/plan/epoch accepted, stale observed quality accepted
+  before/after candidate, reference/ID consumed on refusal, replay duplicate,
+  data/fee lost on recovery failure/end/drop, or allocation after final source
+  cut blocks. Optional implementation detail does not.
+Required controls: interrupted source with qualified prefix AND tentative failing
+quantum, exact full prefix and interior frame slice, first-frame369 case, one-byte
+short conversion, missing projection/foreign map/invalid descriptor chain, all
+outside/empty/reversed/overflow selections, quality change at preparation and cut,
+old A1 data after A2/end, retained refusal then explicit successor success, lost-
+response replay, original diagnostics and raw custody through explicit disposal.
+Design consultation only. Do not author constraints or implementation for author.
+Finish ALL10B, then stop before10C-E. No implementation delegation.
+
+exec
+/bin/bash -lc "rg --files -g 'AGENTS*' -g 'CLAUDE.md' -g '*0103*'; rg -n 'TAKE-INV-005' plans; cat AGENTS.md | head -25; rg -n 'RecoverySelection|RecordedPcmEvidence|AudioArmContext|RecordingProjectionSelection' crates/synth_project_v2/src; rg -n 'projection|published|qualified' crates/synth_engine_v2/src/recording/pcm/{projection.rs,custody.rs,source.rs}" in /home/per/github/pertylizer
+ succeeded in 0ms:
+CLAUDE.md
+plans/v2/decisions/ADR-0103-recording-commit-custody-and-retries.md
+plans/v2/specs/spec-recording-takes-and-commit.md:344:### TAKE-INV-005 — Overdub, replace and concurrent project edits
+plans/v2/specs/spec-recording-takes-and-commit.md:375:ADR-0103 selects the following in-memory consumer rules refining TAKE-INV-005.
+plans/v2/specs/spec-recording-takes-and-commit.md:565:TAKE-INV-005 defines conflicts and retry; TAKE-INV-006 preserves accepted data
+plans/v2/specs/spec-recording-takes-and-commit.md:909:| TAKE-INV-005 | Revision conflict, failed asset, lost acknowledgement, exactly-once retry and complete undo |
+plans/v2/specs/spec-recording-takes-and-commit.md:926:| Additional input token schemes or controller replacement lanes | Before enabling those optional modes; current refusal remains | TAKE-INV-002, TAKE-INV-005 |
+plans/v2/decisions/ADR-0103-recording-commit-custody-and-retries.md:10:| Related | ADR-0024, ADR-0035, APP-INV-002, TAKE-INV-005 |
+plans/v2/decisions/ADR-0103-recording-commit-custody-and-retries.md:115:The TAKE-INV-005 consumer subsection and APP prepared-publication exception
+plans/v2/reviews/phase-10b-recording-contract-rereview.txt:8:- This now agrees with TAKE-INV-001 (`:62`), TAKE-INV-005's "conflict retains the take; an explicit retry may select a new target/base" (`:357–358`) and "commit under the mode already selected when arming" (`:365`).
+plans/v2/reviews/phase-10b-recording-contract-rereview.txt:32:- **Partial replace versus a fixed interval.** TAKE-INV-005 (`:363–364`, from ADR-0024 `:344–346`) says that for a partial or interrupted take the user "must explicitly select its retained material and replacement interval".
+plans/v2/reviews/phase-10b-recording-contract-review.txt:6:- TAKE-INV-001 (`spec-recording-takes-and-commit.md:62`) says arming fixes the overdub/replace mode and the quantization options. TAKE-INV-005 (`:365`) says complete takes "commit under the mode already selected when arming". It also says the take keeps its expected base, and that a new target/base comes from "an explicit retry" after a conflict (`:353–358`).
+plans/v2/reviews/phase-10b-recording-contract-review.txt:10:- The design (`phase-10b-recording-design.md:111–113`) explicitly allows a newer base on the first attempt. Neither TAKE-INV-005 nor the amendment says this relaxes the "conflict → explicit retry" path.
+plans/v2/reviews/phase-10b-recording-contract-final-review.txt:24:- It is consistent with TAKE-INV-005 `:362–364`, which requires explicit selection and never automatic replace.
+# Project Instructions for Pertylizer
+
+## Scope and priority
+
+These instructions apply to the entire repository. More specific instructions in
+a nested `AGENTS.md` take precedence for files below that directory.
+
+### Language
+
+All code, comments, UI strings, documentation, and commit messages are in
+**English**.
+
+### Project phase and compatibility
+
+Pertylizer is in active development. Backward compatibility is **not promised**.
+The user's 2026-10-26 standing approval permits clean breaks to internal and
+public code APIs throughout the repository when they improve code structure,
+simplicity or functionality. Update all affected repository-local consumers in
+the same change. Compatibility shims are not required unless requested.
+
+This approval does not cover changing an existing persisted format or native
+serialized meaning, manifest, wire contract, protocol, shipping dependency edge,
+a separately declared supported external-consumer contract, or introducing
+`unsafe` code; those still require specific approval. The user separately
+approved best-effort V1-project-to-V2 conversion on 2026-10-26:
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:237:        u64::try_from(size_of::<AudioArmContext<Evidence>>()).unwrap()
+crates/synth_project_v2/src/authoring/recording/test_support.rs:66:impl RecordedPcmEvidence for Evidence {
+crates/synth_project_v2/src/authoring/recording/test_support.rs:153:) -> AudioArmContext<Evidence> {
+crates/synth_project_v2/src/authoring/recording/test_support.rs:154:    AudioArmContext::new(core.snapshot(), selection(), quantization, draft(core)).unwrap()
+crates/synth_project_v2/src/authoring/recording/test_support.rs:156:pub(super) fn first(context: &AudioArmContext<Evidence>) -> ImportRecordedAudio {
+crates/synth_project_v2/src/authoring/recording/mixed.rs:8:    Audio(Box<AudioArmContext<E>>),
+crates/synth_project_v2/src/authoring/recording/mixed.rs:22:impl<E: RecordedPcmEvidence> RecordingIntent<E> {
+crates/synth_project_v2/src/authoring/recording/mixed.rs:25:    pub fn audio(context: AudioArmContext<E>) -> Self {
+crates/synth_project_v2/src/authoring/recording/mixed.rs:43:impl<E: RecordedPcmEvidence> RecordingProjection<E> {
+crates/synth_project_v2/src/authoring/recording/mixed.rs:70:impl<E: RecordedPcmEvidence> super::context::sealed::Context for RecordingIntent<E> {}
+crates/synth_project_v2/src/authoring/recording/mixed.rs:71:impl<E: RecordedPcmEvidence> RecordingContext for RecordingIntent<E> {
+crates/synth_project_v2/src/authoring/recording/mixed.rs:83:            RecordingDraft::Audio(draft) => AudioArmContext::<E>::draft_base(draft),
+crates/synth_project_v2/src/authoring/recording/mixed.rs:90:                with_payload::<AudioArmContext<E>>(context.arm_retained_bytes()?)
+crates/synth_project_v2/src/authoring/recording/mixed.rs:106:                AudioArmContext::<E>::draft_retained_bytes(draft)?,
+crates/synth_project_v2/src/authoring/recording/mixed.rs:114:                AudioArmContext::<E>::acknowledges_original_tempo(draft)
+crates/synth_project_v2/src/authoring/recording/mixed.rs:138:            RecordingDraft::Audio(draft) => AudioArmContext::<E>::validate_recovery(draft),
+crates/synth_project_v2/src/authoring/recording/mixed.rs:175:            RecordingProjection::Audio(projection) => AudioArmContext::<E>::check_preparation(
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:15:    AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits()).unwrap();
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:85:    AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits).unwrap();
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:250:        AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits).is_err()
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:255:        AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits).is_err()
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:258:    AudioArmContext::check_preparation(&core.snapshot(), &edit, &projection, limits).unwrap();
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:296:    let context = AudioArmContext::<Evidence>::new(
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:324:    let context = AudioArmContext::<Evidence>::new(
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:367:    type Context = AudioArmContext<Evidence>;
+crates/synth_project_v2/src/authoring/recording/audio.rs:91:pub trait RecordedPcmEvidence {
+crates/synth_project_v2/src/authoring/recording/audio.rs:106:impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
+crates/synth_project_v2/src/authoring/recording/audio.rs:165:pub struct AudioArmContext<E> {
+crates/synth_project_v2/src/authoring/recording/audio.rs:181:    recovery: Option<RecoverySelection>,
+crates/synth_project_v2/src/authoring/recording/audio.rs:202:impl<E: RecordedPcmEvidence> AudioArmContext<E> {
+crates/synth_project_v2/src/authoring/recording/audio.rs:247:        recovery: Option<RecoverySelection>,
+crates/synth_project_v2/src/authoring/recording/audio.rs:275:impl<E: RecordedPcmEvidence> super::context::sealed::Context for AudioArmContext<E> {}
+crates/synth_project_v2/src/authoring/recording/audio.rs:276:impl<E: RecordedPcmEvidence> RecordingContext for AudioArmContext<E> {
+crates/synth_project_v2/src/authoring/recording/audio.rs:486:fn projection_capacity<E: RecordedPcmEvidence>(
+crates/synth_project_v2/src/authoring/recording/types.rs:180:pub struct RecoverySelection {
+crates/synth_project_v2/src/authoring/recording/types.rs:193:    pub recovery: Option<RecoverySelection>,
+crates/synth_engine_v2/src/recording/pcm/projection.rs:8:    recording::projection::{
+crates/synth_engine_v2/src/recording/pcm/projection.rs:11:    tempo::{TempoMap, projection::ProjectionInterval},
+crates/synth_engine_v2/src/recording/pcm/projection.rs:109:    projection: &'a PcmProjection,
+crates/synth_engine_v2/src/recording/pcm/projection.rs:114:        projection: &'a PcmProjection,
+crates/synth_engine_v2/src/recording/pcm/projection.rs:118:            projection,
+crates/synth_engine_v2/src/recording/pcm/projection.rs:122:        self.projection.start
+crates/synth_engine_v2/src/recording/pcm/projection.rs:125:        self.projection.end
+crates/synth_engine_v2/src/recording/pcm/projection.rs:128:        self.projection.interval
+crates/synth_engine_v2/src/recording/pcm/projection.rs:131:        &self.projection.tempo
+crates/synth_engine_v2/src/recording/pcm/projection.rs:137:        self.capture.qualified_samples()
+crates/synth_engine_v2/src/recording/pcm/projection.rs:146:            projected: self.projection.table.lookup_time(self.anchor(), time)?,
+crates/synth_engine_v2/src/recording/pcm/custody.rs:104:        projection: Option<PcmProjectionInput>,
+crates/synth_engine_v2/src/recording/pcm/custody.rs:140:            match PcmStorage::prepare(binding, request, original, projection, limits, available) {
+
+exec
+/bin/bash -lc "cat plans/v2/decisions/ADR-0103-recording-commit-custody-and-retries.md; sed -n '344,435p' plans/v2/specs/spec-recording-takes-and-commit.md; cat crates/synth_engine_v2/src/recording/pcm/projection.rs; cat crates/synth_project_v2/tests/support/owned_patch_pcm.rs" in /home/per/github/pertylizer
+ succeeded in 0ms:
+# ADR-0103: Recording commit custody and bounded retries
+
+| Field | Value |
+|---|---|
+| ID | ADR-0103 |
+| Status | Accepted |
+| Phase | 10B |
+| Created | 2026-10-27 |
+| Last reviewed | 2026-10-27 |
+| Related | ADR-0024, ADR-0035, APP-INV-002, TAKE-INV-005 |
+| Supersedes | — |
+| Superseded by | — |
+
+## Durable boundary
+
+The immediately next recording consumer needs a final quality/publication cut,
+exclusive raw-data custody and bounded retry acknowledgements that survive lost
+responses. These are cross-component ownership and correctness boundaries.
+ADR-0024 already requires retained takes, atomic commit and exactly-once retry;
+this decision supplies its previously unspecified in-memory consumer protocol.
+It does not replace the capture, projection or ordinary transaction contracts.
+
+## Decision boundary
+
+Choose a serial cold recording/application owner, one reserved ledger row per
+capture, caller-known attempt identities, immutable exact results and explicit
+quality acknowledgement/disposal. No persisted format, existing wire meaning,
+shipping dependency or general retry API is changed. A future external adapter
+must specify its own approved protocol before exposing this service.
+
+## Evidence
+
+The [recording design](../phase-10b-recording-design.md) states the concrete
+source, mapping, publication, accounting and failure falsifiers. The [retained checkpoint review](../reviews/phase-10b-checkpoint-review.md)
+identified two recording defects and confirmed their repairs before commit
+`1c885473`: final armed-state recheck and first-attempt mapping/tempo validation.
+That report does not separately enumerate an acknowledgement/close/capacity
+conclusion. The [consumer review](../reviews/phase-10b-recording-contract-review.txt)
+inspected acknowledgement, close and capacity as well as publication. Its
+[focused reread](../reviews/phase-10b-recording-contract-rereview.txt) and
+[final bounded reread](../reviews/phase-10b-recording-contract-final-review.txt)
+confirmed the first-attempt, Arm-loss and evidence-scope repairs. Design
+acceptance is not implementation qualification.
+
+At baseline `1c885473`, `DocumentRevisionOwner::prepare` retains immutable
+validated candidates; `ApplicationCore::execute` combines application-level
+preparation and publication. The next code slice must split those steps without bypassing the
+same ordinary validation/result/history machinery. Existing exact-input note
+projection exclusively borrows its recorder and therefore cannot itself be held
+through an unrelated fallible application preparation.
+
+## Options
+
+1. Replay ordinary operations without a ledger: simplest, but a lost success
+   response permits duplicate insertion and cannot satisfy TAKE.
+2. Keep an unlimited result cache: avoids some retry ambiguity but violates
+   bounded capture/result custody and cannot safely release late-fault state.
+3. Reserve one bounded row before arming, with one exact live attempt/result,
+   explicit successor acknowledgement and serial publication: selected. It
+   retains raw data and makes full capacity an admission refusal.
+
+## Decision
+
+The [TAKE consumer contract](../specs/spec-recording-takes-and-commit.md#recording-application-commit-consumer)
+and [APP exception](../specs/spec-application-operations.md#recording-specific-prepared-publication)
+are the current implementable rules accepted with this decision.
+
+Use one serial owner for recorder, canonical application, reservations and
+ledger. For the initial exact-software implementation, any armed/active capture
+refuses preparation and final reservation; a new Arm cannot bypass the second
+check. All fallible canonical preparation precedes a source-fenced final quality
+reservation. An exclusive borrowed canonical reservation then publishes only
+preallocated state. Compilation and notification follow the actual commit.
+
+A successful historical result is immutable even if later input faults the
+retained take. Replay returns that same result plus separately current quality.
+Only acknowledged known-no-effect outcomes permit a checked successor attempt;
+a successful capture cannot be inserted a second time as a retry. A caller knows
+attempt and acknowledgement identities before a lossy call. No stale response
+or acknowledgement can release a successor's result or newer quality.
+
+The first attempt must retain its exact armed base, target, source interval,
+destination mapping, mode and quantization. A conflict first returns known-no-effect; only its
+acknowledged successor can select a new same-instance base/target/mapping.
+Retries still retain the armed source interval, mode and quantization. Changing
+those, or intentionally reusing a successful capture, requires a separate
+explicit transformation/copy workflow, not retry. This is a deliberate initial
+consumer restriction on ADR-0024's retained-data reuse rationale. An interrupted
+replace arm additionally requires explicit selection/preview of its full armed
+interval, including any unrecorded remainder, or refusal/disposal; the consumer
+never infers a shorter replace interval from the captured prefix. Every attempt
+validates its complete mapping and observed recovery-quality version. Authorized
+enumeration recovers an admitted Arm and its actual attempt capability after a
+lost response; repeating Arm is never an implicit retry. Original capture timing and tempo remain unchanged. Close,
+new/open and supported owner shutdown refuse until every retained capture row
+is explicitly resolved, sources quiescent and current quality acknowledged.
+Whole-process crash recovery and cross-instance transfer are not promised.
+
+## Consequences and risks
+
+- Accepted cost: serial capture/commit exclusion, conservative capacity charging,
+  explicit result/quality acknowledgement and explicit disposal before close.
+- Safety control: exact base/owner capabilities, final source/quality cut, no
+  fallible canonical publication, non-reused identities and no implicit eviction.
+- Revisit: a concurrent/hardware consumer needs a proven producer fence or source
+  quiescence protocol before crossing this cut. It cannot inherit the serial
+  proof by reading a quality version once.
+- Required work remains: real mapped PCM production, note/audio operations,
+  audio replace semantics and execution, lost-response/late-fault tests, runtime
+  host integration and complete Phase 10B qualification. An overdub-only audio
+  insertion that refuses replace cannot close that requirement.
+
+## Specification update
+
+The TAKE-INV-005 consumer subsection and APP prepared-publication exception
+are current requirements. Their selected retry policy is specific
+to recording and leaves ordinary APP operations without deduplication.
+
+## Review
+
+Fresh Claude Code readers, independent of the Codex author family, performed
+the retained semantic review and focused rereads themselves with read-only tools,
+slash commands disabled and empty MCP configuration; all commands exited zero.
+The first review verified the publication cut, serialized owner, replay/quality
+acknowledgements, close and storage rules, and identified first-intent/Arm-loss
+and record-consistency defects. The rereads confirmed those repairs.
+
+The final read found one contradictory test-list sentence. Its requested minimal
+repair now says a moved-placement/tempo edit makes the first attempt conflict
+against its armed base; only an acknowledged successor supplies new validated
+mapping. Author self-audit checked that wording against the unchanged accepted
+first-attempt rule in TAKE/APP and this decision; it introduces no new boundary.
+The previously noted destination-mapping and interrupted-replace restrictions
+are explicit in all three current artifacts. No blocking finding remains.
+
+Implementation still needs independent boundary-code review and executable
+qualification. No phase exit, hardware mapping or audio-replace implementation
+is accepted by this contract. False facts, contradictions, unfillable contracts,
+unsafe publication or unaccounted custody block its consumers; optional detail
+does not.
+### TAKE-INV-005 — Overdub, replace and concurrent project edits
+
+Overdub inserts the chosen projected events. Replace applies only to the
+explicit target, musical interval and selected event classes. For the initial
+note replacement policy, membership is by note start in `[start, end)`; a note
+starting before the interval remains untouched even if its tail overlaps it.
+This rule is visible in the transaction preview. Controller replacement
+requires an explicit selected lane and restoration-at-boundary rule before it
+can be offered; selecting notes does not implicitly erase controllers.
+
+Capture keeps stable target references and an expected base revision. Commit
+validates both inside the same Application Core transaction that applies the
+insertion and any replacement deletion. Start with whole-project revision
+equality: unrelated edits may cause a conservative conflict. Never guess a new
+target by name, position or current GUI selection. A conflict retains the take;
+an explicit retry may select a new target/base without recapturing.
+
+The transaction has a stable operation identity: retry after an uncertain
+acknowledgement returns the prior result rather than inserting twice. Undo
+restores both removed and inserted material as one operation. A partial or
+interrupted take is never automatically committed as replace; the user must
+explicitly select its retained material and replacement interval. Ordinary
+complete takes may commit under the mode already selected when arming.
+
+These are recording-specific requirements on Phase 10B. They do not declare
+ADR-0035 accepted or choose its general transaction implementation. A commit
+consumer cannot ship until canonical revisions, identities and undo storage
+can enforce them together.
+
+#### Recording Application commit consumer
+
+ADR-0103 selects the following in-memory consumer rules refining TAKE-INV-005.
+Implementation qualification is separate; the contract creates no persisted or
+frontend wire schema and no general APP retry semantics.
+
+One serial cold owner holds the recorder, Application Core, capture ledger,
+asset reservations and immutable arm snapshots. Arm, input consumption, prepare,
+reserve, publish, replay, acknowledgement, retry, disposal and close requests
+enter that same bounded serial domain. Callbacks never wait for it. Recursive
+entry refuses; a duplicate waits in a bounded cold queue or reports busy until
+its first admitted execution completes, then returns its retained result.
+
+Preparation and final reservation both refuse while **any** capture is armed or
+active. An Arm admitted between those steps therefore invalidates the proposed
+reservation. First prepare the entire validated canonical candidate, assets,
+allocation, encoded content, history, diagnostics and exact result storage.
+End the projection view's exclusive recorder borrow before that fallible work.
+Then consume records through the declared finite publication fence, apply sticky
+quality and recheck the actual instance/base, capture/session binding, absence
+of armed/active capture and exact effective quality/version. A known fault
+refuses automatic commit and preserves custody. Only an explicit recovery
+selection may offer retained incomplete material; it never silently selects replace.
+
+This final source/quality reservation is the recording linearization point.
+For the initial exact software source, delivery and reservation share one serial
+schedule. A subsequent source step is post-commit quality even if its nominal
+time lies in the old capture interval. All earlier fenced records must be
+consumed before reservation. A concurrent or hardware source needs atomic
+producer-fence/quality coordination or proven quiescence before using this cut.
+A one-time version read does not qualify it. After reservation, canonical
+publication only moves preallocated state; no validation, encoding, allocation,
+I/O or user callback remains. Compilation and notification happen afterward,
+with failures reported separately from the actual committed effect.
+
+Every attempt, including the first, supplies the full target, instance-qualified
+expected base, interval, mode, quantization and song-to-destination mapping.
+Validate that mapping and every reference against the supplied base; no automatic
+rebase, moved-placement offset or current GUI selection supplies missing intent.
+The first draft exactly matches the armed target, expected base, selected source
+interval, destination mapping, mode and quantization. A different first base refuses; a conflict must
+be acknowledged as known-no-effect before an explicit successor supplies a new
+same-instance base/target/destination mapping. Every successor still preserves
+the armed source interval, mode and quantization. Changing those requires a
+separately explicit transformation/copy workflow, not retry; overdub cannot
+silently become replace. An interrupted replace arm requires explicit recovery
+selection/preview of its full armed interval, including any unrecorded remainder,
+or refusal/disposal. Do not infer a shorter interval from the captured prefix.
+An explicit recovery selection names the quality version
+the caller observed; a newer fault before reservation refuses that selection. Original timestamps, certified
+tempo table and native signed projection errors remain immutable. Compare every
+attempt base's tempo/transport to the arm snapshot: a difference requires an
+explicit CaptureTempoDiffersFromBase diagnostic and acknowledgement of the
+original mapping before preparation proceeds. Destination offsets and declared
+quantization/correction remain separate from native timing error.
+
+Reserve a bounded ledger row, non-reused capture generation and initial attempt
+identity before arm. The caller knows that identity before making a lossy commit
+call. Arm itself is not implicitly retryable. Authorized enumeration recovers
+every retained row, its immutable arm context, status and actual current attempt
+capability after a lost Arm response, without admitting another capture.
+First admission binds its exact normalized draft and one APP OperationId;
+changed payload under the same attempt refuses. No partial publication is
+//! Cold immutable mathematical mapping. No caller-supplied tempo alone proves
+//! an Application revision or the tempo used to compile an installed plan.
+#[cfg(test)]
+mod tests;
+use super::{PcmCaptureError, PcmCaptureRequest, PreparedPcmCapture, add_bytes, array_bytes};
+use crate::{
+    quantities::{PreparedBytes, ProjectionTickCount},
+    recording::projection::{
+        AllocationBudget, FrameProjectionError, ProjectionTable, TickProjection,
+    },
+    tempo::{TempoMap, projection::ProjectionInterval},
+    time::{PlanPosition, SampleTime, StreamAnchor},
+};
+
+#[must_use]
+pub struct PcmProjectionInput {
+    tempo: TempoMap,
+    interval: ProjectionInterval,
+}
+impl PcmProjectionInput {
+    pub fn new(tempo: TempoMap, interval: ProjectionInterval) -> Self {
+        Self { tempo, interval }
+    }
+}
+
+/// The original nominal input frame and its independently reported tick/error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct PcmEndpoint {
+    nominal: SampleTime,
+    projected: TickProjection,
+}
+impl PcmEndpoint {
+    pub const fn nominal(self) -> SampleTime {
+        self.nominal
+    }
+    pub const fn projected(self) -> TickProjection {
+        self.projected
+    }
+}
+
+pub(super) struct PcmProjection {
+    tempo: TempoMap,
+    interval: ProjectionInterval,
+    table: ProjectionTable,
+    start: PcmEndpoint,
+    end: PcmEndpoint,
+    bytes: PreparedBytes,
+}
+impl PcmProjection {
+    pub(super) fn layout(
+        tempo: &TempoMap,
+        interval: ProjectionInterval,
+        request: PcmCaptureRequest,
+        max_ticks: ProjectionTickCount,
+    ) -> Result<(usize, u64), PcmCaptureError> {
+        if tempo.sample_rate() != request.format.rate {
+            return Err(PcmCaptureError::ProjectionRate);
+        }
+        let count = ProjectionTable::count(interval.start(), interval.end(), max_ticks)?;
+        let fixed = add_bytes(
+            u64::try_from(size_of::<Self>()).map_err(|_| super::CaptureError::LayoutOverflow)?,
+            u64::try_from(tempo.bytes_held()).map_err(|_| super::CaptureError::LayoutOverflow)?,
+        )?;
+        Ok((count, fixed))
+    }
+    pub(super) fn prepare(
+        input: PcmProjectionInput,
+        request: PcmCaptureRequest,
+        max_ticks: ProjectionTickCount,
+        occupied: PreparedBytes,
+        limit: PreparedBytes,
+    ) -> Result<Self, PcmCaptureError> {
+        let (count, fixed) = Self::layout(&input.tempo, input.interval, request, max_ticks)?;
+        let budget = AllocationBudget {
+            occupied: PreparedBytes::measured(add_bytes(occupied.get(), fixed)?),
+            limit,
+        };
+        let table = ProjectionTable::prepare(&input.tempo, input.interval.start(), count, budget)?;
+        let start = PcmEndpoint {
+            nominal: request.start,
+            projected: table.lookup_time(request.anchor, request.start)?,
+        };
+        let end = PcmEndpoint {
+            nominal: request.end,
+            projected: table.lookup_time(request.anchor, request.end)?,
+        };
+        let bytes =
+            PreparedBytes::measured(add_bytes(fixed, array_bytes::<PlanPosition>(table.len())?)?);
+        Ok(Self {
+            tempo: input.tempo,
+            interval: input.interval,
+            table,
+            start,
+            end,
+            bytes,
+        })
+    }
+    pub(super) const fn bytes(&self) -> PreparedBytes {
+        self.bytes
+    }
+}
+
+/// Allocation-free borrowed access to already charged capture/map storage.
+/// This view is mathematical evidence and grants no canonical commit authority.
+#[must_use]
+pub struct PcmProjectionView<'a> {
+    capture: &'a PreparedPcmCapture,
+    projection: &'a PcmProjection,
+}
+impl<'a> PcmProjectionView<'a> {
+    pub(super) const fn new(
+        capture: &'a PreparedPcmCapture,
+        projection: &'a PcmProjection,
+    ) -> Self {
+        Self {
+            capture,
+            projection,
+        }
+    }
+    pub const fn start(&self) -> PcmEndpoint {
+        self.projection.start
+    }
+    pub const fn end(&self) -> PcmEndpoint {
+        self.projection.end
+    }
+    pub const fn interval(&self) -> ProjectionInterval {
+        self.projection.interval
+    }
+    pub const fn tempo(&self) -> &TempoMap {
+        &self.projection.tempo
+    }
+    pub fn anchor(&self) -> StreamAnchor {
+        self.capture.storage.anchor
+    }
+    pub fn samples(&self) -> &[f32] {
+        self.capture.qualified_samples()
+    }
+    /// Project another retained nominal timestamp through the same certified table.
+    pub fn project(&self, time: SampleTime) -> Result<PcmEndpoint, PcmCaptureError> {
+        if time < self.capture.window().start() || time > self.capture.window().end() {
+            return Err(FrameProjectionError::OutsideMapping { time }.into());
+        }
+        Ok(PcmEndpoint {
+            nominal: time,
+            projected: self.projection.table.lookup_time(self.anchor(), time)?,
+        })
+    }
+}
+//! Real owning native-session consumer. Runtime/coordinator and original PCM
+//! evidence integration build on this owner; this is not yet that qualification.
+use super::*;
+use std::alloc::Layout;
+use synth_engine_v2::{
+    host::{
+        HostError,
+        session::{
+            SessionCommand, SessionError, SessionOutcome, SessionReceipt,
+            transfer::{
+                CompletedSessionCommand, SessionAudio, SessionControl,
+                SessionPreparationStorageError, SessionPreparationStorageQuote,
+                SessionTransferError, SessionTransferLimits,
+            },
+        },
+    },
+    plan::PlanId,
+    render::AudioBlockMut,
+    schedule::{ScheduleStorageError, ScheduledRenderError},
+    time::SampleTime,
+};
+use synth_project_v2::authoring::recording::{
+    RuntimeBytes, RuntimeMemoryReservation, RuntimeStorageError,
+};
+
+#[derive(Debug, thiserror::Error)]
+enum NativePreparationError {
+    #[error("{0}")]
+    State(&'static str),
+    #[error(transparent)]
+    Replacement(
+        #[from] synth_engine_v2::host::session::transfer::replacement::PlanReplacementError,
+    ),
+    #[error("native input is a failed compilation")]
+    Compilation,
+    #[error("native grant belongs to another compiled program")]
+    ForeignGrant,
+    #[error(transparent)]
+    Quote(#[from] SessionPreparationStorageError),
+    #[error(transparent)]
+    Storage(#[from] RuntimeStorageError),
+    #[error(transparent)]
+    Stream(#[from] ScheduleStorageError),
+    #[error(transparent)]
+    Host(#[from] HostError),
+    #[error(transparent)]
+    Session(#[from] SessionError),
+    #[error(transparent)]
+    Enqueue(#[from] SessionTransferError),
+}
+#[derive(Clone, Copy)]
+struct NativeSessionQuote {
+    construction: RuntimeBytes,
+    retained: RuntimeBytes,
+}
+impl NativeSessionQuote {
+    fn for_program(
+        program: &ManagedNativeProgram,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+    ) -> std::result::Result<Self, NativePreparationError> {
+        let native = program
+            .outcome()
+            .as_ref()
+            .map_err(|_| NativePreparationError::Compilation)?;
+        let quote = SessionPreparationStorageQuote::for_exact(
+            native.plan(),
+            native.notes().stream(),
+            &profile,
+            limits,
+        )?;
+        let headers = add(bytes::<NativeSession>()?, bytes::<NativeActivationGrant>()?)?;
+        // Control and renderer retain distinct charged views. Stamping also
+        // retains a temporary plan Arc; sharing never supplies byte credit.
+        let mut construction = add(
+            headers,
+            RuntimeBytes::new(quote.construction_backing_bound().get()),
+        )?;
+        for _ in 0..3 {
+            construction = add(construction, program.plan_view_backing_bound())?;
+        }
+        let mut retained = add(
+            headers,
+            RuntimeBytes::new(quote.retained_backing_bound().get()),
+        )?;
+        for _ in 0..2 {
+            retained = add(retained, program.plan_view_backing_bound())?;
+        }
+        Ok(Self {
+            construction,
+            retained,
+        })
+    }
+}
+fn bytes<T>() -> std::result::Result<RuntimeBytes, RuntimeStorageError> {
+    u64::try_from(Layout::new::<T>().size())
+        .map(RuntimeBytes::new)
+        .map_err(|_| RuntimeStorageError::Overflow)
+}
+fn add(a: RuntimeBytes, b: RuntimeBytes) -> std::result::Result<RuntimeBytes, RuntimeStorageError> {
+    a.as_u64()
+        .checked_add(b.as_u64())
+        .map(RuntimeBytes::new)
+        .ok_or(RuntimeStorageError::Overflow)
+}
+struct NativeActivationGrant {
+    plan: PlanId,
+    profile: HostProfile,
+    limits: SessionTransferLimits,
+    reservation: RuntimeMemoryReservation,
+}
+impl NativeActivationGrant {
+    fn reserve(
+        program: &ManagedNativeProgram,
+        profile: HostProfile,
+        limits: SessionTransferLimits,
+    ) -> std::result::Result<Self, NativePreparationError> {
+        program.check_activation_slot()?;
+        let native = program
+            .outcome()
+            .as_ref()
+            .map_err(|_| NativePreparationError::Compilation)?;
+        let quote = NativeSessionQuote::for_program(program, profile, limits)?;
+        let reservation = program.reserve_native(quote.construction)?;
+        Ok(Self {
+            plan: native.plan().id(),
+            profile,
+            limits,
+            reservation,
+        })
+    }
+}
+// Every native/payload owner is cold-destroyed before the supplemental lease.
+// The compiler owner's own grant independently follows its actual payload.
+struct NativeSession {
+    control: SessionControl,
+    audio: SessionAudio,
+    uncollected: Option<CompletedSessionCommand>,
+    start_receipt: Option<SessionReceipt>,
+    program: ManagedNativeProgram,
+    reservation: RuntimeMemoryReservation,
+}
+impl NativeSession {
+    fn prepare_pair(
+        program: &ManagedNativeProgram,
+        grant: &NativeActivationGrant,
+    ) -> std::result::Result<(SessionControl, SessionAudio), NativePreparationError> {
+        let native = program
+            .outcome()
+            .as_ref()
+            .map_err(|_| NativePreparationError::Compilation)?;
+        if native.plan().id() != grant.plan {
+            return Err(NativePreparationError::ForeignGrant);
+        }
+        let stream = native.notes().stream().try_copy()?;
+        let (mut control, mut audio) = SessionControl::prepare_exact(
+            std::sync::Arc::clone(native.shared_plan()),
+            stream,
+            grant.profile,
+            grant.limits,
+        )?;
+        let play = control.prepare_play(SampleTime::ZERO)?;
+        if let Err((packet, error)) = audio.enqueue(play) {
+            // This entire unpublished pair is cold-destroyed here. No capture,
+            // caller-held control or physical installation can retain its credit.
+            drop(packet);
+            return Err(error.into());
+        }
+        Ok((control, audio))
+    }
+    fn render(
+        &mut self,
+        output: AudioBlockMut<'_>,
+    ) -> std::result::Result<(), ScheduledRenderError> {
+        self.audio.render(output)
+    }
+    fn collect_started(&mut self) -> std::result::Result<bool, NativePreparationError> {
+        loop {
+            let packet = self
+                .uncollected
+                .take()
+                .or_else(|| self.audio.take_completed());
+            let Some(packet) = packet else {
+                break;
+            };
+            match self.control.collect(packet) {
+                Ok(receipt) => {
+                    if receipt.boundary.command == SessionCommand::Play {
+                        self.start_receipt = Some(receipt);
+                    }
+                }
+                Err((packet, error)) => {
+                    self.uncollected = Some(packet);
+                    return Err(error.into());
+                }
+            }
+        }
+        Ok(self
+            .start_receipt
+            .as_ref()
+            .is_some_and(|receipt| matches!(receipt.outcome, SessionOutcome::Applied { .. })))
+    }
+}
+
+#[cfg(test)]
+#[path = "owned_patch_pcm_tests.rs"]
+mod tests;
+
+#[path = "owned_patch_runtime.rs"]
+mod runtime;
+
+exec
+/bin/bash -lc "cat crates/synth_engine_v2/src/recording/pcm.rs; cat crates/synth_project_v2/src/authoring/recording/audio.rs; cat crates/synth_project_v2/tests/support/owned_patch_sources_pcm.rs 2>/dev/null; rg -n 'NativePcmEvidence|fn project|reserve_commit|quality' crates/synth_project_v2/tests/support/native_recorded_audio_fixture.rs crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs" in /home/per/github/pertylizer
+ succeeded in 0ms:
+//! Exact finite software PCM retained by the owning session.
+//! Nominal input quanta authorize publication; output delivery does not. This
+//! owner provides no hardware-clock or canonical musical-map authority.
+mod custody;
+mod hot;
+mod projection;
+mod source;
+mod storage;
+pub(crate) use custody::PcmCustody;
+pub use custody::PcmCustodyUsage;
+pub use projection::{PcmEndpoint, PcmProjectionInput, PcmProjectionView};
+pub use storage::{PcmCaptureStorageQuote, PcmProjectionStorageInput};
+#[cfg(test)]
+pub(crate) mod tests;
+use crate::{
+    host::{
+        ConnectionGeneration, OutputFormat, audio_input::InputFrame, session::SessionCommandId,
+    },
+    identity::TableId,
+    plan::PlanId,
+    profile::RecordingLimits,
+    quantities::{PreparedBytes, RecordCount},
+    recording::{CaptureError, CaptureWindow},
+    time::{FrameCount, QUANTUM_FRAMES, SampleTime, StreamAnchor, StreamEpoch},
+};
+use source::SoftwareSource;
+use thiserror::Error;
+
+/// Supported-build backing for one shared custody body, without any take's PCM,
+/// projection or descriptor buffers. Price each independently retained logical
+/// view explicitly; cloning its Arc need not allocate another physical body.
+pub fn custody_backing_bound() -> Result<PreparedBytes, PcmCaptureError> {
+    PcmCustody::body_backing_bound()
+}
+
+/// A non-reused opened session's seal; authorized successor preparation retains it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) struct SessionFamily(ConnectionGeneration);
+impl SessionFamily {
+    pub(crate) const fn opened(generation: ConnectionGeneration) -> Self {
+        Self(generation)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SessionBinding {
+    pub(crate) family: SessionFamily,
+    pub(crate) generation: ConnectionGeneration,
+    pub(crate) epoch: StreamEpoch,
+    pub(crate) plan: PlanId,
+    pub(crate) table: TableId,
+}
+
+/// Cold source schedule and selected nominal input interval. The session supplies
+/// its private binding; the actual Playing anchor must match every selected quantum.
+#[derive(Debug, Clone, Copy)]
+pub struct PcmCaptureRequest {
+    pub format: OutputFormat,
+    pub source_first: InputFrame,
+    pub source_at: SampleTime,
+    pub start: SampleTime,
+    pub end: SampleTime,
+    pub anchor: StreamAnchor,
+    pub descriptors: RecordCount,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PcmFaultReason {
+    Binding,
+    Transport,
+    SourceGap,
+    SourceShape,
+    DescriptorBudget,
+    Range,
+    Render,
+    Closed,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PcmFault {
+    pub at: SampleTime,
+    pub reason: PcmFaultReason,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PcmCaptureStatus {
+    Armed,
+    Capturing,
+    Complete,
+    Interrupted(PcmFault),
+}
+
+/// Published original-source attribution; fields cannot be caller-stamped.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PcmDescriptor {
+    generation: ConnectionGeneration,
+    first: InputFrame,
+    nominal: SampleTime,
+    frames: FrameCount,
+    epoch: StreamEpoch,
+    format: OutputFormat,
+}
+impl PcmDescriptor {
+    pub const fn generation(self) -> ConnectionGeneration {
+        self.generation
+    }
+    pub const fn first(self) -> InputFrame {
+        self.first
+    }
+    pub const fn nominal(self) -> SampleTime {
+        self.nominal
+    }
+    pub const fn frames(self) -> FrameCount {
+        self.frames
+    }
+    pub const fn epoch(self) -> StreamEpoch {
+        self.epoch
+    }
+    pub const fn format(self) -> OutputFormat {
+        self.format
+    }
+}
+
+#[derive(Debug, PartialEq, Error)]
+pub enum PcmCaptureError {
+    #[error(transparent)]
+    Storage(#[from] CaptureError),
+    #[error("source PCM is empty, non-finite or has invalid channel geometry")]
+    SourceShape,
+    #[error("software source rate differs from the actual session rate")]
+    Rate,
+    #[error("source or capture interval cannot be represented")]
+    Range,
+    #[error("source or selected frames exceed the recording limit")]
+    FrameBudget,
+    #[error("descriptor reservation cannot cover the selected quanta")]
+    DescriptorBudget,
+    #[error("source identity exhausted")]
+    IdentityExhausted,
+    #[error("capture belongs to a different session family")]
+    Foreign,
+    #[error("capture binding is no longer the installed session")]
+    Binding,
+    #[error("session already retains a PCM capture")]
+    Retained,
+    #[error("source start is behind the actual session clock")]
+    MissedStart,
+    #[error("session is unavailable for capture")]
+    Closed,
+    #[error("recording configuration cannot change while the session retains PCM owners")]
+    ConfigurationChanged,
+    #[error("PCM custody accounting is unavailable or inconsistent")]
+    Custody,
+    #[error("capture has no retained musical projection")]
+    MissingProjection,
+    #[error("retained tempo rate differs from the original source rate")]
+    ProjectionRate,
+    #[error(transparent)]
+    Projection(crate::recording::projection::FrameProjectionError),
+    #[error("capture is not Complete")]
+    Incomplete,
+    #[error("retained descriptor chain is invalid")]
+    Chain,
+}
+impl From<crate::recording::projection::FrameProjectionError> for PcmCaptureError {
+    fn from(error: crate::recording::projection::FrameProjectionError) -> Self {
+        match error {
+            crate::recording::projection::FrameProjectionError::Storage(error) => {
+                Self::Storage(error)
+            }
+            error => Self::Projection(error),
+        }
+    }
+}
+
+/// Non-cloneable owner of both the separately charged source and capture slab.
+/// All construction, removal and destruction are cold. Rendering only borrows it.
+#[must_use]
+struct PcmStorage {
+    binding: SessionBinding,
+    window: CaptureWindow,
+    anchor: StreamAnchor,
+    source: SoftwareSource,
+    slab: Box<[f32]>,
+    descriptors: Box<[Option<PcmDescriptor>]>,
+    published: usize,
+    samples: usize,
+    pending: Option<PcmDescriptor>,
+    transition: Option<SessionCommandId>,
+    status: PcmCaptureStatus,
+    bytes: PreparedBytes,
+    projection: Option<Box<projection::PcmProjection>>,
+}
+
+impl PcmStorage {
+    pub(crate) fn prepare(
+        binding: SessionBinding,
+        request: PcmCaptureRequest,
+        original: &[f32],
+        projection: Option<PcmProjectionInput>,
+        limits: RecordingLimits,
+        available: PreparedBytes,
+    ) -> Result<Self, PcmCaptureError> {
+        let capture = limits.capture().ok_or(CaptureError::MissingConfiguration)?;
+        let layout = storage::PcmRequestLayout::for_request(request, limits)?;
+        let window = CaptureWindow::new(binding.epoch, request.start, request.end)?;
+        let length = layout.samples;
+        let count = layout.descriptors;
+        let fixed = u64::try_from(size_of::<Self>()).map_err(|_| CaptureError::LayoutOverflow)?;
+        let descriptor_bytes = layout.descriptor_bytes.get();
+        let raw_without_source = layout.raw_without_source.get();
+        let limit = available;
+        let projection = projection
+            .map(|input| {
+                projection::PcmProjection::prepare(
+                    input,
+                    request,
+                    capture.max_projection_ticks(),
+                    PreparedBytes::measured(add_bytes(
+                        raw_without_source,
+                        array_bytes::<f32>(original.len())?,
+                    )?),
+                    limit,
+                )
+                .map(Box::new)
+            })
+            .transpose()?;
+        let projection_bytes = projection
+            .as_ref()
+            .map_or(PreparedBytes::NONE, |projection| projection.bytes());
+        let occupied =
+            PreparedBytes::measured(add_bytes(raw_without_source, projection_bytes.get())?);
+        check_allocation::<f32>(original.len(), occupied, limit)?;
+        let source = SoftwareSource::prepare(
+            binding,
+            request,
+            original,
+            capture.max_audio_capture_frames(),
+            occupied,
+            limit,
+        )?;
+        if request.end > source.end() {
+            return Err(PcmCaptureError::Range);
+        }
+        let source_bytes = source.bytes()?;
+        let mut descriptors = Vec::new();
+        let non_descriptors = PreparedBytes::measured(add_bytes(
+            add_bytes(fixed, projection_bytes.get())?,
+            add_bytes(source_bytes, array_bytes::<f32>(length)?)?,
+        )?);
+        check_allocation::<Option<PcmDescriptor>>(count, non_descriptors, limit)?;
+        descriptors
+            .try_reserve_exact(count)
+            .map_err(|_| CaptureError::Allocation)?;
+        check_allocation::<Option<PcmDescriptor>>(descriptors.capacity(), non_descriptors, limit)?;
+        descriptors.resize(count, None);
+        let descriptors = descriptors.into_boxed_slice();
+        let non_slab = PreparedBytes::measured(add_bytes(
+            add_bytes(fixed, projection_bytes.get())?,
+            add_bytes(source_bytes, descriptor_bytes)?,
+        )?);
+        let mut slab = Vec::new();
+        check_allocation::<f32>(length, non_slab, limit)?;
+        slab.try_reserve_exact(length)
+            .map_err(|_| CaptureError::Allocation)?;
+        check_allocation::<f32>(slab.capacity(), non_slab, limit)?;
+        slab.resize(length, 0.0);
+        let bytes =
+            PreparedBytes::measured(add_bytes(non_slab.get(), array_bytes::<f32>(length)?)?);
+        Ok(Self {
+            binding,
+            window,
+            anchor: request.anchor,
+            source,
+            slab: slab.into_boxed_slice(),
+            descriptors,
+            published: 0,
+            samples: 0,
+            pending: None,
+            transition: None,
+            status: PcmCaptureStatus::Armed,
+            bytes,
+            projection,
+        })
+    }
+    pub const fn status(&self) -> PcmCaptureStatus {
+        self.status
+    }
+    pub const fn window(&self) -> CaptureWindow {
+        self.window
+    }
+    pub const fn bytes_reserved(&self) -> PreparedBytes {
+        self.bytes
+    }
+    pub fn format(&self) -> OutputFormat {
+        self.source.format()
+    }
+    pub const fn plan_id(&self) -> PlanId {
+        self.binding.plan
+    }
+    pub fn qualified_samples(&self) -> &[f32] {
+        self.slab.get(..self.samples).unwrap_or(&[])
+    }
+    pub fn descriptors(&self) -> impl Iterator<Item = PcmDescriptor> + '_ {
+        self.descriptors
+            .iter()
+            .take(self.published)
+            .flatten()
+            .copied()
+    }
+    /// Failed-quantum bytes remain attributed but cannot be finalized automatically.
+    pub fn tentative(&self) -> Option<(PcmDescriptor, &[f32])> {
+        let descriptor = self.pending?;
+        let n = usize::try_from(descriptor.frames.as_u64())
+            .ok()?
+            .checked_mul(descriptor.format.layout.channels())?;
+        Some((
+            descriptor,
+            self.slab.get(self.samples..self.samples.checked_add(n)?)?,
+        ))
+    }
+    /// Cold complete-chain validation before any later separately charged PCM copy.
+    /// This proves source frames only; a canonical host must prove its musical map.
+    pub fn validate_complete(&self) -> Result<(), PcmCaptureError> {
+        if self.status != PcmCaptureStatus::Complete || self.pending.is_some() {
+            return Err(PcmCaptureError::Incomplete);
+        }
+        let mut at = self.window.start();
+        let mut first = self.source.frame_at(at).ok_or(PcmCaptureError::Chain)?;
+        let mut samples = 0_usize;
+        for descriptor in self.descriptors() {
+            if descriptor.frames == FrameCount::ZERO
+                || descriptor.generation != self.source.generation()
+                || descriptor.format != self.source.format()
+                || descriptor.epoch != self.window.epoch()
+                || descriptor.nominal != at
+                || descriptor.first != first
+            {
+                return Err(PcmCaptureError::Chain);
+            }
+            at = at
+                .checked_add(descriptor.frames)
+                .map_err(|_| PcmCaptureError::Chain)?;
+            first = InputFrame::new(
+                first
+                    .as_u64()
+                    .checked_add(descriptor.frames.as_u64())
+                    .ok_or(PcmCaptureError::Chain)?,
+            );
+            let n = usize::try_from(descriptor.frames.as_u64())
+                .ok()
+                .and_then(|n| n.checked_mul(descriptor.format.layout.channels()))
+                .ok_or(PcmCaptureError::Chain)?;
+            samples = samples.checked_add(n).ok_or(PcmCaptureError::Chain)?;
+        }
+        if at != self.window.end()
+            || samples != self.slab.len()
+            || samples != self.samples
+            || self.qualified_samples().iter().any(|v| !v.is_finite())
+        {
+            return Err(PcmCaptureError::Chain);
+        }
+        Ok(())
+    }
+    pub(crate) const fn binding(&self) -> SessionBinding {
+        self.binding
+    }
+    pub(crate) fn source_start(&self) -> SampleTime {
+        self.source.start()
+    }
+}
+fn add_bytes(a: u64, b: u64) -> Result<u64, CaptureError> {
+    a.checked_add(b).ok_or(CaptureError::LayoutOverflow)
+}
+fn array_bytes<T>(count: usize) -> Result<u64, CaptureError> {
+    count
+        .checked_mul(size_of::<T>())
+        .filter(|n| *n <= isize::MAX as usize)
+        .and_then(|n| u64::try_from(n).ok())
+        .ok_or(CaptureError::LayoutOverflow)
+}
+fn check_allocation<T>(
+    count: usize,
+    occupied: PreparedBytes,
+    limit: PreparedBytes,
+) -> Result<(), CaptureError> {
+    let required = PreparedBytes::measured(add_bytes(occupied.get(), array_bytes::<T>(count)?)?);
+    if required > limit {
+        return Err(CaptureError::ByteBudget {
+            required,
+            available: limit,
+        });
+    }
+    Ok(())
+}
+
+/// An inline capability over all component-owned capture storage. Caller-owned
+/// queues/slots carry this value. The storage Box is destroyed before the loan;
+/// no charge is returned while its source, slab, descriptors or header still live.
+#[must_use]
+pub struct PreparedPcmCapture {
+    storage: Box<PcmStorage>,
+    entitlement: custody::PcmEntitlement,
+}
+impl PreparedPcmCapture {
+    /// Cold mathematical view of the immutable pre-capture map. A host still
+    /// has to establish canonical compile/activation provenance before insertion.
+    pub fn projection(&self) -> Result<PcmProjectionView<'_>, PcmCaptureError> {
+        self.validate_complete()?;
+        let projection = self
+            .storage
+            .projection
+            .as_deref()
+            .ok_or(PcmCaptureError::MissingProjection)?;
+        Ok(PcmProjectionView::new(self, projection))
+    }
+    pub fn status(&self) -> PcmCaptureStatus {
+        self.storage.status()
+    }
+    pub fn window(&self) -> CaptureWindow {
+        self.storage.window()
+    }
+    pub fn bytes_reserved(&self) -> PreparedBytes {
+        self.entitlement.bytes_reserved()
+    }
+    pub fn format(&self) -> OutputFormat {
+        self.storage.format()
+    }
+    pub fn plan_id(&self) -> PlanId {
+        self.storage.plan_id()
+    }
+    /// Identity of the actual finite software source, available before its first
+    /// published descriptor. This is distinct from a session, plan or host row.
+    /// It survives interruption and cold removal with the original raw owner.
+    pub fn source_generation(&self) -> crate::host::ConnectionGeneration {
+        self.storage.source.generation()
+    }
+    pub fn qualified_samples(&self) -> &[f32] {
+        self.storage.qualified_samples()
+    }
+    pub fn descriptors(&self) -> impl Iterator<Item = PcmDescriptor> + '_ {
+        self.storage.descriptors()
+    }
+    pub fn tentative(&self) -> Option<(PcmDescriptor, &[f32])> {
+        self.storage.tentative()
+    }
+    pub fn validate_complete(&self) -> Result<(), PcmCaptureError> {
+        self.storage.validate_complete()
+    }
+    pub(crate) fn binding(&self) -> SessionBinding {
+        self.storage.binding()
+    }
+    pub(crate) fn source_start(&self) -> SampleTime {
+        self.storage.source_start()
+    }
+}
+//! Canonical mapped-audio intent. Evidence creation remains a trusted host duty.
+use super::{context::RecordingContext, types::*};
+use crate::{
+    assets::{CanonicalAssetLease, PcmShape},
+    authoring::{
+        compilation::ConfirmationView,
+        operations::{
+            AffectedReference, AtomicEdit, InsertRecordedSampler, OperationDiagnostic,
+            OperationResult, PreparationByteCount, ProjectOperation, RecordedAudioDraft,
+        },
+        revision::ProjectSnapshot,
+    },
+    automation::SongTick,
+    document::Track,
+    identity::TrackId,
+    identity_table::EntityIdentity,
+};
+use std::marker::PhantomData;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[must_use]
+pub struct RecordedNominalFrame(u64);
+impl RecordedNominalFrame {
+    pub const fn new(value: u64) -> Self {
+        Self(value)
+    }
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+}
+
+/// Original whole-window endpoints. Musical ticks may collapse; PCM may not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct RecordedPcmMapping {
+    first: RecordedNominalFrame,
+    last: RecordedNominalFrame,
+    onset: SongTick,
+    end: SongTick,
+    onset_error: NativeFrameError,
+    end_error: NativeFrameError,
+}
+impl RecordedPcmMapping {
+    pub fn new(
+        first: RecordedNominalFrame,
+        last: RecordedNominalFrame,
+        onset: SongTick,
+        end: SongTick,
+        onset_error: NativeFrameError,
+        end_error: NativeFrameError,
+    ) -> Result<Self, RecordingError> {
+        if first >= last || onset > end {
+            return Err(RecordingError::Intent(
+                "audio mapping endpoints are reversed or PCM is empty",
+            ));
+        }
+        Ok(Self {
+            first,
+            last,
+            onset,
+            end,
+            onset_error,
+            end_error,
+        })
+    }
+    pub const fn first(&self) -> RecordedNominalFrame {
+        self.first
+    }
+    pub const fn last(&self) -> RecordedNominalFrame {
+        self.last
+    }
+    pub const fn onset(&self) -> SongTick {
+        self.onset
+    }
+    pub const fn end(&self) -> SongTick {
+        self.end
+    }
+    pub const fn onset_error(&self) -> NativeFrameError {
+        self.onset_error
+    }
+    pub const fn end_error(&self) -> NativeFrameError {
+        self.end_error
+    }
+}
+
+/// Trusted host evidence, not a certification obtained by implementing a trait.
+/// A qualified native host fixes one private evidence type whose constructor
+/// checks actual adoption, owner/session/sequence and original projection map.
+/// Reserve the complete declared charge before constructing it. Include all
+/// independent source pins, PCM, inline fields and owned backing capacities.
+pub trait RecordedPcmEvidence {
+    fn source_snapshot(&self) -> &ProjectSnapshot;
+    fn confirmation(&self) -> &ConfirmationView;
+    fn pcm(&self) -> &CanonicalAssetLease;
+    fn source_selection(&self) -> SourceInterval;
+    fn mapping(&self) -> &RecordedPcmMapping;
+    fn format(&self) -> PcmShape;
+    fn retained_bytes(&self) -> Result<RecordingBytes, RecordingError>;
+}
+
+/// Owns precisely the host's fixed evidence; offers no mutable or extraction API.
+#[must_use]
+pub struct OwnedAudioProjection<E> {
+    evidence: E,
+}
+impl<E: RecordedPcmEvidence> OwnedAudioProjection<E> {
+    pub fn from_evidence(evidence: E) -> Self {
+        Self { evidence }
+    }
+    pub fn source_snapshot(&self) -> &ProjectSnapshot {
+        self.evidence.source_snapshot()
+    }
+    pub fn confirmation(&self) -> &ConfirmationView {
+        self.evidence.confirmation()
+    }
+    pub fn pcm(&self) -> &CanonicalAssetLease {
+        self.evidence.pcm()
+    }
+    pub fn source_selection(&self) -> SourceInterval {
+        self.evidence.source_selection()
+    }
+    pub fn mapping(&self) -> &RecordedPcmMapping {
+        self.evidence.mapping()
+    }
+    pub fn format(&self) -> PcmShape {
+        self.evidence.format()
+    }
+    pub fn retained_bytes(&self) -> Result<RecordingBytes, RecordingError> {
+        let declared = self.evidence.retained_bytes()?;
+        if declared.as_u64()
+            < Self::minimum_retained_bytes(self.source_snapshot(), self.pcm())?.as_u64()
+        {
+            return Err(RecordingError::Capacity("audio evidence minimum retention"));
+        }
+        Ok(declared)
+    }
+    /// Minimum common material charge. The private host must add all other
+    /// owned fields/backing; this cannot inspect arbitrary E's heap storage.
+    pub fn minimum_retained_bytes(
+        source: &ProjectSnapshot,
+        pcm: &CanonicalAssetLease,
+    ) -> Result<RecordingBytes, RecordingError> {
+        let inline = u64::try_from(size_of::<E>()).map_err(|_| arithmetic())?;
+        let lease = InsertRecordedSampler::canonical_lease_bytes(pcm)?.as_u64();
+        let confirmation = ConfirmationView::backing_bytes()
+            .map_err(|_| arithmetic())?
+            .as_u64();
+        super::types::retained_pin_bytes(source)
+            .and_then(|n| n.checked_add(inline))
+            .and_then(|n| n.checked_add(lease))
+            .and_then(|n| n.checked_add(confirmation))
+            .map(RecordingBytes::new)
+            .ok_or_else(arithmetic)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct AudioDestination {
+    pub track: TrackId,
+    pub origin: SongTick,
+}
+
+#[must_use]
+pub struct AudioArmContext<E> {
+    base: ProjectSnapshot,
+    source: SourceInterval,
+    quantization: RecordingQuantization,
+    material: RecordedAudioDraft,
+    evidence: PhantomData<fn() -> E>,
+}
+/// Fixed recording transaction input, converted to the ordinary sole sampler
+/// insertion. No PCM or reusable source token can be supplied through this input.
+#[must_use]
+pub struct ImportRecordedAudio {
+    base: ProjectSnapshot,
+    source: SourceInterval,
+    quantization: RecordingQuantization,
+    material: RecordedAudioDraft,
+    acknowledge_original_tempo: bool,
+    recovery: Option<RecoverySelection>,
+}
+impl PartialEq for ImportRecordedAudio {
+    fn eq(&self, other: &Self) -> bool {
+        self.base.shares_lifetime(&other.base)
+            && self.base.revision() == other.base.revision()
+            && self.source == other.source
+            && self.quantization == other.quantization
+            && self.material == other.material
+            && self.acknowledge_original_tempo == other.acknowledge_original_tempo
+            && self.recovery == other.recovery
+    }
+}
+impl ImportRecordedAudio {
+    pub fn material(&self) -> &RecordedAudioDraft {
+        &self.material
+    }
+    pub fn base(&self) -> &ProjectSnapshot {
+        &self.base
+    }
+}
+impl<E: RecordedPcmEvidence> AudioArmContext<E> {
+    pub fn new(
+        base: ProjectSnapshot,
+        source: SourceInterval,
+        quantization: RecordingQuantization,
+        material: RecordedAudioDraft,
+    ) -> Result<Self, RecordingError> {
+        let context = Self {
+            base,
+            source,
+            quantization,
+            material,
+            evidence: PhantomData,
+        };
+        context.validate_arm()?;
+        Ok(context)
+    }
+    pub fn source(&self) -> SourceInterval {
+        self.source
+    }
+    pub fn material(&self) -> &RecordedAudioDraft {
+        &self.material
+    }
+    pub fn first_draft(
+        &self,
+        creation_limit: RecordingBytes,
+    ) -> Result<ImportRecordedAudio, RecordingError> {
+        self.attempt(
+            self.base.clone(),
+            AudioDestination {
+                track: self.material.track,
+                origin: self.material.trigger.start,
+            },
+            false,
+            None,
+            creation_limit,
+        )
+    }
+    /// Checked cold metadata construction. The caller's grant permits this
+    /// input copy only; owner admission independently checks retained capacity.
+    pub fn attempt(
+        &self,
+        base: ProjectSnapshot,
+        destination: AudioDestination,
+        acknowledge_original_tempo: bool,
+        recovery: Option<RecoverySelection>,
+        creation_limit: RecordingBytes,
+    ) -> Result<ImportRecordedAudio, RecordingError> {
+        let metadata = self.material.metadata_copy_bytes()?.as_u64();
+        let bytes = super::types::retained_pin_bytes(&base)
+            .and_then(|n| n.checked_add(u64::try_from(size_of::<ImportRecordedAudio>()).ok()?))
+            .and_then(|n| n.checked_add(metadata))
+            .ok_or_else(arithmetic)?;
+        if bytes > creation_limit.as_u64() {
+            return Err(RecordingError::Capacity("audio attempt construction"));
+        }
+        let mut material = self
+            .material
+            .copy_within(PreparationByteCount::new(creation_limit.as_u64()))?;
+        material.track = destination.track;
+        material.trigger.start = destination.origin;
+        let draft = ImportRecordedAudio {
+            base,
+            source: self.source,
+            quantization: self.quantization,
+            material,
+            acknowledge_original_tempo,
+            recovery,
+        };
+        self.validate_draft(&draft, false)?;
+        Ok(draft)
+    }
+}
+impl<E: RecordedPcmEvidence> super::context::sealed::Context for AudioArmContext<E> {}
+impl<E: RecordedPcmEvidence> RecordingContext for AudioArmContext<E> {
+    type Draft = ImportRecordedAudio;
+    type Projection = OwnedAudioProjection<E>;
+    fn base(&self) -> &ProjectSnapshot {
+        &self.base
+    }
+    fn draft_base(draft: &ImportRecordedAudio) -> &ProjectSnapshot {
+        &draft.base
+    }
+    fn arm_retained_bytes(&self) -> Result<RecordingBytes, RecordingError> {
+        let Self {
+            base,
+            source: _,
+            quantization: _,
+            material,
+            evidence: _,
+        } = self;
+        retention(base, material.metadata_bytes()?.as_u64())
+    }
+    fn first_draft_retained_bytes(&self) -> Result<RecordingBytes, RecordingError> {
+        retention(&self.base, self.material.metadata_copy_bytes()?.as_u64())
+    }
+    fn draft_retained_bytes(draft: &ImportRecordedAudio) -> Result<RecordingBytes, RecordingError> {
+        let ImportRecordedAudio {
+            base,
+            source: _,
+            quantization: _,
+            material,
+            acknowledge_original_tempo: _,
+            recovery: _,
+        } = draft;
+        retention(base, material.metadata_bytes()?.as_u64())
+    }
+    fn acknowledges_original_tempo(draft: &ImportRecordedAudio) -> bool {
+        draft.acknowledge_original_tempo
+    }
+    fn validate_arm(&self) -> Result<(), RecordingError> {
+        validate(&self.base, self.quantization, &self.material)
+    }
+    fn validate_draft(
+        &self,
+        draft: &ImportRecordedAudio,
+        first: bool,
+    ) -> Result<(), RecordingError> {
+        if draft.source != self.source
+            || draft.quantization != self.quantization
+            || !same_settings(&self.material, &draft.material)
+        {
+            return Err(RecordingError::Intent(
+                "audio retry cannot change armed source or material settings",
+            ));
+        }
+        if first
+            && (!draft.base.shares_lifetime(&self.base)
+                || draft.base.revision() != self.base.revision()
+                || draft.material.track != self.material.track
+                || draft.material.trigger.start != self.material.trigger.start
+                || draft.acknowledge_original_tempo
+                || draft.recovery.is_some())
+        {
+            return Err(RecordingError::Intent(
+                "first audio attempt must match its armed intent",
+            ));
+        }
+        validate(&draft.base, draft.quantization, &draft.material)
+    }
+    fn validate_recovery(draft: &ImportRecordedAudio) -> Result<(), RecordingError> {
+        if draft.recovery.is_some() {
+            return Err(RecordingError::Intent("audio recovery is not implemented"));
+        }
+        Ok(())
+    }
+    fn prepare_edit(
+        &self,
+        draft: &ImportRecordedAudio,
+        projection: &OwnedAudioProjection<E>,
+        limits: RecordingLimits,
+    ) -> Result<AtomicEdit, RecordingError> {
+        self.validate_draft(draft, false)?;
+        Self::validate_recovery(draft)?;
+        let source = projection.source_snapshot();
+        let map = projection.mapping();
+        if !source.shares_lifetime(&self.base)
+            || source.document().data().transport != self.base.document().data().transport
+            || projection.confirmation().revision() != source.revision()
+            || projection.source_selection() != self.source
+            || projection.pcm().asset().pcm_shape() != Some(projection.format())
+            || projection.format().frames().as_u64() != map.last.as_u64() - map.first.as_u64()
+            || map.onset < self.source.start()
+            || map.end > self.source.end()
+        {
+            return Err(RecordingError::Intent(
+                "audio evidence does not match the original source window",
+            ));
+        }
+        let snapped = super::notes::quantize(map.onset.as_u64(), self.quantization)?;
+        if snapped < self.source.start().as_u64() || snapped > self.source.end().as_u64() {
+            return Err(RecordingError::Intent(
+                "quantized audio onset is outside the source interval",
+            ));
+        }
+        let origin = draft
+            .material
+            .trigger
+            .start
+            .as_u64()
+            .checked_add(snapped - self.source.start().as_u64())
+            .ok_or_else(arithmetic)?;
+        let _end = origin
+            .checked_add(draft.material.trigger.length.as_u64())
+            .ok_or_else(arithmetic)?;
+        let remaining = projection_capacity(projection, limits)?;
+        let mut request = InsertRecordedSampler::copy_from_lease(
+            projection.pcm(),
+            &draft.material,
+            PreparationByteCount::new(remaining),
+        )?;
+        request.set_recorded_origin(SongTick::new(origin));
+        Ok(AtomicEdit::single(ProjectOperation::InsertRecordedSampler(
+            Box::new(request),
+        )))
+    }
+    fn check_preparation(
+        snapshot: &ProjectSnapshot,
+        edit: &AtomicEdit,
+        projection: &OwnedAudioProjection<E>,
+        limits: RecordingLimits,
+    ) -> Result<(), RecordingError> {
+        let [ProjectOperation::InsertRecordedSampler(request)] = edit.operations() else {
+            return Err(RecordingError::Intent(
+                "audio recording requires one sampler insertion",
+            ));
+        };
+        let remaining = projection_capacity(projection, limits)?;
+        let growth = u64::try_from(
+            request
+                .candidate_growth_bound(PreparationByteCount::new(remaining))?
+                .get(),
+        )
+        .map_err(|_| arithmetic())?;
+        let (preparation, receipt) = candidate_bound(snapshot, request.pcm(), growth)?;
+        if preparation > limits.preparation_bytes.as_u64()
+            || receipt > limits.receipt_bytes.as_u64()
+        {
+            return Err(RecordingError::Capacity(
+                "audio candidate or receipt entitlement",
+            ));
+        }
+        Ok(())
+    }
+}
+fn arithmetic() -> RecordingError {
+    RecordingError::Capacity("audio retention or mapping arithmetic")
+}
+fn retention(base: &ProjectSnapshot, metadata: u64) -> Result<RecordingBytes, RecordingError> {
+    super::types::retained_pin_bytes(base)
+        .and_then(|n| n.checked_add(metadata))
+        .map(RecordingBytes::new)
+        .ok_or_else(arithmetic)
+}
+fn same_settings(a: &RecordedAudioDraft, b: &RecordedAudioDraft) -> bool {
+    let RecordedAudioDraft {
+        sample,
+        map,
+        sampler,
+        trigger,
+        track: _,
+        mode,
+    } = a;
+    let super::super::operations::RecordedAudioTrigger {
+        name,
+        description,
+        start: _,
+        length,
+        velocity,
+    } = trigger;
+    *sample == b.sample
+        && *map == b.map
+        && *sampler == b.sampler
+        && *mode == b.mode
+        && *name == b.trigger.name
+        && *description == b.trigger.description
+        && *length == b.trigger.length
+        && *velocity == b.trigger.velocity
+}
+fn validate(
+    base: &ProjectSnapshot,
+    quantization: RecordingQuantization,
+    material: &RecordedAudioDraft,
+) -> Result<(), RecordingError> {
+    InsertRecordedSampler::validate(material)
+        .map_err(|_| RecordingError::Intent("invalid audio material or unsupported replace"))?;
+    if matches!(quantization, RecordingQuantization::Grid(span) if span.as_u64()==0) {
+        return Err(RecordingError::Intent("quantization grid must be positive"));
+    }
+    if !base.document().data().tracks.iter().any(
+        |t| matches!(t, Track::Instrument(t) if t.id == material.track && t.instrument.is_none()),
+    ) {
+        return Err(RecordingError::Intent(
+            "audio destination requires an existing unbound instrument track",
+        ));
+    }
+    let _end = material
+        .trigger
+        .start
+        .as_u64()
+        .checked_add(material.trigger.length.as_u64())
+        .ok_or_else(arithmetic)?;
+    Ok(())
+}
+fn projection_capacity<E: RecordedPcmEvidence>(
+    projection: &OwnedAudioProjection<E>,
+    limits: RecordingLimits,
+) -> Result<u64, RecordingError> {
+    limits
+        .projection_bytes
+        .as_u64()
+        .checked_sub(projection.retained_bytes()?.as_u64())
+        .ok_or(RecordingError::Capacity(
+            "audio evidence projection entitlement",
+        ))
+}
+fn candidate_bound(
+    snapshot: &ProjectSnapshot,
+    pcm: &CanonicalAssetLease,
+    growth: u64,
+) -> Result<(u64, u64), RecordingError> {
+    let entities = 12usize
+        .checked_mul(size_of::<EntityIdentity>())
+        .and_then(|n| n.checked_add(13usize.checked_mul(size_of::<AffectedReference>())?))
+        .and_then(|n| n.checked_mul(2))
+        .and_then(|n| u64::try_from(n).ok())
+        .ok_or_else(arithmetic)?;
+    let fixed =
+        u64::try_from(size_of::<OperationResult>() + 2 * size_of::<OperationDiagnostic>() + 1024)
+            .map_err(|_| arithmetic())?
+            .max(2048);
+    let receipt = entities.checked_add(fixed).ok_or_else(arithmetic)?;
+    let lease = InsertRecordedSampler::canonical_lease_bytes(pcm)?.as_u64();
+    let preparation = super::types::pin_bytes(snapshot)
+        .and_then(|n| n.checked_mul(4))
+        .and_then(|n| n.checked_add(growth.checked_mul(2)?))
+        .and_then(|n| n.checked_add(lease.checked_mul(4)?))
+        .and_then(|n| n.checked_add(receipt.checked_mul(3)?))
+        .ok_or_else(arithmetic)?;
+    Ok((preparation, receipt))
+}
+
+#[cfg(test)]
+#[path = "audio_tests.rs"]
+mod tests;
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:99:pub(super) struct NativePcmEvidence {
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:108:impl RecordedPcmEvidence for NativePcmEvidence {
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:188:        u64::try_from(size_of::<NativePcmEvidence>()).map_err(|_| overflow())?,
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:202:        context: &RecordingIntent<NativePcmEvidence>,
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:590:            quality: Some(NativePcmQuality {
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:601:    pub(super) fn project_pcm(
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:605:    ) -> std::result::Result<RecordingProjection<NativePcmEvidence>, BackendError> {
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:636:        let reduced = RecordingProjection::<NativePcmEvidence>::audio_limits(limits)
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:662:        let evidence = NativePcmEvidence {
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:685:            || current.quality != expected.quality
+crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs:690:                "native source cut does not match quiescent current quality",
+
+exec
+/bin/bash -lc "sed -n '1,205p' crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs; sed -n '470,725p' crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs; cat crates/synth_project_v2/src/authoring/recording/commit.rs" in /home/per/github/pertylizer
+ succeeded in 0ms:
+//! Actual finite software PCM sources under the managed serial owner.
+use super::*;
+use synth_engine_v2::{
+    host::{ConnectionGeneration, OutputFormat, audio_input::InputFrame, session::PlaybackState},
+    quantities::RecordCount,
+    recording::pcm::{
+        PcmCaptureRequest, PcmCaptureStatus, PcmCaptureStorageQuote, PcmProjectionInput,
+        PcmProjectionStorageInput, PreparedPcmCapture,
+    },
+    tempo::{MusicalTick, projection::ProjectionInterval},
+    time::FrameCount,
+};
+use synth_project_v2::{
+    assets::{
+        CanonicalAsset, CanonicalAssetLease, CanonicalPcmStorageQuote, PcmShape,
+        SourceChannelCount, SourceFrameCount, SourceSampleRate,
+    },
+    authoring::{
+        compilation::{CompilationSequence, ConfirmationView},
+        revision::ProjectRevision,
+    },
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(super) struct NativeTakeId(u64);
+#[derive(Clone, Copy)]
+#[must_use]
+pub(super) struct NativeTakeSequence(u64);
+impl NativeTakeSequence {
+    pub(super) const ZERO: Self = Self(0);
+    fn next(self) -> std::result::Result<NativeTakeId, BackendError> {
+        self.0
+            .checked_add(1)
+            .map(NativeTakeId)
+            .ok_or(BackendError::State("native take identity exhausted"))
+    }
+}
+pub(super) struct NativePcmInput {
+    pub(super) samples: Vec<f32>,
+    pub(super) rate: SourceSampleRate,
+    pub(super) layout: synth_engine_v2::quantities::ChannelLayout,
+    /// Explicit source selection trim, relative to the actual compiled interval.
+    pub(super) trim_start: FrameCount,
+    pub(super) trim_end: FrameCount,
+}
+pub(super) enum NativeArmInput {
+    Pcm(NativePcmInput),
+    /// A denial-only request while the real note-source path is still pending.
+    NotesUnavailable,
+}
+pub(super) enum NativeCaptureInput {
+    Stop,
+}
+
+pub(super) struct NativePcmArm {
+    input: NativePcmInput,
+    request: PcmCaptureRequest,
+    interval: ProjectionInterval,
+    selection: SourceInterval,
+    binding: family::NativeBinding,
+    session: RuntimeSessionId,
+    sequence: CompilationSequence,
+    revision: ProjectRevision,
+    clock: SampleTime,
+    charge: RecordingBytes,
+}
+impl NativePcmArm {
+    pub(super) const fn charge(&self) -> RecordingBytes {
+        self.charge
+    }
+}
+pub(super) struct NativePcmSlot {
+    id: NativeTakeId,
+    raw: Option<PreparedPcmCapture>,
+    source: ProjectSnapshot,
+    confirmation: ConfirmationView,
+    binding: family::NativeBinding,
+    generation: ConnectionGeneration,
+    request: PcmCaptureRequest,
+    rate: SourceSampleRate,
+    selection: SourceInterval,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct NativePcmQuality {
+    status: PcmCaptureStatus,
+    pub(super) generation: ConnectionGeneration,
+    pub(super) frames: FrameCount,
+    descriptors: NativeDescriptorCount,
+    tentative: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+struct NativeDescriptorCount(usize);
+pub(super) struct NativeSourceReservation<'a> {
+    _backend: &'a mut NativeBackend,
+}
+
+pub(super) struct NativePcmEvidence {
+    source: ProjectSnapshot,
+    confirmation: ConfirmationView,
+    pcm: CanonicalAssetLease,
+    selection: SourceInterval,
+    mapping: RecordedPcmMapping,
+    format: PcmShape,
+    retained: RecordingBytes,
+}
+impl RecordedPcmEvidence for NativePcmEvidence {
+    fn source_snapshot(&self) -> &ProjectSnapshot {
+        &self.source
+    }
+    fn confirmation(&self) -> &ConfirmationView {
+        &self.confirmation
+    }
+    fn pcm(&self) -> &CanonicalAssetLease {
+        &self.pcm
+    }
+    fn source_selection(&self) -> SourceInterval {
+        self.selection
+    }
+    fn mapping(&self) -> &RecordedPcmMapping {
+        &self.mapping
+    }
+    fn format(&self) -> PcmShape {
+        self.format
+    }
+    fn retained_bytes(&self) -> std::result::Result<RecordingBytes, RecordingError> {
+        Ok(self.retained)
+    }
+}
+fn overflow() -> BackendError {
+    BackendError::State("native source storage arithmetic overflow")
+}
+fn pcm_error(error: synth_engine_v2::recording::pcm::PcmCaptureError) -> BackendError {
+    use synth_engine_v2::recording::{CaptureError, pcm::PcmCaptureError as E};
+    let message = match error {
+        E::Storage(CaptureError::ByteBudget { .. }) => {
+            "native PCM exceeds the shared Core custody byte limit"
+        }
+        E::Storage(CaptureError::ResultsFull) => {
+            "native PCM shared Core result entitlements are full"
+        }
+        E::Storage(CaptureError::MissingConfiguration) => {
+            "native PCM capture settings are incomplete"
+        }
+        E::Storage(CaptureError::LayoutOverflow) => "native PCM storage layout is unrepresentable",
+        E::Storage(CaptureError::Allocation) => "native PCM storage allocation failed",
+        E::Storage(_) => "native PCM Core capture reservation contract refused",
+        E::SourceShape => "native PCM source values or geometry are invalid",
+        E::Rate => "native PCM source rate differs from the actual native session",
+        E::Range => "native PCM source or capture interval is unrepresentable",
+        E::FrameBudget => "native PCM source or selected frames exceed the Core frame limit",
+        E::DescriptorBudget => "native PCM descriptors cannot cover the selected source quanta",
+        E::IdentityExhausted => "native PCM source identity exhausted",
+        E::Foreign => "native PCM belongs to another actual session family",
+        E::Binding => "native PCM plan or epoch differs from the installed native pair",
+        E::Retained => "native PCM attachment is already retained",
+        E::MissedStart => "native PCM source start is behind the actual render clock",
+        E::Closed => "native PCM actual session is closed or changing plans",
+        E::ConfigurationChanged => "native PCM custody settings changed with retained takes",
+        E::Custody => "native PCM shared custody accounting is unavailable",
+        E::MissingProjection => "native PCM has no retained original musical map",
+        E::ProjectionRate => "native PCM original map and source rates differ",
+        E::Projection(_) => "native PCM original map cannot project the selected interval",
+        E::Incomplete => "native PCM source is not complete",
+        E::Chain => "native PCM retained descriptor chain is invalid",
+    };
+    BackendError::State(message)
+}
+fn snapshot_bytes(source: &ProjectSnapshot) -> std::result::Result<u64, BackendError> {
+    source
+        .retained_storage_bytes()
+        .map(|n| n.as_u64())
+        .map_err(|_| overflow())
+}
+fn sum(values: &[u64]) -> std::result::Result<u64, BackendError> {
+    values
+        .iter()
+        .try_fold(0u64, |n, value| n.checked_add(*value).ok_or_else(overflow))
+}
+fn evidence_quote(
+    source: &ProjectSnapshot,
+    shape: PcmShape,
+    construction: bool,
+) -> std::result::Result<RecordingBytes, BackendError> {
+    let pcm = CanonicalPcmStorageQuote::for_shape(shape).map_err(|_| overflow())?;
+    Ok(RecordingBytes::new(sum(&[
+        u64::try_from(size_of::<NativePcmEvidence>()).map_err(|_| overflow())?,
+        snapshot_bytes(source)?,
+        ConfirmationView::backing_bytes()?.as_u64(),
+        if construction {
+            pcm.construction_bytes()
+        } else {
+            pcm.retained_bytes()
+        }
+        .as_u64(),
+    ])?))
+}
+impl NativeBackend {
+    pub(super) fn prepare_pcm_arm(
+        &self,
+        context: &RecordingIntent<NativePcmEvidence>,
+        current: &ApplicationRead,
+        input: NativeArmInput,
+    ) -> std::result::Result<NativePcmArm, BackendError> {
+            || raw.window().epoch() != slot.binding.epoch
+            || raw.window().start() != slot.request.start
+            || raw.window().end() != slot.request.end
+            || raw.format() != slot.request.format
+        {
+            return Err(BackendError::State(
+                "registered native raw source binding changed",
+            ));
+        }
+        Ok(raw)
+    }
+    pub(super) fn pcm_active(&self) -> bool {
+        let active = |raw: &PreparedPcmCapture| {
+            matches!(
+                raw.status(),
+                PcmCaptureStatus::Armed | PcmCaptureStatus::Capturing
+            )
+        };
+        self.attached_pcm().is_some_and(active)
+            || self
+                .sources
+                .iter()
+                .flatten()
+                .filter_map(|slot| slot.raw.as_ref())
+                .any(active)
+    }
+    pub(super) fn detach_terminal_pcm(&mut self) -> std::result::Result<(), BackendError> {
+        let Some(raw) = self.attached_pcm() else {
+            return Ok(());
+        };
+        if matches!(
+            raw.status(),
+            PcmCaptureStatus::Armed | PcmCaptureStatus::Capturing
+        ) {
+            return Ok(());
+        }
+        let generation = raw.source_generation();
+        let index = self
+            .sources
+            .iter()
+            .position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|slot| slot.generation == generation && slot.raw.is_none())
+            })
+            .ok_or(BackendError::State(
+                "terminal native source has no empty registered slot",
+            ))?;
+        let id = self.sources[index]
+            .as_ref()
+            .ok_or(BackendError::State("terminal source slot disappeared"))?
+            .id;
+        self.raw(id)?;
+        // Validate destination and identity before moving anything. This move
+        // is cold and never releases actual raw data or its custody entitlement.
+        let slot =
+            self.sources
+                .get_mut(index)
+                .and_then(Option::as_mut)
+                .ok_or(BackendError::State(
+                    "terminal source destination disappeared",
+                ))?;
+        let raw = self
+            .session
+            .as_mut()
+            .and_then(|family| family.core.as_mut())
+            .and_then(|core| core.audio.take_pcm_capture())
+            .ok_or(BackendError::State("terminal native raw owner disappeared"))?;
+        slot.raw = Some(raw);
+        Ok(())
+    }
+    pub(super) fn consume_pcm(
+        &mut self,
+        take: NativeTakeId,
+        NativeCaptureInput::Stop: NativeCaptureInput,
+    ) -> std::result::Result<(), BackendError> {
+        let raw = self.raw(take)?;
+        let generation = raw.source_generation();
+        if self.slot(take)?.raw.is_some() {
+            return Ok(());
+        }
+        let index = self
+            .sources
+            .iter()
+            .position(|slot| {
+                slot.as_ref().is_some_and(|slot| {
+                    slot.id == take && slot.generation == generation && slot.raw.is_none()
+                })
+            })
+            .ok_or(BackendError::State("native stop lost registered source"))?;
+        let slot = self
+            .sources
+            .get_mut(index)
+            .and_then(Option::as_mut)
+            .ok_or(BackendError::State("native stop destination disappeared"))?;
+        let raw = self
+            .session
+            .as_mut()
+            .and_then(|family| family.core.as_mut())
+            .and_then(|core| core.audio.take_pcm_capture())
+            .ok_or(BackendError::State("native stop lost actual raw owner"))?;
+        slot.raw = Some(raw);
+        Ok(())
+    }
+    pub(super) fn observe_pcm(
+        &self,
+        take: NativeTakeId,
+    ) -> std::result::Result<BackendObservation<NativePcmQuality>, BackendError> {
+        let raw = self.raw(take)?;
+        let frames = FrameCount::new(
+            u64::try_from(raw.qualified_samples().len() / raw.format().layout.channels())
+                .map_err(|_| overflow())?,
+        );
+        let status = raw.status();
+        let state = match status {
+            PcmCaptureStatus::Armed | PcmCaptureStatus::Capturing => CaptureState::ArmedOrActive,
+            PcmCaptureStatus::Complete => CaptureState::Complete,
+            PcmCaptureStatus::Interrupted(_) => CaptureState::Interrupted,
+        };
+        Ok(BackendObservation {
+            state,
+            quality: Some(NativePcmQuality {
+                status,
+                generation: raw.source_generation(),
+                frames,
+                descriptors: NativeDescriptorCount(raw.descriptors().count()),
+                tentative: raw.tentative().is_some(),
+            }),
+            sources_quiescent: !matches!(state, CaptureState::ArmedOrActive),
+            saturated: false,
+        })
+    }
+    pub(super) fn project_pcm(
+        &mut self,
+        take: NativeTakeId,
+        limits: RecordingLimits,
+    ) -> std::result::Result<RecordingProjection<NativePcmEvidence>, BackendError> {
+        self.detach_terminal_pcm()?;
+        let slot = self.slot(take)?;
+        let raw = self.raw(take)?;
+        raw.validate_complete().map_err(pcm_error)?;
+        if slot.source.revision() != slot.confirmation.revision()
+            || !slot.confirmation.is_charged_to(&self.storage)
+            || self.status.binding.as_ref().is_none_or(|(owner, session)| {
+                owner != slot.confirmation.owner_identity()
+                    || *session != slot.confirmation.session()
+            })
+        {
+            return Err(BackendError::State(
+                "original native source observation or ledger is foreign",
+            ));
+        }
+        let projection = raw.projection().map_err(pcm_error)?;
+        if projection.anchor() != slot.request.anchor {
+            return Err(BackendError::State(
+                "original native PCM map anchor changed",
+            ));
+        }
+        let shape = PcmShape::new(
+            slot.rate,
+            SourceChannelCount::try_from(
+                u32::try_from(raw.format().layout.channels()).map_err(|_| overflow())?,
+            )
+            .map_err(|_| overflow())?,
+            SourceFrameCount::try_from(raw.window().end().as_u64() - raw.window().start().as_u64())
+                .map_err(|_| overflow())?,
+        );
+        let reduced = RecordingProjection::<NativePcmEvidence>::audio_limits(limits)
+            .map_err(|_| overflow())?;
+        let construction = evidence_quote(&slot.source, shape, true)?;
+        if construction.as_u64() > reduced.projection_bytes.as_u64() {
+            return Err(BackendError::State(
+                "native PCM projection construction exceeds its row grant",
+            ));
+        }
+        let start = projection.start();
+        let end = projection.end();
+        let mapping = RecordedPcmMapping::new(
+            RecordedNominalFrame::new(start.nominal().as_u64()),
+            RecordedNominalFrame::new(end.nominal().as_u64()),
+            synth_project_v2::automation::SongTick::new(start.projected().tick().as_u64()),
+            synth_project_v2::automation::SongTick::new(end.projected().tick().as_u64()),
+            NativeFrameError::new(start.projected().error().as_i64()),
+            NativeFrameError::new(end.projected().error().as_i64()),
+        )
+        .map_err(|_| BackendError::State("native original PCM endpoint mapping is invalid"))?;
+        let canonical = CanonicalPcmStorageQuote::for_shape(shape).map_err(|_| overflow())?;
+        let pcm = CanonicalAsset::pcm_lease_bounded(
+            shape,
+            projection.samples(),
+            canonical.construction_bytes(),
+        )
+        .map_err(|_| BackendError::State("canonical PCM conversion refused its admitted quote"))?;
+        let evidence = NativePcmEvidence {
+            source: slot.source.clone(),
+            confirmation: slot.confirmation.clone(),
+            pcm,
+            selection: slot.selection,
+            mapping,
+            format: shape,
+            retained: evidence_quote(&slot.source, shape, false)?,
+        };
+        RecordingProjection::audio(OwnedAudioProjection::from_evidence(evidence), limits).map_err(
+            |_| BackendError::State("native PCM evidence exceeded its common projection grant"),
+        )
+    }
+    fn check_cut(
+        &self,
+        take: NativeTakeId,
+        expected: BackendObservation<NativePcmQuality>,
+    ) -> std::result::Result<(), BackendError> {
+        let current = self.observe_pcm(take)?;
+        if self.pcm_active()
+            || !current.sources_quiescent
+            || current.state == CaptureState::ArmedOrActive
+            || current.state != expected.state
+            || current.quality != expected.quality
+            || current.sources_quiescent != expected.sources_quiescent
+            || current.saturated != expected.saturated
+        {
+            return Err(BackendError::State(
+                "native source cut does not match quiescent current quality",
+            ));
+        }
+        Ok(())
+    }
+    pub(super) fn reserve_pcm(
+        &mut self,
+        take: NativeTakeId,
+        expected: BackendObservation<NativePcmQuality>,
+    ) -> std::result::Result<NativeSourceReservation<'_>, BackendError> {
+        self.check_cut(take, expected)?;
+        Ok(NativeSourceReservation { _backend: self })
+    }
+    pub(super) fn discard_pcm(
+        &mut self,
+        take: NativeTakeId,
+        expected: BackendObservation<NativePcmQuality>,
+    ) -> std::result::Result<(), BackendError> {
+        self.check_cut(take, expected)?;
+        self.detach_terminal_pcm()?;
+        let index = self
+            .sources
+            .iter()
+            .position(|slot| {
+                slot.as_ref()
+                    .is_some_and(|slot| slot.id == take && slot.raw.is_some())
+            })
+            .ok_or(BackendError::State(
+                "native disposal lost its detached source",
+            ))?;
+        // Raw data and immutable source/read views disappear before the owner
+        // refunds the row. The take counter is never reset or reused.
+        self.sources[index] = None;
+        Ok(())
+    }
+}
+//! All fallible work precedes the backend's final exclusive source reservation.
+use super::*;
+use crate::authoring::{
+    application::ApplicationReservation,
+    operations::{DiagnosticCode, DiagnosticPath, DiagnosticSeverity, OperationDiagnostic},
+};
+
+impl<P, B: CaptureBackend> RecordingOwner<P, B> {
+    /// Fix one exact attempt input and stage its complete canonical candidate.
+    /// This call is cold. It retains refusals as well as successful preparations.
+    pub fn prepare_commit(
+        &mut self,
+        attempt: &AttemptCapability,
+        draft: <B::Context as RecordingContext>::Draft,
+    ) -> Result<(), RecordingError> {
+        let index = self.index(attempt.capture())?;
+        let row = self.row(index)?;
+        if row.attempt != *attempt {
+            return Err(RecordingError::Expired);
+        }
+        if row.draft.as_ref().is_some_and(|fixed| *fixed != draft) {
+            return Err(RecordingError::PayloadMismatch);
+        }
+        if row.result.is_some() || row.prepared.is_some() {
+            return Ok(());
+        }
+        // Bind the input even if ordinary admission later exhausts its counter.
+        // A subsequent call can only retry this same payload.
+        if row.draft.is_none() {
+            draft_pins(row, &draft, self.limits.pinned_bytes)?;
+            self.row_mut(index)?.draft = Some(draft);
+        } else {
+            // Equal replay inputs need no second retained metadata owner.
+            drop(draft);
+        }
+        self.refresh(index)?;
+        // The minimum refusal itself pins the actual current document. Check
+        // that entitlement before admitting an operation or building a candidate.
+        let current = self.application.read().snapshot().clone();
+        if pin_bytes(&current)
+            .and_then(|n| n.checked_add(2048))
+            .is_none_or(|n| n > self.limits.preparation_bytes.as_u64())
+        {
+            self.row_mut(index)?.admission_refused = true;
+            return Err(RecordingError::Capacity("minimum prepared refusal storage"));
+        }
+        let candidate = self.prepare_edit(index).and_then(|edit| {
+            let projection = self
+                .row(index)?
+                .projection
+                .as_ref()
+                .ok_or(RecordingError::Unresolved)?;
+            B::Context::check_preparation(&current, &edit, projection, self.limits)?;
+            Ok(edit)
+        });
+        let expected = {
+            let fixed = self
+                .row(index)?
+                .draft
+                .as_ref()
+                .ok_or(RecordingError::Unresolved)?;
+            B::Context::draft_base(fixed).revision().expected()
+        };
+        let prepared = match candidate {
+            Ok(edit) => self.application.prepare(expected, edit),
+            Err(error) => self
+                .application
+                .prepare_refusal(recording_diagnostic(&error)),
+        };
+        let mut prepared = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                self.row_mut(index)?.admission_refused = true;
+                return Err(error.into());
+            }
+        };
+        if prepared
+            .retained_bytes()
+            .is_none_or(|n| n > self.limits.preparation_bytes.as_u64())
+            || prepared
+                .receipt_bytes()
+                .and_then(|n| n.checked_add(quality_diagnostic_bytes()?))
+                .is_none_or(|n| n > self.limits.receipt_bytes.as_u64())
+        {
+            prepared = prepared.refusal(recording_diagnostic(&RecordingError::Capacity(
+                "prepared candidate or receipt storage",
+            )));
+        }
+        if prepared
+            .retained_bytes()
+            .is_none_or(|n| n > self.limits.preparation_bytes.as_u64())
+            || prepared
+                .receipt_bytes()
+                .and_then(|n| n.checked_add(quality_diagnostic_bytes()?))
+                .is_none_or(|n| n > self.limits.receipt_bytes.as_u64())
+        {
+            // Defensive against a future change to the ordinary result shape.
+            // Never retain even a refusal beyond its charged entitlement.
+            self.row_mut(index)?.admission_refused = true;
+            return Err(RecordingError::Capacity("prepared refusal storage"));
+        }
+        let row = self.row_mut(index)?;
+        row.prepared = Some(prepared);
+        row.prepared_quality = Some(row.version);
+        row.admission_refused = false;
+        Ok(())
+    }
+
+    fn prepare_edit(&mut self, index: usize) -> Result<AtomicEdit, RecordingError> {
+        let row = self.row(index)?;
+        let draft = row.draft.as_ref().ok_or(RecordingError::Unresolved)?;
+        validate_attempt(row, draft, row.attempt.ordinal == 1)?;
+        if self.backend.has_active_capture() {
+            return Err(RecordingError::ActiveCapture);
+        }
+        if row.observation.state != CaptureState::Complete || row.observation.saturated {
+            return Err(RecordingError::Unresolved);
+        }
+        let take = row.take;
+        // A failed ordinary admission can leave a projection without a prepared
+        // result. Release that owner before constructing a replacement: the row
+        // reserves one projection peak, including during same-payload retries.
+        drop(self.row_mut(index)?.projection.take());
+        let projection = self.backend.project(take, self.limits)?;
+        let row = self.row(index)?;
+        let draft = row.draft.as_ref().ok_or(RecordingError::Unresolved)?;
+        let edit = row.arm.prepare_edit(draft, &projection, self.limits)?;
+        let tempo_differs = B::Context::draft_base(draft).document().data().transport
+            != row.arm.base().document().data().transport;
+        let row = self.row_mut(index)?;
+        row.projection = Some(projection);
+        row.tempo_differs = tempo_differs;
+        Ok(edit)
+    }
+
+    /// Recheck canonical ownership and source quality, then publish exactly once.
+    /// Source reservation remains borrowed until the historical result is stored.
+    pub fn publish_commit(
+        &mut self,
+        attempt: &AttemptCapability,
+    ) -> Result<CommitReply<'_, B>, RecordingError> {
+        let index = self.index(attempt.capture())?;
+        if self.row(index)?.attempt != *attempt {
+            return Err(RecordingError::Expired);
+        }
+        if self.row(index)?.result.is_none() {
+            self.refresh(index)?;
+            let fault = if self.backend.has_active_capture() {
+                Some(RecordingError::ActiveCapture)
+            } else if self.row(index)?.prepared_quality != Some(self.row(index)?.version)
+                || self.row(index)?.observation.state != CaptureState::Complete
+                || self.row(index)?.observation.saturated
+            {
+                Some(RecordingError::Unresolved)
+            } else {
+                None
+            };
+            let mut prepared = self
+                .row_mut(index)?
+                .prepared
+                .take()
+                .ok_or(RecordingError::Busy)?;
+            if let Some(error) = fault {
+                prepared = prepared.refusal(recording_diagnostic(&error));
+            }
+            let changes_document = prepared.changes_document();
+            let row = self.slots[index]
+                .row
+                .as_mut()
+                .ok_or(RecordingError::Expired)?;
+            match self.application.reserve(prepared) {
+                ApplicationReservation::Foreign(prepared) => {
+                    row.prepared = Some(prepared);
+                    return Err(RecordingError::Intent(
+                        "recording preparation belongs to another application",
+                    ));
+                }
+                ApplicationReservation::Refused(result) => {
+                    row.result = Some(result.into_parts().0);
+                }
+                ApplicationReservation::Ready(reserved) => {
+                    if !changes_document {
+                        row.result = Some(reserved.publish().into_parts().0);
+                    } else {
+                        // The backend independently rechecks its actual binding,
+                        // all active captures and its finite source publication fence.
+                        match self.backend.reserve(row.take, row.observation) {
+                            Err(error) => {
+                                row.result = Some(
+                                    reserved
+                                        .refuse(recording_diagnostic(&error.into()))
+                                        .into_parts()
+                                        .0,
+                                );
+                            }
+                            Ok(source) => {
+                                let (operation, scheduling) = reserved.publish().into_parts();
+                                row.result = Some(operation);
+                                // No fallible operation, allocation or notification
+                                // occurs between the final source cut and storage.
+                                drop(source);
+                                row.scheduling_failure = scheduling.schedule().into_parts().1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Replays expose current quality separately from immutable history.
+        self.refresh_for_reply(index)?;
+        let runtime = self.application.read().runtime().clone();
+        let row = self.row(index)?;
+        let historical = row.result.as_ref().ok_or(RecordingError::Busy)?;
+        Ok(CommitReply {
+            binding: ResultBinding {
+                attempt: attempt.clone(),
+                operation: historical.id(),
+            },
+            historical,
+            quality: quality(row),
+            projection: row.projection.as_ref(),
+            original_tempo_differs: row.tempo_differs,
+            scheduling_failure: row.scheduling_failure.as_ref(),
+            runtime,
+            quality_observation_failure: row.observation_failure.as_ref(),
+        })
+    }
+
+    pub fn commit(
+        &mut self,
+        attempt: &AttemptCapability,
+        draft: <B::Context as RecordingContext>::Draft,
+    ) -> Result<CommitReply<'_, B>, RecordingError> {
+        self.prepare_commit(attempt, draft)?;
+        self.publish_commit(attempt)
+    }
+}
+
+pub(super) fn recording_diagnostic(error: &RecordingError) -> OperationDiagnostic {
+    let code = match error {
+        RecordingError::Capacity(_)
+        | RecordingError::AudioMaterial(
+            crate::authoring::operations::RecordedAudioMaterialError::Capacity { .. }
+            | crate::authoring::operations::RecordedAudioMaterialError::Allocation(_)
+            | crate::authoring::operations::RecordedAudioMaterialError::GrantedCapacity
+            | crate::authoring::operations::RecordedAudioMaterialError::Arithmetic,
+        ) => DiagnosticCode::ResourceLimit,
+        RecordingError::CounterExhausted => DiagnosticCode::CounterExhausted,
+        _ => DiagnosticCode::InvalidOperation,
+    };
+    // Backend messages are untrusted variable text. Receipt reservations cover
+    // this bounded diagnostic even when preparation itself cannot be retained.
+    let mut message = BoundedDiagnostic(String::with_capacity(512));
+    // Formatting writes directly into bounded storage. It never first copies
+    // the complete backend-controlled message into an intermediate String.
+    let formatted = std::fmt::write(&mut message, format_args!("{error}"));
+    debug_assert!(
+        formatted.is_ok(),
+        "bounded diagnostic formatting is infallible"
+    );
+    OperationDiagnostic {
+        code,
+        severity: DiagnosticSeverity::Error,
+        path: DiagnosticPath::Candidate,
+        message: message.0,
+    }
+}
+
+struct BoundedDiagnostic(String);
+
+fn quality_diagnostic_bytes() -> Option<u64> {
+    u64::try_from(512 + size_of::<OperationDiagnostic>()).ok()
+}
+impl std::fmt::Write for BoundedDiagnostic {
+    fn write_str(&mut self, value: &str) -> std::fmt::Result {
+        let mut end = value.len().min(512 - self.0.len());
+        while !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.0.push_str(&value[..end]);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backend_diagnostic_formats_into_bounded_storage_without_full_message_copy() {
+        let error = RecordingError::Backend(BackendError::Message("é".repeat(1_000_000)));
+        let mut result = None;
+        let allocation = allocation_counter::measure(|| {
+            result = Some(recording_diagnostic(&error));
+        });
+        let result = result.unwrap();
+        assert!(result.message.len() <= 512);
+        assert!(result.message.starts_with("capture backend refused: "));
+        assert!(allocation.bytes_total <= 512);
+    }
+}
+
+exec
+/bin/bash -lc "find . -name AGENTS.md -o -name AGENTS.override.md -o -name GEMINI.md | head -45; cat crates/synth_project_v2/src/authoring/recording/context.rs; sed -n '150,225p' crates/synth_project_v2/src/authoring/recording/types.rs; cat crates/synth_engine_v2/src/recording/pcm/hot.rs; rg -n 'validate_attempt|validate_recovery|observation_failure|fn refresh|successor' crates/synth_project_v2/src/authoring/recording/{mod.rs,*.rs} | head -65; sed -n '1,110p' crates/synth_project_v2/src/authoring/recording/backend.rs" in /home/per/github/pertylizer
+ succeeded in 157ms:
+./AGENTS.md
+./GEMINI.md
+./target/phase-10a-request-isolation/stored-effects-agent/AGENTS.md
+./target/phase-10a-request-isolation/stored-effects-agent/GEMINI.md
+./target/phase-10a-request-isolation/observation-model-agent/AGENTS.md
+./target/phase-10a-request-isolation/observation-model-agent/GEMINI.md
+//! Closed canonical intent laws; backends cannot replace the custody protocol.
+use super::types::{RecordingBytes, RecordingError, RecordingLimits};
+use crate::authoring::{operations::AtomicEdit, revision::ProjectSnapshot};
+pub(super) mod sealed {
+    pub trait Context {}
+}
+/// Canonical intent and pre-publication preparation only. Implementations are
+/// sealed inside the domain crate. No method runs after the final source loan.
+/// Retention quotes count each independently pinned snapshot and every owned
+/// metadata capacity. Inline context/draft headers already live in the charged
+/// row. Backends cannot implement alternate context laws outside this crate.
+/// Retention quotes and intent validation borrow existing state without
+/// allocating or copying metadata. Payload conversion uses its separate grant.
+pub trait RecordingContext: sealed::Context {
+    type Draft: PartialEq;
+    type Projection;
+    fn base(&self) -> &ProjectSnapshot;
+    fn draft_base(draft: &Self::Draft) -> &ProjectSnapshot;
+    fn arm_retained_bytes(&self) -> Result<RecordingBytes, RecordingError>;
+    fn first_draft_retained_bytes(&self) -> Result<RecordingBytes, RecordingError>;
+    fn draft_retained_bytes(draft: &Self::Draft) -> Result<RecordingBytes, RecordingError>;
+    fn acknowledges_original_tempo(draft: &Self::Draft) -> bool;
+    fn validate_arm(&self) -> Result<(), RecordingError>;
+    fn validate_draft(&self, draft: &Self::Draft, first: bool) -> Result<(), RecordingError>;
+    fn validate_recovery(draft: &Self::Draft) -> Result<(), RecordingError>;
+    fn prepare_edit(
+        &self,
+        draft: &Self::Draft,
+        projection: &Self::Projection,
+        limits: RecordingLimits,
+    ) -> Result<AtomicEdit, RecordingError>;
+    fn check_preparation(
+        snapshot: &ProjectSnapshot,
+        edit: &AtomicEdit,
+        projection: &Self::Projection,
+        limits: RecordingLimits,
+    ) -> Result<(), RecordingError>;
+}
+            quantization: self.quantization,
+            acknowledge_original_tempo: false,
+            recovery: None,
+        }
+    }
+    pub fn validate(&self) -> Result<NoteCommitWindow, RecordingError> {
+        validate_mapping(
+            &self.base,
+            self.pattern,
+            self.source,
+            self.destination,
+            self.quantization,
+        )
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct QualityVersion {
+    pub(super) ordinal: u64,
+    pub(super) saturated: bool,
+}
+impl QualityVersion {
+    pub const fn ordinal(self) -> u64 {
+        self.ordinal
+    }
+    pub const fn is_saturated(self) -> bool {
+        self.saturated
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecoverySelection {
+    pub observed_quality: QualityVersion,
+    pub interval: SourceInterval,
+}
+#[derive(Debug, Clone)]
+pub struct CommitDraft {
+    pub base: ProjectSnapshot,
+    pub pattern: PatternId,
+    pub source: SourceInterval,
+    pub destination: NoteDestination,
+    pub mode: NoteCommitMode,
+    pub quantization: RecordingQuantization,
+    pub acknowledge_original_tempo: bool,
+    pub recovery: Option<RecoverySelection>,
+}
+impl PartialEq for CommitDraft {
+    fn eq(&self, other: &Self) -> bool {
+        self.base.revision() == other.base.revision()
+            && self.base.shares_lifetime(&other.base)
+            && self.pattern == other.pattern
+            && self.source == other.source
+            && self.destination == other.destination
+            && self.mode == other.mode
+            && self.quantization == other.quantization
+            && self.acknowledge_original_tempo == other.acknowledge_original_tempo
+            && self.recovery == other.recovery
+    }
+}
+#[derive(Debug, Clone)]
+#[must_use]
+pub struct CaptureCapability {
+    pub(super) owner: Arc<()>,
+    pub(super) generation: u64,
+}
+impl PartialEq for CaptureCapability {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.owner, &other.owner) && self.generation == other.generation
+    }
+}
+impl Eq for CaptureCapability {}
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[must_use]
+pub struct AttemptCapability {
+    pub(super) capture: CaptureCapability,
+    pub(super) ordinal: u64,
+}
+//! Borrowed, bounded staging and successful-quantum publication. No owner is dropped.
+use super::{
+    PcmCaptureStatus, PcmDescriptor, PcmFault, PcmFaultReason, PcmStorage, PreparedPcmCapture,
+    SessionBinding,
+};
+use crate::{
+    host::session::{PlaybackState, SessionCommandId},
+    time::{FrameCount, SampleTime},
+};
+
+impl PcmStorage {
+    pub(crate) fn interrupt(&mut self, at: SampleTime, reason: PcmFaultReason) {
+        if matches!(
+            self.status,
+            PcmCaptureStatus::Armed | PcmCaptureStatus::Capturing
+        ) {
+            self.status = PcmCaptureStatus::Interrupted(PcmFault { at, reason });
+        }
+    }
+    pub(crate) fn stage(
+        &mut self,
+        binding: SessionBinding,
+        at: SampleTime,
+        state: PlaybackState,
+        transition: Option<SessionCommandId>,
+    ) {
+        // A foreign session cannot change another owner's status or source cursor.
+        if binding.family != self.binding.family
+            || !matches!(
+                self.status,
+                PcmCaptureStatus::Armed | PcmCaptureStatus::Capturing
+            )
+        {
+            return;
+        }
+        if binding != self.binding {
+            self.interrupt(at, PcmFaultReason::Binding);
+            return;
+        }
+        if let Err(reason) = self.stage_inner(at, state, transition) {
+            self.interrupt(at, reason);
+        }
+    }
+    fn stage_inner(
+        &mut self,
+        at: SampleTime,
+        state: PlaybackState,
+        transition: Option<SessionCommandId>,
+    ) -> Result<(), PcmFaultReason> {
+        let stop = at
+            .checked_advance_quantum()
+            .map_err(|_| PcmFaultReason::Range)?;
+        let begin = at.max(self.window.start());
+        let end = stop.min(self.window.end());
+        if begin >= end {
+            if at >= self.window.end() {
+                return Err(PcmFaultReason::SourceGap);
+            }
+            // Advance the independent source even before the selected subrange.
+            let _span = self.source.emit(at)?;
+            return Ok(());
+        }
+        if state != PlaybackState::Playing(self.anchor)
+            || (self.published != 0 && self.transition != transition)
+        {
+            return Err(PcmFaultReason::Transport);
+        }
+        if self.pending.is_some() {
+            return Err(PcmFaultReason::SourceGap);
+        }
+        let channels = self.source.format().layout.channels();
+        let retained_frames =
+            u64::try_from(self.samples / channels).map_err(|_| PcmFaultReason::Range)?;
+        let expected = self
+            .window
+            .start()
+            .checked_add(FrameCount::new(retained_frames))
+            .map_err(|_| PcmFaultReason::Range)?;
+        if begin != expected {
+            return Err(PcmFaultReason::SourceGap);
+        }
+        if self.descriptors.get(self.published).is_none() {
+            return Err(PcmFaultReason::DescriptorBudget);
+        }
+        let generation = self.source.generation();
+        let format = self.source.format();
+        let first = self.source.frame_at(begin).ok_or(PcmFaultReason::Range)?;
+        let span = self.source.emit(at)?.ok_or(PcmFaultReason::SourceGap)?;
+        let skip = begin
+            .as_u64()
+            .checked_sub(span.nominal.as_u64())
+            .ok_or(PcmFaultReason::SourceGap)?;
+        let frames = FrameCount::new(end.as_u64() - begin.as_u64());
+        if span.binding != self.binding
+            || span.generation != generation
+            || span.format != format
+            || span.first.as_u64().checked_add(skip) != Some(first.as_u64())
+            || skip
+                .checked_add(frames.as_u64())
+                .is_none_or(|n| n > span.frames.as_u64())
+        {
+            return Err(PcmFaultReason::SourceGap);
+        }
+        let offset = usize::try_from(skip)
+            .ok()
+            .and_then(|n| n.checked_mul(channels))
+            .ok_or(PcmFaultReason::Range)?;
+        let n = usize::try_from(frames.as_u64())
+            .ok()
+            .and_then(|n| n.checked_mul(channels))
+            .ok_or(PcmFaultReason::Range)?;
+        let source_end = offset.checked_add(n).ok_or(PcmFaultReason::Range)?;
+        let samples = span
+            .samples
+            .get(offset..source_end)
+            .ok_or(PcmFaultReason::SourceShape)?;
+        for sample in samples {
+            if !sample.is_finite() {
+                return Err(PcmFaultReason::SourceShape);
+            }
+        }
+        let target_end = self.samples.checked_add(n).ok_or(PcmFaultReason::Range)?;
+        let target = self
+            .slab
+            .get_mut(self.samples..target_end)
+            .ok_or(PcmFaultReason::SourceShape)?;
+        target.copy_from_slice(samples);
+        self.pending = Some(PcmDescriptor {
+            generation: span.generation,
+            first,
+            nominal: begin,
+            frames,
+            epoch: span.binding.epoch,
+            format: span.format,
+        });
+        self.transition = transition;
+        self.status = PcmCaptureStatus::Capturing;
+        Ok(())
+    }
+    pub(crate) fn publish_quantum(&mut self, begin: SampleTime, observed: SampleTime) {
+        if !matches!(
+            self.status,
+            PcmCaptureStatus::Armed | PcmCaptureStatus::Capturing
+        ) {
+            return;
+        }
+        if begin.checked_advance_quantum() != Ok(observed) {
+            self.interrupt(begin, PcmFaultReason::Range);
+            return;
+        }
+        let Some(pending) = self.pending else {
+            return;
+        };
+        // Staging checked these extents and retained exclusive mutable custody.
+        // All checks precede the fixed-size publication; nothing can fail after it.
+        let Some(n) = usize::try_from(pending.frames.as_u64())
+            .ok()
+            .and_then(|n| n.checked_mul(pending.format.layout.channels()))
+        else {
+            self.interrupt(begin, PcmFaultReason::Range);
+            return;
+        };
+        let Some(samples) = self
+            .samples
+            .checked_add(n)
+            .filter(|n| *n <= self.slab.len())
+        else {
+            self.interrupt(begin, PcmFaultReason::Range);
+            return;
+        };
+        let complete = pending.nominal.checked_add(pending.frames) == Ok(self.window.end());
+        let Some(slot) = self.descriptors.get_mut(self.published) else {
+            self.interrupt(begin, PcmFaultReason::DescriptorBudget);
+            return;
+        };
+        *slot = Some(pending);
+        self.samples = samples;
+        self.published += 1;
+        self.pending = None;
+        if complete {
+            self.status = PcmCaptureStatus::Complete;
+        }
+    }
+}
+
+impl PreparedPcmCapture {
+    pub(crate) fn interrupt(&mut self, at: SampleTime, reason: PcmFaultReason) {
+        self.storage.interrupt(at, reason);
+    }
+    pub(crate) fn stage(
+        &mut self,
+        binding: SessionBinding,
+        at: SampleTime,
+        state: PlaybackState,
+        transition: Option<SessionCommandId>,
+    ) {
+        self.storage.stage(binding, at, state, transition);
+    }
+    pub(crate) fn publish_quantum(&mut self, begin: SampleTime, observed: SampleTime) {
+        self.storage.publish_quantum(begin, observed);
+    }
+}
+rg: crates/synth_project_v2/src/authoring/recording/mod.rs: No such file or directory (os error 2)
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:192:fn attempt_copy_budget_and_successor_settings_are_checked_without_implicit_changes() {
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:210:    let mut successor = context
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:222:    assert!(context.validate_draft(&successor, true).is_err());
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:223:    context.validate_draft(&successor, false).unwrap();
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:224:    successor.material.trigger.start = SongTick::new(u64::MAX);
+crates/synth_project_v2/src/authoring/recording/audio_tests.rs:225:    assert!(context.validate_draft(&successor, false).is_err());
+crates/synth_project_v2/src/authoring/recording/types.rs:233:    /// Caller knows the exact identity before a successor-install response can be lost.
+crates/synth_project_v2/src/authoring/recording/types.rs:234:    pub fn successor(&self) -> Result<Self, RecordingError> {
+crates/synth_project_v2/src/authoring/recording/audio.rs:342:    fn validate_recovery(draft: &ImportRecordedAudio) -> Result<(), RecordingError> {
+crates/synth_project_v2/src/authoring/recording/audio.rs:355:        Self::validate_recovery(draft)?;
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:105:    fn validate_recovery(draft: &MetadataDraft) -> Result<(), RecordingError> {
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:106:        ArmContext::validate_recovery(&draft.notes)
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:397:fn successor_admission_counts_arm_old_and_new_metadata_before_replacing_custody() {
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:433:        let next = attempt.successor().unwrap();
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:448:        let result = owner.install_successor(&binding, next.clone(), fresh);
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:479:fn observation_failure_retry_uses_the_fixed_non_clone_draft_before_any_result() {
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:496:        row.observation_failure
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:521:fn old_draft_addition_overflow_preserves_the_acknowledged_successor_source() {
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:548:    let next = attempt.successor().unwrap();
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:561:        owner.install_successor(&binding, next, fresh),
+crates/synth_project_v2/src/authoring/recording/retention_tests.rs:562:        Err(RecordingError::Capacity("successor retention arithmetic"))
+crates/synth_project_v2/src/authoring/recording/notes.rs:63:    fn validate_recovery(draft: &CommitDraft) -> Result<(), RecordingError> {
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:355:fn both_kinds_share_history_stale_refusal_successor_replay_and_row_limit() {
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:423:    let successor = audio.successor().unwrap();
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:426:            .install_successor(&audio_binding, successor.clone(), fresh)
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:428:        successor
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:456:    owner.prepare_commit(&successor, replay).unwrap();
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:457:    let reply = owner.publish_commit(&successor).unwrap();
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:462:    assert_eq!(owner.publish_commit(&successor).unwrap().binding, completed);
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:586:fn audio_successor_counts_old_and_new_boxed_drafts_before_replacing_custody() {
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:620:        let next = attempt.successor().unwrap();
+crates/synth_project_v2/src/authoring/recording/mixed_tests.rs:621:        let result = owner.install_successor(&previous, next.clone(), fresh);
+crates/synth_project_v2/src/authoring/recording/mixed.rs:135:    fn validate_recovery(draft: &RecordingDraft) -> Result<(), RecordingError> {
+crates/synth_project_v2/src/authoring/recording/mixed.rs:137:            RecordingDraft::Notes(draft) => ArmContext::validate_recovery(draft),
+crates/synth_project_v2/src/authoring/recording/mixed.rs:138:            RecordingDraft::Audio(draft) => AudioArmContext::<E>::validate_recovery(draft),
+crates/synth_project_v2/src/authoring/recording/context.rs:25:    fn validate_recovery(draft: &Self::Draft) -> Result<(), RecordingError>;
+crates/synth_project_v2/src/authoring/recording/commit.rs:112:        validate_attempt(row, draft, row.attempt.ordinal == 1)?;
+crates/synth_project_v2/src/authoring/recording/commit.rs:225:            quality_observation_failure: row.observation_failure.as_ref(),
+crates/synth_project_v2/src/authoring/recording/owner.rs:41:    pub quality_observation_failure: Option<&'a OperationDiagnostic>,
+crates/synth_project_v2/src/authoring/recording/owner.rs:53:    pub quality_observation_failure: Option<&'a OperationDiagnostic>,
+crates/synth_project_v2/src/authoring/recording/owner.rs:60:    observation_failure: Option<OperationDiagnostic>,
+crates/synth_project_v2/src/authoring/recording/owner.rs:285:                observation_failure: None,
+crates/synth_project_v2/src/authoring/recording/owner.rs:339:                quality_observation_failure: row.observation_failure.as_ref(),
+crates/synth_project_v2/src/authoring/recording/owner.rs:417:    pub fn install_successor(
+crates/synth_project_v2/src/authoring/recording/owner.rs:458:        validate_attempt(row, &draft, false)?;
+crates/synth_project_v2/src/authoring/recording/owner.rs:562:    fn refresh(&mut self, index: usize) -> Result<(), RecordingError> {
+crates/synth_project_v2/src/authoring/recording/owner.rs:567:                row.observation_failure = None;
+crates/synth_project_v2/src/authoring/recording/owner.rs:572:                self.row_mut(index)?.observation_failure =
+crates/synth_project_v2/src/authoring/recording/owner.rs:578:    fn refresh_for_reply(&mut self, index: usize) -> Result<(), RecordingError> {
+crates/synth_project_v2/src/authoring/recording/owner.rs:585:fn refresh<B: CaptureBackend>(row: &mut Row<B>, observation: BackendObservation<B::Quality>) {
+crates/synth_project_v2/src/authoring/recording/owner.rs:614:fn validate_attempt<B: CaptureBackend>(
+crates/synth_project_v2/src/authoring/recording/owner.rs:633:    B::Context::validate_recovery(draft)
+crates/synth_project_v2/src/authoring/recording/owner.rs:652:            .ok_or(RecordingError::Capacity("successor retention arithmetic"))?;
+//! Trusted cold backend seam. It grants no authority to reinterpret engine IDs.
+use super::{context::RecordingContext, types::*};
+use crate::{automation::SongTick, notes::NoteVelocity};
+use synth_core::MidiNote;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureState {
+    ArmedOrActive,
+    Complete,
+    Partial,
+    Interrupted,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BackendObservation<Q> {
+    pub state: CaptureState,
+    pub quality: Option<Q>,
+    pub sources_quiescent: bool,
+    pub saturated: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProjectedRecordedNote {
+    pub occurrence: RecordedOccurrence,
+    pub start: SongTick,
+    pub end: SongTick,
+    pub pitch: MidiNote,
+    pub velocity: NoteVelocity,
+    pub onset_error: NativeFrameError,
+    pub release_error: NativeFrameError,
+}
+/// Unsnapped song ticks from the immutable arm map. The Application applies
+/// the selected quantization once; a backend must not pre-snap either endpoint.
+#[derive(Debug)]
+#[must_use]
+pub struct OwnedNoteProjection {
+    pub notes: Vec<ProjectedRecordedNote>,
+}
+
+/// Implementations own the actual capture publisher and raw payload. This is a
+/// trusted in-process adapter contract, not an externally implementable protocol
+/// promise. Source mutation requires exclusive owner calls through
+/// arm/consume/reserve/discard or managed runtime paths. Only `reserve` consumes
+/// the finite source fence and makes the FINAL cut through publication.
+/// Mutation must not happen behind `&self` or through frontend input/status
+/// handles. Managed rendering/end/replacement may interrupt registered captures
+/// only through the existing actual native transitions (with their witnesses)
+/// and must retain their raw owners until explicit disposal. Input must not arm/discard/replace an unregistered take.
+/// All storage, including
+/// temporary projection views plus their owned conversion, must fit charged
+/// reservations. Partial recovery is refused until the backend certifies it.
+pub trait CaptureBackend {
+    /// Lifecycle defaults retain the existing external-host contract. Managed
+    /// hosts override these checks, including outstanding compilation grants.
+    /// Immutable host role. Managed implementations must return true: manual
+    /// compilation is then closed and tokens must be collected before end/close.
+    /// External legacy hosts retain their trusted-observer recovery path.
+    fn managed_runtime(&self) -> bool {
+        false
+    }
+    fn preflight_runtime_bind(
+        &self,
+        _current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<(), BackendError> {
+        Ok(())
+    }
+    /// Total transition after successful preflight and owner/session admission.
+    /// Preserve current.runtime().is_ended() when reconstructing a closed owner;
+    /// binding itself neither starts a session nor opens a native family.
+    fn bind_runtime(&mut self, _current: &crate::authoring::application::ApplicationRead) {}
+    fn runtime_admission_ready(&self) -> Result<(), BackendError> {
+        Ok(())
+    }
+    fn runtime_end_ready(&self) -> Result<bool, BackendError> {
+        Ok(true)
+    }
+    fn runtime_ending(&self) -> bool {
+        false
+    }
+    fn runtime_session_ended(&mut self, _current: &crate::authoring::application::ApplicationRead) {
+    }
+    fn runtime_release_ready(
+        &self,
+        _current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<bool, BackendError> {
+        Ok(true)
+    }
+    type Context: RecordingContext;
+    type Take: Copy + Eq + std::fmt::Debug;
+    type Quality: Copy + Eq + std::fmt::Debug;
+    type ArmInput;
+    type PreparedArm;
+    type Input;
+    type InputReceipt;
+    type Reservation<'a>
+    where
+        Self: 'a;
+    /// Fixed backend storage already retained before any arm is admitted.
+    fn base_bytes(&self) -> RecordingBytes;
+    fn has_active_capture(&self) -> bool;
+    fn retained_count(&self) -> CaptureRowCount;
+    /// `current` is captured by the actual serial Application owner, not passed
+    /// by a frontend. A mapped backend must check its retained actual program,
+    /// runtime session and tempo source against this observation before arm.
+    fn prepare_arm(
+        &self,
+        context: &Self::Context,
+        current: &crate::authoring::application::ApplicationRead,
+        input: Self::ArmInput,
+    ) -> Result<Self::PreparedArm, BackendError>;
+    /// Conservative raw/context/native-projection storage entitlement, before arm.
+    fn arm_bytes(&self, arm: &Self::PreparedArm) -> RecordingBytes;
+
+codex
+No concrete blocking holes found in the selected design against ADR-0103, TAKE-INV-005, and the inspected PCM/recording APIs. This was a fresh-context, same-family waiver consultation—not different-family independence or implementation qualification. Audio replace and real-note recovery remain separate mandatory open work.
+No concrete blocking holes found in the selected design against ADR-0103, TAKE-INV-005, and the inspected PCM/recording APIs. This was a fresh-context, same-family waiver consultation—not different-family independence or implementation qualification. Audio replace and real-note recovery remain separate mandatory open work.
+
+REVIEW_EXIT_STATUS=0

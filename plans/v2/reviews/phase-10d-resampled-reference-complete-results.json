@@ -1,0 +1,545 @@
+{
+  "scope": "complete 32-command repository gate after reviewed source-law and resampled PCM witness promotions",
+  "runner_pid": 2700964,
+  "TMPDIR": "/home/per/.cache/pertylizer-10d-core-tmp-9skqrn60",
+  "commands": [
+    {
+      "index": 1,
+      "command": [
+        "python3",
+        "-B",
+        "scripts/check_v2_docs.py",
+        "--evidence"
+      ],
+      "started_at": "2026-11-09T05:05:43.066768+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/01.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:06:00.133623+00:00",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "index": 2,
+      "command": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "scripts/test_check_v2_docs.py"
+      ],
+      "started_at": "2026-11-09T05:06:00.133761+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/02.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:06:00.404315+00:00",
+      "log_sha256": "c245260940acef0cc003ba33276c0ac112e6236f1087b4c7b81d65d1d2beb35c"
+    },
+    {
+      "index": 3,
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "started_at": "2026-11-09T05:06:00.404461+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/03.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:06:08.807014+00:00",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "index": 4,
+      "command": [
+        "cargo",
+        "build",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T05:06:08.807323+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/04.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:06:09.115550+00:00",
+      "log_sha256": "943945add9488f46a6af47c633768bfc6bd9b56aca7e806a68f8a5121a127d6c"
+    },
+    {
+      "index": 5,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets"
+      ],
+      "started_at": "2026-11-09T05:06:09.115724+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/05.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:06:11.392598+00:00",
+      "log_sha256": "4d764455296a7752a51d68eda2ec6ff09f941ff579fbbc821bd26535c63b6c5d"
+    },
+    {
+      "index": 6,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "pertylizer",
+        "--all-targets",
+        "--features",
+        "v2-lowering"
+      ],
+      "started_at": "2026-11-09T05:06:11.392752+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/06.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:06:11.862189+00:00",
+      "log_sha256": "9189642441d4be81e1c5c46d06c0498fba1144a1393fe59ac94bdec929b63b43"
+    },
+    {
+      "index": 7,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T05:06:11.862353+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/07.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:09:51.287509+00:00",
+      "log_sha256": "b933f34082f3818e8507c4e7e54cc00904dbf112f9a3f2e0400fa1e36c539c24"
+    },
+    {
+      "index": 8,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-lowering",
+        "--lib",
+        "audio::backends::retirement::tests::"
+      ],
+      "started_at": "2026-11-09T05:09:51.287673+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/08.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:09:51.496405+00:00",
+      "log_sha256": "31c01dedf458ad4746a1716c841b43324eb2b738e4dd3b71b7c31c53fbff57ab"
+    },
+    {
+      "index": 9,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--features",
+        "v2-lowering",
+        "--lib",
+        "gui::egui_backend::v2_flow::"
+      ],
+      "started_at": "2026-11-09T05:09:51.496564+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/09.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:09:51.767231+00:00",
+      "log_sha256": "358c874ed90182fb60b932804c3f399125bb018ac9b837e13f9ab038786cc319"
+    },
+    {
+      "index": 10,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--test",
+        "mixed_transfer_rehearsal"
+      ],
+      "started_at": "2026-11-09T05:09:51.767391+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/10.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:09:51.864438+00:00",
+      "log_sha256": "3aa5c4ccf8e3e4a7dfe50543aa0073c55951b6557ed7f3890c6f039e312fce6c"
+    },
+    {
+      "index": 11,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--test",
+        "mixed_source_bridge"
+      ],
+      "started_at": "2026-11-09T05:09:51.864607+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/11.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:17.520629+00:00",
+      "log_sha256": "6a0c4c02eb63c9f93f24c72e429f3fcd138dc5ea0ef9e0acecc08c370b507eea"
+    },
+    {
+      "index": 12,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--lib"
+      ],
+      "started_at": "2026-11-09T05:10:17.520819+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/12.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:24.170620+00:00",
+      "log_sha256": "e8c5bac07d38d9a9bb42a64765a5c3586e2f6aad6aea5d66f14389f8b252f88a"
+    },
+    {
+      "index": 13,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--doc"
+      ],
+      "started_at": "2026-11-09T05:10:24.170790+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/13.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:25.686817+00:00",
+      "log_sha256": "85fb493a5cff37b9abe23caafb3d27863d7da67668ee12ad8e937e7308009d86"
+    },
+    {
+      "index": 14,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_engine_v2",
+        "--all-targets",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal"
+      ],
+      "started_at": "2026-11-09T05:10:25.686996+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/14.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:25.891661+00:00",
+      "log_sha256": "620ae4b070d5a601829b34c181477f730fd55326be84fa7e4544d8380efc14db"
+    },
+    {
+      "index": 15,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets",
+        "--features",
+        "mixed-source-rehearsal"
+      ],
+      "started_at": "2026-11-09T05:10:25.891845+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/15.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:28.189532+00:00",
+      "log_sha256": "ba1e2e34bb2fc9a4b356ba06da2cbf809f9fd5c1f3c2853c6eb3317152ab94e6"
+    },
+    {
+      "index": 16,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "sampler_runtime_bridge"
+      ],
+      "started_at": "2026-11-09T05:10:28.189703+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/16.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:53.814065+00:00",
+      "log_sha256": "f2641186592eb603daf7b89252866f4e9962b1dac3ff0418b8bd09a5c9a41677"
+    },
+    {
+      "index": 17,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "recording_exact"
+      ],
+      "started_at": "2026-11-09T05:10:53.814248+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/17.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:53.942842+00:00",
+      "log_sha256": "407e0cf760922b91d9317257c9768568d21d6c90c2e6b5b1658806124ab44043"
+    },
+    {
+      "index": 18,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine",
+        "--release",
+        "resource_limit_probe_oversized_callback_exposes_build_mode_failure"
+      ],
+      "started_at": "2026-11-09T05:10:53.943030+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/18.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:10:54.078383+00:00",
+      "log_sha256": "0949c9c9ec74e4c88613dc19e7c5624df904eefdde66a8afe4ed47fa64947733"
+    },
+    {
+      "index": 19,
+      "command": [
+        "cargo",
+        "doc",
+        "--workspace",
+        "--no-deps"
+      ],
+      "started_at": "2026-11-09T05:10:54.078561+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/19.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:11:16.094697+00:00",
+      "log_sha256": "a8b6518c0167eb073fd5182975c6a6172969aee59b7e37a9feac2de3a57fbfa8"
+    },
+    {
+      "index": 20,
+      "command": [
+        "cargo",
+        "check",
+        "--workspace",
+        "--all-targets",
+        "--no-default-features"
+      ],
+      "started_at": "2026-11-09T05:11:16.094899+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/20.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:11:33.607541+00:00",
+      "log_sha256": "a91f394ebe22cf5a4c9fb87c7e9eb78ff2ff601bc91a0876c09353a7f99fb81c"
+    },
+    {
+      "index": 21,
+      "command": [
+        "cargo",
+        "check",
+        "--workspace",
+        "--all-targets",
+        "--all-features"
+      ],
+      "started_at": "2026-11-09T05:11:33.607739+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/21.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:11:49.909888+00:00",
+      "log_sha256": "ba169e1ba18e66319597330dea2b0c1f4e2da9e0c574ee9d5e4b8bea9317f49e"
+    },
+    {
+      "index": 22,
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-lowering"
+      ],
+      "started_at": "2026-11-09T05:11:49.910086+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/22.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:11:51.188391+00:00",
+      "log_sha256": "3e7a37857b0d42d06dce0bab0573027525b625b7dc279b088730422d62daf07e"
+    },
+    {
+      "index": 23,
+      "command": [
+        "cargo",
+        "check",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-mixed-app"
+      ],
+      "started_at": "2026-11-09T05:11:51.188592+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/23.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:11:52.502692+00:00",
+      "log_sha256": "bf578c4a4652724f54457dbc08285d12f636dfa3211514d98d972384fc390002"
+    },
+    {
+      "index": 24,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "pertylizer",
+        "--all-targets",
+        "--no-default-features",
+        "--features",
+        "v2-mixed-app"
+      ],
+      "started_at": "2026-11-09T05:11:52.502908+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/24.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:11:57.985710+00:00",
+      "log_sha256": "989943daaf10b5796e6d87dc7427bf5dfaf9a3177a9c4e2d52aaa51a259b473a"
+    },
+    {
+      "index": 25,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-mixed-app",
+        "--lib",
+        "lowering::"
+      ],
+      "started_at": "2026-11-09T05:11:57.985914+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/25.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:12:30.672593+00:00",
+      "log_sha256": "1aa19f65855324c4909824a0a5529bbf3c3124b5e1a9a227f5602548d92eba6f"
+    },
+    {
+      "index": 26,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--features",
+        "v2-mixed-app",
+        "--lib",
+        "gui::egui_backend::v2_flow::"
+      ],
+      "started_at": "2026-11-09T05:12:30.672799+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/26.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:12:36.544373+00:00",
+      "log_sha256": "69eb9e674fdbb0b7e66008d8705eba120c9a5d14245d0c3e5c4725ff5575ba83"
+    },
+    {
+      "index": 27,
+      "command": [
+        "cargo",
+        "+1.98.0",
+        "check",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T05:12:36.544567+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/27.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:12:49.992949+00:00",
+      "log_sha256": "6081e8f8012401152d0994019ab5edeb601ec3f9553e0ae2c52c9854bf445882"
+    },
+    {
+      "index": 28,
+      "command": [
+        "cargo",
+        "+1.98.0",
+        "check",
+        "-p",
+        "synth_project_v2",
+        "--all-targets",
+        "--features",
+        "mixed-source-rehearsal"
+      ],
+      "started_at": "2026-11-09T05:12:49.993165+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/28.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:13:09.024522+00:00",
+      "log_sha256": "4c3024c596d89eee07659cb8d78d23575789d91f38f3f327d723ad2839473807"
+    },
+    {
+      "index": 29,
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_at": "2026-11-09T05:13:09.024725+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/29.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:13:23.960364+00:00",
+      "log_sha256": "356529002a05d3a6458d9b3f69ae8e94685507ec71d65f49e7071175a20c012d"
+    },
+    {
+      "index": 30,
+      "command": [
+        "cargo",
+        "+1.98.0",
+        "check",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+        "--all-targets"
+      ],
+      "started_at": "2026-11-09T05:13:23.960569+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/30.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:13:37.016880+00:00",
+      "log_sha256": "2aaf19793627d51fe7bb4682b54c9859b7075d85acc3c9c3f67a0efeaa2166fe"
+    },
+    {
+      "index": 31,
+      "command": [
+        "cargo",
+        "clippy",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml",
+        "--all-targets",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_at": "2026-11-09T05:13:37.017164+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/31.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:13:53.834127+00:00",
+      "log_sha256": "3c02ca007f603cf1486c26499d1a9596c1b1f373b47e47f9485e0fa8a7c5eb33"
+    },
+    {
+      "index": 32,
+      "command": [
+        "cargo",
+        "+1.98.0",
+        "check",
+        "--locked",
+        "--manifest-path",
+        "crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml",
+        "--all-targets"
+      ],
+      "started_at": "2026-11-09T05:13:53.834340+00:00",
+      "log": "/tmp/pertylizer-10d-resampled-reference-complete-gate/32.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:14:08.561897+00:00",
+      "log_sha256": "0f986b3be99e9e754915a65f9a0687c441e63639d62a37b8b2403d791c2cb7c9"
+    }
+  ],
+  "exclusions": [
+    "Separate isolated placement loop-mode unit-payload repair",
+    "Original phase exit and pending application/archive/format approvals"
+  ]
+}

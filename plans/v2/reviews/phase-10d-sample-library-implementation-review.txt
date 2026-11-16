@@ -1,0 +1,64 @@
+I found two Medium defects and three Low ones. None of them causes silent loss of PCM or a budget escape. I only read the code and ran no commands, so the examples below come from tracing the code, not from executing it.
+
+I reviewed the worktree, which has moved on since the diff you supplied. `crate_boundary.rs` now also registers the 11 `sample_library` tests, and that block isn't in the diff.
+
+## Medium
+
+**1. The V1 decoder emulation misses serde's array form for structs, so some reports make false claims about what V1 did.**
+`metadata.rs` decides whether V1 would accept the table (`object()`, `source_typed()`, `region_typed()`) by requiring JSON objects. V1 decodes `BundleMetadata`, `BundleSampleEntry`, `BundleCropRegion` and `BundleLoopRegion` with plain serde derive (`bundle.rs:33-72`). serde_json's `deserialize_struct` accepts a JSON array as well as an object, and the elements fill the fields in order. The design requires that the check follow "the original file would pass V1's typed decoder". Concrete failures:
+- `metadata.json` = `{"samples":[[1,"kick",48000,1,2,null,null,null]]}` with `samples/1.wav`:
+  - **V1:** loads the sample named "kick".
+  - **Importer:**
+    - omits the row as `invalid_value`;
+    - emits `v1_metadata_table_repair`, claiming V1 rejected the table;
+    - reports Name with `source_default` / `v1_imported_sample_constructor_v1`, claiming V1 used its "imported" constructor default.
+
+  Both claims are false, and V1's applied name is lost with no report of the difference.
+- `{"samples":[{"id":1,"name":"a","sample_rate":1,"channels":1,"frame_count":1,"crop":[0,1]}]}`:
+  - **V1:** accepts the table and applies crop {0,1}.
+  - **Importer:** marks the whole table repaired, tags every leaf `source_repair`, and sets crop to None with `native_default`.
+- Root `[[]]` is a valid empty table in V1, but the importer reports a non-object root plus a table repair.
+
+Your stopping rule treats a false claim as blocking.
+
+**2. `/id` gets an `Exact` row from the source integer to a newly allocated native ID** (`metadata.rs:373-381`, `reporting.rs:26`).
+For a valid row `{"id":1,…}`, the trace records `Exact` from `/samples/0/id` (value `1`) to `/sampling/samples/k/id`. That native field holds the namespace-allocated `SampleId`, and the design says "Source numbers never become native ordinals." So `Exact` claims the values are equal when they are not. In an untyped table the same leaf instead receives `source_repair`, which also implies the value was kept. `graph_parts` is the only other converter that writes a row at a source `id`, and it uses an `Unqualified` diagnostic rather than an exact transfer. The ID relationship is already recorded by the `SampleMappings` and the decoded-sample rows. This leaf should not claim value identity.
+
+## Low–Medium
+
+**3. Report V4 accepts `source_ignored` / `source_shadowed` at absent archive members and on non-JSON members** (`report/sources.rs:48-72`).
+The `None` arm (missing layout member) and the non-JSON arm both accept any `Omitted { .. }`. For example, on a bundle with no `metadata.json`:
+`record_at(capture.coordinate("metadata.json", root)?, Omitted { reason: SourceIgnored })` returns `Ok`. The report then says an absent member was ignored by the source loader.
+
+The design limits these tags to:
+- present fields the loader doesn't consume (`source_ignored`);
+- earlier foreign-reference metadata rows (`source_shadowed`).
+
+The test `repair_cannot_fabricate_missing_parents_or_ignore_absent_values` only checks missing JSON pointers inside the primary document, so this gap in the new wire tags is untested. The library itself doesn't emit these rows.
+
+## Low
+
+**4. The retained-sample budget is checked after the decode allocates** (`sample_library.rs:233-254`).
+`seeds.len() >= limits.samples` runs after `LegacyWaveCapture::decode`, which has already reserved and built the PCM and original assets. Example: `samples = 1` with two valid WAVs. The second WAV is fully decoded before `Budget` aborts. The design says to "check remaining trusted budgets and charge the admitted work before allocation". `total_pcm` still bounds the work, so nothing escapes the budget, but the order is wrong.
+
+**5. `source_setter` is claimed on leaves the bound law never changes** (`metadata.rs:567-577`).
+When a region is bounded, every child is tagged `normalized/source_setter`, including:
+- crop `start`, which step 1 never changes;
+- the loop `crossfade`, which is always preserved.
+
+In `valid_table_ignores_shape_and_bounds_regions_preserving_crossfade`:
+- `/samples/0/crop/start` → native 1 is reported as normalized although it is exact;
+- `/samples/0/loop_region/crossfade` 77 → 77 is reported as normalized as well.
+
+This doesn't hide any change, but the report says values were altered when they weren't.
+
+## Checked, no defect found
+
+- **Preflight data-extent check:** it reads the `data` chunk header just before the cursor. It covers padded PCM24 and runs the extent check before charging any work.
+- **Error mapping:** WAV, shape, PCM24 and non-finite errors become omissions; other errors are fatal.
+- **Aliases:** an ID with more than one filename is omitted without decoding, with names in exact-key order.
+- **Allocation order:** retained Samples are allocated in numeric source-ID order.
+- **V4 version gating:** every existing V3 gate uses `>= 3`, so V4 keeps V3 behaviour. `source_repair` on missing JSON members is constrained by `coordinate()`'s object-parent check.
+- **Region law:** it matches `SamplePlayer::new` (`playback.rs:85-94`) and native validity (`SampleRegion::validate_source`, `SampleDefaults::new`).
+- **Trace emission:** it checks the candidate before emitting anything and poisons the report on failure.
+- **Status documents:** the plan files don't claim the library is complete or that Phase 10D has exited.

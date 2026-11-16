@@ -1,0 +1,62 @@
+{
+  "scope": "isolated seven-path shared occurrence-window repair; not promoted and excluded from running main compound/cable core gate",
+  "model": {
+    "passed": 1969,
+    "ignored": 5,
+    "suites": 106
+  },
+  "complete_controls": 2,
+  "standalone_exact_report_control": 1,
+  "corpus_controls": 6,
+  "corpus_projects": 28,
+  "native_sampler_inventory_equal_previous_checkpoint": true,
+  "production_and_other_six_reviewed_hashes_unchanged": true,
+  "only_post_review_source_change": "test assertion source coordinate, exact policy and native destination",
+  "source_hashes": {
+    "crates/synth_project_v2/src/conversion/project.rs": "7d628511394a5a79ffdd28eb1a8e166e64c8f8de6738763ed2a009a5fd7d07fb",
+    "crates/synth_project_v2/src/conversion/project/placement_window.rs": "ee8366bafd46ec9c741118ac143fed3930763e7f7fc8a5c8b06071ef8c04b292",
+    "crates/synth_project_v2/src/conversion/project/arrangement/fields.rs": "34b9811d875984f3f0c0614d40767ca82f9c829e572e0568fab11eea72ce8747",
+    "crates/synth_project_v2/src/conversion/project/automation_join/occurrences.rs": "b641b3a1ce33d26ea8e5d5dcda6873b5ee9d46f874cdd5a4da80dd3620c22bd3",
+    "crates/synth_project_v2/src/conversion/project/complete/tests.rs": "cd9b3b6cbd0315c46df7092625d5d40a9dcdd44c433c5aad266bc57e67eacca5",
+    "crates/synth_project_v2/src/conversion/project/complete/source_law_automation_windows.rs": "3b1b111daed9dc977280f0a766f2d35a5e43d56e14338f7a851d4796ab84c026",
+    "crates/synth_project_v2/tests/support/project_automation_join.rs": "8ac5c45e845095561b4f944a0987bb1674eb27d25ae39914dc6f56064550dff7"
+  },
+  "logs": {
+    "final-model": {
+      "path": "/tmp/pertylizer-10d-automation-windows-final-model.log",
+      "sha256": "ee7843320c7d74d745a8732f2aeaebbbd26257cee800f7b64845f4888129e6ff"
+    },
+    "final-clippy": {
+      "path": "/tmp/pertylizer-10d-automation-windows-final-clippy.log",
+      "sha256": "9a5d2287bcbd91e95819a33ff505d34a1a3066b101b840cb099ff935770c9558"
+    },
+    "final-mixed-clippy": {
+      "path": "/tmp/pertylizer-10d-automation-windows-final-mixed-clippy.log",
+      "sha256": "0fee0dafd0b3f68e1a6b99f752c35cffacafe8807a3cf8c2dbb497b6f5261329"
+    },
+    "final-fmt": {
+      "path": "/tmp/pertylizer-10d-automation-windows-final-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "corpus": {
+      "path": "/tmp/pertylizer-10d-automation-windows-corpus.log",
+      "sha256": "b4adb74eab27f56cf59595a51d4494d2cbaaeb5fa49924161e67dd861563d935"
+    },
+    "exact-report-control": {
+      "path": "/tmp/pertylizer-10d-automation-windows-exact-report-control.log",
+      "sha256": "21ebb6f65b72f22b79253460e836fa69e7b10b9f9c62c9af55ef497c2318552a"
+    },
+    "current-before": {
+      "path": "/tmp/pertylizer-10d-automation-windows-current-before.log",
+      "sha256": "0bc631bf6c69a71497326e7e4f2a5b02f53836668a2e7b6ca85cdc75cd304cc6"
+    },
+    "current-restored": {
+      "path": "/tmp/pertylizer-10d-automation-windows-current-restored.log",
+      "sha256": "3eca5c79116a0df45ee8b267eda2c091364f112134c3493ffb859b295b60b52d"
+    },
+    "docs": {
+      "path": "/tmp/pertylizer-10d-automation-windows-docs.log",
+      "sha256": "d3a8434ad81ec80ed2bea70914e46d0284252bd52d94d8e1ede8c06ae4f2af95"
+    }
+  }
+}

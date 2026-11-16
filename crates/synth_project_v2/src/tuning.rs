@@ -3,6 +3,8 @@
 //! Source text is inert provenance. It cannot fill missing mapping entries or
 //! override the normalized authored definition at preparation/save time.
 
+mod builtin;
+mod interval_json;
 #[path = "snapshot_storage/tuning.rs"]
 mod snapshot_backing;
 
@@ -103,7 +105,11 @@ impl<'de> Deserialize<'de> for ReferenceFrequency {
 }
 
 /// An authored scale interval: cents or an unreduced exact positive ratio.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+///
+/// Deserialization reads a named JSON object directly; non-JSON deserializers
+/// and outer Serde content buffers are not supported. Tags must be the explicit
+/// string names, not numeric variant identifiers or positional sequences.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ScaleInterval {
     Cents {

@@ -69,6 +69,7 @@ struct NativeStatus {
     last_replacement:
         Option<synth_engine_v2::host::session::transfer::replacement::PlanReplacementReceipt>,
     waiting_prefix: Option<synth_engine_v2::time::FrameCount>,
+    rendered_since_bind: bool,
 }
 impl NativeStatus {
     fn fail(&mut self, message: &'static str) {
@@ -87,6 +88,16 @@ enum NativeFailureControl {
     CollectionAfterQualification,
     Close,
     PrematurePromotion,
+    ProjectLedgerMissing,
+    ProjectObserver,
+    ProjectLedgerSwapOnBind,
+    ProjectSuccessorProofRefused,
+    ProjectRowFenceOnly,
+    ProjectRetainedOnlyAfterBind,
+    ProjectActiveOnlyAfterBind,
+    ProjectLedgerSwapOnCompile,
+    ProjectLedgerSwapOnRecompile,
+    ProjectAdmissionRefused,
 }
 struct NativeBackend {
     storage: RuntimeStorage,
@@ -107,8 +118,8 @@ struct NativeBackend {
     sources: [Option<NativePcmSlot>; 2],
     last_take: NativeTakeSequence,
     capture_limits: synth_engine_v2::profile::RecordingLimits,
-    // Negative controls for this private integration fixture only refuse cold
-    // actions. They cannot mint source authority.
+    // Private negative controls inject cold refusals or binding-contract
+    // violations. They cannot mint source authority.
     failure_control: NativeFailureControl,
 }
 #[derive(Clone, Copy)]
@@ -271,6 +282,21 @@ impl NativeBackend {
             _ => BackendError::State("native compiler backing quote refused before compilation"),
         }
     }
+    fn quote_refusal<G>(
+        error: BackendError,
+        diagnostics: RuntimeDiagnosticBuffer,
+    ) -> std::result::Result<RuntimeReservation<G>, BackendError> {
+        match error {
+            BackendError::Storage(
+                RuntimeStorageError::Bytes { .. }
+                | RuntimeStorageError::Programs
+                | RuntimeStorageError::RoleBusy(_),
+            ) => Ok(RuntimeReservation::Refused(
+                diagnostics.finish(RuntimeDiagnosticCode::AdmissionRefused, &error),
+            )),
+            other => Err(other),
+        }
+    }
     fn refresh_requests(
         &mut self,
         snapshot: &ProjectSnapshot,
@@ -332,16 +358,33 @@ impl CaptureBackend for NativeBackend {
     type InputReceipt = ();
     type Reservation<'a> = NativeSourceReservation<'a>;
     fn managed_runtime(&self) -> bool {
-        true
+        self.failure_control != NativeFailureControl::ProjectObserver
+    }
+    fn project_runtime_storage(&self) -> Option<&RuntimeStorage> {
+        (self.failure_control != NativeFailureControl::ProjectLedgerMissing)
+            .then_some(&self.storage)
     }
     fn base_bytes(&self) -> RecordingBytes {
         self.base
     }
     fn has_active_capture(&self) -> bool {
-        self.pcm_active()
+        match self.failure_control {
+            NativeFailureControl::ProjectRowFenceOnly => false,
+            NativeFailureControl::ProjectActiveOnlyAfterBind => {
+                self.status.binding.is_some() && !self.status.ending && !self.status.ended
+            }
+            _ => self.pcm_active(),
+        }
     }
     fn retained_count(&self) -> CaptureRowCount {
-        CaptureRowCount::new(self.sources.iter().flatten().count())
+        let count = match self.failure_control {
+            NativeFailureControl::ProjectRowFenceOnly => 0,
+            NativeFailureControl::ProjectRetainedOnlyAfterBind => usize::from(
+                self.status.binding.is_some() && !self.status.ending && !self.status.ended,
+            ),
+            _ => self.sources.iter().flatten().count(),
+        };
+        CaptureRowCount::new(count)
     }
     fn prepare_arm(
         &self,
@@ -415,6 +458,9 @@ impl CaptureBackend for NativeBackend {
         Ok(())
     }
     fn bind_runtime(&mut self, current: &ApplicationRead) {
+        if self.failure_control == NativeFailureControl::ProjectLedgerSwapOnBind {
+            self.storage = RuntimeStorage::new(self.storage.limits());
+        }
         self.session = None;
         self.status = NativeStatus {
             binding: Some((
@@ -440,6 +486,26 @@ impl CaptureBackend for NativeBackend {
     fn runtime_ending(&self) -> bool {
         self.status.ending
     }
+    fn preflight_project_successor(
+        &self,
+        current: &ApplicationRead,
+    ) -> std::result::Result<(), BackendError> {
+        if self.failure_control == NativeFailureControl::ProjectSuccessorProofRefused {
+            return Err(BackendError::State(
+                "native successor qualification deliberately refused",
+            ));
+        }
+        if self.status.rendered_since_bind
+            || self.status.ending
+            || self.status.ended
+            || !self.bound(current)
+        {
+            return Err(BackendError::State(
+                "native successor has rendered or lost its fresh binding",
+            ));
+        }
+        Ok(())
+    }
     fn runtime_session_ended(&mut self, _: &ApplicationRead) {
         self.status.ended = true;
         self.status.ending = false;
@@ -462,7 +528,7 @@ impl CaptureRuntimeBackend<ManagedNativeProgram> for NativeBackend {
     fn reserve_compilation(
         &mut self,
         input: RuntimeCompilationInput<'_>,
-    ) -> std::result::Result<CompilationGrant, BackendError> {
+    ) -> std::result::Result<RuntimeReservation<CompilationGrant>, BackendError> {
         let valid = self
             .status
             .binding
@@ -476,35 +542,48 @@ impl CaptureRuntimeBackend<ManagedNativeProgram> for NativeBackend {
             ));
         }
         self.refresh_requests(input.snapshot())?;
-        let mut compiler = NativeCompilerGrant::reserve_runtime(
-            &self.storage,
-            input,
-            &self.selected,
-            self.host,
-            self.limits,
-            self.policy,
-            self.ownership,
-        )
-        .map_err(Self::quote_error)?;
-        compiler.reserve_wrapper(bytes::<CompilationGrant>()?)?;
         let diagnostics = RuntimeDiagnosticBuffer::reserve(&self.storage, self.text)?;
-        Ok(CompilationGrant {
-            diagnostics,
-            compiler,
-        })
+        let compiler = (|| {
+            let mut compiler = NativeCompilerGrant::reserve_runtime(
+                &self.storage,
+                input,
+                &self.selected,
+                self.host,
+                self.limits,
+                self.policy,
+                self.ownership,
+            )
+            .map_err(Self::quote_error)?;
+            compiler.reserve_wrapper(bytes::<CompilationGrant>()?)?;
+            Ok(compiler)
+        })();
+        match compiler {
+            Ok(compiler) => Ok(RuntimeReservation::Reserved(CompilationGrant {
+                diagnostics,
+                compiler,
+            })),
+            Err(error) => Self::quote_refusal(error, diagnostics),
+        }
     }
+
     fn compile_runtime(
         &mut self,
         ticket: &CompilationTicket,
         grant: CompilationGrant,
     ) -> std::result::Result<ManagedNativeProgram, RuntimeDiagnostics> {
+        if self.failure_control == NativeFailureControl::ProjectLedgerSwapOnCompile
+            || (self.failure_control == NativeFailureControl::ProjectLedgerSwapOnRecompile
+                && self.status.confirmed.is_some())
+        {
+            self.storage = RuntimeStorage::new(self.storage.limits());
+        }
         grant.compiler.compile_checked(ticket, grant.diagnostics)
     }
     fn reserve_activation(
         &mut self,
         input: RuntimePreparedInput<'_, ManagedNativeProgram>,
         current: &ApplicationRead,
-    ) -> std::result::Result<ActivationGrant, BackendError> {
+    ) -> std::result::Result<RuntimeReservation<ActivationGrant>, BackendError> {
         if !self.bound(current)
             || !ManagedNativeProgram::matches_prepared(&input, current.runtime())
         {
@@ -517,47 +596,65 @@ impl CaptureRuntimeBackend<ManagedNativeProgram> for NativeBackend {
                 "native activation still owns an installation or diagnostic grant",
             ));
         }
-        let native = if let Some(family) = self.session.as_ref() {
-            if !self.status.qualified {
-                return Err(BackendError::State(
-                    "running native replacement requires the qualified current owner",
-                ));
-            }
-            let maximum = u32::try_from(self.limits.notes.events.get()).map_err(|_| {
-                BackendError::State("native timeline ceiling exceeds Core event count")
-            })?;
-            let maximum = EventCount::limit(maximum)
-                .map_err(|_| BackendError::State("native timeline ceiling must be positive"))?;
-            NativeRunningGrant::reserve(family, input.program(), synth_engine_v2::host::session::transfer::replacement::RunningReplacementRequest {
+        if self.session.is_some() && !self.status.qualified {
+            return Err(BackendError::State(
+                "running native replacement requires the qualified current owner",
+            ));
+        }
+        let diagnostics = NativeConfirmationGrant::reserve(&self.storage, self.text)?;
+        let native = (|| {
+            let native = if let Some(family) = self.session.as_ref() {
+                let maximum = u32::try_from(self.limits.notes.events.get()).map_err(|_| {
+                    BackendError::State("native timeline ceiling exceeds Core event count")
+                })?;
+                let maximum = EventCount::limit(maximum)
+                    .map_err(|_| BackendError::State("native timeline ceiling must be positive"))?;
+                NativeRunningGrant::reserve(family, input.program(), synth_engine_v2::host::session::transfer::replacement::RunningReplacementRequest {
                 profile: self.host, transfer: self.transfers, song_end: None,
                 maximum_timeline_events: maximum,
                 mode: synth_engine_v2::host::session::transfer::replacement::RunningEditMode::Reset,
             }).map(NativeActivationKind::Running)
-        } else {
-            NativeActivationGrant::reserve(input.program(), self.host, self.transfers)
-                .map(NativeActivationKind::Initial)
-        };
-        let mut native = native.map_err(|error| match error {
-            NativePreparationError::Storage(error) => BackendError::Storage(error),
-            _ => BackendError::State("native session preparation quote refused before activation"),
-        })?;
-        let wrapper = add(bytes::<ActivationGrant>()?, bytes::<NativeFamilyOwners>()?)?;
-        match &mut native {
-            NativeActivationKind::Initial(grant) => grant.reservation.reserve_more(wrapper)?,
-            NativeActivationKind::Running(grant) => grant.reservation.reserve_more(wrapper)?,
+            } else {
+                NativeActivationGrant::reserve(input.program(), self.host, self.transfers)
+                    .map(NativeActivationKind::Initial)
+            };
+            let mut native = native.map_err(|error| match error {
+                NativePreparationError::Storage(error) => BackendError::Storage(error),
+                _ => BackendError::State(
+                    "native session preparation quote refused before activation",
+                ),
+            })?;
+            let wrapper = add(bytes::<ActivationGrant>()?, bytes::<NativeFamilyOwners>()?)?;
+            match &mut native {
+                NativeActivationKind::Initial(grant) => grant.reservation.reserve_more(wrapper)?,
+                NativeActivationKind::Running(grant) => grant.reservation.reserve_more(wrapper)?,
+            }
+            Ok(native)
+        })();
+        match native {
+            Ok(native) => Ok(RuntimeReservation::Reserved(ActivationGrant {
+                diagnostics,
+                native,
+            })),
+            Err(error) => Self::quote_refusal(error, diagnostics.diagnostics),
         }
-        let diagnostics = NativeConfirmationGrant::reserve(&self.storage, self.text)?;
-        Ok(ActivationGrant {
-            diagnostics,
-            native,
-        })
     }
+
     fn prepare_runtime(
         &mut self,
         request: ActivationRequest<ManagedNativeProgram>,
         grant: ActivationGrant,
         current: &ApplicationRead,
     ) -> std::result::Result<(), RuntimePreparationRefusal<ManagedNativeProgram>> {
+        if self.failure_control == NativeFailureControl::ProjectAdmissionRefused {
+            return Err(RuntimePreparationRefusal {
+                request,
+                diagnostics: grant.diagnostics.finish(
+                    RuntimeDiagnosticCode::AdmissionRefused,
+                    &"Native initial admission deliberately refused",
+                ),
+            });
+        }
         if !self.bound(current)
             || !request
                 .program()
@@ -639,6 +736,7 @@ impl CaptureRuntimeBackend<ManagedNativeProgram> for NativeBackend {
         }
     }
     fn render_runtime(&mut self, mut output: AudioBlockMut<'_>) -> Self::RenderReceipt {
+        self.status.rendered_since_bind = true;
         if self.status.fault.is_some() {
             output.silence();
             return Err(self

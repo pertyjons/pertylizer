@@ -1,0 +1,36 @@
+**Verdict: your repair clears my previous blocker, and I found no new blocking defect.** I used Read/Grep/Glob only, ran nothing and edited nothing.
+
+## Blocking
+
+None.
+
+## Why the previous blocker no longer applies
+
+My earlier finding said no test could detect removal of the target-side `is_voice_module` check (`topology.rs:210`). Removing a check only matters if some reachable cable gets a different answer. No such cable exists in the current catalogue, so there is no unchecked case left to control. Your proposed wording is accurate: the target check guards against future catalogue additions and has no reachable case today. A RandomGates or Euclidean `gate` source isn't valid here: neither has an entry in `catalogue.json`, and the test asserts that both are absent.
+
+- **Every output is Audio or Control.** The catalogue has one module list for versions 1.0 and 1.1 (`catalogue.json:7551-7554`) with 26 kinds. I went through every port listed for an output: all are Audio or Control, with no Gate or MIDI output.
+- **Only two unhostable modules have inputs, and both take Audio.** The 26 kinds include these unhostable ones (not in `is_voice_module`, `params/mod.rs:278-342`): chorus, compressor, delay, distortion, eq, limiter, reverb, level_meter, oscilloscope and spectrum_analyzer. Of those, only Compressor (`:433-455`) and EQ (`:1170-1192`) have input ports, and all four are Audio. All others have `"ports": []`.
+- **So every pair the target check could see is accepted.** `can_drive` accepts Audio→Audio and Control→Audio (`module_traits.rs:1130-1132`), so no hosted source into an unhostable target fails it.
+- **The check can only ever see catalogue modules.** `port()` (`topology.rs:40-47`) requires the node's kind to be in the catalogue for that version. Otherwise the cable is dropped as `InvalidTopology` (`:203-205`) before the hosting check runs. A module type that is missing from the catalogue therefore can't produce a hidden reachable case.
+- **The enumeration test covers exactly that set.** It uses the same `catalogue.module(version, kind)` lookup as production, for both versions. Its count of 26 confirms `ModuleType::all()` reaches every catalogue entry, and `compared > 0` holds with four unhostable inputs. If a future catalogue adds an incompatible pair, this test fails and points to the missing control.
+
+## The source-side control does catch a removed check
+
+The case is Compressor `out_l` (Audio) → Envelope `gate` (Gate). The test now asserts `!can_drive` itself (`source_law_cable_types.rs:237-249`), and Audio→Gate really is rejected by `module_traits.rs:1127-1139`.
+
+The cable does reach the check: `edges.len() == 2` shows edge 0 is kept, so both nodes resolved and both ports passed `port()`.
+
+Envelope is hosted, and Compressor is not (asserted at `:218`). If the source-side `from_kind.is_voice_module()` were removed, the Audio→Gate mismatch would emit the warning at `connections/0`, and `!has_warning` would fail. This is a real, reachable incompatible cable, run in both versions.
+
+## Not blocking
+
+- The leftover Oscillator→Compressor `in_l` case (`:312-322`) is Audio→Audio and only a sanity check, as you say. Its second connection uses Compressor `out`, which doesn't exist, so it is dropped as `InvalidTopology`. That's harmless.
+- The test relies on test 1 to show that Envelope is hosted rather than asserting it directly. Test 1 would produce no warning otherwise, so this is covered.
+
+## Scope limits
+
+- **Read for this review:** `source_law_cable_types.rs` in the isolated tree, the production check (`topology.rs:32-63, 76-87, 165-239`), the patch's `topology.rs` hunk (identical to the tree), the patch's cable-test hunk markers, `can_drive`, `is_voice_module`, and the catalogue's ports and version list.
+- **Not verified:** the `.sha256` hashes (I had no shell); that removing the source-side check actually makes the test fail (I couldn't run it); any runtime result, including your listed Model, Clippy, fmt, corpus and App oracle runs.
+- **Not re-checked:** everything outside this test from my previous review, including its two non-blocking notes.
+
+This review doesn't establish phase exit, full source-law coverage, or any production or recovery approval.

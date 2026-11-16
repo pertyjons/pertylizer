@@ -1,0 +1,1148 @@
+{
+  "scope": "Read-only source audit; not a public format or runtime qualification. Source-presence census counts dictionaries with string type and parameters, not converter outcomes or execution.",
+  "date": "2026-11-12",
+  "head": "7f657e0d435bb0e48176b7c2f9ca4e8ae0da14c0",
+  "worktree": "Uncommitted work included; source hashes identify inspected inputs, HEAD alone does not.",
+  "sources": {
+    "crates/synth_core/src/params/mod.rs": "198edec083bfb3d85a42dfa2d0af09d3402fa64fa9ffbacde14998c031a8eac1",
+    "crates/synth_engine/src/commands.rs": "081eeee505255b9875581b078fbd06447aa0bb29ef4f13687c150151a2dde336",
+    "crates/synth_project_v2/src/graph.rs": "1af4b7494138777f14bab0c1d9f5a3001d2992a7dd1a0b55c0bfb2b3027cc86b",
+    "crates/synth_project_v2/src/conversion/catalogue.json": "4bcd218b535ae4ba2ded95ce68b05f0023628e2082e9bf9caee069b893917795",
+    "crates/synth_project_v2/src/conversion/graph_parts.rs": "a0739e3b04a208742600e3b1b80153dd0bb0990ff4c167862bb8c1be36adf03a",
+    "crates/synth_project_v2/src/conversion/graph_parts/effect_chain.rs": "e75c04fd6a49b7970a3aab1d88ff6431a24d1409783a21308faa8555e82b9912",
+    "crates/synth_project_v2/src/authoring/operations/factories.rs": "f2d2206984a713b65cbeb6c642c742a00b48e15c62817455a32af69c980eb0f5",
+    "crates/synth_project_v2/src/authoring/compilation.rs": "d05fa0407f8124043d399b7fb8d7c41230f56887e36d35d9eebc001b33204910",
+    "crates/synth_engine_v2/src/node.rs": "6ea43a82da91d9fdf17dfcf41d0136e97b04299a7b3a5ce54772515a87d467c6",
+    "crates/synth_project_v2/tests/support/owned_patch.rs": "e1d76e3833e5162c452d24c32f300a4a705d9cbadf08d58bad1eb3d937f228ea",
+    "crates/synth_project_v2/tests/support/owned_patch_native_kinds.rs": "0d7014583302ba1295c1ced75721757e8fef823f22c9d01fd94c72e87ce38c57",
+    "crates/synth_project_v2/tests/support/owned_patch_effects.rs": "5b17f79223aa4fecc4b7588b476e815bd89775701381e57523d9ee3c8afdabff",
+    "crates/synth_project_v2/tests/support/owned_patch_modulation.rs": "0da8c724adbf353d9e6416b9ef63f55a95f9933adb33510addc6f2966b284830",
+    "crates/pertylizer/tests/support/best_effort_corpus.rs": "8c3241b2152005d5dd0b3419bcd64e4324f227434722346afc333c9093eae973",
+    "plans/v2/inventories/module-parameter-fields.json": "ab8a3b6ea35e2e53a74fd0ddc88c3b75056e08835773c047d9248e7e1b7becdb",
+    "plans/v2/inventories/project-conversion-corpus.json": "6d0cc185b0439cbc819829f875c75e9a735bbd16020fbf2b7c89ec1b63a4d317",
+    "crates/pertylizer/src/app_services/native_project.rs": "150419deff9ddc4f9e6036171d7783a29d29ba24756a9a2aef78812e2236d696",
+    "crates/synth_project_v2/tests/support/owned_patch_native_dsp.rs": "f25a07ff32b197215d06217463fc643eba93c0309c33d5102b9b47eae2ea3d4f"
+  },
+  "modules": [
+    {
+      "kind": "additive_osc",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "am_formant",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "amplifier",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "audio_input",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "H"
+    },
+    {
+      "kind": "audio_script",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "K"
+    },
+    {
+      "kind": "bbd_delay",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "beat_detector",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "body_resonance",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "chaotic_osc",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "chorus",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "compressor",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "convolver",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "crossover_splitter",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "delay",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "distortion",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "drift_generator",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "ensemble_chorus",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "envelope",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "envelope_follower",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "eq",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "euclidean",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "filter",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "flanger",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "fof",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "fooglers",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "formant_filter",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "fractal_osc",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "frequency_shifter",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "granular_fx",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "granular_osc",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "keyboard_panner",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "kinetic_modulator",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "la_synth",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "ladder_filter",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "level_meter",
+      "inventory_disposition": "observation",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "O"
+    },
+    {
+      "kind": "lfo",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "limiter",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "math_oscillator",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "mechanical_noise",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "mid_side",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "mixer",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "mod_matrix",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "modal_resonator",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "mseg",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "noise",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "oscillator",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "oscilloscope",
+      "inventory_disposition": "observation",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "O"
+    },
+    {
+      "kind": "pad_synth",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "phase_vocoder",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "phaser",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "pitch_tracker",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "random_gates",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "reverb",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    },
+    {
+      "kind": "reverse_gate_reverb",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "ring_mod",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "sampler",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "script",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "K"
+    },
+    {
+      "kind": "shimmer_reverb",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "sid_oscillator",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "signal_monitor",
+      "inventory_disposition": "observation",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "O"
+    },
+    {
+      "kind": "spatial_panner",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "spectral_blur",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "spectrum_analyzer",
+      "inventory_disposition": "observation",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "O"
+    },
+    {
+      "kind": "stereo_output",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "B"
+    },
+    {
+      "kind": "sub_oscillator",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "tilt_eq",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "transient_shaper",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "turing_machine",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "univibe",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "vector_mixer",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "vocal_tract",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "vocoder",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "voice_synth",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "waveshaper",
+      "inventory_disposition": "deferred",
+      "in_conversion_catalogue": false,
+      "canonical_bridge_status": "D"
+    },
+    {
+      "kind": "wavetable_osc",
+      "inventory_disposition": "retained",
+      "in_conversion_catalogue": true,
+      "canonical_bridge_status": "M"
+    }
+  ],
+  "projects": [
+    {
+      "path": "assets/examples/projects/Chrome & Graph Teaching Demo.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "ecd7da811baaa71e2cdabf0bcf88932b1a7ed1f2deacbec8c4d3708e45083285",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "assets/examples/projects/Classic Amiga module.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "a1afca077eb285bf7e821d75d9d434c689ef772f454b98f905a2db35181c6565",
+      "module_instances": {
+        "amplifier": 5,
+        "envelope": 8,
+        "filter": 4,
+        "mixer": 1,
+        "noise": 2,
+        "oscillator": 4,
+        "stereo_output": 5
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "assets/examples/projects/Escape from Stockholm.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "d1adc89dc50b3b3c041f2911564ff035ea0f9c16a0057d966d588bd644987445",
+      "module_instances": {
+        "amplifier": 8,
+        "chorus": 2,
+        "delay": 1,
+        "distortion": 1,
+        "drift_generator": 1,
+        "envelope": 13,
+        "filter": 7,
+        "lfo": 5,
+        "math_oscillator": 1,
+        "mixer": 5,
+        "noise": 3,
+        "oscillator": 10,
+        "reverb": 3,
+        "reverse_gate_reverb": 1,
+        "stereo_output": 8,
+        "univibe": 1
+      },
+      "outside_catalogue": [
+        "drift_generator",
+        "math_oscillator",
+        "reverse_gate_reverb",
+        "univibe"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Expression & Note-Processor Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "b0e558b0c91a9a40bdd2bdb342004bdfd6ccef244da3cb0b187b5d529137256a",
+      "module_instances": {
+        "amplifier": 3,
+        "delay": 2,
+        "ensemble_chorus": 2,
+        "envelope": 3,
+        "filter": 3,
+        "oscillator": 3,
+        "reverb": 2,
+        "stereo_output": 3
+      },
+      "outside_catalogue": [
+        "ensemble_chorus"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Karu Sydän — Suomalainen Tango.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "33af4dd26e01fbb0df4a2eda22e5e8fb768ddbb50adb17987c47d78ff96d336e",
+      "module_instances": {
+        "amplifier": 7,
+        "compressor": 1,
+        "convolver": 1,
+        "envelope": 7,
+        "eq": 1,
+        "filter": 7,
+        "limiter": 1,
+        "noise": 1,
+        "oscillator": 6,
+        "reverb": 5,
+        "stereo_output": 7
+      },
+      "outside_catalogue": [
+        "convolver"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Nemesis_the_Warlock.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "dbc3d115465a7511c9fc163fb7f9425604eb5ff09f4e90bf7abe2d9669b35ec4",
+      "module_instances": {
+        "amplifier": 24,
+        "distortion": 1,
+        "envelope": 24,
+        "eq": 1,
+        "filter": 16,
+        "limiter": 1,
+        "mixer": 10,
+        "sid_oscillator": 25,
+        "stereo_output": 22
+      },
+      "outside_catalogue": [
+        "sid_oscillator"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Neon Horizon.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "a16eba9eb847913f2044f7f44a990c85f75ea8b8685c0e13c69f584441680a00",
+      "module_instances": {
+        "amplifier": 13,
+        "chorus": 2,
+        "delay": 4,
+        "distortion": 1,
+        "envelope": 20,
+        "eq": 1,
+        "filter": 11,
+        "mechanical_noise": 1,
+        "mixer": 1,
+        "mod_matrix": 3,
+        "noise": 3,
+        "oscillator": 11,
+        "reverb": 4,
+        "stereo_output": 13
+      },
+      "outside_catalogue": [
+        "mechanical_noise"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Neuro F#m 174-extended.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "bba02f5fc3f57e1935eab41be60015e07dc02f9f13181423e98ff2568d067ebe",
+      "module_instances": {
+        "amplifier": 21,
+        "chorus": 1,
+        "compressor": 2,
+        "delay": 5,
+        "distortion": 7,
+        "ensemble_chorus": 9,
+        "envelope": 21,
+        "eq": 1,
+        "filter": 19,
+        "lfo": 5,
+        "limiter": 1,
+        "mid_side": 1,
+        "mixer": 15,
+        "noise": 7,
+        "oscillator": 14,
+        "reverb": 13,
+        "stereo_output": 13,
+        "sub_oscillator": 2
+      },
+      "outside_catalogue": [
+        "ensemble_chorus",
+        "mid_side",
+        "sub_oscillator"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Ornament Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "c22f34387026f79070da803370ede6d2603c200ddb9d5e670356b71a76d6dd90",
+      "module_instances": {
+        "amplifier": 2,
+        "distortion": 1,
+        "envelope": 4,
+        "filter": 1,
+        "mixer": 1,
+        "noise": 1,
+        "oscillator": 2,
+        "stereo_output": 2
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "assets/examples/projects/Oxygene Dreams (80s Techno).ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "687187a2643d0db93b898e2e0b2f75a0da31a273fbcda26f2a426ee6b1124810",
+      "module_instances": {
+        "amplifier": 16,
+        "body_resonance": 1,
+        "distortion": 1,
+        "envelope": 25,
+        "euclidean": 1,
+        "filter": 15,
+        "keyboard_panner": 1,
+        "lfo": 5,
+        "math_oscillator": 3,
+        "mechanical_noise": 1,
+        "mixer": 5,
+        "mod_matrix": 1,
+        "mseg": 1,
+        "noise": 4,
+        "oscillator": 13,
+        "phase_vocoder": 1,
+        "random_gates": 1,
+        "ring_mod": 1,
+        "stereo_output": 16,
+        "sub_oscillator": 3,
+        "turing_machine": 1,
+        "wavetable_osc": 1
+      },
+      "outside_catalogue": [
+        "body_resonance",
+        "euclidean",
+        "keyboard_panner",
+        "math_oscillator",
+        "mechanical_noise",
+        "phase_vocoder",
+        "random_gates",
+        "ring_mod",
+        "sub_oscillator",
+        "turing_machine"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Sidechain Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "5aa3fe8831765c162cbb2428e979844bb07f52e8db577a7845ab2607200f08fc",
+      "module_instances": {
+        "amplifier": 3,
+        "compressor": 2,
+        "distortion": 1,
+        "ensemble_chorus": 1,
+        "envelope": 4,
+        "filter": 2,
+        "mixer": 1,
+        "oscillator": 4,
+        "stereo_output": 3
+      },
+      "outside_catalogue": [
+        "ensemble_chorus"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/Synth Pop a la Codex.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "8dd796ffede88dcbbdc839dc69a4bffd581fa6ac9427f7d4d48affad44ffb398",
+      "module_instances": {
+        "amplifier": 12,
+        "chorus": 3,
+        "delay": 1,
+        "distortion": 4,
+        "envelope": 20,
+        "eq": 1,
+        "filter": 10,
+        "la_synth": 1,
+        "lfo": 5,
+        "mechanical_noise": 1,
+        "mixer": 2,
+        "mod_matrix": 2,
+        "modal_resonator": 1,
+        "noise": 2,
+        "oscillator": 12,
+        "reverb": 3,
+        "reverse_gate_reverb": 1,
+        "stereo_output": 12,
+        "sub_oscillator": 2
+      },
+      "outside_catalogue": [
+        "la_synth",
+        "mechanical_noise",
+        "modal_resonator",
+        "reverse_gate_reverb",
+        "sub_oscillator"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/YAMS AudioScript Wavefolder.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "4e23cd5c607d17f5bb60fa701e3d62f7d20007fd2705916b145af137e2404758",
+      "module_instances": {
+        "amplifier": 1,
+        "audio_script": 1,
+        "ensemble_chorus": 1,
+        "envelope": 1,
+        "oscillator": 1,
+        "reverb": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": [
+        "ensemble_chorus"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/YAMS Script Demo.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "08e9fcb287a7825d449232088a6e44f481bd494a007571588804689615f6db0e",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "lfo": 2,
+        "mod_matrix": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "assets/examples/projects/YAMS Script Lab.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "ecea97382384324ec3e9dc577703bca8956088b3cef63c0f17e4ac8b6d5e457b",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "script": 2,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "assets/examples/projects/all-modules-reference.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "9cbd07ae9648ce698a312b5647d4b849ca95228faebb387594296358153e3439",
+      "module_instances": {
+        "additive_osc": 1,
+        "am_formant": 1,
+        "amplifier": 1,
+        "audio_input": 1,
+        "audio_script": 1,
+        "bbd_delay": 1,
+        "beat_detector": 1,
+        "body_resonance": 1,
+        "chaotic_osc": 1,
+        "chorus": 1,
+        "compressor": 1,
+        "convolver": 1,
+        "crossover_splitter": 1,
+        "delay": 1,
+        "distortion": 1,
+        "drift_generator": 1,
+        "ensemble_chorus": 1,
+        "envelope": 1,
+        "envelope_follower": 1,
+        "eq": 1,
+        "euclidean": 1,
+        "filter": 1,
+        "flanger": 1,
+        "fof": 1,
+        "fooglers": 1,
+        "formant_filter": 1,
+        "fractal_osc": 1,
+        "frequency_shifter": 1,
+        "granular_fx": 1,
+        "granular_osc": 1,
+        "keyboard_panner": 1,
+        "kinetic_modulator": 1,
+        "la_synth": 1,
+        "ladder_filter": 1,
+        "level_meter": 1,
+        "lfo": 1,
+        "limiter": 1,
+        "math_oscillator": 1,
+        "mechanical_noise": 1,
+        "mid_side": 1,
+        "mixer": 1,
+        "mod_matrix": 1,
+        "modal_resonator": 1,
+        "mseg": 1,
+        "noise": 1,
+        "oscillator": 1,
+        "oscilloscope": 1,
+        "pad_synth": 1,
+        "phase_vocoder": 1,
+        "phaser": 1,
+        "pitch_tracker": 1,
+        "random_gates": 1,
+        "reverb": 1,
+        "reverse_gate_reverb": 1,
+        "ring_mod": 1,
+        "sampler": 1,
+        "script": 1,
+        "shimmer_reverb": 1,
+        "spectral_blur": 1,
+        "spectrum_analyzer": 1,
+        "stereo_output": 1,
+        "sub_oscillator": 1,
+        "tilt_eq": 1,
+        "turing_machine": 1,
+        "univibe": 1,
+        "vector_mixer": 1,
+        "vocal_tract": 1,
+        "vocoder": 1,
+        "voice_synth": 1,
+        "waveshaper": 1,
+        "wavetable_osc": 1
+      },
+      "outside_catalogue": [
+        "additive_osc",
+        "am_formant",
+        "bbd_delay",
+        "beat_detector",
+        "body_resonance",
+        "chaotic_osc",
+        "convolver",
+        "crossover_splitter",
+        "drift_generator",
+        "ensemble_chorus",
+        "envelope_follower",
+        "euclidean",
+        "flanger",
+        "fof",
+        "fooglers",
+        "formant_filter",
+        "fractal_osc",
+        "frequency_shifter",
+        "granular_fx",
+        "granular_osc",
+        "keyboard_panner",
+        "kinetic_modulator",
+        "la_synth",
+        "ladder_filter",
+        "math_oscillator",
+        "mechanical_noise",
+        "mid_side",
+        "modal_resonator",
+        "pad_synth",
+        "phase_vocoder",
+        "phaser",
+        "pitch_tracker",
+        "random_gates",
+        "reverse_gate_reverb",
+        "ring_mod",
+        "shimmer_reverb",
+        "spectral_blur",
+        "sub_oscillator",
+        "tilt_eq",
+        "turing_machine",
+        "univibe",
+        "vector_mixer",
+        "vocal_tract",
+        "vocoder",
+        "voice_synth",
+        "waveshaper"
+      ]
+    },
+    {
+      "path": "assets/examples/projects/echoing.ptz.zip",
+      "container": "zip",
+      "source_version": "1.0",
+      "sha256": "ae971b43e31f9e8587e2fd505a1966d54ca3de31feff90a4c21807f8c3a82e56",
+      "module_instances": {
+        "sampler": 9,
+        "stereo_output": 9
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "assets/examples/projects/oxygene-dreams-2-fixed.ptz",
+      "container": "json",
+      "source_version": "1.0",
+      "sha256": "6ca30641d731288d070eb366a2b0f9dd76721b1c76a3c9144ed238c13eb56b37",
+      "module_instances": {
+        "additive_osc": 1,
+        "amplifier": 23,
+        "chorus": 6,
+        "compressor": 1,
+        "delay": 5,
+        "distortion": 1,
+        "ensemble_chorus": 1,
+        "envelope": 34,
+        "eq": 4,
+        "filter": 16,
+        "fractal_osc": 3,
+        "lfo": 11,
+        "limiter": 1,
+        "math_oscillator": 1,
+        "mid_side": 1,
+        "mixer": 4,
+        "mod_matrix": 2,
+        "noise": 4,
+        "oscillator": 18,
+        "reverb": 10,
+        "shimmer_reverb": 2,
+        "stereo_output": 20,
+        "sub_oscillator": 2,
+        "waveshaper": 1,
+        "wavetable_osc": 3
+      },
+      "outside_catalogue": [
+        "additive_osc",
+        "ensemble_chorus",
+        "fractal_osc",
+        "math_oscillator",
+        "mid_side",
+        "shimmer_reverb",
+        "sub_oscillator",
+        "waveshaper"
+      ]
+    },
+    {
+      "path": "corpus/v2-reference/projects/instrument-inserts.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "1d55668d424e71cb49d23c5da46f7f35541b8c16669dc1399a8ef28fefe12dbc",
+      "module_instances": {
+        "amplifier": 1,
+        "delay": 1,
+        "distortion": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/keyboard-panner-stereo.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "3673c69959eb75015ec64880b1e1cd80fa88c201d5412f2601cec232a162fa02",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "keyboard_panner": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": [
+        "keyboard_panner"
+      ]
+    },
+    {
+      "path": "corpus/v2-reference/projects/mod-matrix.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "8c1aec966220c4d564d6308f9a7448af6fe2dad91f755f3ba2f94e25d6fcdfef",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "lfo": 1,
+        "mod_matrix": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/polyphonic-voice-stealing.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "84894bb855d412d7ca2327290f36822910f56e08c304a111ac1a53ce1baec69e",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/sends-returns-master.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "acc070732534c86d3d7972e3be091f9e7455fa81455b61044ba63726c937c878",
+      "module_instances": {
+        "amplifier": 1,
+        "compressor": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "reverb": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/shared-instrument-tracks.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "9f89a955bee104063af9c8d5ba657e4f8e023cb62124b85941ae6e538d1fdca6",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/subtractive-voice.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "ef5f77d2fb8081563b9cef2a10783bfaf493ca02fbc95d977307e84d9953a7d3",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/tempo-map-arrangement.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "8fde10b1a1044543d3b8d73d3910a08d3e4619145d105949a58457add39a8bba",
+      "module_instances": {
+        "amplifier": 1,
+        "envelope": 1,
+        "filter": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/yams-audio-script.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "67154f00b7b200fa902fddd233a7bda95562dcbf30ed6a61b5d2524093b32732",
+      "module_instances": {
+        "amplifier": 1,
+        "audio_script": 1,
+        "envelope": 1,
+        "oscillator": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    },
+    {
+      "path": "corpus/v2-reference/projects/yams-control.ptz",
+      "container": "json",
+      "source_version": "1.1",
+      "sha256": "bbf14e71f67e8d3a887f4735268accbcc5f9848130c4d5b2317c90786a30389c",
+      "module_instances": {
+        "amplifier": 2,
+        "envelope": 1,
+        "oscillator": 1,
+        "script": 1,
+        "stereo_output": 1
+      },
+      "outside_catalogue": []
+    }
+  ]
+}

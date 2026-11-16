@@ -1,0 +1,51 @@
+I've finished the reread. None of the three repairs has a blocking defect; I found two small test gaps and one naming leftover. I only read code; nothing was compiled or run.
+
+## Repair 1: `render_runtime` silences a faulted native family (`owned_patch_runtime.rs:487-513`)
+
+**It works as described.**
+- The `fault.is_some()` check comes before the `ending`/`ended` check and before `session.render`. It silences the output and returns either the stored `render_fault` as `Render(e)` or `Faulted`. It only copies an `Option` and calls `silence()`, so it doesn't allocate or call into Core.
+- Every non-render path that drops the coordinator's audible claim goes through `NativeStatus::fail`, so all of them now silence:
+  - `Unqualified` (probe or mismatch)
+  - a refused collection
+  - a `promote_live` failure (still untested, but it uses the same single gate)
+  - a coordinator confirmation failure
+  - a refused close
+- The paths that don't set a fault are already silenced another way. Unqualified or `RefusedAfterAdoption` while ending or ended falls into the `Inactive` branch. A refusal before adoption clears `session`.
+- Skipping Core renders doesn't block teardown. `close_after_quiescence` (`transfer.rs:549-552`) only interrupts the PCM and closes at the current clock, so it never needs another render.
+- Leftover: the inner `if self.status.fault.is_none()` at `:502` can no longer be false, because of the early return. It's harmless; you could simplify it.
+
+**Gap 1 (test, minor):** In `actual_render_failure_invalidates_qualification_and_blocks_new_runtime_work` (`tests.rs:873-876`), the second render after the render fault doesn't distinguish the new behaviour from the old.
+- It returns the same error either way: before the repair the engine's error was sticky, and now the stored `render_fault` comes back.
+- The `valid` buffer isn't pre-filled with a non-zero value, and its silence isn't checked afterwards.
+- So no test shows that the render-fault case skips Core or silences on later callbacks. Pre-filling `valid` with `9.0` and asserting zeros would close this.
+
+## Repair 2: rendering after unavailability
+
+**The Unqualified test (`tests.rs:140-151`) proves the fix.** It renders before `request_runtime_end`, so `ending` is false and only the fault check can produce silence. The buffer is pre-filled with `9.0`, it expects `Faulted`, and it asserts zero allocations and zero samples.
+
+**Gap 2 (test, minor):** In the close/collection-refusal test (`tests.rs:1113-1120`), the silence check doesn't prove anything.
+- Both probes call `request_runtime_end` before the render, so `ending` is already true. The output would be silenced by the `Inactive` branch even without the fault gate.
+- The `Faulted` variant check is what catches a regression, and it does catch one.
+- So this test doesn't show a non-ending collection refusal going silent. That's reachable: `CollectionAfterQualification` only needs `confirmed.is_some()`, and a real `collect_started` error needs no end at all.
+- The single gate means the Unqualified test already covers this behaviour, so this is not blocking.
+
+## Repair 3: the missing report pair now makes "report before cleanup" causal (`tests.rs:1052-1075`)
+
+**It's now causal.**
+- With `ending` and `close_confirmed` both true, removing the early `Pending` return at `:606-611` would fall through to the cleanup branch at `:614-627`, which drops `active_diagnostics`.
+- That would fail `active_diagnostics.is_some()` and `storage.snapshot() == before`.
+- The `released()` and `runtime_end_ready` asserts would still hold without the gate, because `fault_reported` is false. They are redundant but true.
+
+## Repair 4: comments describe denial-only controls
+
+**The comments are accurate.**
+- `:74-75` no longer claims an adoption gate, and all three controls only refuse.
+- `tests.rs:1086-1087` correctly describes how that test uses them: the collection probe can't fire on the first collect because `confirmed` and `fault` are both `None`, and the close probe only acts on `request_runtime_end`.
+- `backend.rs:195-196` ("retains the physical installation Unqualified") is consistent with silent retention.
+
+**Naming leftover (low):** The variant `NativeFailureControl::CollectionAfterQualification` still implies the gate the comments now avoid claiming. `refuse_collection` (`:516-518`) also fires on `fault.is_some()`, which includes a render fault before Play is applied. Since it can only refuse, this doesn't change behaviour. A name like `CollectionAfterConfirmationOrFault` would make it accurate.
+
+## Conclusion
+There's no false claim, contradiction or contract hole in the three repairs, so nothing blocks acceptance. Gaps 1 and 2 and the variant name are optional cleanups. Running and capture integration are still out of scope, as stated.
+
+REVIEW_EXIT_STATUS=0

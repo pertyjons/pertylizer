@@ -1,0 +1,80 @@
+I found two new defects. Both are inferred from reading the code only. I ran nothing and edited nothing, so the author still needs to reproduce each one at runtime. Neither one restates the four known unit-discriminator sites or the empty Mod Matrix map case.
+
+## Defect 1: A V1 `{"sample_id":N}` value on any module other than a Sampler makes the whole project conversion fail
+
+**V1 behaviour.** `ParamValue` is untagged and includes `SampleId { sample_id: u64 }` (`pertylizer/src/patch.rs:368-376`). V1 accepts that object under any parameter key.
+- `to_param` returns `Param::sample_select` without looking at the descriptor (`patch.rs:408-410`).
+- `SynthSession::set_parameter` sends it (`session.rs:985-1020`), and global effects do the same (`project_apply.rs:264-273`, `302-309`).
+- A module that isn't a Sampler ignores it. Under a key the module doesn't know, V1 logs `ParameterNotFound` and keeps loading.
+
+**Converter behaviour.** The converter accepts this shape:
+- `parameters.rs:385-401` decodes it for any descriptor.
+- `parameters.rs:111-116` and `native_values.rs:344` mark it as `IgnoredForeignSampleIdentity`.
+
+It then reports only at the object's own path:
+- `parameter_object.rs:803-812` records `ReportAction::Omitted{UnsupportedKind}` at `…/parameters/<key>` through `record_interpreted`.
+- `parameter_object.rs:489-498` deliberately skips `sample_id` when it reports extra keys.
+- The default row (`parameter_object.rs:538-547`) is also anchored at the object path.
+
+In a complete-project report, `record_interpreted` does not add rows for child leaves. That only happens when `self.captured.is_some()` (`report.rs:882`). `omit_at_interpreted_value` (`report.rs:921-946`) does add them. The coverage check needs a row at the exact leaf `…/<key>/sample_id` (`report/project.rs:102-129`). The Sampler path shows the intended pattern: it emits that child row explicitly (`sampler/nodes.rs:634-647`, `733-743`).
+
+**Same pattern in two more places.**
+- Mod Matrix: `matrix/nodes/reporting.rs:148-155` (foreign identity), and `:139-146` for an unknown key holding a V1-valid `{"sample_id":N}`.
+- Script nodes: `scripts/nodes/reporting.rs:212-229`.
+
+**Mutations to try** (on a passing complete project, under both 1.0 and 1.1):
+- Instrument filter: `"cutoff":{"sample_id":3}`.
+- Master-effect delay: `"mix":{"sample_id":3}`.
+- Mod Matrix: `"slot_1_amount":{"sample_id":3}`, or a new key `"future":{"sample_id":3}`.
+
+**Expected:** the conversion succeeds, with an explicit ignored or omitted row at `…/sample_id`.
+**Actual (from the code):** the pipeline fails at stage Report with `ProjectCoverage` at `/instruments/<i>/patch/modules/<j>/parameters/cutoff/sample_id`. No wrong native data is written, but the whole project is refused. This is your first falsifier.
+
+## Defect 2: Mod Grid cable admission skips V1's port-type compatibility rule
+
+**V1 behaviour.** Cables between two hosted modules go through `ModuleGraph::connect` (`mod_grid_build.rs:136-159`). `validate_connection` rejects any pair where `!from.port_type.can_drive(to.port_type)` (`synth_engine/src/graph.rs:724-730`). Under `can_drive`, Audio cannot drive Gate and Gate cannot drive Audio (`module_traits.rs:1127-1139`). V1 drops such a cable with a warning. The sanitize step in the sequencer doesn't look at ports, so the converter's input-claim and cycle history stays correct.
+
+**Converter behaviour.**
+- `mod_grids/topology.rs:32-63` (`port()`) checks only that the port name exists and the direction matches.
+- `topology.rs:207-238` then allocates the edge and records ordinary transfer rows (`v1_mod_grid_cable_endpoint_v1`, `v1_mod_grid_cable_port_v1` with no reason).
+- Native validation accepts any module-to-module port pair (`mod_grid.rs:348-363`).
+- The patch-graph converter does apply `can_drive` (`graph_parts.rs:1386`).
+
+The policy is inconsistent. A cable with an invalid port name or direction is dropped under V1's runtime connection rules. A type-incompatible cable, which the same V1 check rejects, is kept as a valid cable.
+
+**Mutation:** a Mod Grid with node 0 = Module `oscillator`, node 1 = Module `envelope`, node 2 = Target, and these cables:
+- `0.out → 1.gate`. In the catalogue, oscillator `out` is Audio and envelope `gate` is Gate.
+- `1.out → 2.in`.
+
+**Expected:** the first cable is omitted as `InvalidTopology`, or carries an explicit repair or unqualified row.
+**Actual (from the code):** a native `ModGridEdge` is created and reported as an exact transfer. The only covering row is the graph-level `v1_mod_grid_execution_not_qualified`, which you said cannot stand in for leaf proof. This is your second falsifier.
+
+## Checked, no defect found
+- **Parameter value decoding** against V1's untagged variant order:
+  - integers inside and outside the i32 range, and above u64;
+  - `-0`, booleans, unknown choices falling back to 0;
+  - an untagged struct variant accepts no array form, so rejecting `[n]` matches V1.
+- **Parameter lookup and order:** patch lookup matches `find_parameter`, and global-effect and Mod Grid lookup match exact `type_id`. Sorted key order and overwrite reporting match. Delay's `time` link alias matches. I spot-checked the Delay setters.
+- **Mod Matrix legacy-address upgrade:** key suffixes, the `-` guard, and positional instances (`rsplit_once` is equivalent to the converter's two-way split, because no module prefix contains `-`).
+- **Mod Grid:**
+  - direct-f32 parameter values;
+  - cable replay: first writer wins, sinks, cycles, unknown endpoints, and the claim recorded before the port check;
+  - target input only on `in`.
+- **Sampler and sample library:**
+  - sample data is loaded only for the literal `sample_select` key holding a non-zero `SampleId`;
+  - metadata fields, and later duplicates overriding earlier ones;
+  - WAV filename to id parsing, including `+` and leading zeros;
+  - root note defaults to 60.
+- **Automation:**
+  - point value clamping;
+  - Exponential strength and the unit-variant null payloads;
+  - placement `loop_mode` defaults to Repeat;
+  - placements on tracks that don't exist are omitted, as V1 skips them.
+
+## Not inspected exhaustively
+- **Parameter setters:** I did not check every setter rule in `normalize` against all 26 V1 module setters, nor the mapping into native fields in `native_values.rs`. I did not compare catalogue choice ids against V1 descriptors.
+- **Sampler:** I did not read `sampler/reference.rs` or the WAV preflight and decode.
+- **Automation:** I did not read the Track and Global targets in `automation_targets.rs`, `patterns/automation.rs`, `automation_source.rs`, or how points past the pattern length are handled.
+- **Mod Grid:** I did not read `targets.rs`, `taps.rs`, `matrices.rs` or `reporting.rs`.
+
+Finding only two defects does not prove the rest of the source law, W16/E02 or phase exit. Both findings block acceptance under your stopping rule. Both need runtime reproduction.

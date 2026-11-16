@@ -1,0 +1,13 @@
+    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:367:47
+    |
+367 |     let requests = selected_sources(snapshot, &options)?;
+    |                                               ^^^^^^^^ help: change this to: `options`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#needless_borrow
+    = note: `-W clippy::needless-borrow` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::needless_borrow)]`
+
+error: `synth_project_v2` (test "sampler_runtime_bridge") generated 1 warning (run `cargo clippy --fix --test "sampler_runtime_bridge" -p synth_project_v2 -- ` to apply 1 suggestion)
+error: warnings are denied by `build.warnings` configuration

@@ -1,0 +1,39 @@
+I found two defects and two smaller gaps. None of them is a false behavioural or parity claim, and nothing blocks the core Script data path. I only read the code; nothing was executed or changed.
+
+**Confirmed correct:**
+- **V1 behaviour:** `ModuleNode.params` is a `BTreeMap<String, f32>`. V1's `build_instance` (`crates/pertylizer/src/mod_grid_build.rs:118-128`) applies a value only when the fresh `ScriptModule::new()` descriptor declares it, and that descriptor has none (`script_module.rs:149`). So reporting every value as SourceIgnored is correct, and no Script program is invented.
+- **Name reservation:** IDs are assigned in the source map's sorted order, before any value is filtered (`scripts.rs:84-85`).
+- **Values:** finite direct-f32 values are kept, including -0.0. Invalid values are left absent, never stored as zero.
+- **Identity and seed:** the ScriptStateId comes from the original batch (`config.rs:156`), the u64 seed is kept, and the ports are the V1 fixed `in1..in4`/`out1..out4`.
+- **Report rows:** no structural row reaches `parameter_state`. The source, state, domain and bindings rows are sibling fields of it.
+- **Failure paths:** report-budget failure poisons completion.
+- **Test lists:** the `crate_boundary.rs` name lists match the files (14 `project_mod_grids` tests, 26 unique oracle files).
+
+## Defects
+
+**1. Node identity remap is now reported as Exact only (affects every Mod Grid, not just Scripts).**
+To keep rows away from `parameter_state`, the change replaced the node-map projection row with an Exact entity join (`mod_grids.rs:530-534`). That old row was the only evidence that each graph-local source key becomes a fresh NodeId and that the nodes are reordered.
+- Each kept node now has just an Exact entity row (`mod_grids.rs:465-468`). There is no SourceType row on `/mod_grids/g/nodes/n/id`.
+- The graph itself still has one (`mod_grids.rs:411-417`). Pooled Note Grid nodes (`pooled.rs:196`, `pooled/topology.rs:193`), rack nodes (`racks.rs:262`) and sections all use this pattern too.
+- That ID field is a plain leaf and does not touch `parameter_state`, so the existing contract can carry it without any wire change.
+- As it stands, a fresh-ID remap is reported only as Exact, which ADR-0102's split between exact transfers and normalizations does not allow.
+
+**2. Script value rows lose distinctions the root Script producer and the scalar Mod Grid path keep.**
+Every knob outcome uses the single policy `v1_mod_grid_inactive_script_knob_request_v1` (`scripts.rs:224`). That includes valid kept values, numeric decode changes, overflow and non-numeric values.
+- An overflowing value such as `1e100` is accepted by V1's f32 decoder as ±inf. Here it gets only a NativeAbsence row plus an InvalidValue row. The decode step to inf is never reported as SourceNumeric, although `parameter_object.rs` reports that step under `v1_mod_grid_direct_f32_decode_v1`.
+- The root Script producer separates `v1_script_invalid_sparse_default_v1`, `v1_script_nonfinite_sparse_default_v1` and a nonfinite Unqualified row (`scripts/nodes/reporting.rs:212-230`).
+- Here, an absence caused by overflow and one caused by `false` look the same and sit under a policy named for kept requests. That falls short of ADR-0102's "reporting each normalization" and "named source/native policy" for defaults.
+
+## Smaller gaps (not blocking)
+
+**3. Missing `params` writes no report row.**
+When `params` is absent (`scripts.rs:67-68`), nothing is recorded, although the frame says it "selects the source empty-map default". The current contract has no legal destination for this: `parameter_state` is protected, Normalized(Entity) is invalid, and there are no logical IDs. No content is lost, and the root Script census behaves the same way. The frame should say this default is covered only by the fresh-host constructor rows, rather than imply a row of its own.
+
+**Malformed `params` container (judged as you asked):** the Omitted(InvalidValue) row with an empty constructor kept is acceptable. Nothing in the container survives, and the replacement can only live in the protected state, so the ADR's "report the replacement" cannot be expressed. Omitting it is the honest disposition and matches the root census (`scripts.rs:149`). One wording fix: the frame calls this "selecting the declared empty native state". It should say instead that the container is omitted with a disposition and the fresh constructor is unchanged.
+
+**4. The tests are weaker than the work record says.**
+- **Tamper cases:** all five tamper cases (`project_mod_grids.rs:1047-1071`) are caught by the whole-graph equality check (`reporting.rs:161`) before `ModScriptTrace::emit`'s own check (`scripts.rs:152`) runs, so that check is never exercised.
+- **Ports:** "Fixed ports" is shown only by positive cables. No test makes an undeclared Script port (for example `in5` or `out`) fail.
+- **Reasons and policies:** no Script test asserts these: SourceNumeric for `1e-50`, SourceType for `-0.0`, the policy names, the Exact row on `params`, or the constructor-default destinations.
+
+Out of scope as you asked: Sampler/Matrix, non-voice and AudioScript hosts, external resource targets, the closed AudioTap findings, and full Mod Grid acceptance.

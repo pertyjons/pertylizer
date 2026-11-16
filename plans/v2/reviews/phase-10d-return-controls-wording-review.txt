@@ -1,0 +1,7 @@
+The finding is closed, and I found no defects in the final 45 lines.
+
+- **The claim is fixed.** `plans/v2/phase-10d-work.md:2858` now reads: "After correcting the test, all 23 selected return/track/send controls passed in default and combined JSON builds." The impossible "before" pass that the focused review flagged (`phase-10d-return-controls-focused-review.txt:5`) is gone. The summary at lines 2867–2869 matches the current text.
+- **The timeline is consistent.** Line 2860 says the track-regression reruns are pending, and line 2870 later records that they passed in both runs. Because the log is in time order, these two lines don't contradict each other. This also fits the review's note that the regression was added inside an existing test (line 22), so the count of 23 is still right.
+- **No overclaim.** Lines 2861–2862 and 2872–2873 still say there is no return delivery, no whole-project acceptance and no Phase 10D exit.
+
+I only read the text. I did not check that the reported test runs actually happened.

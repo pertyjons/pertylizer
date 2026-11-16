@@ -1,0 +1,113 @@
+--- .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_project_graph_tests.rs.before
++++ crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs
+@@ -649,3 +649,110 @@
+         extra_pin
+     );
+ }
++
++#[test]
++fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_compiler_once() {
++    use synth_project_v2::authoring::recording::{
++        RuntimeProgramLimit, RuntimeStorage, RuntimeStorageLimits,
++    };
++    let snapshot = grouped();
++    let selected = requests(&snapshot);
++    let before = serde_json::to_string(snapshot.document()).unwrap();
++    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
++        let mut quoted = None;
++        let measured = allocation_counter::measure(|| {
++            quoted = Some(
++                NativeProgramStorageQuote::for_input(&snapshot, &selected, limits(), policy)
++                    .unwrap(),
++            );
++        });
++        assert_eq!(measured.count_total, 0);
++        let quote = quoted.unwrap();
++        let required = quote.reservation_bytes().unwrap();
++        let storage = RuntimeStorage::new(RuntimeStorageLimits {
++            bytes: RuntimeBytes::new(required.as_u64() - 1),
++            programs: RuntimeProgramLimit::try_new(3).unwrap(),
++        });
++        let (refused, entries) = core_storage::hooks::with(None, false, || {
++            ManagedNativeProgram::compile(
++                &storage,
++                &snapshot,
++                &selected,
++                profile(),
++                limits(),
++                policy,
++            )
++        });
++        assert!(matches!(refused, Err(ProgramStorageError::Reservation(_))));
++        assert_eq!(entries, 0);
++        assert!(storage.snapshot().is_empty());
++        let storage = RuntimeStorage::new(RuntimeStorageLimits {
++            bytes: required,
++            programs: RuntimeProgramLimit::try_new(3).unwrap(),
++        });
++        let mut result = None;
++        let measured = allocation_counter::measure(|| {
++            result = Some(core_storage::hooks::with(None, false, || {
++                ManagedNativeProgram::compile(
++                    &storage,
++                    &snapshot,
++                    &selected,
++                    profile(),
++                    limits(),
++                    policy,
++                )
++            }));
++        });
++        let (managed, entries) = result.unwrap();
++        let managed = managed.unwrap();
++        assert_eq!(
++            entries, 1,
++            "there must be one whole-project Core invocation"
++        );
++        assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
++        assert!(
++            u64::try_from(measured.bytes_current).unwrap()
++                <= quote.retained_backing_bound().as_u64()
++        );
++        assert_eq!(managed.charged_bytes(), required);
++        assert_eq!(managed.requests(), selected);
++        assert_eq!(managed.capture().revision(), snapshot.revision());
++        // This is a price/custody/entry-count witness. It makes no assertion that
++        // a grouped render plan is admitted while the public Core fence remains.
++        drop(managed);
++        assert!(storage.snapshot().is_empty());
++    }
++    assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
++}
++
++#[cfg(feature = "mixed-source-rehearsal")]
++#[test]
++fn whole_project_mixed_preflight_requires_explicit_live_binding_before_any_core_entry() {
++    let snapshot = grouped();
++    let selected = requests(&snapshot);
++    let split =
++        MixedVoiceSplit::new(HeldNoteCount::measured(2), HeldNoteCount::measured(2)).unwrap();
++    let mut result = None;
++    let measured = allocation_counter::measure(|| {
++        result = Some(core_storage::hooks::with(None, false, || {
++            super::super::compile_mixed(
++                &snapshot,
++                &selected,
++                profile(),
++                limits(),
++                MixPolicy::FloatHeadroom,
++                split,
++            )
++        }));
++    });
++    let (result, entries) = result.unwrap();
++    assert_eq!(entries, 0);
++    assert_eq!(measured.count_total, 0);
++    assert!(matches!(
++        result,
++        Err(Fault::Project {
++            field: "multi-instrument live binding and source grants",
++            ..
++        })
++    ));
++}

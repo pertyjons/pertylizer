@@ -1,0 +1,39 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 7.14s
+     Running tests/project_mod_grids.rs (target/debug/build/synth_project_v2/d9d54820ebf2aff0/out/project_mod_grids-d9d54820ebf2aff0)
+
+running 31 tests
+test node_pools_above_the_source_editor_cap_are_retained_without_hidden_truncation ... ok
+test sampler_controls::hosted_grid_trace_cannot_follow_its_sampler_into_a_root_dsp_graph ... ok
+test raw_limits_precede_invalid_owner_filtering_and_pending_profiles_allocate_nothing ... ok
+test matrix_controls::numeric_source_order_keeps_second_lfo_and_first_filter_without_program_children ... ok
+test matrix_controls::a_factory_in_another_grid_never_fills_an_undeclared_local_matrix_endpoint ... ok
+test source_replay_precedes_native_filtering_and_never_resurrects_shadowed_cables ... ok
+test sampler_controls::root_patch_sampler_trace_cannot_bind_a_hosted_grid_definition ... ok
+test sampler_controls::source_metadata_is_preserved_without_inventing_a_grid_hydration_observation ... ok
+test sampler_controls::an_omitted_sampler_identity_cannot_be_reused_as_a_cheap_grid_node ... ok
+test both_source_versions_keep_five_config_families_numeric_node_order_seed_metadata_and_layouts ... ok
+test signal_monitor_ports_and_unit_variant_map_forms_follow_the_actual_source_decoder ... ok
+test unhosted_controls::final_unhosted_values_and_raw_limits_refuse_without_unexplained_partial_publication ... ok
+test matrix_controls::modified_matrix_candidates_old_reports_and_exact_row_budgets_poison_completion ... ok
+test sampler_controls::omitted_sampler_keeps_matrix_factory_instance_addresses_and_mandatory_resource_evidence ... ok
+test unhosted_controls::unhosted_effects_and_visualizers_keep_data_with_exact_and_explicit_catalogue_law_rows ... ok
+test unhosted_controls::unhosted_invalid_and_positional_parameters_use_native_defaults_at_real_source_coordinates ... ok
+test optional_pools_and_ambiguous_graphs_have_explicit_dispositions_and_omitted_ids_cannot_change_roles ... ok
+test sampler_controls::resource_capture_batch_sampling_and_raw_limits_refuse_before_child_allocation ... ok
+test changed_graph_layout_source_namespace_and_report_budgets_poison_completion ... ok
+test malformed_writers_keep_conservative_history_without_claiming_unrelated_node_repairs ... ok
+test fresh_control_scripts_keep_inactive_requests_seed_and_fixed_ports_in_both_versions ... ok
+test omitted_target_bodies_invalid_metadata_and_variant_records_have_complete_dispositions ... ok
+test audio_taps_keep_master_intent_and_report_unqualified_laws_in_both_versions ... ok
+test inactive_script_invalid_values_preserve_name_reservations_and_sparse_absence ... ok
+test script_state_history_values_program_seed_and_report_budget_cannot_change_after_preparation ... ok
+test sampler_controls::changed_resources_node_binding_report_version_and_budget_poison_completion ... ok
+test unhosted_controls::unhosted_numeric_width_foreign_batch_and_late_budget_have_explicit_boundaries ... ok
+test invalid_or_unavailable_tap_sources_are_omitted_without_resurrecting_later_writers ... ok
+test matrix_controls::source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_dispositions ... ok
+test sampler_controls::absent_or_invalid_numeric_requests_use_empty_map_but_missing_positive_assets_omit_the_node ... ok
+test sampler_controls::numeric_selection_uses_real_source_cast_and_checked_maps_without_hydration_in_both_versions ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+

@@ -37,7 +37,7 @@ impl CopyContext {
         bindings: &CopyModelBindings<'_>,
     ) -> Result<CopiedSampling, CopyModelError> {
         bindings.check_plan(self)?;
-        let source = &self.source.document().data().sampling;
+        let source = self.source.sampling();
         let (samples, maps) = source.copy_sections();
         let samples = samples
             .iter()

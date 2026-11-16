@@ -1,0 +1,31 @@
+Discriminator-family and explicit source-disposition promotion
+Status: Sixteen intended paths promoted; subsequent19-command core gate passed.
+Initial independent14-file review: phase-10d-unit-discriminators-review.txt.
+Blocking section-coverage gap discharged by15controls; focused read accepts it:
+phase-10d-unit-discriminators-focused-review.txt. No production source changed
+since the initial review; thirteen original production/parent/inventory hashes
+remain identical. The only later layout repair moved actual V1 enum probes out
+of a cfg(test) library source into the already allowed project_sections and
+project_note_graphs integration suites. The actual-source assertions are kept
+(and note-port variants expanded to all3), existing test names/counts and the
+boundary rules are unchanged. Author reviewed that test-only relocation and ran
+its formerly failing boundary test, full Model and both all-target Clippy modes.
+No source/native contract or reviewed production conclusion changed.
+
+Final Model:1950passed/5ignored,106result suites; zero failures/warnings.
+Default/mixed Clippy and formatting pass. Legacy boundary control passes.
+Initial six28-project corpus controls are reused for identical production code;
+all28 native/resource inventory outputs match the prior placement checkpoint.
+Earlier14-file Model1946 and15-control Model1950 checkpoints remain separate.
+
+Sixteen final source hashes checked, regenerated main-to-isolated delta matches
+boundary-final.patch exactly; fifteen existing files backed up, one new module
+absent. All copied paths match final hashes. No unrelated path was copied and
+no staging or commit performed. Backup:/home/per/.cache/pertylizer-10d-unit-discriminators-promotion-1jihrdyy
+Separate foreign SampleId and cable-type static findings remain unreproduced;
+they are not fixed, promoted or qualified here. Full source-law/phase exit and
+all pending dependency/native-format approvals remain open.
+
+The fresh main core gate now passes all19commands; see
+phase-10d-unit-discriminators-core-result.txt. Its scope excludes all subsequent
+isolated foreign compound-loss and hosted cable warning code/tests.

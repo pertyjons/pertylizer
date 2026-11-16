@@ -1,0 +1,32 @@
+**Verdict:** the blocking finding is resolved. I found no new blocking defect, no changed conclusion and no blocker left open within this scope. I did not run anything; this is from reading the code only.
+
+I checked identity first. The two hash files differ only on line 14 (`source_law_unit_discriminators.rs`); the other 13 hashes match. I read that file from the cache source and checked its claims against the production code, which is unchanged.
+
+## The blocking finding: resolved
+
+The widening was that complete mode now sends every section `Row::Omitted` through `omit_interpreted_value` (`sections.rs:74-79`). The new controls would catch a regression and are not just restating the implementation:
+
+- **A revert fails the test.** Complete `finish` requires every source leaf to be covered by an `Interpreted` row (`report/project.rs:69-106`). If omissions went back to `report.record` (`Unproven`), `validate().unwrap()` would fail with a coverage error. Each `unwrap` therefore also proves that every descendant of the lost section is covered, not just the `name` leaf the test checks.
+- **Each case reaches the branch it claims:**
+  - Two id-0 records: both become `Ambiguous` (`census.rs:284-291`), giving `InvalidIdentity`.
+  - `"id":"invalid"`: `InvalidIdentity` (`census.rs:388`).
+  - `false`: `InvalidOwner` (`census.rs:384`), giving `InvalidTopology`.
+  - `length:0`: `NonZeroU64` rejects it (`transport.rs:210-216`), giving `InvalidTopology`.
+  - `start:u64::MAX, length:1`: `SongTick` is a plain `u64`, so the value decodes and the test reaches the real overflow check (`sections.rs:158`), not a decode failure.
+- **What they assert:** each parent row's original equals the whole source record, the reason matches by discriminant, and a `DependentOmission` row exists for `name`. The native document has exactly one section, `Kept`. If the overflow or duplicate handling were removed, the length check would fail.
+- **Unknown section and colour fields:** these push `UnknownField` rows (`fields.rs:110-115, 168-173`). The test checks the parent `UnknownField` row with its original, the child `DependentOmission`, and that the whole document equals the baseline without the unknown field. That shows both sections survive and nothing else changes.
+
+## The added controls are adequate
+
+- **Unit-variant helper, tested directly:** the real helper is called on a captured object and on a positional record. Only `{oscillator:null}` returns the child path. A wrong value, unknown tag, two tags or a plain string all return `None`. This is the helper-fault detection the rejection matrix could not give.
+- **Empty matrix:** the destination is now pinned to the actual `NodeField{graph, node}` plus the literal `/mod_matrix/grid_size`. The test also checks the original `{}`, the `SourceDefault` reason, the exact policy ID and the captured native JSON, in both the patch and Mod Grid contexts. That matches the emission at `matrix/nodes/reporting.rs:113-125`.
+- **Partial V4 run:** it asserts that none of the new unit, empty-map and descendant-expansion rows appear, and that the real parent row `/song/sections/0/kind` is still present.
+
+## Remaining gaps (none blocking)
+
+1. **No missing-id control.** A section with no `id` takes the same `else` arm as the duplicate and malformed-id cases (`sections.rs:200-204`), but no test uses one. Positional section records are not used in the loss tests either.
+2. **The partial test has only one positive anchor.** Only the section stage has a real row asserted present. The checks for the instrument, effect, note-port and Mod Grid rows only assert absence, so a stage that emitted nothing would also pass. I see no reason to expect that here, but a positive row from each stage would rule it out.
+3. **The kept section is checked by name only.** Its other fields are not compared. That code path is unchanged and the coverage gate covers its leaves.
+4. **The matrix value is not checked against V1.** The test confirms the report row agrees with the native document's `grid_size`, not that the value equals V1's constructor default. The initial review found no false default claim, and this repair does not touch the value.
+
+The separate foreign `SampleId` and cable-type findings remain unreproduced and outside this scope. This reread does not settle source-law or phase exit, the production App, recovery, dependency or native-format decisions, or the result of the final full Model run that is still in progress.

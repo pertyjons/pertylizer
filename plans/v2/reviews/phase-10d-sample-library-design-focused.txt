@@ -1,0 +1,59 @@
+**Verdict: one blocking defect remains.** All five original blockers are repaired against the source. One new contradiction blocks acceptance; it comes from the repair to blocker 2 and is cheap to fix. Six other findings are optional.
+
+## Blocking
+
+**1. The new shape policy contradicts the STATE-0056 ownership ledger, and the plan doesn't amend it.**
+- The plan (lines 72–79) reports `sample_rate`/`channels`/`frame_count` as `source_ignored` and keeps the WAV even when they conflict.
+- `plans/v2/inventories/state-ownership.md:579` says "verify stored shape against decoded PCM".
+- `state-ownership.md:669-671` says these values "must agree with the decoded source before asset publication".
+- ADR-0102:143-144 makes that ledger the place each V1 field gets its native destination or approved removal.
+
+The plan's policy is right on the merits: it matches V1 (`bundle.rs:264-277`) and ADR-0102:64-66. But an implementer now faces two binding rules that cannot both hold. The repair is to amend the STATE-0056 rows in the same change. That is a normative edit, so it needs the documentation gate and an independent semantic read.
+
+## Optional
+
+**2. Tags for a V1-rejected table are inconsistent, and following them literally poisons the report.**
+- Line 51 gives `source_repair` to each retained *non-default* field. Line 95 also gives it to `null`. Lines 89–90 also give it to *missing* optional fields. Line 130 defines it for *retained values* only.
+- Lines 126–127 adopt V3's source/member rules unchanged. Under those rules, a missing member accepts only `source_default`, `native_default` or `native_absence` (`report/sources.rs:72-83`).
+- So a `source_repair` row on a missing optional member would fail validation and fail the import.
+- The fix: state that every leaf of the selected row in a rejected table gets `source_repair`, including null, missing and default-equal values. Then either allow `source_repair` at missing members in V4 or record the row at the row's own pointer.
+
+**3. The plan never says what makes a leaf valid for salvage.**
+- Line 52 says "where native construction permits it" and mentions "type/numeric/setter changes".
+- `root_note` is explicit (lines 92–94), but region members, `id` and `name` are not.
+- The plan should say validity means the frozen V1 field type checked per leaf. Otherwise `5.0`, `1e2` or `"60"` could be coerced, which no V1 law does and ADR-0102:74-75 forbids.
+
+**4. Some WAVs that V1 loads are omitted, and the plan doesn't list them as V1 differences.**
+- **Empty data chunk:** Hound accepts it, and V1 builds a 0-frame sample (`bundle.rs:346-364`). Native rejects zero frames (`assets.rs:185-191`).
+- **Non-finite floats:** native rejects them (`assets.rs:332`). Line 171 calls this "corruption", but V1 treats it as valid audio.
+- **Unsupported shapes:** sample rates and channel counts outside the native types.
+- **Partial frames:** line 162 lists them, but Hound already rejects them (`read.rs:607-617`), so V1 never loads them either.
+
+These omissions are reported, so nothing is lost silently. But lines 182–183 name only metadata repair and alias refusal as intentional differences, and the V1 controls should cover these cases too.
+
+**5. Some budget-versus-corruption ordering is still unstated.**
+- The existing decoder checks the per-WAV source-byte limit before Hound parses anything (`legacy_sample_assets.rs:180-186`). The plan only places the PCM grant after the header check.
+- So a garbage member over the per-WAV source limit could either abort the job or be omitted as InvalidAsset. ADR-0102 allows both, so the plan should pick one.
+- The charging order (numeric ID or member ordinal) is also unstated. It decides which member hits the total limit.
+
+**6. Malformed metadata now refuses the import, and the plan doesn't say so.**
+- Capture refuses malformed, duplicate-key or non-UTF-8 `metadata.json` (`capture.rs:422-437`, `source.rs:247`).
+- V1 discards malformed JSON with `.ok()` and opens with defaults (`bundle.rs:206`).
+- ADR-0102:55-56 requires the refusal. But lines 39–58 don't state this difference and no control covers it.
+
+**7. The region repair needs a named reason, policy and frozen source.**
+- Name the normalization reason and policy for the boundary-law repair.
+- Name `synth_sampler/src/playback.rs` in the frozen-source revision set.
+- Note that `NumericEvidence` is binary32 only (`report.rs:81-108`). Frame clamps above 2^24 need evidence `None` or a `ValueChange` row instead.
+
+## The original blockers, rechecked
+
+1. **Metadata law:** lines 39–55 match `bundle.rs:206-215`. Salvage is now an explicit, reported difference from V1.
+2. **Shape fields:** line 72 onward matches `bundle.rs:262-277`. Playable audio is no longer dropped.
+3. **Region law:** lines 103–115 match `playback.rs:85-98`. Native only requires the loop inside the crop (`sampling.rs:505-509`). I traced crop end past the WAV, inverted crop, crop start past the WAV, loop outside crop and crop fallback. Each gives V1's result or a reported `None`.
+4. **Shadowed rows:** whole-row `source_shadowed` omission. No `before_json` is needed.
+5. **Corrupt WAVs:** Hound takes the sample count from the declared data length (`read.rs:598-600`). Container width is `block_align / channels` (`read.rs:412-416`), so the 24-in-32-bit remark is correct.
+
+Old optional finding 6 is also fixed: lines 136–138 now match `sample_decode.rs:56-61`.
+
+I could not check "Echoing's nine WAVs": `assets/examples/projects/echoing.ptz.zip` can't be opened with read-only tools.

@@ -1,0 +1,7 @@
+Independent review exit0; no blockers. All findings read and reported before this repair.
+
+Minor1: accepted. Restored the existing managed one-byte-short test unchanged; removed the redundant missing-fee deficit case. The discriminating omission test is the new source quote comparison against an otherwise identical zero-group shape. No additional end-to-end discrimination is claimed. The original design frame requirement for a second managed missing-term case is superseded by this repair; it would add no independent protection.
+Minor2: accepted limitation. The target ceiling is a checked code argument (one note slot per playable IR node, inserted copy/delay/sum nodes unplayable), supported by real merged IR node/grant bounds. No measured grouped policy/plan target claim is made. Public group fence and mandatory PCM positive remain unchanged.
+Minor3: evidence now exists in gate/05.log from the full unfiltered suite: 200passed/1originalfailure/0ignored/0filtered, including the modified managed case. That run completed while the reader was running. Run affected tests again after removing the redundant case.
+
+AGENTS review protocol rule6: these non-blocking test/claim repairs do not change runtime, pricing, reviewed contract, safety boundary, or primary evidence method. Author self-audit and affected checks suffice. No further independent reread is required or requested by the reviewer.

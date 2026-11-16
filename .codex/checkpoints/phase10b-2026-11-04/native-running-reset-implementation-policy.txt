@@ -1,0 +1,41 @@
+NATIVE SERIAL RESET — implementation policy/evidence clarification.
+This does not accept native capture, production placement or whole Phase 10B.
+
+Healthy Late begin is unreachable through the present managed serial API: grant
+seals B=current render clock; no render occurs during preparation; after Ready,
+the ONLY render entry routes through that packet, drains existing carry without
+advancing the renderer clock beyond B, then begins at B before another old-owner
+quantum. Valid zero-frame calls return without mutation. No public raw Core getter,
+mailbox or alternate renderer exists. The fallback still collects actual Core
+Refused receipts without retiming. If a mailbox, alternate render entry or mutable
+Core escape is introduced, delivery lateness becomes reachable and requires a new
+managed witness. Actual Core late-refusal witnesses remain separate evidence.
+
+Ready cancellation in the managed host occurs through requested end. That call
+intentionally fences rendering and disables source qualification, so no promise
+is made that PCM keeps playing DURING requested end. Actual cancellation destroys
+only the unpublished incoming Core/P/lease; outgoing owners/fees and old audible
+label remain until their real close/collection completes. Tests inspect actual
+Cancelled vs Interrupted vs Installed receipts and fee roles, and check carry/
+empty callbacks before ending. Healthy pre-adoption errors outside requested end
+preserve old real PCM, witnessed by actual CrossingGateShare failure after token
+and byte denial before token (with unchanged prepared work and zero allocation).
+The latter's synthetic ledger pressure only DENIES admission; it prices no source.
+
+Qualification checks a binding sealed BEFORE publication: initial pair at prepare,
+incoming plan plus PreparedPlanReplacement.prepared_epoch before begin. Receipt
+collection carries that saved binding forward instead of re-snapshotting audio.
+The actual current P's compiled plan ID, control/audio plan, prepared epoch,
+tagged receipt/publication and private coordinator seal must all agree. A small
+structural negative test retains two paid programs/actual epochs; it is not a
+coordinator/native confirmation and cannot mint source authority.
+
+Promotion failure witness uses an explicit negative-only control: after actual
+Core adoption/collection, an extra cold promote succeeds, then the ordinary real
+ledger promote fails NotPending. Both P owners and native leases remain under an
+unreconciled root; all non-diagnostic fees remain charged. Faulted rendering is
+silent and ordinary end cannot claim release. Whole-owner Drop destroys all Core
+owners before refunding either program/native credit. No arbitrary fabricated
+RuntimeStorageError is used as positive ownership evidence.
+
+All whole-host recording/capture and all eight 10B exits still remain required.

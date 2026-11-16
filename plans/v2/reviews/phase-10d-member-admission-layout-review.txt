@@ -1,0 +1,34 @@
+I found no defects in the platform-layout guard. I only read the code; I did not build it or run the tests.
+
+**`addressable_length` (`format/limits.rs:134-142`)**
+- **Portability:** Rust gives `isize` and `usize` the same width on every target, so `usize::MAX / 2` always equals `isize::MAX`, on 16-, 32- and 64-bit hosts.
+- **The limit itself:** `Vec<u8>` uses alignment 1, so its largest possible buffer is exactly `isize::MAX` bytes. The guard allows a length equal to `isize::MAX` and refuses anything above it. That is the exact boundary, not a stricter one.
+- **Arithmetic:** the conversion from `u64` is checked with `try_from`. Comparing against a constant can't wrap.
+
+**`check_asset_length` (`limits.rs:107-113`)**
+- It checks the trusted per-asset maximum first, then addressability.
+- Both callers keep the asset name on the error:
+  - manifest admission, through `add_record_bytes` (`limits.rs:101-104`), surfacing as `FormatError::AssetRead`;
+  - writing and validating, through `check_asset`, wrapped at `format.rs:286-291` and `format.rs:340-343`.
+- The running total stays separate: it is `u64` and uses `checked_add`. That is right, because the total is never one buffer.
+
+**`read_payload` (`read.rs:91-115`)**
+- The order is: poisoned-state check, per-kind maximum, `addressable_length`, then the entry and byte quotas.
+- All of this happens before the first `read_checked` and before any `try_reserve_exact`.
+- `read_json` and `read_asset` both pass every result through `finish`, so an `AddressSpace` refusal poisons the budget. In `read_asset` the error also names the asset.
+- `append` can't reserve more than `expected`, which has already passed the guard.
+
+**Byte meanings**
+- No persisted field, PCM layout or version changes.
+- The guard only adds a refusal, with the named `AddressSpace` error, for lengths that could never be allocated anyway.
+- On 64-bit hosts the default 8 GiB per-asset limit already sits below `isize::MAX`. On 32-bit hosts, assets between 2 and 4 GiB were never loadable, so nothing that could load before is now refused.
+
+**Tests in `tests/format_read.rs`**
+- **`impossible_contiguous_layout_…` (476-492):** the JSON limit is raised to `usize::MAX` and the total limit to `u64::MAX`, so the per-member and quota checks can't fire first. The declared length is `isize::MAX + 1`, which fits `usize` on any width. The test checks for `AddressSpace`, that zero source bytes were consumed, and that the next read gets `Refused`.
+- **Manifest refusal (`manifest_resource_limits_…`, 459-472):** the same boundary refuses with a named `AddressSpace` error.
+- **`manifest_aggregate_overflow_…` (494-527):**
+  - Every record declares exactly `isize::MAX`. Because the expected error is `SizeOverflow` and not `AddressSpace`, the test indirectly confirms that the boundary value is accepted on 64-bit hosts.
+  - The overflow arithmetic holds: JSON length + 2 × (2⁶³ − 1) exceeds `u64::MAX`, and IDs are sorted after the extra record is inserted.
+  - Gating the test to 64-bit hosts is correct, because on 32-bit hosts these sums don't overflow.
+
+**Non-blocking observation:** no test confirms that an asset of exactly `isize::MAX` passes the read path, since that would mean allocating such a buffer. The manifest test covers that boundary on 64-bit hosts. Under the stopping rule this does not block.

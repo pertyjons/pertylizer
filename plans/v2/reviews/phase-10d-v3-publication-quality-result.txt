@@ -1,0 +1,37 @@
+Native V3 publication witness: complete repository gate passed on Linux.
+All 32 commands exited zero without diagnostic warnings or errors.
+Machine receipt: phase-10d-v3-publication-quality-results.json
+Source/configuration snapshot: phase-10d-v3-publication-source.sha256 (1,936 files).
+
+The initial gate stopped at command 7 because conversion_report used native
+version 2 as the current-native rejection example. That test input was changed
+to version 3; production code was unchanged. The failed run is retained under
+/tmp/pertylizer-v3-publication-gate and is not passing evidence.
+
+The next run passed all 32 commands under
+/tmp/pertylizer-v3-publication-gate-final. During its command 7, the independent
+review led to adding version 3 alongside version 2 in the standalone-marker
+rejection test. Consequently commands 1-7 were rerun in full on the final
+source under /tmp/pertylizer-v3-publication-gate-rechecked. The accepted receipt
+uses those final commands 1-7 and commands 8-32, which already ran after the
+test-only repair. All recorded source/configuration hashes still match.
+
+The final workspace run includes all 16 application file-service tests and all
+eight JSON feature unions. The full gate covers mixed runtime replacement,
+recovery-capture witness exclusion, configurations, Rust 1.98 and both locked
+standalone consumers. Windows library cross-compilation also passed; see
+phase-10d-v3-publication-windows-check.txt. No Windows executable ran.
+
+Independent review: phase-10d-v3-publication-independent-review.txt (Claude,
+fresh context, read-only, no delegation, exit zero). No blocking code defects.
+Its stale audit and marker-fixture findings were repaired using author self-audit
+and the affected checks. No production contract or custody repair resulted.
+This qualifying review supersedes the earlier same-family V3 waiver. Earlier
+file-service repairs retain their separately documented review status.
+
+Qualified scope: V3 required publication metadata, explicit native V2 refusal,
+strict decoding, archive metadata retention, OS entropy before native manual
+writes, saved-witness custody, export/failure behavior, managed commit/abort,
+and recovery-capture exclusion. Preset/template version 1 is unchanged.
+Concrete recovery storage, Windows durable writes, GUI ownership integration
+and full Phase 10D exit remain unqualified. No staging or commit was performed.

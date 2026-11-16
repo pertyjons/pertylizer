@@ -1,0 +1,14 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 42.45s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-20383ec2b08b31b7)
+
+running 6 tests
+test stream::mixed::arm_storage::tests::local_lists_keep_old_counts_and_contents_and_exact_checked_reservation_shape ... ok
+test stream::mixed::arm_storage::tests::publication_one_quantum_shape_and_overflow_quotes_allocate_nothing ... ok
+test stream::mixed::arm_storage::tests::shared_ring_and_atomic_view_prices_match_physical_allocations_and_two_view_lifetimes ... ok
+test stream::mixed::arm_storage::tests::transfer::initial_transfer_getter_prices_extra_views_and_refuses_after_actual_callback ... ok
+test stream::mixed::arm_storage::tests::complete_first_arm_quote_is_pure_covers_peak_and_full_shared_view_retention ... ok
+test stream::mixed::arm_storage::tests::each_local_allocation_failure_returns_full_original_inputs_and_only_refusal_box ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1532 filtered out; finished in 0.08s
+

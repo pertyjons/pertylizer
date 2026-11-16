@@ -1,0 +1,40 @@
+I checked all six findings against the revised frame, the V1 and native code, ADR-0102 and the converter work record. Five of the six repairs hold. The frame can't proceed yet because of two narrow blocking defects. Both need one-clause repairs, and once they're fixed this reread doesn't need to be repeated as a whole. Full original Phase 10D remains incomplete.
+
+## What holds
+
+1. **Instrument targets: holds.** For FilterCutoff, FilterResonance and the four ADSR parameters, V1 calls `find_module_by_type` on the voice graph (`synth_engine.rs:4057-4092`, `instrument.rs:1131`). That function returns the first entry in a `BTreeMap<ModuleId, …>` (`graph.rs:90, 536-540`). `ModuleId` derives `Ord` over `(module_type, instance)` (`commands.rs:29-33`), so the first entry is the lowest existing instance. The frame's rules match this: choose that module before native filtering, and never move an omitted winner to a later module. The three dispatch facts are also correct:
+   - Module targets reach only the voice graph, and only automatable parameters (`instrument.rs:1162-1171`).
+   - Instrument Volume and Pan write the stored values directly (`synth_engine.rs:4050-4055`).
+   - The override path is reverted on stop.
+2. **Repeated ticks: holds, apart from defect 1 below.** `value_at` does produce a jump on a non-decreasing lane (`automation.rs:271-295`). Dropping every point in a colliding group, without picking a winner, follows the transport precedent (`song_transport/changes.rs:69-79`). Choosing UnsupportedKind over InvalidTopology is the correct split.
+3. **Raw placements: mostly holds.** V1 gates automation only on the host track existing and the pattern existing (`sequencer_engine.rs:798-810`), and runs it regardless of mute or solo. Natively, a ThisTarget occurrence is resolved through its automation track alone (`timeline.rs:380-395`). So reading the raw source placements, and allowing a host that existed in V1 but was dropped natively, is correct. Defect 2 below is the exception.
+4. **Zero-window placement: holds.** `TickSpan` accepts 0 (`notes.rs:37-41`), and placement validation has no track-kind or length check for automation placements (`timeline.rs:201-221`). The wording is now correct: the placement is an ordinary generated occurrence, its execution is explicitly unqualified, and the frame makes no claim about whether it is audible or silent.
+5. **Collection defaults: holds.** `Pattern.automation` is a required field (`pattern.rs:118`, no `serde(default)`). Using a native empty default for a missing or malformed container, while keeping the owning lane or pattern, matches the existing empty-pool repair (`phase-10d-work.md:3458-3460`). For malformed input, an extra InvalidValue row matches the Script precedent (`:4227`).
+6. **Exponential(-128): holds.** Both decoders reject -128 (`synth_sequencer` `automation.rs:25-47`, native `automation.rs:59-66`). Replacing only the strength with zero and keeping the Exponential kind is a declared rule. The string form and the single-member `null` object form for unit variants are now among the forms the converter accepts.
+
+## Blocking defects
+
+**1. Decreasing point order drops a valid target the native model can hold** (`phase-10d-work.md:4986-4990`).
+- A lane whose points are out of order is dropped whole, target included.
+- `phase-10d-project-converter-work.md:229-230` forbids discarding target, point, curve or placement values the native model can hold. Native allows an empty `points` list on a valid target.
+- The frame's own rules already keep the target in comparable cases:
+  - A malformed `points` container keeps the lane and gets an empty default (`:4991-4993`).
+  - `[a@10, b@10]` drops both colliding points but keeps the target.
+  - `[a@10, b@5]` loses the target, so two cases where the points can't be represented get different outcomes.
+- The stated "topology exception to the point-retention rule" only explains dropping the points. Nothing explains dropping the target.
+- Repair: put the InvalidTopology omission on the points list, give it the native empty default, and keep the target. Alternatively, justify explicitly why the target itself is unrepresentable.
+
+**2. A fixed occurrence on a host that is ambiguous in V1 has no real dependency** (`:4941-4943`).
+- V1 finds the track with `Song::track`, which is `iter().find`, so the first match wins (`song.rs:1269-1271`). A fixed lane uses nothing from that track except the fact that it exists (`sequencer_engine.rs:798-904`).
+- When track IDs collide, a track with that ID still exists, so V1 runs the lane whichever duplicate is found first.
+- The derived native occurrence carries no reference to the host track.
+- So the frame's required "omission with the actual dependency" has no dependency to name for fixed lanes. The omission would discard placement values protected by `:230`, which contradicts the frame's own rule of allowing the occurrence whenever the host existed in V1.
+- Treating ambiguity as a real dependency is correct only for host-relative lanes, which need a native host.
+- Repair: allow fixed occurrences when the host ID is present in V1 but collides. Alternatively, justify why the census collision rule applies to a derived artifact that doesn't reference the host.
+
+## Non-blocking
+
+- **Order of the point checks** (`:4982-4987`). "If remaining source times decrease" can be read as "after removing the colliding groups". Under that reading, `[10, 5, 10]` would silently become `[5]`, which is one of the frame's own falsifiers. The coherent reading is that collision handling applies only to non-decreasing lanes. Stating the order explicitly would close this: drop invalid times first, then check for decreasing order on all remaining points in source order, then handle collisions.
+- **Unit curves with a non-null payload** (`:4979-4980`). A case like `{"Step": 5}` names a recognized kind but defaults to Linear, while a bad Exponential strength keeps its kind. The rule is declared, but the two cases are inconsistent. Consider keeping the kind and reporting the invalid payload.
+
+I changed no files, didn't run any commands, didn't delegate any part of the read, and didn't look at `.codex`.

@@ -1,0 +1,27 @@
+I found no blocking defects. All three original findings are resolved. I read the source myself, made no edits, ran no gates and delegated nothing.
+
+## Finding 1: incoming Script and Mod Matrix references — resolved
+
+- **Walk:** `template.rs:121-138` walks every node outside the group with the shared `NodeDefinition::walk` (`graph.rs:215`). That walk covers Script binding targets, Mod Matrix sources and destinations, and the binding targets of scripts inside Mod Matrix slots (`mod_matrix.rs:236-257`). Nothing else inside a DSP graph can point at a node: a graph holds only nodes, edges and output, and edges and output already have their own events.
+- **Matching:** binding targets are plain node IDs, so comparing them with the selected node set is exact.
+- **One event per pair:** each Mod Matrix reference is recorded twice by the walk (`owned_reference` plus `dsp_node_reference`, `document.rs:269`). The set at `template.rs:126` collapses these into one event per excluded node and target. The Mod Matrix test checks for exactly one event, so deduplication really is tested.
+- **Outgoing references** from selected nodes still refuse through package validation. The test checks this as a missing-reference error.
+- **Frame text:** lines 444-448 state the incoming rule and the exclusion boundary. Lines 428-430 say preset selection excludes automation, placement bindings, tracks and Mod/Note Grids. These match the code. No other code uses the new event or needs updating.
+
+## Finding 2: bare-patch channel layout — resolved
+
+- **Graph-scoped insert layout:** it now gets one `LayoutNotSelected` event for the whole layout (`extraction.rs:428-433`). Its doc comment says groups and viewport are included.
+- **Shared instrument layout:** it still reports the scope change, the excluded positions and groups, and the dropped viewport.
+- **Settings event:** `InstrumentSettingsNotSelected` is now defined as performance, channel controls, the insert graph and its order, with layouts reported separately (`extraction.rs:72-73`). That matches frame lines 424-428, so the two layout styles no longer overlap or leave gaps.
+- **Other layouts:** the remaining fallthrough arm (`extraction.rs:465`) only skips layouts that belong to other graphs or instruments. That is correct.
+
+## Finding 3: test of the graph-scoped layout path — resolved
+
+- **Patch layout kept intact:** `bare_patch_preserves_its_graph_layout_and_reports_the_entire_excluded_channel_layout` (`snapshot_package_export.rs:425-480`) uses `scene(false)`. It first checks that the source patch layout has a viewport, then requires the exported layouts to equal exactly that layout.
+- **Report checked exactly:** it requires the report to be exactly the settings event followed by the whole-layout event.
+- **Report limits:** it tests the limit at exactly 2 and at one short.
+- **Test count:** the file has 15 tests, as stated. I counted them but did not run them, so I can't confirm they pass.
+
+## Remaining issue (minor, does not block)
+
+- **Stale doc comment:** `template.rs:70-73` lists boundary cables, output and layout intent as reported, and says external Script/matrix bindings refuse. It doesn't mention that incoming references from excluded nodes are now reported. Read on its own, it could suggest every external binding refuses. One clause would fix it.

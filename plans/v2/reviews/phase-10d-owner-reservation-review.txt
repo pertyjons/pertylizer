@@ -1,0 +1,47 @@
+I found one blocking provenance hole in the new reservation book. The truncation finding from part 1 is fixed. I only read files: I ran no tests, Clippy or gates, and I did not open `.codex`.
+
+## Part 1: the truncation control is fixed
+
+`best_effort_project.rs:287-307` now works out the expected pool state before reading the census. It uses a hard-coded position and required flag for each pool and the truncation length:
+- **Present** when the position is inside the truncated Song.
+- **MissingRequired** for patterns and tracks when they fall outside it.
+- **Absent** for the other four pools when they fall outside it.
+
+The census result is checked against that expectation, so it can no longer confirm itself. A present pool must keep exactly one entry with the original key, and the lookup must return `Unique` at `/song/{index}/0` (`:319-326`). The positions are checked against real V1 separately: the full positional control decodes the Song and confirms that `normalized["song"][name][0]["id"] == index` (`:369-389`). The required flags for patterns and tracks are confirmed by real V1's "missing field" errors (`:259-265`). I checked the V1 `Song` source, and `sections`, `return_busses`, `note_graphs` and `mod_graphs` all have `#[serde(default)]`, so the optional flags are true.
+
+**Low, not blocking:** the test never shows real V1 accepting a Song without sections. Every truncation that removes position 8 is shorter than 14, so V1 refuses it for that reason anyway. Sections being optional is backed only by the constant `false`, not by an actual V1 observation. The other three optional pools are covered by real V1 accepting the length-14 Song.
+
+## Part 2: blocking defect in the lookup check
+
+**The namespace/floor check doesn't prove the IDs came from this batch** (`reservations.rs:138-141, 152-154, 180-182`).
+
+`matches_allocation` accepts any `AllocationState` with the same namespace and a high-water mark at least as high as the reservation's. Nothing ties the book to the batch that minted its IDs, and `into_parts` deliberately separates the two. Three ways this goes wrong:
+
+- **Sibling batch:** reserve one instrument, call `into_parts`, drop the batch, then call `authority.begin()` again, allocate five `NodeId`s and take `candidate_snapshot`. `resolve` returns `Reserved` with ordinals 1 to 5. Those are the same ordinals the sibling batch just used, and ordinals are shared across every ID type.
+- **Later commit by an unrelated operation:** if any unrelated batch commits at least as many allocations, the authority's own snapshot also passes the check. The dropped reservation's IDs then resolve as valid while colliding with committed content.
+- **Stale batch:** after `authority.restore(...)` makes the batch stale, lookups against the book's own snapshot (`owners.allocation()`) still succeed. Tests 1 and 2 resolve against that snapshot, which can't fail, so they can't catch any of this.
+
+This is the "guessed native identity / identity hole" falsifier in the frame (lines 19 and 24-25). It also makes the plan's sentence "binds lookups to the immutable source plus the native allocation namespace/floor" stronger than the code supports: the floor check is necessary, but it is not provenance. Test 3's name, "accepts later staged allocations", also covers sibling batches, which shouldn't be accepted.
+
+Two ways to close it:
+- keep the batch, or its generation token, inside the book until commit and check that on every lookup; or
+- remove `into_parts`, and remove the claim, until a later stage owns that check.
+
+## Part 2: low findings, not blocking
+
+- **Test 4's "before any owner reservation" claim can't be observed.** With a stale batch, removing the up-front check at `:192` still returns `StaleBatch`, from the final `candidate_snapshot` at `:209`, because `allocate` doesn't check the generation. With an aborted batch, the census is empty, so `:209` returns `AbortedBatch` anyway. Either way the result doesn't change, so neither the test nor the plan sentence "refuse before reservation" is actually tested.
+- **Test 2 has no invalid-identity row** (for example `{"id":-1}`). It covers missing-identity (`{}`) and invalid-owner (`null`) rows, which go through the same `!= Unique` filter, so this is only a coverage gap.
+- **One error variant covers unrelated failures.** `ProjectReservationError::Context` (`:199-205, 159`) is also returned for internal invariant breaks: a missing key, a kind mismatch, a duplicate insert, a missing target. Its message ("do not match the allocation namespace/floor or source identity") describes those wrongly. It's only a diagnostics issue, because none of those cases can happen.
+
+## Checked, no defect found
+
+- **One central batch:** the batch's authority is checked first and again at the end. Nothing is committed: the authority stays unchanged in tests 1, 4 and 5.
+- **Owner roles:** an instrument gets five roles (instance, patch, channel, and separate voice and effect graphs through `InstrumentGraphTargets::new`). A return bus gets two (bus and effect graph). The other five domains get one typed ID each, for 12 distinct ordinals in total.
+- **Source cursors:** source allocation counters don't move the floor. Test 1 sets them to their maximums and the high-water still rises by exactly 12.
+- **No targets without a unique declaration:** only `Unique` entries in `Present` pools mint IDs, so ambiguous, invalid, absent and unreadable pools mint none. The full census is kept and returned with the book.
+- **Source binding:** lookups check the source before anything else, and an equal-text foreign source is refused with `SourceContext`.
+- **Exhaustion:** with high-water at `MAX-3`, allocation fails on the voice graph, after the instrument, patch and channel succeed. The error drops the targets and the batch, and the authority is unchanged.
+- **Driver registration:** the five names and the `5 passed` line match `project_owners.rs`, and the ten census names still match. The driver runs `-p synth_project_v2 --test <name>`, and no target-level features are needed. The include pin for `best_effort_project.rs` matches the existing oracle pins.
+- **Regressions:** the census code is unchanged apart from its new consumer, and the shared array reader is unchanged.
+
+The updated JSON-combination run and the pre-commit gate are still due, as you said.

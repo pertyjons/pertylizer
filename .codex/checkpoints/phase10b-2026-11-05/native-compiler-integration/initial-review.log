@@ -1,0 +1,36 @@
+I found one blocking defect. It is a false claim, and with it the two custody tests were weakened rather than preserved. I found no other defects in the scoped integration.
+
+## Defect: the replacement stimulus fails before PCM staging, not after
+
+**Where:**
+- `crates/synth_project_v2/tests/sampler_runtime_bridge.rs:289-301`, test `failed_sampler_preparation_never_commits_staged_pcm_or_sample_references`
+- `crates/synth_project_v2/tests/support/sampler_bank_storage_tests.rs:198-211`, the semantic-refusal half of `every_fallible_bank_path_and_semantic_refusal_preserves_cache_capacities_and_payload`
+
+**What is claimed:** The test comment says "Refusal still happens after PCM staging and must not commit the bank." `frame.txt` says the same ("postPCM staging refusal + no partial bank mutation … remain").
+
+**What the code does:** In `SamplerResourceBank::prepare` (`sampler_core_bridge.rs`), the steps run in this order:
+1. Staged asset references, leases and zones are reserved (lines 165-174) and filled (175-284).
+2. `prepare_tuning(tuning)?` runs at line 287.
+3. Only after that: the `decoded` staging array is reserved (288), the candidate bank and cache arrays are reserved (293-303), and every lease is decoded into `PreparedSample` (304-339).
+4. The direction mapping that used to refuse sits at 345, after all of that.
+
+The 16/1-period tuning fails inside `prepare_tuning` at step 2, through `derive_frequencies` or `PreparedTuning::from_frequencies`. So no decoded PCM and no candidate bank array exists when the refusal happens. The old `Reverse` stimulus refused after full decode, with both candidate arrays already allocated.
+
+**Consequence:**
+- No test now exercises a semantic refusal that runs after decoded PCM and the candidate bank exist, then checks there is no commit, no capacity change and no leak.
+- The allocation-fault loop (`after in 0..7`) does not cover it either. In the cold one-lease case, the seventh reservation is the in-loop `PCM payload` frames buffer. That fault lands mid-decode, before staging completes; the later candidate fills are pushes, not reservations.
+- The runtime-bridge test name ("never commits staged PCM") and its comment now describe a property it no longer tests. It only shows that staged asset references are not committed.
+- Under your stopping rule, a false behavioural claim plus a weakened no-mutation test blocks acceptance.
+
+The fix needs a stimulus that refuses after the decode loop finishes, or the claim and test name must be corrected to say pre-staging. Whether any valid canonical input can still refuse there (for example through the `node.level` → `Amplitude` check) is for you to establish.
+
+## Checked with no defect found
+- **Same path for price and run:** `prefix`/`price`, `sources::compile` and every component quote helper go through `compiler_bindings`. `binding()` is now only the explicit single-instrument helper and refuses a whole project. The mixed whole-project case refuses inside `ProjectGraphQuote::for_compiler`, before any allocation or Core entry.
+- **Prepaid fees:** the project branch charges graph, Core, PCM (×4 during construction, ×1 retained), source, the target table, both `GraphProduct` headers, the `Arc` plan header and the extra bank pin before the request copy and snapshot clone. `plan_view` and `input_view` use the same `min(material, projection inputs) × 2` and Core-retained + PCM + header terms as the single path. The overlapping overcharges are conservative, with no late credit.
+- **Counts and shape:**
+  - `SourceAssemblyStorageQuote::for_project` reserves the graph's disposition entries + requests + 1 + timing entries, which covers what the run pushes.
+  - Its producer shape is `[Σ max_voices]`, which matches the single compiled producer `prepare` declares, so `validate_plan` is consistent.
+  - The fixed `FloatHeadroom` in `source_storage_quote` is harmless, because disposition counts don't depend on mix policy.
+- **Target identity per request:** each request resolves its own `InstrumentId`, its instance (key range and instance transpose) and its own instrument-qualified `NoteSlot`. A whole project yields `target() == None`. The two mixed callers and the four frozen constructors changed only the target's representation (`Some(...)`).
+- **Failed-compile custody:** project compilation always stops at the public Core group fence after exactly one Core entry. Its `Err` is kept under the original Pending grant (`retain`, or `compile_runtime`'s drop order). Nothing is marked prepared, and the snapshot is unchanged.
+- **Direction mapping:** `Forward`, `Reverse` and `PingPong` now map one-to-one to Core's `PlayDirection`. Core still refuses the non-forward ones with `DirectionNotBuilt` (`node.rs:1227`). The new three-direction test checks only the descriptor and that the PCM decode is reused (`used == 32`). It makes no claim about admission.

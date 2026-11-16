@@ -1,0 +1,36 @@
+I found no blocking defects. Both repairs and the test-configuration split are correct as the code stands now. I only read the code: I ran nothing, and I did not check the files against `source-hashes-group-source-repair.txt` (I have no shell here).
+
+## Defects
+
+**1. Low, documentation only.** The doc comment on `IdentitySplitError` (`identity.rs:437`) still says "A split refusal returns its original table alongside this cause." That is no longer always true: the now-public `IdentitySplitStorageQuote::for_plan` and `for_ranges` (`identity/storage.rs:89-108`) return the error with no table. The `Partition` message also refers to "identity table", but the quote refuses a range shape before any table exists. Neither is wrong behaviour, but the public doc no longer covers the quote case.
+
+**2. Low, test coverage only.** The bad-shape test (`identity/groups/tests.rs:483-496`) covers no ranges, one range and a zero first share. It does not cover a zero second share or three ranges. Both go through the same `Partition` branches (`storage.rs:103-107`), so nothing is wrong, but "wrong count / zero shares" is only partly tested. No existing test case was lost.
+
+## Checked, no defect
+
+**Repair 1: foreign-plan refusal on the mixed path**
+- **Ordering:** in `offer_mixed_note_on` (`ingress/offers.rs:79-86`) the plan comparison comes before `admit(time)`, the hold check, the room check, the bend-credit check and the mint. A foreign-plan target therefore changes no counter, entry, hold, credit or minter slot. The ordinary path does the same thing (`stream/live.rs:37-42`).
+- **Error fields:** `ForeignSlot { slot: note.plan(), stream }` puts the plan IDs in the same slots as the ordinary path.
+- **Plan identity:** `instrument_policy_plan` reads the existing `Arc<GroupPolicy>`'s `PlanId`, with no new field or cache. That policy is built by `IdentityTable::from_admitted_plan(binding.plan())`, so it matches the plan the stream renders.
+- **Feature gates:** the `cfg` on `instrument_policy_plan` (`identity/table.rs`) is identical to the one on its only caller.
+- **No-policy path:** with no policy the check is skipped, so the legacy mixed owner behaves as before.
+- **Missing grant:** this still reaches the mint and is still counted as an identity drop.
+- **Test** (`stream/mixed/group_tests.rs:203-264`) asserts:
+  - the exact `ForeignSlot` value;
+  - zero allocations;
+  - the minter's Debug output is unchanged;
+  - holds, queue and bend credits are unchanged;
+  - a later valid offer and release both succeed;
+  - the total `dropped_identity` is 1, from the missing grant only.
+
+**Repair 2: split-quote error types**
+- **Error mapping:** wrong count or zero share gives `Partition`. Layout and arithmetic failures convert to `Storage` through the existing `#[from]`.
+- **Unchanged parts:** the pricing arithmetic is unchanged, and `check_retained` still reports a storage error.
+- **Plan-quote ordering:** in `for_plan`, the group-policy quote runs before the shape check. It can only fail on layout overflow, so it cannot hide a `Partition`.
+- **Constructor mapping:** `MixedStreamControl::open` (`stream/mixed.rs:4186-4204`) maps quote refusals exactly as the `split_fresh_two` arm below it does, and every error path returns the binding.
+- **Public API:** `IdentitySplitError` can be named publicly through `pub mod identity`.
+
+**Test-configuration split**
+- `grouped_continuation_refusals_keep_the_original_identity_owner` (`identity/groups/tests.rs:343-364`) is gated on `simulated-ingress`. That matches `plan::continuation` (`plan.rs:16-17`).
+- The rebuild-refusal test runs in every configuration.
+- Everything the featureless tests use is available without the feature: `PreparedBytes` comes in through `use super::*`, and the fixture builders are always defined.

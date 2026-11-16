@@ -40,7 +40,11 @@ exact numeric-token validation, checked newtypes and reference validation.
 An independent raw JSON preflight detects duplicate keys in every source object,
 including escaped-equivalent names, before any map can erase them. It counts
 container nesting explicitly (root container depth one; scalar leaves add no
-container depth), caps the typed accepted depth limit at 64, and admits the source byte length before field allocation.
+container depth), and admits the source byte length before field allocation.
+The original 10A delivery capped the trusted depth profile at 64. Phase 10D raises
+the shared profile maximum to 128 for FORMAT-INV-005; the native envelope itself
+uses one level. This is an admission ceiling, not a promise that arbitrary
+128-level input matches the closed schema or every nested Serde decoder's limits.
 It checks depth before its own recursive container traversal; raw token capture
 is admitted by the outer byte bound. It must walk validated raw lexemes rather than deserialize numeric leaves as
 f64: a zero scalar with a huge exponent is accepted by the existing exact scalar

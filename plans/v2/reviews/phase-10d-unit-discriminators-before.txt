@@ -1,0 +1,57 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 56.06s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 6 tests
+test conversion::project::complete::tests::source_law_unit_discriminators::section_kind_unit_form_reaches_the_complete_native_project ... FAILED
+test conversion::project::complete::tests::source_law_unit_discriminators::return_effect_unit_form_reaches_the_complete_native_project ... FAILED
+test conversion::project::complete::tests::source_law_unit_discriminators::master_effect_unit_form_reaches_the_complete_native_project ... FAILED
+test conversion::project::complete::tests::source_law_unit_discriminators::modulation_module_unit_form_reaches_the_complete_native_project ... FAILED
+test conversion::project::complete::tests::source_law_unit_discriminators::note_port_unit_form_reaches_the_complete_native_project ... FAILED
+test conversion::project::complete::tests::source_law_unit_discriminators::patch_module_unit_form_reaches_the_complete_native_project ... FAILED
+
+failures:
+
+---- conversion::project::complete::tests::source_law_unit_discriminators::section_kind_unit_form_reaches_the_complete_native_project stdout ----
+
+thread 'conversion::project::complete::tests::source_law_unit_discriminators::section_kind_unit_form_reaches_the_complete_native_project' (2821491) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/song/sections/0/kind/verse") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- conversion::project::complete::tests::source_law_unit_discriminators::return_effect_unit_form_reaches_the_complete_native_project stdout ----
+
+thread 'conversion::project::complete::tests::source_law_unit_discriminators::return_effect_unit_form_reaches_the_complete_native_project' (2821490) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/global/return_bus_effects/0/effects/0/type/distortion") } }
+
+---- conversion::project::complete::tests::source_law_unit_discriminators::master_effect_unit_form_reaches_the_complete_native_project stdout ----
+
+thread 'conversion::project::complete::tests::source_law_unit_discriminators::master_effect_unit_form_reaches_the_complete_native_project' (2821486) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/global/master_effects/0/type/reverb") } }
+
+---- conversion::project::complete::tests::source_law_unit_discriminators::modulation_module_unit_form_reaches_the_complete_native_project stdout ----
+
+thread 'conversion::project::complete::tests::source_law_unit_discriminators::modulation_module_unit_form_reaches_the_complete_native_project' (2821487) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/song/mod_graphs/0/nodes/9/Module/module_type/lfo") } }
+
+---- conversion::project::complete::tests::source_law_unit_discriminators::note_port_unit_form_reaches_the_complete_native_project stdout ----
+
+thread 'conversion::project::complete::tests::source_law_unit_discriminators::note_port_unit_form_reaches_the_complete_native_project' (2821488) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/song/note_graphs/0/connections/0/port/Value") } }
+
+---- conversion::project::complete::tests::source_law_unit_discriminators::patch_module_unit_form_reaches_the_complete_native_project stdout ----
+
+thread 'conversion::project::complete::tests::source_law_unit_discriminators::patch_module_unit_form_reaches_the_complete_native_project' (2821489) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/patch/modules/0/type/oscillator") } }
+
+
+failures:
+    conversion::project::complete::tests::source_law_unit_discriminators::master_effect_unit_form_reaches_the_complete_native_project
+    conversion::project::complete::tests::source_law_unit_discriminators::modulation_module_unit_form_reaches_the_complete_native_project
+    conversion::project::complete::tests::source_law_unit_discriminators::note_port_unit_form_reaches_the_complete_native_project
+    conversion::project::complete::tests::source_law_unit_discriminators::patch_module_unit_form_reaches_the_complete_native_project
+    conversion::project::complete::tests::source_law_unit_discriminators::return_effect_unit_form_reaches_the_complete_native_project
+    conversion::project::complete::tests::source_law_unit_discriminators::section_kind_unit_form_reaches_the_complete_native_project
+
+test result: FAILED. 0 passed; 6 failed; 0 ignored; 0 measured; 392 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

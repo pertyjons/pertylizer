@@ -1,0 +1,256 @@
+{
+  "scope": "V1 return bus metadata/faders with original owner and effect-graph roles, shared checked mixer leaves preserving track defaults, distinct missing versus invalid optional-field evidence and stable final report coordinates. Return/master effects, root/note/automation construction, protected Application opening, archive/recovery, corpus delivery and original Phase 10D acceptance remain pending.",
+  "status": "Passed",
+  "completed_utc": "2026-11-07T15:14:30.029493+00:00",
+  "base_commit": "1dc0e90187da23f8982b7984cd327b03b71d4272",
+  "gate": "All 32 complete repository gate commands plus standalone serialization consumer tests. Workspace boundary tests require all seven return controls, nine send controls and seven track controls under all eight JSON feature combinations.",
+  "source_sha256": {
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "97a3cfd3a1502996ef840f4188ce92085eb6a2cfbe14783d47a6c9390231b15d",
+    "crates/synth_project_v2/src/conversion/project.rs": "0183840c3646d7c7e585b5a39dcb03b16e4feb10de6ecb31ea271c4148ebfb93",
+    "crates/synth_project_v2/src/conversion/project/mixer_controls.rs": "8dd84a157f7b26d323e5322d7a961d1df891b848167e79cf209fc5d8df87c85e",
+    "crates/synth_project_v2/src/conversion/project/return_controls.rs": "3f37a39ee3bd4496c790eddee9ae655040ce5b86a5112dbecf5e493e2fd165d9",
+    "crates/synth_project_v2/src/conversion/project/track_controls.rs": "56efc34896c67c223f510660763e822d229c33ffda84a07225b6a9287b10b2a3",
+    "crates/synth_project_v2/tests/project_return_controls.rs": "780c664202205c729c56cdeb5855f948d1ac81ab34a6443045c6cb3ed8b1f82e",
+    "crates/synth_project_v2/tests/project_sends.rs": "a371c3453304e3799a1b10775e75ad3631c99cccc6b0fa67a305a3fe8bfcf7b3",
+    "crates/synth_project_v2/tests/project_track_controls.rs": "ed29b5a9f331ae9becb986856b5e206c285b5b1c8d85622917a82ae0e6f4179e",
+    "crates/synth_project_v2/tests/support/project_mixer_fixture.rs": "2cb97911935a7897a9852e19cc6e27a6ac60f91cef470bcee84ffc5bc47454ff"
+  },
+  "checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 17.61091997200856,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/01.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.26329629999236204,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/02.log",
+      "log_sha256": "f57d601556df7fc4cc2e4ed76ca001dfda748cb44543f1df71ae7a9937c85a20"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 7.532194269995671,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 40.32006172800902,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/04.log",
+      "log_sha256": "122d77af0fbda265c2a15412acf69df99588ede025befbf9c9dba721dec06313"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 14.8924745300028,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/05.log",
+      "log_sha256": "ce7b372dd1225401e5f7bf6f9ae5f845a8ed7e5a0acea54077d549bee2cce5bb"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 6.887276628986001,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/06.log",
+      "log_sha256": "a6b097aff453beb1a0b371a401b098cf0f4810746b2f372c4a983e0678892657"
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 1621.1939682519878,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/07.log",
+      "log_sha256": "f3d2791f0d2012802b923795366dc3f0c853f1e356eda36351a65d304175cf75"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 3.5053695969982073,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/08.log",
+      "log_sha256": "989bfd93a5fa0a0f773c98a15698cb6af8dc2cdbf57ffe74f9547fc5653aed0f"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 4.465674217994092,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/09.log",
+      "log_sha256": "3e0a2843f2e741f9a53f43eb449916c15de3bb0e48e876e9ce5e26b797c444c0"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.1292326170078013,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/10.log",
+      "log_sha256": "2979b96a49117d2536c57a3f0a459fdbe060899c450e6f1ac06383c180addd77"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.6379752230132,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/11.log",
+      "log_sha256": "21ceea4ca2348e8121272a6978f041f2423d1db88b20e1f56d5f20638f971b5f"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 8.023983491992112,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/12.log",
+      "log_sha256": "cdc047a2ac26fbd39428f2d8d11ea6edd728c81ab46a942590d609a363abdef8"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.4746331430214923,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/13.log",
+      "log_sha256": "2b3e3fbfce081938582777e3882a57c447dbaa7b28457ed81e7728347556e1fe"
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.3776403020019643,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/14.log",
+      "log_sha256": "fb1908f2cc951766b3bed8e13d2be9169349b8d6daaf82d36776a9cea35551dd"
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 15.472895063983742,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/15.log",
+      "log_sha256": "5540ea496d95f8f1f608183ac44f22c08fefcc475e4c3a2f82ce2dd14e9bb1d3"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit_code": 0,
+      "seconds": 65.79010486902553,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/16.log",
+      "log_sha256": "ad66694f3757363ac603e6242b354fabadf1122e288245b1b96ff79b9da2ce6c"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit_code": 0,
+      "seconds": 5.489658831997076,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/17.log",
+      "log_sha256": "71384ca81f8d38b016b8037a68d5a6a3f577cf10345eb80ef8cdd0eed4159bc7"
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.14388459202018566,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/18.log",
+      "log_sha256": "d667515c64dee203fab03b48780e3ad171b5e0d02d1d78c291d01e698687d1f5"
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 107.81753461502376,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/19.log",
+      "log_sha256": "32d9c7f37c5a2aa899c3ba71b01b63d48edd97cd31320486627a3e913258702a"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 13.716605236986652,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/20.log",
+      "log_sha256": "59a0bd7e37d8e94575470f548d8ef7f0a2c11f38f9050c97f03502d5888a24c8"
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 13.231711683998583,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/21.log",
+      "log_sha256": "d581e7f28fb614dbc19432759ae50a0b780307a908d9f2228dfb90af74c3282b"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 1.4136967879894655,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/22.log",
+      "log_sha256": "92a5edc78322bd19f191b45cd4053b9d80c8987042053552c3919fa9af1ee5f4"
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 1.336089949007146,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/23.log",
+      "log_sha256": "df8a0ddb4dada0f030bfbb0e8bd3b1934390f7aa59a4a8b343027a816e2abcf8"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 6.0878959329857025,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/24.log",
+      "log_sha256": "951d92f6b97347b61a6340eb6d3e0dd6b80d0a8eb5d0d9274798bc83d045d510"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 31.26335370299057,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/25.log",
+      "log_sha256": "b1369dd32305c0e438c7a0b12c7c03ef9303d9373ac3b112c36ac2669c649d8c"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 5.386356850998709,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/26.log",
+      "log_sha256": "6cecb8c6ee71ec945f366404a94ac21e7af8e38ba5c64922a1fc4950cb7aabaf"
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 11.307311682001455,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/27.log",
+      "log_sha256": "0d206fd1370fc1ea8946cf5e786434e0659b1177a7f7cc1c9fe9feef231becfe"
+    },
+    {
+      "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 12.142683004989522,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/28.log",
+      "log_sha256": "b224c5d7a3156782044e4fce3e779d543286002f2372e3e296429591568a765f"
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 11.376377798005706,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/29.log",
+      "log_sha256": "43a25d8a28481d0f08617f7ae9a97664c58f9563f901b321456c1c33a5431256"
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "seconds": 11.488993598002708,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/30.log",
+      "log_sha256": "97400a5cc6a22389cdd09616cb3a32e05997485c305619fe42bb1333a46c5f3b"
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 11.540365975990426,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/31.log",
+      "log_sha256": "8ab64eac26ec15c00255b2f8043d4779b7d16d74fef25033831e1d0d33a43f4f"
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "seconds": 10.348339660995407,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/32.log",
+      "log_sha256": "f3f67e2f172826f0a7148164064dac578596b4bbc93d349b14c4076e993b0149"
+    },
+    {
+      "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+      "exit_code": 0,
+      "seconds": 32.029726598993875,
+      "log": "/tmp/pertylizer-10d-return-controls-delivery-gate/33.log",
+      "log_sha256": "aeaf6fbfed6a2487277869cb39a246df8e3a781813ca9ac7c4ac07e2b4073741"
+    }
+  ],
+  "reviews": [
+    "plans/v2/reviews/phase-10d-return-controls-review.txt",
+    "plans/v2/reviews/phase-10d-return-controls-focused-review.txt",
+    "plans/v2/reviews/phase-10d-return-controls-wording-review.txt"
+  ]
+}

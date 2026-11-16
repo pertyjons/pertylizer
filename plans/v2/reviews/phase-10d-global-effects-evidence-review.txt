@@ -1,0 +1,17 @@
+I found no remaining defects. I only read files: no edits, shell, MCP or delegation.
+
+**Deleting the SourceRepair row now fails the registered arbitrary-precision control.**
+
+- **How `accepted` is worked out:** the test decodes `"0.875"` through `FrozenV1Value` (`global_effect_chain.rs:421-440`). That type copies the application's `ParamValue` exactly (`patch.rs:368-376`): same untagged attribute, same variants, same order, no rename or deny attributes. `best_effort_project.rs:367` also pins that declaration's source text. Under `arbitrary_precision`, the untagged buffer holds the number as a private number map, so `Float(f32)` and every other variant fail and `accepted` is false.
+- **What deletion changes:** `repaired` matches only the exact policy ID that production emits (`parameter_object.rs:564` and `global_effect_chain.rs:455` use the same string). Remove the `wire_repaired` block and `repaired` becomes false. `assert_eq!(repaired, !accepted)` at `:456` then fails before the value and Exact checks.
+- **It runs in the arbitrary-precision builds:** `run_legacy_conversion_feature_controls` is called for each of the eight unions (`crate_boundary.rs:1832-1884`). It runs `cargo test -p synth_project_v2 --test global_effect_chain --features serde_json/…` and requires this test's `... ok` line plus `9 passed` (`:2081-2093`, `:2402-2437`). `serde` and `serde_json` are direct dependencies of `synth_project_v2`, so the feature flags and the local derive both resolve.
+- **Whether the oracle "qualifies the shape":** the application oracle (`native_project_parameters.rs:13956-13979`) runs with the same feature selection. It ties the trace's recovery to the real `ParamValue` decode, and the chain test ties the report row to the frozen copy. Both rows come from the same converter, so a mismatch between the two shapes would fail one of the two tests. The work-log claim is therefore fair.
+- **The default builds still pass after deletion**, because `0.875` is accepted there and the test expects Exact. That is correct: only the arbitrary-precision builds can catch a missing repair row.
+
+**The Patch-lookup limitation is recorded.** It is the last paragraph of `plans/v2/phase-10d-work.md` (lines 3163-3169). It says:
+- The repair reporting applies only to GlobalEffect.
+- Active patch floats under `arbitrary_precision` still produce Exact.
+- The Script/Sampler/root module profiles need separate qualification.
+- It is a follow-up before whole-project/Phase 10D acceptance, and the global tests and reviews don't waive it.
+
+The work log (lines 3154-3161) correctly says the focused evidence reread and the affected reruns are still due. No test run has been recorded for this change yet.

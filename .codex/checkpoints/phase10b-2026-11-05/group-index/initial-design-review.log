@@ -1,0 +1,35 @@
+I found three blocking defects in the proposed method. The rest of it holds up against the current code. I read the frame, `identity/groups.rs`, `groups/hot.rs`, `identity/hot.rs`, `table.rs` and `storage.rs`, every consumer of the policy quote, `schedule/groups.rs`, and `tests/render_loop_purity.rs`.
+
+## Blocking defects
+
+**1. The retained canonical `grants` array would have no reader, which trips the frame's own falsifier.**
+The frame says the array is kept as "the cold source-policy record used for exact validation/audits". No such consumer exists. Today `GroupPolicy.grants` is read in exactly two places:
+- `groups/hot.rs:22`: the `.find` that this change removes.
+- `groups.rs:139`: `capacity()`, used only for pricing.
+
+Nothing else reads it: not `matches_group_policy` (`table.rs:221`, which compares plan IDs only), not continuation refusal (`group_policy.is_some()`), not `rebuild`, not tests. Once the dense table replaces `range`, the array is used only for pricing. The frame's stated reason for keeping it ("so existing construction table bound still dominates preparation without an unpriced temporary grant array") is also a pricing reason. That is the "unused compatibility copy" the falsifier on line 14 forbids, and every alias pays for it in full (×3 during split construction, `storage.rs:117-120`). As written, the method contradicts itself. It needs either a real reader that exists in the code, or a different way to handle the sorted array that preparation needs to assign offsets.
+
+**2. The RT-region extension cannot deliver "bodies must be in checked files". It also widens what the scan accepts.**
+`defined` is built from the whole concatenated region (`render_loop_purity.rs:593-644`), and calls are matched by bare name on any receiver (`:1336`). The test says this itself at `:580-588`. Recognising `pub(in crate::identity) fn` therefore adds the bare names `range` and `exhausted` to the accepted set for all 73 region files.
+- `range` is also the name of `BTreeMap::range` and `BTreeSet::range`, which are ordered-tree searches. Today `.range(` anywhere in the region is unresolved. After this change, it would pass silently on any receiver, in the same scan this change is meant to make stricter.
+- The same name-collision effect already exists. `.filter(` in `groups/hot.rs:20` resolves only because `node/kernels.rs:2268` defines `pub fn filter`; `filter` is not on any allowlist. `plan_id` resolves through unrelated region definitions such as `host/session/transfer/hot.rs:21`.
+
+So the promise is impossible with this scan, and the proposed step weakens the "no search" falsifier for `range`.
+
+**3. One `for_shape` cannot both derive the dense size from a product and report the real reserved capacity.**
+The frame requires `for_shape(targets, grants, IdentityProducerCount)` to compute `targets × producers`. It also requires the capacity accessors to "count real reserved capacity, not lengths". `GroupPolicy::retained_backing_bytes` (`groups.rs:136-142`) is the actual-capacity accessor, and it goes through `for_shape`. Called that way, the dense fee would be `targets.capacity() × producers`, not `dense.capacity()`. `reserve_with` makes the two equal today (`storage.rs:184`). Even so, the accessor would then be a recomputed shape, not a measurement. The equality checks between quote and actual (`groups/tests.rs:428-447`) and `check_retained` (`storage.rs:140-151`) would compare a formula with itself. The frame doesn't say how the accessor gets the real dense capacity, or where the producer count it multiplies by is stored.
+
+## Checked and consistent (not blockers)
+
+- **Runtime lookups:** the only audio-path policy lookups are `GroupPolicy::range`/`exhausted`, reached from `RangeMinter::mint_keyed` (`identity/hot.rs:24,77`) and `IdentityTable::mint_keyed` (`:225,272`). `schedule::groups::check`/`preflight` also use `.find`, but they run in cold stamping/admission code outside the region. No `*hot*.rs` file names `note_voice_group`, `voice_group_grants` or `LogicalInstrumentIdentity`.
+- **Same answers as the `.find`:** grants are unique per (producer, instrument) (`groups.rs:100`), and every grant's producer is below `note_producer_ranges().len()` (`:79-85`). So a dense cell holds exactly what the `.find` would return.
+- **Error order:** the stated order (plan/row → column → read) reproduces today's `GroupTarget` → `GroupNotGranted`. Today a producer outside the range with no grant gets `GroupNotGranted` carrying `targets[row]`, so the column check must give the same error. That includes a grouped plan with zero producers and an empty dense table. `UnknownProducer` already comes first in `IdentityTable::mint_keyed`.
+- **Fees:** all consumers that pay the policy fee compose `IdentityGroupStorageQuote::for_plan`, so the dense fee reaches all of them without further edits: construction, split, exact admission, stream, render, transfer and mixed storage. Working copies and split aliases charge actual policy capacity per view (`table.rs:241-247`, `:356-363`). The only `Arc::clone` sites are `table.rs:88` and `:267`.
+- **Peak memory:** during `prepare` all three arrays stay alive and are retained, so peak equals the retained total plus the later table. That is within `IdentityConstructionStorageQuote::for_plan`, and there's an existing test bounding it (`groups/tests.rs:393-403`).
+- **Allowlist:** `checked_mul`, `checked_add`, `get`, `copied`, `flatten`, `ok_or`, `as_u16` and `index` are already allowed.
+
+## Not verified
+
+I had no shell, so I couldn't run git. That leaves unchecked the claim that current changes only move getters and make the first-fault assignment explicit, and the fixture shapes (3×2, 2×1). `identity/groups/hot.rs` is already listed in `REGION` (`render_loop_purity.rs:108`). The claim that `find` is reported unresolved matches the code: its only definitions are in `schedule.rs` and `schedule/storage_original.rs`, both outside the region.
+
+Nothing in this design touches the group compile fence; it stays in place.

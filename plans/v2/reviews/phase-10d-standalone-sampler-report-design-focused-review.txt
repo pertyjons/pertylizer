@@ -1,0 +1,34 @@
+**Result: one blocking contract hole.** It sits in repair (1)'s closed list of who may issue subtree evidence. Repairs (2) and (3) hold against the code, and I found nothing that would change old report versions or native formats or require inventing source context. I made no edits and did not delegate.
+
+## Blocking
+
+**The closed list of subtree-evidence issuers leaves out omissions the plan itself keeps and its controls require.** Line 75 says invalid records and corrupt, aliased or unsupported resources "keep their true failure dispositions". Line 175 requires controls with unavailable and aliased resources. But these existing omissions sit on non-empty compound values, and no listed issuer covers what is below them:
+
+- **Metadata records whose sample is undeclared or failed.** A valid record gets `MissingAsset` or `DependentOmission` at `/samples/i` (`sample_library/metadata.rs:374-386`). Aliased WAVs (`sample_library.rs:261-268`) and corrupt ones (`275-306`) both end up `Omitted`. The list's metadata issuers are only structural rejection, the shadowed-record census and the unused-record exclusion. "Missing-resource owner omission" is grouped with graph declarations; it is the Sampler-node path at `sampler/nodes.rs:493-498`. That leaves `/samples/i/name`, `/samples/i/crop/start` and so on uncovered.
+- **Records rejected for an invalid ID.** `{"id":0,"name":"x"}` gets `InvalidIdentity` at the record (`metadata.rs:235-237`). The plan doesn't say whether that counts as "metadata structural rejection".
+- **Known fields that are ignored (`SourceIgnored`) but hold a compound value:**
+  - `scripts` on a non-script module (`graph_parts.rs:847-856`). In V1 this field is a map, so it is non-empty whenever it is present (`pertylizer/src/patch.rs:157-158`).
+  - Metadata `sample_rate`, `channels` and `frame_count` during salvage (`metadata.rs:482-491`). `source_typed` only constrains these when the whole table is accepted. In salvage, `apply` still runs on every selected record, so `"channels":[2]` leaves `/samples/i/channels/0` uncovered.
+
+As written, the producer must either refuse these required controls or go beyond the closed rules. It could stretch a listed issuer, or enumerate per-leaf omission rows, which the plan neither permits nor forbids. Choosing one of these is a contract decision, not an implementation detail. The plan needs to name these issuers, or state the per-leaf fallback and the limits on it.
+
+## Repairs checked, no defect found
+
+- **(1)** The other required cases are handled:
+  - **Root anchors grant nothing:** this disposes of the ~22 creation rows at `/` (`standalone.rs:291-303`).
+  - **Object-form Sampler reference:** must get its own `sample_id` row; today extra fields are its only child rows (`nodes.rs:358-365`).
+  - **Rejected `sample_select` falls back to native:** it is correctly assigned to whole-value rejection (`nodes.rs:343-352`).
+  - **Non-object `parameters` and non-array `tags`:** each gets an explicit `InvalidValue` (`project/metadata.rs:330-334`).
+  - **Empty `tags`:** keeps its exact mapping to the addressed leaf.
+  - **Rejected metadata status:** `Unqualified("v1_metadata_table_repair")` is correctly given no coverage (`metadata.rs:353-362`).
+- **(2)** The census already holds each record's coordinate in `rows`/`selected`, so keeping it on the trace is feasible within the entry limit. Suppressing unused constructor rows removes the unsafe `metadata.json` root omission from the initial review (`metadata.rs:424-453`).
+  - **Malformed root, no salvage:** the root `InvalidValue` is structural rejection and no records survive, so this is consistent.
+  - **Salvage:** each salvaged leaf still gets a `SourceRepair` row (`metadata.rs:278-287`); only the `SourceIgnored` gap above remains.
+  - **Retained sample with no record, or `metadata.json` absent:** it keeps its anchor-only constructor rows, and there are no source leaves to cover (a `MissingMember` anchor).
+- **(3)** Existing `Blob` presence already reads the member's byte length and digest (`report.rs:559-562`), so `captured_document` is feasible for a JSON member. Version gating in `record_checked` gives a place to reject the new actions in old profiles.
+
+## Not blocking
+
+- **Retained WAV blob roots:** rule (1) never says which action covers them. `DecodedSample` is the obvious candidate, but the "closed" list doesn't name it.
+- **Unused metadata record:** line 65 says it "may" receive its exclusion. Without it, the record's leaves are uncovered. Its `apply` rows also point at a sample that isn't in the package, so they must be suppressed; the plan doesn't say that. In practice the exclusion is required.
+- **Lines 148-149:** "a missing retained-sample metadata row cannot complete the producer" could be read as requiring a metadata record for every retained sample. That would contradict the constructor-default path (`metadata.rs:406-408`). Line 73 shows the intended meaning, but the wording is loose.

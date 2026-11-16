@@ -1,0 +1,36 @@
+Reread is finished; here is the report. Code was read only: no gate, test or command was run, and nothing was edited or delegated.
+
+**Verdict:** no contract hole remains, and both prior residuals are closed. One new low-severity over-refusal came in with `possible_prefix`; it fails closed and does not block.
+
+## Defect
+
+**`possible_prefix` wildcards non-ASCII components that the filesystem has already resolved, so ordinary new files with non-ASCII names are refused as `Reserved`.**
+
+- The rule at `io/native_recovery_root.rs:72` treats any non-ASCII component on either side as a match, including components `location` has already canonicalized. Those existing components have a filesystem identity, so the "unresolved" rationale in the doc comment (`:61-63`) does not apply to them.
+- Example with root `/home/per/.cache/pertylizer/native-recovery`:
+  - a first Save As to `/home/per/Låt.ptz.zip` is refused, because `Låt.ptz.zip` wildcards against `.cache` and the prefix is then exhausted;
+  - `/home/per/Låtar/Ny låt.ptz.zip` is refused even though `Låtar` exists and is not `.cache`;
+  - `/home/per/Music/Låt.ptz.zip` is admitted, because `Music` and `.cache` are distinct ASCII.
+- The refusal is inconsistent: once the same file exists, `!destination.try_exists()` (`:50`) admits it, so overwrite works where the first save did not.
+- The same over-match reaches the other `admit` callers for a missing non-ASCII path:
+  - `load_project` (`io/native_project.rs:98`) returns `Reserved` instead of not-found;
+  - `inspect_original` (`io/native_recovery.rs:788`) classifies a deleted original as `Detachment::ReservedPath`.
+- A root that itself has a non-ASCII component (for example a non-ASCII user name) wildcards that position for every missing destination that is short enough.
+- **Impact:** availability and diagnostic wording only; nothing is admitted that should not be. `NativeRecoveryRoot` and `NativeProjectFiles` are constructed only in tests today.
+- **Narrower rule that stays sound:** apply the lenient match only where both the destination component and the root component at that position are missing. A missing name cannot alias an existing one, and two existing canonical names compare exactly.
+- No test covers the non-ASCII branch in either direction; the service test exercises only the ASCII case variant.
+
+## Verified, no defect
+
+- **Residual 1 (`abandon_recovery_allocation`):**
+  - The guard at `save/recovery.rs:377` now tests `failed_recovery_seed`, so it agrees with what close reports (`save/lifecycle.rs:372`).
+  - `failed_recovery_seed` and `recovery_seed` cannot diverge: the failed seed is copied from `recovery_seed` (`:80`), retry generates a new seed only when none exists (`:397-399`), and both abandon paths clear both.
+  - A claimed row and a failed seed cannot coexist, because successful allocation clears the failed seed (`:85`) before the row is created.
+  - Abandonment sets `recovery_allocation_failed = true` (`:387`), so autosave returns `RecoveryUnavailable` with no backend call until a fresh retry, which generates a new seed.
+  - A close after abandonment does not report the seed a second time.
+  - The test at `save/tests.rs:2296-2337` covers retry-then-abandon, zero recovery calls, the reblock, a second abandon being refused, and a fresh distinct seed after retry.
+- **Residual 2 (ASCII case variants):**
+  - A missing destination that is a case-variant prefix of either the freshly resolved root or the initially admitted root is `Reserved` (`native_recovery_root.rs:48-55`).
+  - Existing destinations and distinct ASCII names keep their previous admission.
+  - A case-variant path below a missing root (`ANCESTOR.ptz.zip/native-recovery/x`) is still admitted, but the native save path creates no parent directories, so the write cannot land in or obstruct the root.
+  - The service test at `app_services/native_project/tests.rs:806-816` refuses the variant, creates no file, and then saves an ordinary file.

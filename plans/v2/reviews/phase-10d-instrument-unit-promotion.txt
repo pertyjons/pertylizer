@@ -1,0 +1,22 @@
+Phase 10D instrument unit-payload source projection promotion
+Status: Three reviewed paths promoted; subsequent 19-command core gate passed.
+Frozen sources: phase-10d-instrument-unit-source.sha256
+Exact delta: phase-10d-instrument-unit-repair.patch
+Initial read: phase-10d-instrument-unit-review.txt (no blocker)
+Final helper read: phase-10d-instrument-unit-focused-review.txt (no blocker)
+
+Final shared-helper pipeline passed: full Model 1926 tests across 106 result
+suites, five ignored, zero failures; all-target Clippy and formatting clean;
+actual V1 parser/source oracle one passed; all six frozen-corpus controls passed.
+The three new controls cover all nine enum variants, rejection/fallback and
+escaped tag coordinates under both V1 versions. Before-repair source shows the
+actual complete-producer refusal. No native data/schema, source meaning,
+serialization bound, shipping dependency or persisted format changed.
+
+Three source hashes checked. Recomputed main-to-isolated delta matched the
+reviewed patch exactly. Two existing files backed up, new module absent. Three
+copied paths match frozen hashes afterward. No unrelated path or staging/commit
+changed. Earlier passing core receipt excludes this repair; the subsequent full core
+run passes; see phase-10d-instrument-unit-core-result.txt. The isolated resampled
+reference harness and 32-command configuration/MSRV gate are excluded. No original 10D exit or pending approval is accepted.
+Backup: /home/per/.cache/pertylizer-10d-instrument-unit-promotion-3_otsaji

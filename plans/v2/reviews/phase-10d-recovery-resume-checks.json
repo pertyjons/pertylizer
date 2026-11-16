@@ -1,0 +1,140 @@
+{
+  "scope": "Targeted recovery repairs; not the core or complete gate",
+  "source_sha256": {
+    "crates/pertylizer/src/app_services/native_project/tests.rs": "1d77aced65341dbf73c7540d61178212e93414fad10cf24eb3aac370c8800e9f",
+    "crates/pertylizer/src/app_services/native_project.rs": "06973e9a815cb6d27367c15f33b411d4a98d75211a39defec37d9fe75fd35314",
+    "crates/pertylizer/src/io/native_project.rs": "3d5ea6f30abfe51c25f5506ceb786283160c4f32b349e21cda825d3f66bf2cac",
+    "crates/pertylizer/src/io/native_recovery/tests.rs": "9bfb96f3c6160c6bc565b7ab298cb603f04e8fea380581612186f4b8f446e49f",
+    "crates/pertylizer/src/io/native_recovery/types.rs": "ff8467302fa9b198fd4bae08821e8c5791fd3143e370d836aea6e3972e9107bf",
+    "crates/pertylizer/src/io/native_recovery.rs": "cad223174cd029e7cfbe56cfa1dbc0072625d7045b9e8fcc0d82e137fe094c85",
+    "crates/pertylizer/src/io/native_recovery_root.rs": "3bb1bea140b26178b2187aa4f7b60e448db4c8ab6c29cc3be208a4efc458f146",
+    "crates/synth_project_v2/src/authoring/save/lifecycle.rs": "5e76052143cd8c13b2560f21f05a270e026af51dfccb63a4e32d7c0851c5fa8a",
+    "crates/synth_project_v2/src/authoring/save/managed.rs": "8aae191fdff79f7e89f564b071f485e457bd3e42eeafb7ebd77338629909127f",
+    "crates/synth_project_v2/src/authoring/save/publication.rs": "e1fc40b8a817fffae396ea72972b18ae5584aa65e8c919316313a4015acf675b",
+    "crates/synth_project_v2/src/authoring/save/recovery.rs": "2178a83abde7f230d53996f8826203479fc644dcb09d3c590adc0e4a6ead9478",
+    "crates/synth_project_v2/src/authoring/save/root/import/runtime.rs": "d41405f187d8e658e8d22a84513721d5de4d08ea17876dea0a1898ba820697a6",
+    "crates/synth_project_v2/src/authoring/save/root/import.rs": "48b2688db71d7b7a8cbcfde68fe22dfe9496868ef94b7259166e8e42165629a4",
+    "crates/synth_project_v2/src/authoring/save/root/native.rs": "150509fb69f7d96869a9be8c33a5222ec58517ca50ac453575a3946542169866",
+    "crates/synth_project_v2/src/authoring/save/root.rs": "a27758056bfb0487703ba42a4f0ce09d7454983e73d2b0a4204e172b3d0153f7",
+    "crates/synth_project_v2/src/authoring/save/tests/file_root.rs": "571408f285fee8df06efa2951f0c5459ed6c7f370b81b6a013e390761ab74037",
+    "crates/synth_project_v2/src/authoring/save/tests.rs": "9c8e3768932e62bc3cb9c1a8dc185818c647a116b10ffe66d3b1b787f98fb35a",
+    "crates/synth_project_v2/src/authoring/save/types.rs": "393909c50d2a6deafbcd1568ac23950a0962211346afb78aaf79a6d9b97c0b40",
+    "crates/synth_project_v2/src/authoring/save.rs": "7d222bada43a918d501b1f1d71f87ac93d2675560b36ae18d3ae2c55e1612c82"
+  },
+  "checks": [
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-01.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-02.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-03.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--lib",
+        "authoring::save::tests::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-04.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--lib",
+        "io::native_recovery::tests::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-05.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--lib",
+        "app_services::native_project::tests::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-06.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--test",
+        "native_project_parameters",
+        "application_v2_coexistence::canonical_save::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-07.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "sampler_runtime_bridge",
+        "::tests::replacement::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-08.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "sampler_runtime_bridge",
+        "::tests::imports::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-resume-check-09.txt"
+    }
+  ]
+}

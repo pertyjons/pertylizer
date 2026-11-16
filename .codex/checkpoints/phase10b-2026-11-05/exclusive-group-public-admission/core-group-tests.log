@@ -1,0 +1,18 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 34.69s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-d15c7ca5cfa43b9a)
+
+running 10 tests
+test ir::voice_groups::tests::malformed_groups_and_producer_partitions_never_validate ... ok
+test ir::voice_groups::tests::zero_group_and_grant_refuse_before_allocating_or_entering_an_ir ... ok
+test ir::voice_groups::tests::grouped_live_only_and_mixed_sources_remain_explicitly_unavailable ... ok
+test ir::voice_groups::tests::fenced_group_compilation_preserves_actual_structural_warnings ... ok
+test ir::voice_groups::tests::multiple_offenders_and_valid_ties_select_stable_identity_in_both_declaration_orders ... ok
+test ir::voice_groups::tests::exclusive_compiled_groups_admit_at_the_exact_instrument_limit ... ok
+test ir::voice_groups::tests::declaration_quote_covers_actual_reserved_array_construction_and_retention ... ok
+test ir::voice_groups::tests::profile_minimum_is_checked_for_each_group_and_refusal_names_the_real_instrument ... ok
+test ir::voice_groups::tests::real_compilation_checks_malformed_groups_and_grants_without_any_groups ... ok
+test ir::voice_groups::tests::compiled_and_live_grants_partition_one_group_instead_of_each_claiming_its_maximum ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1394 filtered out; finished in 0.01s
+

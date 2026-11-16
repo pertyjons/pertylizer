@@ -1,0 +1,22 @@
+The contradiction is closed, and I found no blockers. None of the new wording weakens the Core obligations you listed. I only read files and ran no gates.
+
+## The prior blocker is closed
+- **Falsifier (`ADR-0026…:337-340`) and stopping rule (`:417-419`):** both now say the V1 rate-ratio and interpolation comparisons use the same prepared image's frames. Differing-rate canonical-source preparation is sent to the separate 10D falsifier (`:392-394`). This follows the same pattern the 10A and 10B amendments used.
+- **Core pitch and interpolation still bind:** the exemption covers only the *preparation* step. Playback over any prepared image, including a derived one, must still use V1's ratio and two-tap interpolation. The 44.1 kHz source rendered at 48 kHz from the prior finding no longer triggers the stopping rule, and V1's ratio is still required on each prepared frame.
+- **Downmix and fade still bind:** they are deliberately left unscoped and still apply to differing-rate playback. That doesn't conflict with anything, because derivation changes neither of them (the fade is counted in output frames).
+
+## Each obligation checked against the code
+- **Admission, and actual resampling versus retag:** `node.rs:1298-1308` still refuses a prepared image whose rate differs from the stream. Both the ADR (`:383-384`, `:393`) and the new diagnostics doc say a changed rate label alone is not enough, and the ADR lists raw playback with only a changed label as a blocker.
+- **Typed loop refusal:** `geometry.rs:149` maps a collapsed projection to `PcmPreparationError::CollapsedRegion`. Clause 1's IR-construction refusal of an empty loop still stands underneath it.
+- **`LinearClampedV1`:** it exists and is the only algorithm (`preparation.rs:15`, `:32`, `:277`).
+- **Canonical-source preservation:** ADR-0017 and `master-plan.md:2245-2251` still govern it. The V1 falsifiers never covered it, so moving differing-rate preparation out of them takes nothing away.
+- **V1 import claim:** confirmed. `synth_sampler/src/wav.rs:39-47` resamples when the source and target rates differ and stores the target rate.
+- **Work record:** the final scope (`phase-10d-work.md:6533-6536`) records 1,687 default model tests and 238 mixed bridge tests. Both code reviews are linked at `:6520-6521`, and the ADR's link anchor resolves to `:6462`.
+- **No runtime string or serialized field changed:** the `#[error]` string and the field names are unchanged; only the doc comments changed.
+
+## Optional (not blockers)
+1. **The ADR's 10D falsifier is narrower than the work record's.** The ADR lists cache alias, crop bleed, label-only retag and an unpriced image (`:392-394`). The work record also lists source-byte or authored-position mutation, a wrong projected Core region, and quote or allocation-order failures (`phase-10d-work.md:6487-6491`). The ADR does state source preservation and collapsed-loop refusal as rules (`:379`, `:382-383`), so this isn't a contract hole. Adding them to the ADR's blocker list would make the routed falsifier match.
+2. **Leftover "source rate" wording.** Clause 3 and Q1 (`:116`, `:175`) still describe the prepared sample's rate as "the source sample rate". So do the Phase 10A amendment's "source-rate mismatches" (`:234`) and the unchanged diagnostic string "was recorded at {recorded} Hz" (`diagnostics.rs:881`). Under 10D, that rate is the prepared renderer rate, not the canonical source rate. The field doc now says "prepared image's rate", so the comments and the message no longer agree.
+3. **Ambiguous diagnostics phrase.** "must actually match the prepared rate" (`diagnostics.rs:880`) could be misread. "Match its labelled rate, which must equal the stream's" would say what is meant.
+4. **Unanswered revisit condition.** It still says "the first consumer with a sample at another rate, which decides the ratio" (`:366-367`). The 10D section retires the "no consumer yet" premise but never says this consumer answers that revisit: no Core ratio, cold derivation instead.
+5. **Bookkeeping.** `Last reviewed` still says 2026-11-05. The work record (`:6539`) still says the ADR's independent read is pending, and it doesn't link `phase-10d-rate-bank-decision-review.txt` or this reread.

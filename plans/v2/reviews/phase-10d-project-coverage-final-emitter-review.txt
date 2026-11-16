@@ -1,0 +1,48 @@
+I found no false completeness grant, no wrong native coordinate and no changed generic or captured row. Three defects remain: two are refusal-only coverage gaps, and one is a contradictory pair of rows at a single source leaf. This was a static read of the isolated snapshot compared against main. I ran nothing, edited nothing and delegated nothing. The Model tests and Clippy run you mentioned are pending, and I have not treated them as passed.
+
+## What holds
+
+- **Authority.** Coverage requires an `Interpreted` row on each exact leaf (`report/project.rs:69-130`). Only `record_interpreted`/`record_at_interpreted` grant that, and never under a `Creation` or `LibraryAnchor` origin (`report.rs:864-880`). `DefaultAnchor`, `Unproven`, created-identity and capability rows all go through the unowned `record`.
+- **Whole omission.** `omit_at_interpreted_value` is the only thing that expands descendants in project mode. Occurrence-derived automation rows stay direct (`automation_join/reporting.rs:18-20`, `occurrences.rs:116-179`).
+- **The six earlier emitter findings are repaired.**
+  - **RGB:** `mod_grids/config.rs:74-86` projects r/g/b for both object and array input.
+  - **Unit-variant objects:** `records.rs:491-521` only yields a child path when the value parses as the typed enum and has a null payload. It is used for scope, Transport source, combine, tap source and target parameters.
+  - **Rejections:** they now come from actual parse failure, including ramp, scalars, `node_positions` and `assigned_tracks`.
+  - **Empty records:** empty Mod Grid bodies and positions get projections.
+- **Controls that discriminate.** I checked these by hand:
+  - The anchor-promotion test (`complete/tests.rs:884-933`) fails if `Origin::field`, `FieldOrigin` or the send `row` origin always returned `Source`.
+  - `:936-966` fails if sends' `level` rejection were hard-coded to true, or if a tags origin were inferred from `NativeDefault`.
+  - I recounted the `report/project/tests.rs` lexical inventory for transport, `mod_grids` and `pooled.rs`, and the counts match.
+  - I did not hand-check every one of the 32 controls.
+- **Other areas.**
+  - **Sidechain:** origins come from actual field presence.
+  - **Sampler:** the object `sample_id` row is emitted only after `record_sampler_resource`. Intermediate writes carry their actual before/after values. The selection-0 control asserts the canonical empty map ID.
+  - **Script empty-map rows:** these are gated to complete mode, use only existing reservations (no fabricated IDs), and `entries.is_empty()` yields only `SourceIgnored`.
+  - **Patch settings and graph-parts generic rows:** both reduce to main's calls.
+  - **Empty module/connection arrays:** these map only to graphs that `locations()` confirms are empty.
+  - **Interfaces:** no `unsafe`, dependency, wire or serialized-format change. `AutomationPointOrigin` is not serialized.
+
+## Defects
+
+1. **Pooled Note Grid metadata rows are still unowned (refusal only, and reachable from ordinary V1 files).**
+   - `patterns/pooled.rs:294-312` emits a retained node's description only with `TransferOrigin::Unproven`. `:417-425` does the same for the `node_positions` collection row.
+   - Falsifier: add `"node_descriptions":{"40":"Gate"}` to the note graph in `complete/tests.rs:1205`. Coverage then refuses at `/song/note_graphs/0/node_descriptions/40`. V1 writes non-empty descriptions (`synth_sequencer/src/note_graph.rs:1134-1135`), so a real saved project can hit this.
+   - The same applies to:
+     - `"node_positions":{}`, which refuses at the container.
+     - A non-map `node_positions` or `node_descriptions` such as `[1]` or `["x"]`, which has no `RejectedValue`. Its children refuse.
+   - The Mod Grid repair handles these cases (`mod_grids.rs:612-636`); pooled graphs did not get the same fix.
+   - No control covers any of these inputs, including the rich source.
+
+2. **A Mod Grid `"node_descriptions":{}` with no retained node is never handled (refusal only).**
+   - The only row at that path comes from `config::description` (`mod_grids/config.rs:494-507`), which runs once per retained node. `mod_grids.rs:632-636` handles only non-maps.
+   - Falsifier: `{"id":200,"nodes":{},"node_descriptions":{}}` refuses at `/song/mod_graphs/0/node_descriptions`.
+   - V1 skips empty maps (`synth_sequencer/src/mod_grid.rs:347`), so only hand-edited input reaches this.
+
+3. **A string `"Exponential"` curve gets both a loss row and a source-derived row at the same leaf (contradiction, inherited from main).**
+   - In `automation_points.rs:338-371`, `"curve":"Exponential"` has no payload, so `/curve` gets `Omitted{InvalidValue}`. At `:404-412` the same leaf also gets `Normalized{SourceType}`, because that string chooses the native `Exponential` kind, plus a `NativeDefault` strength row.
+   - The omission claims the value was discarded, yet its tag decides the native curve kind. This is unlike the accepted rejection-plus-native-default pairs, where the native value does not come from the rejected input.
+   - Main has the same rows. They now count toward completion, through `Row::Omitted` → `omit_interpreted_value` and `OmittedValue` in the join. No control uses this input.
+
+## Not covered by this read
+
+I did not separately audit `graph_parts/effect_chain.rs`, or the `graph_parts.rs` module, edge and position branches beyond the empty-array and reporting paths. I am not accepting the full 10D work, the corpus as a source-law proof, or any gate.

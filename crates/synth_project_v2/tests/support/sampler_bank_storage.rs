@@ -1,7 +1,7 @@
 //! Bank/PCM/lease backing. Capture ownership and later IR/plan pins remain separate.
 use super::*;
 use std::{alloc::Layout, sync::atomic::AtomicUsize};
-use synth_project_v2::assets::{CanonicalAsset, CanonicalAssetLease};
+use synth_project_v2::assets::CanonicalAsset;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct SamplerBankEntries(usize);
@@ -27,7 +27,11 @@ pub struct SamplerBankStorageQuote {
     retained: PreparedBytes,
 }
 impl SamplerBankStorageQuote {
-    pub(super) fn for_map(bank: &SamplerResourceBank, node: &SamplerDefinition) -> Result<Self> {
+    pub(super) fn for_map(
+        bank: &SamplerResourceBank,
+        node: &SamplerDefinition,
+        profile: PcmPreparationProfile,
+    ) -> Result<Self> {
         let snapshot = &bank.capture;
         let data = snapshot.document().data();
         let map = data
@@ -39,6 +43,14 @@ impl SamplerBankStorageQuote {
         Self::for_map_shape(
             snapshot,
             map,
+            profile,
+            SamplerBankEntries::new(
+                bank.samples
+                    .len()
+                    .checked_add(map.zones().len())
+                    .ok_or(BridgeError::Layout("bank entries"))?
+                    .max(data.sampling.samples().len()),
+            ),
             bank.storage_backing_bytes()?,
             bank.pcm_backing_bytes()?,
         )
@@ -48,20 +60,21 @@ impl SamplerBankStorageQuote {
     pub(crate) fn for_map_shape(
         snapshot: &ProjectSnapshot,
         map: &synth_project_v2::sampling::SampleMap,
+        profile: PcmPreparationProfile,
+        entries: SamplerBankEntries,
         before: PreparedBytes,
         old_pcm: PreparedBytes,
     ) -> Result<Self> {
         let data = snapshot.document().data();
-        let entries = SamplerBankEntries::new(data.sampling.samples().len());
         let zones = SamplerBankEntries::new(map.zones().len());
         let bank_arrays = add(
             bytes::<PreparedSample>(entries)?,
-            bytes::<(AssetId, SampleRef)>(entries)?,
+            bytes::<(BankPcmKey, SampleRef)>(entries)?,
         )?;
         let mut arrays = bank_arrays;
         for term in [
-            bytes::<(AssetId, SampleRef)>(zones)?,
-            bytes::<CanonicalAssetLease>(zones)?,
+            bytes::<(BankPcmKey, SampleRef)>(zones)?,
+            bytes::<StagedPcm>(zones)?,
             bytes::<SampleZone>(zones)?,
             bytes::<PreparedSample>(zones)?,
         ] {
@@ -89,15 +102,27 @@ impl SamplerBankStorageQuote {
             let Some(shape) = asset.pcm_shape() else {
                 continue;
             };
-            let count = shape
+            let geometry = source_geometry(shape, zone.settings().region(), profile)?;
+            let count = geometry
                 .frames()
-                .as_u64()
-                .checked_mul(u64::from(shape.channels().as_u32()))
-                .and_then(|n| usize::try_from(n).ok())
+                .as_usize()
+                .checked_mul(
+                    usize::try_from(shape.channels().as_u32())
+                        .map_err(|_| BridgeError::Layout("PCM channels"))?,
+                )
                 .ok_or(BridgeError::Layout("PCM scalar count"))?;
             let pcm = PreparedSampleStorageQuote::for_values(SampleValueCount::new(count))?;
             new_pcm = add(new_pcm, pcm.retained_backing_bound())?;
-            staging = staging.max(pcm.staging_backing_bound());
+            let mut scratch = pcm.staging_backing_bound();
+            if shape.rate().as_device_rate() != profile.rate() {
+                let derived =
+                    PcmPreparationQuote::for_source(shape, geometry.source_region(), profile)?;
+                scratch = add(
+                    scratch,
+                    PreparedBytes::measured(derived.storage_bytes().as_u64()),
+                )?;
+            }
+            staging = staging.max(scratch);
             leases = add(leases, lease_bytes(asset)?)?;
         }
         // Candidate handles independently retain all old PCM even where Arc shares allocation.
@@ -163,8 +188,20 @@ impl SamplerProgramStorageQuote {
     pub fn for_nodes(
         snapshot: &ProjectSnapshot,
         nodes: &[synth_project_v2::graph::GraphNode],
+        profile: PcmPreparationProfile,
     ) -> Result<Self> {
         let data = snapshot.document().data();
+        let mut entries = 0usize;
+        for node in nodes {
+            if let synth_project_v2::graph::NodeDefinition::Sampler(node) = &node.definition
+                && let Some(map) = data.sampling.maps().iter().find(|map| map.id() == node.map)
+            {
+                entries = entries
+                    .checked_add(map.zones().len())
+                    .ok_or(BridgeError::Layout("program bank entries"))?;
+            }
+        }
+        let entries = SamplerBankEntries::new(entries.max(data.sampling.samples().len()));
         let mut pcm = PreparedBytes::NONE;
         for node in nodes {
             if let synth_project_v2::graph::NodeDefinition::Sampler(node) = &node.definition
@@ -175,6 +212,8 @@ impl SamplerProgramStorageQuote {
                     SamplerBankStorageQuote::for_map_shape(
                         snapshot,
                         map,
+                        profile,
+                        entries,
                         PreparedBytes::NONE,
                         PreparedBytes::NONE,
                     )?
@@ -182,11 +221,10 @@ impl SamplerProgramStorageQuote {
                 )?;
             }
         }
-        let entries = SamplerBankEntries::new(data.sampling.samples().len());
         let bank = add(
             add(
                 bytes::<PreparedSample>(entries)?,
-                bytes::<(AssetId, SampleRef)>(entries)?,
+                bytes::<(BankPcmKey, SampleRef)>(entries)?,
             )?,
             pcm,
         )?;
@@ -197,8 +235,10 @@ impl SamplerProgramStorageQuote {
             {
                 construction = add(
                     construction,
-                    SamplerBankStorageQuote::for_map_shape(snapshot, map, bank, pcm)?
-                        .construction_backing_bound(),
+                    SamplerBankStorageQuote::for_map_shape(
+                        snapshot, map, profile, entries, bank, pcm,
+                    )?
+                    .construction_backing_bound(),
                 )?;
             }
         }
@@ -270,19 +310,19 @@ pub(super) fn push<T>(out: &mut Vec<T>, value: T, what: &'static str) -> Result<
     out.push(value);
     Ok(())
 }
-pub(super) fn get(out: &[(AssetId, SampleRef)], id: AssetId) -> Option<SampleRef> {
-    out.binary_search_by_key(&id, |(asset, _)| *asset)
+pub(super) fn get(out: &[(BankPcmKey, SampleRef)], id: BankPcmKey) -> Option<SampleRef> {
+    out.binary_search_by(|(key, _)| key.compare(id))
         .ok()
         .and_then(|i| out.get(i))
         .map(|(_, r)| *r)
 }
 pub(super) fn insert(
-    out: &mut Vec<(AssetId, SampleRef)>,
-    id: AssetId,
+    out: &mut Vec<(BankPcmKey, SampleRef)>,
+    id: BankPcmKey,
     value: SampleRef,
     what: &'static str,
 ) -> Result<()> {
-    match out.binary_search_by_key(&id, |(asset, _)| *asset) {
+    match out.binary_search_by(|(key, _)| key.compare(id)) {
         Ok(i) => {
             let Some((_, old)) = out.get_mut(i) else {
                 return Err(BridgeError::Capacity(what));

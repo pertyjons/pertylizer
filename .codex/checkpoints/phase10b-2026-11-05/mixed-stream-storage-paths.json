@@ -1,0 +1,12 @@
+[
+  "crates/synth_engine_v2/src/compile/storage.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/storage.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/admission_storage_tests.rs",
+  "crates/synth_engine_v2/src/render/storage.rs",
+  "crates/synth_engine_v2/src/render/storage/tests.rs",
+  "crates/synth_engine_v2/src/stream.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/storage_tests.rs"
+]

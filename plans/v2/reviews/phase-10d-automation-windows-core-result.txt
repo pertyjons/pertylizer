@@ -1,0 +1,29 @@
+Shared occurrence-window main core gate
+Status: all19commands passed with no warnings/errors.
+Exact commands, timestamps, exit statuses and log SHA256 values: phase-10d-automation-windows-core-results.json.
+Runner/log root: /tmp/pertylizer-10d-automation-windows-core-gate.
+All seven promoted hashes still match phase-10d-automation-windows-final-source.sha256 after the terminal run.
+Main Rust was frozen throughout this run. The actual workspace tests include the complete426-control Model library and the unchanged integration inventories; the two added clock controls are library tests.
+Component counterexamples, independent production/frame review and the final exact report assertion are linked from phase-10d-automation-windows-promotion.txt.
+No manifest/lockfile/native-format/staging/commit/merge/push action.
+This current19-command result includes the promoted window repair and all earlier promoted fixes. It is not final32-command coverage or proof of production App, native archive/recovery, full source-law completeness, or original10D exit. All three specific approval requests remain unanswered.
+
+01. exit0: python3 -B scripts/check_v2_docs.py --evidence
+02. exit0: python3 -B -m unittest scripts/test_check_v2_docs.py
+03. exit0: cargo fmt --check
+04. exit0: cargo build --workspace
+05. exit0: cargo clippy --workspace --all-targets
+06. exit0: cargo clippy -p pertylizer --all-targets --features v2-lowering
+07. exit0: cargo test --workspace
+08. exit0: cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+09. exit0: cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+10. exit0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
+11. exit0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge
+12. exit0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
+13. exit0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+14. exit0: cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+15. exit0: cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+16. exit0: cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
+17. exit0: cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
+18. exit0: cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+19. exit0: cargo doc --workspace --no-deps

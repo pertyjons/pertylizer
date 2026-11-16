@@ -1,0 +1,25 @@
+Author dispositions after fresh independent Claude group code review (terminal0):
+No blocking code defect in declared slice. Evidence findings were reported to
+user BEFORE repairs. Initial7-file reviewed scope remains fenced execution.
+1 Accepted reorder evidence gap: added two simultaneous below-min offenders,
+two above-max offenders, and valid equal maxima, reversing declaration arrays;
+assert exact smaller logical instrument AND actual requested count/fit. Also
+assert requested9 in existing above-max case. A first-in-input implementation
+cannot satisfy the same identity assertion across both permutations.
+2 Accepted validate-wiring evidence gap: compile-level malformed duplicate-group
+case expects actual VoiceGroup error, not fence; grants-only LEGACY GLOBAL IR
+expects actual ForeignGrant. Removing validate() call now changes the observed
+error, failing both. Fence now independently covers EITHER declaration array,
+so accidentally missing validation cannot execute ignored grant metadata.
+3 Accepted diagnostic omission: fence retains validated structural warnings;
+actual compile test with disconnected output checks OutputNotReached survives.
+4 Optional different diagnostic priority on anonymous Voice+grants-only remains
+truthful MissingGroup refusal; no requested semantic change or acceptance gap.
+Repair-tests9pass, Core mixed alltargets Clippy0. Core lib/evidence reruns pending
+at writing. Focused independent reread required for actual fence repair; do not
+restart broad design/code review. No group source/mint/canonical execution claim.
+
+FINAL: focused Claude reread terminal0, no remaining defects in reviewed slice.
+Current repaired Core lib1455pass/2existingignored, MSRV group9pass, Core mixed
+Clippy0, deterministic evidence0. Reader did not run tests; terminal tools did.
+No whole core/repository precommit gate, native multi-instrument or10B acceptance.

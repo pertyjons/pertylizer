@@ -1,0 +1,39 @@
+**Verdict: I found no blocking defect in D1, D2 or the cross-document consistency they affect.** I only read files: I ran nothing, hashed nothing and accepted nothing.
+
+## D1: the archived initial receipt holds up
+- **It no longer stands alone as evidence.** `phase-10d-native-sampler-resource-tests-initial.txt:1-6` marks it ARCHIVED / NOT ACCEPTED, calls the "all 28 unused" claim false, names the bound All Modules Sampler, and says the conditional PCM check had no observed branch count.
+- **Its pointers match its contents.** The header (lines 8-11) and the original transcript (lines 24-25) both point to `-source-initial.sha256` and `-results-initial.json`.
+  - `-source-initial.sha256:4` has probe `78087819…50a2`.
+  - `-results-initial.json:2` has format `…probe.v1`. A count shows 75 matches: one format line plus 74 statuses, and none is `excluded_bound`. That is consistent with a V1 result.
+- **The first-pass list is correctly separated.** `-first-pass-source.sha256:4` has probe `fcb45e9c…acd`, and its other three hashes equal `-source-initial`. That fits the transcript (lines 48-50): only the probe changed in the `err_expect` cleanup.
+- **Current V2 files are excluded.** Line 16 says the current V2 source and result are not archive inputs, and no remaining pointer in the archive names them.
+
+## D2: the empty refusals now reject unknown fields
+- **Variant shape.** In `native_sampler_map_runtime_protocol.rs:78-79`, both refusals are now `{}` struct variants under `tag = "status", deny_unknown_fields`. Struct variants go through serde's internally tagged struct path, which honors `deny_unknown_fields`, rather than the unit-variant visitor.
+- **Wire output is unchanged.** Each still serializes as `{"status":…}`. All 56 refusals in the current `results.json` and in the stdout marker have exactly that shape.
+- **The new test is a real falsifier.** `sampler_resource_empty_refusals_reject_unknown_fields` (lines 178-190) checks both statuses in three forms: valid decodes, `extra` fails, and a missing `status` fails. Its pass is recorded in `-tests.txt:58`.
+- **All users are updated.** The only references are:
+  - the constructors at `crates/synth_project_v2/tests/support/native_sampler_map_runtime_probe.rs:122,124`;
+  - the patterns at `crates/pertylizer/tests/support/best_effort_corpus.rs:446,450`.
+  
+  A leftover unit-style path pattern or constructor would not compile against a struct variant.
+- **No other unit-variant gap.** `SourcePcmCheck` has only struct variants, and `ProbeFormat`/`ProbeHost` are plain string enums.
+
+## Consistency between the work note and the receipt
+- **Same status.** The work note (line 3, lines 111-112) and the receipt (line 2) both say the targeted pipeline passed and the narrow reread is pending.
+- **Same six controls.** The receipt names six (lines 11-13), the stdout shows "running 6 tests" with all six names, and the work note says "six passing controls" (line 75).
+- **Same totals.** Both give 37 maps, 9 zones, 10 bindings, 18/2/54 outcomes and 9 Exact. The `(37, 9, 28, 9, 9, 10)` pin is unchanged.
+- **The resampling wording matches the code.** Receipt lines 19-21 and work note lines 114-118 say the 44.1 kHz outcomes only check the canonical source ID/rate plus prepared rate and dimensions. That matches the probe: lines 70-71 check frames and rate on every path, and only the source-rate branch (lines 72-79) re-encodes the actual payload.
+- **The core gate is clearly unaccepted.** Both documents say the SIGBUS on command 7 left it unaccepted and its cause is unproven.
+
+## Non-blocking
+1. **The "result unchanged" claim can't be checked from the repository.** `-tests.txt:32` says the new JSON equals the preceding B1/B2 V2 result. No B1/B2 result file or hash is archived, and `-source-b1-b3.sha256`, the B1/B2 source list, is referenced by no document. This is plausible by construction (the wire shape is unchanged), but there is nothing to falsify it against.
+2. **The docs-gate re-run is ambiguous.** Work note lines 82-84 say the docs gate and 52 controls "passed again after the repair/status rewrite", but the receipt doesn't say whether that re-ran after the D1/D2 edits.
+3. **Older notes remain.** The volatile session ID and `/tmp` path are still in work note lines 85-89. The focused review's line numbers for the archive (18-19, 34) are now offset by the new header, which is harmless in a historical record.
+
+## Not inspected
+- Any hash: whether the `-source.sha256` entries match the isolated files, and the log and machine JSON SHA256s. I spot-checked but did not byte-compare `results.json` against the stdout marker.
+- The serde_derive and serde sources for the struct-variant path. I relied on known serde behavior plus the recorded passing test.
+- The isolated tree beyond the cited regions of the three files.
+- The empty `-narrow-review.txt`, which looks like the target for this read.
+- Anything outside D1/D2, such as full 10D, source-law completeness, production handlers/recovery, or any gate.

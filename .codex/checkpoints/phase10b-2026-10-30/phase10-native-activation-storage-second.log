@@ -1,0 +1,10 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.69s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-fceff1415655097b)
+
+running 2 tests
+test stream::storage::tests::activation_storage_refusals_preserve_source_and_drop_every_partial_buffer ... ok
+test stream::storage::tests::activation_storage_matches_complete_parent_for_history_loops_and_policies ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1428 filtered out; finished in 0.01s
+

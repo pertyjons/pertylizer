@@ -1,0 +1,22 @@
+I found no blocking defects in the decoded_sample extension. This was a read-only review: I read the code, tests and design docs but ran no tests or gate commands, so pass/fail results are not re-checked here.
+
+**What I read:** `report/sample_decode.rs`, `report/sources.rs`, how both are wired into `report.rs` (`bind_sample_mappings`, `record_sample_decode`, `record_checked`, `resolve_sample_pcm`, `finish`), the unique-WAV cache in `source/capture.rs`, `tests/decoded_sample_report.rs`, the new `crate_boundary.rs` registrations, `phase-10d-decoded-sample-report.md`, the matching sections of `phase-10d-report-export-v3.md`, and the new section of `phase-10d-work.md`. I also checked the decoder in `legacy_sample_assets.rs`, the hashing and finiteness checks in `assets.rs`, and the sort order in `SamplingData::new`.
+
+**What holds:**
+- **Evidence provenance:** the evidence's fields are private. It can only be built from a `LegacyWaveCapture` and a coordinate issued by the capture. It requires a unique WAV member that is a file blob at the root pointer, the exact key spelling, and byte-for-byte equality with the original WAV.
+- **Lifetime:** the evidence keeps only the coordinate, the source ID and two AssetIds; no asset, decoder or document is retained. The tests prepare evidence before the wave is consumed and drop the document after `finish`.
+- **One-to-one mapping:** the WAV index is built with the same parser as the decoder, and aliases such as `01` or `+1` mark the ID ambiguous without picking a winner. `SampleMappings::new` refuses duplicate source IDs, reused native IDs, missing IDs and aliases. Binding requires the same capture instance, the same namespace and an existing Sample for every target. A second bind refuses and poisons the builder.
+- **Clone and retarget rejection:** every decoded row, including a cloned action sent through `record_at`, rechecks the target against the bound map and the coordinate against the evidence.
+- **Native checks:** the Sample's PCM ID must match, its origin must be `Imported { path_hint: None }`, and its original-bytes ID must match when it is retained.
+- **Record order:** a whole-blob omission and a decoded row for the same member refuse in either order, through `check_action` and the `omitted` set. A pcm_decoding disclaimer from a different coordinate also refuses in either order. `finish` requires the decoded row and the same-coordinate disclaimer for every bound mapping.
+- **Wire and budgets:** the action fields are `kind`, `sample`, `source_sample`, `policy` in the specified order. The output carries the PCM ID with its `sha256:` prefix, plus blob presence and `source_document`. The PCM value is charged to the native-capture budget once per Sample, and an identical repeat emits and charges once. The exact and one-short budget cases are tested.
+- **Old profiles:** report versions 1 and 2 refuse bind, `record_sample_decode`, `record_at` and any `DecodedSample` action.
+- **Frozen decoder law:** only Float32, PCM16 and PCM24 are accepted. PCM16 divides by 32767 and PCM24 by 8388607, both as binary32, with no clipping. Non-finite PCM is rejected in `CanonicalAsset`. The original-bytes ID is the plain SHA-256 of the raw payload. The `hound` 3.5.1 version and signed zero are pinned by the tests.
+- **Test registration:** the 9 names in `decoded_sample_report.rs`, plus the 8, 6 and 8 names registered for `conversion_report_v3`, `source_capture` and `conversion_report`, all match test functions, and the expected counts match.
+
+**Non-blocking notes:**
+1. The `hound` version check takes the first `[[package]]` named `hound` in `Cargo.lock`. If the lock ever holds two `hound` versions, it could check one this crate doesn't link and still pass.
+2. The pair check only covers Samples in the bound map. A pcm_decoding disclaimer on a decoded WAV blob that names a different, unmapped Sample is still accepted. The design keeps generic rows under the existing V3 rules, so this is not a defect, but the full converter still has to avoid that misattribution.
+3. The golden PCM digest `c7ce…` and the expected `"sample":"9"` are hard-coded literals. I could not recompute the SHA-256 by reading alone; the literal depends on the reported test pass.
+
+The work record says only what is true: the earlier 33-command result is the pre-extension baseline, and a fresh complete gate is still due. It makes no claim of full sample conversion, archive I/O or Phase 10D exit.

@@ -1,0 +1,36 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 11.02s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-2844feb108e20310)
+
+running 28 tests
+test lowering::mixed::admission::tests::supplemental_admission_rejects_an_insufficient_shared_grant ... ok
+test lowering::mixed::pcm::tests::every_shared_host_fault_stops_source_admission_without_a_control_poll ... ok
+test lowering::mixed::pcm::tests::unequal_rate_preparation_still_rejects_unselected_output_rates ... ok
+test lowering::mixed::pcm::transport::tests::byte_grant_covers_real_allocations_and_reconfiguration_uses_new_owners ... ok
+test lowering::mixed::pcm::tests::destruction_marker_cannot_release_roots_before_the_last_input_reference ... ok
+test lowering::mixed::pcm::tests::invalid_source_samples_freeze_the_original_prefix_with_a_visible_fault ... ok
+test lowering::mixed::pcm::tests::host_mix_saturates_only_finite_range_and_preserves_zero_wet_bits_without_heap ... ok
+test lowering::mixed::pcm::tests::abandoning_a_stop_token_retains_an_explicitly_interrupted_take ... ok
+test lowering::mixed::pcm::tests::rate_conversion_does_not_raise_the_native_source_callback_limit ... ok
+test lowering::mixed::pcm::tests::maximum_pcm_reservation_covers_real_allocations ... ok
+test lowering::mixed::pcm::transport::tests::signed16_and_float_use_identical_whole_block_admission ... ok
+test lowering::mixed::pcm::transport::tests::worker_limit_and_no_final_output_callback_retain_take_and_source_timestamps ... ok
+test lowering::mixed::pcm::transport::tests::worker_stall_and_monitor_loss_preserve_the_exact_original_prefix ... ok
+test lowering::mixed::pcm::transport::tests::software_loopback_measures_monitor_delay_without_changing_recording_alignment ... ok
+test lowering::mixed::queue::tests::actual_packet_factories_and_split_views_match_physical_backing_and_last_owner_drop ... ok
+test lowering::mixed::queue::tests::reservation_failure_and_spare_capacity_refuse_before_conversion_without_leaking ... ok
+test lowering::mixed::queue::tests::zero_overflow_and_one_byte_short_refuse_without_any_allocation ... ok
+test lowering::mixed::queue::tests::borrowed_validation_preserves_occupied_or_wrong_capacity_queues_and_split_fifo ... ok
+test lowering::mixed::resources::tests::a_transition_charges_only_the_successor_it_prepares ... ok
+test lowering::mixed::resources::tests::every_share_admits_its_exact_limit_and_refuses_one_byte_more ... ok
+test lowering::mixed::resources::tests::owner_places_admit_four_owners_and_refuse_a_fifth ... ok
+test lowering::mixed::resources::tests::preparation_charges_each_live_owner_once_and_sums_every_line ... ok
+test lowering::mixed::resources::tests::the_sound_charge_requires_and_sums_the_compiler_rows ... ok
+test lowering::mixed::resources::tests::retained_results_are_charged_what_they_keep_and_not_the_live_supplement ... ok
+test lowering::mixed::resources::tests::the_aggregate_refuses_retiring_pressure_that_every_share_and_place_admits ... ok
+test lowering::mixed::resources::tests::unmodelled_work_keeps_production_unqualified_and_an_advisory_excess_only_warns ... ok
+test lowering::mixed::pcm::tests::empty_callbacks_preserve_the_actual_pcm_buffer_and_recording_position ... ok
+test lowering::mixed::pcm::transport::tests::independent_threads_retain_every_frame_and_bound_monitor_backlog ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 921 filtered out; finished in 0.02s
+

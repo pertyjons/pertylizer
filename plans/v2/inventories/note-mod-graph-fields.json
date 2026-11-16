@@ -8,7 +8,7 @@
   "limits": [
     "No value/default reconstruction, source admission, V1 conversion or audible fidelity is established.",
     "Target cases are typed canonical components, not a complete published ProjectDocument.",
-    "Port/target/descriptor resolution, orphan metadata disposition and graph terminal derivation remain conversion work.",
+    "Port/target/descriptor resolution requires separately qualified conversion evidence in state-ownership.md; this component-address register does not prove it.",
     "Literal numeric pointer selectors name fixed RGBA roles only; source RGB channels and target-only alpha are distinct. Vector wildcards retain every element and never identify entities.",
     "All six model breaks are approved and integrated. This component register does not establish complete published-root or V1 conversion coverage.",
     "Graph/node/layout witnesses delegate their nested component collections/configurations to separate typed cases; source addresses cannot tunnel through those composition paths.",
@@ -196,9 +196,14 @@
       "constraint": "Remap graph-local node key with graph kind and graph identity; never reuse its integer as a global ordinal."
     },
     ".song.mod_graphs[].nodes{}.AudioTap.source": {
-      "status": "gap",
-      "code": "legacy_master_tap",
-      "reason": "The scalar alternative is V1 Master. Resolve the actual master BusId and its previous-mix post-FX/click pre-volume timing; no native tap position is a qualified conversion merely by its name."
+      "status": "field_address",
+      "targets": [
+        {
+          "case": "mod.audio_tap.master",
+          "pointer": "/audio_tap/source/point/owner/bus"
+        }
+      ],
+      "constraint": "The V1 Master alternative resolves to the captured native master BusId. The 10D converter selects supported pre-fader bus intent under v1_mod_grid_prefader_tap_intent_v1 with SourceType; previous-block follower, held-buffer and master click execution laws remain explicitly unqualified. This address witness alone establishes no conversion or audio claim."
     },
     ".song.mod_graphs[].nodes{}.AudioTap.source.Track": {
       "status": "field_address",
@@ -208,7 +213,7 @@
           "pointer": "/audio_tap/source/track_source_channel/track"
         }
       ],
-      "constraint": "The named track reference has a TrackSourceChannel field address. Its required target-only position has no V1 source and remains an explicit unqualified construction target. The pre_fader fixture witnesses shape only; held/delayed-buffer timing and mute behavior are not qualified."
+      "constraint": "Resolve the stable source track to its retained native InstrumentTrack, including an unbound track. The 10D converter selects supported source-channel pre-fader intent under v1_mod_grid_prefader_tap_intent_v1 with SourceType, never a performance-mix tap or relative host. Unbound-source resolution and delay/follower/mute/click execution remain explicitly unqualified; this field-address witness alone establishes no conversion law."
     },
     ".song.mod_graphs[].nodes{}.Macro.name": {
       "status": "field_address",
@@ -257,17 +262,17 @@
     ".song.mod_graphs[].nodes{}.Module.module_type": {
       "status": "gap",
       "code": "hosted_descriptor_mapping",
-      "reason": "ModuleNode uses a module discriminator and descriptor-keyed f32 map. The ModuleState static-key address map is not this source shape; exact descriptor/key/value-to-NodeDefinition conversion and unsupported-kind refusal remain required."
+      "reason": "This static component-address proof cannot encode the source-version/kind/descriptor-dependent conversion. The separately qualified pooled converter route, supported native destinations and explicit native-role/unsupported/invalid omissions are recorded in state-ownership.md under Pooled Mod Grid descriptor conversion. A gap here is a missing static address, not permission to drop a value silently or a claim that a source factory ran."
     },
     ".song.mod_graphs[].nodes{}.Module.params{key}": {
       "status": "gap",
       "code": "hosted_descriptor_mapping",
-      "reason": "ModuleNode uses a module discriminator and descriptor-keyed f32 map. The ModuleState static-key address map is not this source shape; exact descriptor/key/value-to-NodeDefinition conversion and unsupported-kind refusal remain required."
+      "reason": "This static component-address proof cannot encode the source-version/kind/descriptor-dependent conversion. The separately qualified pooled converter route, supported native destinations and explicit native-role/unsupported/invalid omissions are recorded in state-ownership.md under Pooled Mod Grid descriptor conversion. A gap here is a missing static address, not permission to drop a value silently or a claim that a source factory ran."
     },
     ".song.mod_graphs[].nodes{}.Module.params{}": {
       "status": "gap",
       "code": "hosted_descriptor_mapping",
-      "reason": "ModuleNode uses a module discriminator and descriptor-keyed f32 map. The ModuleState static-key address map is not this source shape; exact descriptor/key/value-to-NodeDefinition conversion and unsupported-kind refusal remain required."
+      "reason": "This static component-address proof cannot encode the source-version/kind/descriptor-dependent conversion. The separately qualified pooled converter route, supported native destinations and explicit native-role/unsupported/invalid omissions are recorded in state-ownership.md under Pooled Mod Grid descriptor conversion. A gap here is a missing static address, not permission to drop a value silently or a claim that a source factory ran."
     },
     ".song.mod_graphs[].nodes{}.Module.seed": {
       "status": "field_address",
@@ -996,7 +1001,7 @@
   },
   "unqualified_targets": {
     "track_tap_position": {
-      "reason": "Target-only tap position must be qualified against V1 held/delayed instrument-buffer timing and mute behavior. pre_fader is only a native schema witness, not a selected conversion law.",
+      "reason": "The 10D converter selects pre_fader for supported source-channel intent under v1_mod_grid_prefader_tap_intent_v1 with SourceType. Runtime resolution of an unbound track and V1 delayed follower/held-buffer/mute execution equivalence remain unqualified; this target address is not an executable signal-point witness.",
       "targets": [
         {
           "case": "mod.audio_tap.track",
@@ -1203,6 +1208,16 @@
         {
           "case": "mod.graph.assigned",
           "pointer": "/version"
+        }
+      ],
+      "scope": "field"
+    },
+    "master_tap_position": {
+      "reason": "The 10D converter selects pre_fader for supported master-bus intent under v1_mod_grid_prefader_tap_intent_v1 with SourceType. Previous-block follower, held-buffer and click ordering equivalence remain unqualified; this target address is not an executable signal-point witness.",
+      "targets": [
+        {
+          "case": "mod.audio_tap.master",
+          "pointer": "/audio_tap/source/point/position"
         }
       ],
       "scope": "field"

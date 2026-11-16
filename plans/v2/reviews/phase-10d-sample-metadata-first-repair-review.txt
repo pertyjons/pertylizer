@@ -1,0 +1,61 @@
+## Result
+
+The repair closes D1 and D2 as far as I can trace statically, and I found no changed native value and no silently missing leaf. It has one falsifier hit and one captured-path regression, both needing a focused reread after repair. Nothing was run or edited; every finding is from reading code, not reproduced.
+
+## Defects
+
+### F1. V1-valid crop and loop regions are now reported as `InvalidValue` (falsifier: false whole-value rejection of valid metadata)
+
+- **Where:** the new guard in `sample_library/reporting.rs:392-411` fires on any non-anchor `NativeDefault` row whose source value is compound.
+- **Why it is wrong:** in a typed (`Accepted`) table, the only way a compound reaches that guard is a well-formed region that `region()` cannot hold (`metadata.rs:686-696`, `:714-717`). The initial review already identified these as V1-accepted values (its second observation).
+- **Counterexamples**, with `samples/1.wav` of 2 frames and an otherwise valid row:
+  - `"crop":{"start":5,"end":3}` (inverted)
+  - `"crop":{"start":3,"end":3}` (empty)
+  - `"crop":{"start":10,"end":20}` (starts past the end)
+  - a `loop_region` lying wholly outside a valid crop
+- **What the complete-project report now says:**
+  - `Omitted InvalidValue` at `/samples/0/crop`;
+  - `DependentOmission` at `/crop/start` and `/crop/end`;
+  - on those same leaves, `Normalized NativeDefault` to `/defaults/crop` (`metadata.rs:752-754`).
+- **Scope:** before the repair the project path emitted only the `NativeDefault` row. The captured path has the same guard (`reporting.rs:262-283`), so the mislabel is older there; the repair copies it into the project path.
+- **Test gap:** no test covers a typed-but-unrepresentable region.
+- **Direction:** key the `InvalidValue` omission on the trace's own typing decision (for example, a flag set where `region_fields`/`region_typed` fails) rather than on "`NativeDefault` and starts with `{` or `[`".
+
+### F2. The empty-table row is added in the shared census, so it changes the captured report too
+
+- **Where:** `metadata.rs:220-224` pushes `Omitted(SourceIgnored)` into the trace both emitters consume.
+- **Captured effect:** `emit_captured_report` already disposes the same coordinate as `EmptySourceContainer` / `v1_empty_metadata_pool_v1` (`reporting.rs:182-184`, `captured.rs:449-471`). A standalone report for `{"samples":[]}` or `[[]]` now carries both that row and `omitted/source_ignored` at `/samples`. `State::accept` does not reject the pair (`captured.rs:120-149`), so it likely passes silently.
+- **Why it matters:** the brief says the change is isolated to the complete-project path; it is not. The two rows contradict each other (retained as empty versus omitted).
+- **Not exercised:** `captured_standalone_report_controls.rs:378` has this input but was not in the rerun.
+- **Direction:** emit the empty-table disposition in `emit_checked` only, or suppress the trace row in the captured emitter.
+
+## Lesser findings
+
+- **`SourceIgnored` is a doubtful label for a valid empty table.** Elsewhere in this file it means "V1 itself discards this field" (`metadata.rs:525-533`). V1 consumes an empty `samples` array exactly. Every other empty project pool is reported as `Exact`, or `Normalized` when derived content exists (`pool_defaults.rs:115-123`). This is not a preservation overclaim, so not a stated falsifier, but it makes the report show an omission where nothing was dropped. Decide this explicitly.
+- **`nodes.rs:523-532` also changes non-complete reports.** `omit_reference_value` falls back to `record_at(Omitted InvalidValue)` when the report is not a complete project (`nodes.rs:758-771`). Staged RootPatch and ModGrid reports gain a row they did not have. It is semantically right and matches the standalone path, but no staged suite was rerun.
+- **The same guard also fires with no `sample_select` key.** When `parameters` or `params` is present but not an object, the fallback event sits on the container (`nodes.rs:388-400`). `"parameters":[…]` now gets `InvalidValue` plus child `DependentOmission`. That agrees with `repaired`, but it is untested. Absent parameters and positional records take the `SourceDefault` route and are correctly left alone.
+- **Test strength:**
+  - The metadata compound cases assert only the child `DependentOmission`, never the container `InvalidValue` the initial review said the project path lacked.
+  - The `samples` shape cases accept any `Omitted` reason.
+  - No test asserts captured and project agreement for one input.
+  - No test asserts that an omitted leaf carries no competing `Normalized` claim.
+
+## What holds
+
+- **Expansion and originals:** every `Omitted` trace row now goes through `omit_at_interpreted_value`. That covers `MissingAsset`, `DependentOmission`, `SourceShadowed`, `InvalidIdentity`, `UnknownField`, `SourceIgnored`, `InvalidValue` and the wave-stage omissions. Children get `DependentOmission` with their own originals. Outside project mode the call reduces to the old behaviour (`report.rs:921-947`).
+- **Default anchors:** absent fields, missing sequence elements and constructor rows are `anchor_only` or carry non-`NativeDefault` reasons, so none is rejected as a whole value.
+- **Native values:** the diff touches no value computation; the baseline-equality assertions in the omission and sampler tests are consistent with that.
+- **D2 routes:** the root-patch and Mod Grid counterexamples from the initial review all reach the new omission; the `ObjectId` and additive-field paths are unchanged.
+
+## Verification gaps
+
+- The logs show only the five new tests; `resource-source-before.log` reproduces the two original failures. There is no `cargo fmt --check`, Clippy, or `cargo test -p synth_project_v2` output, and no feature-specific runs.
+- Run at least `sample_library`, `captured_standalone_report_controls`, `project_mod_sampler_controls` and the instrument preparation suites before relying on F2 and the non-complete `nodes.rs` change being benign.
+
+## Focused reread needed
+
+- **F1:** yes. The repair changes a report conclusion on V1-accepted input.
+- **F2 and the `SourceIgnored` decision:** yes. Both change the evidence the captured and project reports give for the same source fact.
+- **The rest:** author self-audit and the affected tests are enough.
+
+This read does not establish source-law completeness or phase acceptance.

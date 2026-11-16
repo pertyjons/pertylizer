@@ -1,0 +1,81 @@
+{
+  "review_exit": 0,
+  "initial_gate": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit": 0,
+      "seconds": 20.74
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit": 0,
+      "seconds": 0.26
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit": 0,
+      "seconds": 6.92
+    },
+    {
+      "command": "git diff --check",
+      "exit": 0,
+      "seconds": 0.09
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit": 0,
+      "seconds": 6.78
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit": 101,
+      "seconds": 13.32
+    },
+    {
+      "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit": 0,
+      "seconds": 5.64
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit": 0,
+      "seconds": 100.67
+    }
+  ],
+  "final_repair_gate": [
+    {
+      "command": "cargo fmt --check",
+      "exit": 0,
+      "seconds": 6.83
+    },
+    {
+      "command": "git diff --check",
+      "exit": 0,
+      "seconds": 0.09
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit": 0,
+      "seconds": 0.88
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit": 101,
+      "seconds": 16.9
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit": 0,
+      "seconds": 58.7
+    }
+  ],
+  "mandatory_native": {
+    "passed": 200,
+    "failed": 1,
+    "ignored": 0,
+    "filtered": 0,
+    "failure": "VoiceGroupExecutionUnavailable; original mandatory whole recorded PCM positive unchanged"
+  },
+  "whole_10B_complete": false,
+  "live_task_processes": []
+}

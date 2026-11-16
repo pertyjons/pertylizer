@@ -1,0 +1,36 @@
+I found one blocking defect, a claim in the plan that the tests can't actually check. All the goldens matched my hand traces through the actual Core kernel. I did this by reading the code only; I didn't build or run anything.
+
+## Defects
+
+**1. Blocking: the "crop sentinel is read" falsifier claims more than the tests can detect.** (`plans/v2/phase-10d-sampler-playback-work.md:28`)
+
+Every profile plays at a rate of exactly 1.0: key 69 at root A4, zero fine tuning, same source and host rate. So the read position always lands on a whole frame. The kernel computes `s0 + (s1 - s0) * frac` (`crates/synth_engine_v2/src/node/kernels.rs:3703`), and with `frac == 0.0` the second read point `s1` never affects the output.
+
+That leaves two possible regressions that every golden would still pass:
+- The second read point not being clamped at the crop end (`kernels.rs:3696-3697`). For example, with crop `[2,6)`, index 5 could read index 6 (−0.5) and nothing would change.
+- The second read point not wrapping back to the loop start (`kernels.rs:3694-3695`).
+
+The tests do catch the primary read leaving the crop: every frame outside the crops is non-zero (indices 0, 1, 6, 7) and the tail is asserted silent. But the plan states the falsifier without that limit. Either narrow it to "a frame outside the crop is played" and say that interpolation-point clamping stays covered by Core's own tests (e.g. `crates/synth_engine_v2/src/tests/sampler/note_sampler.rs:277`), or add a case with a fractional rate.
+
+**2. Non-blocking: the new plan document isn't linked from anywhere.** No file under `plans/v2` links to `phase-10d-sampler-playback-work.md`. Sibling work documents are linked from `phase-10d-work.md`, `NOW.md` or `phase-10d-sampler-work.md`. `scripts/check_v2_docs.py` has no orphan check, so the documentation gate won't flag this.
+
+**3. Non-blocking: one test name is misleading.** `sustain_off_edge_fades_while_one_shot_ignores_it` (`support/sampler_playback_profiles.rs:162`) only renders `Sustain`. The coverage that OneShot ignores the note-off does exist, in `one_shot_directions_crops_and_offsets_have_exact_waveforms_after_reopen`, because `assert_audio` always sends the note-off at frame 2.
+
+## What checked out
+- **Goldens are independent of kernel output.** They're built from the authored PCM constant (the same values as `sample_map_fixture.rs:33`) plus explicit index lists.
+- **One-shot traces:**
+  - Forward and Reverse start at the crop start and at `end-1`. Offset 0.5 on `[2,6)` gives position 4: Forward reads 4,5 and Reverse reads 4,3,2, as amended ADR-0026 says.
+  - Offset 1.0 gives position 6, which is at or past the crop end, so the voice goes idle and plays silence.
+- **Loop traces** (crop `[1,7)`, loop `[2,5)`):
+  - Forward plays 1, then cycles 2,3,4.
+  - Reverse plays 6,5, then cycles 4,3,2, with the wrap at `kernels.rs:3803`.
+  - Offset one is normalised to 4 before the first read, giving 4,2,3 forward and 4,3,2 reverse.
+  - The three cycles and the two lead-ins are all distinguishable.
+- **Release fade:** the note-off is applied before the read at frame 2, with 512 frames remaining. So the fade is `(514-k)/512` for k ≥ 2, and the voice goes idle after frame 513. That gives exactly 514 frames, which fits in the 576 frames after one 64-frame quantum of latency. The f32 arithmetic is exactly the same as in the golden.
+- **Render wrapper:** `QUANTUM_FRAMES` is 64. The existing `render` call (192 frames, hold 8) still renders as one chunk under the 256-frame maximum, so its behaviour hasn't changed. The new 640-frame render splits into 256, 256 and 128 frames.
+- **Refusals:**
+  - PingPong hits Core's `DirectionNotBuilt` (`node.rs:1236`) before anything else.
+  - The missing loop hits `LoopWithoutRegion` (`node.rs:1310`) after the matching-rate check passes.
+  - Crossfade hits the only `"loop crossfade law"` site (`sampler_core_bridge.rs:386`), after the 32-byte budget is met exactly.
+  - Each assertion matches the exact error and node, so an unrelated failure can't pass as one of these refusals.
+- **Authored values survive:** native round-trip equality, digest equality, and the per-field checks show the authored values are kept.

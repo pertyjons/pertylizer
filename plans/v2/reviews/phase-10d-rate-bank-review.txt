@@ -1,0 +1,35 @@
+**I found no blocking defects in the declared scope.** I read all the listed files, the untracked `preparation.rs` (geometry was already reviewed, so I focused on `into_parts`), `sampler_bank_rate_tests.rs`, `preparation/geometry.rs`, the final checkpoint at `plans/v2/phase-10d-work.md:6461`, and the Core sampler kernel. None of the stated falsifiers holds.
+
+## What I checked
+
+- **Cache identity:** The cache key (`BankPcmKey`) compares source asset, effective region start and end, target rate and algorithm. Exact equality also covers the source rate and frame count, but both follow from the source asset and the compared fields, so search order and equality agree.
+  - An identical-rate image is always keyed to the full source at the source's own rate.
+  - A differing-rate image always has a different target rate.
+  - So no source, profile or crop can alias another image. Crops at differing rates get separate images, and the test confirms it (`sampler_bank_rate_tests.rs:138-143`).
+- **Full-source optimisation is safe:** At identical rates, Core still stops reading at the zone's region end: the next frame is clamped to the current one (`synth_engine_v2/src/node/kernels.rs:3693-3698`). Sharing one full-source image therefore cannot read past an authored crop. That makes it equivalent to the clamped crop images used at differing rates.
+- **Frame units and projection:** Zone and loop boundaries project through the same geometry the image was built from.
+  - At identical rates the projection keeps authored positions unchanged.
+  - At differing rates the playback region becomes `0..frames`.
+  - Authored validation guarantees a loop sits inside its zone region (`sampling.rs:727`). A loop that collapses to nothing is refused, not dropped.
+  - Before allocating scalars, the image frame count is checked to fit Core's 32-bit frame range.
+- **`into_parts`:** It moves the scalar buffer without copying. `prepare_linear` re-checks the actual capacity against an exact storage limit, so the buffer handed over has exactly the quoted capacity. The bridge also checks that the returned geometry equals the staged one.
+- **Rollback:** All new samples and cache entries are built in separate full-capacity candidate arrays. The cache stays the same length as the sample list, so the candidate capacity `samples.len() + zones` is enough. The bank is swapped only after every fallible step. Failures from preparation, collapsed loops, PCM storage or the decode budget all return before the swap.
+- **Profile checked before ownership:** The managed grant checks the profile before pricing or reserving (`owned_patch_program_storage.rs:349`). The ordinary compiler and direct IR entry points check it as their first statement. A fractional host rate is refused because the rounded integer rate must equal the exact `f32` rate.
+- **Quote composition:**
+  - Each instrument gets its own bank.
+  - Bank images never outnumber the sum of sampler zones, which is how the IR sample capacity is sized (`owned_patch_ir_storage.rs:64`).
+  - The program-level entry count bounds every per-node candidate capacity.
+  - Derived scratch, source leases, and the new PCM payload plus its shared-handle overhead are all counted, some of them more than once (conservative).
+  - The material preflight is an upper bound: full source once per unique PCM at identical rates, every authored zone image at differing rates.
+
+## Non-blocking gaps (optional)
+
+None of these makes a claim false; the code is correct where the tests are thin.
+
+1. **Identical-rate crop projection isn't measured.** At 44.1 kHz the crop test only checks that the two zones share one sample index (`sampler_bank_rate_tests.rs:132-137`). It never checks the regions 0..4 and 2..6, or a loop at the identical rate. A bug that moved an identical-rate crop to start at 0 would pass every current test.
+2. **Some refusal paths have no test:** the fractional-host-rate refusal, the Core frame-range overflow (`sampler_core_bridge.rs:68-82, 103-106`), and the profile-mismatch refusal through the ordinary compiler and direct IR entry points (only the managed grant is tested).
+3. **The single-instrument three-rate managed test checks construction backing but not retained backing** (`owned_patch_program_storage_tests.rs:30`). The bank-level and grouped tests do check retained.
+4. **The differing-rate material preflight is never pushed to its refusal point.** The grouped test runs it only with a generous 128,000-byte limit.
+5. **The checkpoint isn't yet an acceptance record.** It still lists the grouped extension, mixed-source coverage and the independent review as "running", and records no final gate results. Those need filling in before commit.
+
+Cosmetic: the variable name `wrong` in `sampler_runtime_bridge.rs:261` is left over from the old rate-mismatch test.

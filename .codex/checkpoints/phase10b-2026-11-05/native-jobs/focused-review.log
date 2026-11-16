@@ -1,0 +1,50 @@
+I found no blocking defect in the repairs for findings 2–4 or in the new qualification retention. Four low issues remain, plus one claim limit. I didn't run anything. `repaired.log` shows the 4 tests passing, but `final-check-0.log` is empty, so whether the final source is green still depends on the updated run you mentioned.
+
+## Remaining defects
+
+**1. Low: one render-time failure is still labelled "Preparation" (finding 3 is not fully closed).**
+- `owned_patch_jobs.rs:331`: the `AudioBlockMut::new(..)` call inside the render loop still uses `.map_err(preparation)`.
+- `jobs.rs:1022` then forces `JobStage::Preparation` for every `JobError::Preparation`, overriding the Rendering progress already set.
+- So a failure there reports stage Preparation with the text "job preparation: …".
+- **Fix:** map it to `JobError::Execution { stage: JobStage::Rendering, .. }`.
+- **Wider effect of `jobs.rs:1022`:** the plain-string `Preparation` variant now always claims a stage, even where its callers don't mean one. For example, `tests/jobs.rs:183` returns it from a cleanup failure after temporaries already exist. Either check every caller, or let `Preparation` fall back to the current progress stage. The native consumer sets Preparation progress before it does any work, so the fallback gives the same answer there.
+
+**2. Low: no test can catch a broken "error stage beats progress" rule.**
+- `owned_patch_jobs.rs:701-707` fails during compile, while the progress stage is also Preparation. The assertion at `:707` therefore passes with or without the new `push_worker_error`.
+- No test anywhere constructs `JobError::Execution`.
+- **Fix:** add one worker test (the generic `tests/jobs.rs` harness is enough) that reports Rendering progress, then returns `Execution { stage: Analysis, .. }`, and asserts the diagnostic stage is Analysis.
+
+**3. Low: the test doesn't support the claim that qualifications are never dropped or truncated.**
+- `:535-540` only checks that the list contains `UnqualifiedWholePerformance` and that render and analysis lists are equal. Both checks would still pass if both jobs truncated the same way.
+- `original_program` (`:555`) is compiled from the same single hand-written request, so `assert_eq!(result.qualifications, original_program.dispositions())` costs nothing to add.
+- The overflow-refusal branch (`:259-268`) is never exercised. `qualifications: SourceStorageEntries::new(0)` would reach it, because `UnqualifiedWholePerformance` is always emitted.
+
+**4. Low: the admission refusals in the test don't show which check refused.**
+- `:685` and `:688` only assert `is_err()`.
+- The `short` case could be failing in the tempo-map step, not at the source-stop coverage check it is meant to test.
+- **Fix:** assert the specific error: `Limit("offline placement passes")` for `no_passes`, and the stop-coverage message for `short`.
+
+**Nit: wrong newtype for the qualification bound.**
+- `NativeJobOptions::qualifications` reuses `SourceStorageEntries` (`owned_patch_source_storage.rs:22`), which counts native source backing entries.
+- Under CLAUDE.md's newtype rule, a result-qualification bound should have its own count type.
+
+## Claim limit (not a code defect)
+
+The finding 4 repair checks the rate against a `HostProfile` that is already built and carried in the options. The "supported range" it reports is that profile's single rate.
+- That's accurate for a fixed development host.
+- It does not meet JOB-INV-020's "before HostProfile construction" ordering.
+- It does not discharge LIMIT-0004's job-admission error, which `spec-host-profile-and-render-limits.md:903` keeps open.
+- Only the rate message is tested; the separate channel and layout refusals are not.
+
+## What checks out
+- **Admission preflight sees the worker's snapshot.** `ApplicationService::read` clones the snapshot without taking a lock, and `admit_canonical` re-reads it from the same `&ApplicationService`. Nothing can change the project in between.
+- **Pass limit matches the compiler.** It counts total requests, the same rule as `owned_patch.rs:857`. Pass 0 refuses at `passes = 0`, and the third occupied pass refuses at `passes = 2`.
+- **Hand-written requests.** The Repeat test lists all three expected requests by hand, and the audio reference no longer uses `selected_sources`. The stop-coverage check runs again in the worker.
+- **Qualification accounting:**
+  - `Disposition` owns no heap memory (copyable IDs and `&'static str`), so `size_of` accounting is exact.
+  - Capacity is checked after `try_reserve_exact`, and `retained_bytes` counts actual capacity.
+  - The supervisor rejects any result larger than the reservation (`worker.rs:301`), so it can't overflow silently.
+- **Diagnostics:** the stage is stored separately from the text, which is length-bounded, as JOB-INV-019 requires. `JobDiagnostic` has no other struct-literal constructors anywhere in the workspace.
+- **Progress:** the Preparation → Rendering → Analysis sequence obeys the monotonic rules in `worker.rs:63-70`.
+
+I've made no claim about full 10B acceptance, the deferred NaN and running-cancel fault tests, or WAV.

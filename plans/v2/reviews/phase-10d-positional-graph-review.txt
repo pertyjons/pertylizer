@@ -1,0 +1,32 @@
+I found one blocking defect and one contract hole. The frozen layouts, the type-field rename check, source coordinates, the raw census and the budget claim all hold up.
+
+## Defects
+
+**1. Blocking: a short positional Sampler record makes the whole graph conversion fail.**
+`crates/synth_project_v2/src/conversion/sampler/nodes.rs:159` and `:245-255`
+
+- **What V1 accepts:** `ModuleState` gives `description`, `parameters` and `scripts` defaults (`patch.rs:146-158`). The derived sequence decoder fills those in when a positional record stops early, so V1 accepts `["sam-1","sampler",{"x":0,"y":0}]`.
+- **What the converter does:** for that record, `params` resolves to `/…/7/N/4`, which does not exist. `raw` is `None` and `object` is false. No events are pushed, so the fallback builds a coordinate from `params.clone()`.
+- **Why it fails:** `SourceCapture::coordinate` (`source/capture.rs:210-219`) only accepts a missing pointer when its parent is an object (`missing_field`). Here the parent is an array, so it returns `CaptureError::Coordinate`. That error propagates through the `?` at `graph_parts.rs:491-497` and fails the whole graph instead of selecting constructor defaults.
+- **What is never reached:** the `missing_positional` handling in `convert_sampler_scalars` / `convert_with_values` only runs after that coordinate is built. The same failure applies to a short direct `node` Sampler record.
+- **False claim in the work log:** `plans/v2/phase-10d-work.md` says header and parameter paths now follow the actual record shape in Sampler consumers, and that missing positional parameters select defaults anchored at the module record. That is not true for Sampler.
+- **Why tests miss it:** `positional_sampler_graph_source` in `tests/sampler_resources.rs` always emits all six elements, so no test reaches this case.
+
+**2. Contract hole: public `convert_parameters` accepts any missing array index 4 as "missing ModuleState parameters".**
+`crates/synth_project_v2/src/conversion/parameter_object.rs:159-177`
+
+- **What the guard checks:** only that the parent value is an array and that `graph_field_path(parent, Module, "parameters") == path`, which means the path ends in `/4`. It does not check that the parent is a `ModuleState` record, for example a member of the patch `modules` pool.
+- **What gets through:** `parameter_object` is `pub mod`, so callers can pass any path. Two examples:
+  - `/patch/7/4` when the module pool `/patch/7` has four or fewer entries.
+  - Any `/…/array/4` path, such as a `tags` array.
+- **Effect:** both now succeed. Constructor defaults and the summary anchor land on the containing array, which is the module-pool anchor the design rules out. Before this change both returned `ParameterObjectError::Location`.
+- **Reachability:** the internal `graph_parts` caller always builds the path from an existing module record, so it cannot hit this. The public API can.
+
+## Checked, no defect found
+
+- **Frozen layouts:** `PATCH`, `MODULE`, `CONNECTION` and `POSITION` in `records.rs` match the V1 declaration order (`patch.rs:72-106, 114-117, 134-159, 578-583`). There are no container attributes and no custom `Deserialize` impls. The type-field rename check is sound: it counts exactly one rename, strips it, and leaves every other rename/alias line to `declaration_fields`, which still rejects them.
+- **Source coordinates and unknown tails:** extra elements get numeric keys that cannot collide with declared names, so they resolve through `path.member(index)`. The missing-field anchors for description, position axes, scripts and parameters land on the existing record. Matrix `Missing` and `Invalid`, and Script `MissingScripts`, report at the module or present field paths.
+- **Raw census collisions and limits:** the `graph_parts` declaration census and `MatrixReferenceCensus` now both read object and positional rows through the same `graph_record_fields`. Both pool quotas (`bounded_rows`) apply before shape or content filtering.
+- **Budget claim:** it holds. Every `graph_record_fields` caller passes a slice taken from `SourceDocument::value`, or a sub-slice of one. The `JsonIndex` walk already counted every member and element against the value/pointer budgets and rejected duplicate keys before this view is built.
+
+I did not run any tests.

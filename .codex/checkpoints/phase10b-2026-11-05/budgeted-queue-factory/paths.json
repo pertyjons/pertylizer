@@ -1,0 +1,10 @@
+[
+  "crates/synth_engine_v2/src/stream.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/transfer.rs",
+  "crates/synth_engine_v2/src/stream/mixed/transfer/queue_storage.rs",
+  "crates/pertylizer/src/lowering/mixed/queue.rs",
+  "crates/pertylizer/src/lowering/mixed/mod.rs",
+  "crates/pertylizer/src/lowering/mixed/reset.rs",
+  "crates/pertylizer/src/lowering/mixed/resources.rs"
+]

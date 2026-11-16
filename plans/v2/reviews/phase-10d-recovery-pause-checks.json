@@ -1,0 +1,155 @@
+{
+  "status": "Paused development checkpoint; not a complete gate or independent review",
+  "date": "2026-11-12",
+  "branch": "phase-10d-project-format",
+  "rust_tests_passed": 102,
+  "notes": [
+    "Storage is test-only on Linux x86_64/aarch64; production native recovery remains disabled.",
+    "Initial sampler invocations without mixed-source-rehearsal selected zero tests; only the corrected feature-enabled runs are accepted here.",
+    "Full core/repository, MSRV, evidence and final independent implementation review remain outstanding."
+  ],
+  "checks": [
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-01.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-02.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-03.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--test",
+        "native_project_parameters",
+        "application_v2_coexistence::canonical_save::"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-04.txt",
+      "tests_passed": 6
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--lib",
+        "authoring::save::tests::"
+      ],
+      "exit_code": 0,
+      "tests_passed": 47,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-05.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--lib",
+        "io::native_recovery::tests::"
+      ],
+      "exit_code": 0,
+      "tests_passed": 13,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-06.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--lib",
+        "app_services::native_project::tests::"
+      ],
+      "exit_code": 0,
+      "tests_passed": 16,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-07.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "sampler_runtime_bridge",
+        "::tests::replacement::"
+      ],
+      "exit_code": 0,
+      "tests_passed": 7,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-08.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "sampler_runtime_bridge",
+        "::tests::imports::"
+      ],
+      "exit_code": 0,
+      "tests_passed": 13,
+      "log": "plans/v2/reviews/phase-10d-recovery-pause-check-09.txt"
+    }
+  ],
+  "current_source_sha256": {
+    "crates/pertylizer/src/lib.rs": "387b1ae78edbe8b44101bb05d05a104cb4ea1d6247bc4b609310ec95a87d236f",
+    "crates/pertylizer/src/native_test_support.rs": "1dc9f23258d8629c73814a16deea6ef161be096a4ea91b784987627cbe81d00a",
+    "crates/pertylizer/src/io/mod.rs": "ae54ff4e8f08ae7bba0d4c5cb2dfcc4dd0515d77458a31b703371f25db906a99",
+    "crates/pertylizer/src/io/native_project.rs": "06fd095344b65ca7a90d2448cca1e5fbdeb4cf6222a7df5203f70479f1213779",
+    "crates/pertylizer/src/io/native_recovery.rs": "d08b2ba87aa2beb2a6e70c650ac98db1ad281f9341b6c58886b8bc0b8cb584db",
+    "crates/pertylizer/src/io/native_recovery/types.rs": "d564a811cce303b0fb583c7918ccf5f3916054109143cfe5e6107eb1806755e9",
+    "crates/pertylizer/src/io/native_recovery/tests.rs": "af2e158b86464d1f20688e0962e72522033f28ca95d751499067f46c40ac9994",
+    "crates/pertylizer/src/app_services/native_project/tests.rs": "750d6d145fc99dc2bf8826f8072459cc6c0f56d50e23611cbed84ef7d86836fb",
+    "crates/pertylizer/tests/support/canonical_save.rs": "c7ba4672f98437c154075c8b98f5a3b3a5547a594f9b62ea56c9a255fd7d921e",
+    "crates/synth_project_v2/src/authoring/save.rs": "c34d9afc6c31e742022b760c0438f9631f35dc7ffecc2d2755be60e07cb6f24f",
+    "crates/synth_project_v2/src/authoring/save/types.rs": "bf42f85e89ae9d2e36b11f32aaac150de54422d0e001bcc8b77285cdc870e811",
+    "crates/synth_project_v2/src/authoring/save/lifecycle.rs": "d09d5ee954d515f9708527e82b5777c95c07d9405b6de215cd242176b7ccf58a",
+    "crates/synth_project_v2/src/authoring/save/publication.rs": "e1fc40b8a817fffae396ea72972b18ae5584aa65e8c919316313a4015acf675b",
+    "crates/synth_project_v2/src/authoring/save/recovery.rs": "48c06fa8d8c4586df248fd1954367d8918fae29d1e008a114954047c9b3f5849",
+    "crates/synth_project_v2/src/authoring/save/managed.rs": "8aae191fdff79f7e89f564b071f485e457bd3e42eeafb7ebd77338629909127f",
+    "crates/synth_project_v2/src/authoring/save/tests.rs": "53f1c623aa4df4067fcf54cfe7b3c636953d0c51327d7bcd73d18fc1cc2fbccb",
+    "crates/synth_project_v2/src/authoring/save/tests/file_root.rs": "593198e0ecb355f37f8f8e13e398e0f9beb99a96eb211dc89da4460ca508c30c",
+    "crates/synth_project_v2/tests/support/project_file_root.rs": "c70e24d48af1a4acf234f2f7dd5ee47b8fc472bef36760aec0ea53dd9941deb6",
+    "crates/synth_project_v2/tests/support/owned_patch_runtime_replacement_tests.rs": "a2fe56a2bf63e8922acbd8e70dbb067598eaa3802d15b777eb518d028165a6fb",
+    "crates/synth_project_v2/tests/support/owned_patch_runtime_import_tests.rs": "6791752e8d5821db5850d545fe5100488bb67574724a52ddab9503d3ee670f3c"
+  }
+}

@@ -1,0 +1,38 @@
+I found no defects in the repairs I was asked to reread. I only had read access, so I verified against the source and the existing logs and did not run anything myself.
+
+**The arbitrary_precision dispute.** The adjudication is correct, and the second review's claim is wrong. I checked serde_json 1.0.151 `de.rs`:
+- Lines 937–953: with arbitrary_precision, `parse_any_number` reads the integer into text. It returns a U64 if the text fits a positive u64, or an I64 if it fits a negative i64. Only then does it fall back to the private-map form.
+- Lines 1420–1424: the generic read path uses that function for any token starting with `-` or a digit.
+
+What this means for the old derived reader with arbitrary_precision:
+- Integers that fit u64 or i64 are accepted. Bare `-0` becomes I64(0), which is +0.
+- Decimal tokens like `0.1`, and integers too big for 64 bits, go through the private map and fail with "invalid type: map, expected f32".
+
+The logs confirm this. In the 2-consumer run, the fixture's `#[cfg(feature = "arbitrary-precision")]` checks passed: bare `-0` gives +0 bits and `0.1` fails. Each model run in the matrix built a different test binary (`d987…` by default, `c432…` with arbitrary_precision), so the feature really was applied.
+
+One small point about the evidence: `tuning_numeric.rs` only compares the new reader with the old one, and has no check that depends on the feature. So 2-model.log shows that bare `-0` decodes and agrees with the old reader under arbitrary_precision. The +0 value itself is shown only by the fixture's feature-gated check in 2-consumer.log. The work note's wording, that the prior-reader check covers both cases, refers to that fixture check, so it is accurate.
+
+**New reader (`interval_json.rs`).**
+- **Number handling is unchanged.** The new reader takes the u64 path first, then i64, then f64. That reproduces the old reader's results in both modes:
+  - Without arbitrary_precision, `-0` parses as F64(-0.0), so the u64 and i64 paths are skipped and the result is -0.0.
+  - With it, the text `"0"` hits the u64 path and the result is +0.
+- **The module comment (lines 10–14) is now accurate.**
+- **Fake number objects are refused.** The reader checks the first byte of the raw token before any number parsing. The consumer's `decode_json` replacements test this for the direct path. A previously accepted numeric meaning would only change if the integer, i64 or f64 handling changed, and none of it did.
+
+**Documentation.**
+- **Limits are written down.** The doc comment on `ScaleInterval` (`tuning.rs`) and the work note both say the reader accepts only a named JSON object, and that other deserializers and outer Serde content buffers are not supported.
+- **Numeric tags were already rejected.** The work note says the old JSON reader rejects tags given as numbers. That is true, and the old-reader assertion at `tuning_numeric.rs:109` checks it.
+
+**Lock file and features.**
+- The fixture lock has indexmap 2.14.0, equivalent 1.0.2, hashbrown 0.17.1 and serde, serde_core and serde_derive 1.0.229. The versions and checksums match the workspace `Cargo.lock`.
+- The fixture's hashbrown entry has no dependency list. That fits indexmap requesting hashbrown without its default features.
+- The project's direct serde_json requirement includes `raw_value`, which `interval_json.rs` needs, so it does not rely on another crate enabling it.
+- The 1-consumer run built indexmap under `--locked`.
+- The feature list in `crate_boundary.rs` gives all eight distinct combinations of the three features.
+
+**One-thread output handling.** The checks work whether the tests run on one thread or several:
+- The test-name check matches `test tagged_tuning::<name> ...`.
+- The pass count is checked separately against the summary line.
+- The digest is cut out of its line starting at `TAGGED_TUNING_DIGEST `, so the one-thread format, where it follows `test <name> ... ` on the same line, still matches.
+
+In the logs, the digest appears on its own line with the multi-thread format, and it is identical across every combination run.

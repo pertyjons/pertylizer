@@ -1,0 +1,45 @@
+FOCUSED REREAD of two low findings from terminal0 independent source/lifecycle
+review phase10b-group-source-code-review-2026-11-04.log adjacent. Original scope
+frame group-source-lifecycle-frame.txt; no blockers before repair. Findings read
+and reported to user before action. Current source frozen hash exact11files in
+source-hashes-group-source-repair.txt. Review ONLY repairs/safety interactions,
+not broad earlier WIP. Wholegoal10Bactive, no publicgroup execution/native/fullhost
+orphase qualification claim, all original exclusions retained.
+
+Repair1 structural foreign-plan refusal in actual grouped mixed source:
+LiveRangeMinter.instrument_policy_plan returns existing immutable policyPlanId
+(Option), cfgmatches mixedoffer caller. No newfield/cache/planview/fee/alias.
+offer_mixed_note_on compares offeredNoteSlot PlanId to that boundpolicy before
+admit/time/resource/credit/mint checks. Foreignplan returns existing ForeignSlot
+with actualexpected/offeredPlanIds, no dropped_identity increment. Missinggrant
+still countedIdentity. Existing no-policy legacy mixed owner supplies onebound
+live target; Nonepolicy behavior unchanged. Grouped continuation is already
+unsupported, so no new cached plan torelocate. Existing prepare_mixed checks that
+actualminter TableId/span matchactualrenderer; actualconstructor routes policy
+from sameplan, as previouslyreviewed. Tests now expectmissinggrant identitycount1,
+foreignplan structuralForeignSlot withoutcounterspend, exacttable/queueholds/
+bendcredits unchanged, later valid offer/releaseworks, RT0alloc/free. No mutable
+provenance/epoch/owner identity changed; no layout/headerbudget addition.
+
+Repair2 split quote refusaltaxonomy:
+Reuse EXISTING IdentitySplitError, now public instead ofcrate-private because
+publicquote returns it. No duplicateddomainerror. for_plan/for_ranges return
+Result<IdentitySplitStorageQuote,IdentitySplitError>; wrong count/zero shares now
+Partition, layout/arithmetic errors Storage(IdentityStorageError) viaexistingFrom.
+Actualpostsplit capacitycheck still storage error, correctly. Mixedconstructor
+quote refusal mapsPartition ->MixedStreamOpenError::Partition andStorage->Compile
+IdentityStorage, matching existing splitconstructor's mapping. Tests assert exact
+Partition onbadshape with0allocation. Pricing algebra/ownership unchanged.
+Quote counts layouts, doesnot grant admission orclaim sourcefreshness validation.
+
+Additional testconfiguration repair (author gatefound, reported beforeaction):
+Old combined group rebuild/continuation test referenced simulated-ingress API
+whenfeatureOFF. Split into always-enabled rebuild refusal and cfg(feature=
+"simulated-ingress") exact+structural continuation refusal. Both old testbodies
+preserved, no unsupported-feature fakeAPI/no ignore. Newmethodcfgsameascaller.
+No shippingfeature/dependency/buildconfig/crossconfiguration contract changed;
+justtestreferences aligned with existing APIfeature boundary. Featureless and
+mixed/MSRVgates running; read actualoutputs ifneeded (no need run commands).
+
+No fixes/delegation. Report defects only. Any sourceauthority/stalePlanId/counter
+mutation, undercharge, quote-error mismatch orlosttestcase blocks acceptance.

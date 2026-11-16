@@ -37,7 +37,7 @@ impl CopyContext {
         bindings: &CopyModelBindings<'_>,
     ) -> Result<CopiedTimeline, CopyModelError> {
         bindings.check_plan(self)?;
-        let source = self.source.document().data();
+        let source = self.source.project()?.data();
         let generated = CopiedTimeline {
             patterns: source
                 .patterns

@@ -1,0 +1,49 @@
+{
+  "status": "All eleven paths remain isolated/unpromoted. Scoped passes134 model,27 storage, model/app Clippy, documentation gate52. Complete gate and final phase acceptance not established. Different-family reviews cover initial metadata repairs and owned cursor; empty structural clarification, captured capabilities and claimed inspection have approved fresh same-family waivers because Claude quota and Gemini client rejection prevented qualifying review. Must re-review with different family before merge/main or release.",
+  "files": {
+    "crates/synth_project_v2/src/conversion/sample_library/metadata.rs": {
+      "main_baseline": "4910f5f932780c267a1f88b9f7156d38b7e69ef96ab2eaa0902b005df542631f",
+      "isolated": "c68b4f4575df4c16059525d98b3c46301c887f963ed02155f11c0fdda0fa118c"
+    },
+    "crates/synth_project_v2/src/conversion/sample_library/reporting.rs": {
+      "main_baseline": "be165707163093f735d2f23f981a7be1239d21d28954f1339c7cfd7689fb8266",
+      "isolated": "e84915ce3b00fd486e31675a9cb4456cf1b851e4e50273172f1ed75140904dc0"
+    },
+    "crates/synth_project_v2/src/conversion/sampler/nodes.rs": {
+      "main_baseline": "cf7510840226ba37973ba365f7c995fb48ae95b3abecfe12f575a85f9383f7f5",
+      "isolated": "abd68b1081451c815e85e962aead9f6d43ff9e03f1f158c51d4ae87efb4d618e"
+    },
+    "crates/synth_project_v2/src/conversion/sampler/standalone.rs": {
+      "main_baseline": "4700d0bc03969b06e1f876e5c6ef979b68306d0fd9e5e77e71924af9ac6f121c",
+      "isolated": "4895f190e2a395afbcf7d7e37fd93cc6949dc267df5762a2557448343ac30c85"
+    },
+    "crates/synth_project_v2/tests/support/project_complete_conversion.rs": {
+      "main_baseline": "f78f3c0195a99d6c764e897de7d1d3c59938f4022961c0df6ac2ba4feb6eebe7",
+      "isolated": "4318ed35eea2437e660fa4dbb64bc1c977ac593a4bc20929322516ef653eab5d"
+    },
+    "crates/synth_project_v2/tests/support/captured_standalone_report_controls.rs": {
+      "main_baseline": "b41210c94decd211f86bcff43778b841f85329d380cb59a3f20b159ba542067f",
+      "isolated": "94b1500f07aa13cb9d1a1f44a487e7425ad9422ed00fefe7f951be54d7982e3a"
+    },
+    "crates/synth_engine_v2/tests/crate_boundary.rs": {
+      "main_baseline": "3af03e874ed85c7798f8d2c616a2fdc80b285241f1cc81f9e7c9dab2128376b7",
+      "isolated": "b6d04a9bd181623a1ae2b7930a38fab26f1415d0be0a57d341705cda32fac91b"
+    },
+    "crates/pertylizer/src/io/native_recovery.rs": {
+      "main_baseline": "654ccd715c0851c8c10288f4f56a2a79810ff6ddc8400ec0689df531706f6ffb",
+      "isolated": "2807423131c1da39ba78e033337276f9b0b5fe24ad6ec46978dbd633df93bd79"
+    },
+    "crates/pertylizer/src/io/native_recovery/tests.rs": {
+      "main_baseline": "86b3ca7979ac3ea7ec55d7b2aabff68deeb530a51a84d1740fd9cfda273169cc",
+      "isolated": "df87003c0ff4116fbaabbe56e947ef31709a778068e07f6134e81a2f70748717"
+    },
+    "plans/v2/phase-10d-sample-library-work.md": {
+      "main_baseline": "6f469f03d429a596ee9c2ca8a6d69e7ec416aa8e0a210400c79272d09131f98a",
+      "isolated": "b35bbd85071a204621b53c41ad8a62af88c345d918c1f02a9655b78d6d591b5c"
+    },
+    "plans/v2/phase-10d-standalone-sampler-report-work.md": {
+      "main_baseline": "f827317c7c5250125b93485170cc65ebb80a1d958ded534d4c6b07cf7a12045b",
+      "isolated": "a1c43f69aee55892f2535b0becc503f5a9ae1b3c4c70ab4cca29528be674a18b"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+I found no blocking defects in the nine declared paths. I read the code and the slice diffs against the frame, but ran no gates or tests: my tools here were read-only.
+
+**Low (does not block)**
+- `crates/synth_engine_v2/src/stream/mixed/arm_storage.rs:69-71`: the public doc on `MixedArmStorageQuote` says activation owners "are separate" but doesn't mention `MixedTransferArmed::initial_shared_view_backing_bound`. `arm_transfer_rehearsal` creates two activation-counter views and one boundary-clock view during the same first arm, and this quote does not include them. A host that budgets the transfer arm from `MixedArmStorageQuote` alone would come up three shared-pointer bodies short. That API exists in `transfer.rs` and is correct; the quote's doc just needs to point to it.
+
+**Checked and correct**
+- **Quote vs. constructor:**
+  - **Stop list:** sized from the compiled span, which equals the `compiled_ended` width.
+  - **Control bend list:** the default table width matches. The transfer and bridge arms use the same `for_capacity(q)` tables.
+  - **Journal:** q+1 entries, the same as the old `ring_places`.
+  - **Test in-flight list:** q×(quanta+1), now overflow-checked instead of saturating.
+  - **Ingress:** the two ranges match, since mixed target admission requires exactly two non-zero producers.
+  - **Occurrence tables:** width q+holds; pedals and audio bends match.
+  - **Publication:** the one-quantum quote uses the same shape as the actual arbiter preparation.
+  - **Capsule box:** charged once.
+- **Shared views:** each half holds the three scalar shared pointers (bend-credit return, halt flag, panic clock), and both the quote and the getters charge two full views of each. Test builds charge two full views of each embedded ring (body plus data). The ring cost matches ringbuf 0.5.1, which I read: `Heap::new` makes an exact boxed slice and `split()` makes one shared body. In the transfer getter, the audio-side activation view, the outer control view and the boundary view are each charged once.
+- **Input-inclusive quote:** it charges both inputs in full, including buffers freed at commit (no discount), and the bound equals inputs plus the new-allocation bound.
+- **Initial-only getters:**
+  - **Coverage:** every heap field of the control and audio owners is either priced, inline (commands, journal entries and similar values hold no heap), or refused.
+  - **Audio refusals:** after rendering, a non-empty offer slot, a loop program, a continuation or a reset seal.
+  - **Transfer refusals:** pending continuation, continuation custody or metadata, and a control-side reset seal.
+  - **Render guard:** `render_started` is set on every render path that can change state. The early-return paths (halt, foreign endpoint, invalid command, wrong output shape, zero frames) change no heap.
+- **Local lists:**
+  - **Exact allocation:** reserve/fill checks that capacity equals the count. The journal conversion to a deque reuses the allocation, and its capacity is checked.
+  - **Order:** all of this runs before the capsule is built or the owner is consumed.
+  - **Failure:** on failure, partial buffers are freed and the owner and candidate come back intact in the refusal box.
+- **Order of refusals:** the new quote can only fail on layout overflow, so it doesn't pre-empt existing admission refusals under ordinary conditions. In particular, a zero ingress depth can't occur because `QueueCapacities::new` rejects it.
+- **Publication getter:** the old `storage_bytes` is fully removed, and all three callers (host pulse, host live, transfer resource usage) use the new `retained_backing_bytes`.
+- **Feature configurations:** `cfg` gating is consistent for default, featureless, rehearsal-only and test+simulated-ingress builds (`mixed-transfer-rehearsal` implies `simulated-ingress`).
+- **Real-time path:** no changes. There is no new `unsafe` code and no new dependency.
+- **Tests:** what the six tests assert matches the frame's claims. That includes the host-transfer test, whose queues are allocated before measurement and split without allocating, and the transfer getter refusing after a real callback.

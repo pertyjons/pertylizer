@@ -278,6 +278,11 @@ impl RuntimeStorage {
     pub fn limits(&self) -> RuntimeStorageLimits {
         self.shared.limits
     }
+    /// Ledger identity, independent of equal numeric limits or current balances.
+    #[must_use]
+    pub fn shares_ledger(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
+    }
     pub fn owns_reservation<T>(&self, reservation: &ProgramStorageReservation<T>) -> bool {
         Arc::ptr_eq(&self.shared, &reservation.lease.shared)
     }

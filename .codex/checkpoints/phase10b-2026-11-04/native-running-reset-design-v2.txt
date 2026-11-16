@@ -1,0 +1,179 @@
+AUTHOR FRAME V2 — supersedes native-running-reset-design.txt
+Actual native running exact reset, fade, cold retirement and fenced interruption.
+The first consultation found nine holes; they were reported before this repair.
+Those findings are /tmp/phase10b-native-running-design-review-2026-11-04.log.
+No implementation, shipping/wire/persisted/unsafe change or phase acceptance here.
+Full actual recording and ALL remaining 10B stay required after this integration.
+
+Stopping rule / falsifiers:
+Any unpriced owner/view, known byte/slot denial after token consumption, dropped
+packet on error, credit refund before actual cold owner destruction, callback
+allocation/destruction/lock/IO/panic, false audible acknowledgement, foreign-owner
+mutation or unresolved shutdown state blocks. Optional implementation detail does not.
+No fake audio is rendered to manufacture a terminal receipt. Source authority,
+physical installation and bookkeeping roles remain distinct and observable.
+
+1. Supported policy and exact preparation facts
+The concrete host requests RunningEditMode::Reset and song_end: None, explicitly.
+Enabled transport loops/automation placements remain explicit admission refusals
+until their actual native delivery is implemented; nothing is silently skipped.
+The new pair is initialized Playing at the chosen boundary. Core consumes its
+internal Play receipt inside initialize_at; the host gets a PlanReplacementReceipt
+only after actual cold collection, not a new SessionReceipt.
+Native running replacement remains one outstanding packet, despite Core's five
+credits. No continuation, observation attachment/handoff or external-source queue
+is requested by this concrete host. These excluded modes are refused by the new
+quiescent reset-interruption API, not accidentally accepted.
+
+2. Price AND capacity preflight before coordinator token
+Derive RunningExactResetStorageQuote from the actual incoming plan/exact stream,
+SessionPreparationStorageQuote, actual PreparedPlanReplacement and RunningReset
+headers and one quantum of f32 scratch for the actual channel layout. Core factors
+its existing control/runtime metadata pricing into pure helpers shared by quotes
+and constructors, instead of host-side duplicate constants.
+Before take_activation, reserve the same-ledger native supplement and diagnostic
+buffer, and check ALL known limits using those same actual helpers:
+- runtime program roles and actual host pending/retiring populations;
+- old controller no ordinary credits and no replacement credits/obligations;
+- playing acknowledgement, geometry/profile, publication/layout constraints;
+- incoming stream count against positive maximum_timeline_events;
+- complete fresh control metadata against transfer.control_bytes;
+- command slot/runtime metadata against session.command_bytes;
+- actual RunningReset header + bounded scratch against the core per-credit
+  allowance (control_bytes - controller_metadata_bytes) / REPLACEMENT_CREDITS.
+Single serial ownership and private controller access prevent another admission
+between this preflight and construction. Reuse the same helper in core prepare
+to prevent drift. Full/RunningTimeline/RunningBytes therefore cannot newly arise
+after a successful preflight in this concrete owner. Unexpected inconsistency
+still returns the original request and readable bounded diagnostics, never panic.
+Actual allocator failure after token is a distinct fallible preparation outcome;
+successful byte admission does not promise OS memory availability. Its original
+request is returned/refused without adoption. No known byte/slot pressure is
+reclassified as allocator failure. Checked scratch construction validates its
+returned capacity, matching supported-build quote/allocator-request controls.
+
+3. Root custody and destruction order — replaces current NativeSession layout
+Do NOT add an independently droppable replacement beside the current NativeSession
+that embeds its own P/lease. Introduce one private NativeFamilyOwners root containing,
+in this field order:
+  a. current core owners (control/audio, uncollected native commands),
+  b. optional owning replacement packet and any returned/uncollected core packets,
+  c. current and incoming ManagedNativeProgram owners,
+  d. current and incoming runtime-native reservations LAST.
+All actual core owners must cold-drop before ANY program or native entitlement,
+even on whole-family Drop or unresolved collector failure. Root carries the sealed
+incoming token/expected publication ID, typed stage and reserved diagnostics;
+no caller can extract or clone this root. Scalar/owner-view/wrapper headers are
+priced from actual types before cloning. Refused preparation keeps the original
+request/P and drops only unpublished new owners under their grant.
+Hot code borrows root fields. Taking/reinserting a Box packet for Core's consuming
+begin API never moves or drops either P or lease. Every result, including Err's
+returned packet, is stored before returning; silence covers a failed outer block.
+Ready prefix/carry is rendered before actual begin, then real fade/successor tail.
+Physical begin invalidates source qualification; it creates no canonical receipt.
+
+4. Settlement after BOTH Installed and Interrupted
+Both outcomes mean physical adoption occurred. Core collect swaps in the actual
+incoming controller and destroys outgoing core owners. Keep ALL root P/leases
+through that collector. On successful Installed OR Interrupted collection:
+- promote incoming P to Live, making outgoing P Retiring;
+- move incoming P and native reservation to current slots as one cold settlement;
+- destroy outgoing P and native reservation only after outgoing core destruction.
+Live is the retained installed-owner role, not proof of healthy/audible source.
+Interrupted stays Unqualified and reports RefusedAfterAdoption; it never claims
+the prior renderer remains physically active. Installed can confirm only through
+the actual receipt and matching source/session/sequence/revision.
+If ledger promotion fails after core adoption/collection, retain BOTH P/leases in
+the root in an explicit unreconciled/faulted state, keep actual new core ownership,
+report post-adoption refusal, and allow no source/admission claim. Quiescent
+teardown still destroys all core owners before all P/leases; poisoned ledger
+health remains visible and cannot be reset or called released by default.
+Refused outcome: actual collector destroys unpublished fresh owners, then drop
+incoming P/lease and preserve outgoing installed owners. Cancelled Ready packet
+uses actual cancel_replacement and the same owner-before-credit order.
+
+5. Real receipts — no stale initial Play fallback
+Replace initial-only acknowledgement storage/check with a private tagged native
+acknowledgement: Initial(actual SessionReceipt plus plan/epoch binding) or
+Replacement(actual PlanReplacementReceipt plus expected publication ID and new
+plan/epoch binding). Only actual cold collectors construct the corresponding tag.
+Before begin, the old acknowledgement may describe old current sound. It cannot
+qualify a new candidate. After successful replacement settlement, clear/replace
+the old initial tag; a new revision requires matching replacement ID, receipt plan,
+Installed outcome, current control/audio plan+epoch, sealed owner/session/sequence/
+revision and not ending/ended/faulted. Interrupted stores its terminal receipt and
+cannot qualify. Preparation/internal Play alone never creates this acknowledgement.
+
+6. Shutdown chooses OUTCOME before stage, and retains the whole root
+Replace the old ending && pending.is_none() release branch. A family cannot be
+released while ANY replacement packet, incoming P/native grant, installing token,
+returned collection packet or actual command/replacement credit is retained.
+request_runtime_end first fences this serial software render entry through its
+exclusive owner and disables further rendering/source qualification. It does NOT
+call ordinary close before inspecting the held replacement.
+- Any existing packet outcome: collect that exact outcome, regardless of stage.
+  In particular, Ready + Refused comes from begin and is collected, never cancelled.
+- Outcome absent + Ready: actual cancel_replacement; no physical adoption.
+- Outcome absent + Fading: checked quiescent interruption below, then actual
+  collector for its Interrupted outcome and settlement in section 4.
+Only after replacement resolution and core credits/returned packets are accounted
+for may ordinary current close and whole-root teardown proceed. Unexpected refusal
+retains the whole bounded root/credit owners and exposes a fault, never releases an
+old lease while its audio lives in a packet. No token absence alone proves release.
+
+7. Checked quiescent reset interruption, including already closed/faulted owners
+Add a borrowed cold interrupt_running_reset_after_quiescence method. The trusted
+caller proves the real render fence; this serial software host owns &mut exclusively,
+and claims no hardware fence. It does not reuse fade_position's healthy-state test.
+Before ANY mutation require:
+- no continuation, no observation attachment, observation_outcome == NotAttached;
+- outcome absent, actual RunningReset stage Fading, faded < QUANTUM_FRAMES;
+- current audio origin equals candidate.control.origin (the incoming owner);
+- outgoing_table equals candidate.audio.origin.table, and old generation/epoch/
+  table/serial match the packet's actual old binding/command watermark;
+- clock/carry geometry consistent with saved faded amount and boundary for both
+  actual renderer owners. Factor identity/geometry checks independently of health.
+Closed/faulted/Unavailable runtimes or running_transition already cleared are
+allowed WHEN those physical binding/geometry checks still prove the begun pair.
+This covers both a prior close_after_quiescence and the ordinary-render-during-fade
+fault, which close an owner without terminalizing the packet. No fictitious render.
+Foreign, unbegun, completed or observed payloads refuse before mutating either owner.
+After checks, perform only total operations: retain existing fault reasons, clear
+transition, close both runtime states, retain retired-note count, mark reset Complete
+and store Interrupted(SessionSnapshot with Unavailable playback). Deliberate shutdown
+must NOT invent RunningReplacementState as an inconsistency fault. Factor terminal
+state updates from interrupt_running so normal shutdown needs no fake render error.
+Core snapshot.clock is the renderer clock, possibly one quantum ahead during carry,
+NOT last emitted/audible/presented position. Native telemetry must label it as such;
+no end mapping or audible cursor is derived from it. Source mapping uses actual
+original capture/fence observations. Preserve old real faults if already present.
+
+8. PCM ownership must survive old program retirement
+The initial implementation currently has no constructible take, so it cannot
+claim PCM qualification. Do not certify full 10B on that restriction. Before real
+capture is attached, establish these concrete lifetime charges:
+- fixed PcmCustody Arc body/base metadata is conservatively prepaid in the
+  RecordingOwner-admitted backend BASE for the complete backend/family lifetime,
+  before lazy first arm. It is NOT owned solely by old P's runtime slot;
+- each actual Box<PcmStorage>, all original/capture/projection backing and its
+  capture entitlement belongs to the recording row's pre-arm source reservation,
+  retained until actual cold removal/drop of the native take/raw/projection;
+- any separately retained controller custody view is conservatively charged as
+  a full logical view under its native grant, despite Arc::clone allocating no
+  physical body. This is explicit overcharge, not a claimed new allocation.
+At begin, existing core interrupts the old take with Binding and MOVES it into the
+installed successor owner; the old packet then holds no take. Its row/base charges
+continue unchanged, independently of old P/lease retirement. Collection does not
+release that take. Abort's Closed interruption never overwrites the first Binding
+reason; witnesses must assert the actual first reason. Raw data remains available
+through explicit source custody after reset/end. Root/core teardown cannot drop a
+take before its charged row owner has collected or otherwise retained it under an
+equally priced source owner. These actual capture/drop witnesses remain required
+before full native capture/replacement and phase acceptance.
+
+Verification: actual both-policy audio, independent reference, late/byte/slot and
+allocation refusal before token where specified; actual partial/carry fade and no
+RT allocation/destruction; outcomes before stage; old+new and unresolved ledger
+roles; close/fault before abort; foreign/observed refusal preserving both owners;
+original PCM Binding retention and eventual raw/source charges. Full risk gate and
+fresh final code/evidence review remain required. This frame is not implementation.

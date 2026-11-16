@@ -1,6 +1,10 @@
 use super::*;
 #[path = "owned_patch_runtime_capture_tests.rs"]
 mod captures;
+#[path = "owned_patch_runtime_import_tests.rs"]
+mod imports;
+#[path = "owned_patch_runtime_replacement_tests.rs"]
+mod replacement;
 #[path = "owned_patch_runtime_running_tests.rs"]
 mod running;
 use crate::owned_patch_cases::{fixture, limits, profile, requests};
@@ -353,15 +357,17 @@ fn managed_owner_uses_real_native_ack_and_failed_compile_keeps_previous_pcm_and_
 }
 
 #[test]
-fn managed_native_budget_denial_keeps_actual_queued_ticket_and_state_untouched() {
+fn managed_native_mandatory_diagnostic_denial_keeps_queued_ticket_and_state_untouched() {
     let storage = ledger(0);
     let mut owner = owner(service(), storage.clone(), MixPolicy::FloatHeadroom);
     let queued = owner.read().runtime().queued();
     let allocation = allocation_counter::measure(|| {
         assert!(matches!(
             owner.compile_runtime(),
-            Err(RecordingError::Backend(BackendError::Storage(
-                RuntimeStorageError::Bytes { .. }
+            Err(RecordingError::Backend(BackendError::DiagnosticStorage(
+                synth_project_v2::authoring::compilation::RuntimeDiagnosticStorageError::Storage(
+                    RuntimeStorageError::Bytes { .. }
+                )
             )))
         ));
     });
@@ -374,7 +380,28 @@ fn managed_native_budget_denial_keeps_actual_queued_ticket_and_state_untouched()
 }
 
 #[test]
-fn diagnostic_denial_after_compiler_reservation_returns_all_credit_before_ticket_consumption() {
+fn native_runtime_quote_classification_keeps_infrastructure_errors_fallible() {
+    let storage = ledger(1_000_000);
+    for error in [
+        BackendError::Storage(RuntimeStorageError::ProgramLimit),
+        BackendError::Storage(RuntimeStorageError::Overflow),
+        BackendError::Storage(RuntimeStorageError::Poisoned),
+        BackendError::Storage(RuntimeStorageError::Inconsistent),
+        BackendError::Storage(RuntimeStorageError::NotPending),
+        BackendError::State("invalid native quote or owner"),
+    ] {
+        let diagnostics = RuntimeDiagnosticBuffer::reserve(
+            &storage,
+            configuration(MixPolicy::FloatHeadroom).text,
+        )
+        .unwrap();
+        assert!(NativeBackend::quote_refusal::<()>(error, diagnostics).is_err());
+        assert!(storage.snapshot().is_empty());
+    }
+}
+
+#[test]
+fn compiler_quote_denial_keeps_charged_diagnostics_without_program_ownership() {
     let service = service();
     let read = service.read();
     let selected = requests(read.snapshot());
@@ -390,38 +417,40 @@ fn diagnostic_denial_after_compiler_reservation_returns_all_credit_before_ticket
         + bytes::<CompilationGrant>().unwrap().as_u64();
     let storage = ledger(compiler_bytes);
     let mut owner = owner(service, storage.clone(), MixPolicy::FloatHeadroom);
-    let queued = owner.read().runtime().queued();
     assert!(matches!(
-        owner.compile_runtime(),
-        Err(RecordingError::Backend(BackendError::DiagnosticStorage(
-            synth_project_v2::authoring::compilation::RuntimeDiagnosticStorageError::Storage(
-                RuntimeStorageError::Bytes { .. }
-            )
-        )))
+        owner.compile_runtime().unwrap(),
+        Some(CompilationCompletion::Failed)
     ));
-    assert!(storage.snapshot().is_empty());
-    assert_eq!(owner.read().runtime().queued(), queued);
+    assert!(storage.snapshot().programs_released());
+    assert!(storage.snapshot().diagnostic_loans.get() > 0);
+    let read = owner.read();
+    let failure = read.runtime().last_failure().unwrap();
+    assert_eq!(failure.revision(), read.snapshot().revision());
+    assert_eq!(failure.session(), read.runtime().session());
+    assert_eq!(owner.read().runtime().queued(), None);
     assert_eq!(owner.read().runtime().compiling(), None);
     assert_eq!(owner.read().runtime().prepared(), None);
     assert_eq!(owner.read().runtime().audible(), None);
+    drop(read);
+    drop(owner);
+    assert!(storage.snapshot().is_empty());
 }
 
 #[test]
-fn pending_role_denial_keeps_queued_work_and_successful_retry_uses_new_native_grant() {
+fn pending_role_denial_records_failure_and_explicit_retry_uses_new_native_grant() {
     let storage = ledger(u64::MAX);
     let mut owner = owner(service(), storage.clone(), MixPolicy::FloatHeadroom);
     let blocker = storage.reserve_program::<()>(RuntimeBytes::new(0)).unwrap();
-    let queued = owner.read().runtime().queued();
     assert!(matches!(
-        owner.compile_runtime(),
-        Err(RecordingError::Backend(BackendError::Storage(
-            RuntimeStorageError::RoleBusy(RuntimeProgramStage::Pending)
-        )))
+        owner.compile_runtime().unwrap(),
+        Some(CompilationCompletion::Failed)
     ));
-    assert_eq!(owner.read().runtime().queued(), queued);
+    assert_eq!(owner.read().runtime().queued(), None);
     assert_eq!(owner.read().runtime().compiling(), None);
-    assert_eq!(storage.snapshot().charged, blocker.charged_bytes());
+    assert!(owner.read().runtime().last_failure().is_some());
+    assert!(storage.snapshot().charged.as_u64() > blocker.charged_bytes().as_u64());
     drop(blocker);
+    owner.request_runtime_plan().unwrap();
     assert!(matches!(
         owner.compile_runtime().unwrap(),
         Some(CompilationCompletion::Prepared)

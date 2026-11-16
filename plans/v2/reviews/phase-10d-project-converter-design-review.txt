@@ -1,0 +1,93 @@
+## Verdict: the frame is not ready to adopt
+
+I found nine blocking problems in `plans/v2/phase-10d-project-converter-work.md`: contradictions, false or unsupported claims, and holes an implementer can't fill from accepted contracts. I read the source and documents only. I edited nothing and ran no commands.
+
+### Claims I confirmed against the code
+
+- **Node kinds:** the native `NodeDefinition` has 25 variants: four observation kinds, Script, ModMatrix and nineteen others (`synth_project_v2/src/graph.rs:80-107`). The frame's count is right.
+- **Script source location:** Script source text is in `ModuleState.scripts`, separate from `parameters` (`pertylizer/src/patch.rs:148-158`).
+- **Matrix upgrade:** `upgrade_legacy_mod_matrix` runs only in `Session::apply_patch` (`session.rs:1131-1136`), which the project loader calls (`project_apply.rs:848,882`). It sorts numeric instances, and addresses containing `-` skip it. Mod Grid's matrix path matches type IDs exactly and parses legacy numeric choices with no such upgrade (`saved_parameters/matrix.rs:447-460,489-492`).
+
+### Blocking findings
+
+**B1. The Matrix upgrade's source law is incomplete, which risks silently retargeting references.**
+- In V1, `positional_instances` (`patch.rs:485-498`) works over the raw `patch.modules` list before any validation:
+  - it groups modules by ID prefix, not by declared type;
+  - it keeps duplicate instance numbers (sorted, not de-duplicated);
+  - it includes visualizers, unsupported kinds and modules that are refused later.
+- The upgrade only rewrites string values (`ParamValue::Choice`) under keys ending in `_source` or `_dest` (`patch.rs:558-566`).
+- Anything it doesn't rewrite falls through to `SrcAddr::parse`/`DestAddr::parse`, which map a legacy role to instance position+1 (`synth_core/.../mod_matrix.rs:583-587,758-759`; `patch.rs:418-433`). Example: with Envelope instances `[2]`, `"env1"` upgrades to `env-2`, and `"env2"` also reaches `env-2` through that fallback.
+- Step 1 does not say which list positions are counted over. It also doesn't say that V1 combines the upgrade with the plain-parse fallback.
+- "Do not silently replace it with naive parsing" can be read as forbidding the real fallback.
+- If positions are counted after the step-1 census removes collisions, any omitted earlier declaration shifts every later legacy reference to a different module. That is exactly the retargeting the frame's falsifier forbids.
+
+**B2. Script and Matrix bindings have no mapping rule for how V1 reads its sources.**
+- "Preserve … explicit native binding targets" is false for V1. V1 `ModuleState` stores no bindings, only slot-keyed source text and knob values.
+- V1 scripts name modules inside the text (e.g. `src o = osc-1.out`, `project_apply.rs:2013-2017`). At run time V1 resolves a name as an output port first, then as a parameter normalized through its descriptor. It reads the previous block's value and has Kinetic exceptions (`synth_engine/src/voice.rs:1380-1421`).
+- Native bindings require explicit choices (`script_bindings.rs:178-195`):
+  - Signal, or AudioSignal with a layout and channel;
+  - Parameter, with a layer (`Base`, `Automated` or `PreviousResolved`) and a representation (`Physical` or `NormalizedDescriptor`).
+- Matrix parameter sources have the same gap. Native has `ModulationSource::Parameter{layer}`, and the existing strict adapter refuses these sources for lack of "a qualified normalization and layer law" (`saved_parameters/matrix.rs:90-92`).
+- Accepted 10A text forbids a blanket V1 rule and requires a qualified mapping or a named refusal for each source category (`phase-10a-work.md:6030-6036`). ADR-0102 forbids approximation.
+- The frame requires the intent to be kept but gives no mapping, so it can't be satisfied as written.
+
+**B3. The AudioScript domain doesn't exist as a V1 field.**
+- V1 has one AudioScript kind with fixed stereo ports `in_l/in_r/out_l/out_r`. The program itself chooses `out` or `out.left/out.right` (`synth_modules/src/audio_script.rs:7-8`).
+- Native stores `AudioMono` or `AudioStereo` as an authored field (`scripts.rs:187-191`).
+- Working out the domain means parsing the source. A program that won't compile, which the frame says must stay editable, has no derivable domain.
+- Cables to `in_r`/`out_r` depend on which domain is chosen.
+
+**B4. The frame's rules can't reach Matrix and Script targets on Script knobs or in the other graph.**
+- "Use source catalogue descriptors for allowed roles" can't cover Script knobs. Knobs are declared by the program, not by the frozen catalogue (`phase-10a-work.md:7716-7717`).
+- Native does support knob destinations through `ParameterSelector::Script` (`parameter_reference.rs:19-22`).
+- Binding to a knob needs the target Script's reserved knob history first. The frame doesn't say where the reserved names come from: the saved knob keys, which V1 rejects when the program doesn't declare them, or the program's own declarations.
+- Native Matrix endpoints are references owned by the containing graph (`mod_matrix.rs:231-235`). Script binding targets are graph-local (`script_bindings.rs:3-4`).
+- After a V1 instrument is split into voice and effect graphs, an endpoint naming an effect-chain module is neither "missing" nor "ambiguous". The frame gives it no disposition.
+
+**B5. The coverage rule contradicts accepted field omissions and ignores the existing register's open gaps.**
+- The frame allows only four outcomes per field. None of them is an approved field-level omission, yet `solo`, `octave_offset` and `canvas_size` have exactly that, under accepted authority:
+  - state spec, `spec-project-state-boundaries.md:115`;
+  - `project-source-fields.json`, `omission` status with ADR-0013 as authority.
+- The frame asks for a new inventory but never binds to the existing register: 231 paths, of which 36 are named gaps (`phase-10a-work.md:7711-7713`).
+- Several of those gaps are cross-owner decisions with no accepted rule:
+  - **Pattern automation:** dispatch by owner across 13 paths, with no ClipTick-versus-SongTick choice (`:7733-7736`). The master plan only says "as appropriate" (`master-plan.md:2287`).
+  - **Patch groups:** a group spanning both voice and effect modules has no rule after the graph split (`:7743-7744`).
+  - **Other fields:** the focus value 0 used as a sentinel, per-note track, the sidechain tap, colour and category codes, and the next-ID counters.
+- Step 5 lists "pinned automation" and "layouts/groups" without these rules.
+
+**B6. V1 reshapes note racks and Mod Grid cables at load time; the frame covers neither.**
+- On load, `migrate_processor_racks_to_graphs` (`song.rs:849-889`):
+  - creates new note graphs;
+  - XORs each Humanize seed with the pattern's host salt;
+  - silently truncates racks at `MAX_NOTE_GRID_NODES`;
+  - leaves the rack on a pattern that already has a graph, as a fallback if that graph is missing.
+- `rebuild_mod_graphs` drops invalid or cyclic Mod Grid cables (`project_apply.rs:107,128`).
+- Step 1 only allows load-time source rewrites that concern "ordinal addressing". Step 5 never mentions note graphs, racks or the Mod Grid pool.
+- An implementer can't tell whether to reproduce graph creation (which creates entities) or how to keep a dormant fallback rack.
+
+**B7. The Application handoff conflicts with the frame's own scope.**
+- The header excludes "Application-open" work. Step 7 and the stopping rule's Complete-or-None boundary both depend on it.
+- APP-INV-005 says an opening operation can't be exposed until 10D/10E declares (`spec-application-operations.md:103-105`):
+  - what must hold for the currently open document before it is replaced;
+  - what the new document returns and which diagnostics it reports.
+- The frame declares neither. It also leaves three things undefined:
+  - who owns the source/report data, and what ends the "opened import lifetime" (`spec-project-format-envelope.md:122-124` doesn't say);
+  - when the project namespace is reserved, relative to PID-INV-006's collision check against currently open documents;
+  - whether the handoff interface is part of this frame at all.
+
+**B8. The exit corpus is not falsifiable.**
+- No inventory is named for "eighteen". `assets/examples/projects` holds 17 `.ptz` files plus `echoing.ptz.zip` (CAP-0942…0959).
+- `corpus/v2-reference/projects/` holds ten more V1 project 1.1 files. `mod-matrix.ptz`, for example, starts with `"file_type":"project","version":"1.1"`.
+- Those ten include `mod-matrix`, `shared-instrument-tracks`, `yams-control`, `yams-audio-script` and `sends-returns-master`, which are exactly the owners the frame requires.
+- "Repository-bundled" is undefined, so nobody can check whether the corpus is complete.
+
+**B9. "Nested Matrix Samplers" names no owner I can find.**
+- Native ModMatrix children can only be Control Scripts (`mod_matrix.rs:114-150`). V1 ModMatrix carries only slot parameters and slot scripts.
+- Unless the frame names the actual source paths, "all Sampler profiles" can't be tested.
+
+### Not blocking, but should be stated
+
+- **Project seed:** V1 has none, so ADR-0102's default leads to `seed: None`. Native seeded note transforms then refuse with diagnostics (`note_transforms.rs:242,395,429`). The frame should state this and require the capability diagnostic.
+- **Duplicate send targets:** native requires each target to be unique within a send list. The frame should say which duplicates are omitted and must not keep the first one by position.
+- **Active return-send cycles:** native validation doesn't check them, so under ADR-0102 they stay as editing-only data with diagnostics. They should not inherit the strict importer's refusal.
+- **Multi-slot Script sources:** V1 keeps only slot `"1"` and drops the other slots with a diagnostic (`session.rs:1238-1255`). That is a source rule the report has to cover.

@@ -1,0 +1,32 @@
+I found no remaining blocking method holes and no false factual claims in the repaired scope. I did the reread myself, made no edits and did not delegate. I checked the method against the actual compiler, insertion and fixture code; nothing was executed.
+
+**Envelope `out` → Filter `cutoff_cv` edge predicate**
+- **The predicate matches the compiler's refusal.** An Envelope source gets the control domain (`owned_patch.rs:1529-1533`). A Filter accepts only `in` with audio (`:1534-1541`). So this copied edge always produces `unsupported(edge.id, "target port/domain")` (`:1545`).
+- **It is the first refusal.** The edge passes the earlier source-port, direct-LFO-cable and terminating-output checks (`:1508-1528`). The host edge Sampler `out` → Filter `in` passes the same check.
+- **The edge is checkable in the copy mappings.** Template insertion puts every source EdgeId into the copied closure (`template.rs:298-303`) and appends the rewritten edges (`:381`, `:423`). That makes the method's checks on copied identity and baseline equality possible.
+- **The predicate is closed.** It names one source kind, one target kind and one exact port, and it requires mapped endpoints. Host edges and other shapes fail.
+- **The source edge is real.** V1 Filter Sweep wires `env-1.out → flt-1.cutoff_cv` (`group_templates/filter_sweep.rs:33`). The conversion results list no omitted connection for it (`phase-10d-native-builtins-results.txt:26`).
+
+**Filter/Envelope/Amplifier control on the external-Sampler host**
+- Stripping the host down to the Sampler alone means the control's own Envelope is the only Envelope, so it becomes the gate (`owned_patch.rs:1403-1407`). The host Sampler then stays a plain Sampler, because only the gate is converted to `NoteSampler` (`:1465-1487`).
+- Filter Sweep is gated the same way, so the method's "same route until the unsupported edge" claim holds.
+- Filter `out` → Amplifier `in` and Envelope `out` → Amplifier `cv` are both accepted (`:1534-1544`).
+- The control Filter's fields fall inside the compiler's allowed subset (`native_template_runtime_controls.rs:23-24` against `owned_patch_native_kinds.rs:64-97`).
+
+**LFO route, +0.25 amount and the zero-amount comparison**
+- **The route is exact and checkable.** The route records the host Matrix and slot position as its identity, the mapped LFO as source, `FILTER_CUTOFF` as target, and depth = amount × 48 (`owned_patch_modulation.rs:119-152`, `filter.rs:26`). With +0.25 that is 12 semitones, and `NativeProgram::modulations()` exposes the record (`owned_patch.rs:704`).
+- **A zero amount still compiles.** `ModulationDepth::new` rejects only non-finite values (`ir.rs:761-772`). I found no zero-amount rejection in the Core or in `mod_matrix.rs`. With amount zero, the route is kept with depth 0 and the LFO stays active (`owned_patch_modulation.rs:156`). The comparison is therefore a genuine single-variable counterfactual.
+- **Both source LFOs compile.** V1 defaults set `tempo_sync` and `retrigger` to false (`synth_core/src/params/lfo.rs:129-137`). Neither LFO has a cable, so the direct-cable check passes (`owned_patch_modulation.rs:105-111`).
+- **The stimulus claim holds.** The fixture PCM really is constant 0.25 DC (`owned_patch_cases.rs:108`). The zone covers frames 0-4096, is rooted at A4 and plays one-shot (`:125-134`, `sample_map_fixture.rs:52`, `:67`), so an A4 note plays the 100 Hz + 1800 Hz stimulus at unity ratio.
+- **The comparison should be measurable for Slow Modulation too.** I estimate about 0.35 semitones of cutoff swing (LFO depth 0.5 × 12 semitones over the first ~93 ms) against the host Filter's 2 kHz cutoff. That is far above the 0.000001 threshold.
+- **The timing claims are accurate.** The request stops at `SongTick::new(1000)` (`owned_patch_cases.rs:221`), and rendering uses fresh 256-frame callbacks (`:252-261`).
+
+**Two-Envelope refusal**
+- It is now stated as conditional on the exact caller bindings (method lines 120-121, 125-130), which matches what I accepted in the first review.
+- The host graph for this case has only the Sampler and two Amplifiers, with no host Envelope (`native_template_runtime_host.rs:95-102`). The refusal fires on the second active source Envelope (`owned_patch.rs:1405-1406`).
+
+**Fresh 12-TET root**
+- `prepare_fresh_project_root` builds a 12-TET default tuning with zero default glide (`fresh.rs:51-75`, `:96`).
+- The fixture's tuning really is different: its scale has a single degree and a 2:1 period (`note_rack_fixture.rs:24-32`).
+- Following the destination default is valid, because the fixture instrument uses `project_default` (`owned_patch_cases.rs:78`), which `require_default_source` requires (`model.rs:270-281`).
+- The fresh root's master volume is 0.8 and its seed is unset (`fresh.rs:78`, `:89`). The method's unity master and seed 42 are therefore explicit overrides, and the in-progress host code applies both.

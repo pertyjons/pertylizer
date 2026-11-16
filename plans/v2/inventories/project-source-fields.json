@@ -673,7 +673,7 @@
           "pointer": "/position/x"
         }
       ],
-      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations. GraphLayout owns exactly one graph. V1 patch modules split between patch and channel graphs: positions/ports require deliberate partition and a group spanning both graphs has no qualified native grouping or refusal/conversion law. This address does not resolve that cross-graph case."
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations. EditorLayoutScope::Instrument spans the retained instrument patch and channel insert graphs; the qualified instrument-group converter joins positions, members and ports through both source-scoped graph bindings. This address alone does not establish standalone best-effort conversion."
     },
     ".instruments[].patch.modules[].position.y": {
       "owner": "STATE-0027",
@@ -684,7 +684,7 @@
           "pointer": "/position/y"
         }
       ],
-      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations. GraphLayout owns exactly one graph. V1 patch modules split between patch and channel graphs: positions/ports require deliberate partition and a group spanning both graphs has no qualified native grouping or refusal/conversion law. This address does not resolve that cross-graph case."
+      "constraint": "Component address only. Identity joins, value/unit/default conversion, bounds and source admission remain separate obligations. EditorLayoutScope::Instrument spans the retained instrument patch and channel insert graphs; the qualified instrument-group converter joins positions, members and ports through both source-scoped graph bindings. This address alone does not establish standalone best-effort conversion."
     },
     ".instruments[].patch.modules[].scripts{key}": {
       "owner": "STATE-0029",

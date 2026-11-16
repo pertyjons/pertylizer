@@ -223,6 +223,7 @@ pub(super) fn compile(
     policy: MixPolicy,
     ownership: VoiceOwnership,
 ) -> Result<NativeProgram> {
+    check_pcm_profile(host, &limits)?;
     let bindings = compiler_bindings(snapshot, requests, &limits)?;
     let timing_quote = TimingSiteStorageQuote::for_requests(snapshot, requests, &limits)?;
     let (source_quote, mut graph) = match bindings {

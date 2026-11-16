@@ -1,0 +1,20 @@
+I found no blocking defects. The repair closes the blocking item from the initial review: after Save or a Save As onto the active file fails post-replacement, Undo back to the old saved state no longer reads as clean, and clean close is refused. I only read the code; I didn't build or run anything.
+
+## What I checked
+
+- **Initial value.** `prepare_registration` (`lifecycle.rs:200-204`) starts the marker as `Current` only for a validated load through `open_saved`. New sessions, replacements and recovered sessions start with `NoMarker`, which reports as Unsaved.
+- **Comparing with the active file before the write.** `publication.rs:114-125` runs the only fallible `same_destination` probe before `write_project`, so any probe error comes before the file is replaced. Export Copy can never match the active file, because `check_destination` already refuses an export to it. Another session's destination is refused as `DestinationOwned`.
+- **On `ReplacedWithoutDurability`.** The marker is invalidated only when the target matched the active file and a marker exists. The function then returns before touching `active`, `saved` or any recovery row.
+- **On success.** A successful Save or Save As sets the marker back to `Current` (`publication.rs:150-152`). Export Copy and autosave never touch it. An ordinary `Err` leaves an invalidated marker invalidated.
+- **Dirty state and clean close.** `observe` (`save.rs:229-238`) reports Clean only when the states match and the marker is `Current`. `check_close` uses `observe`, so `close`, `prepare_close` and `prepare_replace_new` all respect it. Nothing else reads `state.saved` to decide clean or dirty, and history trimming cannot reach the validity flag.
+- **Tests.**
+  - `tests.rs:414-492` checks that Undo after a failed Save gives `Invalidated`/Dirty. After a failed Save As to a distinct path or a failed Export Copy, Undo gives `Current`/Clean.
+  - `tests.rs:494-564` covers Save, Save As onto the active path and Save As onto an alias. For each it checks that Undo returns to the saved state but stays Dirty, that clean close is refused, that a later successful Export Copy keeps the marker `Invalidated`, and that a successful Save restores `Current`/Clean and allows clean close.
+- **FileBackend parent-directory sync on Unix.** `SavePath` must be absolute and have a file name, so `parent()` is never empty. The rename replaces the entry under `destination.parent()`, so that is the right directory to sync. An open or sync failure after the rename correctly becomes `ReplacedWithoutDurability`.
+- **Work record.** `phase-10d-work.md:70-82` matches the code and does not claim crash durability. NOW.md now lists "qualify post-replacement marker invalidation" as a next action, which fits the slice description.
+
+## Defects (none blocking)
+
+1. **Minor: FORMAT-INV-007 wording.** `spec-project-format-envelope.md:137` says "a later successful save … establishes a current marker". `SavePublicationKind` also counts Export Copy and Autosave as saves, and neither restores authority in the code or the tests. Saying "a later successful Save/Save As to the active destination" would rule that reading out. You can infer the intent from context, so this doesn't block.
+2. **Minor: `Durable` on non-Unix.** `ProjectWriteOutcome::Durable` is documented as "required replacement and durability steps completed" (`types.rs:211`). On non-Unix, FileBackend (`canonical_save.rs:258-259`) returns `Durable` without any directory durability step. The comment admits this, and it's a test fixture, so it isn't a false product claim.
+3. **Nit: the error cause still prints twice.** This is unchanged from the initial review. `SaveError::ReplacedWithoutDurability` (`types.rs:262-266`) puts `{source}` in its message and also marks that field `#[source]`, so an error-chain reporter prints the cause twice.

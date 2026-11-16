@@ -1,0 +1,36 @@
+I found one defect that blocks: a mono host can still get through. One small cleanup is optional. Everything else you asked me to audit is correct. I didn't modify any files or start another reviewer.
+
+### Blocking: the empty-project path skips the stereo host check
+
+- **Where the check lives:** for projects with music, `lower_graph_ir` calls `validate_settings`. That refuses any host whose layout isn't stereo, with the message `"stereo program layout"` (`crates/synth_project_v2/tests/support/owned_patch.rs:975`).
+- **Why it's skipped:** the new empty path never calls `lower_graph_ir`. Neither the empty branch in `ProjectBindings::prepare` (`owned_patch_project_graph.rs:53-75`) nor `prepare`/`empty_master` (`owned_patch_project_graph.rs:653-1100`) repeats the check.
+- **Nothing later refuses it either:**
+  - `NativeBackend::new` (`owned_patch_runtime.rs:126-180`) doesn't check the host layout.
+  - The runtime only checks that the output layout matches the plan's layout (`owned_patch_runtime_family.rs:251`). A mono plan matches a mono output.
+- **Effect on a mono host:** the empty project now compiles and activates a silent session. A recording can then be armed and committed. The first compile that includes the new instrument then refuses `"stereo program layout"`, so the committed PCM is never heard. That is one of the frame's own falsifiers ("recorded output never audible").
+- **Why it's new:** before this change, empty requests always refused, so this case could never activate.
+- **Fix:** apply the same host-layout refusal on the empty path. `project_graph::prepare` already receives `host`, so the check fits there.
+
+### Not blocking
+- `owned_patch.rs:868-871`: since the new early return at line 863, the `requests.first().ok_or(... "empty note source request")` check can no longer be reached. The real refusal now lives in `ProjectBindings::prepare`, so having the same message in both places is misleading. You could remove the dead check.
+
+### Verified as correct
+- **Node and edge counts:** for an empty arrangement the quote matches what gets built exactly.
+  - Nodes: the sum node, the effects, the fader and output nodes, plus the limiter under `V1Saturation`.
+  - Edges: one per effect, plus fader and output, plus the limiter edge. The `count + 1` sum-cable term already covers the first edge out of the sum node.
+- **Bindings, dispositions and construction:** the authored and derived binding counts match. The dispositions quote (effects + 2) is an upper bound on what gets pushed. Construction includes the `PreparedChain` storage and its header.
+- **Zero identities and the voice floor:** the empty program declares one compiled producer with `simultaneous_notes = 0`, and no grants, groups or targets.
+  - The `voices.max(1)` in the Core quote matches the existing floor of one (`GraphIr::voice_instances`, `ir.rs:2193`), which `check_graph` enforces.
+  - The source quote still uses zero voices.
+- **No accidental fallback:** without any music, `master_input` can only be `None` when there are zero instruments. For the first instrument, the master input is set in the same place as its output, and a missing output still refuses. So a non-empty project can't fall into `empty_master`.
+- **Omitted selections still refuse:** any instrument or placement still refuses `"empty note source request"`, before any allocation. The existing check of `binding_table_quote(&snapshot, &[], ...)` that asserts zero allocations still passes with the new code.
+- **Unsupported data still refuses:**
+  - Returns, project automation, and track automation or sends refuse.
+  - Automation placements are excluded because placements must be empty.
+  - Mod Grid intent goes through the existing `master_gain` law.
+  - The master effect graph's shape and order go through `PreparedChain::prepare`.
+- **The new test uses the real runtime:**
+  - Activation is confirmed through `activate` (`Applied(Qualified)`), and every render asserts zero allocations and frees.
+  - The commit is atomic and acknowledged, the take is disposed, and the new revision is shown to be the audible one.
+  - The session ends, the owner is dropped, and the ledger is empty afterwards.
+- **Older paths untouched:** the change contains no edits to existing non-empty paths or to the original whole-project PCM test.

@@ -1,0 +1,126 @@
+Current: bounded mixed placement/tokenization/initial preparation and list quote.
+Whole10B ACTIVE, stopbefore10C-E. Previous goalturn PROGRESS: Nativeplan/input
+entitlement guard accepted (fullNativebridge187pass/1knownPCMfail). Currentturn
+PROGRESS: fixed scratch/lists and new quote/equivalence/fault-custody proofs.
+Prior complete context: RESUME-native-view-reconciliation-and-mixed-owner-ledger-next.txt.
+No commit/staging/merge/push/release, shipping/dependency/manifest/persisted/wire/
+unsafe changes or implementationdelegation. Read-only independent Claude allowed.
+Cargo clean alreadydone183GiB; no new cleanup needed, preservewarmbuilds.
+
+NINE currentpaths mixed-initial-storage-paths.json; authorframe
+mixed-initial-storage-frame.txt; source FROZEN source-hashes-mixed-initial-storage.txt.
+Do NOT edit source while readerlive. Frozenpre-edit tokenization and placement
+bodies in stream/mixed/tokenize_original.rs andhost/mixed_targets/input_placement_original.rs.
+Onlyname/visibility/imports wrappers changed. CoreOpenNotes algorithms unchanged;
+new unreleased() iterator avoids snapshotallocation, record_at_with widened
+pubcrate, old growingrecord_at nowcfgtest (its lastprodcallerremoved). Existing
+fixed_book<()> forwards genericfixed_book_for<T> preservingquote/fields/reserves;
+callerpricesconcreteOpenNote<T>. Productiontokenizer uses Fixed everywhere.
+
+Allocation shape N=events,C=compiledspan,H=min(N,C): placementVecN,structuralbookN,
+commitbookH,occupancyC,tokenizedeventsN,outstandingH. Structuralbookrecordsrefused
+globalover-emissions throughN so completefirstpass stillwins; unchangedgroup
+preflight reusesscratch beforepass2. No Grow/nonfixed push innewtokenizer. Final
+outstanding loopborrowsunreleased entries, preservesoldoldest-first ordering.
+Initialquote pure beforeallocation inprepare_initial; tokenquote afterexisting
+producer-rangecheck. Additionalconstruction=max(placement+tokenarrays, refusalBox):
+falliblehelpers freeallnewbuffersbeforecallerboxes originalowner. Existingowner
+backing/parentheaders separate. Completepreparedgetter addsresultVeccapacities to
+old control+audiofee, no newplan/partition/controlleraliases/identities/mutations.
+Common tokenizer also usedbystamp_suffix; fullmixedregressions covercaller.
+
+Proofs: new5tests andCoremixedalltargetsClippy terminal0session43165. 1200generated
+lists acrossnon-grouped/groups3/groups4 comparefullresults or exactfirsterrors vs
+original; foreign/invalidtargets/updates/keyed/exactrefs/unsupportedwriters.
+Pinned7valid events,reusedtoken0; explicitexactsamekeyoverlap keepsrelease0 and1,
+fresh0outstanding. Pinnedoverclaim globalindex2/groupindex1 cannotmasklaterforeign
+index3. Actualkeyed/exactowner On0+Bend128 has6nonemptyallocs; successafterfault6
+provesnofurthercheckedallocation, counterpeak<=quote, physicalretained==newlistbound,
+completepreparedgetter==baseowner+new. Each6faults forbothfamilies returns EXACT
+Debugoriginalowner, ScheduleStorageAllocation, remainingNEWbytes onlyrefusalBox,
+peak<=quote andowneractuallypreparesagain. Originalplacedtiming compared normal,
+beforeanchor,andMAXsampleoverflow(secondedge); hugeNshape refuses0alloc.
+InitialmissingNormalizedLevelimport anddeadgrowingrecord_at warning causeddenied
+compile/Clippy failures, fixedbeforefrozenartifact. No newignore/filter.
+
+HISTORICAL PENDING (superseded by final status below):
+Independent guarded Claude exec30723, PID1146956 observedlive~1m30; log
+/tmp/phase10b-mixed-initial-review.log. Read/report findingsBEFORErepairs; focused
+rereadforboundary/method/conclusionrepairs, no broadreviewrestart. Don't diagnose
+hungfromCPU orrestartonobservationtimeout. Poll SAMEhandle.
+Verificationpipeline57229 running: mixedlib+mixed_transfer_rehearsal+mixed_source_bridge;
+featureless5;Rust1.98focused5;evidence;Python52;fmt/diff. Logs
+/tmp/phase10b-mixed-initial-{regressions,featureless,msrv,evidence,python}.log.
+Observed: lib1513pass/2oldignored, integrations120+14pass/2oldignored, featureless5
+pass. MSRVcompiling, remainingpending. No fullcore/repositorygate/commit/wholephase
+acceptance. CurrentCoreEVDdependencyclosurechanged, evidencegate ISrunning.
+
+NEXT afteracceptance:
+Finish mixedhistory/suffix/stamp/activation ownerquotes then Nativewholemixedledger.
+Initialplacement+tokenizer nowbounded, but prepare_history aroundstream/mixed.rs5167
+still usesOpenNotes::new/growingopenbook,valuesvec!, open.entries snapshot and
+restoration pushes. prepare_suffix/stamp_suffix later also retainhistory andown
+selection/combined eventlists; need beforeallocationquotes, actualfees andcustody
+semantics consistentwiththeirerrorreturn contracts. New TokenStorageQuote isprivate
+sharedcomponent forcommon tokenizer; future suffixquote cancomposeit internally.
+MixedInitialStorageQuote.for_shape permits Nativeprepricing fromstaticcounts BEFORE
+ownerconstruction; for_owner isborrowedconvenience. Do not constructownersjustto
+learnsizes orusegenericqueuecapacity asbytes. Existingownerprices alreadyinclude
+plan2,input1,partition3,policy2,controllers2(or0featureless), tokenarrays andrenderer.
+Then one-shot/handle/bend/ingress/publication/packets/observations/old+newreset owners
+andconcretehostqueuephysicalbacking. Nativecomponentguardonlyreconcilescompiler
+plan/input fields, notcompleteNativefamilybudget. No publicgroupfence removal or
+conditionalescape untilfullsource/lifecycle/feequalification.
+
+RequiredNativePCMpositive stillKNOWNRED, notchanged/rerunthisCore-onlyturn:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan.
+Latestfullfeaturedsuite187pass/1fail/0ignored/0filtered: Track24 .multiple instrument
+policies inoneCoreplan isnotqualifiedbydevelopmentcompiler. No ignore/filter/
+expectedrefusal/mute/independentlymasteredstems. NeedonewholeprojectGraph/Plan+
+mergedexact+owningsession+masteronceaftersum; recordedvszero differs, lateroriginal
+probeaudibleinBOTH, bothtracksretained. Nativecompiler stilltests/support, production
+placementandshippingedgeapprovalstillneeded afterconcreteproposal. All8masterplan
+10Bexits remain: operations/adapters/V1projection/revisionreads+telemetry/capture+
+recovery+replace+overdub/pinnedjobs+symbolic/productioncompiler+host/finalcomplete
+repo+MSRV+independentcode/evidencereview+requirementaudit. Preserveearlieractualraw
+note/resetproofs andgenericrawclose-vs-productionrecoverydistinction. No10C-E.
+
+FINAL TERMINAL STATUS 2026-11-05:
+Independent reader30723 terminal0 NO BLOCKERS acrossninepaths. Itconfirms first-
+pass structuralpriority, group-preflightreuse, lowest-free-token/exact pairing,
+bookN/commitmin(N,C)/listsbounds, no capacityfaultonvalidshape, allsixallocations
+quoted, maxnotadd forrefusalBox, originalowner/minters untouched andsuffixcaller
+storageerrors forwarded. Findings read/reported before finalacceptance.
+Two MINOR observations leftdocumented under stoppingrule, no codechangedafterread:
+1 genericfixed_book currentlyusesScheduleStorageQuote::for_producer, which also
+checksunusedstampinglayouts. For extremeN a sizingquote canpassbutconstructor
+Layout-refuses dueunrelatedlayout; allbuffersremainbounded andownerreturned. Quote
+isnot a promiseofallsemantic/layoutadmission; no contraryguaranteeclaimed.
+2 initialsizecheck precedesUnexpectedSteal, andplacementreserve precedestimeerror;
+resource-layout/allocationfailure maythereforepreemptlatersemanticerror. Inreal
+publicjoinedowners stealingalreadyrefused attargetadmission. No blanketpromiseof
+semanticpriorityunderresourcefailure; ordinaryunfaultederrors verifiedexact.
+No optionaldetail requires broadreviewrestart or productioncleanup now.
+
+Readercouldnotverifyfrozenoraclepre-edit identity withshell. Authorindependently
+reconstructed ENTIRE pre-slice rootmixed.rs usingfrozenoldtokenizer andremovingour
+initialprequote/moduleappend; exactSHA256 equalsacceptedmixed-stream-storage-final
+rootmixedhash. Reconstructed ENTIRE input.rs usingfrozenoldplace andremovingnew
+oraclemod; exactSHA256 equalsacceptedplan-view-storage-final inputhash. Firstaudit
+attempts neededRustfmtmoduleorder andcorrectpriorhashfile, finalexacthashchecksPASS.
+No sourceedit occurred inreconstruction. Thusoracles arebyte-exactpre-slice bodies,
+notmerelysimilarHEADversions. Ninefinalreviewedhashes matchandcopiedas
+source-hashes-mixed-initial-storage-final.txt. Alllogscopiedadjacent.
+
+AllCURRENT checks terminal0: focused5+alltargetCoremixedClippy0warnings (43165);
+fullmixedlib1513pass/2oldignored; integrations120+14pass/2oldignored; featureless5;
+Rust1.98focused5;evidence0;Python52;fmt/diff0 (pipeline57229). No newignore/filter.
+No taskreader/gateprocess remains. No commit/staging/merge/push/release, no complete
+core/repositorygate andno whole10Bacceptance. Currentinitialallocation/storage
+slice ACCEPTED onlywithinitsdeclaredscope. Nextactualwork history/suffix/stamp/
+activation fees andfullNative ownerledger asinspectedabove. ExistingNativebridge
+known187pass/1requiredPCMfail notrerunthisCore-onlyturn; do notclaimnewNativegreen.
+Publicgroupcompilefence MUSTremain untilfullsource/lifecycle/feequalification.
+All8masterplanexits/finalauditstillrequired, goalACTIVE, no10C-E. Currentturn
+PROGRESS code+counter/equivalence/custodyevidence+independentreview. Continuefrom
+currentartifact, don'trepeatacceptedchecks absentnewchange/failure/concern.

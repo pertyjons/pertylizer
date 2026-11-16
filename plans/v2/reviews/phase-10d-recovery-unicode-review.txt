@@ -1,0 +1,16 @@
+**No concrete defects** in the narrowed missing-ancestor protection or the Unicode regression. This is from reading only; I did not run the tests (read-only tools).
+
+**`possible_prefix` (`crates/pertylizer/src/io/native_recovery_root.rs:64`)**
+- **Existing differing component:** the early `Ok(false)` at line 81 is sound. `location` has already canonicalized every existing component of both paths, so two differing names where at least one exists cannot be aliases.
+- **Lenient branch:** it is reached only when both cumulative prefixes are missing. Once that happens every later component is also missing, so the lenient rule cannot be applied underneath an existing, differently named directory.
+- **ASCII rule:** two ASCII names that differ beyond case return `false`, and case variants stay reserved; `ANCESTOR.ptz.zip` at `tests.rs:806` still covers the latter.
+- **Length cases:** a destination deeper than the root returns `false`. A destination that matches the whole root is already caught by `starts_with`.
+- **Stale `admitted`:** the second call against `self.admitted` uses the same live existence checks, so a construction-time path does not reintroduce the overmatch.
+
+**Regression test (`crates/pertylizer/src/app_services/native_project/tests.rs:821`)**
+- **Falsifies the old behaviour:** both saves would have been refused before the repair. `Låt.ptz.zip` against `.cache` was non-ASCII and unresolved, as was `Låtar/Ny låt.ptz.zip` against `.cache/native-recovery`, and both destinations were missing.
+- **Passes for the right reason now:** `.cache` exists in the first case, and both `Låtar` and `.cache` exist in the second, so line 81 returns `false`.
+- **Reused `expected`:** two successful saves with the same `expected` match existing usage at `tests.rs:531`–`575`.
+- **Final assertion:** it confirms that admission did not create the cache directory.
+
+**Not covered by the test, by the stated design:** a new non-ASCII filename saved as a sibling of the first missing root component is still refused. For example, with root `dir/native-recovery` missing, saving `dir/Låt.ptz.zip` returns `Reserved`. The test avoids this by creating `.cache` first, so it pins only the existing-component case. That is the "conservatively unresolved" behaviour you described, not a defect in this repair.

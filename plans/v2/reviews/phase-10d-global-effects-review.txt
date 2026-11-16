@@ -1,0 +1,42 @@
+I found one blocker in the global-effect scope and three non-blocking issues. I read everything with Read/Grep/Glob only. I made no edits, ran nothing and delegated nothing.
+
+## Blocker
+
+**1. The report can say a source list maps "exactly" to a bus's effect order when other carriers have added effects to that bus.**
+- **Where:** `global_effects/source.rs:54`, `global_effects/source.rs:239` and `global_effects/reporting.rs:55`.
+- **What happens:** when a carrier's `effects` list is a valid empty `[]`, `read_list` sets no normalization. `order_rows` then writes an `Exact` row from that one list to the bus's *whole* final `effect_order`.
+- **Why that's wrong:** carriers with the same id add their effects to one chain, and V1 does the same (`handle_add_return_effect` → `add_effect` pushes onto the chain). With input like `[{"id":7,"effects":[]},{"id":7,"effects":[fx]}]`, the report claims `[]` became `[node]` exactly.
+- **Nothing catches it:** `ReportBuilder::record` only resolves the destination for `Exact` rows. It never compares the native value with the source (`report.rs:1061`).
+- **Same root cause, weaker form:** a repeated carrier whose `effects` is missing or malformed gets a per-carrier `NativeDefault` row (`source.rs:191`). That row lands on an `effect_order` that may be non-empty because of another carrier, so it isn't really a native default.
+- **Fix direction:** when a bus has more than one contributing carrier, report each carrier's contribution under the append policy rather than `Exact` or `NativeDefault`.
+- **Test gap:** no test has a repeated carrier with an empty or invalid `effects` list.
+
+## Non-blocking
+
+**2. The master's IDs are not checked for freshness, only for overlap.**
+- `return_roles` (`global_effects.rs:243-259`) compares the master's bus and graph IDs with some reserved IDs of the same kind: return bus/graph, instrument voice/effects graphs, note/mod graphs.
+- It does not check that the master's IDs were minted by this batch: above the reservation floor (`owners.allocation().high_water()`) and at or below the current candidate high water.
+- **The gap:** all IDs share one counter (`authoring.rs:117`). A supplied master ID that hasn't been allocated yet can be minted again by this stage's own `allocate()` calls for nodes or layouts. Same-numbered IDs of different types (instrument patch/channel IDs, track, pattern, section) are also never compared.
+- This probably fails closed later in document identity validation (`document.rs:267`), but I did not verify that.
+- **Suggestion:** a range check on the IDs would make the "fresh master roles" claim in the work doc actually enforced.
+
+**3. Standalone `EffectChainTrace` doesn't check which layout a node's position came from.**
+- At `effect_chain.rs:307` it searches every layout for the node's ID and never confirms the layout belongs to `self.graph`.
+- The outer global stage closes this with its own exact layout check. But `effect_chain` is a `pub mod`, so a direct caller could pass with a position stored in a layout for a different graph.
+
+**4. Some ignored parameters that V1 accepts are reported as `InvalidValue`.**
+- At `parameter_object.rs:266`, ignored global keys are classified by `validate_ignored`.
+- V1's `ParamValue` is `#[serde(untagged)]` with `SampleId { sample_id: u64 }` and no `deny_unknown_fields`. It therefore accepts `[5]` (struct read from a sequence), `{"sample_id":5,"x":1}`, and `1e40` (becomes infinity in `Float(f32)`).
+- `validate_ignored` rejects all three, so they are reported as `InvalidValue` instead of `SourceIgnored`.
+- Both outcomes are omissions with no native effect, so only the stated reason is wrong. The same function makes these inputs fatal in the existing authoring path, which is outside this scope.
+
+## Checked, no defect found
+- **Carrier binding and limits:** each carrier is checked against the original allocation batch, even when the source pools are empty. Carrier count, effect count and record fields are all bounded before any filtering. Carrier ids use strict `u16`, matching V1's `ReturnBusEffectsState.id`.
+- **Default and invalid-field dispositions:** missing, null, positional and malformed `global`, `master_effects`, `return_bus_effects` and `effects` each get their own explicit disposition.
+- **Repeated carriers:** effects are appended in source order, and module identities are checked once per bus. Every collision is omitted (V1 would install both duplicates, so the difference is reported). Master and return chains don't collide with each other.
+- **Return role protection:** a duplicate, omitted or undeclared return binding is rejected, and the master's bus and graph can't overlap a reserved return.
+- **Apply:** `apply_to` checks every owner before its first change. It replaces only the master/return chain graphs, their order, and layouts scoped to those graphs.
+- **Report checks:** the final report rejects changed owners or retained sets, graph contents, processing order, layouts, capture, catalogue and budget, and poisons the report through `reject`.
+- **Effect chain:** it converts the module rows at the paths it is given, uses exact `type_id` lookup like V1, matches V1's `ModuleId` parsing, keeps stale-prefix entries, and `is_effect()` covers the same kinds as V1's `create_effect`. Delay's real `"time"` key is handled correctly.
+- **Visibility:** the newly shared `graph_parts::reporting` items are visible only inside `graph_parts` and its child modules.
+- **Pending, not a defect:** the two new test files are not yet in the JSON feature-control registration in `crate_boundary.rs`, and the work doc already lists this as pending. Neither file uses `synth_sequencer`, so the legacy-oracle list doesn't need changing.

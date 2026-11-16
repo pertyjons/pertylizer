@@ -1,0 +1,33 @@
+No blockers. I found nothing that is a false claim, an internal contradiction, or a contract hole an implementer couldn't fill. I only read the code and tests; I did not run any tests or gates.
+
+**Checked and holding**
+
+- **Container ownership:** The selection is every top-level node, every edge and the one template group, plus explicit Sample, SampleMap or Tuning roots (`template.rs:289-315`). Template validation requires exactly one group whose members are all the nodes (`standalone/validation.rs:153-169`). Nodes and edges are the only things the graph owns (`graph.rs:175-188`), and groups are the only things the layout owns (`editor.rs:199-200`). Hidden Script states and Mod Matrix child Scripts belong to their parent node (`mod_matrix.rs:250-257`), so they are included. The source graph and layout stay outside the selection, and the test confirms both are treated as external.
+- **Destination role and anchors:** Role, anchor, order, output and covering-layout checks all run before any ID is allocated (`template.rs:263-287`). They run again against the captured candidate during prepare, after the destination-is-current check. Anchors are typed Start/End/Before/After against the actual destination order, never a raw index.
+- **Order rules:**
+  - Captured content must match the destination role, and passing an explicit order is refused.
+  - Unhosted chain content needs an exact permutation of the template's nodes (`validate_order`).
+  - Unhosted or captured Patch content refuses any order.
+  - Package validation already guarantees captured chain content carries a valid order.
+  - The inserted run is spliced in as one block, so the existing order around it is unchanged.
+- **Output:** "Keep destination" leaves the output alone. "Use template output" needs a template output, checked at plan time and again at prepare, and the report shows the output before and after.
+- **Layouts:** An existing covering layout keeps its scope, viewport and unrelated entries; new positions and groups are only appended. Otherwise exactly one new graph-scoped layout is created, with no viewport, from the same allocation batch. The copied `version` field is a single-value type, so nothing from the source container leaks through. Group name, color and ports are written to the project; catalogue metadata and the source viewport appear only in the report.
+- **Identity:** The delta check enforces exactly the mapped IDs plus only the operation's own created layout ID, with no removals (`composite.rs:249-281`). The size limits count only the selected source entities, while the result byte limit includes the created layout. That matches the bare-patch rule.
+- **Refactors are behavior-preserving:**
+  - `stage_mapping` keeps its early return for an empty selection.
+  - The graph iteration order (patch, channel per instrument, then master, then returns) is unchanged, so canonicalization and Script-floor traversal see the same sequence.
+  - `InstrumentInstance::walk`, the node/edge rewriters and the layout rewriters are pure extractions of the old inline code.
+  - Script floors are keyed by node ID, so freshly mapped nodes can't pick up a destination floor.
+- **Custody and publication:** Each plan has its own token, bindings are checked against it, and the destination must still be current. A stale plan is refused, as the test shows. Prepare goes through the ordinary owner `prepare` and publishes nothing. Root, default, seed and tracks come from the destination unchanged. No source project, host or runtime is invented.
+
+**Optional controls (not blockers)**
+
+1. **Untested paths:** Nothing inserts an unhosted template into a Patch graph successfully. Nothing tests running out of IDs when the new layout is allocated after the source remap, which was a required control for bare-patch import.
+2. **Exact budgets:** The exact-limit test covers prepared bytes, selected entities and asset bytes. It does not cover the captured-document-bytes limit, or the binding-choice limit when a binding is actually present.
+3. **Existing graph-scoped layout:** Only the instrument-scoped case checks that scope, viewport and existing groups are kept. The Patch merge into a graph-scoped layout in the first test checks neither.
+4. **`unhosted_order` takes raw source `NodeId`s:** It is validated as an exact permutation of the template's nodes, so a mix-up can't do damage. But when source and destination IDs happen to coincide, the type doesn't stop a caller passing destination IDs. A qualified wrapper would make this explicit.
+5. **Error wording:**
+   - `OrderChoice` ("only an unhosted chain template requires an explicit source order") is also returned when a chain destination has no order or a prepare-time order is missing. That message is misleading in those cases.
+   - `LayoutOverlap` can't actually happen, because document validation already rejects duplicate covering layouts (`editor.rs:217-222`). It's harmless as a defensive check.
+
+Runtime compilation, privacy/export, ZIP/UI and phase exit remain open, as the plan states.

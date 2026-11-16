@@ -250,60 +250,6 @@ fn selected_sources(
     }
     Ok(requests)
 }
-fn check_source_rates(
-    snapshot: &ProjectSnapshot,
-    shape: PcmShape,
-) -> std::result::Result<(), JobError> {
-    let data = snapshot.document().data();
-    let graphs = data
-        .instruments
-        .iter()
-        .flat_map(|instrument| [&instrument.patch.graph, &instrument.channel.inserts])
-        .chain(std::iter::once(&data.master.effects))
-        .chain(data.returns.iter().map(|bus| &bus.effects));
-    for graph in graphs {
-        for node in &graph.nodes {
-            let NodeDefinition::Sampler(sampler) = &node.definition else {
-                continue;
-            };
-            let map = data
-                .sampling
-                .maps()
-                .iter()
-                .find(|map| map.id() == sampler.map)
-                .ok_or_else(|| JobError::Preparation("offline sampler map is missing".into()))?;
-            for zone in map.zones() {
-                let sample = data
-                    .sampling
-                    .samples()
-                    .iter()
-                    .find(|sample| sample.id() == zone.sample())
-                    .ok_or_else(|| {
-                        JobError::Preparation("offline sampler source is missing".into())
-                    })?;
-                let asset = snapshot
-                    .assets()
-                    .get(
-                        sample.pcm(),
-                        synth_project_v2::assets::AssetEncoding::PcmF32LeV1,
-                    )
-                    .map_err(preparation)?;
-                let source = asset.pcm_shape().ok_or_else(|| {
-                    JobError::Preparation("offline sampler PCM shape is missing".into())
-                })?;
-                if source.rate() != shape.rate() {
-                    return Err(JobError::Preparation(format!(
-                        "native sampler {} source {} Hz differs from requested {} Hz; rate conversion is unsupported (ADR-0026)",
-                        node.id.as_u64(),
-                        source.rate().as_device_rate().as_u32(),
-                        shape.rate().as_device_rate().as_u32(),
-                    )));
-                }
-            }
-        }
-    }
-    Ok(())
-}
 fn admit<P>(
     jobs: &mut NativeJobs,
     service: &ApplicationService<P>,
@@ -327,7 +273,7 @@ fn admit<P>(
         return Err(JobError::Revision);
     }
     let host = options.host.prepare(options.shape)?;
-    check_source_rates(snapshot, options.shape)?;
+    check_pcm_profile(host, &options.limits).map_err(preparation)?;
     let _requests = selected_sources(snapshot, &options)?;
     let map = sources::tempo(snapshot, host, options.limits.clock).map_err(preparation)?;
     let stop = map
@@ -1004,14 +950,14 @@ mod tests {
             assert!(reason.contains(&requested.to_string()) && reason.contains("8000..=192000"));
         }
         assert!(jobs.list().unwrap().is_empty());
-        let mut unmatched_source = options(AudioJobKind::Render);
-        unmatched_source.shape = PcmShape::new(
+        let mut mismatched_profile = options(AudioJobKind::Render);
+        mismatched_profile.shape = PcmShape::new(
             SourceSampleRate::try_from(DeviceSampleRate::from(48_000)).unwrap(),
-            unmatched_source.shape.channels(),
-            unmatched_source.shape.frames(),
+            mismatched_profile.shape.channels(),
+            mismatched_profile.shape.frames(),
         );
         assert!(
-            matches!(admit(&mut jobs, &service, expected, unmatched_source), Err(JobError::Preparation(reason)) if reason.contains("source 44100 Hz") && reason.contains("requested 48000 Hz") && reason.contains("ADR-0026"))
+            matches!(admit(&mut jobs, &service, expected, mismatched_profile), Err(JobError::Preparation(reason)) if reason.contains("compiler PCM profile mismatch"))
         );
         assert!(jobs.list().unwrap().is_empty());
         let mut too_small = options(AudioJobKind::Render);
@@ -1049,17 +995,19 @@ mod tests {
         };
         let (mut data, _) = fixture();
         let mut assets = CanonicalAssets::default();
-        // Separate valid sources recorded at each native rate. No implicit
-        // resampling or reinterpretation of the original captured asset occurs.
+        // One unchanged canonical 44.1-kHz source is rendered/exported at both
+        // requested rates. The 48-kHz job derives its own disposable PCM image.
         let pcm = assets
             .insert(
                 CanonicalAsset::from_pcm(
                     PcmShape::new(
-                        rate,
+                        SourceSampleRate::try_from(DeviceSampleRate::CD_QUALITY).unwrap(),
                         SourceChannelCount::try_from(1).unwrap(),
                         SourceFrameCount::try_from(4096).unwrap(),
                     ),
-                    &vec![0.25; 4096],
+                    &(0..4096)
+                        .map(|frame| f32::from(u16::try_from(frame).unwrap()) / 4096.0)
+                        .collect::<Vec<_>>(),
                 )
                 .unwrap(),
             )
@@ -1076,6 +1024,12 @@ mod tests {
         data.sampling = SamplingData::new(vec![sample], data.sampling.maps().to_vec()).unwrap();
         let mut service = service_from_candidate(data, assets);
         let snapshot = service.read().snapshot().clone();
+        let canonical = snapshot
+            .assets()
+            .get(pcm, synth_project_v2::assets::AssetEncoding::PcmF32LeV1)
+            .unwrap()
+            .bytes()
+            .to_vec();
         let mut jobs = registry();
         let mut token = [0_u8; 16];
         getrandom::fill(&mut token).unwrap();
@@ -1086,6 +1040,18 @@ mod tests {
         std::fs::create_dir(&directory).unwrap();
         let destination = directory.join("render.wav");
         std::fs::write(&destination, b"previous output").unwrap();
+        let mut mismatched = options(AudioJobKind::ExportWav);
+        mismatched.shape = PcmShape::new(
+            SourceSampleRate::try_from(DeviceSampleRate::DVD_QUALITY).unwrap(),
+            mismatched.shape.channels(),
+            mismatched.shape.frames(),
+        );
+        mismatched.destination = Some(destination.clone());
+        assert!(
+            matches!(admit(&mut jobs, &service, snapshot.revision().expected(), mismatched), Err(JobError::Preparation(reason)) if reason.contains("compiler PCM profile mismatch"))
+        );
+        assert!(jobs.list().unwrap().is_empty());
+        assert_eq!(std::fs::read(&destination).unwrap(), b"previous output");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1097,6 +1063,11 @@ mod tests {
             export_options.shape.channels(),
             export_options.shape.frames(),
         );
+        export_options.limits.pcm_profile =
+            synth_project_v2::assets::PcmPreparationProfile::linear_clamped_v1(
+                rate.as_device_rate(),
+            )
+            .unwrap();
         export_options.destination = Some(destination.clone());
         let export = admit(
             &mut jobs,
@@ -1111,6 +1082,11 @@ mod tests {
             render_options.shape.channels(),
             render_options.shape.frames(),
         );
+        render_options.limits.pcm_profile =
+            synth_project_v2::assets::PcmPreparationProfile::linear_clamped_v1(
+                rate.as_device_rate(),
+            )
+            .unwrap();
         let render = admit(
             &mut jobs,
             &service,
@@ -1176,6 +1152,16 @@ mod tests {
         assert!(samples.iter().eq(reference.iter()));
         assert!(samples.iter().any(|sample| *sample != 0.0));
         assert_eq!(result.digest, audio(&rendered).digest);
+        let original = snapshot
+            .assets()
+            .get(pcm, synth_project_v2::assets::AssetEncoding::PcmF32LeV1)
+            .unwrap();
+        assert_eq!(original.id(), pcm);
+        assert_eq!(original.bytes(), canonical);
+        assert_eq!(
+            original.pcm_shape().unwrap().rate().as_device_rate(),
+            DeviceSampleRate::CD_QUALITY
+        );
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1196,6 +1182,11 @@ mod tests {
         jobs.forget(render_token).unwrap();
         let mut cancelled = options(AudioJobKind::ExportWav);
         cancelled.shape = PcmShape::new(rate, cancelled.shape.channels(), cancelled.shape.frames());
+        cancelled.limits.pcm_profile =
+            synth_project_v2::assets::PcmPreparationProfile::linear_clamped_v1(
+                rate.as_device_rate(),
+            )
+            .unwrap();
         cancelled.destination = Some(destination.clone());
         let id = admit(
             &mut jobs,

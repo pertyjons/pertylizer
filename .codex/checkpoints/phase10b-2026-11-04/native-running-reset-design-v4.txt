@@ -1,0 +1,130 @@
+AUTHOR FRAME V4 — V3 plus the replacements below, which take precedence.
+Read native-running-reset-design-v3.txt for unchanged preflight, root/drop ordering,
+settlement, boundary, observation, price and conditional-status clauses. No prior
+contradictory "each packet audio"/binding/release wording survives these changes.
+V3 review found two blocking holes, one impossible host inspection and two minor
+gaps. Findings were reported before this repair. No implementation/phase acceptance.
+Complete actual recording and ALL remaining 10B remain required.
+
+A. Renderer faults and truthful cold unavailability (replaces missing V3 rule)
+Every error from the actual native render entry immediately records the FIRST
+typed/static fault in backend telemetry, sets qualified false and blocks compile,
+activation and arm admission. This is scalar RT bookkeeping, no allocation,
+destruction, logging, canonical read or lifecycle/proof transition. The current
+ordinary render error now also sets status.fault; test uses actual oversized block,
+checks whole-buffer silence, no allocation/destruction and preserved prepared work.
+The new running render entry applies the same rule to prefix/begin/fade/tail errors.
+Any Interrupted outcome outside intentional ending likewise sets a persistent fault.
+Unavailable at begin is not an ordinary late/healthy refusal: mark the family dead,
+retain all actual owners, block admission and report that old sound is unavailable.
+"Preserve old sound" in V3 means preserve it for a HEALTHY outgoing owner on a
+pre-adoption refusal; it never claims an already faulted owner continues sounding.
+
+Add a cold managed event RuntimeCollection::Unavailable(ConfirmedActivation,
+RuntimeDiagnostics), not a fabricated activation token. The host moves its SAME
+opaque prior confirmed notice into this event; it does not clone or forge it.
+Keep the unused activation diagnostic buffer as the active family's reserved fatal
+diagnostic buffer after a healthy successful activation. It already reserved the
+String/rows/Arc<RuntimeFailure> header before the token. Successful compilation
+still drops its own unused compiler diagnostic buffer. A pending replacement owns
+its separate refusal buffer while the old active family keeps its fatal buffer.
+On a later render fault, cold collect formats the stored real error into the active
+buffer and moves that buffer/notice into Unavailable. No unbooked failure text.
+RecordingOwner routes that event to a private application/coordinator method which:
+1. validates opaque notice owner identity and current runtime session;
+2. compares notice.work to actual current audible work (sequence AND revision);
+3. if current, clears audible, retains revision-bound charged failure diagnostics,
+   sets required Plan impact, and clears wanted ONLY if it names that same failed
+   work. Newer queued/prepared/installing intent remains inspectable;
+4. reports Observed versus IgnoredStale through a typed collection disposition.
+Foreign notice refuses with no canonical runtime mutation. Already ended/current
+same-session stale work is explicitly ignored, never allowed to clear a newer plan.
+This event never ends a session or refunds native credit; actual fence/teardown is
+still required. Status fault blocks new work before this cold observation too.
+Do not emit another event after status.ended or after consuming that notice/buffer.
+When an initial activation faults before qualification, no confirmed notice exists:
+an actual Applied Play with a render fault yields RefusedAfterAdoption with its
+reserved diagnostic instead of Applied/qualification; an unapplied Play must reach
+actual cancellation/collection. Never manufacture an unavailability notice.
+If a transition is already terminally Interrupted with its installing token, its
+actual post-adoption refusal can clear audible directly. A prior current notice
+may be observed first, but no new healthy confirmation can intervene in this dead
+serial family. End processing must observe pending faults before discarding an
+unused active fatal buffer. Add real-fault/current/stale/foreign/provenance controls.
+
+B. Runtime release versus data-only retention (replaces V3's unspecified predicate)
+Replace session.is_none() with an explicit native_runtime_released predicate:
+no actual current core control/audio, no replacement/returned/uncollected core
+packet, no pending installation token, no current/incoming runtime P or native
+reservation, and healthy RuntimeStorage.programs_released. Diagnostic loans are
+allowed by that existing predicate. Retained COLD take slots/data are NOT runtime
+ownership and do not make this predicate false; all takes must already be detached
+from current audio and source fences quiescent before core destruction.
+runtime_end_ready = ending && native_runtime_released. runtime_release_ready also
+checks ended coordinator and actual owner/session binding. Thus runtime session
+can end while raw data remains, without claiming all host memory is empty.
+preflight_runtime_bind requires native_runtime_released AND no retained/attached
+take/backend slot, no unresolved source custody, plus ended old lifetime as before.
+RecordingOwner.can_close independently enforces its canonical rows/custody gate;
+begin_session already calls it. A closed data-only root cannot reopen a family.
+Do not drop a nonempty cold take store during ordinary runtime end/rebind. Its fixed
+headers/slots are prepaid in backend base and each payload remains source-row charged
+until actual explicit disposal. Programs/native fees are independent of those fees.
+
+C. Actual reachable PCM ownership (replaces V3 §6's impossible host inspection)
+The HOST inspects/removes only its accessible current SessionAudio take. It does
+NOT inspect PreparedPlanReplacement.audio, which is private. CORE guarantees:
+- every fresh replacement audio starts pcm None and is inaccessible for attachment
+  while inside the packet;
+- Refused begin returns before swaps, so packet fresh audio still has no take;
+- successful reset begin swaps audio THEN swaps pcm, leaving packet old audio
+  pcm None and retaining any old take in installed current audio;
+- collection/cancellation therefore cannot destroy a take hidden in packet audio.
+Add core tests for this invariant across Ready, Refused, Fading, Installed and
+Interrupted/cancelled collection, with actual captured data/status preserved.
+An observed/continuing packet remains refused by the new interrupt API; no claim
+is made for their different custody paths.
+
+Source slots use a BACKEND-owned Take/slot identity and attachment marker, not
+RecordingOwner's CaptureCapability generation, which is not passed to the backend.
+The owner checks prospective row bytes BEFORE backend.arm; only after arm succeeds
+does it publish its canonical row. In backend.arm, reserve its own bounded source
+slot under that prospective grant, prepare/attach actual Core capture, and commit
+that backend identity only after successful attachment. Failure accepts no take.
+After accepted arm, RecordingOwner does only total movement into allocated storage.
+The private host exposes no raw mutable control/audio or alternate attachment path.
+Store the actual source program/epoch association privately at successful attachment.
+The public capture does NOT expose full binding(); host checks its own single attached
+slot marker and the actual public plan_id/window/format against stored original
+source facts. Provenance comes from actual Core preparation/attachment and exclusive
+custody, not from those labels alone. No frontend can supply a prepared capture.
+
+Before current audio is destroyed, peek/validate the matching BACKEND slot and its
+empty prepaid cold retention cell, call actual take_pcm_capture cold and MOVE the
+owner into that cell. No clone/alloc/default replacement of raw data. Unexpected
+slot/source mismatch refuses release BEFORE removal, retaining the root/credits.
+Use the same cold detach promptly after a healthy Installed replacement collection:
+the inherited old terminal take moves to its original slot, freeing installed audio
+for a later new arm while old rows/results remain retained. It is not necessary to
+discard/ack that old row just to free the audio attachment. Row-count/byte limits
+still bound how many old results coexist. Core has no hidden packet take to detach.
+Program/native settlement and Core destruction cannot return source-row/base credit.
+Keep a closed data-only store with detached raw owners when runtime cores end.
+Only entire owner destruction or explicit source disposal ends that data promise;
+normal runtime end alone does not destroy raw data. These REAL detach/drop/capture
+witnesses remain required before full native capture/10B acceptance.
+
+D. Actual status and Ready attachment (replaces V3 §7)
+Core statuses are exactly Armed, Capturing, Complete, Interrupted. There is no
+Core Partial status. At applied begin, only Armed/Capturing become Interrupted with
+Binding. Complete remains Complete; a previous Interrupted(reason) keeps that first
+reason. Later abort/removal with Closed preserves a terminal status. Test every case.
+Generic Core attach permits a capture prepared before Ready, including a future-start
+window that will be interrupted at B. The concrete host's prepare_arm AND arm refuse
+while any replacement is pending/prepared/fading; their inputs do not escape the
+serial owner. This prevents that race in the concrete host without pretending Core
+itself rejects the generic case. Core invariant tests include the generic case.
+
+All unchanged V3 falsifiers still bind. The new Unavailable event, exact backend
+source-slot mapping, release predicates and packet PCM invariant are part of the
+final code/evidence review. The frame itself proves no new code or phase exit.

@@ -1,0 +1,56 @@
+I found one low-severity defect and no blocking ones. It only occurs on input that V1 itself refuses to load, and the loss is reported rather than silent. Everything below comes from reading the code; I ran nothing and have no runtime evidence. I made no edits, delegated nothing, used no MCP or shell, and did not open `.codex`.
+
+## Defect
+
+**1. Low: extracted automation lanes don't follow a pattern placement that the arrangement keeps after defaulting its `start` or `length_override`.**
+
+- **Source example.** Pattern 4 has two `{"Track":{"param":"Volume"}}` lanes (the same host-relative target twice) and one `{"Global":"MasterVolume"}` lane. The arrangement is `[{"pattern_id":4,"track_id":1}]` with `start` missing. The same happens with `"start":"bad"` or `"length_override":"bad"`.
+  - In pinned V1, `PatternPlacement.start: Tick` is required (`synth_sequencer/src/song.rs:259`), so V1 refuses to load this file. The best-effort policy covers it.
+- **Actual behaviour:**
+  - **The arrangement keeps the placement.** `arrangement/fields.rs:102-110` and `:155-162` set the start to 0 (policy `native_arrangement_start_zero_v1`). `:163-194` turns a bad `length_override` into an absence. A native pattern placement at tick 0 results.
+  - **The join drops it.** The automation join's `window` returns `Err(InvalidValue)` for the same record (`automation_join/occurrences.rs:190-203`). It then records `Omitted` at the whole record path `/song/arrangement/0` (`:178-180`).
+  - **Results per lane:**
+    - The two duplicate Volume lanes become relative clips with no placement at all.
+    - The Global lane gets the generated zero-length occurrence instead (`automation_join.rs:319-323`).
+    - A single host-relative lane would have stayed inline in the pattern and played at the defaulted tick 0, so the outcome for the same placement depends on how many lanes share a target.
+  - **The report contradicts itself.** The record-level `Omitted` expands to `DependentOmission` on every leaf of `/song/arrangement/0` (`report.rs:882-901`). The arrangement's rows still claim those same leaves (`pattern_id`, `track_id`, `start`, …) were transferred into a native placement. The report's final coverage check only requires at least one row per leaf (`report/project.rs:69-110`), so nothing rejects the contradiction.
+- **Expected, per your falsifier "relative lanes follow native placements":** extracted relative lanes should occur wherever the native pattern placement exists, or the report should not mark a retained record as wholly omitted.
+- **Why it's only Low:** nothing is falsely claimed as transferred, and the lost lanes are reported. The cause is two frames that disagree:
+  - The join frame (`phase-10d-work.md:5248`) says invalid start/window values "omit that occurrence without inventing a song clock".
+  - The arrangement's policy does invent a clock (start 0).
+  - The existing test `project_automation_join.rs:199-250` checks only the join's side, so the disagreement isn't exercised.
+
+## Checked and found correct (inferred)
+
+- **Track target, host-relative:** a missing or `null` `track` (object or positional form, e.g. `[null,"Pan"]`) stays host-relative. It maps Volume/Pan/Mute to `ThisTrackPerformanceMix` and Pitch to `ThisTrackPitch`. This matches V1's `#[serde(default)]` on `track` and `AutomationTarget::resolved`.
+- **Track target, explicit ID:**
+  - A non-null `track` goes to the fixed path. The ID is decoded as `LegacyTrackKey` (u16, same as V1 `TrackId`) and bound only to that source track's owner, and only if it is a present instrument track.
+  - A missing, ambiguous or invalid key gives `InvalidIdentity`. A removed owner or unreadable pool gives `DependentOmission`. No other track can be bound.
+  - The selector keys `volume`/`pan`/`mute`/`pitch` match the existing Mod Grid and saved-mod import mapping.
+- **Fixed lanes never take on a placement's host track.** Their placements use the generated automation track first (`track.or(occurrence.host)`), and the placement's `/track` row is sourced from the lane's `target`, not from the placement's `track_id`.
+  - A fixed occurrence needs the source host to exist in the census. This matches V1 skipping any placement whose track doesn't exist (`sequencer_engine.rs:798`).
+- **Global target:** only `MasterVolume` is accepted, as a string or `{"MasterVolume":null}`. It maps to the master bus `volume` and carries the capability noting that V1 writes stored state (V1 `apply_global_automation` stores the gain). Anything else is omitted as `InvalidValue`.
+- **Points match V1 decoding:**
+  - Tick is u32 in both. Values are decoded as f32 and clamped, matching V1's clamp; saturation and zero canonicalisation are reported.
+  - All V1 curve forms are handled: unit strings, `{"X":null}` objects with the child path reported, `{"Exponential":i8}` with -128 rejected, and the bare string `"Exponential"`, which V1 rejects, is repaired and reported.
+  - Positional `[tick,value,curve]` records and extra positional elements are handled.
+  - Colliding ticks are omitted as `UnsupportedKind`. An unsorted lane is emptied with `InvalidTopology`. Unknown fields are reported.
+- **Loop mode:** V1's `PlacementLoopMode` uses snake_case with default Repeat, the same as native `LoopMode`.
+- **Reporting:** the target, owner and parameter rows exist for the Track/Global paths, including unit-variant child paths and body unknown fields.
+
+## Test gaps (non-blocking)
+
+- No control resolves an explicit Track target to a missing, colliding or removed source ID.
+- `project_automation_targets.rs:148-151` checks only `TargetOwner::Track(_)`, not the specific owner or the `pitch` key.
+- No control covers an invalid Global payload or the `{"MasterVolume":null}` form on the join path.
+
+## Not inspected
+
+- Instrument and Module target semantics: source voice winners, the Script/ModMatrix/sampler branches, and V1 `route_sequencer_events`. I only confirmed their report field lists.
+- Internals of owner census resolution, `field_path`/`graph_field_path`/`TransferOrigin`, `decimal_changed`, and `UnitValue` zero canonicalisation.
+- What a Track-owner native key or the master bus `volume` actually does when compiled or run; I found no descriptor for it in `synth_project_v2`.
+- Whether the pattern draft index matches the final `/patterns/{index}` position.
+- The V1 `Pattern.automation` container's serde default.
+- `native_project_parameters.rs` beyond a grep, which found no automation-target controls.
+
+This audit doesn't approve the pending app/archive shipping dependencies or the native recovery format3, and it doesn't close full 10D.

@@ -1,0 +1,27 @@
+Observed isolated complete-producer failures before the two report repairs.
+Not accepted evidence of a passing conversion.
+
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 38.07s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 2 tests
+
+thread 'conversion::project::complete::tests::source_law_owner_losses::discarded_return_owners_report_every_source_leaf_and_keep_the_valid_sibling' (2452288) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_owner_losses.rs:26:69:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/song/return_busses/0/id") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test conversion::project::complete::tests::source_law_owner_losses::discarded_return_owners_report_every_source_leaf_and_keep_the_valid_sibling ... FAILED
+
+thread 'conversion::project::complete::tests::source_law_owner_losses::unknown_instrument_and_patch_values_are_reported_without_discarding_native_content' (2452289) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_owner_losses.rs:75:73:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/future_field/nested/0") } }
+test conversion::project::complete::tests::source_law_owner_losses::unknown_instrument_and_patch_values_are_reported_without_discarding_native_content ... FAILED
+
+failures:
+
+failures:
+    conversion::project::complete::tests::source_law_owner_losses::discarded_return_owners_report_every_source_leaf_and_keep_the_valid_sibling
+    conversion::project::complete::tests::source_law_owner_losses::unknown_instrument_and_patch_values_are_reported_without_discarding_native_content
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 384 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

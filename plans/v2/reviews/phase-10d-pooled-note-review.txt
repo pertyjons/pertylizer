@@ -1,0 +1,44 @@
+I found six defects in this scope. Five are high confidence. The first three affect the native graph content: the terminal choice, edge retention and duplicate handling.
+
+### 1. A node can become the output after its authored downstream stage is omitted
+- **Where:** `pooled/topology.rs:242-249`, `278-287`; the output row is reported at `pooled.rs:361-368`.
+- **Cause:** The longest-chain rule only looks at *retained* stream edges. A node whose authored stream edge was omitted (dependent omission, or a conflict) therefore becomes a terminal candidate. That adds a link to the output that the author never drew. The rack path handles the same situation differently (`racks.rs:283-290`, `311-322`): it falls back to `Source` and adds an explicit `native_retired_rack_omitted_terminal_source_output_v1` row.
+- **Trigger:** nodes `{"0":PG,"1":PG,"2":{"Future":{}}}` with connections `[0→1, 1→2]`.
+  - V1's authored terminal is node 2.
+  - The converter outputs `Node(1)` and reports it as `SourceType` `v1_note_grid_drawn_spine_terminal_v1`, not as a repair.
+  - The fixture at `project_note_graphs.rs:323-326` has the same problem: node 0 authored three stream consumers, all omitted, and it still becomes the output.
+
+### 2. An invalid `to_input` on a stream edge drops the whole edge
+- **Where:** `pooled/topology.rs:66-71`, `80-85`, `115-120`.
+- **Cause:** A present but invalid `to_input` (for example `256`, `-1`, `null` or `"x"`) makes `index` `None`. That fails the `NoteStream` arm, so the edge is omitted as `InvalidTopology`.
+- **Why it's wrong:** V1 ignores `to_input` on stream edges. Under ADR-0102 an invalid leaf gets its declared default (serde default `0`), so the edge should survive with the leaf reported. Instead, a supported edge is lost and the spine and terminal change.
+- **Trigger:** `{"from":0,"to":1,"port":"NoteStream","to_input":256}`. With `255` the same edge is retained, and that is the only value the test at line 379 covers.
+
+### 3. Identical duplicate edges are both omitted as conflicts
+- **Where:** `pooled/topology.rs:143-166`.
+- **Cause:** Writer and fan-out counting treats a byte-identical repeated connection as two writers and drops both.
+- **Why it's wrong:** V1's actual loader collapses exact duplicates into one before validation (`song.rs:682-686`, `note_graph.rs:1379-1381`). Identical rows don't conflict, so no winner needs to be chosen. Omitting both loses the authored edge and changes the spine.
+- **Trigger:** connections `[0→1, 0→1]` between two `ProbabilityGate` nodes gives no edges and `output = Node(0)`.
+
+### 4. Wrong-shaped collections skip the nested raw limits
+- **Where:** `pooled/source.rs:174`, `204`, `222`.
+- **Cause:** `filter(|_| raw.expected_shape)` runs before `node()` and `block()`. Members of a wrong-shaped `nodes` array, `connections` object or `node_positions` array are counted, but never bounded by the field or `configuration_entries` limits.
+- **Trigger:** `"nodes":[{"StepLfo":{"steps":[0,0]}}]` with `configuration_entries = 1`. The graph is omitted and conversion succeeds. The same node in a correctly shaped map under an invalid graph ID is refused (test case 3, line 419). This contradicts the declared rule that limits run before filtering, "including wrong-shaped collections". The test at line 423 only checks member counts.
+
+### 5. Missing note-book ordering guard
+- **Where:** `pooled.rs:92-100`.
+- **Cause:** `reserved_ordinals` only includes reserved note ordinals once the note book is installed (`reservations.rs:186-188`). `prepare_project_note_graphs` captures that set without requiring it. The track set (`track_set.rs:115`) and arrangement (`arrangement.rs:201`) both refuse this ordering.
+- **Trigger:** Prepare pooled graphs before `reserve_project_note_owners`. The trace then freezes an incomplete guard, so a final candidate whose Note Grid node, edge or layout reuses an omitted note's ordinal still finishes the report (`reporting.rs:18-40`).
+
+### 6. A non-empty `/note_graphs` is reported as a default
+- **Where:** `pool_defaults.rs:70-84`.
+- **Cause:** When the pool is absent or invalid and derived rack graphs exist, the final non-empty `/note_graphs` gets `SourceDefault` (`v1_note_graph_pool_default_then_derived_graphs_v1`) or `NativeDefault` (`native_empty_note_graph_pool_then_derived_graphs_v1`).
+- **Why it's wrong:** This is the "false whole-array default evidence" falsifier the track repair removed. The track branch (`pool_defaults.rs:86-99`) uses `SourceRepair` for both cases.
+- **Test gap:** The control at `project_note_graphs.rs:619-642` only checks the row count, so it can't distinguish the two classifications.
+
+Everything else I checked held:
+- **V1 wire and defaults:** defaults, field orders and enum forms for all twelve configs match V1; u8/u32 widening is classified as `SourceRepair`, and f32 values go through the active-build decoder before the unit clamp.
+- **Script and spans:** the empty Script default and the zero span replacements are explicit.
+- **Identity and topology:** map-key strictness, writer/fan-out conflicts on retained edges, cycle omission, and the longest-chain rule with smallest-key ties are correct on the retained edge set.
+- **Reporting:** report coordinates come from the final graph and layout positions, and the source, namespace, reserved-ordinal, equality and budget checks are in place.
+- **Driver:** the nine test names match the driver.

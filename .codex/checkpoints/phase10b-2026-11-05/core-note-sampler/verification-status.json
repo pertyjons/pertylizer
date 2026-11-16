@@ -1,0 +1,114 @@
+{
+  "evidence": {
+    "exit": 0,
+    "log": "final-evidence.log"
+  },
+  "python": {
+    "exit": 0,
+    "log": "python.log"
+  },
+  "project_lib": {
+    "exit": 0,
+    "passed": 186,
+    "failed": 0
+  },
+  "native_full": {
+    "exit": 101,
+    "passed": 199,
+    "failed": 1,
+    "ignored": 0,
+    "filtered": 0,
+    "log": "final-native-tests.log",
+    "failure": "untouched mandatory whole PCM positive at VoiceGroupExecutionUnavailable"
+  },
+  "core_lib": {
+    "exit": 0,
+    "passed": 1398,
+    "failed": 0,
+    "ignored": 1,
+    "filtered": 0,
+    "log": "final-core-lib.log"
+  },
+  "clippy_mixed_final": {
+    "exit": 0
+  },
+  "clippy_project": {
+    "exit": 0
+  },
+  "review": {
+    "state": "terminal",
+    "session": 53466,
+    "exit": 0,
+    "findings": 4,
+    "log": "initial-review.log",
+    "findings_read_and_reported": true
+  },
+  "partial_core_gate": {
+    "state": "terminal",
+    "session": 40495,
+    "runner_exit": 0,
+    "results": "gate/results.json",
+    "fmt": 0,
+    "workspace_build": 0,
+    "workspace_clippy": 101,
+    "failure": "new test reads feature-only NativeProgram.target under default config; author repair pending reader completion"
+  },
+  "phase_acceptance": false,
+  "whole_goal": "active",
+  "focused_review": {
+    "state": "terminal",
+    "session": 50652,
+    "exit": 0,
+    "remaining_findings": 1,
+    "log": "focused-review.log",
+    "last_finding": "missed ADR sentence; fixed and independently verified",
+    "remaining_findings_after_final_adr_verification": 0
+  },
+  "full_gate": {
+    "state": "live",
+    "session": 73297,
+    "pid": 1266271,
+    "results": "full-gate/results.json",
+    "known_failure": "step04 workspace tests failed old32vs44exactinventory before corrected12pathaddition; rerun fullworkspace command required",
+    "last_observed_completed_commands": 22
+  },
+  "adr_final_review": {
+    "state": "terminal",
+    "session": 82138,
+    "exit": 0,
+    "remaining_findings": 0,
+    "log": "adr-final-review.log"
+  },
+  "boundary_review": {
+    "state": "terminal",
+    "session": 93492,
+    "exit": 0,
+    "findings": 0,
+    "log": "boundary-review.log"
+  },
+  "boundary_tests": {
+    "exit": 0,
+    "passed": 18,
+    "failed": 0,
+    "log": "boundary-tests.log"
+  },
+  "evidence_after_boundary_control": {
+    "state": "terminal",
+    "session": 17634,
+    "exit": 0,
+    "log": "boundary-evidence.log"
+  },
+  "boundary_repair_gate": {
+    "state": "waiting_on_full_gate",
+    "session": 74304,
+    "pid": 1314144,
+    "script": "/tmp/phase10b-core-note-gate-tail.py",
+    "results": "boundary-repair-gate/results.json",
+    "commands": [
+      "cargo fmt --check",
+      "cargo clippy --workspace --all-targets",
+      "cargo test --workspace",
+      "git diff --check"
+    ]
+  }
+}

@@ -1,0 +1,95 @@
+CURRENT 2026-11-05: bounded MixedInstancePartition construction and pure quote.
+Whole10B goal ACTIVE; stop before10C-E, do not narrow or markcomplete. No commit,
+staging, merge, push, release or dependency/shipping/manifest/persisted/wire/unsafe
+change. No implementation delegation. Independent read-only Claude review allowed.
+Previous accepted milestone: RESUME-command-capture-review-and-fees-next.txt.
+User cargo clean request fulfilled previous turn:169456 files/183GiB removed;
+currently676GiB free after rebuild. Preserve checkpoint/logs outside target.
+
+CURRENT SIX SOURCE PATHS: partition-storage-paths.json. Pure quote+bounded builder,
+frozen old oracle and allocation/fault tests. Frame partition-storage-frame.txt;
+initial frozen hashes source-hashes-partition-storage.txt. build_partition now
+12 capacity-checked arrays, sortedroles/binarysearch, boolflags indexed by sorted
+role POSITION and actual plan row aftermembership check, same target classes,
+restoration order and first semantic errors. No RT/identity generation changes.
+Quote includes one complete shared body+9 retained arrays +3 construction scratch
+arrays. NOT full MixedTargetAdmission/MixedStreamControl/Native budget quote.
+Both fixtures assert public VoiceGroupExecutionUnavailable before private lowering;
+public fence MUSTremain, no conditional escape. New typed MixedTargetBinding
+storage stage/error returns refused input through existing admission failure.
+
+Initial independent Claude reader session67212 terminal0: NO BLOCKERS; five
+nonblocking points reported before repairs. Initial log copied adjacent.
+All5 repaired: accurate reserve/push labels; checked Layout extend/pad for shared
+body; getter test renamed/commented (Arcclone proves getter only, not holder fees);
+both original+new fixtures pin expected outcomes (voices3 onlysplit2/1 success;
+voices4 splits2/2,1/3,3/1 succeed; under/excess rangesfail); continuation's existing
+owned_heap_bytes now uses actual partition getter instead of old parallel sum
+missing shared ownership words. Other outer/controller fees remain open.
+Focused frame partition-storage-repair-frame.txt; final source frozen at
+source-hashes-partition-storage-repair.txt. No more edits during reader.
+Repair focused3tests terminal0 session12756. Earlier initial13faultloop and
+initial unpinned-success expectations failed then fixed; only final checks count.
+
+HISTORICAL PENDING STATE (superseded by FINAL TERMINAL STATUS below):
+Focused independent reader session85493; log /tmp/phase10b-partition-storage-repair-review.log.
+Gate pipeline session17121; logs /tmp/phase10b-partition-storage-final-{clippy,
+regressions,featureless,msrv,evidence,python}.log. Serial set-e pipeline includes
+CoremixedClippy; lib+mixed_transfer_rehearsal+mixed_source_bridge; featureless3;
+Rust1.98focused3; evidence; Python52; fmt; diffcheck. Poll same sessions toterminal,
+read/report reader findings BEFORE repairs. Focused reread only for boundary /
+quote / semantic repairs, no broad review restart. Don't diagnose hung from CPU.
+Pre-repair pipeline69145 terminal0, 1493libpass/2oldignored +134integrationpass/
+2oldignored, featureless3,MSRV3,evidence,Python52,fmt,diff all0. Reader67212terminal0.
+Not a complete repository or core gate and no whole10B acceptance.
+
+NEXT:
+Complete current focused reader/checks then update this checkpoint withterminal
+statuses/logs and source hashverification. Continue outer target admission quote:
+admit_input still has BTreeSet compiledslots/node/row expansion, controller stable
+sort/Arc, compiledslotsVec; needs bounded construction + pure full quote with
+semantic oracle. Partition contributes three independent fullviews in renderer+
+control+audio; controllers two fullviews. Then full plan/stream/minter/tokens/ended/
+one-shot/handle/bend/ingress/publication/packets/observation/reset old+new fees,
+actual hostqueue impl price (opaque generic queues don't expose backingbytes),
+then Native ledger and honest public group fence removal after prerequisites.
+Required native PCM positive still previously RED:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan.
+9PCMpass/1fail previously; devbinding rejects secondinstrument Track24. Nochange/
+rerun here. Recorded signal vs zero control must differ, later originalprobe
+sounds in both, both tracks retained. No filter/ignore/expectedrefusal/mute or
+independently mastered per-track renders. One full-project graph/CompiledPlan+
+merged exactstream+owning session+master aftersum. Native compiler remains tests/
+support; concrete production placement and specific shipping-edge approval still
+needed. All8 masterplan10B exits remain required (ops/adapters/V1 projection,
+revision reads/telemetry,capture/recovery/replace/overdub,pinnedjobs/symbolic,
+production compiler/host placement,finalcomplete/MSRV gates and independent review
++requirement audit). Preserve prior real grouped note/reset capture proofs and
+honest generic rawclose vs production recovery distinction. No10C-E work.
+
+NEXT OUTER-BINDING author inspection (no implementation yet):
+admit_input scans stream events in original order, rejects first unsupportedwriter,
+collects sorted unique NoteSlots, expands compiledslots in sorted order then live,
+chooses lowest overlappingnode and firstsorted out-of-partition row. Preserve all
+of this, not just set membership. Controller sort is currently STABLE bycell;
+replacing with unstable sort can change first refusedslot among duplicatecells.
+Use bounded stable sorting or explicit originalindex tiebreaker and chargeits
+scratch; no arbitrary std sort allocation bound. Arc controllers conversion may
+retain old inputVec while creating new shared slice: price old+new simultaneous
+construction, and full Arcbody for each retained view. Final binding also wraps
+plan+partition in Arc; account bodies and all plan/stream backing separately.
+
+FINAL TERMINAL STATUS 2026-11-05:
+Focused Claude reader85493 terminal0: NO DEFECTS in allfive repairs, read/reported
+before furtherwork. Log phase10b-partition-storage-repair-review.log adjacent.
+Final serial gate17121 terminal0: CoremixedClippy0warnings, fullmixedlib1493pass/
+2oldignored; integrations120+14pass/2oldignored; featureless3pass; Rust1.98focused3
+pass; evidence0; Python52pass; fmt/diff0. Focusedrepairedtests12756 also0. Alllogs
+copiedadjacent; NO remaining reader/gate process. No complete repo/coregate andno
+commit. No new ignores. Exact6finalhashes source-hashes-partition-storage-final.txt
+match reviewed frozenrepairhashes. Author independently compared frozenoracle
+against HEAD build_partition: EXACT body, only functionname/visibility changed;
+reader's lackofshell hashverification is now covered by authoractualcheck.
+Current slice accepted within declaredpartition scope; outerfullfee workremains.
+Goal ACTIVE, all10Bstillrequired; stopbefore10C-E. Proceed nextouterbindingwork
+without rerunning accepted checks unless newchange/failure/concern warrants it.

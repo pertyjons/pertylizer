@@ -1,0 +1,32 @@
+I found no defects in the counter/cut repair. I read the code only; I ran no tests or gates, and made no edits.
+
+**Exact counter control**
+- `preflight_recovery_open` now returns `next_recovery()?` (`recovery.rs:203`). That runs before `load_recovery` (`:219`) and before the mint in `open_loaded` (`:224`). The check doesn't change anything, so running it twice gives the same answer.
+- Between the preflight and the final writes, nothing changes `last_recovery`. `preflight_registration`, `check_destination`, `prepare_registration` and `check_extra` only read the recovery rows or touch the backend. The only other writers are `ensure_recovery` and `publication.rs:271`, and this path calls neither. So the incarnation written at `:256`–`:257` is exactly the one that was checked.
+
+**Semantic equivalence**
+- Lines `:251`–`:255` match `install_registration` (`lifecycle.rs:238-245`) exactly: same session lookup, same `ExpiredSession` error, the `id` clone, `last_session = ordinal`, then `slot.state = Some(state)`.
+- The direct `get_mut(...).and_then(Option::as_mut)` lookup of the recovery row is the same as `row_mut`.
+- `cleanup` is still read from `row.retiring` before `cancel_retirement()`, as before.
+- The order of the writes is unchanged: registration first, then `last_recovery`, then the row fields, then `offer = None`.
+
+**Failure atomicity**
+- Both mutable lookups (`:238-246`) can fail, but they come before the first write at `:254`. Nothing after the cut can fail. The two borrows are of separate fields, so Rust accepts them alongside the writes to `self.last_session`, `self.last_recovery` and `self.offer`.
+- The new comment at `:252-253` is accurate, and the stale "No fallible work remains" comment is gone.
+
+**Offer and capture custody**
+- The capture is created before the cut and only stored in the row afterwards. `offer` is cleared only on success.
+- If the counter is exhausted, the refusal happens before any load, so the offer, the row and the session table are untouched.
+
+**Root**
+- `root.rs:216` ignores the returned pair, and `host.open_recovered` runs the same preflight again on unchanged host state.
+- The order stays: offer and counter checks first, then the root's own admitted-row capacity check. A counter refusal therefore comes before root `Capacity`.
+
+**Test** (`tests.rs:1711-1735`)
+- The instance capacity is 1 and there are eight attempts, so a mint on any attempt would turn a later result into a mint-capacity error instead of `CounterExhausted`. That pins the order.
+- It also asserts:
+  - `registered_count == 0`
+  - every session is empty
+  - `host.offer == Some(offer.incarnation)`
+  - the slot's bytes are unchanged
+- The private-field access works because `tests` is a child module. `RecoveryIncarnation` derives `Debug` and `PartialEq` (`types.rs:126`), which `assert_eq!` needs.

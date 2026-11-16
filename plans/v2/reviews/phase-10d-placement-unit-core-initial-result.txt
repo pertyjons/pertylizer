@@ -1,0 +1,9 @@
+Initial placement-loop core gate: failed at command 7, cargo test --workspace.
+Commands 1-6 passed; 8-19 were not run. Runner exited 101.
+The new arrangement control increased the actual suite to ten passing tests.
+The independent feature-union harness still required the old nine-test summary,
+so project_tagged_tuning_reader_survives_json_feature_unions failed its inventory
+assertion. This was an author registration omission; no timeout/hang is claimed.
+Full log: /tmp/pertylizer-10d-placement-unit-core-gate/07.log
+The exact registration repair and its review are recorded separately. This
+failed attempt is retained and must not be presented as a passing core gate.

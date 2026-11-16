@@ -1,0 +1,10 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 6.96s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)
+
+running 2 tests
+test owned_patch::jobs::tests::queued_native_render_cancels_without_output_and_stale_start_refuses ... ok
+test owned_patch::jobs::tests::actual_render_and_analysis_keep_captured_audio_after_later_edits ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 202 filtered out; finished in 0.01s
+

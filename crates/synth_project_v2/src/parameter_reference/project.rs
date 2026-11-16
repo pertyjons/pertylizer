@@ -60,26 +60,7 @@ impl ProjectCandidate {
             }
         }
         for capture in self.dsp_graph_captures() {
-            for node in &capture.graph.nodes {
-                if let NodeDefinition::ModMatrix(matrix) = &node.definition {
-                    for slot in matrix.slots() {
-                        if let Some(ModulationSource::Parameter { address, .. }) = &slot.source {
-                            self.validate_parameter_owner(
-                                &TargetOwner::Node(address.node),
-                                &address.parameter,
-                                "mod_matrix.source.parameter",
-                            )?;
-                        }
-                        if let Some(address) = &slot.destination {
-                            self.validate_parameter_owner(
-                                &TargetOwner::Node(address.node),
-                                &address.parameter,
-                                "mod_matrix.destination.parameter",
-                            )?;
-                        }
-                    }
-                }
-            }
+            capture.graph.validate_parameter_selectors()?;
         }
         for grid in &self.mod_grids {
             for node in &grid.data().nodes {
@@ -152,33 +133,7 @@ impl ProjectCandidate {
                     field,
                     error: IdentityTableError::Missing(EntityIdentity::of(*id)),
                 })?;
-            match &node.definition {
-                NodeDefinition::Script(script) => Some(script),
-                NodeDefinition::Oscillator(_)
-                | NodeDefinition::Amplifier(_)
-                | NodeDefinition::Sampler(_)
-                | NodeDefinition::ModMatrix(_)
-                | NodeDefinition::AudioInput(_)
-                | NodeDefinition::Chorus(_)
-                | NodeDefinition::Compressor(_)
-                | NodeDefinition::Delay(_)
-                | NodeDefinition::Distortion(_)
-                | NodeDefinition::Envelope(_)
-                | NodeDefinition::Eq(_)
-                | NodeDefinition::Filter(_)
-                | NodeDefinition::Lfo(_)
-                | NodeDefinition::Limiter(_)
-                | NodeDefinition::Mixer(_)
-                | NodeDefinition::Mseg(_)
-                | NodeDefinition::Noise(_)
-                | NodeDefinition::Reverb(_)
-                | NodeDefinition::StereoOutput(_)
-                | NodeDefinition::LevelMeter(_)
-                | NodeDefinition::Oscilloscope(_)
-                | NodeDefinition::SignalMonitor(_)
-                | NodeDefinition::SpectrumAnalyzer(_)
-                | NodeDefinition::WavetableOscillator(_) => None,
-            }
+            script_definition(&node.definition)
         } else {
             None
         };
@@ -229,6 +184,81 @@ impl ProjectCandidate {
             | RelativeTarget::ThisSourceChannelMix(_)
             | RelativeTarget::ThisSourceInstanceTrim
             | RelativeTarget::ThisSourcePatchTrim => {}
+        }
+        Ok(())
+    }
+}
+
+fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::ScriptDefinition> {
+    match definition {
+        NodeDefinition::Script(script) => Some(script),
+        NodeDefinition::Oscillator(_)
+        | NodeDefinition::Amplifier(_)
+        | NodeDefinition::Sampler(_)
+        | NodeDefinition::ModMatrix(_)
+        | NodeDefinition::AudioInput(_)
+        | NodeDefinition::Chorus(_)
+        | NodeDefinition::Compressor(_)
+        | NodeDefinition::Delay(_)
+        | NodeDefinition::Distortion(_)
+        | NodeDefinition::Envelope(_)
+        | NodeDefinition::Eq(_)
+        | NodeDefinition::Filter(_)
+        | NodeDefinition::Lfo(_)
+        | NodeDefinition::Limiter(_)
+        | NodeDefinition::Mixer(_)
+        | NodeDefinition::Mseg(_)
+        | NodeDefinition::Noise(_)
+        | NodeDefinition::Reverb(_)
+        | NodeDefinition::StereoOutput(_)
+        | NodeDefinition::LevelMeter(_)
+        | NodeDefinition::Oscilloscope(_)
+        | NodeDefinition::SignalMonitor(_)
+        | NodeDefinition::SpectrumAnalyzer(_)
+        | NodeDefinition::WavetableOscillator(_) => None,
+    }
+}
+
+impl crate::graph::GraphDefinition {
+    /// Called after the shared census has checked graph-local address ownership.
+    pub(crate) fn validate_parameter_selectors(&self) -> Result<(), DocumentError> {
+        for node in &self.nodes {
+            if let NodeDefinition::ModMatrix(matrix) = &node.definition {
+                for slot in matrix.slots() {
+                    let source = match &slot.source {
+                        Some(ModulationSource::Parameter { address, .. }) => Some(address),
+                        _ => None,
+                    };
+                    for (address, field) in source
+                        .into_iter()
+                        .map(|address| (address, "mod_matrix.source.parameter"))
+                        .chain(
+                            slot.destination
+                                .as_ref()
+                                .map(|address| (address, "mod_matrix.destination.parameter")),
+                        )
+                    {
+                        let target = self
+                            .nodes
+                            .iter()
+                            .find(|target| target.id == address.node)
+                            .ok_or(DocumentError::Reference {
+                                field,
+                                error: IdentityTableError::Missing(EntityIdentity::of(
+                                    address.node,
+                                )),
+                            })?;
+                        address
+                            .parameter
+                            .validate_concrete(script_definition(&target.definition))
+                            .map_err(|cause| DocumentError::ParameterReference {
+                                field,
+                                owner: TargetOwner::Node(address.node),
+                                cause,
+                            })?;
+                    }
+                }
+            }
         }
         Ok(())
     }

@@ -1,0 +1,33 @@
+I found no blocking defects. All seven findings are repaired in the code, but three low-severity gaps remain, two in the controls and one in the work-log text. I read the code against the actual V1 sources (`session.rs`, `synth_engine.rs`, `patch.rs`). I only had read access, so I did not run any tests or check the source hashes; "the tests pass" is the author's claim, not mine.
+
+## Low-severity findings
+
+**L1. The negative case for the prefix-keyed port rename tests nothing.**
+- In `tests/graph_parts.rs:627`, connection 1 (`osc-2` declared Amplifier, port `left` → `amp-1.sync`) also closes a cycle, because connection 0 already created `amp-1 → osc-2`.
+- So if the code wrongly renamed the port based on the declared type, the row would still be refused as `invalid_topology` and the test would still pass. The oracle's second connection has the same confound (`best_effort_graph_parts.rs:229-232`).
+- Only the positive case (`amp-1` declared Oscillator gets renamed) actually tests the prefix keying.
+- The oracle also never runs V1's rename. It connects with `out_l` directly, which is a hand-copied expectation, not an actual V1 control of `migrate_stereo_out_port`.
+- The code itself is correct: `graph_parts.rs:684` keys the rename on `address.kind()`, which matches `session.rs:1356`.
+
+**L2. Two refusal paths in the frame have no test.**
+- **Moved node:** the only relocation control moves the whole inserts graph to another instrument (`tests/graph_parts.rs:723-750`). That fails at the instrument-pair check (`reporting.rs:98-103`) before the per-node lookup in `module.graph` (`reporting.rs:110-117`) runs. A node moved between the voice and effects graphs of the correct pair has no control. If that lookup were changed to search every graph, no test would fail.
+- **Omitted-owner refusal:** the check that refuses a candidate keeping either target graph (`reporting.rs:30-39`) is only tested on the accepting side. The omitted-owner test always has zero instruments.
+
+**L3. `phase-10d-work.md` still has outdated present-tense claims.**
+- The inventory paragraph says "Seven graph controls join the persistent eight-way JSON feature-union suite". `crate_boundary.rs` now lists nine, and the repaired section says nine.
+- The earlier "Three actual V1 development controls" also conflicts with the "Five" stated later.
+
+## The seven findings, checked
+1. **Voice/effect split:** fixed. The two target graphs must be distinct. Placement follows the declared kind, which matches V1's `create_and_send`. The final trace requires one instrument to own both graphs, finds each node in its assigned graph and rejects a pair taken from two instruments. Effect connections are refused, as in V1's `handle_connect` → `ModuleNotFound`.
+2. **Stale prefix:** fixed. The module is kept with its declared type and its scoped address, and gets a warning row on `/id`. The rename uses the address prefix (see L1 for the test gap).
+3. **Underflow:** fixed. `-1e-1000` and `-1e-50` now give a source-numeric row and a zero-canonicalization row whose evidence holds the decoded −0.0 and native +0.0 bits. The source-numeric row carries no evidence, which matches `parameter_object.rs:398-405`.
+4. **Resolution states:** fixed. A lookup returns Retained (with node, graph and kind), Omitted, Undeclared or InvalidAddress. The declared set comes from the same address count used for collisions.
+5. **Missing owner:** fixed. `MissingOwner` comes back as a success with the batch unchanged (tested: high water is +2, the two targets), and the doc comment states the parent's duty to omit the owner.
+6. **Pending kinds:** fixed. A known kind outside the catalogue is a fatal `PendingKind`, never `UnsupportedKind`. SignalMonitor is tested, and it has a native `NodeDefinition`.
+7. **Provenance:** fixed. The frozen hashes now cover `synth_engine.rs`, `instrument.rs`, `effect_chain.rs`, `graph.rs`, `commands.rs` and `module_factory.rs`, and all six are required by the conformance test. The real effect-versus-voice control covers all seven effect kinds; the 11 voice and 7 effect kinds together make up the 18.
+
+## Other checks, no defect found
+- **Boxed outcome:** `Retained { parts: Box<GraphParts>, trace }` is fine. The batch is dropped only on fatal errors, and the size-limit error leaves the allocation state unchanged (tested).
+- **Binding:** the report must use the same source document (pointer equality) and the same catalogue revision. Report locations come from the validated candidate the report was built on. Parameter traces bind their nodes in both graphs.
+- **Revision change:** the new catalogue revision is not pinned anywhere outside `catalogue.json`.
+- **Selected tests:** the nine test names and the "9 passed" summary in `crate_boundary.rs:1913-1927` exactly match the nine `#[test]` functions in `tests/graph_parts.rs`.

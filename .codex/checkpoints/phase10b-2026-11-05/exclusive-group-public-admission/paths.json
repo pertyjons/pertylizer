@@ -1,0 +1,11 @@
+[
+  "crates/synth_engine_v2/src/compile.rs",
+  "crates/synth_engine_v2/src/diagnostics.rs",
+  "crates/synth_engine_v2/src/ir/voice_groups.rs",
+  "crates/synth_engine_v2/src/ir/voice_groups/tests.rs",
+  "crates/synth_engine_v2/src/ir.rs",
+  "crates/synth_engine_v2/src/schedule/exact/storage.rs",
+  "crates/synth_engine_v2/src/schedule/exact/notes_storage.rs",
+  "crates/synth_engine_v2/src/ingress/group_tests.rs",
+  "crates/synth_engine_v2/src/stream/group_tests.rs"
+]

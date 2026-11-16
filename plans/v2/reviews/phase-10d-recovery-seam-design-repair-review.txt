@@ -1,0 +1,49 @@
+I've finished reading the proposal, the prior review and the current save host; here is the consultation. Nothing was run, edited or delegated.
+
+**Verdict:** resolution 2 closes its hole, and the core of 1, 5 and 6 closes theirs. Three contract holes remain that an implementer cannot fill without a decision, one of which reaches a stopping-rule falsifier. They block acceptance of the resolutions as stated.
+
+## Blocking
+
+**A. Reconnect is not bound to the reserved-root rule (resolutions 1 and 6).**
+- Resolution 1 validates "publication and same-host destination ownership" at acceptance. Resolution 6 states the reserved-root rejection only for "production destination admission".
+- A sidecar's `original` is untrusted text, and a cache archive is itself a valid version 3 archive carrying a publication. A sidecar naming another line's archive, with that capture's identity as `base`, passes the publication match.
+- Unless reconnect and every other active-path assignment (the `open_saved` registration at `lifecycle.rs:266`, Save As, Export) run the same reserved-root rejection, the falsifier "saved-path authority from unchecked sidecar text" is reachable. It also contradicts the proposal's "never treating a recovery capture's nonce as a saved-file witness".
+- Resolution 6 also says Disabled "forbids every recovery call" without saying whether a Disabled host still knows and enforces the reserved root. A Disabled host beside an Enabled process sharing the cache is the unprotected case.
+
+**B. Uncertainty has an exit only through a later autosave (resolutions 3 and 5).**
+- Resolution 3 defines recovery from an uncertain head for the next autosave only. Offer discard, post-Save cleanup, close and queue retry are all "exact conditional retirement", and resolution 5 says "retry must still compare exact head".
+- With a retained previous/attempted pair there is no single exact head. The resolutions do not say which member a retirement accepts, nor that finding the attempted retired head on reread is not success.
+- The first review's "superseded forever" outcome is therefore still reachable for any session that never autosaves again.
+- The offer's disposition after an uncertain discard is also undefined. If it stays pending it holds the host-wide autosave gate; if it resolves, a power loss can re-offer a head the user explicitly discarded.
+
+**C. Retry after a failed lazy allocation is undefined (resolution 4).**
+- Partial entries are "quarantined, not repaired", but the resolution does not say whether the session retries allocation on the next autosave.
+- If it retries, a persistent failure after the directory is created (for example a full disk) leaves one permanent catalogue entry per autosave tick. That is the original hole 4, now per tick rather than per open.
+- If it does not retry, one transient failure removes recovery for the session's lifetime.
+- The boundary between a clean retriable refusal (Busy before any entry exists) and a quarantining failure also needs stating.
+
+## Defects that need an explicit decision but hit no named falsifier
+
+**D. Queue-full refusal couples close to cache health (resolution 5).**
+- A hung owner of the operation lock, which is a required control, makes every retirement Busy. A pending offer forces Deferred, and managed replacement always defers (`managed.rs:77`).
+- After the queue fills, this host can no longer close or replace any document with a live head. Exiting the process produces the on-disk state the resolution already accepts ("next discovery may offer that line").
+- The refusal therefore gains no safety and turns another process's hang into a local denial. The proposal protects only manual Save from cache failure, so this is not a contradiction, but it should be accepted knowingly.
+
+**E. Non-regular rejection is check-then-open under a contract discovery does not have (resolution 1).**
+- `native_project.rs:1-2` does state the caller-serializes-namespace contract. Discovery, however, opens originals named by sidecar text in arbitrary user directories at startup, where no caller serializes anything.
+- A FIFO swapped in between check and open blocks. The static FIFO control passes; the race needs declaring as a limit.
+- Resolution 1 also names only "no longer matching / already owned". A missing or unreadable original at acceptance must map to Detached, as the proposal requires, not to a refused open.
+
+## Wording to fix
+
+- **Resolution 3 against 6:** "retains captured assets" is consistent with "no in-memory autosave snapshot" only if it means on-disk archives. Say so.
+- **Resolution 4, "no-I/O replacement commit":** true only for the managed path. `PreparedSaveClose::commit` and `PreparedSaveReplacement::commit` call the backend's retirement inside commit (`lifecycle.rs:42`, `lifecycle.rs:88`). Under the draft `retire`, that includes decoding the whole live archive.
+- **Resolution 4 against the approved text:** the proposal says "every ordinary native open/new admission obtains a fresh line identity". Lazy allocation is observably equivalent but departs from the letter; record it as an amendment.
+
+## Closed
+
+- **Resolution 2:** offer custody of the observed head, base transfer without a clean marker, and exact conditional discard close the hole.
+- **Resolution 5, clean-close retirement:** an uncertain manual replacement cannot reach it, because an Invalidated marker observes as Dirty (`save.rs:237-246`).
+- **Resolution 6, manual Save cut:** deleting the path-keyed probes is consistent with fencing by token. A hard link from outside the cache is harmless under atomic replacement.
+
+Stopping rule: A, B and C block; D and E need a recorded decision; the wording items do not block. Repairs to A and B change a safety boundary and need a focused reread.

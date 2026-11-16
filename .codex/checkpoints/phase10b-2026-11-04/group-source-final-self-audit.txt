@@ -1,0 +1,13 @@
+Initial independent and focused reviews terminal0, no blockers; each finding
+reported before repair. Initial foreign-plan counter and quote error taxonomy
+repaired and accepted by focused reread. Default test configuration repair also
+accepted. Last focused findings: publicerror documentation and missing zero-second/
+three-range rejection cases, both low. Final self-audit repaired only these:
+identity.rs error doc/text covers quoting before table exists; groups/tests.rs
+adds2badshape rows. No enumlayout/sourceauthority/fee/contract/method change.
+9/11 source hashes still matched focused reviewed tree; only those2files differed
+as expected. No additional broad/focused reader required by AGENTS rule6.
+Final47group+38featureless+47MSRV,Clippy0,evidence+Python52,fmt/diff/hashes pass.
+Full1486lib/203integration passed after semantic repairs; final doc/Display text
+and2extra testrows do not alter source/fee/RT behavior. Those broad results reused.
+No fullrepository qualification, no commit, no publicgroupcompile/nativeacceptance.

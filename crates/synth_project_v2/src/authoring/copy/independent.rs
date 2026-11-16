@@ -101,7 +101,7 @@ impl OpenInstanceRegistry {
             &target.document().data().allocation,
         )?;
         let context = CopyContext {
-            source,
+            source: super::source::CopySource::Project(source),
             destination: CopyDestination::NewDocument(Box::new(target)),
             census,
             closure,
@@ -111,7 +111,7 @@ impl OpenInstanceRegistry {
             source_is_destination: false,
         };
         let mut bindings = context.model_bindings()?;
-        for instrument in &context.source.document().data().instruments {
+        for instrument in context.source.instruments() {
             match instrument.performance.tuning {
                 TuningSelection::ProjectDefault {} => bindings.bind_default_tuning(
                     instrument.id,

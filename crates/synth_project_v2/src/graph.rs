@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use synth_core::params::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 
 use crate::{
-    document::DocumentWalk,
+    document::{DocumentError, DocumentWalk},
     identity::{EdgeId, GraphId, NodeId, PersistentId, SampleMapId},
     identity_table::{EntityIdentity, EntityOwner},
     sampling::UnitValue,
@@ -22,7 +22,8 @@ use crate::{
 };
 
 /// Structural graph location; ordered containers carry a separate node order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum DspGraphRole {
     Patch,
     Channel,
@@ -142,6 +143,19 @@ pub struct GraphDefinition {
 }
 
 impl GraphDefinition {
+    /// The same retained Script binding rules apply wherever this graph is owned.
+    pub(crate) fn validate_script_bindings(&self) -> Result<(), DocumentError> {
+        for node in &self.nodes {
+            node.definition
+                .for_each_script(node.id, &mut |owner, script| {
+                    script
+                        .bindings()
+                        .validate_in_graph(self)
+                        .map_err(|cause| DocumentError::ScriptBinding { owner, cause })
+                })?;
+        }
+        Ok(())
+    }
     pub(crate) fn canonicalize(&mut self) {
         self.nodes.sort_by_key(|node| node.id);
         self.edges.sort_by_key(|edge| edge.id);
@@ -149,6 +163,16 @@ impl GraphDefinition {
 
     pub(crate) fn walk<O: PersistentId>(&self, owner: O, walk: &mut DocumentWalk) {
         walk.owned(self.id, owner);
+        self.walk_contents(walk);
+    }
+
+    /// A standalone DSP graph is a real census root, not an invented patch.
+    pub(crate) fn walk_root(&self, walk: &mut DocumentWalk) {
+        walk.root(self.id);
+        self.walk_contents(walk);
+    }
+
+    fn walk_contents(&self, walk: &mut DocumentWalk) {
         for node in &self.nodes {
             node.definition.walk(node.id, self.id, walk);
             walk.register_dsp_node(node.id);

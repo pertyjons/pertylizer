@@ -1,0 +1,27 @@
+    Blocking waiting for file lock on build directory
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2.75s
+     Running tests/crate_boundary.rs (target/debug/deps/crate_boundary-c4df6535a7302083)
+
+running 18 tests
+test only_the_lowering_feature_activates_the_optional_dependency ... ok
+test the_experimental_crate_reaches_nothing_the_work_list_forbids ... ok
+test the_workspace_lists_the_crate_as_a_member ... ok
+test the_shared_shim_pin_rejects_extra_items_even_with_a_direct_name_mention ... ok
+test only_project_conformance_tests_may_name_the_project_oracle ... ok
+test only_the_measurement_harnesses_reach_the_experimental_crate ... ok
+test project_native_value_oracle_is_test_only_and_named_by_conformance_consumers ... ok
+test line_leading_lowering_path_attributes_keep_declared_entry_points ... ok
+test line_leading_path_attributes_in_the_experimental_crate_stay_in_its_package ... ok
+test project_legacy_oracle_is_dev_only_and_named_by_conformance_tests ... ok
+test only_named_nonshipping_consumers_reach_it_by_default ... ok
+test enabling_the_lowering_feature_adds_exactly_one_dependent ... ok
+test nothing_that_ships_depends_on_the_experimental_crate ... ok
+test no_feature_of_any_crate_adds_a_second_dependent ... ok
+test application_saved_value_project_consumer_is_dev_only_under_every_feature_and_target ... ok
+test native_sample_map_widget_uses_normal_project_data_without_an_engine ... ok
+test project_document_serializes_in_an_independent_normal_dependency_consumer ... ok
+test no_shipping_feature_forwards_the_mixed_transfer_rehearsal ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.18s
+

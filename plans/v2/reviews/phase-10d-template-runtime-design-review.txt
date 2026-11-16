@@ -1,0 +1,36 @@
+I found two blocking holes. Within this table, the two-target attribution is not a blocking hole as long as it is reported as depending on the declared binding. I made no edits and did not delegate any of the review.
+
+## Blocking holes
+
+**1. Filter Sweep fails by the method's own rules, and its positive control can't be built on the same route.**
+- **What the compiler accepts:** for an edge into a Filter, it only accepts port `in` with an audio signal. An Envelope (a control signal) is only accepted into an Amplifier's `cv` port. Anything else is refused as `unsupported(edge.id, "target port/domain")` (`crates/synth_project_v2/tests/support/owned_patch.rs:1529-1545`).
+- **Why Filter Sweep hits this:** every earlier check passes. Filter 4's fields are all inside the allowed subset, Envelope 5 passes, Envelope 5 is the only Envelope so it becomes the gate (`:1402-1418`), and the host Sampler preflight passes. So the first refusal is always the copied edge 6 (`5.out -> 4.cutoff_cv`), which the method says must be retained.
+- **Why that refusal can't be admitted:** the method admits only a mapped *Node* Unsupported and the one graph-owned two-target refusal. The preset predicate it reuses only looks at nodes (`standalone_runtime_probe.rs:124-230`). An edge-owned refusal is in neither class, so the explicit table produces a guaranteed failure that the method never mentions.
+- **Why no same-route control exists:** the external-Sampler host has no Amplifier. A Filter/Envelope control's Envelope can therefore only be wired to `cutoff_cv`, which is refused the same way. The alternative is to leave it unwired. It then becomes an `InertNode`, and the gate falls back to the Sampler, which is converted to `NoteSampler` (`:1412-1418`, `:1465-1487`). The actual case gates on source Envelope 5 with a plain Sampler, so that is a different route. The "same route, compile and render audible audio" requirement can't be met for this host family.
+
+**2. The Matrix-host rows can qualify a template while only host audio is observed.**
+- In Vibrato LFO and Slow Modulation, the template's only contribution is a lowered LFO that modulates a host Filter through a host Matrix. All audible signal comes from the host Sampler, Filter and Amplifier.
+- The qualifying evidence is "at least one mapped authored node is lowered" plus "nonempty, finite post-latency samples", and the peak is only an observation. Both are satisfied whether or not the LFO has any effect.
+- **Depth isn't pinned:** depth is `slot.amount × scale` (`owned_patch_modulation.rs:149-152`), and `ModulationDepth::new` accepts 0.0 (`synth_engine_v2/src/ir.rs:761-772`). The table never pins the slot amount. Even with a non-zero amount, a 0.1 Hz sine starting at phase 0 changes almost nothing over a single-note render.
+- **The falsifier is too narrow:** "a compiled program with only host authored nodes" doesn't catch a mapped node that is lowered but has no influence.
+- **The control has the same gap:** the LFO control for this host also renders audible host audio whether or not the modulation route works, so it can't fail on a defect in the template's route.
+- **Contrast with the other families:** the source node sits on the signal path in the Filter Sweep and Channel hosts, and drives both Amplifiers' CV in the two-Amplifier host. The Matrix family is the only one where it doesn't.
+
+## The two-target asymmetry
+
+- **The count matches the compiler:** "active" means the undirected connected component reachable from the selected output (`owned_patch.rs:1148-1162`). It also includes nodes activated by Matrix routes, but those can only be LFOs (`owned_patch_modulation.rs:102,156`). A source-only count of active Envelopes therefore matches what the compiler checks.
+- **Ordering is as the method assumes:** the host Amplifiers are authored first, so they get lower IDs than the inserted nodes (`copy.rs:294-304`). They are checked before the source Envelopes. Dual Envelope then refuses on Envelope 5 with the owner being the destination Patch graph, as the method expects.
+- **What the control isolates:** the control keeps the host nodes and wiring the same and changes only how many source Envelopes there are. That isolates exactly the compiler's condition.
+- **The caveat:** the property is created by host wiring, not taken from the template. Dual Envelope has no edges and no output, so neither Envelope is active in the source package itself. The preset method checks graph refusals in the unchanged source graph (`phase-10d-preset-runtime-method.md:75-78`). Run against Dual Envelope's own graph, that check would report "missing graph output", not two targets.
+- **Verdict:** the refusal is honestly attributable to "this template with both of its Envelopes bound as declared", not to the template alone. That is acceptable only because the method pins the explicit bindings. I don't consider it blocking.
+
+## Factual claims I checked against the data and code (all accurate)
+- The namespace bytes are `0x63` (99).
+- The effect packages have no edges and no exposed ports, and Subtractive 101 has no exposed interfaces.
+- AM Synthesis keeps only the `6.out -> 7.cv` edge.
+- FM Pair's Envelope 8 is unconnected.
+- Every package has a null output, so `UseTemplateOutput` would return `OutputUnavailable`.
+- The root graph and layout are not part of the closure that gets mapped.
+- `copy_plan().mappings()` exists.
+
+One naming point: `HostModulationContainer` is a new receipt label, not an existing variant. The compiler emits `ModulationContainer(node)`, and the existing normalizer `unwrap()`s an inverse lookup that will fail for the host Matrix (`standalone_runtime_probe.rs:274-275`). The method already says the receipt needs this distinction, so this is implementation work, not a blocker.

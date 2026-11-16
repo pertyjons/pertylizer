@@ -1,0 +1,39 @@
+I did the reread myself: no edits, tests, builds, MCP calls or delegation. **One concrete blocker remains, in repair 1's actual test code.** The design is sound for both questions.
+
+## Repair 1: probe at tick 400
+
+**The design closes the gap.** In the zero-PCM run, the only other sound sources are the recorded sampler, which has all-zero PCM, and the master effects, which the fixture empties (`owned_patch_cases.rs:47-49`). So sound in the probe window can only come from the original instrument.
+- If its requests are filtered out or its channel is muted, the run is silent and the test fails.
+- If the recorded track is routed to the original's sampler, the control's first window is no longer silent.
+- If the recorded sampler is dropped, the signal and zero-PCM runs give the same output.
+- Together with the document check (two instruments, original ID kept, lines 722-730), this rejects keeping the IDs while the original doesn't play.
+
+The timing also works. At 120 BPM, 960 ticks per quarter note and 44.1 kHz, one tick is about 22.97 frames, so tick 400 is about frame 9188 and the trigger onset at tick 120 is about frame 2756. Call the start of the first window frame S. The existing difference check needs that onset inside the first window, so S ≤ ~2756. Then the probe starts after the first window ends (S + 5120 ≤ 9188) and inside the second (9188 < S + 15360). The running replacement continues the transport rather than restarting it (`owned_patch_runtime.rs:531-535`).
+
+**Blocker: the probe makes the fixture invalid, so the test fails before it reaches the refusal it is meant to show.** `committed_pcm_window` pushes the probe into `data.patterns[0].notes` (line 700) but never adds `probe.id` to `note_order`, and the fixture lists that order explicitly (`note_rack_fixture.rs:59`). The failure path:
+- `ProjectCandidate::validate` runs `validate_structure` (`document.rs:632`).
+- That calls `Pattern::validate_structure`, which returns `PatternError::NoteOrder` when the notes and `note_order` differ (`patterns.rs:95-99`).
+- Pattern `canonicalize` only sorts `notes` (`patterns.rs:70-73`), so nothing fixes this.
+- `service_from_candidate` then panics at `.open(data, assets).unwrap()` (`owned_patch_runtime_tests.rs:59-61`), from line 706. That is before the first activation, the commit and the second-instrument compile.
+
+So "still RED at actual second-instrument refusal" is false for the current code, and no part of the witness has run, not even the single-instrument pre-commit compile.
+
+Once that is repaired, one risk is unverified (not a blocker): the probe is A4 at 400..432, inside the crossing note, which is also A4 at 0..960. That means the first activation must accept overlapping notes on the same key. Only a run can show whether it does, and that it then stops at the intended refusal.
+
+## Repair 2: zero-voice groups
+
+**Settled at design level.**
+- Named groups go through a fallible constructor that rejects zero, and private fields block any unchecked path. So every per-group count reaching `fits_within` is at least 1.
+- That means the `declared.get() == 0 ||` shortcut (`report.rs:636`) never applies to a named group, and both range ends are always compared.
+- The offending group is the smallest identity out of range, reported with its real count. `first_refusal` then refuses and names the new `IrObject::Instrument` contributor.
+- If the scalar maximum is zero while groups exist, it fails the max-equals-scalar consistency check before admission.
+- The legacy all-empty case keeps its existing scalar meaning, as stated, and doesn't claim group quotas.
+- A mix where some instrument scope has no group falls under the design's rejection of missing groups.
+
+## Design accepted vs. still missing
+
+- **Accepted design:** both V3 answers, the tick-400 probe method and the nonzero `VoiceGroup` constructor, close the gaps they target. I found no false claim or contract hole in the design text.
+- **Implementation:** there is no `VoiceGroup` and no `IrObject::Instrument` anywhere in `crates/`. The scope prerequisite exists (`ExecutionScope::InstrumentVoice` and `is_voice()` at `ir.rs:162-171`, with matching validation changes). It doesn't enable canonical multi-instrument compilation and claims no quotas.
+- **Runtime evidence:** none. The positive test doesn't reach the commit or the refusal because of the `note_order` fault. After that repair it has to be run to confirm it stops at the second-instrument refusal; until then the probe-window claims remain unobserved.
+
+REVIEW_EXIT_STATUS=0

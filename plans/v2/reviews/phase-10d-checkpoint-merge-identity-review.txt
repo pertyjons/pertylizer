@@ -1,0 +1,28 @@
+I found no blocking defects in the repair. I read the code and tests only; I have no shell in this session, so I didn't compile or run them.
+
+## Why the earlier finding is fixed
+
+- **Existing root, case-variant path (the old defect):** `location` keeps the typed case for an existing directory. When `possible_prefix` reaches `native-recovery` and `NATIVE-RECOVERY`, both names exist, so it compares them with `same_existing_identity` (`native_recovery_root.rs:82-88`). On a case-insensitive filesystem they are the same directory, so the walk continues and the path is reserved. On a case-sensitive filesystem they are different directories and the path is correctly admitted.
+- **Only one side exists:** both partial paths sit in the same parent directory, because every earlier component matched by bytes or by identity. If one name is found and the other is not, the missing name can't be a case alias of the existing one. Returning "not a prefix" is therefore sound in both directions. That covers a missing destination child against an existing root, and a missing root against an existing sibling.
+- **Neither side exists:** this still falls through to the conservative ASCII case-insensitive rule. Non-ASCII differences are treated as a possible match, as the comment at lines 61-63 says.
+- **Case-mismatched ancestors:** this also closes a related gap I hadn't raised before. A missing root whose existing ancestor was typed in a different case (`/d/Cache/native-recovery` versus `/d/cache/...`) now matches through identity at the ancestor.
+- **Direct check:** the direct `starts_with` test at lines 51-52 is now `possible_prefix`, so it gets the same identity handling.
+- **Identity helper:** `same_existing_identity` follows symlinks and compares `dev`/`ino` on Unix and `same_file::is_same_file` on Windows. The `same-file` dependency is Windows-only (`Cargo.toml:164-166`), which matches the `cfg`. Bind mounts and other aliases compare as identical, so they are conservatively reserved.
+- **Failing closed:** if a path disappears between `try_exists` and `metadata`, the `Io` error refuses admission. Callers already serialize namespace changes, according to the module doc.
+
+## Tests
+
+- `existing_root_uses_identity_for_case_variants` takes whichever branch the temp filesystem supports:
+  - On a case-insensitive filesystem, the variant must be reserved.
+  - On a case-sensitive one, a separately created variant must have a different identity and be admitted.
+  - It also unit-tests same and distinct identity directly, so the comparison is covered on every platform.
+- The Unix symlink test calls `possible_prefix` with paths that aren't canonicalized. That reaches the identity branch on a filesystem where case doesn't matter.
+- The existing callers' tests still hold under the new logic:
+  - `native_project/tests.rs:794`, `:821`: the Unicode test's `Låtar` and `.cache` are distinct existing directories, and `Låt.ptz.zip` is a missing file next to an existing directory.
+  - `native_recovery/tests.rs:682`: the symlinked parent resolves to `outside`, a different identity.
+
+## Not blocking
+
+- On platforms other than Unix and Windows, any destination whose path has an existing component that differs from the root's (almost every save) now fails with `Unsupported`. That is the intended refusal; it just means such platforms effectively can't save.
+
+Because the repair is on the admission boundary, the gate still needs the actual test run before commit.

@@ -1,0 +1,34 @@
+**Verdict:** the proposed seam does not contradict the approved proposal in direction, but it has six holes an implementer cannot fill without making a contract decision. They block acceptance of the seam design as stated.
+
+The worktree changed while I read it: `recovery_base_publication` appeared in `save.rs`, `publication.rs`, `lifecycle.rs` and `managed.rs` mid-session. Findings are against that moving state; nothing was run or edited.
+
+## Blocking holes
+
+1. **Base validation only at discovery.** The proposal requires validating the exact current publication and destination ownership "before assigning that path". Your design validates at discovery, but an offer can sit unanswered while the original is replaced. `open_recovered` (`recovery.rs:222-233`) today assigns whatever path `load_recovery` returns. Without revalidation at open, and a defined downgrade on mismatch, two falsifiers are reachable: stale head offered over a different publication, and sidecar text as path authority.
+
+2. **A claimed offline line carries no observed-head capability.** Your design issues observed heads only from autosave publication. Offer discard, manual Save right after a recovered open, and Discard close all need the inherited head's exact capability. Without it, "retire only the session's observed head" cannot be met for a recovered line. Recovered sessions also register with `recovery_base_publication: None` (`lifecycle.rs:231`), so their next head would name an original with no base.
+
+3. **Uncertain sidecar publication has no outcome.** `write_recovery` is binary and its contract says `Err` means the previous destination is untouched (`types.rs`, `SaveBackend` doc). After a failed post-rename sync, the session's observed head is ambiguous between the previous and attempted head. Exact conditional retirement then reports "superseded" forever; loosening it deletes an uncertain closure. The design names no third outcome.
+
+4. **Eager line allocation collides with the absence rule.** The proposal says a line with a missing sidecar is quarantined and its coordination file is never removed. A line allocated at registration that never autosaves is indistinguishable from that, so every open leaves a permanent quarantined entry in the inspection catalogue. Allocation also cannot run in the no-fail commit paths (`managed.rs:72-87`, the `ReadyManagedReplacement::commit` doc), and prepared guards promise no recovery change on drop.
+
+5. **Line-claim lifetime versus session lifetime is unstated.** Recovery rows outlive their session for deferred or failed cleanup (`finish_close_deferred`, `retry_cleanup`). If the lock drops at close, another process can claim and offer a head that is pending retirement. If it is kept, the design does not say who owns it. Clean close also leaves a non-retiring head on disk (`lifecycle.rs:428-434`), for example after autosave then undo back to the saved state. With path slots that head was later overwritten; with lines it becomes a base-matching normal offer after a clean exit.
+
+6. **Manual Save still touches the cache before the cut.** `publish_request` calls `recovery_slot`, `discover_recovery` and `recovery_exists` (`publication.rs:77-106`). `check_destination` also compares the target against every recovery row path (`lifecycle.rs:147-155`), and `same_destination` returns `AliasIdentityUnavailable` when both names are missing. With opaque handles, either that protection against Save As onto a cache-owned file disappears, or a cache-path probe stays ahead of the write. The design does not say which.
+
+## Non-blocking, but must be resolved in the migration
+
+- **Untitled restriction:** `UntitledSessionOwned` (`lifecycle.rs:165-176`, `529-535`) contradicts "every admission obtains a fresh line".
+- **Policy scope:** `RecoveryPolicy` is host-wide and fixed at construction, and `request` refuses autosave on it. Per-session allocation failure needs per-session state.
+- **Lock contention:** a nonblocking operation lock makes refusal routine with two live processes. `publish_next` drops the failed request without retry, so "busy" needs to be distinguishable from failure for autosave and post-Save retirement.
+- **Non-regular originals:** `load_project` checks `symlink_metadata` and then opens (`native_project.rs:86-93`). That is check-then-open and rejects symlinks outright, so reusing it for discovery fails the FIFO and symlink controls. A nonblocking open may need a new dependency edge, which needs approval.
+- **Same-host ownership:** a normal offer whose original is already live in the same host hits `DestinationOwned` in `open_recovered`. The outcome needs defining.
+- **Storage grant:** retained autosave captures count against `limits.storage`, which manual `request` also checks, so recovery retention can refuse a manual Save with `Capacity`.
+- **V1 recovery:** `crates/pertylizer/src/recovery.rs` is a separate path-and-timestamp store with age and count pruning. "All repository consumers" should say whether it is in scope; its pruning must never reach the new cache.
+
+## Consistent with the proposal
+
+- Export never retires.
+- FIFO ordering fences an autosave queued before a manual Save.
+- The confirmed-witness split is landing with a test (`tests.rs:1897-1945`).
+- Uncertain Save As to a non-active target leaves the session state unchanged.

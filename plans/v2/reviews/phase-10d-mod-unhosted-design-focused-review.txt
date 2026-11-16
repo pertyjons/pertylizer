@@ -1,0 +1,29 @@
+**Verdict: the revised frame can proceed to implementation.** B1 and B2 are both resolved. I found no new law, clamp, reason or wire change, and no approval or contract hole that an implementer can't fill. This approves the frame only. It does not accept any implementation, and Phase 10D remains incomplete.
+
+## B1: source-law rows on unhosted nodes, now resolved
+
+- **The ADR allows it.** ADR-0102 lines 64–71 make the pinned catalogue's setter/default/clamping law the required step before any native fallback. Lines 64–65 apply this "even if a native execution consumer is unavailable". Lines 115–118 define that law as the frozen catalogue, checked against V1 in development tests. Nothing makes it depend on V1 having actually built the node. So applying that law is not a "new clamp" under line 75, because line 75 only bans laws outside the catalogue.
+- **The existing reasons keep their meaning.**
+  - `phase-10d-report-export-v2.md:46` says `source_setter` identifies the V1 setter *law*. It does not say V1 executed it.
+  - `phase-10d-report-export.md:57` says `policy` names the producer's declared rule.
+  - The original objection was that a row would falsely imply V1 ran the law. Distinct unhosted policy names plus a per-node "factory unhosted" disclosure remove that implication.
+- **SourceNumeric describes something V1 really did.** `ModuleNode.params` is decoded at load for every node, hosted or not.
+- **AudioScript's `UnsupportedKind` follows established practice.** The same reason is already used per role for a non-effect kind in an effect chain (`graph_parts/effect_chain.rs:163-164`) and for the unsupported Kinetic output (`matrix/nodes/reporting.rs:261`). The loss is covered by the user's 2026-10-26 approval for explicit loss of unsupported objects (ADR-0102 lines 47–49).
+
+## B2: unchanged transfers, now resolved
+
+Unchanged authored values are reported as `Exact`, which matches ADR-0102 line 83. They get the same row as the hosted voice path (`parameter_object.rs:874-880`). Execution differences go to Unqualified rows (lines 84–86).
+
+## Missing parameters reported as NativeDefault: allowed, and the value matches
+
+- **The report contract allows it.** `report.rs:1042-1052` accepts `Normalized(NativeDefault)` at a missing member. This matches `phase-10d-report-export.md:58-59`.
+- **The stored value is identical either way.** `NATIVE_DEFAULT_POLICY` is the frozen V1 constructor (`native_values.rs:20-22`). The hosted path reports the same value as `SourceDefault`, so the two paths differ only in label, never in stored value.
+
+## Non-blocking items
+
+1. **Name a separate policy for missing-parameter defaults.** `frozen_constructor_native_defaults_v1` is declared as the fallback for *invalid* leaves (`native_values.rs:20`). Reusing that name for keys that are simply absent would quietly widen what it means. Its `ValueChange::NativeDefault` form is also defined as "after an invalid source leaf" (`phase-10d-report-export-v2.md:36`). Missing keys should therefore use the `Normalized` form, as the frame says, under a separately named policy. Don't send them through the existing `DefaultField { native: true }` branch.
+2. **The edge disclosure only covers one direction.** It mentions edges *from* an unhosted node. V1 skips cables in both directions (`mod_grid_build.rs` step 2), so a cable *into* an unhosted node also behaves differently. The per-node unhosted capability covers this in substance, but the tests should include an inbound cable.
+3. **Unhosted policy names should only cover catalogue laws.** Negative-zero canonicalization (`native_zero_canonicalization_v1`) and native-default rows are native rules. They should not be relabelled under the unhosted catalogue-interpretation names.
+4. **Update the frame's closing wording.** It still says "do not implement until that consultation resolves it" and "This frame is not yet accepted". After this read, that should be updated by mechanical repair, without needing another review.
+
+For the record, these were read but not checked here: the external-target reread, the Matrix review and every other scope.

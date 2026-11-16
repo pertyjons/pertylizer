@@ -1,0 +1,377 @@
+{
+  "gate": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit": 0,
+      "seconds": 22.4,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit": 0,
+      "seconds": 0.27,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit": 0,
+      "seconds": 7.03,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit": 0,
+      "seconds": 9.68,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit": 0,
+      "seconds": 7.98,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit": 0,
+      "seconds": 5.16,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit": 0,
+      "seconds": 109.26,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit": 0,
+      "seconds": 3.75,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit": 0,
+      "seconds": 4.64,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit": 0,
+      "seconds": 5.56,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit": 0,
+      "seconds": 26.42,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit": 0,
+      "seconds": 32.05,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit": 0,
+      "seconds": 1.55,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit": 0,
+      "seconds": 5.19,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit": 0,
+      "seconds": 9.24,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit": 0,
+      "seconds": 29.88,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit": 0,
+      "seconds": 0.56,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit": 0,
+      "seconds": 0.15,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit": 0,
+      "seconds": 11.7,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit": 0,
+      "seconds": 4.96,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit": 0,
+      "seconds": 6.07,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit": 0,
+      "seconds": 3.38,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit": 0,
+      "seconds": 3.11,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit": 0,
+      "seconds": 6.02,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit": 0,
+      "seconds": 36.69,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit": 0,
+      "seconds": 4.37,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit": 0,
+      "seconds": 1.97,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit": 0,
+      "seconds": 4.78,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit": 0,
+      "seconds": 0.08,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+      "exit": 0,
+      "seconds": 0.07,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit": 0,
+      "seconds": 0.1,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+      "exit": 0,
+      "seconds": 0.09,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    },
+    {
+      "command": "git diff --check",
+      "exit": 0,
+      "seconds": 0.09,
+      "hashes": {
+        "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+        "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+        "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+        "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+      }
+    }
+  ],
+  "independent_review_exit": 0,
+  "minor_comment_repair": "mechanically verified comment-only; fast docs/Python52/diff check completed separately",
+  "native_unfiltered": {
+    "passed": 201,
+    "failed": 0,
+    "ignored": 0,
+    "filtered": 0
+  },
+  "whole_10B_complete": false,
+  "live_task_processes": []
+}

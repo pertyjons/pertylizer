@@ -1,0 +1,32 @@
+I found no blocking defects. D1, the Base-layer claim, the non-scalar refusal and D2 are all resolved. Everything outside that scope reuses the earlier focused read. I didn't edit, run or delegate anything, so the new controls are checked by reading the code only; I have not seen them pass.
+
+## D1: numeric, bool and foreign-object Matrix selectors: resolved
+- **String path is separate.** `upgrade_legacy_mod_matrix` runs at `session.rs:1136`, and the address parsing in `ParamValue::to_param` (`patch.rs:413-434`) only handles `Choice` strings. Everything else goes to `desc.id.with_f32(self.to_f32(desc))` (`patch.rs:435`).
+- **Conversion order matches the frame.** `to_f32` turns Int (i32) and Float into binary32 and bool into 1.0/0.0 (`patch.rs:381-392`). `with_f32` then does `value as usize` (`kind_impls.rs:2081-2089`), which truncates and saturates. `ModSource`/`ModDestination::from_index` index the fixed tables and fall back through `unwrap_or_default` (`mod_matrix.rs:241-242, 415-416`). `set_parameter` doesn't clamp beforehand (`session.rs:985-995`).
+- **Expected results in the control are consistent with that path:**
+  - 4.75 and 11.75 truncate to 4 and 11, giving env-2 and flt-2, not env-6 and flt-6 from the raw instance map.
+  - `true` becomes 1, giving lfo-1 and osc-1.pitch.
+  - -1 saturates to 0, which is None.
+  - 1e9 is out of range, so None.
+  - 1e39 becomes +inf as f32, saturates to `usize::MAX`, so None.
+  - The string pair `env2`/`flt2_cutoff` with the same declarations goes through the instance map to env-6 and flt-6, which shows the two paths really differ.
+- **Foreign `SampleId` objects:** `to_param` returns `Param::sample_select`, and `ModMatrix::set_param` ignores anything that isn't a `Param::ModMatrix` (`synth_modules/src/mod_matrix.rs:178-179`). So "ignored without changing the previous routing" is true in the code.
+
+## Base layer for the thirteen static voice kinds: resolved
+- **Script reads use the plain getter.** V1 Script and Matrix parameter reads go through `resolve_param_source` → `graph.get_param` → `module.get_param` (`voice.rs:1436-1448`, `graph.rs:447-449`).
+- **Automation never writes the base value.** All V1 graph automation, whether instrument-level (A1) or module-level (A2), goes through `apply_*_override` → `set_param_override` (`synth_engine.rs:4049-4111`, `instrument.rs:1095-1175`). Matrix modulation goes through `set_mod_offset` (`graph.rs:569-573`).
+- **Getters return stored base values.** The getters I sampled (Filter, Envelope, Amplifier, LFO) read only stored base fields, never override or offset fields. That matches the control's assertions, including that `graph.get_param` equals the module getter.
+- **The frame keeps the open cases open.** Other kinds and dynamic knobs still need their own layer controls (line 120).
+
+## Refusal for parameters with no scalar getter or projection: resolved
+Row 122 names sample identity and structural routing (for example Matrix slot source/dest, whose V1 getters return a legacy index). It keeps the Script text and gives a missing-binding diagnostic. Being a named category, it is more specific than the Base row, so it isn't a contract hole.
+
+## D2: register count and x/y constraints: resolved
+- **Counts are correct.** The register has 231 paths: 35 `gap` entries and 162 `field_address` entries, matching `state-ownership.md:809-812`.
+- **The x/y constraints no longer conflict.** Lines 676 and 687 now name the existing `EditorLayoutScope::Instrument` across the patch and channel-insert graphs. That matches `groups.rs:175-181` (bindings from both graphs) and `merge_layouts` (`groups.rs:233-265`), which merges node positions from both graphs onto that scope.
+- **No stale text remains.** The old "owns exactly one graph" wording appears only in the earlier review file. Nothing else in the repository repeats the old or new constraint string.
+
+## Non-blocking wording notes
+1. **"Position-plus-one" wording (line 76).** "That role's ordinary position-plus-one address" isn't literally true for every role. Macro roles map to `SrcAddr::Macro`, which has no position, and the Kinetic roles always map to instance 1 (`mod_matrix.rs:700-719`). `from_mod_source` is still the correct rule, so an implementer won't go wrong.
+2. **"Non-module" label (line 139).** "231 non-module paths" is loose: the register includes seven `.instruments[].patch.modules[]` paths. The count is right and means "outside the parameter and graph registers", as in `state-ownership.md:809`.
+3. **Some controls pass trivially.** For kinds that keep the default no-op `set_param_override`, such as LFO and Sampler, the override assertions in `static_voice_parameter_getters_used_by_v1_sources_exclude_overrides_and_modulation` hold automatically. The Base conclusion is unaffected, because V1 automation is also a no-op on those kinds.

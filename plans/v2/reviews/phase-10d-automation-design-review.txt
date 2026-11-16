@@ -1,0 +1,61 @@
+The frame can't proceed as written. The structure is sound, but there are three blocking defects and three policy or claim repairs.
+
+The core structure survives the checks:
+- **Inline lanes:** unique Track(None) lanes stay inline in the pattern.
+- **Fixed lanes:** each gets its own clip and an automation track bound to its owner.
+- **Occurrences:** each derived occurrence copies start, window and loop mode.
+- **Duplicate host lanes:** extracting them keeps all their data.
+
+The source facts the frame states hold up. That includes the preview path skipping every Track lane (`sequencer_engine.rs:769-777`), automation running despite mute/solo (`:801-806, 894-904`), the dedup thresholds (`:985-995`), and the native lane rules (`timeline.rs:266-277`, `patterns.rs:101-108`).
+
+## Blocking
+
+**1. Reusing the Mod Grid target-resolution rule for Instrument targets misstates what V1 does and loses data.**
+- V1 sequencer automation for FilterCutoff, FilterResonance and the four ADSR parameters goes through `apply_normalized_override` (`synth_engine.rs:4057-4092`). That calls `find_module_by_type` on the voice graph (`instrument.rs:1131`), which returns the **lowest existing instance** of that module type (`graph.rs:536-540`; nodes are sorted by `ModuleId`).
+- The Mod Grid rule always uses instance 1 (`mod_grid_build.rs:42`, `conversion/project/mod_grids/targets.rs:446-451`).
+- Example: a patch with Filter instances 2 and 3 only. V1 automates filter-2. The reused rule finds no target and drops it, while claiming to follow V1.
+- The capability list is also missing three V1 dispatch facts:
+  - Module targets reach only the voice graph, and only automatable parameters (`instrument.rs:1163-1171`). Effect-chain targets were never applied, and the Mod Grid's inactive-effect diagnostic is named for the grid only.
+  - Instrument Volume and Pan write the instrument's stored state directly and are not reverted at stop (`synth_engine.rs:4045-4055`).
+- The sequencer needs its own resolution rule, checked against actual V1 behaviour.
+
+**2. Reporting duplicate point ticks as InvalidTopology is wrong.**
+- The source comment says points are "sorted by tick" (`automation.rs:226`), and a lane with repeated ticks in non-decreasing order still satisfies that. `value_at`'s search is well defined on such a lane and gives a set jump: it approaches the first duplicate and departs from the last (`automation.rs:265-296`). The source is valid; the native format just can't store it.
+- So the reason must be an unsupported-representation omission, not invalid topology.
+- Dropping the whole lane also conflicts with two existing rules, and the frame addresses neither:
+  - `phase-10d-project-converter-work.md:230` says the converter "may not discard … point … values the native model can hold".
+  - Transport sets a precedent: omit every colliding row, with no winner picked.
+- The frame must choose and justify the smallest omitted object.
+- For genuinely decreasing order, dropping the whole lane does match ADR-0102's topology rule (lines 76-78). Sorting would change which point each curve leads to. The frame still needs to square that explicitly with `:230`.
+
+**3. A fixed curve whose source placements were dropped would be reported as "unplaced".**
+- Occurrences come only from *retained* pattern placements. A placement can be dropped just because its host track was dropped.
+- V1 still runs a fixed lane whenever the host track exists, whether or not it is audible or has an instrument (`sequencer_engine.rs:798-806`). Natively, the derived occurrence lives on the automation track and doesn't need the host track at all.
+- As written, the curve falls back to the zero-window binding, and its source occurrences are lost under the "no retained placement" wording. That contradicts `:230`.
+- Each occurrence needs an explicit disposition, with the dependency justified separately for each reason a placement was dropped. A track that never existed in V1 is a real skip; a dropped native track is not the same case.
+
+## Repairs required before acceptance
+
+**4. The zero-window binding resolves correctly, but parts of its description are wrong.**
+
+What holds:
+- `TickSpan` allows 0 (`notes.rs:32-45`).
+- Placement validation checks only end overflow and slot-binding sets, with no track-kind check (`timeline.rs:201-221`).
+- `resolve_clip_target` reaches the owner through the placement's automation track (`timeline.rs:380-395`).
+- The zero-window placement brings Script selectors in the clip under `validate_placed_parameter` (`parameter_reference/project.rs:213-225`). An unplaced clip is never checked, because only placements are walked (`:39-61`).
+
+What is wrong:
+- **"Typed binding":** native data has no binding-only placement. This is an ordinary zero-length placement, and the binding is a side effect of it. Once saved, nothing marks it as generated, since only the session report records that (ADR-0102 lines 106-111). It must be reported as a generated native zero-length occurrence.
+- **"Without inventing an audible source occurrence":** this is an execution claim. The only declared zero-length rule is the 10A note-placement clock (`phase-10a-work.md:1874`). No automation-placement clock, spec or non-test consumer exists. Either extend that rule with a falsifier, or mark the occurrence's execution as unqualified.
+
+**5. Points-container asymmetry.**
+- Missing `points` gets a native empty default, but malformed `points` drops the lane with its valid target. ADR-0102 lines 72-76 apply a declared default to any still-invalid leaf before omission. That matches the root-pool precedent, where both missing and invalid become native empty.
+- Missing is not source-admitted, since `points` has no serde default (`automation.rs:227`). The frame's "native default" wording is correct on that point.
+- Gap that existing precedent can fill: the frame gives no disposition for a missing or malformed `Pattern.automation` container itself (`pattern.rs:118`, a required field).
+
+**6. Exponential(-128) has no declared rule.**
+- Both decoders reject it (`synth_sequencer` `automation.rs:39-47`, native `automation.rs:59-66`), so it is an invalid-leaf case.
+- "Malformed curve → Linear" would replace a valid Exponential kind when only the strength leaf is invalid. `:230-232` requires this policy to be declared, and the frame doesn't say whether the strength or the whole curve takes the default.
+- Gap that doesn't block: the control list doesn't include V1's `{"Variant": null}` map form for the four unit enums. That gap was found earlier in the rack review.
+
+The editing-association loss from extraction is reported honestly, and duplicate extraction drops no data. Full original 10D is still incomplete.

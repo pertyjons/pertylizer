@@ -126,3 +126,20 @@ deviations table are owed fields with no consumer in this phase and a plan corre
 authorised, not residuals. Phase 6 depends on this phase's declaration and slot, and neither is
 weakened: a voice pool will address a voice through the same declared parameters and taps, and
 the tuning contract Phase 6 needs is ADR-0025's, already accepted.
+
+
+## Later discharge of P05-R002 — 2026-11-06
+
+The [10D digest guard](../phase-10d-work.md#observation-independent-semantic-digest)
+now supplies the missing semantic-digest evidence, with compile-time analyzer
+field pins, exact serialized shapes and a real subscription lifecycle over one
+captured canonical project. Both tests, the complete repository gate and the
+independent focused reads pass. The historical Phase 5 findings above remain
+claims about that phase's source, not retrospective digest evidence.
+The initial 10D round-trip tests preceded this guard and missed the required
+ordering; their receipts do not discharge this residual. The guard now qualifies
+before further round-trip, migration/conversion or production digest use.
+ADR-0027 remains intact: 10E facade/OSC/visualizer and Phase 11 GUI must qualify
+opening, consuming, saturation and closing before enabling their consumers, with
+unchanged project bytes/digest/revision, plan and audio absent an authored edit.
+This records later completion of the digest guard, not GUI/OSC implementation.

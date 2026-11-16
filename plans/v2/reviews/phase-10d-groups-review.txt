@@ -1,0 +1,59 @@
+I found **no blocking defects** in the declared scope: no false claims, contradictions, or contract holes that an implementer couldn't fill. Bash is disabled in this session, so I didn't re-run any tests or Clippy. The reported pass results are taken as given, and everything below comes from reading the code and V1 source. I did not read `.codex/`.
+
+## Non-blocking findings
+
+1. **V1 loader differences aren't written down.**
+   - V1's actual group loader is `load_groups_from_patch` and `parse_exposed_ports` in `crates/pertylizer/src/gui/patch_editor.rs:941-1172`. It:
+     - lets the first group keep a contested member;
+     - drops any group left with no members;
+     - keeps the first of any duplicate exposed `(module, raw port)` pair;
+     - keeps exposed port names as saved: no `left`/`right` renaming, no check that the port exists or has the right direction;
+     - silently overwrites earlier groups that share an ID.
+   - The worklog's group section describes the converter's own rules (no first winner, empty groups kept, prefix-based renaming, direction checks) but never says how V1 differs.
+   - Most of these losses do show up as per-row omissions. One difference has no report row: a retained empty group, such as one with `members: []`, gets plain `Exact`/`SourceSetter` rows. Nothing says V1 would never have loaded it.
+   - Under the "record the difference" rule this should be noted, either in the worklog or with a capability row on empty groups. It is fixable, so it doesn't block.
+   - Small wording error in the same section: it calls `SourceGroupId` "V1's existing newtype". It is actually `synth_project_v2`'s copy-side stand-in for `pertylizer::patch::GroupId`. They decode the same way (a transparent `u32`), but they are different types.
+
+2. **The worklog status is out of date.** The last sentence of "Best-effort instrument group construction" still says the V1 group/port controls, component tests and independent review "remain due". Both the nine group tests and the V1 helper now exist and, as you report, pass. No results are recorded in that section, unlike the earlier ones.
+
+3. **The required/optional field split isn't pinned by a control.**
+   - The converter reports a missing field two ways. For V1's required fields (`name`, `members`, `collapsed`, `position`, and an exposed port's `label`) it uses `NativeDefault`. For V1's optional fields (`color`, `exposed_inputs`, `exposed_outputs`, and `patch.groups`) it uses `SourceDefault`.
+   - That matches V1 today (`patch.rs:229-244`). But the layout check (`declaration_fields`, `best_effort_project.rs:320-336`) accepts any `#[serde(default)]` attribute, so it would not notice if V1 changed which fields are optional.
+   - The V1 control only proves that the exposed lists can be omitted, via the short positional record. Missing `color` and the rejection of each missing required field are never checked against the real V1 decoder.
+   - The V1 control also never compares converted values (name, color, position, labels) with what V1 decodes. The other project converters' controls do compare.
+
+4. **The report shape is inconsistent with the graph converter.**
+   - Each group's source `id` is reported `Exact` to the snapshot field `/editor/layouts/i/groups/j/id`, which holds a newly allocated `GroupId`.
+   - No entity-level mapping is emitted for the new groups or the layout. The documentation on `SnapshotFieldPath` (`report.rs:165-166`) says producers also report stable entity mappings, and the graph converter does so for its new nodes and edges with `ReportDestination::entity`.
+   - Other project-owner converters emit no entity mappings either, so this is a consistency gap rather than a false claim.
+
+5. **Minor error naming.** Exceeding a group, member or port limit comes back as `ProjectGroupError::Graph(GraphConversionError::Limit)`, because it goes through the graph converter's `bounded_rows`. A group-specific error would be clearer.
+
+## Checked and found consistent
+
+- **Group IDs:**
+  - The `u32` decoding matches V1, and zero is accepted.
+  - All IDs are counted before anything is kept, including malformed siblings and duplicates.
+  - Every group whose ID collides is dropped.
+- **Limits:** The raw group, member and port arrays, and the field counts of nested records, are charged before any filtering.
+- **Membership:**
+  - A member claimed by two groups is removed from both.
+  - Exposed ports that depend on it are dropped as `DependentOmission`.
+  - A repeated member within one group is merged as `SourceSetter`.
+- **Exposed ports:**
+  - Direction is checked against the catalogue port.
+  - `left`/`right` renaming uses the source ID prefix, consistent with the graph converter.
+  - All colliding exposed endpoints are dropped.
+- **Positional records and defaults:**
+  - Short positional records and missing fields anchor at the record's real path.
+  - Extra trailing positions are reported as unknown fields. V1 itself rejects them (serde_json errors on extra sequence elements), so reporting them is a valid best-effort repair.
+- **Effect ports:** The catalogue really declares no ports for effects such as `delay` (`"ports": []`). Those exposures are dropped while the group membership is kept.
+- **Script nodes:** Root Script/AudioScript domains are checked with `native_kind`, and a mismatch fails the whole conversion.
+- **Native validation:** It agrees with the converter's rules on duplicate references, membership conflicts, and exposed ports that aren't members.
+- **Report checks:**
+  - Final checks cover all five owner IDs, the layout, groups compared by ID, and both graphs canonicalised with output removed.
+  - Reordering native groups is allowed.
+  - Tampering or a foreign batch is rejected.
+- **Registration:**
+  - The nine test names in `crate_boundary.rs` and its "9 passed" summary match `tests/instrument_groups.rs`.
+  - The `pub(crate)` export of `SourceGroupId` and the `pub(super)` use of `native_kind` are limited to what's needed.

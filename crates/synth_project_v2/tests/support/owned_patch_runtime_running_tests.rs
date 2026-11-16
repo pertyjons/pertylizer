@@ -630,8 +630,10 @@ fn running_byte_denial_is_pure_before_the_token_and_keeps_the_old_actual_pcm() {
     assert_eq!(
         allocation_counter::measure(|| assert!(matches!(
             owner.prepare_runtime_activation(),
-            Err(RecordingError::Backend(BackendError::Storage(
-                RuntimeStorageError::Bytes { .. }
+            Err(RecordingError::Backend(BackendError::DiagnosticStorage(
+                synth_project_v2::authoring::compilation::RuntimeDiagnosticStorageError::Storage(
+                    RuntimeStorageError::Bytes { .. }
+                )
             )))
         )))
         .count_total,
@@ -658,6 +660,66 @@ fn running_byte_denial_is_pure_before_the_token_and_keeps_the_old_actual_pcm() {
         owner.collect_runtime().unwrap().end,
         RuntimeEndProgress::Ended
     ));
+    assert!(storage.snapshot().is_empty());
+}
+
+#[test]
+fn running_quote_refusal_records_current_failure_keeps_old_pcm_and_retries_explicitly() {
+    let storage = ledger(u64::MAX / 2);
+    let mut owner = owner(service(), storage.clone(), MixPolicy::FloatHeadroom);
+    activate(&mut owner, 256);
+    let audible = owner.read().runtime().audible().unwrap();
+    let edited = add_future_note(&mut owner);
+    assert!(matches!(
+        owner.compile_runtime().unwrap(),
+        Some(CompilationCompletion::Prepared)
+    ));
+    // Leave exactly the actual diagnostic/confirmation quote available. This
+    // pressure loan tests denial only; it is not a native preparation witness.
+    let before = storage.snapshot().charged.as_u64();
+    let diagnostics =
+        NativeConfirmationGrant::reserve(&storage, configuration(MixPolicy::FloatHeadroom).text)
+            .unwrap();
+    let diagnostic_bytes = storage.snapshot().charged.as_u64() - before;
+    drop(diagnostics);
+    let remaining = storage.limits().bytes.as_u64() - storage.snapshot().charged.as_u64();
+    let header = u64::try_from(size_of::<RuntimeDiagnosticReservation>()).unwrap();
+    let pressure = storage
+        .reserve_diagnostic(RuntimeBytes::new(remaining - diagnostic_bytes - header))
+        .unwrap();
+    assert!(!owner.prepare_runtime_activation().unwrap());
+    let read = owner.read();
+    let failure = read.runtime().last_failure().unwrap();
+    assert_eq!(failure.revision(), edited.revision());
+    assert_eq!(failure.session(), read.runtime().session());
+    assert!(failure.diagnostics().iter().any(|row| {
+        row.code == RuntimeDiagnosticCode::AdmissionRefused
+            && row.message.contains("exceeds available")
+    }));
+    assert_eq!(read.runtime().audible(), Some(audible));
+    assert!(read.runtime().prepared().is_none());
+    assert!(read.runtime().installing().is_none());
+    assert!(owner.runtime_backend_status().qualified);
+    assert!(
+        render_owner(&mut owner, 256)
+            .iter()
+            .any(|sample| *sample != 0.0)
+    );
+    drop(read);
+    drop(pressure);
+    owner.request_runtime_plan().unwrap();
+    assert!(matches!(
+        owner.compile_runtime().unwrap(),
+        Some(CompilationCompletion::Prepared)
+    ));
+    assert!(owner.prepare_runtime_activation().unwrap());
+    render_owner(&mut owner, 64);
+    assert!(matches!(
+        owner.collect_runtime().unwrap().activation,
+        RuntimeCollectionStatus::Applied(RuntimeQualification::Qualified)
+    ));
+    assert_eq!(owner.read().runtime().audible(), Some(edited.revision()));
+    replacement::close_owner(owner);
     assert!(storage.snapshot().is_empty());
 }
 

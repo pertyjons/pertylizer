@@ -1,0 +1,51 @@
+I found no false completeness grants. I also found no false descendant-omission claims, no changed generic rows or native values, and no unbounded new resource paths. What remains are refusal-only coverage holes and controls that don't discriminate their claimed fault. This was a static read of the isolated snapshot compared against main. I ran nothing, edited nothing, and delegated nothing. Paths are relative to `crates/synth_project_v2/src/conversion/project/`.
+
+**What holds:**
+- Completion checks for an exact leaf (`report/project.rs:113-130`), so a parent row never covers its children.
+- Every whole-value operation I traced in transport, Mod Grids, sends, tags and `Invalid` pools sits on a value that is actually discarded.
+- `DefaultAnchor` and created-identity rows go through the unowned `record` call.
+- Outside complete mode, `RejectedValue` and `ProjectProjection` emit nothing, and every other row reduces to main's `record` call.
+- Target and tap destinations match the serde shape. `ThisTrackPitch` lands on the `/relative` string leaf, and the null `track` lands on `/relative`.
+- The inventory counts for my scope files are correct.
+
+## Defects
+
+1. **Mod Grid `color` with valid RGB refuses (refusal only).**
+   - `mod_grids/config.rs:51-69` writes one `SourceType` row at `/color`. It never projects `r`, `g` and `b`, unlike `mixer_controls.rs:148` and `patterns/pooled.rs:462`.
+   - Falsifier: a Mod Graph with `"color":{"r":1,"g":2,"b":3}` or `[1,2,3]` refuses at `.../color/b`.
+   - No control covers it, because the rich source has no Mod Grid colour.
+
+2. **Unit variants written as objects are not projected to their children (refusal only).**
+   - serde accepts `{"Master":null}`, `{"MasterVolume":null}` and `{"Volume":null}`, the same form `project_track_controls.rs:176` uses for `{"Polyphonic":null}`.
+   - `mod_grids/taps.rs:76-92` projects only the `Track` child, so `/source/Master` is left uncovered.
+   - `mod_grids/targets.rs:501-506` (Global) and `:517-559` (`param`) project the field path, which is not a leaf in this form. `/target/Global/MasterVolume` and `/param/Volume` are left uncovered.
+   - The same applies to the Mod Grid `scope` (`config.rs:13-30`), Transport `source` (`:295-317`) and `combine` (`:378-398`).
+
+3. **Some fully discarded values have no explicit whole omission (refusal only; inconsistent with the repairs).**
+   - `State::value` (`mod_grids.rs:244-247`) and transport now push `RejectedValue`. These sites do not; they emit only a `NativeDefault` row:
+     - `mod_grids/config.rs` `scalar` (`:74-122`): Macro value, Target amount, layout x/y.
+     - `scope`, `color`, Transport `source` and `combine` in the same file.
+     - The non-map `node_positions` row (`mod_grids.rs:581-595`).
+     - The non-array `assigned_tracks` row (`mod_grids/targets.rs:173-186`).
+     - Transport `ramp` (`song_transport/changes.rs:122-138`).
+   - Falsifiers: `"amount":[1]`, `"assigned_tracks":{"x":1}`, `"node_positions":[1]` and `"ramp":[true]` each refuse at their child leaf. A scalar such as `"ramp":"yes"` is covered by `NativeDefault` with no `InvalidValue` decision.
+
+4. **Empty Mod Grid body records have no projection (refusal only).**
+   - Transport (`song_transport/scalars.rs:79-87, 215-223`) and metadata project empty records. Mod Grids do not: `config::node` and `config::layout` (`mod_grids/config.rs:505-524`) emit only `DefaultAnchor` rows for missing fields.
+   - Falsifiers: `{"MidiCc":{}}` (a legacy form accepted in `tests/mod_midi_request.rs:59`), `{"Macro":[]}`, or a `node_positions` entry `{}` refuse at that container.
+
+5. **No control catches a promoted default anchor (control gap).**
+   - With a positional empty record, `field_path` returns the record path for missing members (`metadata.rs:266`). So in the `[]` case of `real_transport_empty_records_and_rejected_compounds_do_not_use_creation_shortcuts` (`complete/tests.rs:565`), the numerator and denominator `DefaultAnchor` rows land on the same leaf as the projection.
+   - Falsifier: make `Origin::field` (`song_transport.rs:65-71`) always return `Source`. No test fails. Deleting the projection as well passes the `[]` case, and only the `{}` case fails.
+   - Nothing like the root's `actual_root_creation_anchors_cannot_replace_deleted_source_dispositions` exists for transport, sends or Mod Grids, so the "anchors cannot prove coverage" claim is untested there.
+
+6. **Some rejection decisions are not checked against inference from the normalization reason (control gap).**
+   - The new controls only use real rejections. None checks that a rejection is absent when it was not actually rejected:
+     - No case has an array of tags that are all invalid (`NativeDefault`, `Source`).
+     - No case asserts there is no `InvalidValue` at `/song` for `"song":5` (`InvalidParent`).
+     - No retained send omits `level`, `enabled` or `pre_fader`.
+   - Falsifier: change `sends/source.rs:87` to `true`, or give `metadata.rs:394` an origin inferred from `NativeDefault`. No test fails.
+   - Separately, the lexical inventory (`report/project/tests.rs:375-439`) counts only the forwarding calls in `mod_grids/reporting.rs`, `sends/reporting.rs` and `song_transport.rs`. A new `state.omitted`, `Action::Omitted` or `Event::OmittedValue` producer site is now a whole-value operation but cannot trip the inventory.
+
+## Not reported as closed
+These were outside this read and remain open: the arrangement and Script whole-call controls for invalid values, the red rich test, and the pattern and note emitters.

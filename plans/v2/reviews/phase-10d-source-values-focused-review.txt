@@ -1,0 +1,20 @@
+I found no blocking defect in the repairs. All six findings from the source-values review are addressed. I only read the code; I did not run the tests or any gate.
+
+**What checks out**
+- **Request capture:** every result now keeps the original request: source text, source number, the value after V1 typing, and module provenance. Ignored foreign sample identities keep it too, including their extra fields. The typed `apply` path just has no source text, number or provenance.
+- **Separate values per field:** each selected field records its typed target after address expansion, the value actually chosen (raw source number, typed value, or native default), and a stable selected JSON text. The canonicalized flag is compared against the value that was actually chosen. The selected JSON comes out the same under every JSON feature combination.
+- **Origins:** the new `SourceType` origin only appears on the source-input path, and only when the V1 setter left the typed value unchanged. The typed path still produces only `AuthoredRequest`, `SourceSetter` or `NativeDefault`. Its refusals, values and canonicalized flags are unchanged.
+- **Unknown choices** get their own refusal reason, checked before anything else.
+- **Integer negative zero** is written as integer 0 with no refusal and is reported as canonicalized; the selected JSON keeps `-0.0`. Fractional values on integer fields are still refused before V1 rounding. Huge, negative and above-2^32 values are refused through checked native decoding. I traced `4294967040` (accepted), and `4294967296` and `1e30` (both fall back to the setter result 4).
+- **Provenance:** a source value from another module, version or catalogue is rejected before any other work and poisons the result. Later calls and `finish()` then return `Failed`.
+- **Unchanged contracts:** native field meaning and source number interpretation are unchanged. `parameters.rs` only adds provenance, and `native_parameters` was not touched.
+- **No `Deserialize` bypass:** `Module`, `Parameter`, `ModuleProvenance`, `InterpretedParameter`, `NativeRequest` and `DiagnosticNumber` don't derive `Deserialize`. `ModuleProvenance` has private fields and no public constructor.
+- **Tests and runner:** `crate_boundary.rs` lists all eight test names in `native_source_values.rs`, with an "8 passed; 0 failed; 0 ignored" summary. The seven listed typed tests match the seven `#[test]` functions in `native_conversion_values.rs`, with a "7 passed" summary. No other code uses the removed `requested()` and `target_request()` methods.
+
+**Defects (both low)**
+
+1. **The plan claims coverage of "fixed slots" that the tests don't have** (`plans/v2/phase-10d-work.md`, final paragraph). The claim is that new controls read results back for "aliases, fixed slots, defaults, …". The only MSEG control on the source-input path, in `interpreted_alias_slots_and_default_read_back_from_native_fields`, uses `sustain_seg "200"`. That is a value clamp on `/mseg/sustain_segment`, not a fixed-slot segment field. No `segN_time/level/curve` value is sent through `apply_interpreted` or read back from `/mseg/segments/N/...`. The slot-clamp rule can't be reached from this path anyway: the catalogue's highest slot is `seg15_*`. Either add a fixed-slot segment control or remove "fixed slots" from the claim.
+
+2. **A string value on a numeric parameter with no choices is reported as `UnknownChoice`** (`native_values.rs:428`). For example, Amplifier `level` given `"\"x\""` gets "source choice is unknown to the frozen catalogue", though that parameter has no choices. It is really a representation mismatch. This matches how V1 falls back to choice 0, so it isn't wrong, but the message can mislead, and no test pins the case. It's non-blocking; decide whether it should get `SourceRepresentation` or a test documenting the current behaviour.
+
+As you stated, this doesn't claim a full report producer, a malformed-leaf handler, the full converter, a production codec or recovery, audio parity, or 10D exit.

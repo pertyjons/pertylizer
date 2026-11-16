@@ -1,0 +1,13 @@
+diff --git a/crates/synth_project_v2/Cargo.toml b/crates/synth_project_v2/Cargo.toml
+--- a/crates/synth_project_v2/Cargo.toml
++++ b/crates/synth_project_v2/Cargo.toml
+@@ -21,6 +21,9 @@ hound = { workspace = true }
+ libm = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
++zip = { workspace = true }
++flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
++crc32fast = "1.5.0"
+ serde_path_to_error = { workspace = true }
+ sha2 = { workspace = true }
+ thiserror = { workspace = true }

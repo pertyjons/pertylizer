@@ -1,0 +1,45 @@
+I reviewed the plan against `CLAUDE.md` and the current code and made no edits. Three contract holes block acceptance under the plan's own stopping rule. Every other code-facing statement I checked matches the code, and the remaining items are ordinary implementation work or optional clarifications.
+
+## Blocking defects
+
+**1. The plan doesn't say which rows count as covering source leaves, so the completion check is either meaningless or impossible to pass.** The plan only says what an ancestor *omission* covers and that an ancestor *Unqualified* row doesn't count. It says nothing about Exact, Normalized or ValueChange rows on a compound value. Either answer breaks something:
+- **If those rows cover their descendants, the check proves nothing.** The plain Patch path writes about 22 Normalized rows at the source root `/` (`conversion/standalone.rs:291-303`), so the whole standalone source would count as covered.
+- **If they don't, the producer can't finish on inputs the plan's own controls require:**
+  - An object-form Sampler reference has no row for its `sample_id` member. The reference row sits on the enclosing object, and only the *other* fields get their own rows (`sampler/nodes.rs:358-365`).
+  - A `parameters` value that isn't an object is repaired (`nodes.rs:290-293`), but nothing reports the leaves inside it.
+  - A non-array `tags` value gets one container-level transfer (`project/metadata.rs:330-334`).
+
+An implementer can't settle this without deciding the falsifier "a missing required trace/leaf can complete the new producer".
+
+**2. Required omission rows for unused library samples end up at the root of `metadata.json`.** The plan marks every unused valid sample `resource_not_selected`, "including its unused metadata rows". But a decoded sample with no metadata row gets six constructor rows anchored at the *root* of `metadata.json`, or at that member when it is absent (`sample_library/metadata.rs:424-453`). Turning those into omissions puts a `resource_not_selected` omission at `metadata.json` `/`. Under the plan's own rule that an ancestor omission covers its descendants, that row:
+- falsely says the whole table wasn't selected, and
+- covers the metadata leaves of the retained samples too, so a missing retained-sample row could pass.
+
+This is an unsafe interaction, not just missing detail.
+
+**3. The library export's `project` member has no defined disposition, and the plan's own wording rules out the obvious one.** The plan says every export member needs a disposition and that the project is "explicitly not selected as project state", but it names no action or reason:
+- `resource_not_selected` is defined only for valid decoded resources.
+- The library trace never touches this member (`sample_library.rs:236-239` skips the primary).
+- The only way to cover a whole V1 song file is a root-level omission, which is exactly what the plan forbids ("not filled by a generic root omission").
+- "Checked" vs "generic" isn't defined, and report rows don't record which trace emitted them, so the completion check can't tell the two apart.
+
+There is also a size consequence. When a row points at a present JSON value, the serializer embeds that whole value (`report.rs:569-571`). A root row on the export's project would copy the entire `project.json` into the report and count it against the byte budget.
+
+## Factual claims checked: none contradicted
+- The standalone header is hard-coded to `version: 1`, `module_profile: current_v1`, with no source members. Project versions 1–5 are distinct (`report.rs:269-287`, `922-951`).
+- Plain builders finish without any trace check (`report.rs:1479-1506`). Plain constructors use the public `new_standalone` (`report.rs:797-811`).
+- Re-admitting the export keeps ordinals and the logical `project` name. The standalone primary is the member `source` (`source/standalone_capture.rs:39-50`, `source/capture.rs:97-102`).
+- Existing convenience `record()` hard-codes the member `project` (`report.rs:1045`), so the plan is right that it must change.
+- Projection selects only final maps and their samples (`sampler/standalone/projection.rs:52-93`).
+- The named refusals exist: `Topology`, `EmptySource`, `NoRetainedModules` (`conversion/standalone.rs:155-157`, `standalone/template.rs:89-119`).
+
+## Ordinary implementation work (not blocking)
+- **Existing checks must be replaced, not reused.** `SamplerMapBindings::verify_sampling` requires every staged sample and map to be present, so it fails on any package that drops unused resources (`sampler.rs:160-182`). `LibraryTrace::emit_checked` requires a project target and binds to the export's primary, which can never be the standalone report's source (`sample_library/reporting.rs:86-117`). It also targets `/sampling/samples/{i}`, which isn't the package's resource path.
+- **An omitted standalone Sampler gets no rows at all.** The graph code skips it before writing its `id`, `type`, `description`, `position`, unknown-field and `scripts` rows (`graph_parts.rs:750-755`). The project path writes an owner omission instead (`nodes.rs:493-498`). The plan doesn't assign this row; the coverage check would catch the gap, but only once defect 1 is settled.
+- **The old `emit_mapping` can't be reused.** For `index > 0` it writes ValueChange rows whose `before` is the previous staged map ID (`nodes.rs:633-662`). The plan already forbids that.
+- **Batch plumbing:** graph conversion consumes `library.allocation`, but `project_resources` needs a `&SamplerLibrary` holding the matching batch, so the producer has to reassemble it.
+
+## Optional clarifications (not blocking)
+- For an omitted node, the plan doesn't say whether its earlier events are `superseded` or `owner_omitted`.
+- **Version control is one-sided:** "independent source/export versions" can only vary the export's version. A standalone source always reports `V1_1` as a catalogue selector, not an authored version (`source.rs:188-192`).
+- The earlier capture plan said a future captured report needs "any required serialized-contract approval" (`phase-10d-standalone-sampler-capture-work.md:83-84`). This plan doesn't address that. Adding a new version without changing existing ones looks consistent with `CLAUDE.md`, but the plan could say so.

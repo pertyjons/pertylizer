@@ -1,0 +1,50 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 31.26s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 5 tests
+test conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_script_knob_is_reported_without_a_project_refusal ... FAILED
+test conversion::project::complete::tests::source_law_foreign_samples::unknown_matrix_sample_identity_is_reported_without_a_project_refusal ... FAILED
+test conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_master_delay_mix_is_reported_without_a_project_refusal ... FAILED
+test conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_filter_cutoff_is_reported_without_a_project_refusal ... FAILED
+test conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_matrix_amount_is_reported_without_a_project_refusal ... FAILED
+
+failures:
+
+---- conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_script_knob_is_reported_without_a_project_refusal stdout ----
+
+thread 'conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_script_knob_is_reported_without_a_project_refusal' (2900613) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/patch/modules/4/parameters/Amount/sample_id") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- conversion::project::complete::tests::source_law_foreign_samples::unknown_matrix_sample_identity_is_reported_without_a_project_refusal stdout ----
+
+thread 'conversion::project::complete::tests::source_law_foreign_samples::unknown_matrix_sample_identity_is_reported_without_a_project_refusal' (2900614) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/patch/modules/4/parameters/future/sample_id") } }
+
+---- conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_master_delay_mix_is_reported_without_a_project_refusal stdout ----
+
+thread 'conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_master_delay_mix_is_reported_without_a_project_refusal' (2900611) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/global/master_effects/0/parameters/mix/sample_id") } }
+
+---- conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_filter_cutoff_is_reported_without_a_project_refusal stdout ----
+
+thread 'conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_filter_cutoff_is_reported_without_a_project_refusal' (2900610) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/patch/modules/4/parameters/cutoff/sample_id") } }
+
+---- conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_matrix_amount_is_reported_without_a_project_refusal stdout ----
+
+thread 'conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_matrix_amount_is_reported_without_a_project_refusal' (2900612) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs:15:65:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/patch/modules/4/parameters/slot_1_amount/sample_id") } }
+
+
+failures:
+    conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_filter_cutoff_is_reported_without_a_project_refusal
+    conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_master_delay_mix_is_reported_without_a_project_refusal
+    conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_matrix_amount_is_reported_without_a_project_refusal
+    conversion::project::complete::tests::source_law_foreign_samples::foreign_sample_identity_on_script_knob_is_reported_without_a_project_refusal
+    conversion::project::complete::tests::source_law_foreign_samples::unknown_matrix_sample_identity_is_reported_without_a_project_refusal
+
+test result: FAILED. 0 passed; 5 failed; 0 ignored; 0 measured; 408 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

@@ -20,6 +20,9 @@ hound = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+zip = { workspace = true }
+flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
+crc32fast = "1.5.0"
 serde_path_to_error = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
@@ -37,3 +40,5 @@ synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
 synth_sequencer = { path = "../synth_sequencer" }
 # Actual legacy constructor/set/get value oracle; never a normal model edge.
 synth_modules = { path = "../synth_modules" }
+# Visualizer constructor/descriptor oracle only; never a normal authoring edge.
+synth_engine = { path = "../synth_engine" }

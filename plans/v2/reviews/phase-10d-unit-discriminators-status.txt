@@ -1,0 +1,30 @@
+Isolated unit-discriminator repair checkpoint; not accepted or promoted
+Main placement-loop core gate: all19commands passed, separately recorded.
+Wide static read: one defect class at four sites; six runtime failures confirmed.
+First edit script stopped on a guard before note/modulation edits. Its partial
+Rust snapshot then compiled and passed4/6controls, with two expected omissions.
+After completing both edits, the original six controls passed under both source
+versions. This initial positive result covers only the six original fixtures,
+including LFO parameters with a nonempty depth entry. It is NOT full validation.
+
+Expanded candidate: five controls pass; two fail at Report/ProjectCoverage.
+- Section-kind controls now cover all nine kinds, both versions and object/
+  positional records; patch-module controls cover object/positional records.
+- Malformed discriminator control fails first at /song/sections/0/color/blue:
+  invalid required section kind omits its owner without whole-value leaf loss.
+  Later malformed fixtures have not yet been reached by that test.
+- Expanded modulation control fails its string baseline at
+  /song/mod_graphs/0/nodes/9/Module/params for an empty parameter map. Script and
+  ModMatrix branch fixtures have not yet been reached.
+These are additional existing report gaps; preserve the failing controls. Do not
+substitute nonempty parameters or remove rejected-value cases to get a pass.
+
+Candidate: ten main-to-isolated changed paths, frozen in the in-progress patch
+and hashes. No candidate source is promoted. No focused repair review, full
+Model, Clippy, corpus or final core qualification is claimed for this batch.
+Next: collect all rejected-fixture failures, repair whole-section loss and the
+checked empty-parameter contribution, strengthen exact child destination/value
+assertions, run affected controls/full validation, then request a focused read.
+Whenever adding integration tests, update their named boundary inventory and
+counts in the same change. The isolated boundary file is older than main; do not
+copy it over main. No stage/commit, dependency edge or native format change.

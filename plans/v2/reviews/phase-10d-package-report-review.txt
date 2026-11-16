@@ -1,0 +1,28 @@
+I found one defect against the frame, plus two weaker findings. I made no edits, ran no gates and delegated nothing.
+
+## Defects
+
+**1. Standalone reports don't actually apply the V5 source-presence rules (Medium)**
+`crates/synth_project_v2/src/conversion/report.rs:809` builds the standalone report with no source capture, and `record_at` requires one. So every standalone row goes through the no-coordinate check at `report.rs:1148-1161`. Before this change, only V1 and V2 project reports used that path; V4 and V5 project reports always carry a capture and use `sources::validate`.
+
+The two paths behave differently:
+- **Repair on a missing source value.** `sources.rs:95-105` lets a V4+ report record `Normalization::SourceRepair` where the source has no value. The standalone path rejects it with `ReportError::Source` and poisons the report.
+- **Defaults and absences.** For `SourceDefault`, `NativeDefault` and `NativeAbsence`, the no-coordinate path also requires `self.source.missing_member(&path)` (`report.rs:1158`). The V5 path at `sources.rs:106-116` does not.
+
+So a trace that a project V5 report accepts can poison a standalone report. This contradicts the frame's claim that standalone actions "use the existing V5 diagnostic rules, including source repair" (`plans/v2/phase-10d-standalone-package-work.md:253-255`). Nothing is wrongly accepted, since the standalone path is only stricter, but the stated contract is false. Either apply the V5 rules to standalone rows or narrow the frame.
+
+**2. Two of the three sample-evidence refusals are untested (Low)**
+The frame (`phase-10d-standalone-package-work.md:256-258`, `:268-273`) says sample-evidence requests must refuse and poison the report. `standalone_conversion_report.rs:415-455` tests only `bind_sample_mappings`. The refusal and poisoning in `record_sampler_resource` (`report.rs:876-878`) and `record_sample_decode` (`report.rs:1021-1023`) are never exercised, and neither is the backstop in `record_checked` (`report.rs:1085-1092`). There is also no standalone test for item 1's repair case.
+
+**3. Sample-map path would be wrong for packages if a guard were removed (Low, currently unreachable)**
+At `report.rs:1180-1190`, the sampler-resource branch finds the map index through `self.native.sampling()` but always builds the path `/sampling/maps/{index}`. For a package, `target.rs:204-211` returns `resources.sampling`, whose actual path is `/resources/sampling/maps/...`. Today the package guard at `report.rs:1085` stops this code from running. If that guard is relaxed when standalone resource capture arrives, the report would point at a fabricated path instead of failing.
+
+## No defects found in
+- **Existing project reports:** with project-only fields `None` and skipped, the header produces the same bytes. `with_version` refuses standalone sources.
+- **Digest:** project and package digests are kept apart by type, and the package digest has its own domain prefix (`format/package.rs:204`).
+- **Target checks:** the source/package kind check (`target.rs:58-76`) and the package body paths (verified against `standalone.rs:78-143`) are correct.
+- **Graph lookup:** `graph_location` covers the same graphs as the old `dsp_graph_captures` check.
+- **Shared graph checks:** the same-instrument graph-pair, whole-node, edge and position checks are kept.
+- **Script handling:** the census and the cached Script-state guard behave the same as before.
+- **Quotas:** quota accounting is unchanged.
+- **Project-only producers:** every `candidate()?` caller either sits inside a poisoning `emit_report` wrapper or is called from one.

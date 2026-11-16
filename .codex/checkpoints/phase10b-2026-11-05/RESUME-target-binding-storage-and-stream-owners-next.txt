@@ -1,0 +1,159 @@
+CURRENT 2026-11-05: outer target binding bounded construction/new-backing quote.
+Prior goal turn PROGRESS: partition builder/quote accepted. Current turn PROGRESS:
+new outer binding source+tests; no whole10B exit accepted. GoalACTIVE all10B,
+stopbefore10C-E. No commit/staging/merge/push/release or shipping/dependency/
+manifest/persisted/wire/unsafe change. No implementation delegation, no Gemini/agy.
+Independent read-only Claude allowed. User cargo clean alreadydone, no rerunneeded.
+Priorcheckpoint RESUME-partition-storage-and-full-binding-fees-next.txt.
+
+Current fivepaths target-binding-storage-paths.json. Author frame
+ target-binding-storage-frame.txt, source frozenhashes source-hashes-target-binding-storage.txt.
+Do NOT edit source while reader live. Rootmixed_targets.rs uses purequote before
+allocation, fixedcapacitysortedunique Vecsets (compiledslotsE, compiled/live nodesN,
+rowsP), guardedinsert; same scan/sorted expansion/lowest overlap/first invalidrow
+semantics. Stable allocation-free controller insertion sort preserves equalcell
+order. NoRTchange. Existing admittedinput failure returnsplan+stream+live unchanged.
+New MixedTargetStorageQuote includes NEW allocations: oneplanArcbody (not deepplan),
+partitionfullbody+9arrays,controllerArcsliceincludingcounters,slotsVecE, partition
+scratch3arrays+outer4arrays, andfailureBox bound. Borrowedexistingplan/stream and
+incomingcontrollerVecdeepbacking remain SEPARATE charges (constructionandretained).
+Actual newgetter andcontrollerviewgetter; continuationowned_heap_bytes nowcharges
+same fullmetadata (partition+controllers+slots) plusoriginalstreamarray; excludes
+planasbefore. Thisrepairsoldercontrollercounterheader omission too. NoNativegrant/
+fullmixedtotalclaim. Arc/Box OSOOM not claimedtyped; arrayfaulttyped.
+Frozen admission_original.rs EXACTpriorouteradmit body+expandhelpers; onlynames/
+visibility changed, shared acceptedpartitionbuilder. partition_original.rs only
+explicitBTreeSet import becauseparentnolongerimports; itsBODY unchanged.
+New6tests allpass: keyed/exactempty/nonempty+foreign recovery, realcontrollergraph
+unsortedvalidroutes +duplicatebothordersfirsterror, unsupportedwriterindex1before
+controllerfailure, pureshapeoverflow0alloc,actualpeak/newretained==quote(restore
+inheritedcontrollerVecfreebytes innet measurement), all17checkedarrayfailures+
+exactinputBoxremaining. Actualsuccess20allocations=17arrays+3sharedbodies and
+faultafter17 stillsuccess. Groupedpopulatedstreamsvisit2distinctslotsandrepeatone.
+Publiccompilefence VoiceGroupExecutionUnavailable STILLMANDATORY andUNCHANGED.
+
+HISTORICAL PENDING STATE (superseded below):
+Independent Claude reader session89956, log /tmp/phase10b-target-binding-review.log;
+PID1091813 observedlive last, nozeroCPUhungassumption. Read/reportfindingsBEFOREfix.
+Gatepipeline93680, logs /tmp/phase10b-target-binding-{regressions,featureless,msrv,
+evidence,python}.log. Serialset-e: fullmixedlib+2integrations; featurelesshostmixed
+9tests;MSRV1.98same9; evidence;Python52;fmt/diff. CoreClippyalltargets0warnings
+alreadyterminal72868; focused6pass. Fullmixedlib1499pass/2oldignored observed;
+reststillpending. Poll SAMEhandles untilterminal, no restartonobservationtimeout.
+No completecore/repositorygate; no newignore. Historical action: complete scoped review/checks/hash,
+copylogs and updatecheckpoint. Boundary/quote/semanticrepairs needfocused reread;
+optionalnits authorselfaudit+affectedchecks, no broadreviewrestart.
+
+NEXTFULLMIXEDOWNERS work inspected, not implemented:
+stream/mixed.rs MixedStreamControl::open_inner around4160 currentlyprequotesactual
+IdentitySplitStorageQuote andchecksminterfees, rendererpreparesvia existing
+RendererStorageQuote. Itstillallocates compiled_ended+compiled_tokens usingvec!
+(afterbinding.into_parts), needscheckedcapacityquote/errorrecovery. Stream retains
+2 fullplanviews(control+renderer);3 partitionviews(renderer+control+audio);2controller
+views(control+audio) ONLYcfg simulatedtest/mixedfeature; featurelessbothcontroller
+fieldsabsent andpassedcontrollerArcdropped =>0retainedcontrollerfees there. Preserve
+cfg-specificprice. Controlretainsinputstream+slots; audio2minters+2tokenbuffers+
+rendererarrays+registry. RendererStorageQuote excludesplan+laterpartition; identity
+splitincludes2policies and3peakpolicyviews; account physicalsinglealloc vs full
+retained-view fees asrequired. Existing plan.host_table_bytes simulatedonly uses
++256constant andmaynotwalkpreparedscriptinnerheaps; auditbeforeclaimingcompleteplan
+viewprice (post_lowering_storage_bytes doeswalkscripts). DoNOTusearbitrarytable
+heuristic asNativefullfee proof. Existinginput.placealsoallocatescollectVec; token/
+history/loop/one-shot/handle/bend/ingress/publication/packet/observation/old+newreset
+fees andhostconcretequeuebacking remain. Rendererproducer/registry/policyviews
+mustnotdropfullfeeswhenaliased. FullNativeledgeraftercompletequotes, noearlyfence
+removal/conditionalescape. Opaquegenericqueuecapacityisnotbackingbytes.
+
+Required NativePCMpositiveSTILLpreviouslyRED, not rerun:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan.
+9pass/1fail; devbindingrejectssecondinstrumentTrack24. Recordedvszero difference,
+lateroriginalprobeaudibleinboth,bothtrackskept. Noignore/filter/expectedrefusal/
+mute/independentlymasteredstems. OnewholeprojectGraph/Plan+mergedexact+owningsession
++singlemasteraftersum. Nativecompilerstilltests/support; productionplacementneeds
+concretecode +specificshippingedgeapprovallater. All8masterplan10Bexitsincluding
+ops/adapters/V1projection/revisionreads/telemetry/capture+recovery+replace+overdub/
+pinnedjobs+symbolic/productioncompilerandhost/finalcompleterepo+MSRV+independent
+review+requirementaudit remain. Preservepriorrealgroupedrawcapture/resetproofs and
+honestgenericrawclose-vs-productionrecovery distinction. No10C-E.
+
+CURRENT REPAIR CHECKPOINT (supersedes initial five-path snapshot/gates):
+Initial independent reader89956 terminal0 NO BLOCKERS, fiveoptionalfindings read/
+reported beforefix. Initial gate93680 terminal0: lib1499/2oldignored,integrations
+134/2oldignored, featureless9, MSRV9,evidence,Python52,fmt,diff all0. Logsadjacent.
+Repaired all practical issues: module doc; compiledslotscapacity nowmin(E,plan
+note_targets.len), bound andpurequote namedslots; 1024event/512pairednote test
+asserts noeventproportionalretainedcapacity; quote moved AFTERforeign/shape/range
+checks BEFOREfirstallocation; controller stable insertion sort replaced with
+checked(capC) Vec<(originalposition,route)> andunstable sort(cell,position), then
+copyback. O(nlogn), stableequalcellsemantics, scratchfullypriced+faulted. Actual
+UnrepresentableTarget comparison nowincluded via samePlan NoteSlot usizeMAX;
+SharedNode/Destination notforcedthroughopaquevalidplan, semanticreadingaccepted;
+no blanket allbranchesclaim. Frozenoriginalbodies stillunchanged.
+New7tests+CoremixedalltargetsClippyterminal0 session58857. Faulttest now17arrays/
+20alloc(groupedno controllers) and18arrays/21alloc(actualcontrollergraph); force
+EACH andsuccessafter17/18 toprovecompletecheckedarraycount. Withroutedfailure
+restoreinheritedVecfreebytes, residualNEWbacking exactly inputBox; inputsunchanged.
+Current sourceFROZEN at source-hashes-target-binding-storage-repair.txt, SAMEfive
+paths. Focusedframe target-binding-storage-repair-frame.txt. DoNOTedituntilreader
+terminal. FocusedClaude reader60436 livePID1099196 lastobserved~1min ep_poll, rchar
+4454846; /tmp/phase10b-target-binding-repair-review.log. No hungdiagnosis. Pollsame.
+Finalgate69247 live, /tmp/phase10b-target-binding-final-{regressions,featureless,
+msrv,evidence,python}.log. Fullmixedlib1500pass/2oldignored; integrations134pass/
+2oldignored; featureless10passobserved. MSRV10+evidence+Python+fmt/diffpending.
+Read/reportfindings beforeanyfix; focusedrereadifboundary/method/conclusionrepair.
+Whenallterminalverifyreviewedhashes,copylogs,markcurrentsliceacceptedonlyiftrue;
+no completecore/repo gate andno10Bacceptance. Nextstreamownersworkaboveunchanged.
+
+CURRENT INVALID-SLOT FIX (supersedes previous pending repaircheckpoint):
+Repairreader60436 terminal0process BUT REJECTED repairedslice: ONEBLOCKER capping
+slotsetassumesadmittednoteindexvalid. Keyedadmissionchecksplanonly fornotes, so
+non-groupedinputcanadmitvalid+badslot andcapacitypre-emptsUnrepresentableTarget.
+Read/reportedbeforefix. Readerexplicitlyacceptedother4repairs (doc,unrepresentable
+live test,quoteafterprereqs,indexdecoratedstable sort+pricing). Gate69247 terminal0
+lib1500pass/2oldignored,integrations134pass/2oldignored,featureless10,MSRV10,evidence/
+Python52/fmt/diff0, BUT doesNOTaccept rejectedsource. Logsadjacent.
+FIX keepscappedcollectorforVALIDslots only; inline Option<NoteSlot> retainsminimum
+invalidslot(byderivedOrd) whileeventscancontinues. Laterunsupportedwriterstill
+wins. Then sortedvalidslot expansion checksrecordedinvalidbeforeeachvalidslot,
+returnsitaftervalidprefix iflater. Sameoriginalorderedsetfirstsemanticfailure,
+noinvalidslotsfillboundedVec,noextraheap/fees. Recovery unchanged. Newactualkeyed
+regression usesnon-groupedcontrollerplan+publicAdmittedCompiledStream admit with
+validon/off,MAXbadon/off,nearbadon/off. PinslowestSORTEDinvalidnear(aftervalid),
+notfirstsourceeventMAX; greaterinvalidlivecannotwin. ThenaddSetParameterindex6
+pinslaterUnsupportedCompiledWriter precedence. No claim exactinvalid admission
+reachable; validexactcasesstillcovered. No publicgroupfence/dependencychanges.
+8tests+CoremixedalltargetsClippy terminal0 session26598. Currentfivepaths FROZEN
+source-hashes-target-binding-invalid-fix.txt, verifiedallmatch afterlaunch. Focused
+ONEdefectreread45577 running /tmp/phase10b-target-binding-invalid-fix-review.log;
+frame target-binding-invalid-fix-frame.txt. Otheracceptedrepairs reused, no broad
+restart. Read/reportfindingsBEFOREfix. Currentgate83781 running, logs
+/tmp/phase10b-target-binding-accepted-{regressions,featureless,msrv,evidence,python}.log
+(suffixaccepted isjustlogname, notacceptanceclaim). Coremixedlib+2integrations,
+featureless11,MSRV11,evidence,Python52,fmt/diff. PollSAMEhandles untilterminal.
+Nextstreamownerwork/fullgoalobligationsaboveunchanged. No sourceeditswhilefrozen.
+
+FINAL TERMINAL STATUS 2026-11-05 (AUTHORITATIVE OVER ALL HISTORY ABOVE):
+Focusedone-defectreader45577 terminal0 NO DEFECTS. Read/reported: cappedvalidslot
+collector+inline minimuminvalid preserves sortedexpansionandlaterunsupportedwriter
+precedence. Optionalcoverage-note: foreigninvalidbeforevalid branchnotreached by
+admittedstream (foreignplanchecked), samePlanbadindicesalwaysaftervalid; no new
+repairrequired. Otherrepairs explicitlyaccepted bypreviousreader60436; original
+broadreader89956 acceptedremainingoutercode. Allthree reviewlogs savedadjacent;
+60436 defectaccepted+repaired, nevercount it asacceptingwholepriorartifact.
+Finalgate83781 terminal0: fullCoremixedlib1501pass/2oldignored; integration120+14
+pass/2oldignored; featureless11pass; Rust1.98MSRV11pass; evidence0;Python52pass;
+fmt/diff0. CoremixedalltargetsClippy terminal0session26598 no warnings; final8
+admissiontestsallpass. No newignore/filter. Exactfivefinalsourcehashes verified
+againstreviewedsource-hashes-target-binding-invalid-fix.txt andcopiedas
+source-hashes-target-binding-storage-final.txt. Frozenoriginalouteradmit+both
+expandbodies independentlycomparedagainstHEAD actualgitshow: exactbody after
+helperrenaming. Partitionoraclebodyunchanged. Finalalllogscopiedadjacent.
+NO pending taskreader/gateprocess. No commit/staging/merge/push/release andno
+completecore/repositorygate/whole10Bacceptance. Currentnewtarget-bindingbacking
+slice ACCEPTED withinitsdeclaredscope. Next actionfinishstreamownerquotes/pricing
+asinspectedabove; retaincappedslot+invalidguard andindexedstablecontrollerproofs.
+Publicgroupcompilefence MUSTremainuntilfullsource/lifecycle/feequalification.
+NativePCMtwoinstrumentpositive stillpreviouslyRED, notrerun/noNativechangehere.
+Whole10B goal ACTIVE; all8exits/fullfinalauditstillrequired; no10C-E. Currentturn
+PROGRESS: authoritativeimplementation+measurement+independentacceptedfixes, not
+justwait/status. No needrerunacceptedchecks absentnewchange/failure/concern.

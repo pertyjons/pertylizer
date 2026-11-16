@@ -1,0 +1,12 @@
+[
+  "crates/synth_engine_v2/src/schedule.rs",
+  "crates/synth_engine_v2/src/schedule/groups.rs",
+  "crates/synth_engine_v2/src/schedule/groups/tests.rs",
+  "crates/synth_engine_v2/src/identity.rs",
+  "crates/synth_engine_v2/src/identity/groups.rs",
+  "crates/synth_engine_v2/src/identity/groups/tests.rs",
+  "crates/synth_engine_v2/src/identity/table.rs",
+  "crates/synth_engine_v2/src/stream.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/group_tests.rs"
+]

@@ -1,0 +1,36 @@
+I found one defect, and it blocks acceptance as the frame is written. Nothing else in the scope is wrong. I only read files. I ran no gates and edited nothing.
+
+## Defect: the new caller checks only catch callers that use the same path spelling
+
+**Where:** `crates/synth_engine_v2/tests/crate_boundary.rs:488-502` (`derived_pcm_render.rs`) and `crates/synth_engine_v2/tests/crate_boundary.rs:1473-1481` (`native_builtin_oracle.rs`). The claim they contradict is at `plans/v2/phase-10d-work.md:7073-7078`.
+
+The frame says "any unlisted caller must still fail" and that "an unexpected helper caller … falsifies the repair". Two of the three checks look for the text `support/<name>.rs` inside files of one crate, so some unlisted callers pass:
+
+1. **Include from the same folder.** Any file in `tests/support/` can write `#[path = "derived_pcm_render.rs"] mod x;` or `#[path = "native_builtin_oracle.rs"] mod x;`. Neither line contains `support/derived_pcm_render.rs` or `support/native_builtin_oracle.rs`. This is the normal way these helpers are included: `crates/synth_project_v2/tests/support/sampler_core_bridge.rs:40` uses exactly this form for `sampler_bank_rate_tests.rs`. A form like `../native_builtin_oracle.rs` from inside `tests/support/native_archive/` also gets through.
+2. **Include from another crate.** The model-side check only reads files under `crates/synth_project_v2`. A pertylizer test could write `#[path = "../../synth_project_v2/tests/support/derived_pcm_render.rs"]`, which is the same form `crates/pertylizer/tests/native_builtin_projects.rs:33` already uses for `project_runtime_conversion_limits.rs`. That pertylizer file never contains the text `synth_engine_v2`, so the pertylizer source scan at lines 524-618 doesn't flag it either. Because pertylizer has `synth_engine_v2` as a dev-dependency (`crates/pertylizer/Cargo.toml:178`), the include compiles. The result is an unlisted test file reaching Sound Core that no check sees.
+
+None of this can create a shipping edge. Both helpers name `synth_project_v2`, which is a dev-only dependency of pertylizer, and `native_builtin_oracle.rs` relies on pertylizer's own items. Cargo resolution blocks any normal or build use. The defect is that the check doesn't do what the frame says it does.
+
+The three entries also disagree with each other. The `sampler_bank_rate_tests.rs` entry matches on the bare file name, which does catch same-folder includes. The other two match on `support/...`, which doesn't. No crate scan catches the cross-crate form.
+
+**Repair, either way:**
+- Match on the bare file name for all three, and decide whether the `derived_pcm_render.rs` check should also scan pertylizer's sources.
+- Or narrow the frame's claim to "callers using the pinned spelling inside the owning crate" and add that limit to the limitations doc comment, as lines 513-522 do for the measurement scan.
+
+## Everything else checks out
+
+- **Model inventory matches the files.** `rg synth_engine_v2` under `crates/synth_project_v2` finds 48 files, and the list at lines 436-485 has the same 48 (with `tests/document.rs` standing in for `PROJECT_CONFORMANCE_SOURCE`).
+- **App inventory matches the files.** `rg synth_project_v2` under `crates/pertylizer` finds 19 files, and the list at lines 1451-1471 has the same 19.
+- **The new helpers are test-only.**
+  - `derived_pcm_render.rs` is included only by `tests/derived_pcm.rs:4`, an auto-discovered integration test.
+  - `sampler_bank_rate_tests.rs` is included only under `#[cfg(test)]` at `sampler_core_bridge.rs:39-41`, and that bridge is included only by `tests/sampler_runtime_bridge.rs:8`.
+  - `native_builtin_oracle.rs` is included only by `tests/native_builtin_projects.rs:35`.
+  - No `tests/**/main.rs` exists, so none of these helpers is a test target of its own.
+- **Nothing new reaches Sound Core from pertylizer.** Neither new pertylizer file names `synth_engine_v2`. The model file pulled in across crates (`project_runtime_conversion_limits.rs`, which includes `project_note_limits.rs`) doesn't name it either.
+- **Manifests and dependency controls are unchanged.**
+  - The model manifest still has `synth_engine_v2` only as a `[dev-dependencies]` line.
+  - The app has `synth_project_v2` only as a dev-dependency (`Cargo.toml:168`).
+  - The resolved Cargo checks are untouched: lines 367-377, 667-675, and 1581-1627 (all features, all targets, no `normal,build` dependents). The frame's "remain unchanged" statement is accurate.
+- **The callers named in the frame are correct.**
+
+One condition for committing: the four helper files are still untracked. The frame calls them "existing", but they don't exist at `HEAD`. If they aren't committed together with this list change, `crate_boundary.rs` fails at that commit.

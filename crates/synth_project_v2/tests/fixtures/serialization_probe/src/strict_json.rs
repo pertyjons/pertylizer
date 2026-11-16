@@ -286,7 +286,7 @@ fn exact_byte_and_container_depth_limits_refuse_before_unqualified_admission() {
     assert!(
         matches!(ProjectDocument::decode_json(&text,&assets,CanonicalJsonLimits {depth:0_usize.try_into().unwrap(),..exact}),Err(CanonicalJsonError::Depth {path,..}) if path.is_empty())
     );
-    assert!(CanonicalJsonDepth::try_from(65_usize).is_err());
+    assert!(CanonicalJsonDepth::try_from(129_usize).is_err());
     assert!(matches!(
         ProjectDocument::decode_json(
             "not JSON",

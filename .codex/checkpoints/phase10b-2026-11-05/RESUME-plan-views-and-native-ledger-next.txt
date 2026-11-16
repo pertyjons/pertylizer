@@ -1,0 +1,123 @@
+Current work: complete retained plan/input views, wired into mixed opening price.
+Whole10B goal ACTIVE; stopbefore10C-E. Previous goalturn PROGRESS (mixed opening
+constructor/actual component getters independently accepted). Currentturn PROGRESS:
+actual fullplan getter, selector and input backing, two-plan/one-input mixed fees.
+Full previous context RESUME-mixed-stream-storage-and-plan-views-next.txt.
+No commit/staging/merge/push/release or shipping/dependency/manifest/persisted/wire/
+unsafe changes. No implementation delegation. Independent read-only Claude allowed.
+Cargo clean already done183GiB; do not repeat without need.
+
+Current13paths: plan-view-storage-paths.json. Frame: plan-view-storage-frame.txt.
+Source FROZEN source-hashes-plan-view-storage.txt, do notedit while readerlive.
+Plan getter new plan/storage.rs counts checked Arcbody+Self,25Veccapacities,
+prepared_sampler_maps Box, eachNodeStep.ioBox, scriptcode/inputs, PCMfullviews,
+mapzoneBoxes+FirstMatch selectorfullArcbody+actualzones/runs capacities, boxed
+producerprograms, PathLatencies actualcapacities. PreparedNode Copy, PreparedTuning
+inline128frequencies, selectorzones SampleRefscalar (no PCM). NewPlanViewstage.
+Selector/helpergetters typedoverflow, noalloc. Existing preparedSample getter
+already includessharedPCMheader. Keyedadmittedstream nowactualbackinggetter;
+MixedCompiledInput dispatcheskeyed/exact (existingexactgetter). Mixedretainedquote
+adds2FULLplanviews+1originalinput; controlgetter1plan+input, renderergetter1plan;
+actualplanArcstrongcount2. Construction quote STILL additionalnewallocationsonly:
+plan/input existbeforeopen andallocate0duringgetter. Root renderer constructor
+quoteunchanged, actualvsquote test addsplanview explicitly. No sound/source/ID/
+render behavior change. Public VoiceGroupExecutionUnavailable fence UNCHANGED.
+Legacyplan.host_table_bytes +256 helper remains asold heuristic usedONLY by
+host/live.rs LiveInput and its sampler test. NOT used bynewmixedquote, no claim
+legacypricingfixed. Caller audit foundthis boundary; do notreplaceinunrelatedscope.
+
+Proofs: deepclone actual allocation+fullsharedPCM/selectorviewfee ==completeplan
+fee acrossexistingwholecompilerpositivecases (Script,runtime+internalproducers,
+singletonsharedmap,FirstMatchsharedmap,modulation,etc). Requiredwitnessnames pinned.
+Group3/4 private real-loweredplans cloneactual==planfee with0sharedpayload and
+getter0alloc; grantsparecapacitydelta==actualreallocdelta. PCMchildgetter already
+measuredbyexistingtests. NEW independent selectoractualArc+zones/runs countertest
+added becauseclonecorrectioncouldotherwisecancel sharedfeeerror. Bothkeyed/exact
+inputactualclonebytes==getter andgetter0alloc; mixedactualgetters sum==quote and
+planArcstrongcount2. No claimclonealoneprovesownercharging. Previous mixednew-
+physical retention equation still excludesexistingplan/input, unchanged.
+Two unusedimports causedoneinitial denied-warningfailure, fixedbeforefreeze.
+Current130mixedstorage +111featurelessstorage +CoremixedalltargetsClippy0 terminal
+77282 beforelast independentselectortest. Fullfinalpipeline belowcoverslasttest.
+
+HISTORICAL PENDING (superseded by final status below):
+Independent guarded Claude reader exec53623, log /tmp/phase10b-plan-view-review.log.
+Read/report findings BEFORErepairs. Scope13paths; earlierWIP in same rootdiffs is
+context. No broadrestart; focused reread only boundary/method/conclusion changes.
+Finalpipeline71094: mixedlib+mixed_transfer_rehearsal+mixed_source_bridge;
+featurelessstorage; Rust1.98mixedstorage; CoremixedClippy; evidence;Python52;fmt/diff.
+Logs /tmp/phase10b-plan-view-{regressions,final-featureless,msrv,accepted-clippy,
+evidence,python}.log. Nameaccepted-clippy islogname, notacceptanceclaim.
+Poll SAMEhandles untilterminal, never restartonobservationtimeout; no hungfromCPU.
+No completecore/repositorygate orcommit, no fullNative/10Bacceptance.
+
+NEXT AFTER scopedacceptance:
+Use completeplan/input/open quotes in actualNative retainedledger; inspect remaining
+mixed placement/history/token/loop/one-shot/handles/bends/ingress/publication/
+packets/observation/reset old+new populations. Native ledger must countall live
+views/owners and concretehostqueues (opaquegenericcapacity isnotbackingbytes).
+Do not discount sourcepolicy,partition,controller,selector,PCM or planaliases.
+If storage needs boundedconstruction, preserve original first errors and source
+semantics and compare actualcounter/failure cleanup, not merely a broad upperbound.
+Then honest publicgroupfence removal ONLYafter fullsource/lifecycle/feequalification,
+one full-project native compiler and realmanagedsession. Native compiler still
+tests/support. Production placement needs concretecode and specificshippingedge
+approval later. No current shipping/manifest edge changed.
+Required PCMpositive STILLpreviouslyRED (notchanged/rerunhere):
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan.
+Prior9pass/1fail devbinding rejectssecondinstrumentTrack24. Recordedvszero signal
+mustdiffer; lateroriginalprobeaudibleinBOTH; bothtrackspreserved. Noignore/filter/
+expectedrefusal/mute/independentlymasteredstems. OneGraph/CompiledPlan+mergedexact+
+owning session+masteronceaftersum. All8masterplan10Bexits remainrequired:
+operations/adapters/V1projection/revisionreads+telemetry/capture+recovery+replace+
+overdub/pinnedjobs+symbolic/productioncompiler+host/finalcompleterepo+MSRV and
+independentcode/evidencereview+requirementaudit. Preserve earlier actualrawnote/
+resetproofs andgenericrawclose vs productionrecovery distinction. No10C-E.
+
+Further NEXT inspection (read-only, no new code):
+Native ManagedNativeProgram.plan_view_backing_bound simplyreturns its pregranted
+NativeProgramStorageQuote.plan_view (owned_patch_program_storage.rs around448).
+NativeSessionQuote (owned_patch_pcm.rs) currentlycharges3viewsconstruction/2retained;
+NativeRunningGrant (owned_patch_runtime_family.rs around111) charges3incomingviews.
+Beforeusingthose fornewmixedfamily, reconcile theirprecompiler bound againstactual
+CompiledPlan.retained_view_backing_bytes andinputfamilybacking, then mapalladditional
+mixedowners. Actualplangetter now permits that check withoutallocation; do not
+replacepreallocationreservation with post-allocationaccounting. Bound remains
+required beforeticket/compilation; actualcheck mustrefuseunderpricedartifactwith
+custody/creditcleanup. NativeCompilerGrant/payload existingquotes are in tests/
+support, no productionshippingboundary declared. No modifications to these files
+this turn. Completeplan fields andnewmixed2viewprices doNOTalonequalifyallNative
+ownerpopulations, sourcequalification orrequiredPCMpositive.
+Finalpipeline observed lib1508pass/2oldignored, integrations134pass/2oldignored,
+featureless112storagepass; MSRV stillcompiling andreader53623 stilllive at1m38.
+
+FINAL TERMINAL STATUS 2026-11-05:
+Independent Claude reader53623 terminal0 NO BLOCKERS in all13paths. It confirms
+all25Vecs+boxed/nested/sharedowners, full perviewfees, plan2/input1/partition3/
+policy2/controller2(or0featureless), constructionadditional-only, renderergetter
+inventory, and physicalclone proof supported by independent selector/PCMcounter
+proofs. Read/reported findings before action. Minor docs: clarifiedretained_new
+asnewrendererbacking excludingplan/partitionviews. Existing getterselfconsistency
+alone isnotindependentproof; separatephysicalmeasurements provide that evidence,
+matchingframe. Mixed-stage error labels use originalcomponentcontexts; no semantic
+issue, leftalone. No further sourcecode repair/rereadrequired.
+Final13hashes source-hashes-plan-view-storage-final.txt. Authorverified exactlyONE
+pathchanged sinceacceptedread, stream/mixed/storage.rs; reversingthatONEdoccomment
+producesexactreviewedhash. All12otherpathsidentical. No executablecode changed after
+review. Fastdocs+Python52+fmt/diff finalsession46363 terminal0 afterdocclarification.
+
+Fullfinalpipeline71094 terminal0: mixedlib1508pass/2oldignored; integrations120+14
+pass/2oldignored; featureless112storagepass; Rust1.98mixed131storagepass; all-target
+mixedCoreClippy0warnings; evidence0;Python52;fmt/diff0. Independentselector test
+passes inthosefinalruns. No newignore/filter. Alllogs copiedadjacent. Initial
+pre-freezeunusedimports fixedandoldwarninglogs superseded by finalcleangate.
+NO remaining taskreader/gateprocess. No commit/staging/merge/push/release; no
+completecore/repository precommit gate andno whole10Bacceptance. Plan/inputview
+slice ACCEPTED withinitsdeclaredscope. ExistinglegacyLiveInputhost_table_bytes
++256 remainsunchanged/not claimed complete, while newmixedgetters/quote usefull
+actualviewfee. Nextrealwork actualNative grant reconciliation and remainingmixed
+ownerpopulations, perread-onlycallsiteinventoryabove. Publicgroupcompilefence
+MUSTremain, NativePCMtwoinstrumentpositive stillpreviouslyRED/notrerunhere.
+GoalACTIVE all10B andno10C-E. CurrentturnPROGRESS viaauthoritativeimplementation,
+physicalmeasurement/newerror-proofwiring andindependentreview. Do not rerunaccepted
+checks unlessnewchange/failure/concern warrants it; proceedNativeledgernext.

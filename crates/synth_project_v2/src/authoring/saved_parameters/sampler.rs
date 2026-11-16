@@ -171,7 +171,7 @@ fn reference(owner: NodeId, raw: &RawValue) -> Result<SampleId> {
         .map_err(|source| SavedParameterError::Json { owner, source })?;
     Ok(SampleId::new(value.sample_id))
 }
-fn snapshot(
+pub(crate) fn snapshot(
     owner: NodeId,
     parameters: &[Param],
     map: SampleMapId,

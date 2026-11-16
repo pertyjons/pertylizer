@@ -1,0 +1,15 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 8.57s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)
+
+running 7 tests
+test owned_patch::jobs::tests::occupied_repeat_passes_match_explicit_requests_and_limit_refuses ... ok
+test owned_patch::jobs::tests::queued_native_render_cancels_without_output_and_stale_start_refuses ... ok
+test owned_patch::jobs::tests::invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage ... ok
+test owned_patch::jobs::tests::actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm ... ok
+test owned_patch::jobs::tests::actual_render_and_analysis_keep_captured_audio_after_later_edits ... ok
+test owned_patch::jobs::tests::conversion_and_render_share_the_registry_and_keep_original_assets_after_edits ... ok
+test owned_patch::jobs::tests::real_wav_export_keeps_pinned_pcm_and_records_actual_publication_and_sync ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 202 filtered out; finished in 0.01s
+

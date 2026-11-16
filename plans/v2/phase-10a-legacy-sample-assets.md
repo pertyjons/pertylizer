@@ -3,6 +3,13 @@
 Status: implemented and verified for this bounded asset boundary; full 10A Work
 and P07 remain open.
 
+The admission API qualified here is a strict source-conformance adapter. It is
+not the ordinary best-effort importer selected by ADR-0102. For that importer,
+[STATE-0056](inventories/state-ownership.md) and the
+[10D library frame](phase-10d-sample-library-work.md) use the actual WAV shape and
+report V1's unused metadata shape fields without rejecting playable audio. The
+strict API and evidence recorded below retain their original refusal behavior.
+
 ## Falsifier and measured source contract
 
 The [module/graph boundary](phase-10a-sampler-module-graph-conversion.md) still

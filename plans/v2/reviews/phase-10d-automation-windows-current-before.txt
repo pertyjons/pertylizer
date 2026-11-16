@@ -1,0 +1,25 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 44.67s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 2 tests
+test conversion::project::complete::tests::source_law_automation_windows::extracted_automation_uses_the_same_repaired_window_as_the_retained_pattern ... FAILED
+test conversion::project::complete::tests::source_law_automation_windows::extracted_windows_keep_valid_zero_absent_wide_and_overflow_decisions ... ok
+
+failures:
+
+---- conversion::project::complete::tests::source_law_automation_windows::extracted_automation_uses_the_same_repaired_window_as_the_retained_pattern stdout ----
+
+thread 'conversion::project::complete::tests::source_law_automation_windows::extracted_automation_uses_the_same_repaired_window_as_the_retained_pattern' (3084995) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_automation_windows.rs:68:17:
+assertion `left == right` failed: lost repaired occurrence: 1.0
+  left: 2
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    conversion::project::complete::tests::source_law_automation_windows::extracted_automation_uses_the_same_repaired_window_as_the_retained_pattern
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

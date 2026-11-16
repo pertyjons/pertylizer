@@ -1,0 +1,39 @@
+I found one blocking defect, and it is in the evidence, not the code. The cable code repair is correct, but the test you describe as covering the reverse direction (a hosted module cabled into an unhostable target) cannot fail. I used Read/Grep/Glob only and ran nothing.
+
+## Blocking
+
+**1. The reverse unhostable-target control can't catch the defect it is meant to guard** (`source_law_cable_types.rs:236-246`)
+
+The target-side case is Oscillator `out` → Compressor `in_l`. In the frozen catalogue, Oscillator `out` is Audio (`catalogue.json:3914-3918`) and Compressor `in_l` is Audio (`catalogue.json:434-438`). `can_drive(Audio, Audio)` is true (`synth_core/src/module_traits.rs:1130`), so no warning would appear even if `&& to_kind.is_voice_module()` were deleted from `topology.rs:210`.
+
+Against an Audio input, only Gate or Midi outputs fail `can_drive`. The initial review's example was exactly that: "a Gate or Midi output from a hosted module into Compressor `in_l`". The current control doesn't test it.
+
+So "the reverse unhostable target is also covered" is false as a falsifier, and the target half of the guard is unproven. Your stopping rule treats an uncontrolled acceptance as blocking.
+
+The fix is test-only: use a hosted Gate output, for example RandomGates or Euclidean `gate`, into Compressor `in_l`. Assert `!can_drive` for the endpoint types inside the test, and confirm it fails before the guard. The source-side case (Compressor `out_l` → Envelope `gate`) should also assert its Audio→Gate precondition in-test. Today it relies on the Oscillator assertion in another test.
+
+## Checked, no defect found
+
+- **The code guard matches V1 hosting.** V1 drops a node when `create_voice_module` returns `None` (`mod_grid_build.rs:99-107`). Step 2 calls `dsp.connect` only when both endpoints are hosted (`:138-158`). I compared the factory's `Some` arms (`module_factory.rs:17-246`) with `is_voice_module` (`params/mod.rs:278-342`) by hand: same 48 types. The new App assertion over `ModuleType::all()` makes that agreement a runtime check.
+- **The type rule matches V1.** `validate_connection` checks port types (`graph.rs:724`) before its cycle check, so a type mismatch is always rejected for its type. The Song-level `ModGraph::validate` does not check ports (`mod_grid.rs:494-498`), so these cables do reach `dsp.connect`.
+- **Name and direction matching is safe.** V1 descriptors are tested to have unique port names (`module_factory.rs:483-504`). V1's name-only lookup and V2's name-plus-direction lookup therefore agree. The catalogue is built from V1's actual descriptors (`legacy_catalogue.rs:76-95`). This settles the first item the initial review left uninspected.
+- **No new refusal path.** For any edge that reaches the new block, `port()` has already found the catalogue module and named port for that kind. The `.ok_or(Context)?` calls therefore can't fire on input that converted before.
+- **Report ordering.** The warning row is emitted before the edge's identity row, but `require` checks the native document's identities (`report.rs:1656`), not emission order. Warnings are deduplicated by owner and capability, and each edge is its own owner.
+- **Unchanged areas.** Authored edges, first-writer, cycle and malformed-edge handling are unchanged. Partial reports skip the new warning (`mod_grids/reporting.rs:176`). An Unqualified row never grants coverage (`report/project.rs:70-73`).
+- **Script `InvalidValue` repair.** Values the script declares inactive are still reserved (`scripts.rs:148-165`), so the inactive control does reach the new branch. In complete mode, the whole-value omission adds a dependent row for each actual leaf (`report.rs:921-946`). The existing fallback and `SourceIgnored` rows still follow. Shadowed handling, the carried-default exclusion and the partial path are unchanged.
+- **Inventory counts.** Script 3, Matrix 4 and `parameter_object` 5 match a lexical count of the candidate sources. `tests.rs` files are excluded, as the counter intends.
+
+## Not blocking
+
+- **Scalar invalid values are also affected.** The Script repair covers every final `InvalidValue`, not just compounds: `null`, arrays, malformed numbers, and strings on inactive names. All of these now get an extra parent-level `Omitted{InvalidValue}` row in complete reports. That is truthful, since the request is discarded, but it changes more than the "compound" wording suggests. Any corpus or golden-report comparison may show it.
+- **Initial finding 3 is still open.** The five scalar foreign-identity tests remain loose: their `check()` accepts any omission reason and never checks the parent row. This repair didn't claim to fix it.
+
+## Not verified
+
+- The `fixed-source.sha256` hashes, because I had no shell. I matched the candidate's `topology.rs`, Script `reporting.rs` and the cable test against the patch by reading them.
+- Any runtime result: the 17 focused controls, the full Model run, Clippy, fmt, the 28-project corpus, the App oracle run and the before-failure logs.
+- Whether catalogue ports match the actual Script, AudioScript, Sampler and ModMatrix modules beyond the shared capture path.
+- Mod Grid Script reporting (`mod_grids/scripts.rs`), duplicate rows for Matrix reference compounds, and everything outside the eleven-file change.
+- Whether a warning makes sense for Track-scope graphs with no assigned tracks, where V1 never builds the graph. The claim is about types, so I treat this as inside your frame.
+
+This reread does not establish full source-law coverage, phase exit, or any production App or recovery approval.

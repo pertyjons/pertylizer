@@ -1,0 +1,43 @@
+I found no blocking defects. All three findings are closed. I did this by reading the code only: I didn't run any tests or gates, changed no files, delegated nothing and didn't access `.codex`.
+
+**1. A successor that is already ending is now refused (closed).**
+- `preflight_replacement_successor` (`recording/owner.rs`) first runs the capture fence. It then refuses when `backend.runtime_ending()` is true, before any coordinator check. This covers both the prepared-admission path and the editing-only path.
+- `managed.rs:255` calls it before the incumbent is touched. On refusal both owners come back.
+- Control: `managed_replacement_refuses_ending_or_already_rendered_successors_before_old_retirement`.
+  - Mode 0 is an ending successor with pending admission. Mode 2 is an ending editing-only successor.
+  - Both assert that the coordinator still shows `installing == Some(rev)` and not ended, so the old coordinator-only check would have accepted them.
+  - Both assert the incumbent is still audible and not ending.
+
+**2. A successor that has already rendered is now refused (closed).**
+- The `CaptureBackend::preflight_project_successor` default returns an error, so any backend that hasn't opted in is refused.
+- In the `NativeBackend` fixture:
+  - `render_runtime` sets `rendered_since_bind` on its first line, before the fault and inactive paths, so every attempt counts.
+  - `bind_runtime` replaces the whole `NativeStatus`, so the flag really means "since the current binding".
+  - Rebinding needs a released, ended session (`owned_patch_runtime.rs:405`), so a rendered successor can't clear the flag without a new runtime session.
+  - The preflight also refuses ending, ended and `!bound(current)`.
+- Mode 1 renders non-silent output but doesn't collect. It confirms the coordinator still looks pending, and the refusal comes from the backend's own preflight.
+- The guard can't render the successor, so nothing changes between preparation and commit.
+
+**3. Commit no longer calls backend cleanup code (closed).**
+- `PreparedRegistration::commit` only calls `finish_close_deferred`, which passes a closure that always returns `Deferred`. Commit can't reach `retire_recovery`.
+- `finish_close_with` is otherwise the old loop unchanged:
+  - The superseded and offer-pending branches still run first.
+  - On deferral the row keeps `retiring = true` and `owner = None`.
+  - Receipt entries go into the capacity reserved at preparation.
+- `finish_close` wraps the same helper with immediate retirement. `PreparedSaveClose::commit` and `PreparedSaveReplacement::commit` therefore keep their earlier cleanup behaviour.
+- `retry_cleanup` is unchanged:
+  - It still looks rows up by exact incarnation.
+  - It still checks `retiring` and `retirement_current`, and still defers while an offer is pending.
+  - If the successor writes recovery to the same slot first, that write assigns a new incarnation and marks the old one superseded, so a stale retry can't remove the successor's file.
+- The test catches a regression:
+  - With `fail_cleanup = true`, `recovery_exists` makes a current retiring row, and `offer` is always `None` in this fixture. So the single `Deferred` entry comes from the new closure, not from the offer path.
+  - The fixture's `retire_recovery` allocates. If commit still called it, the measured `count_total == 0` would fail.
+  - The later `retry_cleanup` returning `Failed` shows the post-commit cleanup does reach the backend.
+
+**Refusal controls.** Modes 4 and 5 edit the incumbent within the same instance after the intent is captured. They assert the instance is unchanged, then exercise a stale revision (mode 4) and stale history with a current revision (mode 5). Modes 0 and 1 (foreign instance), 2 (dirty) and 3 (unprepared successor) remain. With the active-capture control there are six managed-replacement controls, matching the work record.
+
+**Coverage limits (non-blocking).**
+- With `fail_cleanup = false` there is no recovery row, so the successful `Removed` retry is never exercised. That path is the existing `retry_cleanup` code.
+- The "No allocation" claim on commit counts allocations only. If the incumbent had a saved path, dropping it frees memory at commit; that is not an allocation and can't fail.
+
+The scope is still the trusted lifecycle component. The native/read/job/namespace/mint/overlap-budget/product handlers are outstanding, and this read says nothing about whether any gate passed.

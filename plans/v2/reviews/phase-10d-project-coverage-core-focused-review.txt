@@ -1,0 +1,81 @@
+I found no false completeness grant in the repaired scope. All five repairs hold in the isolated code. Nine defects remain, all in the controls or in refusals. The known-plus-unknown sibling control does not guard the retained-content/whole-value distinction.
+
+I couldn't run anything (no shell), so this is a static read of the isolated snapshot and the main worktree. Paths below are relative to `/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2/src/conversion/`. I made no edits and delegated nothing.
+
+## Repairs 1–5: what holds
+
+- **1. Active instrument:** a scalar value gets direct rows (`project/complete/root_fields.rs:212-214`). A compound value goes through `omitted_values`, so it gets a whole-value omission alongside the native-absence row (`:205-211`). A compound can never decode as an ID, so it always takes the omission branch. This matches the amended frame (work plan lines 150–156).
+- **2. Empty `global`:** `{}` and `[]` now get two source-default rows at the container (`project/global_controls.rs:238-254`).
+- **3. Invalid origins:** global effects now use actual field presence (`global_effects/source.rs:146-150`). Hosted invalid parameter containers now have a separate `InvalidSource` origin, a project-only whole-value omission, and native-default rows (`parameter_object.rs:407-414, 770-774, 939-963`). In standalone captured mode those rows moved from Creation to Parameters origin, but the same coordinate is already covered by the graph emitter (`graph_parts/reporting.rs:185-197`), so standalone results don't change.
+- **4. Empty-map control:** it now moves the actual Creation rows onto `/module/parameters`. If those rows were owned, the check would pass and the test would fail, so it discriminates.
+- **5. Foreign member, same pointer:** the new control discriminates. A pointer-only key would let `metadata.json`'s `/shared` cover the primary's `/shared`.
+- **Shared scalar Transfer:**
+  - **Provenance:** origin follows actual field presence in metadata, instrument, mixer, track, return, patch, template and sections fields.
+  - **Patterns:** the 22 pattern constructors stay Unproven and go through public `record`.
+  - **Project-only RGB children:** RGB child rows are skipped outside complete mode.
+  - **Generic and captured reports:** the action rows they emit are unchanged.
+  - **Quota:** extra rows are charged normally through `record_interpreted`.
+  - **Instrument ID:** recorded at the real `id` leaf.
+
+## Defects
+
+**A. The root-anchor control can't detect the shortcut it was added for (low; finding 5 is not closed).**
+- `actual_root_creation_anchors_cannot_replace_deleted_source_dispositions` (`project/complete/tests.rs:133-144`) clears the rows and checks for refusal at `/file_type`.
+- Every root anchor sits at `""`, or at a missing `/active_instrument_id`. Neither can ever be a leaf.
+- **Falsifier:** change the anchor loop in `RootFields::emit` (`root_fields.rs:21-23`) to `record_interpreted`. The test still passes. This is the same weakness finding 4 had.
+
+**B. The sibling parameter control doesn't guard the retained-content/whole-value distinction (gap stated explicitly).**
+- `real_parameter_interpreter_omits_only_unknown_contents_and_keeps_the_known_sibling` does show three things:
+  - the map isn't whole-omitted;
+  - `level` transfers;
+  - `future/child` gets `DependentOmission`, a reason that is true of the ancestor but false of the child.
+- But `level` sits beside `future`, not beneath it. No value in the test both keeps its content and carries an `Omitted` row. That is the falsifier the plan names: "a source-owned transfer beneath a purported whole-value omission".
+- Because the gate deliberately has no cross-action rule, this mutation goes undetected: an interpreter switches a direct execution-only omission over retained content to `omit_interpreted_value`. Its retained children then get `DependentOmission` next to their transfer rows, and coverage passes.
+- The plan's named retained-plus-ignored case is the Mod Grid script knob, which lives in the unmigrated `scripts/` and `matrix/` reporting. That gap stays open until one of those interpreters has a both-ways control.
+- The test also uses `GlobalEffect` lookup, so it exercises the `IgnoredGlobal` path. The patch/instrument `Event::Unknown` path (`parameter_object.rs:775-777`) has no real-interpreter control for expansion.
+
+**C. Not every active-instrument pair is exercised in the real producer (low).**
+- `real_focus_rejection…` only covers the InvalidValue pair (`"x"`, `[3]`, `{"id":3}`).
+- These paths have no passing real-producer case:
+  - the first-source fallback (`root_fields.rs:167-186`);
+  - the broken-fallback `DependentOmission`;
+  - the absent-pool `DependentOmission` (`:272-274`);
+  - the no-source-owner case.
+- **Falsifier:** `{"file_type":"project","version":"1.1","active_instrument_id":3}` is never validated in a test.
+
+**D. New whole-value inventory entries have no exercised complete-mode case (low).**
+- The plan says to add entries "only with an actual immutable trace decision and an exercised source case". The entries added since the review lack the second part:
+  - `project/metadata.rs:110`, unknown author fields;
+  - `instrument_controls.rs:190`, `solo`;
+  - `track_controls.rs:165`;
+  - `return_controls.rs:151`.
+- Outside project mode, `omit_interpreted_value` reduces to `record_interpreted`.
+- **Falsifier:** replace any of these calls with `record_interpreted(…, Omitted)`. No existing test fails.
+
+**E. Actual empty records in migrated owners have no source-owned row (low; refusal only — same class as repaired finding 2).**
+- `"author": {}` at the project root: all four credit rows are DefaultAnchor rows at missing children (`metadata.rs:290-306`), so validate fails with ProjectCoverage `/author`.
+- The same happens for an instrument's `patch.author: {}`.
+- `"song": {}` or `"song": []`: root and metadata only anchor at missing children (`metadata.rs:220-234`). By my reading nothing covers `/song`. Census tests treat `"song":{}` as an admitted input.
+
+**F. Instrument `key_range` gets no child dispositions (low; refusal only).**
+- `exact("key_range", …)` records only the compound `/instruments/N/key_range` (`instrument_controls.rs:456-469`).
+- Its leaves `/0` and `/1` have no rows, so every instrument that has a key range refuses.
+- Plan item 4 requires typed child dispositions for a transferred compound. This should be named before the "instrument scalar origins captured from actual field presence" checkpoint counts as covering instrument controls.
+
+**G. Positional RGB is projected to member names that don't exist (low; refusal with the wrong error).**
+- `SourceMixerColor` is a derived struct, so it also accepts `[r,g,b]`. The projection still addresses `field.path().member("r")` (`mixer_controls.rs:140-146`).
+- `/color/r` neither exists nor counts as a missing object field, because its parent is an array (`source/capture.rs:195-201`). So `coordinate` fails, the report is poisoned with `Source`, and the conversion refuses at the Report stage.
+- **Falsifier:** a track or return with `"color":[1,2,3]`.
+- Section colors already handle positional input correctly (`sections/fields.rs:102-108`). The checkpoint's claim that RGB children are "projected explicitly to their concrete native components" is false for this shape.
+
+**H. Some invalid compound leaves in the migrated metadata stay direct-only in project mode (low; refusal only).**
+- In patch and template metadata, `rejected_compound` only acts when `captured` is set (`report.rs:964-976`).
+- In patch metadata, unknown author fields and invalid tag elements use direct `record_interpreted` (`patch_metadata.rs:119-121`).
+- Mixer colours such as `{"r":300,"g":0,"b":0}` (`mixer_controls.rs:130-136, 167`) and compound text fields both refuse at their children.
+
+**I. The parameter empty-map rows depend on `defaults` being non-empty (no falsifier found).**
+- `parameter_object.rs:977-993` emits one row per default field.
+- An empty map for a module with no constructor fields (other than the skipped SampleSelect) would get no row. The only empty-constructor catalogue entries are `script` and `audio_script`, which appear to use a separate trace. I'm noting the dependency rather than reporting a defect.
+
+## Not reported (as instructed)
+The pattern Transfer rows stay Unproven. The rich-producer refusal, the unmigrated emitters (sections Mapped/Omitted rows, pool defaults, `effect_chain`, `sampler/nodes`), the full corpus and the phase exit are all out of scope for acceptance here.

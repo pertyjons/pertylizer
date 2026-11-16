@@ -1,0 +1,30 @@
+Cold application file service: all 32 complete repository gate commands passed on Linux.
+No diagnostic warnings or errors. All 2,499 recorded source/configuration hashes
+remained unchanged throughout the final gate.
+Machine receipt: phase-10d-application-file-service-quality-results.json
+Source snapshot: phase-10d-application-file-service-source.sha256
+
+The initial final-source workspace test run exhausted disk space during the
+fourth JSON feature combination; linker SIGBUS and OS error 28 were retained
+in /tmp/pertylizer-native-service-gate/07.log. Generated incremental caches
+were removed, freeing approximately 285 GB. No source/configuration changed.
+Commands 1-6 remained valid on this exact source; command 7 was rerun in full,
+then commands 8-32 ran successfully. The successful logs are retained under
+/tmp/pertylizer-native-service-gate-resumed/. The command receipt combines
+these six unchanged-source checks with the successful resumed run. The failed
+run and the earlier pre-repair interrupted run are not passing receipts.
+
+Reviews: phase-10d-application-file-service-final-review.txt accepts the main
+change. The subsequent missing-path repair uses the explicitly permitted
+fresh-context same-family waiver, with no defects found, recorded in
+phase-10d-application-file-service-focused-waiver.txt. Claude's qualifying
+focused rereview was unavailable due to its usage limit, exit 1, retained in
+phase-10d-application-file-service-review-unavailable.txt. Any commit must name
+this waiver and its reason. It does not permit merging to main or release.
+
+The final native file-service suite has 12 passing tests in the default
+workspace run and in the separate headless run. Windows-only dependency graph
+and library cross-compilation pass; Windows test cross-compilation failed in
+aws-lc-sys on the Linux C toolchain. See phase-10d-windows-file-identity-checks.txt.
+No Windows runtime identity or durable-write qualification is claimed.
+No GUI cutover, native V3 recovery, Phase 10D exit, staging or commit is claimed.

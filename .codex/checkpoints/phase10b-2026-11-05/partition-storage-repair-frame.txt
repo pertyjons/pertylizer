@@ -1,0 +1,11 @@
+Focused reread of partition storage review repairs only; do not delegate or fix.
+Initial review log: /tmp/phase10b-partition-storage-review-2026-11-05.log.
+Same six paths listed in partition-storage-paths.json; full WIP otherwise outside scope.
+Review found no blockers, five nonblocking points. Reported before repair.
+1 Allocation reserve/push labels now match and identify all four node/row classes.
+2 Quote and actual getter share checked Layout AtomicUsize[2].extend(Partition).pad_to_align().
+3 Test renamed to full-view-getter, explicit comment that owner charging is NOT proved by Arc clone.
+4 Both real plan fixtures now pin six outcomes: 3 voices only 2/1 succeeds; 4 voices 2/2,1/3,3/1 succeed. Incomplete coverage or excess ranges fail. Frozen original still unchanged.
+5 Existing continuation-owned_heap_bytes now calls partition actual getter instead of its old parallel arrays/body sum, adding the missing shared-body header. Other controller/outer admission/full owner quote work remains OPEN; no whole mixed budget claim.
+Falsifier: any partition undercharge/overflow/semantic difference from frozen original, changed invalid split admitted, or storage error silently swallowed blocks. Only reread these repairs/affected fee boundary; prior accepted body not broad restarted. No production group fence/dependency/native compiler change.
+Current source frozen at source-hashes-partition-storage-repair.txt. Focused tests/gates executing, reader has no shell and does not need to execute them.

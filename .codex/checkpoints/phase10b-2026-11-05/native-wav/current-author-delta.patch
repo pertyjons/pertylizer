@@ -1,0 +1,713 @@
+--- before/crates/synth_project_v2/tests/support/owned_patch_jobs.rs
++++ crates/synth_project_v2/tests/support/owned_patch_jobs.rs
+@@ -1,5 +1,7 @@
+ //! Closed development-host job consumers using actual native audio, not mock work.
+ use super::*;
++#[path = "owned_patch_wav.rs"]
++mod wav;
+ use sha2::{Digest, Sha256};
+ use synth_engine_v2::{
+     host::session::transfer::{SessionControl, SessionTransferLimits},
+@@ -22,6 +24,18 @@
+ enum AudioJobKind {
+     Render,
+     Analyze,
++    ExportWav,
++}
++#[derive(Clone, Copy)]
++#[must_use]
++struct ResultQualificationCount(usize);
++impl ResultQualificationCount {
++    const fn new(value: usize) -> Self {
++        Self(value)
++    }
++    const fn get(self) -> usize {
++        self.0
++    }
+ }
+ struct NativeJobOptions {
+     kind: AudioJobKind,
+@@ -31,11 +45,19 @@
+     limits: NativeLimits,
+     mix: MixPolicy,
+     transfers: SessionTransferLimits,
+-    qualifications: SourceStorageEntries,
++    qualifications: ResultQualificationCount,
++    destination: Option<std::path::PathBuf>,
+ }
+ impl JobMaterial for NativeJobOptions {
+     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
+-        Ok(JobBytes::new(size_of::<Self>()))
++        size_of::<Self>()
++            .checked_add(
++                self.destination
++                    .as_ref()
++                    .map_or(0, |path| path.as_os_str().len()),
++            )
++            .map(JobBytes::new)
++            .ok_or(JobError::Limit("native options bytes"))
+     }
+ }
+ #[derive(Debug, Clone, Copy, PartialEq)]
+@@ -55,6 +77,7 @@
+ }
+ enum NativeJobOutput {
+     Render(Vec<f32>),
++    Export(wav::WavArtifact),
+     Analysis {
+         peak: SignalMagnitude,
+         rms: SignalMagnitude,
+@@ -78,7 +101,7 @@
+     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
+         let samples = match &self.output {
+             NativeJobOutput::Render(samples) => samples.capacity(),
+-            NativeJobOutput::Analysis { .. } => 0,
++            NativeJobOutput::Analysis { .. } | NativeJobOutput::Export(_) => 0,
+         };
+         samples
+             .checked_mul(size_of::<f32>())
+@@ -161,6 +184,15 @@
+     expected: ExpectedRevision,
+     options: NativeJobOptions,
+ ) -> std::result::Result<JobId, JobError> {
++    match (options.kind, &options.destination) {
++        (AudioJobKind::ExportWav, Some(_))
++        | (AudioJobKind::Render | AudioJobKind::Analyze, None) => {}
++        _ => {
++            return Err(JobError::Preparation(
++                "only WAV export requires an output destination".into(),
++            ));
++        }
++    }
+     let frames = usize::try_from(options.shape.frames().as_u64())
+         .map_err(|_| JobError::Limit("offline frame address"))?;
+     let requested_rate = options.shape.rate().as_device_rate().as_u32();
+@@ -203,6 +235,12 @@
+     let pcm_bytes = samples
+         .checked_mul(size_of::<f32>())
+         .ok_or(JobError::Limit("offline PCM bytes"))?;
++    if matches!(options.kind, AudioJobKind::ExportWav) {
++        let riff_bytes = pcm_bytes
++            .checked_add(128)
++            .ok_or(JobError::Limit("WAV RIFF bytes"))?;
++        u32::try_from(riff_bytes).map_err(|_| JobError::Limit("WAV RIFF bytes"))?;
++    }
+     let qualifications = options
+         .qualifications
+         .get()
+@@ -212,10 +250,11 @@
+         .checked_add(qualifications)
+         .ok_or(JobError::Limit("offline result bytes"))?
+         .checked_add(match options.kind {
+-            AudioJobKind::Render => pcm_bytes,
++            AudioJobKind::Render | AudioJobKind::ExportWav => pcm_bytes,
+             AudioJobKind::Analyze => 0,
+         })
+         .ok_or(JobError::Limit("offline result bytes"))?;
++    let outputs = options.destination.iter().cloned().collect();
+     jobs.admit_canonical(
+         service,
+         expected,
+@@ -224,7 +263,7 @@
+             result_reservation: JobBytes::new(retained),
+             items: WorkCount::new(0),
+             frames: WorkCount::new(frames),
+-            outputs: Vec::new(),
++            outputs,
+         },
+         run,
+     )
+@@ -298,7 +337,7 @@
+     let total = usize::try_from(options.shape.frames().as_u64())
+         .map_err(|_| JobError::Limit("offline frame address"))?;
+     let mut samples = Vec::new();
+-    if matches!(options.kind, AudioJobKind::Render) {
++    if matches!(options.kind, AudioJobKind::Render | AudioJobKind::ExportWav) {
+         samples
+             .try_reserve_exact(
+                 total
+@@ -328,7 +367,14 @@
+         let block = &mut buffer[..frames * 2];
+         block.fill(f32::NAN);
+         audio
+-            .render(AudioBlockMut::new(block, frames, ChannelLayout::Stereo).map_err(preparation)?)
++            .render(
++                AudioBlockMut::new(block, frames, ChannelLayout::Stereo).map_err(|error| {
++                    JobError::Execution {
++                        stage: JobStage::Rendering,
++                        message: error.to_string(),
++                    }
++                })?,
++            )
+             .map_err(|error| JobError::Execution {
+                 stage: JobStage::Rendering,
+                 message: error.to_string(),
+@@ -346,7 +392,7 @@
+             squares += sample * sample;
+             sample_count += 1.0;
+         }
+-        if matches!(options.kind, AudioJobKind::Render) {
++        if matches!(options.kind, AudioJobKind::Render | AudioJobKind::ExportWav) {
+             samples.extend_from_slice(block);
+         }
+         completed += frames;
+@@ -372,6 +418,9 @@
+     }
+     let output = match options.kind {
+         AudioJobKind::Render => NativeJobOutput::Render(samples),
++        AudioJobKind::ExportWav => {
++            NativeJobOutput::Export(wav::publish(&context, options.shape, &samples)?)
++        }
+         AudioJobKind::Analyze => NativeJobOutput::Analysis {
+             peak: SignalMagnitude::new(peak)?,
+             rms: SignalMagnitude::new(libm::sqrt(squares / sample_count))?,
+@@ -461,7 +510,8 @@
+                 },
+                 control_bytes: PreparedBytes::limit(1_000_000).unwrap(),
+             },
+-            qualifications: SourceStorageEntries::new(256),
++            qualifications: ResultQualificationCount::new(256),
++            destination: None,
+         }
+     }
+     fn finish(jobs: &mut NativeJobs, id: JobId) -> JobObservation {
+@@ -560,6 +610,7 @@
+             MixPolicy::FloatHeadroom,
+         )
+         .unwrap();
++        assert_eq!(result.qualifications, original_program.dispositions());
+         // The older independent scheduler helper explicitly removes its first
+         // quantum. A job retains that actual startup silence in its full range.
+         let startup = usize::try_from(synth_engine_v2::time::QUANTUM_FRAMES).unwrap() * 2;
+@@ -682,10 +733,15 @@
+         let mut jobs = registry();
+         let mut short = options(AudioJobKind::Render);
+         short.source_stop = SongTick::new(1);
+-        assert!(admit(&mut jobs, &service, expected, short).is_err());
++        assert!(
++            matches!(admit(&mut jobs, &service, expected, short), Err(JobError::Preparation(reason)) if reason == "offline source stop does not cover requested render")
++        );
+         let mut no_passes = options(AudioJobKind::Render);
+         no_passes.limits.passes = SourcePassCount::new(0);
+-        assert!(admit(&mut jobs, &service, expected, no_passes).is_err());
++        assert!(matches!(
++            admit(&mut jobs, &service, expected, no_passes),
++            Err(JobError::Limit("offline placement passes"))
++        ));
+         let mut wrong_rate = options(AudioJobKind::Render);
+         wrong_rate.shape = PcmShape::new(
+             SourceSampleRate::try_from(DeviceSampleRate::from(48_000)).unwrap(),
+@@ -707,5 +763,144 @@
+         assert_eq!(failure.diagnostics[0].stage, Some(JobStage::Preparation));
+         assert!(jobs.result(id).unwrap().payload.is_none());
+         jobs.forget(failure.token.unwrap()).unwrap();
+-    }
+-}
++        let mut no_qualifications = options(AudioJobKind::Render);
++        no_qualifications.qualifications = ResultQualificationCount::new(0);
++        let id = admit(&mut jobs, &service, expected, no_qualifications).unwrap();
++        jobs.dispatch().unwrap();
++        let failure = finish(&mut jobs, id);
++        assert_eq!(failure.state, JobState::Failed);
++        assert_eq!(
++            failure.diagnostics[0].code,
++            JobDiagnosticCode::ResourceLimit
++        );
++        assert!(jobs.result(id).unwrap().payload.is_none());
++        jobs.forget(failure.token.unwrap()).unwrap();
++    }
++    #[test]
++    fn real_wav_export_keeps_pinned_pcm_and_records_actual_publication_and_sync() {
++        let mut service = service();
++        let snapshot = service.read().snapshot().clone();
++        let mut jobs = registry();
++        let mut token = [0_u8; 16];
++        getrandom::fill(&mut token).unwrap();
++        let directory = std::env::temp_dir().join(format!(
++            "pertylizer-native-wav-{:032x}",
++            u128::from_le_bytes(token)
++        ));
++        std::fs::create_dir(&directory).unwrap();
++        let destination = directory.join("render.wav");
++        std::fs::write(&destination, b"previous output").unwrap();
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o640)).unwrap();
++        }
++        let mut export_options = options(AudioJobKind::ExportWav);
++        export_options.destination = Some(destination.clone());
++        let export = admit(
++            &mut jobs,
++            &service,
++            snapshot.revision().expected(),
++            export_options,
++        )
++        .unwrap();
++        let render = admit(
++            &mut jobs,
++            &service,
++            snapshot.revision().expected(),
++            options(AudioJobKind::Render),
++        )
++        .unwrap();
++        silence(&mut service);
++        assert_eq!(std::fs::read(&destination).unwrap(), b"previous output");
++        jobs.dispatch().unwrap();
++        let observation = finish(&mut jobs, export);
++        assert_eq!(
++            observation.state,
++            JobState::Succeeded,
++            "{:?}",
++            observation.diagnostics
++        );
++        assert_eq!(
++            observation.publications[0].outcome,
++            PublicationOutcome::Published
++        );
++        assert_eq!(
++            observation.publications[0].durability,
++            Some(PublicationDurability::Synced)
++        );
++        assert_eq!(
++            observation.temporaries[0].outcome,
++            TemporaryOutcome::Removed
++        );
++        jobs.dispatch().unwrap();
++        assert_eq!(finish(&mut jobs, render).state, JobState::Succeeded);
++        let exported = jobs.result(export).unwrap();
++        let rendered = jobs.result(render).unwrap();
++        let result = exported.payload.as_ref().unwrap();
++        assert_eq!(result.revision, snapshot.revision());
++        let NativeJobOutput::Export(artifact) = &result.output else {
++            panic!()
++        };
++        let bytes = std::fs::read(&destination).unwrap();
++        assert_eq!(artifact.bytes.get(), bytes.len());
++        assert_eq!(
++            artifact.digest,
++            OutputDigest::from_sha256(Sha256::digest(&bytes).into())
++        );
++        assert_eq!(
++            observation.publications[0].prepared_digest,
++            Some(artifact.digest)
++        );
++        let mut wav = hound::WavReader::open(&destination).unwrap();
++        assert_eq!(wav.spec().channels, 2);
++        assert_eq!(wav.spec().sample_rate, 44_100);
++        assert_eq!(wav.spec().bits_per_sample, 32);
++        assert_eq!(wav.spec().sample_format, hound::SampleFormat::Float);
++        let samples = wav
++            .samples::<f32>()
++            .collect::<std::result::Result<Vec<_>, _>>()
++            .unwrap();
++        assert_eq!(samples.len(), 8192 * 2);
++        let NativeJobOutput::Render(reference) = &rendered.payload.as_ref().unwrap().output else {
++            panic!()
++        };
++        assert!(samples.iter().eq(reference.iter()));
++        assert!(samples.iter().any(|sample| *sample != 0.0));
++        assert_eq!(result.digest, rendered.payload.as_ref().unwrap().digest);
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            assert_eq!(
++                std::fs::metadata(&destination)
++                    .unwrap()
++                    .permissions()
++                    .mode()
++                    & 0o777,
++                0o640
++            );
++        }
++        let export_token = exported.observation.token.unwrap();
++        let render_token = rendered.observation.token.unwrap();
++        drop(exported);
++        drop(rendered);
++        jobs.forget(export_token).unwrap();
++        jobs.forget(render_token).unwrap();
++        let mut cancelled = options(AudioJobKind::ExportWav);
++        cancelled.destination = Some(destination.clone());
++        let id = admit(
++            &mut jobs,
++            &service,
++            service.read().snapshot().revision().expected(),
++            cancelled,
++        )
++        .unwrap();
++        assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::Requested);
++        let cancelled = finish(&mut jobs, id);
++        assert_eq!(cancelled.state, JobState::Cancelled);
++        assert_eq!(std::fs::read(&destination).unwrap(), bytes);
++        jobs.forget(cancelled.token.unwrap()).unwrap();
++        drop(wav);
++        std::fs::remove_dir_all(directory).unwrap();
++    }
++}
+--- before/crates/synth_project_v2/tests/support/owned_patch_wav.rs
++++ crates/synth_project_v2/tests/support/owned_patch_wav.rs
+@@ -0,0 +1,115 @@
++//! WAV-only publication under the shared job custody and durability journal.
++use super::{Context, PcmShape};
++use sha2::{Digest, Sha256};
++use std::{
++    fs::File,
++    io::{BufWriter, Read, Seek, SeekFrom, Write},
++    path::PathBuf,
++};
++use synth_project_v2::authoring::jobs::*;
++
++#[derive(Debug, Clone, Copy)]
++pub(super) struct WavArtifact {
++    pub(super) digest: OutputDigest,
++    pub(super) bytes: JobBytes,
++}
++fn sink_error(error: impl std::fmt::Display) -> JobError {
++    JobError::Execution {
++        stage: JobStage::Finalization,
++        message: error.to_string(),
++    }
++}
++pub(super) fn publish(
++    context: &Context,
++    shape: PcmShape,
++    samples: &[f32],
++) -> Result<WavArtifact, JobError> {
++    context.progress(JobProgress {
++        stage: JobStage::Finalization,
++        unit: WorkUnit::Frames,
++        completed: WorkCount::new(0),
++        total: Some(WorkCount::new(
++            usize::try_from(shape.frames().as_u64()).map_err(sink_error)?,
++        )),
++    })?;
++    let outputs = context.outputs()?;
++    let [output] = outputs.as_slice() else {
++        return Err(JobError::State);
++    };
++    let mut random = [0_u8; 16];
++    getrandom::fill(&mut random).map_err(sink_error)?;
++    let temporary: PathBuf = output.with_file_name(format!(
++        ".pertylizer-native-{:032x}.wav.tmp",
++        u128::from_le_bytes(random)
++    ));
++    let mut file = context.create_temporary(temporary.clone())?;
++    match std::fs::metadata(output) {
++        Ok(metadata) => file.set_permissions(metadata.permissions())?,
++        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
++        Err(error) => return Err(error.into()),
++    }
++    let mut buffered = BufWriter::new(&mut file);
++    let mut writer = hound::WavWriter::new(
++        &mut buffered,
++        hound::WavSpec {
++            channels: u16::try_from(shape.channels().as_u32()).map_err(sink_error)?,
++            sample_rate: shape.rate().as_device_rate().as_u32(),
++            bits_per_sample: 32,
++            sample_format: hound::SampleFormat::Float,
++        },
++    )
++    .map_err(sink_error)?;
++    for block in samples.chunks(512) {
++        context.checkpoint()?;
++        for sample in block {
++            writer.write_sample(*sample).map_err(sink_error)?;
++        }
++    }
++    writer.finalize().map_err(sink_error)?;
++    buffered.flush()?;
++    drop(buffered);
++    file.sync_all()?;
++    let bytes = JobBytes::new(usize::try_from(file.metadata()?.len()).map_err(sink_error)?);
++    file.seek(SeekFrom::Start(0))?;
++    let mut hash = Sha256::new();
++    let mut buffer = [0_u8; 16_384];
++    loop {
++        context.checkpoint()?;
++        let count = file.read(&mut buffer)?;
++        if count == 0 {
++            break;
++        }
++        hash.update(&buffer[..count]);
++    }
++    let digest = OutputDigest::from_sha256(hash.finalize().into());
++    drop(file);
++    context.outputs_prepared(&outputs)?;
++    context.output_details(output, digest, bytes)?;
++    context.progress(JobProgress {
++        stage: JobStage::Publication,
++        unit: WorkUnit::Frames,
++        completed: WorkCount::new(0),
++        total: None,
++    })?;
++    context.begin_publication()?;
++    context.publication_started(output)?;
++    if let Err(error) = std::fs::rename(&temporary, output) {
++        context.publication_observed(output, PublicationOutcome::Failed(error.to_string()))?;
++        return Err(error.into());
++    }
++    context.temporary_published(&temporary)?;
++    context.publication_observed(output, PublicationOutcome::Published)?;
++    context.publication_durability_started(output)?;
++    let parent = output.parent().ok_or(JobError::State)?;
++    match File::open(parent).and_then(|directory| directory.sync_all()) {
++        Ok(()) => context.publication_durability_observed(output, PublicationDurability::Synced)?,
++        Err(error) => {
++            context.publication_durability_observed(
++                output,
++                PublicationDurability::Failed(error.to_string()),
++            )?;
++            return Err(error.into());
++        }
++    }
++    Ok(WavArtifact { digest, bytes })
++}
+--- before/crates/synth_project_v2/src/authoring/jobs.rs
++++ crates/synth_project_v2/src/authoring/jobs.rs
+@@ -186,6 +186,12 @@
+     Published,
+     Failed(String),
+ }
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub enum PublicationDurability {
++    InFlight,
++    Synced,
++    Failed(String),
++}
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ #[must_use]
+ pub struct OutputDigest([u8; 32]);
+@@ -203,6 +209,13 @@
+     pub outcome: PublicationOutcome,
+     pub prepared_digest: Option<OutputDigest>,
+     pub prepared_bytes: Option<JobBytes>,
++    pub durability: Option<PublicationDurability>,
++}
++impl PublicationFact {
++    fn has_unknown_outcome(&self) -> bool {
++        self.outcome == PublicationOutcome::InFlight
++            || self.durability == Some(PublicationDurability::InFlight)
++    }
+ }
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ #[must_use]
+@@ -858,7 +871,7 @@
+             .observation
+             .publications
+             .iter()
+-            .any(|p| p.outcome == PublicationOutcome::InFlight);
++            .any(PublicationFact::has_unknown_outcome);
+         if acknowledge_unknown_publication && !has_unknown {
+             return Err(JobError::State);
+         }
+@@ -920,7 +933,7 @@
+                 .observation
+                 .publications
+                 .iter()
+-                .any(|p| p.outcome == PublicationOutcome::InFlight);
++                .any(PublicationFact::has_unknown_outcome);
+             if unresolved || (unknown && !r.observation.publication_unknown_acknowledged) {
+                 return Err(JobError::NotReady);
+             }
+@@ -1019,7 +1032,6 @@
+ fn push_worker_error<L, O, R>(r: &mut Record<L, O, R>, error: &JobError) {
+     let stage = match error {
+         JobError::Execution { stage, .. } => Some(*stage),
+-        JobError::Preparation(_) => Some(JobStage::Preparation),
+         _ => r
+             .observation
+             .progress
+--- before/crates/synth_project_v2/src/authoring/jobs/worker.rs
++++ crates/synth_project_v2/src/authoring/jobs/worker.rs
+@@ -156,6 +156,7 @@
+                 outcome: PublicationOutcome::Prepared,
+                 prepared_digest: None,
+                 prepared_bytes: None,
++                durability: None,
+             })
+             .collect();
+         Ok(())
+@@ -205,6 +206,55 @@
+     /// Call immediately before the corresponding irreversible OS operation.
+     pub fn publication_started(&self, path: &Path) -> Result<(), JobError> {
+         self.observe_publication(path, PublicationOutcome::InFlight)
++    }
++    /// Journal the directory sync before the OS call, after observed replacement.
++    pub fn publication_durability_started(&self, path: &Path) -> Result<(), JobError> {
++        self.observe_durability(path, PublicationDurability::InFlight)
++    }
++    /// Supply only the outcome of the actual directory durability operation.
++    pub fn publication_durability_observed(
++        &self,
++        path: &Path,
++        outcome: PublicationDurability,
++    ) -> Result<(), JobError> {
++        if outcome == PublicationDurability::InFlight {
++            return Err(JobError::State);
++        }
++        self.observe_durability(path, outcome)
++    }
++    fn observe_durability(
++        &self,
++        path: &Path,
++        outcome: PublicationDurability,
++    ) -> Result<(), JobError> {
++        let mut record = self.record.lock().map_err(|_| JobError::Poisoned)?;
++        if record.observation.state != JobState::Publishing {
++            return Err(JobError::State);
++        }
++        let fact = record
++            .observation
++            .publications
++            .iter_mut()
++            .find(|fact| fact.path == path)
++            .ok_or(JobError::State)?;
++        if fact.outcome != PublicationOutcome::Published {
++            return Err(JobError::State);
++        }
++        match (&fact.durability, &outcome) {
++            (None, PublicationDurability::InFlight)
++            | (
++                Some(PublicationDurability::InFlight),
++                PublicationDurability::Synced | PublicationDurability::Failed(_),
++            ) => {}
++            _ => return Err(JobError::State),
++        }
++        fact.durability = Some(match outcome {
++            PublicationDurability::Failed(message) => {
++                PublicationDurability::Failed(bounded_message(&message))
++            }
++            other => other,
++        });
++        Ok(())
+     }
+     /// Report only actual sink observations. Publishing includes replacement and
+     /// any later durability/companion steps; an error never implies no replacement.
+@@ -334,10 +384,10 @@
+     if success
+         && !r.outputs.is_empty()
+         && !(publishing
+-            && r.observation
+-                .publications
+-                .iter()
+-                .all(|p| p.outcome == PublicationOutcome::Published))
++            && r.observation.publications.iter().all(|p| {
++                p.outcome == PublicationOutcome::Published
++                    && matches!(p.durability, None | Some(PublicationDurability::Synced))
++            }))
+     {
+         push_diagnostic(
+             &mut r,
+--- before/crates/synth_project_v2/tests/jobs.rs
++++ crates/synth_project_v2/tests/jobs.rs
+@@ -34,6 +34,8 @@
+     AfterPublication,
+     CleanupFailure,
+     PanicPublication,
++    PanicDurability,
++    FailedDurability,
+     ProgressBoundary,
+     PrepareBoundary,
+     FailureResultBoundary,
+@@ -222,6 +224,18 @@
+     }
+     ctx.temporary_published(temp)?;
+     ctx.publication_observed(output, PublicationOutcome::Published)?;
++    if matches!(options.mode, Mode::PanicDurability | Mode::FailedDurability) {
++        ctx.publication_durability_started(output)?;
++        if matches!(options.mode, Mode::PanicDurability) {
++            panic!("after replacement before directory durability observation");
++        }
++        let error = std::fs::File::open(output.join("not-a-directory")).unwrap_err();
++        ctx.publication_durability_observed(
++            output,
++            PublicationDurability::Failed(error.to_string()),
++        )?;
++        return Err(JobError::Io(error));
++    }
+     Ok(Value(1))
+ }
+ fn finish(registry: &mut Registry, id: JobId) -> JobObservation {
+@@ -549,7 +563,11 @@
+ 
+ #[test]
+ fn failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution() {
+-    for mode in [Mode::CleanupFailure, Mode::PanicPublication] {
++    for mode in [
++        Mode::CleanupFailure,
++        Mode::PanicPublication,
++        Mode::PanicDurability,
++    ] {
+         let dir = Directory::new();
+         let output = dir.0.join("output.wav");
+         let temp = dir.0.join("owned.tmp");
+@@ -586,12 +604,14 @@
+             )
+         } else {
+             assert_eq!(std::fs::read(&output).unwrap(), b"new finalized output");
+-            assert!(
+-                observation
+-                    .publications
+-                    .iter()
+-                    .any(|p| p.outcome == PublicationOutcome::InFlight)
+-            );
++            assert!(observation.publications.iter().any(|p| {
++                if matches!(mode, Mode::PanicDurability) {
++                    p.outcome == PublicationOutcome::Published
++                        && p.durability == Some(PublicationDurability::InFlight)
++                } else {
++                    p.outcome == PublicationOutcome::InFlight
++                }
++            }));
+             (vec![], true)
+         };
+         let resolved = jobs.resolve(token, facts, unknown).unwrap();
+@@ -681,6 +701,48 @@
+             .contains("analysis failed")
+     );
+     registry.forget(observation.token.unwrap()).unwrap();
++}
++
++#[test]
++fn failed_directory_durability_keeps_known_replaced_artifact_and_failed_result() {
++    let directory = Directory::new();
++    let output = directory.0.join("output.wav");
++    let temporary = directory.0.join("owned.tmp");
++    std::fs::write(&output, b"previous").unwrap();
++    let service = service();
++    let mut jobs = Registry::new(limits(), &[]).unwrap();
++    let (request, _, _) = make_request(
++        Mode::FailedDurability,
++        Some(output.clone()),
++        Some(temporary),
++    );
++    let id = jobs
++        .admit_canonical(
++            &service,
++            service.read().snapshot().revision().expected(),
++            request,
++            worker,
++        )
++        .unwrap();
++    jobs.dispatch().unwrap();
++    let observation = finish(&mut jobs, id);
++    assert_eq!(observation.state, JobState::Failed);
++    assert_eq!(std::fs::read(output).unwrap(), b"new finalized output");
++    assert_eq!(
++        observation.publications[0].outcome,
++        PublicationOutcome::Published
++    );
++    assert!(matches!(
++        observation.publications[0].durability,
++        Some(PublicationDurability::Failed(_))
++    ));
++    assert!(observation.publications[0].prepared_digest.is_some());
++    assert_eq!(
++        observation.temporaries[0].outcome,
++        TemporaryOutcome::Removed
++    );
++    assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::AlreadyTerminal);
++    jobs.forget(observation.token.unwrap()).unwrap();
+ }
+ 
+ fn immediate(_: Context) -> Result<Value, JobError> {

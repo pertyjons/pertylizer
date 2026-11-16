@@ -203,11 +203,11 @@ impl Bounded {
         ))
     }
     fn before_allocation(&mut self) -> bool {
-        if self.failed() {
-            return false;
-        }
         #[cfg(test)]
         {
+            if self.failed() {
+                return false;
+            }
             self.attempts += 1;
             if let Some(left) = self.fault_after.as_mut() {
                 if *left == 0 {
@@ -219,7 +219,7 @@ impl Bounded {
                 *left -= 1;
             }
         }
-        true
+        !self.failed()
     }
     #[cfg(test)]
     pub(crate) fn fail_after(&mut self, count: usize) {

@@ -1,0 +1,102 @@
+Phase 10D reviewed coverage implementation promotion
+
+70 source paths copied from the isolated coverage tree to the main worktree.
+Every source and destination hash was checked against the precomputed conditional
+inventory before copying; every promoted destination hash was checked afterwards.
+All existing destination contents and initial git status were backed up at:
+/home/per/.cache/pertylizer-10d-coverage-promotion-backup-n_2dlwr6
+No unrelated source paths, manifests, locks, native format tags or .codex files
+were copied. No staging, commit, branch switch, merge, push or release occurred.
+The focused reviews accepted the declared implementation/repair scopes; their
+nonblocking residuals remain recorded and are not universal source-law acceptance.
+The main required core gate is still due, and full 10D remains open.
+
+Promoted paths and resulting SHA256:
+6958fcb9eeacf038cf68ebe0ec2ee48859b8a194ad86bf3f861124d874acf90a  crates/pertylizer/tests/native_builtin_projects.rs
+8bc077340f6e51f60d7d2e7ed58311fd0303bc8d54831412bb1eae7fc28edf72  crates/pertylizer/tests/support/native_builtin_oracle.rs
+6add2c9cd30d3935ad963ff513d05ebf53888cc5cb8b82af0d632435e9ba988d  crates/synth_project_v2/src/conversion/graph_parts/effect_chain.rs
+8de12bd1378ccc3a7cb99c1a8758e485af6600256d65839448c039d21a73d246  crates/synth_project_v2/src/conversion/graph_parts/reporting.rs
+13a78a7cd3474a4f971f0d29b3925d09f0ebccf8cf4986df82f3358b421bab71  crates/synth_project_v2/src/conversion/graph_parts.rs
+a2726f8fda88a04215bc3288dfe526f283e5a7a008a564aced3574b5b6cf84e1  crates/synth_project_v2/src/conversion/parameter_object.rs
+65fde291ea410c14f5729b2b7b2f3cddfda4d5f2eb9d62365b458afabdee9cac  crates/synth_project_v2/src/conversion/project/arrangement/fields.rs
+40816c918975571834a2a008d31ea4b8c301f0f29df99282b5d9ee5b6f7a41ef  crates/synth_project_v2/src/conversion/project/arrangement/reporting.rs
+8837770bd4c44214b6d6a58dd51759c0a86f6222bd1d2a80b71bb04ad72c1975  crates/synth_project_v2/src/conversion/project/arrangement.rs
+f938f79cdb17b5b2dbeb20e25bca996b29ef84e8992b808b4ac374ae0f677ca4  crates/synth_project_v2/src/conversion/project/automation_join/occurrences.rs
+4302d9ca87b05158d6ef46ace6e31cdac0f6f086369d4f6237a9bd55d8a8f22b  crates/synth_project_v2/src/conversion/project/automation_join/reporting.rs
+96fc7e72a8a9a24cc227545c17a9d404398fccd4b6ec1416e5b7ebbb18174be8  crates/synth_project_v2/src/conversion/project/automation_join.rs
+e6057ef360941ce20a20e0bb9778f273619e2ab9d9fa904ae65549ce8631deb4  crates/synth_project_v2/src/conversion/project/automation_points.rs
+9c8fadba89f16cdb1bc41d099e902a887320c365061ebb1e2936650d61ddf40e  crates/synth_project_v2/src/conversion/project/complete/root_fields.rs
+6efc7a871fe247b735c89e4185e376e5cf0d16e54b30f85299d7218a7fec1a19  crates/synth_project_v2/src/conversion/project/complete/tests.rs
+3c6bfdb9fda161f9e2eca4e07ab508781939378a3858ac97d8d20a5952f6d866  crates/synth_project_v2/src/conversion/project/complete.rs
+e0e55f2e75150c54b6f3c8b9289893d1a76be098402a76e753d47cdcdf6e72a4  crates/synth_project_v2/src/conversion/project/global_controls.rs
+168a82953a7b5ec6a987ba06b2b6f66e45f794d43e786e9c45566a94e9c8363b  crates/synth_project_v2/src/conversion/project/global_effects/reporting.rs
+325c6ee3a90290564b26f3b0f376b1da4e23e4ad3781a403bbcfe4e50799ff11  crates/synth_project_v2/src/conversion/project/global_effects/source.rs
+03a0c0b4403dfa09ea18e251b982d42c53a86d8be5319fb79db4f457b4035079  crates/synth_project_v2/src/conversion/project/global_effects.rs
+6ca22e646f71631bea7efeb7931d6c1fe42e50a6e5f28a7884d41f0c9ca1192c  crates/synth_project_v2/src/conversion/project/groups/references.rs
+f4cf0801eefee5df4ee4700ffd8a5dd13b96038bdc9e46ab29981952cd26d664  crates/synth_project_v2/src/conversion/project/groups/reporting.rs
+f7e7a97d3cd415d011d7a115fee6a52b8830a2b64ec959b4c2c3975b6ba000bd  crates/synth_project_v2/src/conversion/project/groups.rs
+c4e819a297e83fee7422af912538a8d55e290b04830831d009f0d89b1b6a30b6  crates/synth_project_v2/src/conversion/project/instrument_controls.rs
+bb65dc3195f239e319ac7e3141331a77849a50793fd7fa09da221ee0064d2128  crates/synth_project_v2/src/conversion/project/instrument_set.rs
+db0b35d45f6fe824bdc1d9af9a8ebf5370babbf93e85cae6fc019bba10478da3  crates/synth_project_v2/src/conversion/project/instruments.rs
+5e34b1436f98859060a558dcd1ad1f94ac5b45d23440752515410bd2e09304ac  crates/synth_project_v2/src/conversion/project/metadata.rs
+c21acee97af3ffd9827710d6f61fae44f2cc4020e6a7e7bf98382ac564bdfd99  crates/synth_project_v2/src/conversion/project/mixer_controls.rs
+3485796edd4a71c77980054d6c5f041441c2855d69779eba3fcf7c7c0a50ba6f  crates/synth_project_v2/src/conversion/project/mod_grids/config.rs
+0fa82b6382409460f40690c4872346a95cf1d3b55af1963f95dffbbae3f776ce  crates/synth_project_v2/src/conversion/project/mod_grids/reporting.rs
+b8868ffb6cac1736be23fe289607290e11bec67a10c426c9c70cbb10cc308011  crates/synth_project_v2/src/conversion/project/mod_grids/scripts/tests.rs
+eeb9ec61490ca684b88a9aec87165a909bf8322108f85c3e93822232d8277364  crates/synth_project_v2/src/conversion/project/mod_grids/scripts.rs
+c9f1328dcecbc228134434876f28d939b27000e35a9a5cacbf6263ced46fde43  crates/synth_project_v2/src/conversion/project/mod_grids/taps.rs
+66ddfccfef26f25385109772b5b5dfa1c00112bc44bde44ce275ae7a29066477  crates/synth_project_v2/src/conversion/project/mod_grids/targets.rs
+79a6a5544194b9a2ffdee69f24165e167a174b12eda0438684a84a3dd36116f7  crates/synth_project_v2/src/conversion/project/mod_grids/topology.rs
+2a3912fb0bfacfc0ac4070960de5ae6b2af2148b3fefa2688f95cdcc6245785c  crates/synth_project_v2/src/conversion/project/mod_grids.rs
+a7249753f70dd70db6facd9695d56701261686053a2908e384ab42444e9b50c4  crates/synth_project_v2/src/conversion/project/patch_metadata.rs
+bc011f45732ed9c05e1e82f6c5024bf6e0d481f86152210304e8f04c6f0bf631  crates/synth_project_v2/src/conversion/project/patch_settings.rs
+195a03895ab2f5dcbdb26eba36fc8ed771ac68ef68bcb6af4423b89d9640572e  crates/synth_project_v2/src/conversion/project/patterns/automation.rs
+021e0e37ff5355c9ab6c92adfe950de49f55985c2f5201ad21f3ac3aad9177f0  crates/synth_project_v2/src/conversion/project/patterns/bindings.rs
+bfe5f18ecd6696a76688073931691675b585d9f0b11bf8065dceee37c9bd9a90  crates/synth_project_v2/src/conversion/project/patterns/notes.rs
+64354a942125a392fc310959aafafb00818cda223b2c207e1da05744cb0bbf4d  crates/synth_project_v2/src/conversion/project/patterns/pooled/config.rs
+a79859b8c3d285334dff7a38e196c757f51c3cd3d9a5722f1478ca09dce2b44b  crates/synth_project_v2/src/conversion/project/patterns/pooled/reporting.rs
+59d1b6494f94d74c882d8ec05f4eebf1dcdae86628f90a0cb386767794d91a41  crates/synth_project_v2/src/conversion/project/patterns/pooled/topology.rs
+584d3963e138319f99c29500793e9a36fcc30566af307131954519b5070ba9e4  crates/synth_project_v2/src/conversion/project/patterns/pooled.rs
+addf16310c6afe84d98d6810364a920bee2f933c3c4b99882a8fe72a51f7e3e1  crates/synth_project_v2/src/conversion/project/patterns/racks/config.rs
+5b658a8b513756edf0bd8a46d8152b8434360108bd0cad671b4cb002358cc3c0  crates/synth_project_v2/src/conversion/project/patterns/racks/reporting.rs
+d0d9d4a931988f35a3a6e40a83df11ce7c42494b498a8563c720caf651ed6502  crates/synth_project_v2/src/conversion/project/patterns/racks.rs
+d794ace3b7146bf1414418f42c57d5a2feaaebd3c27595ba0747067024713159  crates/synth_project_v2/src/conversion/project/patterns/values.rs
+6b042b5575d210ec4af1028c88d377fe597a9dcb40680222b336e21630cbc8a9  crates/synth_project_v2/src/conversion/project/patterns.rs
+57b1be47d1daf95262a1637696b7321092169cb932e4398a1d53edb2a2d42fce  crates/synth_project_v2/src/conversion/project/pool_defaults.rs
+4750ce638e8ce5452e9cad01b41f8ec00843d7c711947e13ff259668843a5982  crates/synth_project_v2/src/conversion/project/records.rs
+63a76868bf1d21bbb8654b1fe970f74a2ba8f4b2f8facd57e5a8d2727e215b36  crates/synth_project_v2/src/conversion/project/return_controls.rs
+6c874b0066c03d061b43b87f77d6c2d0cc3978b8b21e2548609b9f3dde32f7e8  crates/synth_project_v2/src/conversion/project/sections/fields.rs
+24f4056116edf461b2ea0afbe4ffdaf0446cfc33005aff3592f90e04be780ca2  crates/synth_project_v2/src/conversion/project/sections.rs
+a81c8f304cf9f752eccaef5a5c666a4e20fe809baad30d52086a6bca97d0e924  crates/synth_project_v2/src/conversion/project/sends/reporting.rs
+14b3fe533442022e790b156dd78ff4e34a794f73c798c502a1042d9646b90e6b  crates/synth_project_v2/src/conversion/project/sends/source.rs
+c98dea286b3d6d5fcb63edafa1c8c91112d0516d12dcdab6c19fd252d2df2c72  crates/synth_project_v2/src/conversion/project/sends.rs
+2278aa440d24a1d0c8f0219203806603c3ee3491d041562446f74895afff2460  crates/synth_project_v2/src/conversion/project/sidechain.rs
+7b59352389a3bdb0532669d67a357d6c6ca9a23180182493cc687f97d8c5aa78  crates/synth_project_v2/src/conversion/project/song_transport/changes.rs
+cff239f64330a65cdadcc14439a9e8ec0afe90a2c88b64e077925172a5c47d80  crates/synth_project_v2/src/conversion/project/song_transport/scalars.rs
+952897dc3367ef8b92247e48414d3fb348dc455081d20428da64633661157218  crates/synth_project_v2/src/conversion/project/song_transport.rs
+b14f1e6673db2acfd26d1f5331517c95f7dfc3601d12fc017ee2a8bc9fa3db74  crates/synth_project_v2/src/conversion/project/template_metadata.rs
+8bd770fa8e5202713ddc29d1963b5ab532aafcb318120bf9de1396675e52dd83  crates/synth_project_v2/src/conversion/project/track_controls.rs
+a11a8485c4cc5726135957de22b17b70ebcffbfd72db0f69cf66871ada98968f  crates/synth_project_v2/src/conversion/report/project/tests.rs
+0de8758aabb32abc3a3ee59659985636bb83bba13f3abbe6b82c6e2a1996995a  crates/synth_project_v2/src/conversion/report/project.rs
+2ef199c10d4896fab5908a6e3c024951d419421e5efe11a0cb32fdaafaf46f60  crates/synth_project_v2/src/conversion/report.rs
+cf7510840226ba37973ba365f7c995fb48ae95b3abecfe12f575a85f9383f7f5  crates/synth_project_v2/src/conversion/sampler/nodes.rs
+4537bf390e355fbb510352d22d78997e18f919133422998d01f9657b8d468a8e  crates/synth_project_v2/src/conversion/scripts/nodes/reporting.rs
+5a331370cf33432395254472cf57c4ea7d05ba08e3abd631a413d6d3a6ca8743  crates/synth_project_v2/src/conversion/scripts.rs
+
+Core gate observation at 2026-11-09T01:54:03.777348+00:00:
+1/19 passed: python3 -B scripts/check_v2_docs.py --evidence
+2/19 passed: python3 -B -m unittest scripts/test_check_v2_docs.py
+3/19 passed: cargo fmt --check
+4/19 passed: cargo build --workspace
+5/19 passed: cargo clippy --workspace --all-targets
+6/19 passed: cargo clippy -p pertylizer --all-targets --features v2-lowering
+7/19 running: cargo test --workspace
+
+The live unified-exec session is 92754; it was polled and confirmed running.
+Progress JSON: /tmp/pertylizer-10d-coverage-core-gate/progress.json
+Per-command logs: /tmp/pertylizer-10d-coverage-core-gate/NN.log
+Runner: /tmp/pertylizer-10d-coverage-core-runner.py
+This observation is not a terminal result. Poll that same session; do not restart
+from an observation timeout or treat this file alone as proof of liveness.
+All 70 promoted content hashes still match the independently reviewed inputs.
+Do not mutate Rust inputs while compilation/tests are running.

@@ -1,0 +1,12 @@
+Shared occurrence-window isolated validation
+Status: seven-path component qualified; unpromoted, no main core or phase exit claim.
+Independent production/frame review: phase-10d-automation-windows-review.txt.
+Its blocking loose report assertion is repaired by author self-audit and the exact targeted control, no production or conclusion change. Six other reviewed source hashes are unchanged.
+Final Model:1969passed,5ignored,106result suites,0failed; no warnings/errors.
+Default and mixed all-target Clippy and fmt pass.
+Two complete-project controls pass across both versions and object/positional forms.
+The final exact standalone report control passes.
+All six28-project corpus controls pass; all28 sampler/native resource inventory values equal the preceding compound/cable checkpoint.
+The current expanded controls against old production yield1pass/1assertion failure, not compile failure; exact production restoration yields2passes. Original earlier counterexample is retained separately.
+Final seven-path delta and hashes: phase-10d-automation-windows-final.patch and -source.sha256.
+Main remains unchanged. Pending source-law audits, product App/recovery,3approval decisions and full10D remain open.

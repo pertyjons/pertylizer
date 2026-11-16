@@ -1,0 +1,10 @@
+[
+  {
+    "command": "cargo build --workspace",
+    "exit": 0
+  },
+  {
+    "command": "cargo clippy --workspace --all-targets",
+    "exit": 0
+  }
+]

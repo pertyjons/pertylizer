@@ -1,0 +1,11 @@
+I found no defects in this repair.
+
+**The original finding is closed.** Before the fix, an empty project on a mono host never reached the stereo check, so it could activate a silent session and then refuse after the recording was committed. That check lived only in `validate_settings`, which runs from `lower_graph_ir` (`owned_patch.rs:975`). Now `project_graph::prepare` refuses a non-stereo host first (`owned_patch_project_graph.rs:660-665`). That happens before `ProjectBindings::prepare`, `GraphIr::builder_with_storage` and `empty_master`, the only place an empty master is built (`:959`).
+
+**Every compile path goes through the new check.** The empty-request branch of `compiler_bindings` (`owned_patch.rs:863`) returns `CompilerBindings::Project`. Its only compile consumer is `sources::compile` (`owned_patch_sources.rs:255`), which calls `project_graph::compile`, which calls `prepare` (`:1121`). The managed path also ends there: `ManagedNativeProgram::compile` → `NativeCompilerGrant::reserve` → `sources::compile` (`owned_patch_program_storage.rs:424`). So an empty project on a mono host now gets a stored `Err` and can't activate.
+
+**Running storage quotes first is harmless.** The `ProjectGraphQuote::for_compiler` and `SourceAssemblyStorageQuote` quotes run before the check, but they only price storage and build no graph. A limit failure there could take priority over the stereo refusal, but that doesn't conflict with the repair's contract.
+
+**The error shape changes for multi-instrument projects.** These also go through `project_graph::prepare`, so on a mono host their error changes from `Unsupported { owner: instance, field: "stereo program layout" }` to `Project { namespace, field: "stereo program layout" }`. The refusal reason is the same, and no test or consumer checks the old owner-qualified shape. The only uses of `"stereo program layout"` are the two definitions and the new test.
+
+**The test covers what you described.** `owned_patch_runtime_capture_tests.rs:796-814` builds a mono host with the same sample rate, compiles the empty snapshot with `&[]`, and requires the `Fault::Project` variant with field `"stereo program layout"`. After that, the stereo first-recording, activation and audibility flow is unchanged. The recorded run passed (`mono-repair-native.log:21`, 202 passed, 0 failed).

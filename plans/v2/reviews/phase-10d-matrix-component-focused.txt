@@ -1,0 +1,37 @@
+I found one defect in the repaired code and one residual false claim in the work log. There are also two minor gaps that don't block acceptance. I only read the code and changed nothing: I ran no tests, didn't open `.codex`, and didn't fix anything.
+
+## Defects
+
+**1. The golden test no longer checks the sign of zero** (`crates/synth_project_v2/tests/native_parameter_values.rs:488`)
+- `assert_eq!(serde_json::Value::Array(snapshots), recorded["modules"])` no longer depends on key order, which fixes the feature-union problem. It does not check every value bit for bit.
+- With the workspace's serde_json features (`raw_value` only), two float numbers are compared with plain `f64 ==`, so `-0.0 == 0.0` passes.
+- The old string comparison caught a `-0.0` versus `0.0` difference. The test's own `recorded_binary32` normalizer says it preserves the sign (lines 423–425), and the zero rules in `canonical_zero` at line 419 treat signed zero as a separate value.
+- So if a constructor changed a recorded `0.0` into `-0.0`, or the reverse, the test would still pass. Integer-versus-float differences are still caught, because serde_json keeps those as different number types.
+- Fix: keep the `Value` comparison and add a recursive walk that compares the `f32` bits of every float leaf, or compare serializations with the keys sorted.
+
+**2. The work log still contains present-tense claims that are now false** (`plans/v2/phase-10d-work.md`)
+The repair marked some paragraphs as historical but left these:
+- Line 1591: "The current draft passes seventeen graph, twelve Script and four Matrix-reference tests". This is the same count the review flagged; the driver now requires 20 `graph_parts` tests.
+- Line 1589: "the graph route remains fatal PendingKind". Matrix now goes through `MatrixNodeTrace::stage`.
+- Line 1557: "The JSON feature-union driver requires all twelve Script and seventeen graph names". It now requires 20.
+- Line 1465: "Matrix remains pending."
+
+The new final section corrects the record, but these sentences are not marked as historical. Under CLAUDE.md's stopping rule a false claim blocks acceptance; each one needs a short "at that checkpoint" qualifier.
+
+## Minor gaps (not blocking)
+
+**3. The `SourceIgnored` repair makes report versions 1–3 refuse a stray `scripts` member.**
+- `graph_parts/reporting.rs` emits graph rows at any report version, while `record_checked` (`report.rs:960-972`) rejects `SourceIgnored` below version 4.
+- A non-consuming module with a stray `scripts` field used to get an `unsupported_kind` row in a version 1–3 report. It now fails with `ReportError::Version` and the whole report is rejected.
+- Refusing is the right direction, since old versions must not get a new meaning. But no test or log entry records it; the only test that asserts `source_ignored` builds a version 4 report.
+
+**4. The Matrix invalid-address case is never exercised.** `matrix_missing_cross_graph_and_normalized_sources_have_explicit_smallest_omissions` checks seven capability codes but not `v1_matrix_invalid_reference_address`. An undeclared owner and a missing member both map to `invalid_identity`, and the test only checks `slot_3_source` for that outcome.
+
+## Checked and consistent
+- **Matrix dispositions:** omitted, undeclared and invalid owners are kept apart (`matrix/nodes.rs:313-316`). They report as dependent omission, invalid identity and invalid topology respectively, and each has its own capability code.
+  - A normalized parameter source and a non-scalar destination leave the slot field empty and add a named capability, with no extra omission row and no `unsupported_kind` label. The empty-field row exists because those diagnostics only arise from an applied event.
+  - The Kinetic `vel`/`acc` case is detected only when its owner was omitted. Labelling it `unsupported_kind` fits how that reason is already used outside module kinds, in `parameter_object.rs:432` and `sample_library.rs:243`. No meaning of an existing report value changes.
+- **Scripts on non-consuming kinds:** these are now reported as source-ignored for every kind except Script, AudioScript and ModMatrix, which matches the frame's line 109.
+- **Matrix child identity:** each child gets an exact identity row at its selected source path. It is emitted only after `binds_script_child` confirms that the slot at that position in the parent holds the same child ID and definition. The parent's `binds_node` check runs first and covers the children too. Duplicate unqualified rows are merged harmlessly.
+- **Normalization limitation:** every parameter binding (native or Script knob) carries `DescriptorNormalizationUnqualified`. The frame (lines 142–149) and the log say no native range/curve equivalence is claimed. The claim about the test provider is accurate: `tests/document.rs:19165-19186` and `:20549-20550` refuse the normalized representation and are labelled as not a production lowerer.
+- **Work log:** the frozen `PendingKind` paragraphs are now marked historical, and the remaining `PendingKind` regression only covers `Sampler`. The final section correctly lists the post-repair checks, the focused reread, the feature-union run, the complete gate and all whole-project and original 10D exit work as still due.

@@ -1,0 +1,33 @@
+Phase 10D track-mode core attempt — stopped after verified registration failure
+Status: Terminal exit 101 at command 7; six commands passed. Not a core pass.
+Logs: /tmp/pertylizer-10d-track-mode-core-gate
+
+The isolated full Model regression (385 passed, one failed) exposed the exact
+whole-value operation source inventory. Directly running the main unit binary's
+same inventory control also failed, showing track_set.rs absent from expected.
+The still-running workspace test was then deliberately stopped: its boundary
+child was terminated, which made Cargo and the runner return 101. This is not a
+claim that the workspace command itself reached that failing assertion.
+Controlled-stop provenance: /tmp/pertylizer-10d-track-mode-core-gate/controlled-stop.json
+Direct main test output follows:
+
+
+running 1 test
+test conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory ... FAILED
+
+failures:
+
+---- conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory stdout ----
+
+thread 'conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory' (2498385) panicked at crates/synth_project_v2/src/conversion/report/project/tests.rs:445:5:
+assertion `left == right` failed: new whole-value operations require interpreter review and controls
+  left: {"conversion/graph_parts/reporting.rs": 1, "conversion/parameter_object.rs": 4, "conversion/project/arrangement/reporting.rs": 3, "conversion/project/automation_join/reporting.rs": 1, "conversion/project/complete/root_fields.rs": 1, "conversion/project/global_controls.rs": 1, "conversion/project/global_effects/reporting.rs": 1, "conversion/project/groups/reporting.rs": 1, "conversion/project/instrument_controls.rs": 1, "conversion/project/instrument_set.rs": 1, "conversion/project/instruments.rs": 1, "conversion/project/metadata.rs": 2, "conversion/project/mod_grids/reporting.rs": 2, "conversion/project/mod_grids/scripts.rs": 3, "conversion/project/patch_metadata.rs": 1, "conversion/project/patch_settings.rs": 2, "conversion/project/patterns.rs": 2, "conversion/project/pool_defaults.rs": 1, "conversion/project/return_controls.rs": 1, "conversion/project/sends/reporting.rs": 2, "conversion/project/sidechain.rs": 1, "conversion/project/song_transport.rs": 2, "conversion/project/template_metadata.rs": 1, "conversion/project/track_controls.rs": 1, "conversion/project/track_set.rs": 1, "conversion/report.rs": 3, "conversion/sampler/nodes.rs": 1}
+ right: {"conversion/graph_parts/reporting.rs": 1, "conversion/parameter_object.rs": 4, "conversion/project/arrangement/reporting.rs": 3, "conversion/project/automation_join/reporting.rs": 1, "conversion/project/complete/root_fields.rs": 1, "conversion/project/global_controls.rs": 1, "conversion/project/global_effects/reporting.rs": 1, "conversion/project/groups/reporting.rs": 1, "conversion/project/instrument_controls.rs": 1, "conversion/project/instrument_set.rs": 1, "conversion/project/instruments.rs": 1, "conversion/project/metadata.rs": 2, "conversion/project/mod_grids/reporting.rs": 2, "conversion/project/mod_grids/scripts.rs": 3, "conversion/project/patch_metadata.rs": 1, "conversion/project/patch_settings.rs": 2, "conversion/project/patterns.rs": 2, "conversion/project/pool_defaults.rs": 1, "conversion/project/return_controls.rs": 1, "conversion/project/sends/reporting.rs": 2, "conversion/project/sidechain.rs": 1, "conversion/project/song_transport.rs": 2, "conversion/project/template_metadata.rs": 1, "conversion/project/track_controls.rs": 1, "conversion/report.rs": 3, "conversion/sampler/nodes.rs": 1}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 383 filtered out; finished in 0.06s
+

@@ -1,9 +1,8 @@
 //! Canonical root validation, independent of engine, frontend and file envelope.
 //!
-//! This is an unfinished Phase 10A schema, with no shipping reader or renderer.
-//! Remaining native configurations, scripts and processor graphs must be
-//! integrated before phase acceptance. Candidate DTO fields are public
-//! boundary data; a validated ProjectDocument exposes only immutable access.
+//! Candidate DTO fields are public boundary data. A validated ProjectDocument
+//! exposes immutable access or transfers its data back into a candidate; the
+//! native file service keeps application identity and runtime ownership separate.
 
 #[path = "snapshot_storage/document.rs"]
 mod snapshot_backing;
@@ -140,6 +139,11 @@ pub struct DspGraphCapture<'a> {
     pub(crate) role: crate::graph::DspGraphRole,
     pub(crate) order: Option<&'a [crate::identity::NodeId]>,
 }
+pub(crate) struct DspGraphCaptureMut<'a> {
+    pub(crate) graph: &'a mut GraphDefinition,
+    pub(crate) role: crate::graph::DspGraphRole,
+    pub(crate) order: Option<&'a mut Vec<crate::identity::NodeId>>,
+}
 impl<'a> DspGraphCapture<'a> {
     pub const fn graph(self) -> &'a GraphDefinition {
         self.graph
@@ -166,7 +170,7 @@ struct Reference {
     field: &'static str,
 }
 impl DocumentWalk {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             declarations: vec![],
             references: vec![],
@@ -177,6 +181,15 @@ impl DocumentWalk {
     }
     pub(crate) fn root<I: PersistentId>(&mut self, id: I) {
         self.declarations.push(EntityDeclaration::root(id));
+    }
+    pub(crate) fn add_declarations(
+        &mut self,
+        declarations: impl IntoIterator<Item = EntityDeclaration>,
+    ) {
+        self.declarations.extend(declarations);
+    }
+    pub(crate) fn referenced_entities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
+        self.references.iter().map(|reference| reference.target)
     }
     pub(crate) fn owned<I: PersistentId, O: PersistentId>(&mut self, id: I, owner: O) {
         self.declarations.push(EntityDeclaration::owned(id, owner));
@@ -264,7 +277,10 @@ impl DocumentWalk {
             field,
         });
     }
-    fn validate(self, allocation: &AllocationState) -> Result<IdentityTable, DocumentError> {
+    pub(crate) fn validate(
+        self,
+        allocation: &AllocationState,
+    ) -> Result<IdentityTable, DocumentError> {
         let table = IdentityTable::validate(allocation, self.declarations)?;
         for reference in self.references {
             table
@@ -619,8 +635,40 @@ impl ProjectDocument {
     pub fn candidate(&self) -> ProjectCandidate {
         self.0.clone()
     }
+    /// Transfer validated authored data into a new boundary without duplicating it.
+    pub fn into_candidate(self) -> ProjectCandidate {
+        self.0
+    }
     pub fn identity_table(&self) -> Result<IdentityTable, DocumentError> {
         self.0.walk()?.validate(&self.0.allocation)
+    }
+}
+
+impl InstrumentInstance {
+    /// Does not walk project-only entities; emitted references may name them
+    /// and still require resolution in the enclosing admission context.
+    pub(crate) fn walk(&self, walk: &mut DocumentWalk) {
+        walk.root(self.id);
+        walk.owned(self.patch.id, self.id);
+        self.patch.graph.walk(self.patch.id, walk);
+        walk.owned(self.channel.id, self.id);
+        self.channel.inserts.walk(self.channel.id, walk);
+        for id in &self.channel.insert_order {
+            walk.owned_reference(
+                *id,
+                EntityOwner::Entity(EntityIdentity::of(self.channel.inserts.id)),
+                "channel.insert_order",
+            );
+        }
+        if let TuningSelection::Definition { tuning } = self.performance.tuning {
+            walk.reference(tuning, "instrument.tuning");
+        }
+        if let Some(tap) = self.performance.sidechain {
+            match tap.owner {
+                AudioTapOwner::Channel(id) => walk.reference(id, "sidechain.channel"),
+                AudioTapOwner::Bus(id) => walk.reference(id, "sidechain.bus"),
+            }
+        }
     }
 }
 
@@ -691,11 +739,38 @@ impl ProjectCandidate {
             }))
     }
     pub(crate) fn dsp_graphs_mut(&mut self) -> impl Iterator<Item = &mut GraphDefinition> {
+        self.dsp_graph_captures_mut().map(|capture| capture.graph)
+    }
+    pub(crate) fn dsp_graph_captures_mut(
+        &mut self,
+    ) -> impl Iterator<Item = DspGraphCaptureMut<'_>> {
+        use crate::graph::DspGraphRole;
         self.instruments
             .iter_mut()
-            .flat_map(|instance| [&mut instance.patch.graph, &mut instance.channel.inserts])
-            .chain(std::iter::once(&mut self.master.effects))
-            .chain(self.returns.iter_mut().map(|bus| &mut bus.effects))
+            .flat_map(|instance| {
+                [
+                    DspGraphCaptureMut {
+                        graph: &mut instance.patch.graph,
+                        role: DspGraphRole::Patch,
+                        order: None,
+                    },
+                    DspGraphCaptureMut {
+                        graph: &mut instance.channel.inserts,
+                        role: DspGraphRole::Channel,
+                        order: Some(&mut instance.channel.insert_order),
+                    },
+                ]
+            })
+            .chain(std::iter::once(DspGraphCaptureMut {
+                graph: &mut self.master.effects,
+                role: DspGraphRole::Master,
+                order: Some(&mut self.master.effect_order),
+            }))
+            .chain(self.returns.iter_mut().map(|bus| DspGraphCaptureMut {
+                graph: &mut bus.effects,
+                role: DspGraphRole::Return,
+                order: Some(&mut bus.effect_order),
+            }))
     }
     /// Current DSP graphs share canonicalization and Script-floor traversal.
     /// Note Grid Script follows its separate stateless occurrence law.
@@ -753,30 +828,7 @@ impl ProjectCandidate {
             }
         }
         for instrument in &self.instruments {
-            walk.root(instrument.id);
-            walk.owned(instrument.patch.id, instrument.id);
-            instrument.patch.graph.walk(instrument.patch.id, &mut walk);
-            walk.owned(instrument.channel.id, instrument.id);
-            instrument
-                .channel
-                .inserts
-                .walk(instrument.channel.id, &mut walk);
-            for id in &instrument.channel.insert_order {
-                walk.owned_reference(
-                    *id,
-                    EntityOwner::Entity(EntityIdentity::of(instrument.channel.inserts.id)),
-                    "channel.insert_order",
-                );
-            }
-            if let TuningSelection::Definition { tuning } = instrument.performance.tuning {
-                walk.reference(tuning, "instrument.tuning");
-            }
-            if let Some(tap) = instrument.performance.sidechain {
-                match tap.owner {
-                    AudioTapOwner::Channel(id) => walk.reference(id, "sidechain.channel"),
-                    AudioTapOwner::Bus(id) => walk.reference(id, "sidechain.bus"),
-                }
-            }
+            instrument.walk(&mut walk);
         }
         for track in &self.tracks {
             walk.root(track.id());
@@ -860,15 +912,7 @@ impl ProjectCandidate {
             }
         }
         for graph in self.dsp_graphs() {
-            for node in &graph.nodes {
-                node.definition
-                    .for_each_script(node.id, &mut |owner, script| {
-                        script
-                            .bindings()
-                            .validate_in_graph(graph)
-                            .map_err(|cause| DocumentError::ScriptBinding { owner, cause })
-                    })?;
-            }
+            graph.validate_script_bindings()?;
         }
         let returns: BTreeSet<_> = self.returns.iter().map(|bus| bus.id).collect();
         for track in &self.tracks {
@@ -958,7 +1002,7 @@ fn walk_order(graph: &GraphDefinition, order: &[crate::identity::NodeId], walk: 
         );
     }
 }
-fn validate_order(
+pub(crate) fn validate_order(
     graph: &GraphDefinition,
     order: &[crate::identity::NodeId],
 ) -> Result<(), DocumentError> {

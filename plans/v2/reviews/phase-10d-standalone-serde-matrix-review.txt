@@ -1,0 +1,20 @@
+I found no defects in the scoped repair.
+
+**What I checked**
+- **Source controls:** `standalone_conversion_source` is at `crates/synth_engine_v2/tests/crate_boundary.rs:2091-2100`. It lists exactly the four `#[test]` functions in `crates/synth_project_v2/tests/standalone_conversion_source.rs` (lines 35, 64, 92, 128), and the names match exactly. The summary expects 4 passed, 0 failed, 0 ignored.
+- **Report controls:** `standalone_conversion_report` is at `crate_boundary.rs:2101-2115`. It lists exactly the nine `#[test]` functions in `standalone_conversion_report.rs` (lines 104 through 617), and the names match exactly. The summary expects 9 passed, 0 failed, 0 ignored.
+- **Sampler controls:** `sampler_resources` is at `crate_boundary.rs:2666-2687`. It now lists 16 names, and each one matches a `#[test]` in `sampler_resources.rs`, including the new one at line 715. The summary now expects 16 passed, 0 failed, 0 ignored.
+- **No hidden tests in the shared files:** none of the support files these targets pull in contain a `#[test]` or `#[cfg]`. That covers `note_rack_fixture.rs`, `standalone_fixture.rs`, `sample_map_fixture.rs`, `project_runtime_conversion_limits.rs` and its nested `project_note_limits.rs`. No target uses macro-generated or ignored tests, so the exact totals hold.
+- **Feature gating:** none of the new tests is behind a feature flag. `synth_project_v2/src` has no `cfg(feature…)` gates, and its `Cargo.toml` has only the opt-in `mixed-source-rehearsal` feature, which the matrix does not enable. So the new targets build and run under every selection.
+- **Each target appears once:** the two new targets and `sampler_resources` each occur exactly once in the inventory.
+- **All eight Serde combinations remain:** the list at `crate_boundary.rs:1916-1925` still has all eight. The feature-name mapping at `crate_boundary.rs:1997-2007` is unchanged and still rejects unknown names.
+- **The checks are as strict as before** (`crate_boundary.rs:2784-2821`):
+  - the run must exit successfully;
+  - every listed name must appear as `test {name} ... ok`;
+  - the exact summary text must appear.
+
+  An earlier `1` digit before the count stops a false match (for example, "4 passed" cannot match "14 passed"). No minimum-count loosening was added.
+- **Recursion boundary:** the comment and the separate `project-tuning-feature-probe` build directory are unchanged. None of the new targets, nor the support files they include, starts a process or calls Cargo, so they cannot re-enter this boundary suite.
+- **Nothing else changed:** this scope adds no feature, dependency, shipping exception, fixture bypass or behavior change. The repair matches what the final frame of `plans/v2/phase-10d-work.md` asks for (lines 7214-7230).
+
+As instructed, I made no edits, ran no gates and delegated nothing. That means the matrix run the frame requires before the complete gate restarts has not happened yet.

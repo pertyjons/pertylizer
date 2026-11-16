@@ -1,0 +1,36 @@
+I found four defects. The inventory counts are right: `example_patches()` has 68 constructors (5+6+9+10+4+6+12+8+8), and `builtin_group_templates()` has 12. The pinned group losses also match what the converter does. The problem is what the evidence leaves out: it hides more dropped source data than it discloses.
+
+**1. The patch test still only shows that conversion and round-trip succeed, and that hides large losses (blocking)**
+- `every_programmatic_patch_converts_as_project_and_round_trips_native_json` asserts nothing about the report. It only prints `report_entries`.
+- The frozen catalogue has about 27 module kinds. For any other kind, `graph_parts.rs:558-566` emits `UnsupportedKind`, and its connections become `DependentOmission` (`graph_parts.rs:1010-1016`).
+- At least 47 of the 68 patches use a kind outside the catalogue. Several lose their main or only sound source:
+  - Fractal Cosmos: 3 × FractalOsc
+  - Satb Soprano/Alto/Tenor/Bass and Vocal Tract: VocalTract
+  - Solo Voice and Choir: VoiceSynth
+  - La Synth Pluck: LaSynth
+  - Chaos Drone, Bytebeat Glitch, Karplus Guitar, Shepard Riser, String Ensemble and others: MathOscillator or ChaoticOsc
+  - Granular Cathedral and Granular Storm: GranularOsc
+  - Ring Mod Drone and Metallic Bell: RingMod
+  - The default patch, Moog Resonant Sweep, loses its SubOscillator.
+- The plan section says "The stronger group assertions exposed source losses that a plain valid-roundtrip claim hid". The patch half of the corpus is still exactly that plain claim, and the section never mentions any patch loss. A reader would conclude only the four groups lose data.
+
+**2. Group losses beyond exposed ports are hidden (blocking for the "All other … survive" paragraph)**
+- **Effect templates:** connections whose endpoint is not a voice module are omitted as `InvalidTopology` (`graph_parts.rs:1017-1019`). So Chorus + Reverb (`chr-1→rev-1`, ×2), Delay + Reverb (`dly-1→rev-1`, ×2) and Distortion + EQ (`dst-1 out→equ-1 in`) lose every internal connection. The converted groups are disconnected effect nodes with no ports. Neither the test nor the section says so.
+- **AM Synthesis:** `osc-1→rng-1`, `osc-2→rng-1` and `rng-1→amp-1` all become `DependentOmission`. Only `env-1→amp-1 cv` survives, so the tutorial's audio path is gone and "Audio Out" exposes an amplifier with no audio input. The test checks only the module row and the `members/2` row.
+- The pinned omission classes themselves (`InvalidTopology`, `UnsupportedKind`, `DependentOmission`) are correct for the rows checked.
+
+**3. The report verification claim is overstated**
+- `ConversionReport::verify_candidate` (`report.rs:614-619`) only compares `SemanticProjectDigest` values. It does not check report rows, destinations or source coverage.
+- The second call, against `restored`, follows automatically from the test's own digest assertion, so it is not independent evidence.
+- `ReportBuilder::finish` (`report.rs:1358`) has no source-coverage check, and I found none elsewhere in `conversion/`. So neither test shows that every source field has a report row. "Hidden dropped source data" in the sense of unreported fields is not ruled out.
+- "the mandatory source report verifies against both … documents" should be described as a digest binding, not as report verification.
+
+**4. Template embedding shape and port checks are overstated (minor)**
+- `template_patch` builds a Patch by hand; it is not what V1 saves after inserting a template. `gui/patch_bridge.rs:741-845` (`insert_group_template`):
+  - remaps every module ID to a fresh `ModuleId`;
+  - offsets module positions and the group position by `drop_pos`;
+  - never copies the template's `author`, `description`, `tags` or `color` into Patch-level fields.
+- The test does copy those four fields into the Patch. Their conversion evidence is therefore really Patch-metadata evidence for a shape V1 never produces. "embedded in an actual V1 ProjectFile" is true of the ProjectFile wrapper, not of the group payload.
+- The test name promises "explicit port dispositions", but for surviving ports only labels are compared. The bound node and port (e.g. `amp-1`/`out`), and their mapped `module_id`/`port` rows, are not asserted, so a surviving port bound to the wrong node or port would pass.
+
+The section's statements that the evidence does not qualify standalone patch/template formats, ZIP I/O, compilation or audio are accurate. The test header comment says the same.

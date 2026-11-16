@@ -1,0 +1,39 @@
+The reread found one remaining test defect and no code defects. All four prior blockers are resolved in the code. I read the files only: Bash isn't available in this session, so I didn't run any gate or test and couldn't diff against HEAD.
+
+## Defect
+
+**The wrong-source-kind test for groups can't fail, so it doesn't test the guard.** The test at `standalone_conversion_report.rs:1865-1880` takes `parts` from the original Patch source. It then calls `convert_standalone_groups` with `wrong_kind`, which is a separate `Arc` holding the same text as a `GroupTemplate`.
+
+If you deleted the kind check at `groups.rs:443-445`, the call would still fail at `convert_groups` (`groups.rs:330`). That check uses `binds_source`, which compares the `Arc` pointers (`graph_parts.rs:226`), and the foreign `Arc` fails it. Both paths return `ProjectGroupError::Context`, and the test only asserts `is_err()`.
+
+The fix is to build `parts` from the `GroupTemplate` source itself, as the output test already does at `:1668-1711`. Then the kind check is the only thing that can refuse it. The guard in the code is present and correct; only the test is missing.
+
+## Prior findings
+
+- **Defect 1 (tempo owner): resolved.** Both tempo rows now use `ReportOwner::Document` (`patch_settings.rs:402-419`).
+  - The 120 BPM row is still emitted only when the whole `settings` is missing.
+  - The test at `:1170-1181` checks the anchor `""`, the owner and the capability name.
+  - The name check is an either/or, but the row count is enough. Identical unqualified rows collapse into one (`:608`), so a duplicated general tempo row would give 3 rows instead of 4 and fail the test.
+- **Defect 2 (empty pools): resolved.**
+  - `emit_empty_graph_pools` (`standalone.rs:308-335`) emits rows to both graphs: `/modules` goes to the voice and effects `nodes`, `/connections` to both `edges`.
+  - It reads root members by name. That is enough because standalone sources only accept object roots (`source.rs:151-153`).
+  - Nothing adds nodes or edges after the graph conversion (`outputs.rs` only sets `output`), so the Exact rows are correct.
+  - The all-68 standalone check (`native_builtin_projects.rs:559-568`) has no exemption. The test at `:1566-1590` covers `[ ]` with whitespace and checks that `native_json` is `"[]"`.
+- **`CreationReferences` gap: resolved.** Both branches are tested: a tuning definition (`:1534-1547`) and a channel sidechain with default tuning (`:1548-1565`).
+- **Group receipt gaps: resolved, apart from the defect above.**
+  - Tested: success with the `/layouts/0/groups/0/name` destination and its native value, a foreign source, a changed group, a changed layout node, a changed graph node, and a changed owner and scope. Each failure case checks that `finish()` fails.
+  - No foreign catalogue revision is needed: `Catalogue::builtin()` is the only constructor (`catalogue.rs:102-107`).
+- **The 120 BPM row was only counted: resolved** (see Defect 1).
+- **Template poisoning case 4: resolved.** It has been removed; the settings test now runs cases 0-3 only.
+- **Output test gaps: resolved.**
+  - Real `convert_standalone_preset` runs cover the ambiguous, repaired and source-only cases, each owned by the actual `patch.graph.id` (`:1738-1775`).
+  - The stereo case is owned by the actual voice graph (`:1715-1733`).
+  - `GroupTemplate` and nested sources are refused with `parts` built from that same source.
+- **Doc note: resolved.** `phase-10d-standalone-package-work.md:278-280` now says direct preset construction is implemented and under qualification.
+
+## Interactions and project behaviour
+
+- `crate_boundary.rs:2102-2125` lists exactly the 20 tests in the file, by name and count.
+- The project path still uses `v1_embedded_patch_settings_and_order_v1` and emits no tempo or empty-pool rows.
+- The project all-68 test keeps its empty-connections exemption (`native_builtin_projects.rs:74-85`). That is consistent with leaving project report output unchanged, but the two paths now differ.
+- Group receipts now compare the actual voice and effects graphs (with `output` removed, canonicalized), and this check also runs on the project path. Without a diff I couldn't tell whether it is new. I found no project-side change to the graphs after group conversion that it would reject.

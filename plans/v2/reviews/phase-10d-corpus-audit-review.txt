@@ -1,0 +1,38 @@
+I found two blocking defects. The corpus construction itself checks out, and so do the sample-library registration and the requirement/command mapping.
+
+## Blocking
+
+**1. The dependency-control repair is incomplete: the JSON feature-union matrix still fails.**
+`/tmp/pertylizer-10d-exit-audit-all-boundaries.log` is no longer running. It ends with `project_tagged_tuning_reader_survives_json_feature_unions ... FAILED`, panicking at `crates/synth_engine_v2/tests/crate_boundary.rs:2856`, the summary assertion for the `source_capture` target.
+- `crates/synth_project_v2/tests/source_capture.rs` has 7 `#[test]` functions. The matrix entry at `crate_boundary.rs:2101-2110` lists only 6 and expects `"6 passed"`.
+- The test it leaves out is `json_leaf_inventory_preserves_empty_containers_escaped_paths_and_raw_numbers` at `source_capture.rs:33`. The log shows 7 passing.
+- The failure happened with no features selected. So no feature-union combination ran, and none of the later entries ran either: `standalone_conversion_source` through `graph_parts`, and the six `native_project_parameters` oracles. The newly registered entries this checkpoint relies on have therefore never been confirmed by a run.
+- This test is not `#[ignore]`d (it ran in a normal 21-test run). So `cargo test --workspace` (G07) currently fails.
+- I statically compared every other matrix entry's expected count with its target's `#[test]` count, including tests pulled in through `#[path]` modules. All of them match, so `source_capture` looks like the only stale entry, but no run has confirmed that.
+- Both `phase-10d-corpus-audit-work.md` and the exit audit name `sample_library` as the only matrix drift, so the `source_capture` drift is missing from the plans.
+
+**2. `phase-10d-corpus-audit-work.md` describes the pre-repair state as current.**
+Its "Current-source findings" section (lines 8–20) says, in the present tense:
+- that nothing proves whole-project conversion and native round trips for all 28 inputs;
+- that the boundary control "also fails" on `captured_builtin_conversion.rs` and the helper is missing from the source inventory;
+- that the matrix "still expects 13" sample-library tests.
+
+The current diff fixes all three. These statements contradict `phase-10d-exit-audit.md` lines 19–21 and rows W16 and E02, which say the new control converts all 28.
+
+## Checked, no defects found
+
+- **Corpus construction** (`best_effort_corpus.rs`):
+  - All 28 inventory entries go through `prepare_project_conversion` → `validate` with no skip path, followed by `assert_eq!(converted_paths.len(), 28)`. The sibling test pins inventory equality with the files on disk.
+  - Original file hashes are re-checked before capture.
+  - `Arc::ptr_eq` proves the report retains the original capture.
+  - `verify_candidate` passes on both the converted document and the restored one.
+  - `encode_envelope` and `DecodedEnvelope::validate` both enforce the exact asset closure.
+  - Assets are rebuilt as fresh copies through `from_claimed_bytes`. Document equality, the semantic digest and byte-identical re-encoding are all checked.
+  - The log shows 27 JSON inputs plus one ZIP (`echoing.ptz.zip`, assets=18).
+- **ZIP reading limits:** the code checks the declared size, reads at most ceiling + 1 bytes, then checks the length again. Members within the limit are read through to the end, so the zip reader's CRC errors still surface through `unwrap`.
+- **Completeness claims:** report entry counts are only printed. Neither document uses them as evidence that source fields are complete, and both keep source-field completeness and an empty unexplained-loss set open.
+- **Sample-library registration:** `sample_library` has 14 tests and the matrix registers all 14 by name.
+- **Include sites:** the `captured_builtin_conversion.rs` and `best_effort_corpus.rs` include sites are pinned to their single real callers. Normal and build edge prohibitions are unchanged.
+- **Oracles:** all six `native_project_parameters` oracles are top-level, so `--exact` works.
+- **Requirement mapping:** W01–W19 and E01–E10 cover every work and exit bullet in the master plan. G01–G32 match the 19 core-gate commands plus the 13 complete-gate commands.
+- **Logs:** the construction log (2/2 passing) and the builtin log (9/9 passing) agree with the claims.

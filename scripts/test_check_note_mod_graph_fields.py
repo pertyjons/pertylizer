@@ -157,6 +157,20 @@ class GraphFieldsTest(unittest.TestCase):
         self.data['unqualified_targets']['track_tap_position']['targets'][0]['pointer'] = '/audio_tap/source'
         self.rejects('unqualified target addresses differ')
 
+    def test_master_tap_has_a_bus_address_without_claiming_position_execution(self):
+        row = self.data['fields']['.song.mod_graphs[].nodes{}.AudioTap.source']
+        self.assertEqual(row['status'], 'field_address')
+        self.assertEqual(row['targets'], [{'case': 'mod.audio_tap.master',
+                                         'pointer': '/audio_tap/source/point/owner/bus'}])
+        self.validate()
+        row['targets'][0]['pointer'] = '/audio_tap/source/point/position'
+        self.rejects('source claims an unqualified target field')
+
+    def test_master_tap_cannot_revert_to_the_closed_field_gap(self):
+        self.data['fields']['.song.mod_graphs[].nodes{}.AudioTap.source'] = {
+            'status': 'gap', 'code': 'legacy_master_tap', 'reason': 'Stale gap.'}
+        self.rejects('expected exact fields')
+
     def test_approved_midi_selector_requires_both_native_addresses(self):
         row = self.data['fields']['.song.mod_graphs[].nodes{}.MidiCc.channel']
         self.assertEqual(row['status'], 'field_address')

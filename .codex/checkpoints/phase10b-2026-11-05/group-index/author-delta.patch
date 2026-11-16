@@ -1,0 +1,805 @@
+--- before/crates/synth_engine_v2/tests/render_loop_purity.rs
++++ crates/synth_engine_v2/tests/render_loop_purity.rs
+@@ -59,7 +59,7 @@
+ /// off-thread usage and storage snapshots remain outside this region.
+ /// Structural continuation's authored note and parameter-group lookups join with their
+ /// first mixed consumer; their cold preparation stays outside.
+-const REGION: [&str; 72] = [
++const REGION: [&str; 73] = [
+     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
+     "src/recording/notes/loop_capture/ordered/input/hot.rs",
+     "src/recording/notes/loop_capture/ordered/input/clock.rs",
+@@ -105,6 +105,7 @@
+     "src/schedule/hot.rs",
+     "src/publish/hot.rs",
+     "src/identity/hot.rs",
++    "src/identity/groups/hot.rs",
+     "src/ingress/hot.rs",
+     "src/ingress/offers.rs",
+     "src/ingress/release.rs",
+@@ -535,6 +536,10 @@
+         ("GraphIr", "graph traversal"),
+         ("IrNodeKind", "a topology decision"),
+         ("IrEdge", "graph traversal"),
++        (
++            ".range(",
++            "an ordered search where preparation owed an index",
++        ),
+         (
+             ".find(",
+             "a search where the compiler could have produced an index",
+@@ -633,6 +638,8 @@
+                 .or_else(|| trimmed.strip_prefix("pub(super) fn "))
+                 .or_else(|| trimmed.strip_prefix("pub(in crate::stream::mixed) fn "))
+                 .or_else(|| trimmed.strip_prefix("pub(in crate::host) fn "))
++                .or_else(|| trimmed.strip_prefix("pub(in crate::identity) fn "))
++                .or_else(|| trimmed.strip_prefix("pub(in crate::identity) const fn "))
+                 .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) fn "))
+                 .or_else(|| trimmed.strip_prefix("pub(in crate::recording::pcm) const fn "))
+                 .or_else(|| trimmed.strip_prefix("pub(crate) const fn "))
+@@ -1150,6 +1157,9 @@
+         "checked_add",
+         "checked_advance_quantum",
+         "quantum_index",
++        // SampleFrame::as_u32 is a const Copy field read, preserving its checked
++        // u32 frame domain before the sampler's exact conversion to binary64.
++        "as_u32",
+         "as_u64",
+         "as_i64",
+         "as_f32",
+--- before/crates/synth_engine_v2/src/identity/groups.rs
++++ crates/synth_engine_v2/src/identity/groups.rs
+@@ -1,7 +1,9 @@
+ //! Immutable plan-bound instrument shares. Each producer owns disjoint physical
+ //! subranges; aliases carry no mutable quota state and are charged as full views.
+ mod hot;
+-use super::{IdentityError, IdentityStorageError, ProducerId, Range, storage};
++use super::{
++    IdentityError, IdentityProducerCount, IdentityStorageError, ProducerId, Range, storage,
++};
+ use crate::{
+     logical::LogicalInstrumentIdentity,
+     plan::{CompiledPlan, PlanId},
+@@ -19,49 +21,72 @@
+ pub(super) struct GroupPolicy {
+     plan: PlanId,
+     targets: Vec<Option<LogicalInstrumentIdentity>>,
+-    grants: Vec<GroupRange>,
++    producers: IdentityProducerCount,
++    lookup: Vec<Option<Range>>,
+ }
+ 
+-/// Complete immutable policy view, including its shared allocation body. Every
+-/// retained source view pays this full fee even when another view aliases it.
++/// Full immutable policy views and the separate cold sorting scratch.
++/// Every retained alias pays the complete shared body and arrays.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ #[must_use]
+-pub struct IdentityGroupStorageQuote(PreparedBytes);
++pub struct IdentityGroupStorageQuote {
++    construction: PreparedBytes,
++    retained: PreparedBytes,
++}
+ impl IdentityGroupStorageQuote {
+     pub fn for_plan(plan: &CompiledPlan) -> Result<Self, IdentityStorageError> {
+         if !plan.has_voice_group_policy() {
+-            return Ok(Self(PreparedBytes::NONE));
++            return Ok(Self {
++                construction: PreparedBytes::NONE,
++                retained: PreparedBytes::NONE,
++            });
+         }
+         Self::for_shape(
+             crate::compile::storage::PreparationEntries::new(plan.note_targets().len()),
+             crate::compile::storage::PreparationEntries::new(plan.voice_group_grants().len()),
++            IdentityProducerCount::new(plan.note_producer_ranges().len()),
+         )
+     }
+-    /// Capacity ceilings before allocation; inline source headers are separate.
++    /// Layout only. Semantic validation and plan identity issuance are separate.
+     pub fn for_shape(
+         targets: crate::compile::storage::PreparationEntries,
+         grants: crate::compile::storage::PreparationEntries,
++        producers: IdentityProducerCount,
+     ) -> Result<Self, IdentityStorageError> {
++        let cells = targets
++            .get()
++            .checked_mul(producers.get())
++            .ok_or(IdentityStorageError::Layout)?;
++        let retained = Self::retained_layout(targets.get(), cells)?;
++        Ok(Self {
++            construction: storage::add(retained, storage::bytes::<GroupRange>(grants.get())?)?,
++            retained,
++        })
++    }
++    // Both shape and observation use this layout; observation supplies actual
++    // independent capacities and never derives one array's capacity from another.
++    fn retained_layout(
++        targets: usize,
++        lookup: usize,
++    ) -> Result<PreparedBytes, IdentityStorageError> {
+         let arrays = storage::add(
+-            storage::bytes::<Option<LogicalInstrumentIdentity>>(targets.get())?,
+-            storage::bytes::<GroupRange>(grants.get())?,
++            storage::bytes::<Option<LogicalInstrumentIdentity>>(targets)?,
++            storage::bytes::<Option<Range>>(lookup)?,
+         )?;
+-        // Arc's independent strong/weak counters, then the complete policy body.
+         let body = storage::add(
+             storage::bytes::<usize>(2)?,
+             storage::bytes::<GroupPolicy>(1)?,
+         )?;
+-        Ok(Self(storage::add(body, arrays)?))
++        storage::add(body, arrays)
++    }
++    pub const fn construction_backing_bound(self) -> PreparedBytes {
++        self.construction
+     }
+     pub const fn retained_view_backing_bound(self) -> PreparedBytes {
+-        self.0
++        self.retained
+     }
+ }
+ impl GroupPolicy {
+-    pub(super) const fn plan_id(&self) -> PlanId {
+-        self.plan
+-    }
+-
+     pub(super) fn prepare(plan: &CompiledPlan) -> Result<Option<Arc<Self>>, IdentityError> {
+         if !plan.has_voice_group_policy() {
+             if !plan.voice_group_grants().is_empty() {
+@@ -131,18 +156,39 @@
+             }
+             base = end;
+         }
++        let producers = IdentityProducerCount::new(plan.note_producer_ranges().len());
++        let cells = targets
++            .len()
++            .checked_mul(producers.get())
++            .ok_or(IdentityStorageError::Layout)?;
++        let mut lookup = storage::reserve(cells, "identity group note ranges")?;
++        for target in &targets {
++            let instrument = target.ok_or(IdentityError::GroupPolicyLayout)?;
++            for index in 0..producers.get() {
++                let producer = ProducerId::new(
++                    u16::try_from(index).map_err(|_| IdentityError::GroupPolicyLayout)?,
++                );
++                let span = grants
++                    .binary_search_by_key(&(producer, instrument), |grant| {
++                        (grant.producer, grant.instrument)
++                    })
++                    .ok()
++                    .and_then(|index| grants.get(index))
++                    .map(|grant| grant.span);
++                storage::push(&mut lookup, span, "identity group note ranges")?;
++            }
++        }
++        // Only the indexed policy survives. Sorting scratch is not an alias fee.
++        drop(grants);
+         Ok(Some(Arc::new(Self {
+             plan: plan.id(),
+             targets,
+-            grants,
++            producers,
++            lookup,
+         })))
+     }
+     pub(super) fn retained_backing_bytes(&self) -> Result<PreparedBytes, IdentityStorageError> {
+-        IdentityGroupStorageQuote::for_shape(
+-            crate::compile::storage::PreparationEntries::new(self.targets.capacity()),
+-            crate::compile::storage::PreparationEntries::new(self.grants.capacity()),
+-        )
+-        .map(IdentityGroupStorageQuote::retained_view_backing_bound)
++        IdentityGroupStorageQuote::retained_layout(self.targets.capacity(), self.lookup.capacity())
+     }
+ }
+ 
+--- before/crates/synth_engine_v2/src/identity/groups/hot.rs
++++ crates/synth_engine_v2/src/identity/groups/hot.rs
+@@ -3,7 +3,11 @@
+ use super::{GroupPolicy, IdentityError, ProducerId, Range};
+ use crate::{plan::NoteSlot, quantities::HeldNoteCount};
+ impl GroupPolicy {
+-    pub(in crate::identity) fn range(
++    pub(in crate::identity) const fn plan_id(&self) -> crate::plan::PlanId {
++        self.plan
++    }
++
++    pub(in crate::identity) fn note_range(
+         &self,
+         producer: ProducerId,
+         note: NoteSlot,
+@@ -15,16 +19,28 @@
+             .flatten()
+             .filter(|_| note.plan() == self.plan)
+             .ok_or(IdentityError::GroupTarget { note })?;
+-        self.grants
+-            .iter()
+-            .find(|grant| grant.producer == producer && grant.instrument == group)
+-            .map(|grant| grant.span)
++        let column = usize::from(producer.as_u16());
++        if column >= self.producers.get() {
++            return Err(IdentityError::GroupNotGranted {
++                producer,
++                instrument: group,
++            });
++        }
++        let index = note
++            .index()
++            .checked_mul(self.producers.get())
++            .and_then(|start| start.checked_add(column))
++            .ok_or(IdentityError::GroupPolicyLayout)?;
++        self.lookup
++            .get(index)
++            .copied()
++            .flatten()
+             .ok_or(IdentityError::GroupNotGranted {
+                 producer,
+                 instrument: group,
+             })
+     }
+-    pub(in crate::identity) fn exhausted(
++    pub(in crate::identity) fn note_capacity_error(
+         &self,
+         producer: ProducerId,
+         note: NoteSlot,
+@@ -33,7 +49,7 @@
+         let Some(instrument) = self.targets.get(note.index()).copied().flatten() else {
+             return IdentityError::GroupTarget { note };
+         };
+-        match self.range(producer, note) {
++        match self.note_range(producer, note) {
+             Ok(_) if retired > 0 => IdentityError::GroupRangeEroded {
+                 producer,
+                 instrument,
+--- before/crates/synth_engine_v2/src/identity/table.rs
++++ crates/synth_engine_v2/src/identity/table.rs
+@@ -430,15 +430,6 @@
+         self.0.untouched_for_test()
+     }
+ 
+-    /// Existing immutable policy authority; no additional plan cache is retained.
+-    #[cfg(any(
+-        all(test, feature = "simulated-ingress"),
+-        feature = "mixed-transfer-rehearsal"
+-    ))]
+-    pub(crate) fn instrument_policy_plan(&self) -> Option<crate::plan::PlanId> {
+-        self.0.group_policy.as_ref().map(|policy| policy.plan_id())
+-    }
+-
+     /// Complete slot and immutable policy backing for this independent source
+     /// view. Inline headers belong to the enclosing owner; sharing gives no discount.
+     pub fn retained_backing_bytes(
+--- before/crates/synth_engine_v2/src/identity/hot.rs
++++ crates/synth_engine_v2/src/identity/hot.rs
+@@ -18,10 +18,9 @@
+         note: NoteSlot,
+         key: crate::quantities::KeyIdentity,
+     ) -> Result<NoteIdentity, IdentityError> {
+-        let range = self
+-            .group_policy
+-            .as_ref()
+-            .map_or(Ok(self.span), |policy| policy.range(self.producer, note))?;
++        let range = self.group_policy.as_ref().map_or(Ok(self.span), |policy| {
++            policy.note_range(self.producer, note)
++        })?;
+         let local_start = range
+             .start
+             .checked_sub(self.span.start)
+@@ -74,7 +73,7 @@
+             }
+         }
+         if let Some(policy) = &self.group_policy {
+-            return Err(policy.exhausted(self.producer, note, retired));
++            return Err(policy.note_capacity_error(self.producer, note, retired));
+         }
+         let admitted = HeldNoteCount::measured(self.span.len);
+         if retired == 0 {
+@@ -168,6 +167,15 @@
+ }
+ 
+ impl LiveRangeMinter {
++    /// Existing immutable policy authority; no additional plan cache is retained.
++    #[cfg(any(
++        all(test, feature = "simulated-ingress"),
++        feature = "mixed-transfer-rehearsal"
++    ))]
++    pub(crate) fn instrument_policy_plan(&self) -> Option<crate::plan::PlanId> {
++        self.0.group_policy.as_ref().map(|policy| policy.plan_id())
++    }
++
+     /// Mint only inside this audio owner's live producer range.
+     pub fn mint_keyed(
+         &mut self,
+@@ -213,7 +221,7 @@
+         let range = self
+             .group_policy
+             .as_ref()
+-            .map_or(Ok(owned), |policy| policy.range(producer, note))?;
++            .map_or(Ok(owned), |policy| policy.note_range(producer, note))?;
+         if range.start < owned.start
+             || range
+                 .start
+@@ -260,7 +268,7 @@
+             }
+         }
+         if let Some(policy) = &self.group_policy {
+-            return Err(policy.exhausted(producer, note, retired));
++            return Err(policy.note_capacity_error(producer, note, retired));
+         }
+         let admitted = HeldNoteCount::measured(range.len);
+         if retired == 0 {
+--- before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
++++ crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
+@@ -255,7 +255,9 @@
+         candidate: &mut PreparedPlanReplacement,
+         error: ScheduledRenderError,
+     ) {
+-        self.fault.get_or_insert(error);
++        if self.fault.is_none() {
++            self.fault = Some(error);
++        }
+         self.finish_interrupted_reset(candidate);
+     }
+ 
+--- before/crates/synth_engine_v2/src/identity/storage.rs
++++ crates/synth_engine_v2/src/identity/storage.rs
+@@ -24,6 +24,11 @@
+ #[must_use]
+ pub struct IdentityProducerCount(usize);
+ impl IdentityProducerCount {
++    /// A layout cardinality; source-plan validation is independent.
++    pub const fn new(count: usize) -> Self {
++        Self(count)
++    }
++
+     pub const fn get(self) -> usize {
+         self.0
+     }
+@@ -33,17 +38,20 @@
+ pub struct IdentityConstructionStorageQuote {
+     slots: IdentitySlotCount,
+     producers: IdentityProducerCount,
+-    table: PreparedBytes,
++    table_construction: PreparedBytes,
++    table_retained: PreparedBytes,
+     registry: PreparedBytes,
+ }
+ impl IdentityConstructionStorageQuote {
+     /// Whole source table, including every byte of its immutable policy view.
+     pub fn for_plan(plan: &crate::plan::CompiledPlan) -> Result<Self, IdentityStorageError> {
+         let mut quote = Self::for_ranges(plan.note_producer_ranges())?;
+-        quote.table = add(
+-            quote.table,
+-            super::IdentityGroupStorageQuote::for_plan(plan)?.retained_view_backing_bound(),
++        let policy = super::IdentityGroupStorageQuote::for_plan(plan)?;
++        quote.table_construction = add(
++            quote.table_construction,
++            policy.construction_backing_bound(),
+         )?;
++        quote.table_retained = add(quote.table_retained, policy.retained_view_backing_bound())?;
+         Ok(quote)
+     }
+     /// Counts exact backing layouts without allocating, validating semantics or issuing an ID.
+@@ -57,7 +65,8 @@
+         Ok(Self {
+             slots: IdentitySlotCount(slots),
+             producers: IdentityProducerCount(ranges.len()),
+-            table: add(bytes::<Slot>(slots)?, span_bytes)?,
++            table_construction: add(bytes::<Slot>(slots)?, span_bytes)?,
++            table_retained: add(bytes::<Slot>(slots)?, span_bytes)?,
+             registry: add(bytes::<Option<LiveNote>>(slots)?, span_bytes)?,
+         })
+     }
+@@ -67,8 +76,11 @@
+     pub const fn producers(self) -> IdentityProducerCount {
+         self.producers
+     }
+-    pub const fn table_backing_bound(self) -> PreparedBytes {
+-        self.table
++    pub const fn table_construction_backing_bound(self) -> PreparedBytes {
++        self.table_construction
++    }
++    pub const fn table_retained_backing_bound(self) -> PreparedBytes {
++        self.table_retained
+     }
+     pub const fn registry_backing_bound(self) -> PreparedBytes {
+         self.registry
+@@ -87,18 +99,21 @@
+ }
+ impl IdentitySplitStorageQuote {
+     pub fn for_plan(plan: &crate::plan::CompiledPlan) -> Result<Self, super::IdentitySplitError> {
++        let policy = super::IdentityGroupStorageQuote::for_plan(plan)?;
+         Self::with_policy(
+             plan.note_producer_ranges(),
+-            super::IdentityGroupStorageQuote::for_plan(plan)?.retained_view_backing_bound(),
++            policy.retained_view_backing_bound(),
++            policy.construction_backing_bound(),
+         )
+     }
+     /// Legacy range tables carry no instrument-policy backing.
+     pub fn for_ranges(ranges: &[HeldNoteCount]) -> Result<Self, super::IdentitySplitError> {
+-        Self::with_policy(ranges, PreparedBytes::NONE)
++        Self::with_policy(ranges, PreparedBytes::NONE, PreparedBytes::NONE)
+     }
+     fn with_policy(
+         ranges: &[HeldNoteCount],
+         policy: PreparedBytes,
++        policy_construction: PreparedBytes,
+     ) -> Result<Self, super::IdentitySplitError> {
+         let [first, second] = ranges else {
+             return Err(super::IdentitySplitError::Partition);
+@@ -115,8 +130,8 @@
+         // Original table and both newly created aliases coexist at the return
+         // boundary. Its range array is freed only when the original is consumed.
+         let construction = add(
+-            add(original.table_backing_bound(), suffix)?,
+-            add(policy, add(policy, policy)?)?,
++            add(original.table_construction_backing_bound(), suffix)?,
++            add(policy_construction, add(policy, policy)?)?,
+         )?;
+         Ok(Self {
+             construction,
+--- before/crates/synth_engine_v2/src/identity/groups/tests.rs
++++ crates/synth_engine_v2/src/identity/groups/tests.rs
+@@ -1,3 +1,5 @@
++#[path = "index_tests.rs"]
++mod indexed;
+ use super::*;
+ use crate::{
+     identity::{IdentityConstructionStorageQuote, IdentityTable, Resolution},
+@@ -256,11 +258,11 @@
+     let measured = crate::render_allocation::measure_allocations(|| {
+         table = Some(IdentityTable::from_admitted_plan(&plan).unwrap())
+     });
+-    assert!(measured.bytes_max <= quote.table_backing_bound().get());
++    assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
+     let table = table.unwrap();
+     assert_eq!(
+         table.retained_backing_bytes().unwrap(),
+-        quote.table_backing_bound()
++        quote.table_retained_backing_bound()
+     );
+     let bound = table.working_copy_backing_bound().unwrap();
+     let copy = table.working_copy().unwrap();
+@@ -305,7 +307,7 @@
+     let plan = grouped_plan();
+     let before = plan.clone();
+     let quote = IdentityConstructionStorageQuote::for_plan(&plan).unwrap();
+-    for after in 0..4 {
++    for after in 0..5 {
+         let mut refusal = None;
+         let measured = crate::render_allocation::measure_allocations(|| {
+             refusal = Some(crate::identity::storage::faults::after(after, || {
+@@ -315,7 +317,7 @@
+         assert!(matches!(refusal.unwrap(), Err(IdentityError::Storage(_))));
+         assert_eq!(measured.count_current, 0);
+         assert_eq!(measured.bytes_current, 0);
+-        assert!(measured.bytes_max <= quote.table_backing_bound().get());
++        assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
+         assert_eq!(plan, before);
+     }
+     let table = IdentityTable::from_admitted_plan(&plan).unwrap();
+@@ -397,8 +399,11 @@
+         let measured = crate::render_allocation::measure_allocations(|| {
+             table = Some(IdentityTable::from_admitted_plan(&plan).unwrap());
+         });
+-        assert!(measured.bytes_max <= quote.table_backing_bound().get());
+-        assert!(table.unwrap().retained_backing_bytes().unwrap() <= quote.table_backing_bound());
++        assert!(measured.bytes_max <= quote.table_construction_backing_bound().get());
++        assert!(
++            table.unwrap().retained_backing_bytes().unwrap()
++                <= quote.table_retained_backing_bound()
++        );
+     }
+ }
+ 
+@@ -454,7 +459,11 @@
+         );
+         assert_eq!(
+             quote.construction_backing_bound().get() - legacy.construction_backing_bound().get(),
+-            3 * policy
++            2 * policy
++                + IdentityGroupStorageQuote::for_plan(&plan)
++                    .unwrap()
++                    .construction_backing_bound()
++                    .get()
+         );
+     }
+ }
+--- before/crates/synth_engine_v2/tests/identity_storage.rs
++++ crates/synth_engine_v2/tests/identity_storage.rs
+@@ -26,14 +26,17 @@
+             table = Some(IdentityTable::from_admitted_ranges(&ranges).unwrap());
+         });
+         let table = table.unwrap();
+-        assert_eq!(info.bytes_max, quote.table_backing_bound().get());
++        assert_eq!(
++            info.bytes_max,
++            quote.table_construction_backing_bound().get()
++        );
+         assert_eq!(
+             u64::try_from(info.bytes_current).unwrap(),
+             table.retained_backing_bytes().unwrap().get()
+         );
+         assert_eq!(
+             table.retained_backing_bytes().unwrap(),
+-            quote.table_backing_bound()
++            quote.table_retained_backing_bound()
+         );
+         assert_eq!(
+             table.storage_bytes(),
+--- before/crates/synth_engine_v2/src/host/session/transfer/storage.rs
++++ crates/synth_engine_v2/src/host/session/transfer/storage.rs
+@@ -71,7 +71,7 @@
+         let mut retained = base;
+         for term in [
+             renderer.retained_backing_bound(),
+-            identity.table_backing_bound(),
++            identity.table_retained_backing_bound(),
+             scheduler.retained_backing_bound(),
+             arrays::bytes::<crate::identity::NoteIdentity>(indices)?,
+         ] {
+@@ -80,8 +80,8 @@
+         let mut construction = base;
+         for term in [
+             renderer.construction_backing_bound(),
+-            identity.table_backing_bound(),
+-            identity.table_backing_bound(),
++            identity.table_construction_backing_bound(),
++            identity.table_retained_backing_bound(),
+             scheduler.construction_backing_bound(),
+             crate::schedule::exact::scheduler_placement_backing(events)?,
+             arrays::bytes::<crate::identity::NoteIdentity>(indices)?,
+--- before/crates/synth_engine_v2/src/stream/storage.rs
++++ crates/synth_engine_v2/src/stream/storage.rs
+@@ -56,7 +56,7 @@
+             // A commit's outstanding list fits its prepared compiled range;
+             // using the entire identity partition deliberately overcharges.
+             arrays::bytes::<crate::identity::NoteIdentity>(indices)?,
+-            identity.table_backing_bound(),
++            identity.table_retained_backing_bound(),
+             arrays::bytes::<crate::render::TimedEvent>(plan.parameter_addresses().len())?,
+             arrays::bytes::<Option<crate::identity::EndedNote>>(indices)?,
+             arrays::bytes::<ProducerId>(1)?,
+--- before/crates/synth_engine_v2/src/schedule/exact/storage.rs
++++ crates/synth_engine_v2/src/schedule/exact/storage.rs
+@@ -38,7 +38,7 @@
+                 IdentityStorageError::Capacity(name) => ScheduleStorageError::Capacity(name),
+             },
+         )?;
+-        quote.construction = arrays::add(quote.construction, policy.retained_view_backing_bound())?;
++        quote.construction = arrays::add(quote.construction, policy.construction_backing_bound())?;
+         Ok(quote)
+     }
+     /// Layout only: caller supplies the actual ranges, selected compiled capacity and policy.
+@@ -64,7 +64,7 @@
+                 IdentityStorageError::Allocation(name) => ScheduleStorageError::Allocation(name),
+                 IdentityStorageError::Capacity(name) => ScheduleStorageError::Capacity(name),
+             })?;
+-        construction = arrays::add(construction, identity.table_backing_bound())?;
++        construction = arrays::add(construction, identity.table_construction_backing_bound())?;
+         construction = arrays::add(
+             construction,
+             ScheduleStorageQuote::for_producer(events, compiled, policy)?.commit_backing_bound(),
+--- before/crates/synth_engine_v2/src/identity/groups/index_tests.rs
++++ crates/synth_engine_v2/src/identity/groups/index_tests.rs
+@@ -0,0 +1,218 @@
++//! Independent indexed-policy boundaries, capacity observations and source guard.
++use super::*;
++use crate::compile::storage::PreparationEntries;
++use std::alloc::Layout;
++use std::mem::size_of;
++use std::sync::atomic::AtomicUsize;
++
++#[test]
++fn indexed_cells_keep_aliases_and_refuse_columns_before_the_next_row() {
++    let plan = grouped_plan();
++    let policy = GroupPolicy::prepare(&plan).unwrap().unwrap();
++    assert_eq!(policy.producers.get(), 2);
++    assert_eq!(policy.lookup.len(), plan.note_targets().len() * 2);
++    let _: &Vec<Option<LogicalInstrumentIdentity>> = &policy.targets;
++    let _: &Vec<Option<Range>> = &policy.lookup;
++    let _: IdentityProducerCount = policy.producers;
++    for node in [2, 22] {
++        let note = plan.resolve_note(NodeId::new(node)).unwrap();
++        assert_eq!(
++            policy.note_range(ProducerId::new(0), note).unwrap(),
++            Range { start: 0, len: 1 }
++        );
++        assert_eq!(
++            policy.note_range(ProducerId::new(1), note).unwrap(),
++            Range { start: 2, len: 1 }
++        );
++    }
++    let b = plan.resolve_note(NodeId::new(12)).unwrap();
++    assert_eq!(
++        policy.note_range(ProducerId::new(0), b).unwrap(),
++        Range { start: 1, len: 1 }
++    );
++    assert!(matches!(
++        policy.note_range(ProducerId::new(1), b),
++        Err(IdentityError::GroupNotGranted { .. })
++    ));
++    let other = grouped_plan();
++    let foreign = other.resolve_note(NodeId::new(2)).unwrap();
++    let observed = crate::render_allocation::count_allocs(|| {
++        for node in [2, 12, 22] {
++            let note = plan.resolve_note(NodeId::new(node)).unwrap();
++            for column in [2, u16::MAX] {
++                assert!(matches!(
++                    policy.note_range(ProducerId::new(column), note),
++                    Err(IdentityError::GroupNotGranted { .. })
++                ));
++            }
++        }
++        // Wrong plan wins over the invalid producer column, as before indexing.
++        assert!(matches!(
++            policy.note_range(ProducerId::new(2), foreign),
++            Err(IdentityError::GroupTarget { .. })
++        ));
++    });
++    assert_eq!(observed, 0);
++    let empty = GroupPolicy {
++        plan: plan.id(),
++        targets: vec![Some(instrument(1))],
++        producers: IdentityProducerCount::new(0),
++        lookup: Vec::new(),
++    };
++    assert!(matches!(
++        empty.note_range(ProducerId::new(0), crate::plan::NoteSlot::new(plan.id(), 0)),
++        Err(IdentityError::GroupNotGranted { .. })
++    ));
++}
++
++fn independent_policy_bytes(policy: &GroupPolicy) -> u64 {
++    let body = Layout::new::<[AtomicUsize; 2]>()
++        .extend(Layout::new::<GroupPolicy>())
++        .unwrap()
++        .0
++        .pad_to_align()
++        .size();
++    let targets = Layout::array::<Option<LogicalInstrumentIdentity>>(policy.targets.capacity())
++        .unwrap()
++        .size();
++    let cells = Layout::array::<Option<Range>>(policy.lookup.capacity())
++        .unwrap()
++        .size();
++    u64::try_from(body + targets + cells).unwrap()
++}
++
++#[test]
++fn each_actual_array_capacity_is_observed_independently_of_the_shape() {
++    for spare_targets in [false, true] {
++        let plan = grouped_plan();
++        let mut policy = GroupPolicy::prepare(&plan).unwrap().unwrap();
++        let quoted = IdentityGroupStorageQuote::for_plan(&plan)
++            .unwrap()
++            .retained_view_backing_bound();
++        let before = independent_policy_bytes(&policy);
++        assert_eq!(before, quoted.get());
++        let value = Arc::get_mut(&mut policy).unwrap();
++        let expected_added = if spare_targets {
++            let old = value.targets.capacity();
++            assert_eq!(value.lookup.capacity(), value.lookup.len());
++            value.targets.reserve_exact(7);
++            u64::try_from(
++                (value.targets.capacity() - old) * size_of::<Option<LogicalInstrumentIdentity>>(),
++            )
++            .unwrap()
++        } else {
++            let old = value.lookup.capacity();
++            assert_eq!(value.targets.capacity(), value.targets.len());
++            value.lookup.reserve_exact(7);
++            u64::try_from((value.lookup.capacity() - old) * size_of::<Option<Range>>()).unwrap()
++        };
++        assert!(expected_added > 0);
++        assert_eq!(
++            policy.retained_backing_bytes().unwrap().get(),
++            before + expected_added
++        );
++        assert_eq!(
++            policy.retained_backing_bytes().unwrap().get(),
++            independent_policy_bytes(&policy)
++        );
++        // A targets-capacity product and a dense-length getter each fail one arm.
++        assert!(policy.retained_backing_bytes().unwrap() > quoted);
++    }
++}
++
++#[test]
++fn policy_scratch_is_paid_once_at_creation_and_never_in_retained_views() {
++    let plan = grouped_plan();
++    let quote = IdentityGroupStorageQuote::for_plan(&plan).unwrap();
++    let scratch = u64::try_from(
++        Layout::array::<GroupRange>(plan.voice_group_grants().len())
++            .unwrap()
++            .size(),
++    )
++    .unwrap();
++    assert_eq!(
++        quote.construction_backing_bound().get(),
++        quote.retained_view_backing_bound().get() + scratch
++    );
++    let mut policy = None;
++    let measured = crate::render_allocation::measure_allocations(|| {
++        policy = Some(GroupPolicy::prepare(&plan).unwrap().unwrap())
++    });
++    assert!(measured.bytes_max <= quote.construction_backing_bound().get());
++    assert_eq!(
++        u64::try_from(measured.bytes_current).unwrap(),
++        quote.retained_view_backing_bound().get()
++    );
++    assert_eq!(
++        policy.unwrap().retained_backing_bytes().unwrap(),
++        quote.retained_view_backing_bound()
++    );
++    let allocations = crate::render_allocation::count_allocs(|| {
++        for (targets, grants, producers) in
++            [(usize::MAX, 0, 2), (1, 0, usize::MAX), (0, usize::MAX, 0)]
++        {
++            assert_eq!(
++                IdentityGroupStorageQuote::for_shape(
++                    PreparationEntries::new(targets),
++                    PreparationEntries::new(grants),
++                    IdentityProducerCount::new(producers)
++                ),
++                Err(IdentityStorageError::Layout)
++            );
++        }
++    });
++    assert_eq!(allocations, 0);
++}
++
++// This pin is deliberately independent of the global bare-name call scanner.
++// Its exact small algorithm admits no hidden loop, tree query or extra call.
++const INDEXED_HOT: &str = r#"
++use super::{GroupPolicy, IdentityError, ProducerId, Range};
++use crate::{plan::NoteSlot, quantities::HeldNoteCount};
++impl GroupPolicy {
++ pub(in crate::identity) const fn plan_id(&self) -> crate::plan::PlanId { self.plan }
++ pub(in crate::identity) fn note_range(&self, producer: ProducerId, note: NoteSlot,) -> Result<Range, IdentityError> {
++  let group = self.targets.get(note.index()).copied().flatten().filter(|_| note.plan() == self.plan).ok_or(IdentityError::GroupTarget { note })?;
++  let column = usize::from(producer.as_u16());
++  if column >= self.producers.get() { return Err(IdentityError::GroupNotGranted { producer, instrument: group, }); }
++  let index = note.index().checked_mul(self.producers.get()).and_then(|start| start.checked_add(column)).ok_or(IdentityError::GroupPolicyLayout)?;
++  self.lookup.get(index).copied().flatten().ok_or(IdentityError::GroupNotGranted { producer, instrument: group, })
++ }
++ pub(in crate::identity) fn note_capacity_error(&self, producer: ProducerId, note: NoteSlot, retired: u32,) -> IdentityError {
++  let Some(instrument) = self.targets.get(note.index()).copied().flatten() else { return IdentityError::GroupTarget { note }; };
++  match self.note_range(producer, note) {
++   Ok(_) if retired > 0 => IdentityError::GroupRangeEroded { producer, instrument, },
++   Ok(range) => IdentityError::GroupCapacity { producer, instrument, admitted: HeldNoteCount::measured(range.len), },
++   Err(error) => error,
++  }
++ }
++}
++"#;
++fn normalized(source: &str) -> String {
++    source
++        .lines()
++        .filter(|line| !line.trim_start().starts_with("//"))
++        .flat_map(str::split_whitespace)
++        .collect()
++}
++#[test]
++fn indexed_hot_source_pin_rejects_hidden_searches_and_allocations() {
++    let actual = include_str!("hot.rs");
++    let expected = normalized(INDEXED_HOT);
++    assert_eq!(normalized(actual), expected);
++    for extra in [
++        "for _ in self.lookup.iter() {}",
++        "let _probe = self.lookup.iter().any(|cell| cell.is_some());",
++        "let _probe = self.lookup.binary_search_by_key(&0, |_| 0);",
++        "let _probe = std::collections::BTreeSet::<usize>::new().range(..).count();",
++        "let _probe = vec![0_u8; 64];",
++    ] {
++        let changed = actual.replacen("let column =", &format!("{extra}\nlet column ="), 1);
++        assert_ne!(changed, actual);
++        assert_ne!(
++            normalized(&changed),
++            expected,
++            "uncontrolled new code: {extra}"
++        );
++    }
++}

@@ -1,0 +1,24 @@
+I found no blocking defects in the builtin tuning change. I only read the code and did not compile or run anything, so whether the new tests pass is still unconfirmed.
+
+**Construction (`crates/synth_project_v2/src/tuning/builtin.rs`)**
+- **Just Intonation:** all twelve ratios match `synth_core::tuning::TuningTable::just_intonation` (`crates/synth_core/src/tuning.rs:92-105`).
+- **Pythagorean:** I worked out each of the twelve stacked-fifth values from `crates/synth_core/src/tuning.rs:125-151`. Each one matches its exact ratio (256/243, 32/27, 81/64, 729/512, 128/81, 27/16, 16/9, 243/128, plus the obvious ones).
+- **Keyboard mapping for Just and Pythagorean:** key k maps to degree k, with A4 as the reference. With 12 degrees this puts the reference in cycle 5, degree 9, so key 60 comes out at 440 ÷ (5/3) = 264 Hz. That matches the shared table's `c4_freq = 440 / ratios[9]` and its octave offset of `i/12 − 5` (`crates/synth_core/src/tuning.rs:258-265`).
+- **Equal temperaments:** key k maps to degree k − 69, so A4 is degree 0. With a 1200-cent period, `TuningDefinition::frequency_at` (`crates/synth_project_v2/src/tuning.rs:527-551`) gives 440 · 2^((k−69)/n). That equals the shared `equal_temperament_n` and `equal_temperament`. The step counts are 12, 19 and 31.
+- **Fixed fields:** the reference key is A4 at 440 Hz, the name comes from `preset.name()`, and there is no provenance. The scale passes through `ScaleDefinition::new`, so unison-first, period-above-unison and strictly increasing degrees are all checked.
+- **Identity:** the IDs come from the caller, and `TuningDefinition::new` rejects a tuning and mapping that share an ordinal. Nothing extra is serialized, and the schema is unchanged.
+
+**Default 12-TET writer stays the same.** The fresh root builds its cents as `semitone * 100.0`; the new code uses `step * 1200.0 / 12.0`. For steps 0 to 11 both give the same exact f32 values. The name, mapping, reference values, `None` provenance and ID order (tuning, then mapping) all match `crates/synth_project_v2/src/conversion/project/fresh.rs:49-75`, and `fresh.rs` itself is not modified. The test compares both the values and the JSON strings.
+
+**Tolerance.** The comparison uses the existing `assert_hz` check (relative error under 0.000002). By my estimate, the differences between the f32 shared formulas and the f64 native calculation are a few tenths of a millionth, so well inside that limit.
+
+**The new playback test (`sampler_runtime_bridge.rs`).**
+- `render` really lowers the reopened snapshot's `data.tunings[0]`.
+- The fixture has pitch tracking on, one zone covering keys 0–127, and its root at A4. Key 60 is therefore not the reference key, and its playback rate follows the tuning.
+- The test compares the Core table from `PreparedTuning::from_frequencies` exactly against `frequency_at`; that function stores the values without changing them.
+- Key 60 has a different frequency in all five presets (about 261.6, 264, 260.7, 317.5 and 360 Hz), so the pairwise-distinct check can actually fail if tuning stops reaching playback.
+- The encode/decode/validate calls and the asset-ID check match the real APIs. Swapping in the new tuning under the fixture's existing IDs keeps every reference valid.
+
+**Minor, non-blocking:** the two `NonZeroU32::new(...).ok_or(...)` failure paths in `builtin.rs` can never trigger, because the constants are non-zero. Their error labels (`InvalidDegreeOrder`, `InvalidPeriod`) would be misleading if one ever did.
+
+Still to do: the affected gates, plus the documentation and evidence checks.

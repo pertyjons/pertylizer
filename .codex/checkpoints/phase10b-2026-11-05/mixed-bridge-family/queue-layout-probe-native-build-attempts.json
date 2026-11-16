@@ -1,0 +1,65 @@
+[
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-7885ef5d4f1c5fa1.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-16165690d1741e72.rlib",
+      "--extern",
+      "synth_engine_v2=target/debug/deps/libsynth_engine_v2-b2bf67738a1f2084.rlib"
+    ],
+    "exit": 1,
+    "stderr": "error[E0432]: unresolved imports `synth_engine_v2::stream::MixedTransferCommand`, `synth_engine_v2::stream::MixedTransferResult`\n  --> .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs:25:35\n   |\n25 |     use synth_engine_v2::stream::{MixedTransferCommand, MixedTransferResult};\n   |                                   ^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^ no `MixedTransferResult` in `stream`\n   |                                   |\n   |                                   no `MixedTransferCommand` in `stream`\n   |\nnote: found an item that was configured out\n  --> crates/synth_engine_v2/src/stream.rs:78:32\n   |\n52 | #[cfg(feature = \"mixed-transfer-rehearsal\")]\n   |       ------------------------------------ the item is gated behind the `mixed-transfer-rehearsal` feature\n...\n78 |     MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,\n   |                                ^^^^^^^^^^^^^^^^^^^^\nnote: found an item that was configured out\n  --> crates/synth_engine_v2/src/stream.rs:87:80\n   |\n52 | #[cfg(feature = \"mixed-transfer-rehearsal\")]\n   |       ------------------------------------ the item is gated behind the `mixed-transfer-rehearsal` feature\n...\n87 |     MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,\n   |                                                                                ^^^^^^^^^^^^^^^^^^^\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0432`.\n"
+  },
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-7885ef5d4f1c5fa1.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-16165690d1741e72.rlib",
+      "--extern",
+      "synth_engine_v2=target/debug/deps/libsynth_engine_v2-9ae62f0154410966.rlib"
+    ],
+    "exit": 1,
+    "stderr": "error[E0432]: unresolved imports `synth_engine_v2::stream::MixedTransferCommand`, `synth_engine_v2::stream::MixedTransferResult`\n  --> .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs:25:35\n   |\n25 |     use synth_engine_v2::stream::{MixedTransferCommand, MixedTransferResult};\n   |                                   ^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^ no `MixedTransferResult` in `stream`\n   |                                   |\n   |                                   no `MixedTransferCommand` in `stream`\n   |\nnote: found an item that was configured out\n  --> crates/synth_engine_v2/src/stream.rs:78:32\n   |\n52 | #[cfg(feature = \"mixed-transfer-rehearsal\")]\n   |       ------------------------------------ the item is gated behind the `mixed-transfer-rehearsal` feature\n...\n78 |     MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,\n   |                                ^^^^^^^^^^^^^^^^^^^^\nnote: found an item that was configured out\n  --> crates/synth_engine_v2/src/stream.rs:87:80\n   |\n52 | #[cfg(feature = \"mixed-transfer-rehearsal\")]\n   |       ------------------------------------ the item is gated behind the `mixed-transfer-rehearsal` feature\n...\n87 |     MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,\n   |                                                                                ^^^^^^^^^^^^^^^^^^^\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0432`.\n"
+  },
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-7885ef5d4f1c5fa1.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-16165690d1741e72.rlib",
+      "--extern",
+      "synth_engine_v2=target/debug/deps/libsynth_engine_v2-786d6968de66cbb6.rlib"
+    ],
+    "exit": 0,
+    "stderr": ""
+  }
+]

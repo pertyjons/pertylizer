@@ -1,0 +1,28 @@
+**I found no blocking defects** in the groups report and evidence refinements. Per your instructions I only read files: I ran nothing, delegated nothing and did not open `.codex/`. The pass results you reported are taken as given.
+
+**V1 loader differences are stated accurately.** I checked them against `crates/pertylizer/src/gui/patch_editor.rs:941-983` and `:1148-1172`.
+- **Members:** the first group keeps a contested member, and repeats within a group are deduplicated.
+- **Empty groups:** a group left with no members is dropped.
+- **Exposed ports:** the first duplicate `(module, raw port)` pair is kept. The port's direction and name are never checked, so saved `left`/`right` spellings survive.
+- **Duplicate IDs:** a later non-empty group overwrites an earlier one with the same ID.
+- **Coverage:** each difference has its own omission or normalization row. Every retained group, empty ones included, also gets `Unqualified{entity(group), v1_group_editor_load_projection}` at its real source path (`groups.rs:488-492`).
+- **No new wire tag:** it reuses the existing `Unqualified`, `Exact`/`Entity` and `Normalized` actions. Capabilities are plain strings with no registry.
+- **No false UI-equivalence claim:** report deduplication is per owner, so each group's capability row is separate and cannot clash with another group's.
+
+**Entity mappings and viewport are correct.**
+- **Group ID:** the source `id` maps to a `GroupEntity`, and the old `Exact` to the fresh `/id` snapshot field is gone.
+- **Layout:** the source patch maps to `LayoutEntity`.
+- **Viewport:** its row is `NativeAbsence` at `/editor/layouts/i/viewport`. The builder only accepts this when the native value is `"null"` (`report.rs:1074-1083`), which holds because `viewport: None`.
+- **No conflict:** V1's `canvas_size` is a scroll-area hint, handled separately in `patch_settings.rs`, so the viewport row doesn't contradict it.
+- **Unchanged checks:** `reporting.rs:19-73` still checks the owner, graphs, layout and groups as before.
+
+**Required versus source-default split matches V1** (`patch.rs:101-102`, `:114-117`, `:219-244`).
+- **Required fields use `NativeDefault`:** `name`, `members`, `collapsed`, `position` and its `x`/`y`, and a port's `label`. A port missing `module_id` or `port` is omitted as `InvalidValue`.
+- **Optional fields use `SourceDefault`:** `patch.groups`, `color`, `exposed_inputs` and `exposed_outputs`.
+- **Controls pin it:** the V1 control removes each of the 5 required group fields and 3 required port fields and expects a decode failure. It removes each optional field separately and checks the decoded default. It also compares decoded name, color string, position and labels in both object and positional form.
+
+**The worklog is truthful about current scope.** The `SourceGroupId` wording is now correct. Remaining work (updated controls, this reread, whole-instrument assembly and the delivery gate) is still listed as due. The nine test names in `crate_boundary.rs` match `instrument_groups.rs`.
+
+Two non-blocking points:
+1. The capability check in `one_instrument_group_…` is a whole-report substring match. Empty groups are emitted, in the reordering and positional tests, but no test checks that each group gets its own capability row.
+2. The sentence "pass in both builds" describes the state before these refinements. The closing paragraph's "Updated controls… remain due" qualifies it, so it is not a false claim.

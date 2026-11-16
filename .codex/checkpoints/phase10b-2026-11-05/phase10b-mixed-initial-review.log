@@ -1,0 +1,25 @@
+I found no blocking defects in the nine declared paths for this scope. I only read code; I didn't run any gate or test.
+
+**What I checked:**
+- **Same behaviour as the frozen original.**
+  - The tokenizer still does the producer-range check first. The first pass still reports unexpected writers, foreign plans, a missing producer, unmatched releases and unmatched expressions in the original order, then runs the unchanged group preflight on the same book.
+  - The second pass makes the same group check, picks the lowest free token from a `C`-entry occupancy array, and pairs exact references the same way.
+  - The outstanding list (`unreleased()`) uses the same filter and order as `entries()`, and copies no snapshot.
+  - Placement has the same error variants in the same order. The only change is that it reserves its list before walking the events.
+- **No fixed buffer can overflow.**
+  - First-pass book: at most one entry per note-on, so at most `N`. Recorded over-emissions count towards that, and the group preflight clears the book and fills it again within the same bound.
+  - Commit book: an entry is admitted only while fewer than `C` are held and each needs a note-on, so at most `min(N,C)`. With no stealing, the stolen list is never used and its reservation is empty.
+  - Event list and outstanding list: at most `N` and `min(N,C)`.
+  - So `Fixed` can only fail on an allocation refusal, never on capacity, and that failure leaves no partial state.
+- **The quote covers the real peak.**
+  - While tokenizing, the placement list, both books, the occupancy array and both result lists are alive together. The quote adds up all six (the empty stolen reservation allocates nothing).
+  - On refusal, every new buffer is dropped inside `tokenize_bound` before `prepare_initial` boxes the owner, so taking the larger of "all buffers" and "the refusal box" is correct.
+  - The quote's retained figure matches the two returned capacities exactly. `MixedJoinedPrepared::retained_backing_bytes` adds those to the control and audio fees and creates no new shared views.
+- **Refusals keep the owner intact.** No identity is issued and neither minter is touched. The refusal returns the original `self` inside the box.
+- **Other effects.** All of this runs off the audio thread. The suffix caller now gets the bounded tokenizer and passes storage errors through `rebase` unchanged. The remaining `record_at` callers (`storage_original.rs`, `storage_tests.rs`, `tokenize_original.rs`) are all test-only, so moving `record_at` behind `cfg(test)` doesn't break any feature build.
+
+**Minor, non-blocking:**
+1. **The quote can pass a shape that the real build then refuses with `Layout`.** `fixed_book`/`fixed_book_for` (`schedule/storage.rs:208`) go through `ScheduleStorageQuote::for_producer`. That function also prices stamping arrays this tokenizer never allocates (`TimedEvent × 3N`, the commit sums). `TokenStorageQuote` doesn't include those terms, so for very large `N` the quote can succeed and the tokenizer still fail with `Layout`. Memory stays bounded and the owner comes back unchanged, so the "the quote is the whole layout check" claim fails only at extreme sizes.
+2. **The size check now runs before the steal check.** In `prepare_initial`, `MixedInitialStorageQuote::for_owner` runs before the `UnexpectedSteal` check in `tokenize_bound`. Placement likewise reserves before reporting `BeforeAnchor`/`TimeUnrepresentable` for event 0. That changes which refusal is reported first, but only for layout overflow at unrealistic `N`. It matches the frame's intent, but no test pins it.
+
+Not checked: I couldn't run git, so I didn't compare `tokenize_original.rs` byte-for-byte with the pre-slice version. Its body matches the old code shown in the diff in substance; the over-emission comment wording differs from the HEAD version, which fits the frame's note that earlier work in progress came first.

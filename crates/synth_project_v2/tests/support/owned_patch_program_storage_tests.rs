@@ -13,6 +13,179 @@ fn ledger(bytes: u64, programs: u8) -> RuntimeStorage {
         programs: RuntimeProgramLimit::try_new(programs).unwrap(),
     })
 }
+fn rate_profile(rate: u32) -> HostProfile {
+    HostProfile::harness(
+        synth_engine_v2::quantities::SampleRate::new(
+            synth_core::audio::DeviceSampleRate::new(rate).as_f32(),
+        )
+        .unwrap(),
+        synth_engine_v2::time::FrameCount::new(256),
+        synth_engine_v2::quantities::ChannelLayout::Stereo,
+    )
+    .unwrap()
+    .with_sampler_selection(profile().limits().sampler_selection().unwrap())
+}
+
+#[test]
+fn managed_native_compiler_prices_and_renders_one_unchanged_source_at_three_rates() {
+    let (data, assets) = fixture();
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    let digest = synth_project_v2::format::SemanticProjectDigest::of(snapshot.document()).unwrap();
+    let mut previous = 0;
+    for rate in [44_100, 48_000, 96_000] {
+        let host = rate_profile(rate);
+        let mut limits = limits();
+        limits.pcm = PreparedBytes::measured(128_000);
+        limits.pcm_profile = sampler_core_bridge::preparation_profile(host).unwrap();
+        let mut quote = None;
+        let measured = allocation_counter::measure(|| {
+            quote = Some(
+                NativeProgramStorageQuote::for_input(
+                    &snapshot,
+                    &selected,
+                    limits,
+                    MixPolicy::FloatHeadroom,
+                )
+                .unwrap(),
+            );
+        });
+        assert_eq!(measured.count_total, 0);
+        let quote = quote.unwrap();
+        assert!(quote.construction_backing_bound().as_u64() > previous);
+        previous = quote.construction_backing_bound().as_u64();
+        let required = quote.reservation_bytes().unwrap().as_u64();
+        let short = ledger(required - 1, 3);
+        let measured = allocation_counter::measure(|| {
+            assert!(matches!(
+                ManagedNativeProgram::compile(
+                    &short,
+                    &snapshot,
+                    &selected,
+                    host,
+                    limits,
+                    MixPolicy::FloatHeadroom
+                ),
+                Err(ProgramStorageError::Reservation(
+                    RuntimeStorageError::Bytes { .. }
+                ))
+            ));
+        });
+        assert_eq!(measured.count_total, 0);
+        assert!(short.snapshot().is_empty());
+        let storage = ledger(required, 3);
+        let mut managed = None;
+        let measured = allocation_counter::measure(|| {
+            managed = Some(
+                ManagedNativeProgram::compile(
+                    &storage,
+                    &snapshot,
+                    &selected,
+                    host,
+                    limits,
+                    MixPolicy::FloatHeadroom,
+                )
+                .unwrap(),
+            );
+        });
+        let managed = managed.unwrap();
+        let program = managed.outcome().as_ref().unwrap();
+        quote.check_views(program).unwrap();
+        assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
+        assert!(
+            u64::try_from(measured.bytes_current).unwrap()
+                <= quote.retained_backing_bound().as_u64()
+        );
+        assert_eq!(
+            program.plan().sample_rate(),
+            host.capabilities().sample_rate()
+        );
+        assert!(
+            program
+                .plan()
+                .prepared_samples()
+                .iter()
+                .all(|pcm| pcm.rate() == host.capabilities().sample_rate())
+        );
+        let audio = crate::owned_patch_cases::render_at(program, 512, host);
+        assert!(audio.iter().all(|sample| sample.is_finite()));
+        assert!(audio.iter().any(|sample| *sample != 0.0));
+        assert_eq!(
+            synth_project_v2::format::SemanticProjectDigest::of(snapshot.document()).unwrap(),
+            digest
+        );
+        drop(managed);
+        assert!(storage.snapshot().is_empty());
+    }
+}
+
+#[test]
+fn a_compiler_profile_different_from_the_actual_host_refuses_before_reservation_or_allocation() {
+    let (data, assets) = fixture();
+    let snapshot = capture(data, assets);
+    let selected = requests(&snapshot);
+    let storage = ledger(u64::MAX, 3);
+    let host = rate_profile(48_000);
+    let measured = allocation_counter::measure(|| {
+        assert!(matches!(
+            ManagedNativeProgram::compile(
+                &storage,
+                &snapshot,
+                &selected,
+                host,
+                limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(ProgramStorageError::Sampler(
+                sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch")
+            ))
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+    assert!(storage.snapshot().is_empty());
+    let binding = binding(&snapshot, &selected, &limits()).unwrap();
+    let measured = allocation_counter::measure(|| {
+        assert!(matches!(
+            super::super::compile(
+                &snapshot,
+                &selected,
+                host,
+                limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(Fault::Tuning(
+                sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch")
+            ))
+        ));
+        assert!(matches!(
+            lower_graph_ir(
+                &snapshot,
+                &binding,
+                host,
+                &limits(),
+                MixPolicy::FloatHeadroom,
+                VoiceOwnership::Exclusive
+            ),
+            Err(Fault::Tuning(
+                sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch")
+            ))
+        ));
+        assert!(matches!(
+            project_graph::prepare(
+                &snapshot,
+                &selected,
+                host,
+                &limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(Fault::Tuning(
+                sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch")
+            ))
+        ));
+    });
+    assert_eq!(measured.count_total, 0);
+}
+
 fn snapshots() -> Vec<ProjectSnapshot> {
     let (data, assets) = fixture();
     vec![

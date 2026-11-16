@@ -1,0 +1,27 @@
+[
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "seconds": 6.98
+  },
+  {
+    "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 1.02
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --test sampler_runtime_bridge",
+    "exit": 0,
+    "seconds": 63.44
+  },
+  {
+    "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 0.26
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0,
+    "seconds": 0.09
+  }
+]

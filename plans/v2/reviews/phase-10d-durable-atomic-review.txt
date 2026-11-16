@@ -1,0 +1,48 @@
+I reviewed the scope by reading the code only: `atomic.rs`, `atomic/durable.rs`, `durable/tests.rs`, the frame in `phase-10d-work.md` (lines 5496–5526), the `ProjectWriteOutcome` type and the CI workflows. I ran nothing and touched no files, and I take no position on the Linux test results. I found no code defect that breaks the core contract. Two claim problems should be fixed before acceptance; the rest are evidence gaps and nits.
+
+## What holds (checked against the code)
+
+- **An outer `Err` means nothing was replaced.** Every `Err` return in `write_with_permissions` happens at or before `temp.persist(path)` (`atomic.rs:204-257`). After a successful persist, the only step left is the directory sync, and its failure becomes `ReplacedWithoutDurability`, never an outer `Err` (`durable.rs:73-83`).
+- **The payload result and the I/O cause are kept.** Both outcome variants carry `T`. `DirectorySyncError` keeps the real `io::Error` as `#[source]`, and the injected-sync test checks the new bytes are on disk at the cut.
+- **The parent directory is opened before the payload runs** (`durable.rs:63`), and a test covers this.
+- **Temp-file ownership.** Every failure before replacement, including the new `Destination` and `Permissions` errors, goes through `cleanup_error` with `NamedTempFile::close`.
+- **Permission order.** On the new path, permissions are applied after flush and before `sync_all`, and a failure cleans up and returns `Err` without replacing.
+- **V1 is unchanged.** On the V1 path, permissions are still best-effort and still run after the sync. `write`/`write_with` signatures are unchanged, and no code elsewhere matches exhaustively on `AtomicWriteError`, so the new variants break nothing.
+- **Regular files and symlinks.** `symlink_metadata` rejects directories, live symlinks and dangling symlinks, and the tests cover all three.
+- No `unsafe`, no new dependency edge, and no persisted-format change.
+
+## Claim defects (block as worded)
+
+1. **The platform wording implies Unix crash durability is qualified.**
+   - `phase-10d-work.md:5514-5515` says "Linux checks do not qualify non-Unix crash durability". Line 5525 says "no … non-Unix durability is claimed".
+   - Together these imply Unix crash durability *is* qualified. It is not:
+     - No test exercises a crash. The tests only check how the injected outcome is classified.
+     - macOS is Unix but has different fsync semantics. The `cfg(unix)` tests would run in `build.yml`'s macOS job, but that is not a durability check either.
+   - Suggested wording: the Linux tests qualify the outcome classification only, and no platform's crash durability, macOS included, is qualified.
+   - `durable.rs:34` ("Platform cutover requires qualification") is fine as it stands.
+
+2. **The non-Unix permission branch contradicts "preserves the existing ordinary file permission policy".**
+   - V1 does nothing on non-Unix (`atomic.rs:313-315`). `durable.rs:123-131` instead copies the destination's `Permissions`, which on Windows means its readonly attribute.
+   - That is a new, untested policy. It could also make the temp file harder to clean up after a later failure.
+   - Today it is probably unreachable on Windows, since `File::open(dir)` likely fails first, but that is not established.
+   - Either make the branch a no-op to match V1, or state the divergence explicitly.
+
+## Evidence gaps (do not block under the stopping rule)
+
+3. Two of the frame's falsifiers are confirmed only by reading the code; no test exercises them:
+   - a permission failure that still proceeds to replacement;
+   - permissions applied *before* the file sync (`ordinary_permission_policy_is_applied_before_durable_success` checks only the final mode).
+
+   There is also no durable-path test where cleanup fails, because `write_durable_with` hard-codes `NamedTempFile::close`. The work record should not suggest these are tested.
+4. **Race windows on the directory handle and destination check.**
+   - The directory handle and the temp-create/rename each resolve `parent` by path separately. If the parent is swapped between open and persist, `Durable` could report a sync of a different directory. This weakens "Keep the handle through replacement and durability".
+   - Likewise, the regular-file check is only true when it runs: a symlink created after `prepare_permissions` would be replaced as a directory entry. Its target is not touched.
+
+   This is low risk for a desktop app, but the doc comment slightly overstates the binding.
+5. **Inherited, not new:** if cleanup fails, `Cleanup.prior` turns the original typed error into a `String`. The text survives; the typed error and its source chain do not.
+
+## Nits
+
+6. The doc on `AtomicWriteError::Cleanup::prior` (`atomic.rs:87`) lists "payload, flush, sync or replacement". It can now also hold `Destination`, `Permissions` or `OpenDirectory`… actually `OpenDirectory` never reaches cleanup, so the list should add `Destination` and `Permissions`.
+7. `DirectorySyncError` puts `{source}` in its message and also marks the field `#[source]`, so error-chain reporters print the cause twice. This is the same nit already raised against `SaveError::ReplacedWithoutDurability`.
+8. The destination check runs after the payload, so a directory or symlink destination still pays for the full payload before being rejected. This is optional to change.

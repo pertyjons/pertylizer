@@ -1,0 +1,150 @@
+LATEST 2026-11-04 — ALL10B goal ACTIVE, stop BEFORE10C-E. Previous turn progress:
+actual plan-bound group identity minters +actual metadata/copies/quotes,7new tests,
+independent code review and regression evidence. No commit/merge/push/release,
+manifest/shipping/persisted/wire/unsafe change. Preserve prior WIP. No blockers.
+No readers currently running. User forbids Gemini/agy and implementation delegation.
+
+FIRST this, group-minter-slice-frame.txt, current-results JSON and source hashes.
+Previous checkpoint RESUME-native-group-declarations-reviewed-source-policy-next.txt
+preserves full earlier obligations. Accepted multi-instrument designV3 still
+binding. Goal is ALL8 master exits, not this Core component. No10C-E work.
+
+CURRENT REAL CODE (24file slice paths JSON /frozen reviewed hashes):
+CompiledPlan now stores copied VoiceGroupGrant Vec +policy bool. Actual lowered
+NoteTarget has private Option<LogicalInstrumentIdentity>, set from actual named
+scope ONLY with explicit policy. Public read-only getters don't mint authority.
+Grant arrays priced PostLoweringStorageQuote and host_table_bytes; larger target/
+plan layouts priced via actual size. NativeCompilationStorageShape adds explicit
+with_voice_group_grants ceiling, used by pure quote/check; default0 unchanged
+legacy shape. All local constructors migrated; frozen originals only required
+newfield/constructor None/empty/false adapters, no group semantic oracle claim.
+
+New identity/groups.rs +groups/hot.rs +tests.rs:
+immutable Arc<GroupPolicy> built from ACTUAL plan ID, lowered target labels and
+positive grants. Sorted(producer,full instrument identity), reconstruct per-source
+physical SUBRANGES with checked sum/bounds/duplicates. Each actual minter searches
+ONLY producer/group subrange; idle B cannot lend to A; compiled/live sum static
+shares <=authored group. Multiple targets in A share same grant. No shared mutable
+quota counters. IdentityTable and both actual typed split wrappers enforce before
+mutating slots/live/minted/generation. Foreign plan/target or missing grant errors
+are typed; GroupCapacity differs from GroupRangeEroded (full logical instrument
+retained in both, counts only admitted capacity in former to keep error small).
+Actual release, stale generation, mass release and erosion stay source-owned.
+
+IdentityTable.from_admitted_plan prepares original policy before table creation.
+Actual StreamControl opens, mixed split constructor and exact admission now call
+it. Legacy raw-range constructor remains independent and cannot infer a plan.
+Working copy and split clone policy Arc COLD, preserving immutable original.
+Full policy body+arrays charged per independent view, regardless physical sharing.
+IdentityGroupStorageQuote /IdentityConstructionStorageQuote.for_plan and table
+retained/working-copy bounds include full view. Session/transport/renderer registry
+queries/exact admission constructor quotes updated. Inline source headers remain
+parent owner charge. Mixed per-view/peak fee integration STILL OPEN below.
+
+Grouped in-place rebuild refuses before replacing anything (borrowed original).
+Both exact/structural plan continuation paths explicitly refuse VoiceGroupPolicy;
+identity continuation preflights also refuse group maps. A stale PlanId/NoteSlot
+cache is never silently retained. Group continuation/stealing remain unsupported
+until actually qualified; existing legacy continuation passes regression tests.
+Native host already uses real whole reset, but don't silently weaken generic
+legacy contracts. Full GroupPolicy allocation Arc::new remains cold, quoted, not
+a typed OS-OOM promise, consistent with scoped quote limits.
+
+TEST HELPER IS NOT PRODUCTION ACCEPTANCE:
+compile::lower_group_source_fixture cfg(test), pub(crate), uses REAL validate/
+lower/into_plan only to test source primitive before public group support.
+Application/integration crates cannot reach it. Every grouped test first asserts
+public compile STILL RETURNS VoiceGroupExecutionUnavailable. Actual unit fixture
+has3 note targets: A2/A22 same instrument, B12; capA2/B1, P0 grantsA1+B1, P1 grantA1.
+Input grant order deliberately reversed. Tests prove actual target mapping,
+state-identical refusal incl another A target, simultaneous typed split minters
+RT0alloc/free, wrong group, foreign plan, stale release, erosion no borrowing,
+mass release, actual policy allocation/retained/working view<=quote,4allocation
+failure points freeing new backing, split failure returns intact original, rebuild
+and both continuation refusals retain owner. These are7 actual unit tests, not
+native audio/revision/phase witnesses. Actual audio/public group source not enabled.
+
+PUBLIC FENCE STILL PRESENT, MUST NOT REMOVE TO GET GREEN:
+compile_with_preparation rejects EITHER nonempty group or grant declarations after
+structural/early resource checks and before sampler allocation/plan ID. Real
+canonical binding still refuses2instruments. Source policy enforcement primitive
+is NOT whole source/admission/fee qualification. Required native captured-asset
+positive test remains9PCMpass/1FAIL at same real instrument2/Track24 refusal.
+Do not ignore it, expect refusal, filter original placements, mute original or
+sum independently mastered plans. The zero-PCM control and future original probe
+remain required actual success observables after genuine whole project compile.
+
+INDEPENDENT REVIEW TERMINAL0 — NO PROCESS TO WAIT FOR:
+exec30006/PID821725 completed; full log copied adjacent
+phase10b-group-minter-slice-code-review-2026-11-04.log. Fresh Claude other-family,
+guarded status+staged+unstaged pipeline, Read/Grep/Glob, no MCP/slash/Bash/subagents.
+Read/report findings before acting; already reported no blockers to user.
+Reviewer confirms fence, source provenance, ranges/no lending/no-mutation,
+RT purity, current fee additions, actual constructor routing and explicit
+continuation refusal. Optional details NOT blocking: Arc allocation not fallible;
+shared body quote formula currently2usize+Self (same supported-target bytes as
+Layout::extend), unreachable wrong-scope lower error labeled capacity, eroded
+error could carry more numeric detail. Deferred optional nits, no broad restart.
+Scope limits OPEN, not findings to hide:
+1 RangeMinter lacks full retained-bytes accessor; mixed two independent views
+   need full view fees/peak original+split owners. Complete before enabling.
+2 IdentityTable.is_full/victim still global; grouped stealing prohibited by actual
+   validator. Do not lift refusal until group/producer victim restriction proven.
+3 Source activation/loop/mixed-history OpenNotes books still global. Minter working
+   copies reject before commit but artifact admission/early book checks must be
+   made group-aware according to accepted V3. See next actual work below.
+4 Native IR input VoiceGroup arrays priced by outer caller, not full per-project
+   assembly yet. Native Core quote checks grants but group input count/body is
+   separate. Complete all group/target/source/IR/native fees before compiler ticket.
+
+CURRENT TERMINAL CHECKS in group-minter-slice-current-results.json:
+Core mixed lib1462pass/2existingignored; integration203pass (admission30,
+mixed120+2ignored,bridge14,note_magnitudes25,scripts14); Core mixed alltargets
+Clippy0; pertylizer v2-lowering Clippy0; project mixed Clippy0; group7MSRV1.98pass;
+docs23; deterministic evidence0; Python52; fmt/diff/hash checks0. Full reviewed
+24file hash check allOK. Latest full changed Rust snapshot
+source-hashes-group-minters-current-all-rust.txt. No final full repository/core
+precommit gate or whole-phase review/audit. No commits. Existing9PCMpass/1fail is
+intentional visibility of unresolved true native compile, not successful feature.
+
+NEXT CONCRETE WORK (keep full objective):
+A Add early group check to shared OpenNotes with actual plan target/group, selected
+compiled producer and grant. Count live/committed entries in THAT group ignoring
+only expired entries, BEFORE mutative purge/open/mint. No grouped stealing yet.
+Keyed stamp_all pass1 and shared exact/keyed commit must agree; whole keyed
+AdmittedCompiledStream.admit currently validates order/slots/density ONLY and has
+no lifetime/group check. Accepted V3 requires actual whole-artifact group limit,
+not late prepare-only refusal. Source admission quote must cover any new scratch.
+Exact admission already performs actual commit against fresh plan-bound table;
+verify equivalent early book rule/diagnostics and unchanged original on all errors.
+B Actual live ingress offers take holds/slots before mint and rollback on minter
+error; test these NEW group errors through actual offers, including capture/error
+counters, no book/credit drift. Inspect authored/hot,looping/hot,mixed/hot actual
+minters (all now policy-bearing through from_admitted_plan), source registration
+origin/table guards, cuts/seek/reset/release/carry. Don't infer from direct tests.
+C Add full retained policy+slot bytes accessors/quotes for RangeMinters, mixed
+preparation/full original+split/copy envelope populations and actual native ledger
+fees. SourceGroupPolicy is immutable shared data but every view pays full backing.
+D Only after full Core source policy/admission/fees/lifecycle and independent
+review, remove temporary public execution fence; qualify real public grouped
+plans and actual rendered equal-key/tuning/group-overclaim behavior. Grouped
+continuation can stay explicitly unsupported until its relocation method is
+qualified; preserve legacy contracts. No silent victim cross-group stealing.
+E Then native ONE whole-project graph/stream/owning session/master chain ONCE
+post-sum, all selected occupied passes/instruments, original tuning/performance,
+stable InstId->actualNoteSlot, global valid sample/map bank, complete quoted
+construction/retention/lifetime before ticket. Current binding(first request)
+also refuses an empty request list: audit empty/silent authoring and first audio
+recording from an empty project when designing full host, don't silently retain
+old music by filtering empty edits. This is an observed potential ordinary-flow
+gap, not a new accepted scope reduction. Make genuine recorded asset positive
+pass including zero control and original future probe before claiming anything.
+
+STILL WHOLE10B AFTER THAT: actual notes/recovery/audio arbitrary replace, remaining
+operations+adapters+V1 projection, concrete pinned jobs, symbolic, true production
+host placement and ALL8 exits, final complete repository gate+independent code/
+evidence reviews and requirement-by-requirement audit. No10C-E. Production
+placement proposal remains candidate; no manifest/edge approval applied. Prepare
+concrete reviewable result before specific required edge approval, not vague
+permission. Useful Core/dev work remains authorized now. Swedish chat/English
+code. No implementation delegation or Gemini/agy. Goal ACTIVE, no genuine block.

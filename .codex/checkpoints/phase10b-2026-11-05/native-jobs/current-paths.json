@@ -1,0 +1,8 @@
+[
+  "crates/synth_project_v2/tests/support/owned_patch.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_jobs.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_wav.rs",
+  "crates/synth_project_v2/src/authoring/jobs.rs",
+  "crates/synth_project_v2/src/authoring/jobs/worker.rs",
+  "crates/synth_project_v2/tests/jobs.rs"
+]

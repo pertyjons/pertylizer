@@ -1,0 +1,44 @@
+[
+  {
+    "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+    "exit": 0,
+    "seconds": 0.20422625541687012,
+    "log": "00.log"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+    "exit": 0,
+    "seconds": 9.165619373321533,
+    "log": "01.log"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+    "exit": 0,
+    "seconds": 33.243688344955444,
+    "log": "02.log"
+  },
+  {
+    "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 7.8592658042907715,
+    "log": "03.log"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+    "exit": 101,
+    "seconds": 28.973689556121826,
+    "log": "04.log"
+  },
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "seconds": 6.670850515365601,
+    "log": "05.log"
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0,
+    "seconds": 0.08239150047302246,
+    "log": "06.log"
+  }
+]

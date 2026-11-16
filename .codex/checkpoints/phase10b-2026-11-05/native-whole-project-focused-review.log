@@ -1,0 +1,29 @@
+I found one defect. The B1 repair, the rest of the B2 repair and the storage audit hold up on reading. I had no shell, so I ran no tests, clippy or gates; everything below comes from reading the code, the repairs note and the root delta.
+
+## Defect: the test can't tell whether an instrument's channel effects stay on its own channel
+
+The repairs note says the reference comparison covers "every kind/parameter/scope". For nodes in a channel scope, it only does so for the channel strip itself.
+
+- In `assert_reference_graph` (`owned_patch_project_graph_tests.rs:146-152`), every channel-scope node is only checked to be in *some* channel. Only the `Channel` strip node is checked for a tag distinct from the other instrument's.
+- That leaves channel insert effects (distortion, delay) and the `V1Saturation` channel limiter unchecked. They could land on the *other* instrument's existing channel tag and every test would still pass:
+  - The edge checks compare node IDs, not scopes.
+  - `validate::mixer_scopes` (`validate.rs:850-931`) only refuses two strips in one tag, or a bus entry without a strip. An extra effect in another instrument's channel is accepted.
+- The assembler maps every channel-scope node of an instrument to the same tag (`owned_patch_project_graph.rs:714-718`), so today's output is correct. But channel/master effects is exactly the case you asked to have checked, and this test can't catch that mistake.
+- **Fix:** for each instrument, record the tag its `Channel` strip actually got, and require every channel-scope node from that instrument to carry the same tag.
+
+## Checked and sound
+- **B1 validation and quote check.** `validate::validate` now runs the voice-group checks first (`validate.rs`), then the single-output check and the one-strip-per-tag check. The test passes `Stereo`, which matches `profile()`. The test-build check in `prepare` compares the conservative native Core quote against `CompilationStorageQuote::for_graph` for every merged graph `prepare` builds. The Core `VoiceGroupExecutionUnavailable` fence is untouched, and no expected-refusal test was added.
+- **Node-to-map binding.** The distinct-PCM test now goes through `assert_reference_graph`. If the map offset (`map_base`) were dropped, or sample relocation were wrong, instrument 1's sampler would read the 0.25 PCM instead of the −0.125 PCM, and the bit-exact frame comparison would fail. Every zone field is compared.
+- **Tuning and mix swaps.** The second instrument's values really differ from the first:
+  - tuning has a 3/1 period instead of the project default (the period is a `Ratio`, so the JSON edit is valid under `deny_unknown_fields`);
+  - instance trim 0.7 and patch output trim 0.8, against 1.0;
+  - channel and track volume/pan differ.
+  
+  The comparison is by identity, against the per-instrument lowerer. A swap would therefore show up as a kind or tuning mismatch.
+- **Sum and master wiring.** Each channel-output → sum edge and the sum → first-master-node edge are checked by identity and port. The instrument-1 master copies resolve to instrument 0's nodes. A stray extra cable into the master input would be refused by validation, because only `Mix` has a summing input.
+- **Modulation and both policies.** The modulation fixture has one LFO route per instrument (two in total), and each is checked by identity, source, target and depth. The effect fixture has two channel inserts and one master compressor. Both fixtures run under both mix policies, and the master limiter count is checked.
+- **Exact returned backing.** `retained_backing_bytes` doesn't double-count anything: `GraphIr::storage_backing_bytes` excludes declarations, map zones and the PCM bodies. Every field's element type matches the type it is charged as: `LoweredModulation`, `Disposition`, `VoiceGroup`, `VoiceGroupGrant`, `NoteProducerDeclaration`, the three binding tables, `SampleMap::storage_backing_bytes` and `PreparedSample`. The equality with measured allocation holds because duplicate PCM is merged, leaving one IR reference per sample body. One limit: the equality fixture has no modulations, so the `LoweredModulation` term is only checked by reading.
+- **Temporary snapshot fee.** The only extra snapshot reference while building is the `SamplerResourceBank` copy made inside `lower_graph_ir`, and only one bank exists at a time. The description test shows exactly one quote term grows with snapshot size, so neither the per-instrument graph quotes nor the bank quotes already charge it.
+- **Single-instrument wrapper.** The delta only splits `lower_graph_ir` out of the old function and moves Core compilation later. The changed error priority under allocation failure is the one you already acknowledged.
+
+The Track24 PCM positive test was not touched, and nothing here uses shipping, persisted-format, wire, `unsafe` or new-dependency approval.

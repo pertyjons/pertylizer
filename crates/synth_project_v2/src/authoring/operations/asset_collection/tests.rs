@@ -751,3 +751,114 @@ fn canonical_capture_pins_removed_pcm_through_trim_collection_and_rollback() {
         AssetCollectionStatus::CurrentAndHistory
     ));
 }
+
+#[test]
+fn portable_export_images_pin_only_their_selected_asset_closure_until_drop() {
+    use crate::sampling::{SourceProvenancePolicy, prepare_portable_project};
+    for policy in [
+        SourceProvenancePolicy::Preserve,
+        SourceProvenancePolicy::Redact,
+    ] {
+        let mut core = core();
+        let pcm = CanonicalAsset::from_pcm(
+            PcmShape::new(
+                SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
+                    .unwrap(),
+                SourceChannelCount::try_from(1).unwrap(),
+                SourceFrameCount::try_from(4).unwrap(),
+            ),
+            &[0.125, -0.25, 0.5, -0.75],
+        )
+        .unwrap();
+        let pcm_id = pcm.id();
+        let raw = b"private source metadata";
+        let original = CanonicalAsset::from_bytes(
+            AssetEncoding::SourceBytesV1,
+            raw.to_vec().into_boxed_slice(),
+        )
+        .unwrap();
+        let original_id = original.id();
+        let import = PcmSampleImport::new(
+            pcm,
+            Some(original),
+            SampleImportMetadata {
+                name: "Portable source".into(),
+                description: String::new(),
+                defaults: SampleDefaults::new(None, None, None).unwrap(),
+                source: SampleSource::new(
+                    SampleOrigin::Imported {
+                        path_hint: Some("/private/source.wav".into()),
+                    },
+                    Some(original_id),
+                ),
+            },
+            None,
+        )
+        .unwrap();
+        {
+            let result = core
+                .execute(
+                    core.snapshot().revision().expected(),
+                    AtomicEdit::single(ProjectOperation::ImportPcmSample(import)),
+                )
+                .unwrap();
+            assert_eq!(result.effect(), OperationEffect::Complete);
+        }
+        let snapshot = core.snapshot();
+        let image = prepare_portable_project(
+            snapshot.document().candidate(),
+            snapshot.assets(),
+            policy,
+            SnapshotStorageBytes::new(64 * 1024 * 1024),
+        )
+        .unwrap();
+        drop(snapshot);
+        remove_references(&mut core);
+        let count = core.history_position().get();
+        let _trim = core.trim_history(HistoryUnitCount::new(count)).unwrap();
+        let request = plan(&core);
+        let status = |id| {
+            request
+                .entries()
+                .iter()
+                .find(|entry| entry.id() == id)
+                .unwrap()
+                .status()
+        };
+        assert_eq!(status(pcm_id), AssetCollectionStatus::PinnedOrphan);
+        assert_eq!(
+            status(original_id),
+            match policy {
+                SourceProvenancePolicy::Preserve => AssetCollectionStatus::PinnedOrphan,
+                SourceProvenancePolicy::Redact => AssetCollectionStatus::Candidate,
+            }
+        );
+        let first = collected(core.collect_assets(request));
+        assert_eq!(
+            first.released_bytes().as_u64(),
+            match policy {
+                SourceProvenancePolicy::Preserve => 0,
+                SourceProvenancePolicy::Redact => u64::try_from(raw.len()).unwrap(),
+            }
+        );
+        assert_eq!(
+            image
+                .assets()
+                .get(pcm_id, AssetEncoding::PcmF32LeV1)
+                .unwrap()
+                .bytes()
+                .len(),
+            40
+        );
+        drop(image);
+        let last = collected(core.collect_assets(plan(&core)));
+        assert_eq!(
+            last.released_bytes().as_u64(),
+            40 + match policy {
+                SourceProvenancePolicy::Preserve => u64::try_from(raw.len()).unwrap(),
+                SourceProvenancePolicy::Redact => 0,
+            }
+        );
+        assert!(plan(&core).entries().is_empty());
+    }
+}

@@ -1,0 +1,50 @@
+I found two blockers. Both are wording or documentation fixes; neither is a code-correctness problem. I checked everything by reading only and ran no tests, as you asked.
+
+## Blockers
+
+**1. The plan document now contradicts itself** (`plans/v2/phase-10d-standalone-package-work.md`).
+- **What's wrong:** Lines 219–222 still say "typed package-backed copying and atomic import still require implementation and qualification". The status header (lines 5–6) and the new checkpoint (from line 225) say both are implemented and under review.
+- **Fix:** Update or remove the old sentence.
+
+**2. A doc comment makes a false claim about the report** (`authoring/copy/package.rs:73`).
+- **What's wrong:** The rustdoc on `prepare_instrument_package_import` says "Reports qualify remapped randomness." `PackageImportReport` (lines 177–187) has no field for that. The warning exists only in the rustdoc on `PreparedPackageImport` (190–191). The design (lines 58–62) asks for the report itself to carry it.
+- **Fix:** Add a field to the report, or reword the comment. The checkpoint's own wording (lines 253–256) is accurate, so only the code comment needs to change.
+
+## Non-blocking
+
+**3. The "bind a resource to the destination" path has no tests.** Every test selects all package samples and maps, and the glide/tuning tests only use follow-destination or the copied definition.
+- No test leaves a referenced resource unselected and unbound, which should fail with `MissingBinding`.
+  - The same-namespace fixture is the right case: the destination holds identical sample, map and tuning IDs. That makes it the direct test that a matching destination ID can't resolve a package reference.
+- No test binds a package resource to an existing destination entity with `bind`, or uses `DefaultTuningCopy::Definition(destination_id)`.
+- I read `references.rs:116-136` and it behaves correctly. But the checkpoint names "unresolved reference" as a blocker, and this half of the selection boundary currently has no tests.
+
+**4. The asset checks can't fail.**
+- **Why:** `owner()` builds the destination from the same `fixture::source_with_assets()` as the package, so the destination already holds every package asset.
+- **Effect:** The check that assets are present after commit (`standalone_import.rs:195-204`) passes even if no package asset is ever transferred. The exact `referenced_asset_bytes` boundary (384–392) is just the destination's existing total.
+- **Fix:** Use a destination without the sample payloads so the new-asset path in `retain_admitted` actually runs.
+
+**5. The foreign-owner check isn't tested for packages.** The custody test only covers a stale revision on the same owner. `check_destination` is the same code the project path uses, so the risk is low.
+
+**6. The report doesn't say which tuning choice was made.** Glide gets `inherited_glide_policy`, but tuning has no matching field.
+- `imported_tuning: Definition { tuning }` doesn't tell a chosen destination definition apart from a copied package definition unless you cross-check `plan.mappings()`.
+- The design (line 75) says "record … destination-context choices".
+
+**7. Glide choices are ambiguous with whole-project copies that adopt the source's root settings.** This applies to project sources: `prepare_copy` with `RootProjectIntentCopy::CopySource`.
+- `RequireEqualCaptured` compares against the destination's default glide as it was before the copy, but `root_intent` then replaces that default with the source's.
+- So `FollowDestination` actually follows the source default, and `RequireEqualCaptured` can refuse even though the values match after the copy.
+- Tuning already has the same ambiguity, so this isn't a regression. Either reject glide choices under `CopySource` or document the interaction.
+
+**8. A name now collides in the plan document.** Line 154, "No root-wide `CopySource` policy", means `RootProjectIntentCopy::CopySource`. It now reads as the new private `source::CopySource` enum.
+
+## Falsifiers checked with no defect found
+- **No fabricated source:** package planning never builds a `ProjectSnapshot`, master bus or `OpenInstance`, and the test confirms the registry count stays at 1.
+- **Project-only operations are walled off:** they return `ProjectSourceRequired`, and `PackageCopyPlan` exposes no partial `copy_*` materializers that could bypass the import.
+- **Tokens and bindings stay in their own plan:** checked by `Arc::ptr_eq` on both the token and the bindings.
+- **Destination custody:** `check_destination` runs first, and `prepare` uses the captured revision.
+- **Missing context isn't filled in from the destination:** both glide and tuning refuse when the package has no captured context.
+- **Identity changes and audit:** the identity check covers every planned mapping, and the audit tracks `InheritedGlide` symmetrically and catches unused choices.
+- **Nothing is published on failure:** preparation takes `&self`, and dropping a prepared import publishes nothing.
+- **Root settings stay put:** defaults, seed, transport and tracks keep the destination's values.
+- **Existing behaviour is unchanged:** project and independent copies behave as before when no glide choice is given.
+- **Glide equality is exact:** it compares bits, with zero normalised to one value.
+- **Budget accounting:** input size counts the package body's JSON length, matching both the test and the checkpoint text.

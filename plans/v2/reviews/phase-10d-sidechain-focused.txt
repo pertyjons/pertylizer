@@ -1,0 +1,24 @@
+I found one defect: the B1 repair is still incomplete when a project contains duplicate instrument IDs. B2 is resolved, and the test checks you listed hold up. I didn't run anything, so none of this depends on test results.
+
+## Defect
+
+**R1. The guard replay skips duplicate-ID declarations, but V1 does not.** This is the same kind of defect as B1, limited to projects with duplicate instrument IDs.
+- **What the converter does.** `source_context` (`sidechain.rs:279-282`) skips every census entry that is not `Unique`, so an ID that appears twice never puts an edge into `accepted`.
+- **What V1 does.** Nothing on the V1 load path rejects duplicate instrument IDs. Each duplicate goes through `install_instrument` in source order (`project_apply.rs:91`). The snapshot's `AddInstrument` handler (`control_snapshot.rs:22-26`) removes the earlier entry and pushes a fresh one with no sidechain. Its `SetSidechainSource` is then applied normally, so the last declaration's edge is in the chain that `sidechain_cycle` walks (`control_snapshot.rs:364-384`).
+- **Counterexample:** `[{"id":1,"sidechain_source_id":2},{"id":2},{"id":2,"sidechain_source_id":3},{"id":3,"sidechain_source_id":1}]`
+  - V1 accepts 1→2 and then 2→3. For 3→1 it walks 1 → 2 → 3, so it rejects the edge, and the saved snapshot has `None` for instrument 3.
+  - The converter has only `{1: Some(2)}` in `accepted`. Its walk 1 → 2 stops there, so `v1_cycle_rejected()` is false.
+  - Target 1 is unique and constructed, so the converter installs the tap and reports `v1_sidechain_previous_callback_timing`. A route V1 refused is reported as one it ran, which is exactly what B1 said must not happen.
+- **Missing tests.** Neither the model tests nor the actual-V1 control has a duplicate ID inside a chain. The phrase "raw unique declarations" in the work log describes the code accurately, but it does not meet B1's requirement to copy V1's order-dependent acceptance.
+- **Two ways to close it:** replay V1's "last declaration replaces" rule for colliding IDs, or give any edge whose chain passes through a colliding ID its own diagnostic. Either needs a V1-oracle case.
+
+## Confirmed
+- **Replay order and timing:** entries come from `ProjectOwnerPool::entries()`, which keeps source declaration order (`census.rs:220-224`). The replay happens before any native filtering. Forward references contribute no outgoing edge yet, which matches V1 adding instruments one at a time. The loop bound equals V1's `0..=instruments.len()`. Edges with no source send no command, as in `project_apply.rs:973`.
+- **Separate capabilities:** a kept rejected edge gets `v1_sidechain_cycle_rejected` and accepted edges keep the timing capability. The decision is fixed at conversion. Final emission still rechecks the full retained set, the owner roles and the final tap.
+- **Actual-V1 oracle:** it uses the real `CommandSender::send`, which updates the control snapshot synchronously (`synth_engine.rs:204`), and reads the saved `instrument_snapshots`. The unguarded setter is gone. It covers self references, both orders of a two-instrument cycle (`[0,7]`/`[7,0]`) and two three-instrument orders. Its expected taps are derived independently of the converter.
+- **Model tests:** both two-owner directions assert the correct capability and its absence. In the three-owner case the omitted intermediate (9) really decides the result; dropping it from the replay would flip the assertion. Both declaration-order cases would fail if entries were sorted by key.
+- **Defaults and stale batch:** the stale-after-restore check now matches `StaleBatch` exactly. The null case rejects any `native_absence` row, and the omission-free cases reject `"kind":"omitted"`, which is the real tag in `ActionWire` (`report.rs:328`). The five names registered in `crate_boundary.rs` match the five test functions.
+
+## Low severity
+1. The positional self-reference test (`tests/sidechain.rs:144-151`) checks `v1_cycle_rejected()` and the path. It does not check that the emitted report contains `v1_sidechain_cycle_rejected` and not the timing capability; only the two-owner case checks that.
+2. The oracle's `Some(u64::MAX)` case shows the command guard's decision, not V1's actual load. That load goes through `session.add_instrument_with_id_and_config`, which computes `id + 1` (`session.rs:237`) and overflows in debug builds. The sidechain decision is unaffected, but "actual V1 load" overstates what this case shows.

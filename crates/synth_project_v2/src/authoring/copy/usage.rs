@@ -14,6 +14,7 @@ use std::{
 pub(super) enum CopyUse {
     Reference(EntityIdentity),
     DefaultTuning(InstrumentId),
+    InheritedGlide(InstrumentId),
     SidechainOmission(InstrumentId),
 }
 
@@ -50,6 +51,7 @@ impl CopyUsageAudit {
             return Err(match unused {
                 CopyUse::Reference(id) => CopyModelError::UnusedReferenceBinding(*id),
                 CopyUse::DefaultTuning(id) => CopyModelError::UnusedDefaultTuningPolicy(*id),
+                CopyUse::InheritedGlide(id) => CopyModelError::UnusedGlidePolicy(*id),
                 CopyUse::SidechainOmission(id) => CopyModelError::UnusedSidechainOmission(*id),
             });
         }

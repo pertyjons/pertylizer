@@ -1,0 +1,45 @@
+I found three defects that block this scope. The rest of the scope checked out against the plan and CLAUDE.md, listed after the defects. I read the code but did not run any build or test commands.
+
+### 1. A hydration difference goes unreported when the final selection is zero
+**Location:** `crates/synth_project_v2/src/conversion/sampler/nodes.rs:403-413`
+
+The per-node `v1_sampler_project_hydration` diagnostic is only emitted when `self.selected.as_u64() > 0`. A node whose final selection is 0 but whose exact `sample_select` key requested a resource never gets it. This case can occur. For example, `{"sample_select":{"sample_id":1},"start_offset":{"sample_id":0}}`:
+- `ParamValue::to_param` turns any `SampleId` object into a `SampleSelect` (`crates/pertylizer/src/patch.rs:408`), so the later-sorting `start_offset` key sets the selection to 0.
+- Project hydration still loads sample 1 (`project_apply.rs:1099`).
+- V1 `Sampler` plays whatever buffer was loaded, whatever its stored ID (`synth_modules/src/sampler.rs:339-343`).
+
+So V1 plays A, while the converted node is bound to the empty map and is silent. The plan requires the native binding to be reported "even when V1 requested another resource or none", as a distinct per-node diagnostic. Here only the `hydration_request` field inside the V5 row records it. That is a silent hydration change, which the plan lists as a falsifier.
+
+Related gap: the root diagnostic at line 414 only compares `v1_root` and `native_root` for the selected resource. When the hydration request names a different resource, V1 used that resource's root. The plan's "report a root difference when V1's hydration request names another resource" is then left to the general hydration capability, or is missing entirely in the selected-zero case above.
+
+### 2. Unavailable reference writes lose the interpreted u64 and their normalizations
+**Location:** `nodes.rs:338-344` (omitted node) and `nodes.rs:374-384` (superseded unavailable write in a retained node)
+
+For outcomes that resolve to `Omitted` or `Undeclared`, the code writes only `ReportAction::Omitted { MissingAsset | DependentOmission }`. It records:
+- no `sampler_resource` row,
+- no `Normalized` row,
+- nowhere the exact interpreted source ID.
+
+Two examples:
+- `1e39`: the report says a missing asset at that leaf, but never that `u64::MAX` was looked up or that a numeric or type conversion happened.
+- `16777217`: it never says that 16777216 was the ID looked up.
+
+The plan says to report every numeric, type or choice normalization before binding the typed ID, and to keep "the exact resulting u64 in a typed reference observation". It calls out the 2^64 → `u64::MAX` saturation specifically. The `SamplerReferenceInput` flags exist in the trace but are dropped for these outcomes. Mapped writes, superseded or final, do carry them. This matches the falsifier "unreported source numeric/type conversion", and nothing in the report can fill it. The rule against inventing native IDs only covers native IDs, not the source u64.
+
+### 3. Duplicate or contradictory omission rows on the exact-key coordinate of an omitted node
+**Location:** `nodes.rs:338-360`
+
+`hydration` is only `Some` when `sample_select` holds a valid positive object. That key always produces its own reference event at `params.member("sample_select")`, which is the same coordinate as the hydration row built at line 346. The omitted-node path therefore always writes two `Omitted` rows at that leaf:
+- If the exact key's resource is `Undeclared` (for example `{"sample_select":{"sample_id":99}}` with 99 undeclared), the event row says `MissingAsset` and the hydration row says `DependentOmission`. That is two different reasons for the same source leaf.
+- Otherwise the two rows are identical duplicates.
+
+`record_at` has no duplicate-coordinate check, so both rows are kept. This is an internal contradiction in the report. The hydration request should instead be carried on the existing event row, or by some other route that doesn't add a second disposition.
+
+### Checked and not a defect
+- **Report versions:** the new `sampler_resource` action is refused below V5 (`report.rs:934`). The V5 missing-member exception is gated on `version >= 5`. The defaults skip for `SampleSelect` in `parameter_object.rs` only affects the Sampler, so V1–V4 meanings are unchanged.
+- **No silent route activation:** without resources, a Sampler still fails with `PendingKind`. Public `convert_parameters` still fails for a Sampler, because `convert_native_parameters` has no Sampler arm.
+- **Catalogue:** `source_revision` is unchanged, and `synth_modules/src/sampler.rs` was already in the hashed source inventory.
+- **Graph omission:** connections to an omitted Sampler resolve to `DependentOmission` through `declared`.
+- **Metadata roots:** V1 metadata root resolution, including clamping 200 to 127 and the whole-table rejection fallback to C4, matches `bundle.rs`.
+- **Map budget and order:** map and zone counts are admitted before allocation, and allocation follows source-ID order with the empty map first.
+- **Level clamp:** the new Sampler `Level` clamp matches V1 `set_param`.

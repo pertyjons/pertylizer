@@ -1,0 +1,4 @@
+    Checking synth_core v0.1.0 (/home/per/github/pertylizer/crates/synth_core)
+    Checking synth_script v0.1.0 (/home/per/github/pertylizer/crates/synth_script)
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 11.35s

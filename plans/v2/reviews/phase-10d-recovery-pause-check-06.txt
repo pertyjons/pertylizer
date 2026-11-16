@@ -1,0 +1,20 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.20s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-0b5371b09154e8a2)
+
+running 13 tests
+test io::native_recovery::tests::closed_head_schema_rejects_unknown_missing_and_invalid_fields ... ok
+test io::native_recovery::tests::opened_handle_rejects_fifo_and_symlink_even_without_the_precheck ... ok
+test io::native_recovery::tests::independent_live_lines_and_cache_operations_never_wait ... ok
+test io::native_recovery::tests::replaced_coordination_file_refuses_old_capabilities ... ok
+test io::native_recovery::tests::uncertain_discard_is_not_success_until_a_fresh_retirement_syncs ... ok
+test io::native_recovery::tests::missing_or_corrupt_heads_never_authorize_collection ... ok
+test io::native_recovery::tests::failed_archive_sync_cannot_advance_the_selected_head ... ok
+test io::native_recovery::tests::uncertain_autosave_requires_its_exact_union_and_advances_both_orders ... ok
+test io::native_recovery::tests::repeated_semantic_state_with_a_new_manual_publication_detaches_old_recovery ... ok
+test io::native_recovery::tests::cache_archive_paths_cannot_become_manual_associations ... ok
+test io::native_recovery::tests::uncertain_head_reports_both_cuts_and_restart_collection_republishes ... ok
+test io::native_recovery::tests::cache_and_line_locks_exclude_another_process_and_release_on_exit ... ok
+test io::native_recovery::tests::exact_head_fences_stale_cleanup_and_restart_retains_pcm ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 821 filtered out; finished in 0.01s
+

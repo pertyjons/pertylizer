@@ -1,0 +1,117 @@
+Current scope: Native retained plan/input component entitlement reconciliation.
+Whole10B ACTIVE; stopbefore10C-E. Previous goalturn PROGRESS: completeplan/input
+views accepted. Currentturn PROGRESS: actual Native managedcompiler reconciles
+those fees against pregrant, typed refusal/cleanup/diagnostic/threshold proofs.
+Previous complete context RESUME-plan-views-and-native-ledger-next.txt.
+No commit/staging/merge/push/release, shipping/dependency/manifest/persisted/wire/
+unsafe change. No implementation delegation. Independent read-only Claude allowed.
+Cargo clean alreadydone183GiB, keepwarmcaches. Preserve unrelated extensive WIP.
+
+Current THREE paths native-view-reconciliation-paths.json, frame
+native-view-reconciliation-frame.txt, frozenhashes
+source-hashes-native-view-reconciliation.txt. DO NOT edit while readerlive.
+owned_patch.rs adds typed PlanViewBacking/InputViewBacking errors plus typed
+PlanViewUnderquoted/InputViewUnderquoted (RuntimeBytes fields). Existing
+NativeProgramStorageQuote.plan_view bound stays core.retained+PCM+Arcbody; adds
+input_view = 2*min(source_quote.input_entries,limits.projection.inputs)*sizeof
+ExactPlanEvent. This follows existingProjectedNoteStorageQuote capacitylaw and
+isalready included in source.retained (notesretainedexactevents), so no duplicate
+addition to totalreservation. New run common to compile/compile_runtime/checked
+preserves old prefixfailure branch and sources::compile errors. AFTER successful
+actual compiler, BEFORE retaining success, check actualcompleteplanview and exact
+inputVec capacity <= respective pregrant fields. No grow/shrink/latecredit. Original
+Pending grant staysalive while underpricedartifact drops. This postcheckCOMPLEMENTS
+preallocation controls and doesNOTaloneprove arbitrary artificial construction
+underprice safe. Other Native owners/snapshots/source objects remain under their
+existingquotes; no wholeNative/mixed ledger qualification claimed.
+
+Proofs: targeted program_storage13 tests allpass; all-target mixedsource project
+Clippy0warnings. Existing4snapshots*2mixpolicies physicalwholecompilerpeak/retention
+proof nowalsochecksactualplan/input <= quote and check_views0alloc. New4tests:
+- actualPlan/Input actual-1 refuses,actual/actual+1 accepts,0alloc check;
+- actualcompilerunderquote0 reachesCoreENTRY1, typedrequiredmatchesreference,
+originalchargedPending unchanged, allnewheapnet0aftermanagedfailedpayloadDrop,
+ledgerempty. Privatefieldcorruption leavesTOTALconstructiongrant unchanged;
+not claiming temporaryconstructor underfunding was safe;
+- actualcompile_runtime/coordinator failure exactCompilationFailed diagnostic,
+prepared/audibleNone,loan1holdsdiagnosticcredit butPendingfreeforrealvalidretry,
+allcreditreturnedafterobservationdrops;
+- exactcomponentgrant actualcompilerstillproduces nonzero bitidentical512-frame
+referenceaudio withunchanged chargedbytes. TestonlyPricedView enum typedcomparison.
+No warm/filter/ignore/lateupgrade/muting orfalsifiedrequiredPCMrefusal.
+
+HISTORICAL PENDING (superseded by final status below):
+Independent guarded Claude exec30642, log /tmp/phase10b-native-view-review.log,
+PID1140779 observedlive at~30sec ep_poll. Read/reportfindings BEFORErepairs; no
+broadrestart, focused reread if budget/identity/conclusion/methodrepair.
+Verificationpipeline26706 running: Rust1.98program_storage13; recording_exact;
+fastdocs/Python52;fmt/diff. Logs /tmp/phase10b-native-view-{msrv,recording-exact,
+docs,python}.log. Sourceonlyprojecttestsupport, CoreEVDsimulatorclosureUNCHANGED;
+no evidence method/harness/digest/phaseexit change, prior Core evidence staysvalid.
+No completecore/repositoryprecommit gate and no commit.
+
+BROAD SUITE ACTUAL TERMINAL (IMPORTANT):
+Full cargo test -p synth_project_v2 --features mixed-source-rehearsal --test
+sampler_runtime_bridge exec70040 terminal101:187pass/1FAIL/0ignored/0filtered.
+Onlyfailure is REQUIRED truepositive:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan
+at owned_patch_runtime_capture_tests.rs:735. Diagnostic CompilationFailed:
+EntityIdentity ordinal24kindTrack .multiple instrument policies in one Core plan
+is not qualified by this development compiler. Same known Native2instrumentblock;
+no newfailedtest fromreconciliation. Reported in commentary, full log copiedadjacent.
+This is NOTgreenNative/repo/phasegate; requiredtestmuststaytruepositive andREDuntil
+actualcompiler fixed. No skip/filter/ignore/expectedrefusal/or independentmastered
+stems. Targeted13green isONLYscopeevidence, not substitute forfullgoal.
+
+NEXT aftercurrentreview/checks:
+Finish all mixed source/lifecycle/fee ownerpopulations and wire actual Native mixed
+family ledger. New fullPlan/Input/MixedStream quote/getters available fromaccepted
+prior Corework. Currentguard reconcilesonlyexistingManagedNativeProgram component
+budgets, not wholefamily custody. Need actualpopulationfees forplacement/history/
+token/loops/one-shot/handles/bends/ingress/publication/packets/observations andold+new
+resetowners; concretehostqueuebacking (genericcapacity isnotbytes). Publicgroup
+compilefence MUSTremain untilfullqualification, neverconditionalize it justto
+unblockPCM. Then one wholeprojectGraph/CompiledPlan +mergedexact +owningsession +
+masteronceaftersum; recordedvszero mustdiffer, originalprobe audibleinBOTH, both
+tracksretained. Nativecompilerstilltests/support, productionplacement andspecific
+shippingedgeapprovallater afterconcretecode/proposal. No currentdependencyedge.
+All8masterplan10Bexits remain: operations/adapters/V1projection/revisionreads+
+telemetry/capture+recovery+replace+overdub/pinnedjobs+symbolic/productioncompiler+
+host/finalcompleterepo+MSRV andindependentcode/evidencereview+requirementaudit.
+Preservepriorrealrawnote/resetproofs and genericrawclose vs productionrecovery
+limits. No10C-E. Do not narrow goal ormarkcomplete fromscopedgreenchecks.
+
+FINAL TERMINAL STATUS 2026-11-05:
+Independent reader30642 terminal0 NO BLOCKERS inthreepaths. It tracedcommonrun,
+postcompilepurecheck, originalPending heldthroughprogramDrop, ordinaryprefix/
+compilererrorpriority, typederrorconversions(no existingFromsitesrelabeled), both
+componentbounds andfournewtests. No repairs requested. One nonblocking outside-
+scope note: input_view is compile-timeonly; activation/running alreadyprice their
+copiedstreams throughactualCorequotes. That matchesdeclaredscope, leftalone.
+Reviewer reliedonexistingproject_intervals outputcount law withoutreadingit.
+Authorclosedthatfactualdependency againstactualcode, NO code/method/contractchange:
+tempo/projection.rs:221 checksinputs.len <= limits.inputs;:245 reservesinputlen
+outputs;:246 iteratesinputsonce;:273 pushesEXACTLYone dispositionperinput. Source
+inputs.reserve/push boundslen bymaterialcap (owned_patch_sources.rs:209,306);
+source callsproject_intervals at:309. notes.rs:224-226 countspositive dispositions
+andcheckedmultiplies2; exact.rs:690 reservesexactevents.len. Thereforeactualstream
+capacity <=2*min(material,projectioninputs), no unverifiedexpansionassumption remains.
+No newreviewframeorcriterion, justauthorfactualaudit ofsamepreexistingcontract.
+
+AllFINAL focusedchecks terminal0: stableprogram_storage13; projectmixedsourceall-
+targetClippy0warnings; Rust1.98program_storage13; recording_exact1; fastCoreV2docs0;
+Python52;fmt/diff0. Verificationpipeline26706 terminal0, focused34958 terminal0.
+Core13acceptedplan-view sourcehashes stillmatch: currentchanges onlyprojecttest
+support, notCoreEVDsimulator dependencyclosure/evidence method/digest/phaseexit;
+priorCoreEVDresultnotrerun/unaffected. Currentthreehashes exactlyreviewedsource,
+saved source-hashes-native-view-reconciliation-final.txt. Alllogscopiedadjacent.
+NO remaining taskreader/gateprocess. No commit/staging/merge/push/release, no
+completecore/repositorygate andno whole10Bacceptance. Nativecomponentreconciliation
+slice ACCEPTED withindeclaredscope only.
+
+FULL FEATURED NATIVE SUITE REMAINS RED:187pass/1fail/0ignored/0filtered, terminal101
+exec70040, exactrequiredPCMtwoinstrumenttest/diagnosticabove. No additionalfailure
+introduced bycurrentguard, no filteredwhole-gateclaim. Keepitvisibleandrepairactual
+fullprojectcompiler afterfullsource/lifecycle/feequalification. Currentgoal ACTIVE,
+currentturnPROGRESS implementation+adversarialcredit/diagnostic/audioevidence+
+independentacceptedreview. Continuefullmixedownerledger/qualificationnext, no10C-E.

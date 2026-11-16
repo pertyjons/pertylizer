@@ -1,0 +1,22 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.83s
+     Running tests/mixed_transfer_rehearsal.rs (target/debug/deps/mixed_transfer_rehearsal-f699524f35f11921)
+
+running 14 tests
+test a_beyond_horizon_tombstone_key_up_is_counted_once_and_silences_audio ... ok
+test a_lost_final_packet_is_first_reported_at_teardown_and_a_gap_faults ... ok
+test a_failed_onset_push_retains_its_packet_handle_and_key_up_place ... ok
+test a_failed_key_up_push_moves_its_reserved_place_to_the_pending_command ... ok
+test a_failed_result_push_keeps_the_exact_result_and_serves_no_younger_command ... ok
+test a_retired_handle_key_up_is_not_open_until_it_runs_backward ... ok
+test a_join_with_a_foreign_wrapper_returns_everything_undrained ... ok
+test a_missing_wrapper_reports_missing_endpoint_and_unknown_queue_contents ... ok
+test joined_teardown_reports_a_live_note_until_its_future_key_up_is_published ... ok
+test the_audio_half_and_its_wrapper_render_on_another_thread ... ok
+test arm_refuses_undersized_or_occupied_queues_and_returns_both_unchanged ... ok
+test foreign_and_reordered_packets_fault_the_receiving_half_without_mutation ... ok
+test fault_free_transfer_is_callback_partition_invariant_and_joins_with_complete_custody ... ok
+test a_foreign_control_wrapper_or_handle_faults_before_time_or_queue_checks ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

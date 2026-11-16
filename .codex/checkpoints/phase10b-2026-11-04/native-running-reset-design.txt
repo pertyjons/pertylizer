@@ -1,0 +1,113 @@
+AUTHOR FRAME: ACTUAL NATIVE RUNNING RESET, FADE, RETIREMENT AND QUIESCENT ABORT
+Scope: next integration in the existing private development native backend.
+No manifest/dependency/wire/persisted/unsafe change. Not 10B or full-host acceptance.
+Reader evaluates this author frame and actual APIs; it must not author a design.
+
+Falsifiers / stopping rule:
+- Allocating native replacement owners before a same-ledger byte grant.
+- Omitting transient or retained wrappers, fresh independent plan/PCM views,
+  reset scratch, old native owners, or inherited PCM custody metadata.
+- Taking a coordinator token before byte/slot preparation succeeds.
+- Losing a packet/P/grant on refusal, a late boundary or collector error.
+- Freeing old program/native credit before the actual old core owners are cold
+  destroyed; program/native loans dropped from render; RT alloc/locks/IO/panic.
+- Calling prepare/enqueue/begin or an incomplete fade audible.
+- Ending during a partial fade without a terminal retained native outcome, or
+  rendering fictitious audio off-thread merely to manufacture an acknowledgement.
+- A foreign quiescent-abort candidate mutating either owner; abort freeing data
+  or claiming a successful installation; an ending host qualifying new sources.
+A concrete false claim, contract hole or ownership gap blocks acceptance.
+
+Actual available core path:
+SessionControl::prepare_running_exact_replacement consumes shared plan+checked
+exact stream, requires RunningEditMode::Reset, prepares a fresh real pair, inherits
+family/optional pcm_custody, initializes actual Play at chosen acknowledged anchor,
+allocates one quantum scratch and PreparedPlanReplacement + RunningReset boxes.
+It records a bounded replacement credit only at successful return.
+SessionAudio::frames_until_running_boundary includes existing output carry.
+begin_running_replacement swaps actual audio halves, retains the outgoing owner
+inside the packet and begins Fading. render_running_replacement performs the real
+one-quantum blend; only its completed outcome is Installed/Interrupted.
+SessionControl::collect_replacement validates credit/outgoing table, swaps the
+actual controller on Installed/Interrupted and cold-destroys outgoing core owners.
+cancel_replacement handles a Ready packet that never entered installation.
+
+Proposed pure cold price:
+- Add a core layout quote specifically for running exact RESET, composed from
+  SessionPreparationStorageQuote::for_exact for the actual incoming plan/stream,
+  actual PreparedPlanReplacement header, RunningReset header and one quantum of
+  f32 scratch at the requested channel count. Existing session quote remains its
+  documented conservative bound; no guessed expansion sharing discount.
+- Include one supported-build Arc<PcmCustody> body for the successor controller's
+  optional inherited view (PcmCustody is fixed Mutex<State>, no heap children).
+  Quoting that view even when absent is deliberate conservative overcharge.
+- Additional private host wrapper/token/stage/packet/receipt headers are priced
+  from actual types in the incoming program's supplemental native reservation.
+  Incoming P independently pays control/renderer plan views (two retained, three
+  during stamping), full plan/PCM backing each. Existing P's old grant remains
+  charged independently through retirement. No all-remaining-budget loan.
+- prepare_scratch must check returned capacity against its derived sample bound,
+  matching existing checked-array policy. Add actual allocator/byte-short/MSRV
+  controls. Pure quote mints nothing, clones nothing and invokes no source.
+- reserve_activation verifies sealed owner/session/sequence/revision, original
+  plan/grant identity, bytes and ledger role readiness BEFORE taking the token.
+  Preserve original prepared request on every pre-adoption refusal.
+
+Proposed private host custody:
+- Keep active NativeSession (old P and native lease) and a bounded optional
+  NativeReplacement containing owning packet, incoming P, incoming native lease,
+  actual publication ID/stage and pre-reserved refusal diagnostic. Pending token
+  is private; scalar metadata/owner views are charged before cloning.
+- Prepare by borrowing the original ActivationRequest/P until core preparation
+  succeeds, then move its same P/token into the bounded host owners. No recompile,
+  retime or substitute snapshot/request. No second replacement while one is held.
+- Hot render moves no program or lease out of its owner. Retain the packet in
+  every error path. Render old carry/prefix until the real boundary, begin, render
+  actual fade and successor tail. On an error silence the entire outer block.
+  Invalidate source qualification at physical begin; leave canonical audible
+  bookkeeping until actual cold acknowledgement. No proof minting on audio.
+- Cold collection retains original packet and all grants if core refuses it.
+  After successful Installed collection, promote incoming P to Live (outgoing P
+  becomes Retiring), replace active P/lease and only then cold-drop old P/lease.
+  Old core owners have already been destroyed by the actual collector. Return
+  coordinator token only with that real outcome; confirm against actual new plan,
+  family/session/sequence/revision and stored native receipt.
+- Refused/Cancelled: core collection/cancellation destroys unpublished fresh core
+  owners, then cold-drop incoming P/lease; previous live program remains. Return
+  refusal with its retained diagnostic loan.
+- Interrupted after adoption: retain actual new core ownership, clear source
+  qualification, report RefusedAfterAdoption and use actual terminal teardown.
+  Never relabel the previous audible plan as still physically installed.
+
+Quiescent end gap requiring explicit core support:
+Ordinary close_after_quiescence does not terminalize a running packet. Add a cold
+borrowed interrupt_running_reset_after_quiescence entry for a Fading reset only.
+Host must first fence the actual backend render entry (this serial software host
+owns &mut exclusively; no OS/hardware guarantee is claimed).
+- Before ANY mutation, require no continuation, outcome absent, RunningStage::Fading,
+  candidate.control.origin == self.origin, outgoing_table == candidate.audio's
+  origin table, and the existing fade_position checks (clock/carry/old binding,
+  serial, expected anchor, state, running_transition and healthy owners).
+- Wrong/foreign/Ready/complete payload returns a typed error, both owners unchanged.
+- After successful checks, interrupt both actual PCM capture owners with Closed
+  and use the existing private interrupt_running to mark both runtimes closed,
+  clear transition, retain retired note count and set Interrupted(snapshot).
+  Perform no fallible work after first mutation, no audio rendering, no drops,
+  no collection or source-authority minting. Return a retained terminal packet.
+- Ready shutdown uses actual cancel_replacement; completed shutdown collects the
+  existing real outcome. Fading shutdown uses this new interrupt, then the same
+  actual cold collector and terminal source custody. Native/diagnostic grants stay
+  until their actual payloads drop. Ending/ended/faulted source qualification stays off.
+- This scope excludes ContinuingReplacement and observation handoff; the concrete
+  exact host does not request them. Do not silently claim their teardown qualified.
+
+Required witnesses before qualification:
+both policies; actual note/sampler audio and fresh exact identities; byte/role
+denial before token; old PCM on refusal; real boundary with carry and partitioned
+blocks; no callback allocation/destruction; old+new budgets during fade; no audible
+advance before completion/collection; cold old owner release; repeated replacements;
+late/refused/interrupted publication and returned-original collection errors;
+end before begin/at partial fade/after complete; foreign abort leaves both unchanged;
+capture raw custody retained across reset/end once real capture is attached.
+Run risk-selected final gate and focused final code/evidence review. This frame
+alone certifies no new code or 10B exit. Continue all remaining 10B work afterwards.

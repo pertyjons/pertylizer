@@ -1,0 +1,23 @@
+Observed isolated complete-producer failure before instrument unit projection.
+Not an accepted passing checkpoint.
+
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 6.45s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 2 tests
+
+thread 'conversion::project::complete::tests::source_law_instrument_enums::instrument_unit_enum_forms_preserve_every_authored_allocation_and_stealing_variant' (2549675) panicked at crates/synth_project_v2/src/conversion/project/complete/source_law_instrument_enums.rs:28:73:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/instruments/0/allocation_mode/Polyphonic") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test conversion::project::complete::tests::source_law_instrument_enums::instrument_unit_enum_forms_preserve_every_authored_allocation_and_stealing_variant ... FAILED
+test conversion::project::complete::tests::source_law_instrument_enums::invalid_enum_and_numeric_unit_objects_never_get_valid_unit_payload_transfers ... ok
+
+failures:
+
+failures:
+    conversion::project::complete::tests::source_law_instrument_enums::instrument_unit_enum_forms_preserve_every_authored_allocation_and_stealing_variant
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 386 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

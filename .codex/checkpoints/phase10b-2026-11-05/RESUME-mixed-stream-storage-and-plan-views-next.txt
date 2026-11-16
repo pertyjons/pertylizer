@@ -1,0 +1,123 @@
+Current work: composed mixed-stream opening quote and actual retained component getters.
+Whole 10B remains ACTIVE. Stop before 10C–10E. Previous goal turn was PROGRESS:
+target admission storage accepted with final invalid-slot collector fix. Current
+turn is PROGRESS: new checked constructor buffers, composed quote and measurements.
+Previous complete context: RESUME-target-binding-storage-and-stream-owners-next.txt.
+No commit/staging/merge/push/release, shipping edge/manifest/dependency, persisted/
+wire or unsafe change. No implementation delegation. Read-only Claude review is
+required/authorized. Cargo clean already done (183GiB removed); keep warm builds.
+
+Current ten paths: mixed-stream-storage-paths.json. Frame: mixed-stream-storage-frame.txt.
+Frozen hashes: source-hashes-mixed-stream-storage.txt. DO NOT edit while reader runs.
+New compile PreparationStage::MixedStream. Composed MixedStreamStorageQuote borrows
+one binding, composes prior RendererStorageQuote and IdentitySplitStorageQuote,
+adds checked two token buffers and ADDITIVE failure Box (Box can coexist with
+renderer/minters). Construction bound prices new allocation only; existing binding
+backing is separate. Retained component quote includes renderer arrays/registry/
+producer, both minters and full policy aliases, two token buffers, three full
+partition views, two full controller views with mixed/simulated-test configuration
+and zero controller views featureless, moved slots actual capacity. BOTH plan views,
+input stream deep backing, inline parent headers and later activation excluded;
+this is not a complete Native memory gate or permission to remove the group fence.
+MixedStreamControl::open preserves note-script refusal, existing epoch issue,
+split geometry and actual minter fee check. Composed quote before allocation.
+Both token Vecs now StorageContext::filled BEFORE binding.into_parts, so failure
+returns original binding. No RT changes or tokenization/identity behavior change.
+New PreparedRenderer actual getter counts 21 actual Vec capacities, every boxed
+history payload, actual registry/producer and complete optional partition view;
+plan excluded. Existing renderer quote unchanged, excludes later binding. Control/
+audio getters add their own complete views and capacities, excluding plan/input.
+Host added actual compiled-slots getter and shared controller slice price helper;
+test-only real controller graph/helpers reexported for reuse, no production escape.
+
+Proofs: 126 storage tests pass, including new renderer actual getter equality to
+old quote across existing mono/stereo/block1,64,257/delay/script/feedback/producer
+fixtures. Two new mixed tests cover groups3/groups4 and real non-grouped controller
+plan without/with seeded controller routes. Pure quote alloc/free0. Actual new
+physical retention + one extra aliased policy fee + featureless inherited controller
+free equals retained_new quote. Actual control+audio getter sum equals retained
+component quote; actual partition Arc strong_count3 and controller2 when enabled,
+ptr_eq checked. Positive success with MixedStream fault after2 proves no further
+checked token allocation. Fail each rank0/1: unchanged original binding, NEW residual
+only input-return Box; recovered binding actually reopens/checks its stamp. No
+blanket full Native/capture/recovery acceptance. Earlier import/private-helper
+compiler errors fixed before frozen review. No new ignored tests.
+
+HISTORICAL PENDING STATE (superseded by final status below):
+Independent guarded read-only Claude review exec session31727, PID1114966 live at
+~1m45 ep_poll; rchar30393240 at last observation. Log /tmp/phase10b-mixed-stream-storage-review.log.
+Read/report findings BEFORE repairs. Only focused reread if boundary/quote/method/
+conclusion repair; optional nits author audit + affected checks, no broad restart.
+Current serial gate exec7888: full mixed lib + mixed_transfer_rehearsal and
+mixed_source_bridge; MSRV1.98 all storage; evidence; Python52; fmt/diff. Logs
+/tmp/phase10b-mixed-stream-storage-{regressions,msrv,evidence,python}.log.
+Observed: full lib1503pass/2oldignored + integrations120+14pass/2oldignored.
+MSRV currently compiling; remaining pending. Earlier pipeline87039 terminal0:
+126 storage, featureless2, mixed Core all-target Clippy no warnings. Hashes match
+frozen10paths after launch. Poll SAME live handles to terminal; do not restart on
+observation timeout or diagnose hung from CPU. No task acceptance until reader+
+checks terminal; no complete core/repository gate or commit has run.
+
+NEXT (after current review/check acceptance):
+Complete explicit plan-view and input-stream charges and wire them into mixed/native
+ledger. Existing plan.host_table_bytes uses size_of<Self>+256 and several table
+counts, simulated-only; audit caller/resource overlap, do not assume it proves a
+complete plan view. Actual inspected missing inventory candidates: NodeStep.io is
+Box<[StepInputs;1]> (input_storage_bytes exists); prepared_scripts nested heaps
+(storage_backing_bytes exists), prepared_samples shared bodies (storage_backing_bytes
+exists), sampler map zone boxes and sample payloads, voice_group_grants Vec,
+producer programs nested arrays, PathLatencies actual capacities (getter exists).
+Need full field-by-field actual getter/quote and full per-view fee for both plan
+aliases, not an arbitrary allowance or sharing discount. Some rows may overlap DSP
+resource reports deliberately; distinguish physical allocation and retained view fees.
+Then later mixed place/token/history/loop/one-shot/handle/bend/ingress/publication/
+packets/observation/old+new reset populations and concrete host queues remain.
+Opaque queue capacity does not prove backing bytes. Full Native ledger after those;
+public VoiceGroupExecutionUnavailable fence MUST remain until complete source/
+lifecycle/fee qualification. Do not remove/conditionalize it to make a test pass.
+
+Native PCM true positive STILL previously RED, not changed/rerun this turn:
+owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan.
+Previously9pass/1fail: dev binding rejects second instrument Track24. Recorded vs
+zero control must differ, original later probe sounds in both, both tracks kept.
+No ignore/filter/expected refusal/mute/independently mastered stems. One whole-project
+graph/CompiledPlan, merged exact stream, owning session, master once after sum.
+Native compiler remains tests/support. Prepare concrete production placement before
+specific shipping edge approval later. ALL eight master-plan10B exits remain, with
+ops/adapters/V1 projection/revision reads/telemetry/capture+recovery+replace+overdub/
+pinned jobs/symbolic/production placement/final complete repository+MSRV gates and
+independent code/evidence review plus requirement audit. Preserve prior actual
+raw-note/reset capture proofs and generic rawclose vs production recovery distinction.
+No10C-E. Do not mark goal complete or narrow success to this storage slice.
+
+FINAL TERMINAL STATUS 2026-11-05:
+Initial independent Claude reader31727 terminal0: NO BLOCKERS. Three nonblocking
+findings reported before repairs: missing failure-peak assertion, duplicate split
+error mapping, existing spent epoch on later refusal (unchanged, left alone).
+Added quote capture and bytes_max<=construction bound for both token-failure ranks;
+refactored existing identical error mapping into its existing helper. No quote,
+threshold, allocation order, error variant or contract change. Focused reread was
+used because root constructor identity code changed, even mechanically.
+Focused Claude reader48785 terminal0 NO DEFECTS: exact same forwarded Partition/
+Storage errors and drop order, added peak assertion covers both fault paths. Logs
+saved adjacent. No further repair required. Current 10 hashes verified and saved
+as source-hashes-mixed-stream-storage-final.txt. Exactly THREE changed paths since
+initial accepted read, all covered by focused reread; the other seven unchanged.
+Both reads inspect final scope as required; no review waiver or implementation agent.
+
+Initial whole mixed gate7888 terminal0: lib1503pass/2oldignored; integrations120+14
+pass/2oldignored; MSRV126storage; evidence0/Python52/fmt/diff0. Initial pipeline87039
+terminal0: stable126storage, featureless2, all-target mixed CoreClippy0warnings.
+After mechanical repair: pipeline48025 terminal0: final focused2 stable, featureless2,
+Rust1.98focused2, all-target mixed CoreClippy0warnings, fmt/diff0. Final evidence+
+Python pipeline7421 terminal0: evidence0 and52Pythonpass. Failure peak and residual
+assertions both pass. Full mixed regression unaffected by identical forwarding;
+no broad test rerun without changed behavior. All logs copied adjacent.
+NO remaining task reader/check process. No commit/staging/merge/push/release, and
+no complete core/repository precommit gate or whole10B acceptance. Current opening
+storage slice ACCEPTED only within declared exclusions. Next real work is full
+plan/input view pricing and Native ledger, then remaining populations as above.
+Public group compilation fence MUST remain until full source/lifecycle/fee
+qualification. Native two-instrument PCM positive still previously RED; no ignore,
+filter, expected refusal or per-instrument mastered sum. All8 exit obligations and
+final requirement audit still required; goalACTIVE and stopbefore10C-E.

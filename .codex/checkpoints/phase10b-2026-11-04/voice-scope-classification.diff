@@ -1,0 +1,507 @@
+--- crates/synth_engine_v2/src/ir.rs (before classification)
++++ crates/synth_engine_v2/src/ir.rs
+@@ -157,6 +157,15 @@
+     InstrumentInstance,
+     /// Once per voice.
+     Voice,
++}
++
++impl ExecutionScope {
++    /// Whether nodes in this scope are instantiated for each physical voice.
++    /// This is a storage/execution category, not scope-key equality, a tuning
++    /// fallback or authority to start a note.
++    pub const fn is_voice(self) -> bool {
++        matches!(self, Self::Voice)
++    }
+ }
+ 
+ /// An object a diagnostic can point at.
+@@ -1592,7 +1601,7 @@
+         let mut count = 0u32;
+         let mut object = IrObject::Plan;
+         for node in &self.nodes {
+-            if node.scope() == ExecutionScope::Voice
++            if node.scope().is_voice()
+                 && matches!(
+                     node.kind(),
+                     IrNodeKind::Script { .. }
+@@ -1801,7 +1810,7 @@
+         let mut contributor = IrObject::Plan;
+         for modulation in &self.modulations {
+             let (target, _) = modulation.target();
+-            if self.scope_of(target) == Some(ExecutionScope::Voice) {
++            if self.scope_of(target).is_some_and(ExecutionScope::is_voice) {
+                 count = count.saturating_add(1);
+                 contributor = IrObject::Node(target);
+             }
+@@ -2023,11 +2032,7 @@
+         // parameter state, one row per instance of each control.
+         let slots = self.nodes.iter().fold(0_u64, |total, node| {
+             let per_instance = self.slot_bytes(node.kind());
+-            let instances = if node.scope() == ExecutionScope::Voice {
+-                voices
+-            } else {
+-                1
+-            };
++            let instances = if node.scope().is_voice() { voices } else { 1 };
+             total.saturating_add(per_instance.saturating_mul(instances))
+         });
+         // The per-node run table of `SOUND-INV-024`'s buffers: one entry per state record
+@@ -2044,11 +2049,7 @@
+         // renderer_allocates_it` holds the two equal.
+         let history = self.nodes.iter().fold(0_u64, |total, node| {
+             let per_instance = crate::node::history_bytes(node.kind(), rate);
+-            let instances = if node.scope() == ExecutionScope::Voice {
+-                voices
+-            } else {
+-                1
+-            };
++            let instances = if node.scope().is_voice() { voices } else { 1 };
+             total.saturating_add(per_instance.saturating_mul(instances))
+         });
+         (
+@@ -2099,7 +2100,7 @@
+     /// the same figure from its target table, and a test holds the two equal.
+     pub fn sample_positioned_fan_out(&self) -> VoiceCount {
+         let fans_out = self.nodes.iter().any(|node| {
+-            node.scope() == ExecutionScope::Voice
++            node.scope().is_voice()
+                 && self.descriptor(node.kind()).is_some_and(|descriptor| {
+                     descriptor.controls.iter().any(|spec| {
+                         spec.rate == crate::plan::ControlRate::Sample && spec.law.admits_writes()
+@@ -2126,9 +2127,7 @@
+         let voice_nodes = self
+             .nodes
+             .iter()
+-            .filter(|node| {
+-                node.scope() == ExecutionScope::Voice && self.descriptor(node.kind()).is_some()
+-            })
++            .filter(|node| node.scope().is_voice() && self.descriptor(node.kind()).is_some())
+             .count();
+         let sums = self.voice_sum_sources().len();
+         WritesPerNote::at_least(u32::try_from(voice_nodes.saturating_add(sums)).unwrap_or(u32::MAX))
+@@ -2156,7 +2155,7 @@
+     pub fn has_voice_scope(&self) -> bool {
+         self.nodes
+             .iter()
+-            .any(|node| node.scope() == ExecutionScope::Voice && node.kind().is_source())
++            .any(|node| node.scope().is_voice() && node.kind().is_source())
+     }
+ 
+     /// How many **state** records the plan schedules: a node with a kernel once per instance
+@@ -2170,11 +2169,7 @@
+             .iter()
+             .filter(|node| node.kind().is_source())
+             .fold(0_u64, |total, node| {
+-                total.saturating_add(if node.scope() == ExecutionScope::Voice {
+-                    voices
+-                } else {
+-                    1
+-                })
++                total.saturating_add(if node.scope().is_voice() { voices } else { 1 })
+             });
+         RecordCount::measured(u32::try_from(scheduled.saturating_add(inserted)).unwrap_or(u32::MAX))
+     }
+@@ -2558,13 +2553,7 @@
+                 .nodes
+                 .iter()
+                 .find(|node| node.id() == program.node())
+-                .map_or(1, |node| {
+-                    if node.scope() == ExecutionScope::Voice {
+-                        voices
+-                    } else {
+-                        1
+-                    }
+-                });
++                .map_or(1, |node| if node.scope().is_voice() { voices } else { 1 });
+             self.declarations
+                 .programs
+                 .retain(|declared| declared.id() != program.work().id());
+--- crates/synth_engine_v2/src/ir/resources.rs (before classification)
++++ crates/synth_engine_v2/src/ir/resources.rs
+@@ -396,7 +396,7 @@
+             {
+                 out.reached_mono_output = true;
+             }
+-            if source.scope() == ExecutionScope::Voice && target.scope() != ExecutionScope::Voice {
++            if source.scope().is_voice() && !target.scope().is_voice() {
+                 storage::push(&mut boundary, source.id(), "resource boundary sources")?;
+             }
+             if let Some(port) = ir.descriptor(target.kind()).and_then(|descriptor| {
+@@ -411,7 +411,7 @@
+                         target: edge.to(),
+                         widens: source_layout != port.layout(),
+                         summed: port.fan_in() == crate::validate::FanIn::Summed,
+-                        voice: target.scope() == ExecutionScope::Voice,
++                        voice: target.scope().is_voice(),
+                     },
+                     "resource input cables",
+                 )?;
+@@ -449,11 +449,7 @@
+                     spec.parameter == parameter && spec.rate == crate::plan::ControlRate::Sample
+                 })
+             }) {
+-                rows = rows.saturating_add(if node.scope() == ExecutionScope::Voice {
+-                    voices
+-                } else {
+-                    1
+-                });
++                rows = rows.saturating_add(if node.scope().is_voice() { voices } else { 1 });
+             }
+         }
+         out.modulated_rows = ModulatedControlRowCount(rows);
+--- crates/synth_engine_v2/src/compile.rs (before classification)
++++ crates/synth_engine_v2/src/compile.rs
+@@ -769,7 +769,7 @@
+         u32::try_from(ir.nodes().iter().fold(0_usize, |total, node| {
+             let per_instance =
+                 crate::node::declaration(node.kind()).map_or(0, |declared| declared.taps.len());
+-            let instances = if node.scope() == crate::ir::ExecutionScope::Voice {
++            let instances = if node.scope().is_voice() {
+                 usize::try_from(ir.voice_instances().get()).unwrap_or(usize::MAX)
+             } else {
+                 1
+@@ -1794,7 +1794,9 @@
+             lower_output(ir, profile, validated, warnings, &mut state, &slots, *id)?;
+             continue;
+         };
+-        let in_voice = ir.scope_of(*id) == Some(crate::ir::ExecutionScope::Voice);
++        let in_voice = ir
++            .scope_of(*id)
++            .is_some_and(crate::ir::ExecutionScope::is_voice);
+         let instances = if in_voice { voices } else { 1 };
+ 
+         let mut context = node::PrepareContext {
+--- crates/synth_engine_v2/src/compile/input_work.rs (before classification)
++++ crates/synth_engine_v2/src/compile/input_work.rs
+@@ -52,7 +52,7 @@
+         for node in ir.nodes() {
+             if ir.descriptor(node.kind()).is_some() {
+                 instances = instances.max(instance_count(node.scope(), voices));
+-                if node.scope() == ExecutionScope::Voice {
++                if node.scope().is_voice() {
+                     voice_nodes = add(voice_nodes, 1)?;
+                 }
+             }
+@@ -115,11 +115,7 @@
+     usize::try_from(ir.voice_instances().get()).map_err(|_| layout())
+ }
+ const fn instance_count(scope: ExecutionScope, voices: usize) -> usize {
+-    if matches!(scope, ExecutionScope::Voice) {
+-        voices
+-    } else {
+-        1
+-    }
++    if scope.is_voice() { voices } else { 1 }
+ }
+ fn compensated(paths: &PathLatencies, edge: EdgeId) -> bool {
+     paths
+@@ -460,7 +456,7 @@
+         let voices = voices(ir)?;
+         let mut at = 0;
+         for node in ir.nodes() {
+-            if node.scope() == ExecutionScope::Voice && ir.descriptor(node.kind()).is_some() {
++            if node.scope().is_voice() && ir.descriptor(node.kind()).is_some() {
+                 let capacity = Span::from_len(at, voices)?;
+                 let _ = capacity.slice(&work.voice_slots.payload)?;
+                 at = capacity.end.get();
+--- crates/synth_engine_v2/src/compile/lowering_tables.rs (before classification)
++++ crates/synth_engine_v2/src/compile/lowering_tables.rs
+@@ -80,7 +80,7 @@
+             let Some(descriptor) = ir.descriptor(node.kind()) else {
+                 continue;
+             };
+-            let voice = node.scope() == crate::ir::ExecutionScope::Voice;
++            let voice = node.scope().is_voice();
+             let instances = if voice { voices } else { 1 };
+             let controls = descriptor
+                 .controls
+@@ -302,7 +302,7 @@
+     for node in ir.nodes() {
+         if ir.descriptor(node.kind()).is_some() {
+             all = add(all, 1)?;
+-            if node.scope() != crate::ir::ExecutionScope::Voice {
++            if !node.scope().is_voice() {
+                 nonvoice = add(nonvoice, 1)?;
+             }
+         }
+@@ -318,7 +318,7 @@
+     for row in authored
+         .iter()
+         .copied()
+-        .filter(|(_, scope, _)| *scope != crate::ir::ExecutionScope::Voice)
++        .filter(|(_, scope, _)| !scope.is_voice())
+     {
+         push(&mut non_voice, row, Role::NonVoice)?;
+     }
+--- crates/synth_engine_v2/src/compile/warning_storage.rs (before classification)
++++ crates/synth_engine_v2/src/compile/warning_storage.rs
+@@ -3,7 +3,7 @@
+     PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
+ };
+ use crate::diagnostics::CompileWarning;
+-use crate::ir::{ExecutionScope, GraphIr, IrNodeKind};
++use crate::ir::{GraphIr, IrNodeKind};
+ use crate::quantities::PreparedBytes;
+ use crate::report::ResourceField;
+ use crate::validate::PortDirection;
+@@ -55,11 +55,7 @@
+             let Some(target) = ir.node(edge.to().0) else {
+                 continue;
+             };
+-            let instances = if target.scope() == ExecutionScope::Voice {
+-                voices
+-            } else {
+-                1
+-            };
++            let instances = if target.scope().is_voice() { voices } else { 1 };
+             let copies = ir.descriptor(target.kind()).map_or(Ok(1), |descriptor| {
+                 let ports = descriptor
+                     .ports
+--- crates/synth_engine_v2/src/latency.rs (before classification)
++++ crates/synth_engine_v2/src/latency.rs
+@@ -215,7 +215,7 @@
+             continue;
+         };
+         let kind = node.kind();
+-        let in_voice = node.scope() == crate::ir::ExecutionScope::Voice;
++        let in_voice = node.scope().is_voice();
+         let arrivals = index.incoming(*id);
+         let latest = arrivals
+             .iter()
+@@ -331,11 +331,7 @@
+         .nodes()
+         .iter()
+         .fold(result.compensation_history.get(), |total, node| {
+-            let instances = if node.scope() == crate::ir::ExecutionScope::Voice {
+-                voices
+-            } else {
+-                1
+-            };
++            let instances = if node.scope().is_voice() { voices } else { 1 };
+             total.saturating_add(
+                 crate::node::history_bytes(node.kind(), rate).saturating_mul(u64::from(instances)),
+             )
+--- crates/synth_engine_v2/src/validate.rs (before classification)
++++ crates/synth_engine_v2/src/validate.rs
+@@ -555,7 +555,7 @@
+ 
+     for node in ir.nodes() {
+         if matches!(node.kind(), crate::ir::IrNodeKind::NoteSource { .. })
+-            && node.scope() != crate::ir::ExecutionScope::Voice
++            && !node.scope().is_voice()
+         {
+             return Err(CompileError::NoteSourceOutsideVoice {
+                 node: node.id(),
+@@ -566,7 +566,7 @@
+         // seeds its region with a mono copy, so a stereo per-instance output would not be
+         // summed as written. An independent read built a two-voice channel and found the
+         // second voice's controls landing on inserted steps; both kinds are refused here.
+-        if node.scope() == crate::ir::ExecutionScope::Voice
++        if node.scope().is_voice()
+             && matches!(
+                 node.kind(),
+                 crate::ir::IrNodeKind::Channel { .. }
+@@ -661,10 +661,14 @@
+         }
+         // A voice-scope source read outside its scope by a cable would be summed there, and
+         // the sum's steps would land in the pre-pass beyond a steal's fade. Refused by name.
+-        if ir.scope_of(source_node) == Some(ExecutionScope::Voice)
++        if ir
++            .scope_of(source_node)
++            .is_some_and(ExecutionScope::is_voice)
+             && ir.edges().iter().any(|edge| {
+                 edge.from().0 == source_node
+-                    && ir.scope_of(edge.to().0) != Some(ExecutionScope::Voice)
++                    && !ir
++                        .scope_of(edge.to().0)
++                        .is_some_and(ExecutionScope::is_voice)
+             })
+         {
+             return Err(CompileError::ModulationSourceReadOutsideScope {
+@@ -733,10 +737,12 @@
+                 .iter()
+                 .all(|spec| spec.rate == crate::plan::ControlRate::Quantum)
+         });
+-        let outside = node.scope() == ExecutionScope::Voice
++        let outside = node.scope().is_voice()
+             && ir.edges().iter().any(|edge| {
+                 edge.from().0 == node.id()
+-                    && ir.scope_of(edge.to().0) != Some(ExecutionScope::Voice)
++                    && !ir
++                        .scope_of(edge.to().0)
++                        .is_some_and(ExecutionScope::is_voice)
+             });
+         if let Some(modulation) = ir.prepass_modulation(node.id()) {
+             if !ahead {
+@@ -1123,7 +1129,7 @@
+     let in_voice_scope = ir
+         .nodes()
+         .iter()
+-        .any(|node| node.id() == output && node.scope() == crate::ir::ExecutionScope::Voice);
++        .any(|node| node.id() == output && node.scope().is_voice());
+     if in_voice_scope {
+         return Err(CompileError::OutputInVoiceScope { output });
+     }
+@@ -1158,7 +1164,7 @@
+             node: node.id(),
+             reason,
+         };
+-        if node.scope() == ExecutionScope::Voice {
++        if node.scope().is_voice() {
+             return Err(refusal("voice scope is not supported"));
+         }
+         if ir.declarations().compensation != crate::latency::CompensationPolicy::Decline {
+@@ -1172,7 +1178,7 @@
+         };
+         if ir
+             .node(edge.from().0)
+-            .is_some_and(|source| source.scope() == ExecutionScope::Voice)
++            .is_some_and(|source| source.scope().is_voice())
+         {
+             return Err(refusal(
+                 "requires a shared input source; sum voices before the boundary",
+--- crates/synth_engine_v2/src/node.rs (before classification)
++++ crates/synth_engine_v2/src/node.rs
+@@ -1257,7 +1257,10 @@
+             .note_producers
+             .iter()
+             .any(|producer| producer.simultaneous_notes.get() > 0)
+-            || ctx.ir.scope_of(node) != Some(crate::ir::ExecutionScope::Voice)
++            || !ctx
++                .ir
++                .scope_of(node)
++                .is_some_and(crate::ir::ExecutionScope::is_voice)
+             || !playable
+             || ctx.tuning.is_none()
+         {
+--- crates/synth_engine_v2/src/script.rs (before classification)
++++ crates/synth_engine_v2/src/script.rs
+@@ -1370,9 +1370,13 @@
+                             parameter,
+                         })
+                     })?;
+-                    let per_voice = ir.scope_of(node) == Some(crate::ir::ExecutionScope::Voice);
++                    let per_voice = ir
++                        .scope_of(node)
++                        .is_some_and(crate::ir::ExecutionScope::is_voice);
+                     if per_voice
+-                        && ir.scope_of(self.node()) != Some(crate::ir::ExecutionScope::Voice)
++                        && !ir
++                            .scope_of(self.node())
++                            .is_some_and(crate::ir::ExecutionScope::is_voice)
+                     {
+                         return Err(fault(ScriptBindingFault::Scope { source_node: node }));
+                     }
+--- crates/synth_engine_v2/src/script/cost.rs (before classification)
++++ crates/synth_engine_v2/src/script/cost.rs
+@@ -42,7 +42,7 @@
+         if !matches!(self.domain, ScriptDomain::Audio(_)) {
+             return None;
+         }
+-        let voices = if scope == ExecutionScope::Voice {
++        let voices = if scope.is_voice() {
+             profile.limits().voices().maximum_voices_per_instrument()
+         } else {
+             VoiceCount::measured(1)
+--- crates/synth_engine_v2/src/plan/continuation.rs (before classification)
++++ crates/synth_engine_v2/src/plan/continuation.rs
+@@ -499,7 +499,7 @@
+             || !self
+                 .authored_state_nodes
+                 .iter()
+-                .any(|(_, scope, slot)| *slot == node && *scope != crate::ir::ExecutionScope::Voice)
++                .any(|(_, scope, slot)| *slot == node && !scope.is_voice())
+         {
+             return Err(ContinuationError::Plan);
+         }
+--- crates/synth_engine_v2/src/plan/continuation/structural.rs (before classification)
++++ crates/synth_engine_v2/src/plan/continuation/structural.rs
+@@ -123,7 +123,7 @@
+             else {
+                 continue;
+             };
+-            if *scope == crate::ir::ExecutionScope::Voice {
++            if scope.is_voice() {
+                 continue;
+             }
+             let old_step = self
+--- crates/synth_engine_v2/src/plan/continuation/voice.rs (before classification)
++++ crates/synth_engine_v2/src/plan/continuation/voice.rs
+@@ -101,7 +101,7 @@
+         // authorize copying state between different authored nodes or instruments.
+         for (from, to, forward) in [(self.old, self.new, true), (self.new, self.old, false)] {
+             for (id, scope, slot) in &from.authored_state_nodes {
+-                if *scope != crate::ir::ExecutionScope::Voice {
++                if !scope.is_voice() {
+                     continue;
+                 }
+                 let (_, other_scope, other_slot) = to
+--- crates/synth_engine_v2/src/compile/compilation_storage.rs (before classification)
++++ crates/synth_engine_v2/src/compile/compilation_storage.rs
+@@ -60,12 +60,8 @@
+             validate::{FanIn, PortDirection},
+         };
+         let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
+-        let instances = |scope| {
+-            if scope == ExecutionScope::Voice {
+-                voices
+-            } else {
+-                1
+-            }
++        let instances = |scope: ExecutionScope| {
++            if scope.is_voice() { voices } else { 1 }
+         };
+         let (mut authored, mut voice_nodes, mut base, mut feedback, mut outputs) = (0, 0, 0, 0, 0);
+         let (mut parameters, mut addresses, mut taps, mut tap_addresses, mut notes, mut magnitudes) =
+@@ -83,10 +79,7 @@
+             let count = instances(node.scope());
+             widest = widest.max(count);
+             authored = add(authored, 1)?;
+-            voice_nodes = add(
+-                voice_nodes,
+-                usize::from(node.scope() == ExecutionScope::Voice),
+-            )?;
++            voice_nodes = add(voice_nodes, usize::from(node.scope().is_voice()))?;
+             base = add(base, count)?;
+             let controls = d
+                 .controls
+--- crates/synth_engine_v2/src/compile/modulation_work.rs (before classification)
++++ crates/synth_engine_v2/src/compile/modulation_work.rs
+@@ -3,7 +3,7 @@
+ use super::storage::{
+     PreparationEntries, PreparationStage, PreparationStorageError, StorageContext,
+ };
+-use crate::ir::{ExecutionScope, GraphIr, IrModulation, NodeId, ParameterId};
++use crate::ir::{GraphIr, IrModulation, NodeId, ParameterId};
+ use crate::plan::{ModulationStep, PlanOp};
+ use crate::quantities::PreparedBytes;
+ 
+@@ -39,11 +39,7 @@
+                     .filter(|spec| spec.parameter == parameter && spec.law.admits_writes())
+                     .count()
+             });
+-            let instances = if target.scope() == ExecutionScope::Voice {
+-                voices
+-            } else {
+-                1
+-            };
++            let instances = if target.scope().is_voice() { voices } else { 1 };
+             deferred = add(deferred, mul(matches, instances)?)?;
+         }
+         Ok(Self::new(
+--- crates/synth_engine_v2/src/compile/lowering_schedule.rs (before classification)
++++ crates/synth_engine_v2/src/compile/lowering_schedule.rs
+@@ -164,11 +164,7 @@
+     a.checked_mul(b).ok_or_else(layout)
+ }
+ const fn instances(scope: ExecutionScope, voices: usize) -> usize {
+-    if matches!(scope, ExecutionScope::Voice) {
+-        voices
+-    } else {
+-        1
+-    }
++    if scope.is_voice() { voices } else { 1 }
+ }
+ fn latency_eligible(domain: SignalDomain, kind: IrNodeKind) -> bool {
+     domain != SignalDomain::Event && !matches!(kind, IrNodeKind::FeedbackDelay)

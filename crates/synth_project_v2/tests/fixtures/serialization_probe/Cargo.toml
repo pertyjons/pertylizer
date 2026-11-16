@@ -9,10 +9,19 @@ publish = false
 # oracles cannot supply an engine or frontend to this consumer.
 [workspace]
 
+[features]
+preserve-order = ["serde_json/preserve_order"]
+arbitrary-precision = ["serde_json/arbitrary_precision"]
+float-roundtrip = ["serde_json/float_roundtrip"]
+
 [dependencies]
 synth_project_v2 = { path = "../../.." }
 synth_core = { path = "../../../../synth_core" }
 serde_json = { version = "=1.0.151", features = ["raw_value"] }
+
+[dev-dependencies]
+# Frozen derived-reader oracle for feature-selected native numeric semantics.
+serde = { version = "=1.0.229", features = ["derive"] }
 
 [lints.rust]
 unsafe_code = "forbid"

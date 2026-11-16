@@ -1,0 +1,41 @@
+**Verdict: the repairs to findings 1, 3, 4, 5 and 6 hold by reading; finding 2 (non-Unix identity) is unrepaired and stays a blocker, as declared.** Beyond that I found one plan contradiction, one incomplete proposal patch and some test-evidence weaknesses, none of them a new blocking contract hole in the Unix code path. Nothing was compiled or run; this is a read-only review done by me alone.
+
+## Prior findings
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Stray test-module declaration | Fixed. `app_services.rs:3` is the only declaration; the inline `tests` module no longer declares it. |
+| 2 | Non-Unix alias check | Not fixed. `io/native_project.rs:115-119` still fails closed; the fix exists only in the unapplied patch. |
+| 3 | Symlink open/save mismatch | Fixed. `load_project` refuses final-component symlinks via `symlink_metadata` before `File::open`, matching `prepare_permissions`, and a test pins `NonRegular`. |
+| 4 | Case-sensitive suffix and silent retarget | Fixed. `save` never rewrites a path and refuses unprepared names; `native_destination` preserves existing suffix case; backend normalization is the identity. Overwrite confirmation remains an unenforced caller obligation (doc comment only). |
+| 5 | Error taxonomy | Addressed by renaming to `Authority`. `NativeServiceError::Save` is still reachable only from `new`. |
+| 6a | Post-rename durability test | Fixed. The test runs the real writer through actual replacement with injected directory-sync failure, and asserts an unadvanced saved revision/state, `Invalidated`, and a retained path. |
+| 6b | Resource-limited read test | Present but weak (defect 4). |
+| 6c | Disabled-recovery control | Fixed. All six recovery methods panic under `cfg(test)`, and the service tests exercise save, Save As, export, both close dispositions and the durability-failure path. |
+
+## Defects
+
+1. **Blocking (carried) — non-Unix identity is unresolved and a Windows-run test masks it.**
+   - With two open documents on existing files, open, Save As, Export Copy and even plain Save return `AliasIdentityUnavailable`, because `check_destination` compares against every other session's active path.
+   - `failed_open_foreign_handle_and_refused_close_preserve_the_dirty_incumbent` is not `cfg(unix)`, and `build.yml:84` runs `cargo test --workspace` on Windows. Its `open(bad).is_err()` and `open(dir).is_err()` (`tests.rs:127-128`) pass there because of the alias refusal, not corrupt or non-regular input.
+   - Those two assertions are unpinned on Unix as well.
+
+2. **Plan contradiction on destination naming.** `phase-10d-application-file-service-work.md:26-27` (step 2) says the adapter will "normalize native destinations to .ptz.zip". Lines 123-126 and the code say backend normalization is identity-preserving and Save never changes a confirmed path. Step 2 was not amended.
+   - Lines 89-90 ("No production file adapter … has been added") are also now false, though they sit under the dated pause checkpoint.
+
+3. **Windows proposal patch is not the complete edit it claims to be.** It adds `same-file` to `Cargo.toml` but has no `Cargo.lock` hunk, and the `pertylizer` dependency list in the lockfile must gain `same-file` even though the version is already locked.
+   - Both hunks otherwise match the current files, and the stated locked versions (`same-file` 1.0.6, `winapi-util` 0.1.11 on `windows-sys` 0.52.0) are correct.
+   - Even with the patch applied, every Windows native save would still fail at `File::open(parent)` in `durable.rs:66`, since std cannot open a directory handle there. The proposal discloses this as a separate obligation, but the service plan's repair section (lines 154-157) names only the identity issue.
+   - I did not verify the proposal's claim about `same-file` false positives on some Windows filesystems.
+
+4. **Evidence weaknesses (non-blocking).**
+   - `resource_limited_open_…` sets the whole-input limit to 1 byte, so decode is refused on file length before any member is read. No decoded-JSON, metadata or PCM budget is exercised, and the match is `Archive(_)` rather than the specific limit variant.
+   - In the durability test, `dirty == Dirty` and the refused `close(Clean)` would hold without invalidation, because the document was edited. Only the direct `saved_marker_validity` assertion discriminates; a clean-document save with sync failure would test the effect.
+   - No test shows `save` accepting a `.PTZ.ZIP` destination and writing exactly there; only `native_destination` identity is checked for upper case.
+
+## Checked, no defect found
+
+- `tests.rs` fixture paths resolve to `crates/synth_project_v2/tests/support/`, and `canonical_fixture` is used by the sample fixture.
+- In `publish`, alias resolution precedes the filesystem cut, and the marker is invalidated only when the active path was replaced.
+- A dangling or live symlink used as a save destination is refused by the writer before replacement; a symlink to an open document is refused as an alias.
+- The `cfg(test)` directory-sync field diverges from production only by substituting `File::sync_all`; `write_durable_with` is covered directly in `durable/tests.rs` on Unix.

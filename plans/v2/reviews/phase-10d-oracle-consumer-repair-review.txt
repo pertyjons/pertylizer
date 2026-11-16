@@ -1,0 +1,19 @@
+I found no defects. Naming exactly these two files keeps the dependency boundary intact, and both files really do compare against V1.
+
+**The allowlist matches what the scan finds.** The test (`crate_boundary.rs:1208-1231`) looks through every `.rs` file in `crates/synth_project_v2` for the text `synth_sequencer`. I searched for the same text myself and got the same eight Rust files that are now in the expected list. Nothing extra is listed and nothing is missing. `src/`, the new `sends`/`track_controls` conversion modules and `tests/support/project_instrument_fixture.rs` don't contain it at all.
+
+**The dependency boundary is unchanged.**
+- `Cargo.toml:37` still declares `synth_sequencer` once, under `[dev-dependencies]`, with the same key and path. The "appears exactly twice" check and the "exactly one declaration" check (`:1191-1207`) still hold. The comment on line 38 doesn't contain the crate name, so it doesn't affect the count.
+- The `cargo tree --edges normal,build --all-features` check that forbids `synth_sequencer` (`:1232-1281`) is untouched. The repair only adds dev-only consumers, so it can't create a normal or build edge.
+- The `#[path]` modules in both tests point to `tests/support/note_rack_fixture.rs` and `tests/support/project_instrument_fixture.rs`. Both stay inside the crate and neither mentions `synth_sequencer`.
+
+**Both tests make real V1 comparisons, not passing mentions.**
+- `project_sends.rs:285-321` parses each send row with V1's `TrackSend` and `ReturnSend` decoders and asserts that the converted level, `pre_fader` and `enabled` values equal V1's. This covers object and positional rows, versions 1.0 and 1.1, and full and short rows.
+- `project_sends.rs:676-701` compares levels against V1's `TrackSend` for each case. When V1 refuses a value (for example `1e9999`), it checks that the V2 result is the native default.
+- `project_track_controls.rs:180-200` checks name, description, volume and pan bit for bit, and mute, against V1's `SequencerTrack`.
+- `project_track_controls.rs:272-288` compares clamped and rounded volume and pan against V1, and confirms that V1 refuses `1e9999`.
+- `project_track_controls.rs:384-386` checks that a missing instrument field falls back to V1's default instrument ID `0`.
+
+**The second hunk is also consistent.** It adds both tests to `run_legacy_conversion_feature_controls`, which reruns them under the serde_json feature combinations. The 9 and 7 names exactly match the `#[test]` functions in each file, and the expected summary counts (`9 passed`, `7 passed`) are correct. This hunk wasn't strictly part of the allowlist repair.
+
+I reviewed this by reading the code only. I did not run the boundary test or the feature-control runs.

@@ -1,0 +1,11 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 17.93s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-fceff1415655097b)
+
+running 3 tests
+test host::mixed_targets::partition_storage_tests::partition_quote_is_pure_and_covers_actual_construction_and_every_retained_alias ... ok
+test host::mixed_targets::partition_storage_tests::every_partition_array_allocation_failure_releases_new_backing ... ok
+test host::mixed_targets::partition_storage_tests::bounded_partition_matches_frozen_roles_rows_restoration_and_first_errors ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1492 filtered out; finished in 0.00s
+

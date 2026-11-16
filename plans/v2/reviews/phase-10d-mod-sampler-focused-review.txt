@@ -1,0 +1,19 @@
+I found no defects in the five-finding Sampler repair scope. I read the code only and didn't run anything, so whether these controls compile and pass is still unknown until your pending standard and combined runs.
+
+1. **Ordinal exclusion for omitted Samplers (both sites):** Fixed. `contains_node_allocation` (`report.rs:657`) now matches the omitted node's number against every declared identity, whatever its kind. The identity table allows each number only once across all kinds (`identity_table.rs:157`), so a check on the number alone is correct. Both the trace check (`sampler/nodes.rs:457`) and the resource-evidence check (`sampler_resource.rs:100`) use it, and no caller of the old `contains_node` is left.
+   - The graph-ID case in `an_omitted_sampler_identity_cannot_be_reused_as_a_cheap_grid_node` is what tests the repair: the old by-kind lookup would have accepted it.
+   - Every check the omitted path runs before this one should pass on that fixture, so the test isn't passing for some unrelated reason.
+
+2. **Alias test:** The case `{"Sample_Select":1}` → empty map tests the right thing. The Patch lookup (`catalogue.rs:295`) lowercases keys and treats `_` as a space, so `Sample_Select` would match `sample_select`. If the Mod Grid profile were switched back to it, the request would select sample 1's existing map, and the empty-map assertion would fail. The exact-ID lookup used for Mod Grid (`catalogue.rs:292`) skips the key.
+
+3. **Precise error assertions:** All match the actual code order in `prepare_project_mod_grids`:
+   - Case 0 (foreign batch) and case 1 (foreign capture) fail the resource context check with `Context` (`mod_grids.rs:293-298`).
+   - Case 2 fails `verify_sampling` with `Sampler(LibraryContext)` (`mod_grids.rs:300`, `sampler.rs:161`).
+   - Case 3 asserts `Limit`, which is correct because preflight (`mod_grids.rs:291`) runs before the context check, even though case 3 also uses foreign bindings.
+   - Case 4's `Budget` is reliable. `finish()` adds no rows, and the outer trace passes the inner error through unchanged. The run is deterministic, so with the entry limit one below the successful count, the last row of the trace hits the entry limit (`report.rs:1070`).
+
+4. **`binds_script_child` DSP guard:** `role_tests.rs` calls the private check directly with an identical ModMatrix parent and Script child in a root master-effects graph and in a hosted Mod Grid. It expects acceptance only for the root graph. Hosted grid definitions are now in the report's node index, so without the guard at `report.rs:726` the hosted case would return true and the test would fail. It doesn't depend on an earlier refusal by a parent trace.
+
+5. **Stale module description:** `sampler/nodes.rs:1` now describes the separate Root Patch and Mod Grid profiles. The public `convert_sampler_node` doc still calls its path a root instrument ModuleState, which is accurate since that function only handles the Root Patch.
+
+The work record's repair paragraph (`phase-10d-work.md:4476-4488`) matches this code and doesn't claim Matrix, target-profile or Phase 10D completion.

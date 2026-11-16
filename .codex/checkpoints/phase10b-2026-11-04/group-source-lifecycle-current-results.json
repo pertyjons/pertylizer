@@ -1,0 +1,68 @@
+{
+  "scope": "Actual source witnesses and split identity fee component; not full group/full mixed/native or10B acceptance",
+  "final_hashes": "source-hashes-group-source-final.txt",
+  "group_tests": {
+    "exit": 0,
+    "passed": 47
+  },
+  "featureless_group_tests": {
+    "exit": 0,
+    "passed": 38,
+    "older_config_failure": "fixed; preserved rebuild+supported continuation cases"
+  },
+  "msrv_1_98_group_tests": {
+    "exit": 0,
+    "passed": 47
+  },
+  "core_mixed_clippy": {
+    "exit": 0,
+    "warnings": 0
+  },
+  "core_mixed_library": {
+    "exit": 0,
+    "passed": 1486,
+    "existing_ignored": 2,
+    "reuse": "passed after semantic repairs; final doc/text/2badshape rows self-audited and group suites rerun"
+  },
+  "integrations": {
+    "exit": 0,
+    "passed": 203,
+    "existing_ignored": 2,
+    "targets": [
+      "admission",
+      "mixed_transfer_rehearsal",
+      "mixed_source_bridge",
+      "note_magnitudes",
+      "scripts"
+    ],
+    "reuse": "same rationale"
+  },
+  "evidence": {
+    "exit": 0
+  },
+  "python_tests": {
+    "exit": 0,
+    "passed": 52
+  },
+  "fmt_diff_hash_checks": {
+    "exit": 0
+  },
+  "independent_review": {
+    "exit": 0,
+    "blocking_findings": 0,
+    "low_findings": 2,
+    "log": "phase10b-group-source-code-review-2026-11-04.log"
+  },
+  "focused_review": {
+    "exit": 0,
+    "blocking_findings": 0,
+    "low_findings": 2,
+    "log": "phase10b-group-source-focused-review-2026-11-04.log",
+    "cleanup": "doc and2extra rejection rows, author self-audit file adjacent"
+  },
+  "live_reviewers_and_builds": [],
+  "complete_repository_gate": "not run; no commit",
+  "public_group_execution": "still fenced",
+  "actual_native_recorded_asset_positive": "previous verified RED at second-instrument binding; unchanged/not rerun this slice",
+  "goal": "ALL10B active, before10C-E"
+}

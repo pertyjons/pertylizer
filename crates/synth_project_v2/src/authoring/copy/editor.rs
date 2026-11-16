@@ -33,54 +33,66 @@ pub(super) fn associated_layout(
                 instrument: owned(plan, *instrument)?,
             },
         },
-        nodes: nodes
-            .iter()
-            .map(|node| {
-                let NodeLayout { node, position } = node;
-                Ok(NodeLayout {
-                    node: owned(plan, *node)?,
-                    position: *position,
-                })
-            })
-            .collect::<Result<Vec<_>, CopyModelError>>()?,
-        groups: groups
-            .iter()
-            .map(|group| {
-                let ModuleGroup {
-                    id,
-                    name,
-                    color,
-                    position,
-                    collapsed,
-                    members,
-                    inputs,
-                    outputs,
-                } = group;
-                Ok(ModuleGroup {
-                    id: owned(plan, *id)?,
-                    name: name.clone(),
-                    color: *color,
-                    position: *position,
-                    collapsed: *collapsed,
-                    members: members
-                        .iter()
-                        .map(|node| owned(plan, *node))
-                        .collect::<Result<Vec<_>, _>>()?,
-                    inputs: inputs
-                        .iter()
-                        .map(|port| exposed_port(plan, port))
-                        .collect::<Result<Vec<_>, _>>()?,
-                    outputs: outputs
-                        .iter()
-                        .map(|port| exposed_port(plan, port))
-                        .collect::<Result<Vec<_>, _>>()?,
-                })
-            })
-            .collect::<Result<Vec<_>, CopyModelError>>()?,
+        nodes: copy_layout_nodes(plan, nodes)?,
+        groups: copy_layout_groups(plan, groups)?,
         viewport: *viewport,
     })
 }
 
+pub(super) fn copy_layout_nodes(
+    plan: &CopyContext,
+    nodes: &[NodeLayout],
+) -> Result<Vec<NodeLayout>, CopyModelError> {
+    nodes
+        .iter()
+        .map(|node| {
+            let NodeLayout { node, position } = node;
+            Ok(NodeLayout {
+                node: owned(plan, *node)?,
+                position: *position,
+            })
+        })
+        .collect::<Result<Vec<_>, CopyModelError>>()
+}
+pub(super) fn copy_layout_groups(
+    plan: &CopyContext,
+    groups: &[ModuleGroup],
+) -> Result<Vec<ModuleGroup>, CopyModelError> {
+    groups
+        .iter()
+        .map(|group| {
+            let ModuleGroup {
+                id,
+                name,
+                color,
+                position,
+                collapsed,
+                members,
+                inputs,
+                outputs,
+            } = group;
+            Ok(ModuleGroup {
+                id: owned(plan, *id)?,
+                name: name.clone(),
+                color: *color,
+                position: *position,
+                collapsed: *collapsed,
+                members: members
+                    .iter()
+                    .map(|node| owned(plan, *node))
+                    .collect::<Result<Vec<_>, _>>()?,
+                inputs: inputs
+                    .iter()
+                    .map(|port| exposed_port(plan, port))
+                    .collect::<Result<Vec<_>, _>>()?,
+                outputs: outputs
+                    .iter()
+                    .map(|port| exposed_port(plan, port))
+                    .collect::<Result<Vec<_>, _>>()?,
+            })
+        })
+        .collect::<Result<Vec<_>, CopyModelError>>()
+}
 fn exposed_port(plan: &CopyContext, source: &ExposedPort) -> Result<ExposedPort, CopyModelError> {
     let ExposedPort { label, node, port } = source;
     Ok(ExposedPort {
@@ -120,7 +132,7 @@ impl CopyContext {
             layouts,
             row_grid,
             note_lanes,
-        } = &self.source.document().data().editor;
+        } = &self.source.project()?.data().editor;
         let EditorRowGrid {
             rows: _,
             ticks_per_row: _,
@@ -129,7 +141,7 @@ impl CopyContext {
         for layout in layouts {
             let graphs = layout
                 .scope
-                .graphs(&self.source.document().data().instruments)
+                .graphs(&self.source.project()?.data().instruments)
                 .map_err(|error| CopyModelError::SourceDocument(Box::new(error)))?;
             let selected = self.closure.contains(layout.id)
                 || self

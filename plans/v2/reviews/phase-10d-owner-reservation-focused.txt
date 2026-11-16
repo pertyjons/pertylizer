@@ -1,0 +1,44 @@
+I found no blocking defects. The provenance finding is closed in the code and the six tests, and the three earlier low items are fixed in code. What's left is three low issues in `plans/v2/phase-10d-work.md` and one test-coverage gap. I only read files: I ran no tests or Clippy and didn't open `.codex`.
+
+## The provenance fix holds
+
+- **Sibling batches with an equal snapshot:** each `begin()` creates a fresh `Arc` for the batch identity (`authoring.rs:69`), and `resolve` compares it with `Arc::ptr_eq` before anything else (`reservations.rs:157`). A sibling always gets `BatchContext`, whatever its namespace or floor. Test 3 sets up exactly that case (`project_owners.rs:195-206`).
+- **Dropped originals:** the book keeps a strong clone of the identity (`reservations.rs:130, 225`). That memory can't be freed and reused, so no later `begin()` can produce a batch that matches.
+- **Stale retained batches:** `restore` and `commit` both replace the authority generation (`authoring.rs:87, 153`). The `candidate_snapshot` in `resolve` (`reservations.rs:160`) then returns `StaleBatch`. Test 4 covers restore, and an unrelated commit whose resulting snapshot equals the book's (`project_owners.rs:249`).
+- **Foreign authority:** the original batch with a foreign authority gets `StaleBatch`, and a foreign batch gets `BatchContext` (`:207-219`).
+- **Later staging on the same live batch:** the candidate only grows, so the floor check passes and the lookup returns `Reserved` (`:220-226`). If that batch later fails, `candidate_snapshot` returns `AbortedBatch` and lookups are refused. That is correct, because a failed batch can never commit.
+- **Plain `AllocationState`:** `resolve` takes no plain state any more, and `allocation()` is only a data accessor.
+- **`AllocationContext`** can no longer actually happen: with the batch identity and generation both pinned, the namespace stays fixed and the floor only grows. Keeping it as a defensive check is harmless.
+
+## The central `authoring.rs` change
+
+- `AllocationBatch` is built only in `authoring.rs`. No child module of `authoring` uses a struct literal or reads its private fields; `script.rs` has its own separate `generation` field.
+- `AllocationBatchIdentity` is `pub(crate)`, sits in a private field, and has no `Serialize` or `Deserialize`. It never reaches `AllocationState`, so the persisted allocation bytes are unchanged.
+- The cost is one small heap allocation per `begin()`. `AllocationAuthority` is only used in cold `synth_project_v2` code and tests, not in any `process()` path.
+- One design consequence, not a defect: `commit` consumes the batch, so once the batch is committed the book can't resolve any more. Any later stage that needs lookups must do them before the commit.
+
+## The six tests
+
+- The six driver names and `6 passed` match `project_owners.rs`.
+- **Stale preflight before exhaustion (test 5):** the high-water mark is `MAX-3` and the instrument needs five IDs. If the check at `reservations.rs:204` were removed, `allocate` (which doesn't check the generation) would return `Exhausted` on the fourth ID. The test therefore really does show `StaleBatch` coming first, for both the stale-after-restore case and the foreign-authority case.
+- **Invalid identity mints nothing (test 2):** `{"id":-1}` is included, and a high-water mark of 6 means only instrument 8 (five IDs) and track 3 (one ID) were minted.
+- **Distinct errors:** `BatchContext`, `AllocationContext` and `Invariant` are now separate, and `Invariant` covers only the internal map and census cases.
+
+## The V1 optional-pool control
+
+`optional_pools` (`best_effort_project.rs:275-316`) removes each of the four pools, including `sections`, and checks that real V1 accepts the result. It then checks that the field is missing from the output again. All four fields in `synth_sequencer/src/song.rs:379-417` are `#[serde(default, skip_serializing_if = "Vec::is_empty")]`, so a missing field does prove the default pool is empty. This closes the earlier low finding about sections.
+
+## Defects (all low, none blocking)
+
+1. **`phase-10d-work.md:1826` still describes the old check without a supersede marker.** It says the reservation "binds lookups to the immutable source plus the native allocation namespace/floor". The earlier review named this sentence as overstating the code. It is true now, but it leaves out the batch identity that actually decides provenance. Elsewhere in this file, earlier checkpoints are marked as superseded; this one isn't.
+2. **The checkpoint at `:1833-1837` keeps two claims that aren't marked as superseded:**
+   - "source/namespace/floor mismatch refuses lookup", which the joint read showed wasn't enough on its own.
+   - "already-aborted batches refuse before reservation". Test 5 still can't show this for the aborted case: the census is empty and `allocate` would return `AbortedBatch` anyway. The repair paragraph only pins the stale case.
+
+   Its "five controls" count is also stale: the paragraph at `:1865` reports six.
+3. **"Lineage token" (`:1850`) clashes with existing wording.** In `authoring.rs:33-36`, "lineage" means the allocation history of the authority, which every batch shares. The new token identifies one batch, and the code calls it `AllocationBatchIdentity`.
+4. **The dropped-original check can't detect address reuse.** `project_owners.rs:227-231` uses a sibling begun *before* the drop. If an implementation stored only a raw address or a `Weak`, a fresh `authority.begin()` after the drop could get the same memory and match, and this test would still pass. The current code is sound because it keeps a strong clone; this is only a coverage gap.
+
+## Not checked
+
+As you said, the JSON-combination run, the extended application checks and the pre-commit gate are still due. Nothing here suggests native retention, publication or 10D exit.

@@ -153,32 +153,7 @@ impl EditorMetadata {
         if let Some(id) = self.focused_instrument {
             walk.reference(id, "editor.focused_instrument");
         }
-        for layout in &self.layouts {
-            walk.root(layout.id);
-            let graphs = match layout.scope {
-                EditorLayoutScope::Graph { graph } => {
-                    walk.reference(graph, "layout.scope.graph");
-                    vec![graph]
-                }
-                EditorLayoutScope::Instrument { instrument } => {
-                    walk.reference(instrument, "layout.scope.instrument");
-                    layout.scope.graphs(instruments)?
-                }
-            };
-            for node in &layout.nodes {
-                walk.editor_node_reference(node.node, graphs.clone(), "layout.node");
-            }
-            for group in &layout.groups {
-                walk.owned(group.id, layout.id);
-                for id in &group.members {
-                    walk.editor_node_reference(*id, graphs.clone(), "group.member");
-                }
-                for port in group.inputs.iter().chain(&group.outputs) {
-                    walk.editor_node_reference(port.node, graphs.clone(), "group.exposed_port");
-                }
-            }
-        }
-        Ok(())
+        walk_graph_layouts(&self.layouts, walk, instruments)
     }
     pub(crate) fn validate_structure(
         &self,
@@ -194,53 +169,97 @@ impl EditorMetadata {
         if lanes.len() != self.note_lanes.len() {
             return Err(DocumentError::DuplicateNoteLane);
         }
-        let mut graphs = BTreeSet::new();
-        for layout in &self.layouts {
-            for graph in layout.scope.graphs(instruments)? {
-                if !graphs.insert(graph) {
-                    return Err(DocumentError::DuplicateGraphLayout(graph));
-                }
+        validate_graph_layouts(&self.layouts, instruments)
+    }
+}
+
+/// Shared layout census without project-only focus or sequencer lane state.
+/// Graph scopes may still name project-owned graphs; enclosing admission must
+/// resolve and authorize those references.
+pub(crate) fn walk_graph_layouts(
+    layouts: &[GraphLayout],
+    walk: &mut DocumentWalk,
+    instruments: &[InstrumentInstance],
+) -> Result<(), DocumentError> {
+    for layout in layouts {
+        walk.root(layout.id);
+        let graphs = match layout.scope {
+            EditorLayoutScope::Graph { graph } => {
+                walk.reference(graph, "layout.scope.graph");
+                vec![graph]
             }
-            let mut grouped_nodes = BTreeSet::new();
-            for group in &layout.groups {
-                let members: BTreeSet<_> = group.members.iter().copied().collect();
-                let inputs: BTreeSet<_> = group
-                    .inputs
-                    .iter()
-                    .map(|port| (port.node, &port.port))
-                    .collect();
-                let outputs: BTreeSet<_> = group
-                    .outputs
-                    .iter()
-                    .map(|port| (port.node, &port.port))
-                    .collect();
-                if members.len() != group.members.len()
-                    || inputs.len() != group.inputs.len()
-                    || outputs.len() != group.outputs.len()
-                {
-                    return Err(DocumentError::DuplicateGroupReference);
-                }
-                for node in &group.members {
-                    if !grouped_nodes.insert(*node) {
-                        return Err(DocumentError::GroupMembershipConflict(*node));
-                    }
-                }
-                for port in group.inputs.iter().chain(&group.outputs) {
-                    if !members.contains(&port.node) {
-                        return Err(DocumentError::ExposedPortNotMember {
-                            group: group.id,
-                            node: port.node,
-                        });
-                    }
-                }
+            EditorLayoutScope::Instrument { instrument } => {
+                walk.reference(instrument, "layout.scope.instrument");
+                layout.scope.graphs(instruments)?
             }
-            let unique: BTreeSet<_> = layout.nodes.iter().map(|node| node.node).collect();
-            if unique.len() != layout.nodes.len() {
-                return Err(DocumentError::DuplicateNodeLayout);
+        };
+        for node in &layout.nodes {
+            walk.editor_node_reference(node.node, graphs.clone(), "layout.node");
+        }
+        for group in &layout.groups {
+            walk.owned(group.id, layout.id);
+            for id in &group.members {
+                walk.editor_node_reference(*id, graphs.clone(), "group.member");
+            }
+            for port in group.inputs.iter().chain(&group.outputs) {
+                walk.editor_node_reference(port.node, graphs.clone(), "group.exposed_port");
             }
         }
-        Ok(())
     }
+    Ok(())
+}
+
+/// Shared layout/group structure checks, including conflicts across layouts.
+pub(crate) fn validate_graph_layouts(
+    layouts: &[GraphLayout],
+    instruments: &[InstrumentInstance],
+) -> Result<(), DocumentError> {
+    let mut graphs = BTreeSet::new();
+    for layout in layouts {
+        for graph in layout.scope.graphs(instruments)? {
+            if !graphs.insert(graph) {
+                return Err(DocumentError::DuplicateGraphLayout(graph));
+            }
+        }
+        let mut grouped_nodes = BTreeSet::new();
+        for group in &layout.groups {
+            let members: BTreeSet<_> = group.members.iter().copied().collect();
+            let inputs: BTreeSet<_> = group
+                .inputs
+                .iter()
+                .map(|port| (port.node, &port.port))
+                .collect();
+            let outputs: BTreeSet<_> = group
+                .outputs
+                .iter()
+                .map(|port| (port.node, &port.port))
+                .collect();
+            if members.len() != group.members.len()
+                || inputs.len() != group.inputs.len()
+                || outputs.len() != group.outputs.len()
+            {
+                return Err(DocumentError::DuplicateGroupReference);
+            }
+            for node in &group.members {
+                if !grouped_nodes.insert(*node) {
+                    return Err(DocumentError::GroupMembershipConflict(*node));
+                }
+            }
+            for port in group.inputs.iter().chain(&group.outputs) {
+                if !members.contains(&port.node) {
+                    return Err(DocumentError::ExposedPortNotMember {
+                        group: group.id,
+                        node: port.node,
+                    });
+                }
+            }
+        }
+        let unique: BTreeSet<_> = layout.nodes.iter().map(|node| node.node).collect();
+        if unique.len() != layout.nodes.len() {
+            return Err(DocumentError::DuplicateNodeLayout);
+        }
+    }
+    Ok(())
 }
 
 /// Presentation grid dimensions are separate from musical clip duration.

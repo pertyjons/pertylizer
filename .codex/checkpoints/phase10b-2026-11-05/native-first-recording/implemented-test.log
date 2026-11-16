@@ -1,0 +1,22 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 7.23s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)
+
+running 1 test
+test owned_patch::pcm::runtime::tests::captures::first_recording_in_an_empty_project_activates_silence_then_the_real_recorded_instrument ... FAILED
+
+failures:
+
+---- owned_patch::pcm::runtime::tests::captures::first_recording_in_an_empty_project_activates_silence_then_the_real_recorded_instrument stdout ----
+
+thread 'owned_patch::pcm::runtime::tests::captures::first_recording_in_an_empty_project_activates_silence_then_the_real_recorded_instrument' (1574203) panicked at crates/synth_project_v2/tests/support/owned_patch_runtime_running_tests.rs:26:5:
+native compiler diagnostics: Some(RuntimeFailure { session: RuntimeSessionId { instance: OpenInstanceId([200, 112, 80, 42, 193, 23, 217, 193, 190, 198, 154, 210, 84, 78, 156, 80]), ordinal: RuntimeSessionOrdinal(1) }, revision: ProjectRevision { instance: OpenInstanceId([200, 112, 80, 42, 193, 23, 217, 193, 190, 198, 154, 210, 84, 78, 156, 80]), ordinal: RevisionOrdinal(0) }, diagnostics: RuntimeDiagnostics { rows: [RuntimeDiagnostic { code: CompilationFailed, message: "Compilation backing capacity violated for native runtime voice bound" }], reservation: Some(RuntimeDiagnosticReservation { bytes: RuntimeBytes(1432) }) } })
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    owned_patch::pcm::runtime::tests::captures::first_recording_in_an_empty_project_activates_silence_then_the_real_recorded_instrument
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 201 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p synth_project_v2 --test sampler_runtime_bridge`

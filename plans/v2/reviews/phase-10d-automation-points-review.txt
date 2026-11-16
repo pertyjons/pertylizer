@@ -1,0 +1,42 @@
+I found three defects, one of which needs a focused reread. I read `automation_source.rs`, `automation_points.rs`, the accepted design (`phase-10d-work.md:4888–5087`) and the V1 sources: `AutomationPoint`, `CurveType`, `CurveStrength`, `NormalizedValue`, `PatternTick`, `Pattern` and `ProjectFile::load`. I executed nothing.
+
+## Findings
+
+**1. Medium (needs focused reread): captured coordinates are not immutable, so the raw limits can be bypassed.**
+- **Public, mutable fields:** every field of `SourceAutomationArray`, `SourceAutomationLane` and `SourceAutomationPoint` is public (`automation_source.rs:59-74`), and so are both fields of `PreparedAutomationPoints` (`automation_points.rs:44-47`). Anyone can build, edit or re-point them.
+- **Limit bypass:** `prepare_automation_points` (`automation_points.rs:88`) accepts any hand-built lane. Such a lane skips the aggregate and per-container lane/point limits and the curve-body prefilter.
+- **Paths can disagree:** a lane's `path` or `Present { path }` can differ from its `record.path()`. Omission rows use `entry.path` (`:108`), while collision rows use `record.path()` (`:142`).
+- **Second, unbound field limit:** `prepare_automation_points` takes its own `fields` argument, which the curve re-capture uses (`:251-256`). The prefilter used the budget's `limits.fields` (`automation_source.rs:172-177`). A smaller `fields` value makes a curve that capture already admitted fail late with `Record(Limit)`.
+- **Budget tied to nothing:** `SourceAutomationBudget` is bound to no source document. "Shared across all patterns of one conversion" is only a doc comment (`:32`).
+
+This conflicts with the "immutable coordinates" scope and with the design's rule that limits are charged before owner/target filtering. A repair would change admission and source-coordinate provenance, hence the focused reread.
+
+**2. Low: points are prepared for a lane that isn't a record.**
+For a scalar lane entry, `record` is `None` and `points` is `Missing`. `prepare_automation_points` then emits a NativeDefault `v1_automation_native_empty_points_v1` transfer at the lane path (`:92-97`). The design omits that lane entirely ("omits its smallest owning lane"), so this row points at a native destination that will never exist. Nothing stops the join from publishing it. The preparer should refuse (`Context`) or return no dispositions. No focused reread needed.
+
+**3. Low (documentation): the work record is stale.**
+- `phase-10d-work.md:5077-5087` still says "Five named source-record controls pass… The boundary driver requires all five controls". `crate_boundary.rs` now requires seven, with the result line `7 passed`.
+- The record doesn't mention the point-projection preparer: its validation order, collision/decrease dispositions, value and curve policies, or deferred field addresses.
+- It doesn't mention the new V1 oracle `automation_source_loader_keeps_duplicate_ticks_and_applies_normalized_value_decode` that the boundary driver now runs.
+
+This is a mechanical fix; no focused reread needed.
+
+**4. Low (test gap, not blocking): the V1 oracle doesn't pin every source fact the dispositions rely on.**
+The oracle checks four things: duplicate-tick retention, saturation at −2.0 and 2.0, `value_at` at 10 and 99, and rejection of `Exponential(-128)`. Several other claims are checked only against native output:
+- V1 keeps `-0.0`, because `f32::clamp` leaves negative zero unchanged. The `native_zero_canonicalization_v1` SourceType row depends on this.
+- `0.10000000000000002` decodes to a different binary32 value.
+- V1 rejects `{"Step":5}`, the string form `"Exponential"`, and an unrecognized curve tag.
+- A decreasing `[10,5,10]` list loads in its authored order.
+
+From reading the code, each of these claims is correct. The design asks for actual source controls rather than inference, though.
+
+## Checked and found correct
+- **Raw capture:** per-pattern and per-lane limits come from `bounded_array`. Totals use checked addition and are committed only after the whole pattern captures, so a failed capture charges nothing. Scalar lanes and points under invalid targets are charged.
+- **Curve prefilter:** curve bodies are bounded before any filtering.
+- **Containers:** missing, invalid and empty containers stay distinct, including positional anchors at `/5`.
+- **Point order:** invalid times are removed first. Any remaining decrease then empties the whole list as InvalidTopology plus a NativeDefault, before collisions are considered. In each repeated-tick group every point is omitted as UnsupportedKind, with no winner.
+- **Time decode:** a direct `u32` decode, which matches V1's derived `PatternTick` newtype.
+- **Value decode:** matches V1, which loads with `serde_json::from_str` directly and has no untagged or flatten buffering. Covered: integer and overflow-to-infinity narrowing, `[0,1]` saturation, both signed-zero routes, and the two SourceNumeric/SourceType rows in order.
+- **Curves:** all four tags in string and one-member object form work. The kind is kept for invalid unit payloads. Only the strength defaults for invalid or missing exponential strength, including −128 (V1 rejects −128 via `CurveStrength::new`). Malformed shapes default to Linear.
+- **Unknown fields** on retained points get exact-path rows.
+- **Tests:** the seven `project_records` names match the boundary list, and the other boundary test updates are consistent.

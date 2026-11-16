@@ -1,0 +1,34 @@
+I found four defects in this slice. These are only the scoped NoteSampler / Reverse / crop / trigger-delivery / report changes, read from `author-delta.patch` plus the actual code. I ran nothing: no shell was available in this session.
+
+### 1. The ADR says the one-playable rule is per scope; the code and spec say per island
+- **ADR text:** the amendment says the slice does not "permit a second playable node in one execution scope". It also says "an envelope plus `NoteSampler`, or two `NoteSampler` nodes in one scope, still refuses as `AmbiguousNoteScope`".
+- **Code:** the refusal is keyed by note island, not by scope (`crates/synth_engine_v2/src/compile/note_binding.rs:209-216`). Two NoteSamplers, or an Envelope and a NoteSampler, in separate islands of the same `Voice` scope are admitted.
+- **Contradiction:** SOUND-INV-026 ("sole playable node in its connected voice island") and the `IrNodeKind::NoteSampler` doc say island. The ADR is a false normative claim and disagrees with its own spec.
+
+### 2. A companion ordinary OneShot sampler keeps sounding after a compiled Stop or seek
+- **Where the cut is limited:** `sampler_cut_for_row` (`plan/sampler_hot.rs:47-58`) cuts only the NoteSampler's own trigger row. An ordinary singleton sampler in the same island gets no cut from `queue_sampler_cuts` (`render/hot.rs:312-347`).
+- **Why it keeps playing:** its trigger ZERO write is ignored in OneShot (`node/kernels.rs:3637-3638`), so its tail plays on.
+- **Why it is new:** before this slice, an ordinary sampler always shared its island with an envelope, which silenced its output. Now an island can be addressed by a NoteSampler with no envelope at all.
+- **How it is reached:** the managed lowerer (`tests/support/owned_patch.rs:1396-1402`) turns only the lowest-ID sampler into a NoteSampler. A patch with two samplers and no envelope therefore produces exactly this island.
+- **Contract broken:** the ADR's "counting and writing follow the same route for … compiled cuts". The mixed Stop test (`timeline_sampler_tests.rs`) covers only a lone NoteSampler.
+
+### 3. Zero rate does not hold position on the far side of the loop
+- **Code:** `node/kernels.rs:3735-3752` decides the wrap direction only from the direction and the sign of the rate. Example: Reverse, Loop, an offset that starts below `loop_start`, and pitch 0. After the first read, `advances_reverse` is true, `wrap_loop` runs, and the position jumps into the loop without moving.
+- **Forward case:** the same happens for a start at or above `loop_end` inside the crop. That part existed before this slice.
+- **Claim contradicted:** both the ADR and SOUND-INV-026 newly state without qualification that "zero rate holds position". The added test covers only the near-side tail.
+- **Unlisted V1 difference:** for these far-side starts, native reads one frame outside the loop before wrapping. V1 wraps before its first read (`crates/synth_sampler/src/playback.rs:234-293`). Neither the ADR's list of deliberate differences nor any `SamplerPlaybackDifference` message describes this.
+
+### 4. The conversion report claims a V1 difference that does not exist for Forward
+- **Code:** `playback_differences` (`saved_parameters/sampler.rs`) reports `HalfOpenCropEnd` whenever `start_offset == MAX`, in any direction. The ADR likewise says native "deliberately differs from V1 at the exclusive crop end".
+- **V1 Forward behaves the same as native:**
+  - **Finite modes:** V1 checks before reading and finishes at `crop_end`, so it is silent, just like native (`playback.rs:239-264`).
+  - **Loop mode:** V1 wraps to `ls + (crop_end − le) % len`, the same position as native `wrap_loop`.
+- **Where the difference is real:** only Reverse. There V1 reads the `crop_end` frame and native does not.
+- **Effect:** Forward conversions get a false difference row, and the unit test locks that row in (`Forward, Sustain, 1.0 → [HalfOpenCropEnd]`).
+
+### Checked and found sound
+- **Adoption-gate capacity:** the new direct cut rows fit the existing sizing (`render.rs:270-273`, `hot.rs:540-545`).
+- **Note-target readers:** they skip the scalar gate but keep identity and off-edge matching (`hot.rs:1690-1716`).
+- **Admission:** it requires exactly one own trigger (`note_binding.rs:324-339`).
+- **Continuation and migration:** both refuse to carry sampler state across plans, because direction is now part of `PreparedNode` equality and samplers are not eligible.
+- **Kernel arithmetic:** finite and bounded, with no allocation or panic.

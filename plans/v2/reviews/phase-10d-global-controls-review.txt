@@ -1,0 +1,39 @@
+I found one defect in the scalar producer and one gap in its tests. I didn't re-review the global-effect code.
+
+### Defect 1: V1-decoded infinities skip the V1 setter and silently take native defaults (medium)
+
+**Where:** `global_controls.rs:91-93` and `:100-111`
+
+**What happens:**
+- `source` is decoded with `serde_json::from_str::<f32>` and then filtered with `.filter(is_finite)`.
+- I expect V1 to decode `master_volume`/`glide_time` with the same plain f32 decoder (`Gain` and `Seconds` are `#[serde(transparent)]` f32). Without `float_roundtrip`, a finite literal above the f32 range such as `1e39` or `-1e39` should come back as `±inf` instead of an error. This is from my reading of serde/serde_json, not a test run. `values.rs:51` already guards this inf case in `parse_legacy_scalar`.
+- V1 would then run it through the setters:
+  - `handle_set_master_volume`: `clamp(0.0, 2.0)` gives 0.0 or 2.0.
+  - `handle_set_glide_time`: `clamp(0.0, 5.0)` gives 0.0 or 5.0.
+  - V1 then re-saves that clamped engine value (`project_apply.rs:642`).
+
+**How the converter breaks the stated rules:**
+- `-1e39`: the work log says a native-invalid negative request takes the V1 setter's zero with SourceSetter. Here, `source` is `None`, so `source_setter` is false and the volume falls to `NativeDefault` 0.8 where V1 is silent at 0.0. The log names "hidden negative clamping/defaults" as a falsifier, and this case meets it.
+- `+1e39`: V1 runs and persists 2.0 (or 5.0 s). The converter writes 0.8 (or 0) with `NativeDefault`, which describes a V1-accepted value as an invalid one. No unqualified row is emitted because the check at `:147` also needs `source`.
+
+**Why the tests miss it:** `1e9999` is the only overflow case. Every JSON configuration rejects it, so it can't tell the two behaviours apart. The defect is invisible under `float_roundtrip`, where the decoder rejects `1e39` too. It only shows in a configuration where V1 accepts the value.
+
+**What would cover it:** apply the setter to a V1-decoded non-finite `source`; the clamp gives a finite value, so nothing non-finite reaches native data. Alternatively, record the infinite-source policy explicitly. Either way, add `±1e39` cases checked against the active decoder.
+
+### Gap 2: the combined numeric + signed-zero evidence has no test (minor)
+
+**Where:** `project_global_controls.rs:141-173`
+
+- `-1e-9999` decodes to `-0.0`, so the code emits two rows: `SourceNumeric` (`:125-126`) and then `SourceType` with `native_zero_canonicalization_v1` (`:139-143`).
+- No case pins this combination or its row order. The `-0.0` and `1e-9999` cases each cover only one of the two rows.
+- A regression that dropped one row in the combined case would pass every current test.
+- The same gap applies to the negative rounded `SourceNumeric` + `SourceSetter` pair, for example `-0.10000000000000001`.
+
+### Checked and found correct
+- **Defaults and field order:** they match `GlobalProjectState`. The defaults are 0.8 and `Seconds::ZERO`, and `GLOBAL` follows the serde/positional order `master_volume, octave_offset, glide_time, return_bus_effects, master_effects`.
+- **Source defaults:** missing `global`, `{}` and `[]` give SourceDefault; `null` and other non-records give NativeDefault. This agrees with V1, where `#[serde(default)]` doesn't cover `null` and sequence elements take field defaults.
+- **Authored values first:** authored values above the ceilings are kept as Exact plus an Unqualified ceiling row. Exact is never emitted after rounding or zero canonicalization.
+- **Apply and emit:** `apply_to` checks the master before either assignment, so it's atomic. `emit_checked` fails on a changed master ID, volume, glide, source (`Arc::ptr_eq`), report version or budget, and `reject` poisons `finish`.
+- **Keyboard octave:** it's omitted as SourceIgnored, or InvalidValue for a non-i32, as ADR-0013 requires. It isn't mapped to the per-instance preview.
+- **Unknown fields:** unknown global fields are reported only here; `global_effects/source.rs` doesn't report them again. The field limit applies before unknown fields are read.
+- **Export:** the `project.rs` export lines are correct.

@@ -1,0 +1,15 @@
+[
+  "crates/synth_engine_v2/src/compile/storage.rs",
+  "crates/synth_engine_v2/src/compile/compilation_storage/tests.rs",
+  "crates/synth_engine_v2/src/plan.rs",
+  "crates/synth_engine_v2/src/plan/storage.rs",
+  "crates/synth_engine_v2/src/sample/prepared.rs",
+  "crates/synth_engine_v2/src/sample/selection.rs",
+  "crates/synth_engine_v2/src/sample/selection/tests.rs",
+  "crates/synth_engine_v2/src/schedule.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/input.rs",
+  "crates/synth_engine_v2/src/stream/mixed/storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/storage_tests.rs",
+  "crates/synth_engine_v2/src/render/storage.rs",
+  "crates/synth_engine_v2/src/render/storage/tests.rs"
+]

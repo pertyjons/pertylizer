@@ -1,0 +1,12 @@
+Compound source-loss and hosted cable qualification repair
+Status: Eleven reviewed paths promoted; all19main core commands passed cleanly.
+Initial review: phase-10d-remaining-losses-review.txt.
+First focused review: phase-10d-remaining-losses-focused-review.txt.
+Final focused review: phase-10d-remaining-losses-target-domain-review.txt, no blocking defect.
+Final exact delta and hashes: phase-10d-remaining-losses-target-domain.patch and -source.sha256.
+
+Full isolated Model before final test-only strengthening:1967passed/5ignored,106suites, no warnings/errors. Both all-target Clippy modes, formatting, source factory oracle and all six28-project corpus controls pass. All28 native sampler/resource inventory values equal the preceding discriminator checkpoint. Final strengthened five cable controls, default Clippy and formatting pass. Removed source-hosting guard makes the actual !has_warning assertion fail; exact source restored and all five cable controls pass again. Target-side domain enumeration proves no incompatible pair currently exists; no target-guard mutation sensitivity is claimed. Partial guards/native data unchanged.
+
+Guarded promotion: regenerated delta and all eleven hashes matched before copying; existing paths backed up at /home/per/.cache/pertylizer-10d-remaining-losses-promotion-7rlg7qf7; all eleven main hashes match after copying. Only intended paths copied. No manifest, lockfile, format, boundary-register, staging or commit action. The isolated older Core boundary file was not copied. Full phase exit, source-law completeness, production App/recovery and three pending approval decisions remain open.
+
+Terminal main core receipt: phase-10d-remaining-losses-core-result.txt. All eleven promoted source hashes still match after the run. The subsequent isolated window repair is excluded.

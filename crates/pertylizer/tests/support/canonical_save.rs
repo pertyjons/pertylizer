@@ -30,6 +30,12 @@ enum WriteError {
     Json(#[from] serde_json::Error),
     #[error(transparent)]
     Asset(#[from] synth_project_v2::assets::AssetError),
+    #[error(transparent)]
+    Publication(#[from] synth_project_v2::format::PublicationError),
+    #[error(
+        "the development fixture has no manual publication witness; recover explicitly as unsaved"
+    )]
+    NoPublication,
     #[error("injected payload failure")]
     Injected,
     #[error("test writer synchronization failed")]
@@ -37,7 +43,15 @@ enum WriteError {
     #[error("reserved recovery destination or full test receipt storage")]
     Capacity,
 }
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FixtureGeneration(synth_project_v2::format::PublicationId);
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FixtureHead {
+    generation: FixtureGeneration,
+    bytes: Option<Vec<u8>>,
+}
 struct FileBackend {
+    heads: std::collections::BTreeMap<PathBuf, FixtureHead>,
     cache: PathBuf,
     fail_payload: Arc<AtomicBool>,
     pause: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
@@ -77,7 +91,7 @@ impl Archive {
             original: original.map(|p| p.as_path().into()),
         }
     }
-    fn core(&self) -> Result<ApplicationCore, WriteError> {
+    fn loaded(&self) -> Result<LoadedProject, WriteError> {
         if self.fixture_format != "canonical-save-test-only-1" {
             return Err(WriteError::Capacity);
         }
@@ -96,10 +110,7 @@ impl Archive {
         let assets = CanonicalAssets::default()
             .admit_batch(assets)
             .map_err(|_| WriteError::Capacity)?;
-        let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-            .open(candidate, assets)
-            .map_err(|_| WriteError::Capacity)?;
-        ApplicationCore::new(owner, limits()).map_err(|_| WriteError::Capacity)
+        LoadedProject::new(candidate, assets).map_err(|_| WriteError::Capacity)
     }
 }
 #[derive(Debug)]
@@ -182,38 +193,56 @@ impl FileBackend {
 }
 impl SaveBackend for FileBackend {
     type Error = WriteError;
-    fn offered_recovery(&mut self) -> Result<Option<RecoverySlot>, WriteError> {
+    type RecoveryLine = RecoverySlot;
+    type RecoveryHead = FixtureHead;
+    fn admit_project_path(&mut self, path: &SavePath) -> Result<(), WriteError> {
+        if resolved(path.as_path())?.starts_with(&self.cache) {
+            Err(WriteError::Capacity)
+        } else {
+            Ok(())
+        }
+    }
+    fn offered_recovery(
+        &mut self,
+    ) -> Result<Option<BackendRecoveryOffer<RecoverySlot, FixtureHead>>, WriteError> {
         let mut entries = fs::read_dir(&self.cache)?
-            .map(|e| e.map(|e| e.path()))
+            .map(|entry| entry.map(|entry| entry.path()))
             .collect::<Result<Vec<_>, _>>()?;
         entries.sort();
-        entries
+        let Some(path) = entries
             .into_iter()
-            .next()
-            .map(|p| {
-                SavePath::try_from(p)
-                    .map(RecoverySlot::new)
-                    .map_err(|_| WriteError::Capacity)
-            })
-            .transpose()
+            .find(|path| !self.heads.contains_key(path))
+        else {
+            return Ok(None);
+        };
+        let head = self.fixture_head(&path)?;
+        let line = RecoverySlot::new(SavePath::try_from(path).map_err(|_| WriteError::Capacity)?);
+        Ok(Some(BackendRecoveryOffer {
+            line,
+            head,
+            kind: RecoveryOfferKind::Ordinary,
+        }))
     }
-    fn load_project(&mut self, path: &SavePath) -> Result<ApplicationCore, WriteError> {
+    fn load_project(&mut self, path: &SavePath) -> Result<LoadedProject, WriteError> {
         let value: Archive = serde_json::from_slice(&fs::read(path.as_path())?)?;
-        value.core()
+        value.loaded()
     }
     fn load_recovery(
         &mut self,
         slot: &RecoverySlot,
-    ) -> Result<(ApplicationCore, Option<SavePath>), WriteError> {
+        head: &FixtureHead,
+        mode: RecoveryOpenMode,
+    ) -> Result<RecoveryRead<WriteError>, WriteError> {
         self.validate_slot(slot)?;
+        self.check_fixture_head(slot, Some(head))?;
         let value: Archive = serde_json::from_slice(&fs::read(slot.as_path())?)?;
-        let original = value
-            .original
-            .clone()
-            .map(SavePath::try_from)
-            .transpose()
-            .map_err(|_| WriteError::Capacity)?;
-        Ok((value.core()?, original))
+        if mode == RecoveryOpenMode::Reconnect && value.original.is_some() {
+            return Ok(RecoveryRead::Inspection(WriteError::NoPublication));
+        }
+        Ok(RecoveryRead::Ready {
+            project: Box::new(value.loaded()?),
+            connection: RecoveryConnection::Untitled,
+        })
     }
     fn normalize_destination(
         &mut self,
@@ -241,40 +270,104 @@ impl SaveBackend for FileBackend {
         &mut self,
         destination: &SavePath,
         capture: &CanonicalCapture,
-    ) -> Result<(), WriteError> {
-        self.write(destination.as_path(), capture, None)
+    ) -> Result<ProjectWriteOutcome<WriteError>, WriteError> {
+        self.write(destination.as_path(), capture, None)?;
+        #[cfg(unix)]
+        {
+            let result = destination
+                .as_path()
+                .parent()
+                .ok_or_else(|| std::io::Error::other("save destination has no parent"))
+                .and_then(fs::File::open)
+                .and_then(|directory| directory.sync_all());
+            if let Err(error) = result {
+                return Ok(ProjectWriteOutcome::ReplacedWithoutDurability(error.into()));
+            }
+        }
+        // This remains a development fixture, not non-Unix crash qualification.
+        Ok(ProjectWriteOutcome::Durable { publication: None })
     }
-    fn recovery_slot(&mut self, original: Option<&SavePath>) -> Result<RecoverySlot, WriteError> {
-        // Deliberately test-only slot names. Product V1 layout is not changed.
-        let name = original
-            .and_then(|p| p.as_path().file_name())
-            .unwrap_or_else(|| std::ffi::OsStr::new("untitled"));
+    fn new_recovery_line(
+        &mut self,
+        identity: RecoveryLineSeed,
+    ) -> Result<RecoverySlot, WriteError> {
         Ok(RecoverySlot::new(
-            SavePath::try_from(self.cache.join(name)).map_err(|_| WriteError::Capacity)?,
+            SavePath::try_from(self.cache.join(identity.to_string()))
+                .map_err(|_| WriteError::Capacity)?,
         ))
-    }
-    fn recovery_exists(&mut self, slot: &RecoverySlot) -> Result<bool, WriteError> {
-        self.validate_slot(slot)?;
-        slot.as_path().try_exists().map_err(WriteError::Io)
     }
     fn write_recovery(
         &mut self,
         slot: &RecoverySlot,
+        head: Option<&FixtureHead>,
         original: Option<&SavePath>,
+        _: Option<synth_project_v2::format::PublicationId>,
         capture: &CanonicalCapture,
-    ) -> Result<(), WriteError> {
+    ) -> Result<RecoveryMutation<FixtureHead, WriteError>, WriteError> {
         self.validate_slot(slot)?;
-        self.write(slot.as_path(), capture, original)
+        self.check_fixture_head(slot, head)?;
+        self.write(slot.as_path(), capture, original)?;
+        Ok(RecoveryMutation::Durable(
+            self.fixture_head(slot.as_path())?,
+        ))
     }
-    fn retire_recovery(&mut self, slot: &RecoverySlot) -> Result<(), WriteError> {
+    fn retire_recovery(
+        &mut self,
+        slot: &RecoverySlot,
+        head: &FixtureHead,
+    ) -> Result<RecoveryMutation<FixtureHead, WriteError>, WriteError> {
         self.validate_slot(slot)?;
-        match fs::remove_file(slot.as_path()) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(e.into()),
+        self.check_fixture_head(slot, Some(head))?;
+        if head.bytes.is_some() {
+            fs::remove_file(slot.as_path())?;
         }
+        Ok(RecoveryMutation::Durable(
+            self.fixture_head(slot.as_path())?,
+        ))
     }
 }
+impl FileBackend {
+    fn fixture_head(&mut self, path: &Path) -> Result<FixtureHead, WriteError> {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        let head = FixtureHead {
+            generation: FixtureGeneration(synth_project_v2::format::PublicationId::generate()?),
+            bytes,
+        };
+        self.heads.insert(path.into(), head.clone());
+        Ok(head)
+    }
+    fn check_fixture_head(
+        &self,
+        slot: &RecoverySlot,
+        expected: Option<&FixtureHead>,
+    ) -> Result<(), WriteError> {
+        if self.heads.get(slot.as_path()) != expected {
+            return Err(WriteError::Capacity);
+        }
+        let actual = match fs::read(slot.as_path()) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.into()),
+        };
+        if actual.as_ref() != expected.and_then(|head| head.bytes.as_ref()) {
+            return Err(WriteError::Capacity);
+        }
+        Ok(())
+    }
+}
+fn recovery_file(root: &Path) -> PathBuf {
+    let entries = fs::read_dir(root.join("recovery"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    assert_eq!(entries.len(), 1);
+    entries[0].clone()
+}
+
 fn limits() -> ApplicationLimits {
     ApplicationLimits {
         operations: OperationCount::new(8),
@@ -293,6 +386,7 @@ fn save_limits() -> SaveLimits {
         sessions: SaveSessionCount::new(4),
         queued_per_session: SaveQueueCount::new(8),
         recovery_slots: RecoverySlotCount::new(8),
+        recovery_inspections: RecoverySlotCount::new(8),
         storage: SnapshotStorageBytes::new(32 << 20),
         capture_storage: SnapshotStorageBytes::new(16 << 20),
         receipt_storage: SnapshotStorageBytes::new(1 << 20),
@@ -305,6 +399,7 @@ fn backend(root: &Path) -> FileBackend {
     let cache = root.join("recovery");
     fs::create_dir_all(&cache).unwrap();
     FileBackend {
+        heads: std::collections::BTreeMap::new(),
         cache,
         fail_payload: Arc::new(AtomicBool::new(false)),
         pause: None,
@@ -487,7 +582,7 @@ fn canonical_save_remains_pinned_while_edits_and_real_audio_render_during_atomic
     for output in [
         &target,
         &directory.path().join("export.test"),
-        &directory.path().join("recovery/canonical.test"),
+        &recovery_file(directory.path()),
     ] {
         assert_eq!(archive(output).document, expected);
     }
@@ -651,6 +746,7 @@ fn import_pcm(service: &mut ApplicationService<()>) {
 
 #[test]
 fn every_real_file_consumer_preserves_pcm_and_protected_reopens_validate_it() {
+    let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(32));
     use synth_project_v2::authoring::{
         application::ApplicationReservation,
         operations::{DeleteEntity, HistoryUnitCount},
@@ -704,7 +800,7 @@ fn every_real_file_consumer_preserves_pcm_and_protected_reopens_validate_it() {
         assert_eq!(publication.revision, capture.snapshot().revision());
         assert_eq!(publication.history_state, capture.history_state());
     }
-    let recovery_path = directory.path().join("recovery/pcm.test");
+    let recovery_path = recovery_file(directory.path());
     for output in [&target, &copy, &recovery_path] {
         let actual = archive(output);
         assert_eq!(actual.document, expected.document);
@@ -753,7 +849,9 @@ fn every_real_file_consumer_preserves_pcm_and_protected_reopens_validate_it() {
     drop(service);
     drop(capture);
     let mut host = SaveHost::new(backend(directory.path()), save_limits()).unwrap();
-    let (saved, loaded) = host.open_saved::<()>(path(target.clone())).unwrap();
+    let (saved, loaded) = host
+        .open_saved::<()>(path(target.clone()), &mut instances, limits())
+        .unwrap();
     assert_eq!(
         host.observe(&saved, &loaded).unwrap().dirty,
         DirtyState::Clean
@@ -770,27 +868,28 @@ fn every_real_file_consumer_preserves_pcm_and_protected_reopens_validate_it() {
         expected.assets[0].bytes
     );
     assert!(matches!(
-        host.open_saved::<()>(path(target.clone())),
+        host.open_saved::<()>(path(target.clone()), &mut instances, limits()),
         Err(SaveError::DestinationOwned)
     ));
     let _closed = host
         .close(&saved, &loaded, CloseDisposition::Clean)
         .unwrap();
-    let offer = host.offer_recovery().unwrap().unwrap();
+    let RecoveryDiscovery::Offer(offer) = host.offer_recovery().unwrap() else {
+        panic!("ordinary offer expected");
+    };
     let SaveRecoveryOpen {
         session: recovered,
         application: recovered_service,
         cleanup,
-    } = host.open_recovered::<()>(&offer).unwrap();
+    } = host
+        .open_recovery_unsaved::<()>(&offer, &mut instances, limits())
+        .unwrap();
     assert!(cleanup.is_none());
     assert_eq!(
         host.observe(&recovered, &recovered_service).unwrap().dirty,
         DirtyState::Unsaved
     );
-    assert_eq!(
-        host.active_path(&recovered).unwrap().unwrap().as_path(),
-        target
-    );
+    assert!(host.active_path(&recovered).unwrap().is_none());
     assert_eq!(
         recovered_service
             .read()
@@ -808,14 +907,16 @@ fn every_real_file_consumer_preserves_pcm_and_protected_reopens_validate_it() {
     let corrupt_path = directory.path().join("corrupt.test");
     fs::write(&corrupt_path, serde_json::to_vec(&corrupt).unwrap()).unwrap();
     assert!(matches!(
-        host.open_saved::<()>(path(corrupt_path.clone())),
+        host.open_saved::<()>(path(corrupt_path.clone()), &mut instances, limits()),
         Err(SaveError::Backend(WriteError::Asset(
             synth_project_v2::assets::AssetError::DigestMismatch(_)
         )))
     ));
     corrupt.assets[0].bytes[24] ^= 1;
     fs::write(&corrupt_path, serde_json::to_vec(&corrupt).unwrap()).unwrap();
-    let (valid, valid_service) = host.open_saved::<()>(path(corrupt_path)).unwrap();
+    let (valid, valid_service) = host
+        .open_saved::<()>(path(corrupt_path), &mut instances, limits())
+        .unwrap();
     assert_eq!(
         host.observe(&valid, &valid_service).unwrap().dirty,
         DirtyState::Clean
@@ -904,7 +1005,7 @@ fn replacement_preflight_holds_file_authority_until_actual_runtime_retirement() 
     let session = host.register_new(&service).unwrap();
     write_request(&mut host, &session, &service, SaveIntent::Autosave);
     let _backup = host.publish_next(&session).unwrap().unwrap();
-    let backup = directory.path().join("recovery/untitled");
+    let backup = recovery_file(directory.path());
     let reservation = host
         .prepare_replace_new::<_, PreparedRuntime>(
             &session,

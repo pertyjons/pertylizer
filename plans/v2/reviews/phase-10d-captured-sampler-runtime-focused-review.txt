@@ -1,0 +1,46 @@
+I found no remaining blocking defects. All three original blocking findings are resolved, and the optional history finding is addressed. I only read the code; I did not run any tests or the documentation gate.
+
+## Original blocking findings
+
+**1. Assets reopened independently: resolved** (`captured_standalone_runtime.rs:205-229`)
+- Each asset is rebuilt from a copy of its bytes into a new `CanonicalAssets::default()` store, using `CanonicalAsset::from_bytes(encoding, to_vec().into_boxed_slice())`.
+- `from_bytes` calculates the asset id from the bytes themselves and validates PCM assets again (`assets.rs:279-290`). The test checks that the new id equals the original id (content identity), that the bytes are equal, and that the byte pointers differ.
+- The new store holds its own objects, not shared copies of the originals: `insert` puts a new `Arc` around the asset it is given (`assets.rs:519-535`).
+- The reopened package goes through `DecodedPackage::decode` and `validate`. `validate` requires the declared asset ids to equal the supplied ones, then checks each manifest record's encoding, read limits and byte length (`package.rs:122-131`, `format.rs:298-321`).
+- `drop(package)` and `drop(capture)` both happen before `converted` returns, so before any host render. The report keeps holding the capture by design (`report.rs:652`). No report field holds the package.
+- Losing an asset in reopening would now fail the test.
+
+**2. Report version 2 now checked: resolved** (`:243-244`)
+- The test reads `header.version` from the exported JSON and expects 2. That field is set to 2 at `report.rs:742`.
+
+**3. Source scopes now checked separately: resolved** (`:245-268`)
+- Both header inventories are checked in order, with scopes `standalone` and `library_export`; this matches `captured.rs:39-53`.
+- The test requires at least one row from each scope.
+- It checks that the two retained captures are different objects (`!Arc::ptr_eq`) and that their primary kinds are `Standalone(kind)` and `Project`.
+
+## Optional history finding: addressed (`:269-296`)
+
+- The test now selects rows by their action kind, `standalone_sampler_reference`. It checks the exact count, the standalone scope, the exact path `/modules/0/parameters/{parameter}/sample_id`, the sample ID, `resolution: available`, the `assignment`, and that a final binding exists only on the final row.
+- These wire names match `captured.rs:224-260`, the flattened action at `report.rs:354-357`, and the row path built at `report.rs:1278`.
+- Superseded-versus-final follows the order of reference events (`captured.rs:319-325`). That is the `sample_select` → `velocity_sensitivity` order I confirmed in the first read.
+- The checks run inside `converted`, after reopening and after the originals are dropped, for every input. For the baseline they run again after rendering (`:385-395`).
+
+## Weakness (not blocking)
+
+- The "again after rendering" report check runs only for the baseline, not for the unused-changed, direct or selected-changed inputs. This loses nothing: `ConversionReport` has only `&self` methods and private fields, so rendering cannot change it.
+
+## Source-rate expectation (my earlier scope observation)
+
+- This now traces to earlier reviewed work.
+- `phase-10d-work.md:6506-6518` records that the canonical-source-equals-output-rate preflight was removed as part of the host-profile bank integration.
+- `phase-10d-work.md:7524-7527` assigns the `sampler_runtime_bridge.rs` hunk to the rate-bank review.
+- That review itself mentions the leftover `wrong` variable from the old rate-mismatch test at `sampler_runtime_bridge.rs:261` (`phase-10d-rate-bank-review.txt:35`), so it did read that hunk.
+- No new rate-bank change appears in this scope.
+
+## Does the fixture runtime evidence follow?
+
+Yes, from reading the code. Both source kinds go from the captured producer through a reopened package with independently rebuilt assets to the existing hosts, after the originals are dropped. A named exclusion would fail the test. The unused PCM stays out of the package and does not change the rendered metrics, while changing the selected PCM does change the peak. The report checks above cover the version, the inventories, the source scopes and the reference history.
+
+This holds only once the affected test target passes. I have not seen that run, and the method itself says a passing run is still required. Nothing here claims archive I/O, all-profile or builtin-corpus runtime, production use, or Phase 10D completion.
+
+One small thing I couldn't check: neither the new method file nor its review file is linked from `phase-10d-work.md`. If the documentation checker requires a link for each file, the fast documentation gate will report it.

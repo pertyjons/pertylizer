@@ -1,0 +1,56 @@
+**Verdict:** the repaired text closes all four blockers as the review stated them. I found one narrow remaining hole: it brings blocker 3's loss back through orphan collection. I'd treat it as blocking until one sentence closes it. I found no false claims. I didn't edit or delegate anything, and nothing here amounts to implementation or approval.
+
+## Status of the four blockers
+
+**1. Slot vs. line: closed.**
+- Recovery is now keyed by a fresh persistent line, explicitly never by path or a shared untitled slot (`phase-10d-recovery-publication-proposal.md:71-79`).
+- The review's P1/P2 Save As to /t case now plays out cleanly. P2 gets its own line, and H_T is fenced as detached without being overwritten (:75-76).
+- Detached captures don't block new-line autosaves (:92-94), so /t's autosave isn't disabled.
+- Discard close retires only the session's own claimed line, and the change from today's path-wide cleanup (`lifecycle.rs`) is declared as a delta (:88-92).
+- Detached and corrupt lines go to an inspection catalogue, not to `offered_recovery`, so a crash after a Save no longer creates a pending offer (:92-95).
+
+**2. Live vs. crashed head: closed.**
+- Each line lock is held for the whole session lifetime, and an offline offer must be claimed with a non-blocking lock before it can be offered, loaded or discarded (:160-170). P2 can no longer see P1's live line, so neither Discard nor recovery-open can take it.
+- Every head change and collection needs both the line claim and the operation lock (:167-168).
+- Lock order can't cycle: discovery holds the operation lock and only *tries* line locks.
+
+**3. Uncertain durability across restart: closed for sidecar-referenced heads.**
+- Before any collection for a claimed offline line, the selected sidecar is rewritten fresh, synced, renamed and its directory synced, even with no in-memory flag (:195-205). The same applies to retired records.
+- The review's case now resolves safely. P2 makes S durable before unlinking B, so after a power loss the disk holds S → C, not S_old → missing B.
+
+**4(a) Restored copy: closed by narrowing.**
+- The text now says a restore of an exact old file is undetectable, limits the guarantee to cooperating writers, and makes the limit part of the contract (:106-113).
+- The normal offer is phrased as a "base match", not "newer than the file" (:110-111, :120), so nothing still claims the restore is detected.
+
+**4(b) Determinism: closed.**
+- Version 3 amends FORMAT-INV-001's determinism rule, excluding publication metadata, and puts the exception inside the requested approval (:53-59).
+- Serializing a supplied envelope stays deterministic, which matches CLAUDE.md's rule ("use canonical ordering") as worded.
+
+## Remaining blocking item
+
+**Unreferenced archives can be collected without the fresh-republication step.** The restart rule only covers "collection for a claimed offline line" (:198). The text never says an archive can be tied to its line without a sidecar reference. The sidecar records only a "cache-owned capture location" (:83).
+
+Counterexample:
+1. Line L1's durable sidecar S0 names B.
+2. P1 writes archive C (synced), then sidecar S1 → C. The rename succeeds but the directory sync fails, and P1 crashes.
+3. In the page cache, no sidecar names B.
+4. P2's cache retention treats B as an orphan. Because it isn't "for a claimed line", no claim or republication is required. P2 deletes B and the unlink is synced.
+5. Power fails. The disk holds S0 → B, and B is gone.
+
+This hits the stopping rule "loss of a capture that either uncertain head may reference". It's the same failure as blocker 3, on a different path. Orphan collection is needed in practice, because otherwise crashed captures leak forever, and the earlier draft explicitly had orphan races. The current text no longer mentions orphans at all.
+
+**Fix:**
+- Each capture archive must be tied to exactly one line by its location or name alone.
+- An unreferenced archive may be collected only under that line's claim, after the fresh republication.
+- An archive that can't be tied to a line is never collected.
+
+If the maintainer reads :167-168 ("all … collection require[s] that line claim") as already forbidding this, it becomes a clarification rather than a block.
+
+## Wording left over from the repairs (not blocking)
+
+- **Old "slot" wording remains:** "slot generation" (:82, :156), "a recreated slot always gets a fresh generation" (:181) and "slot/cache recreation" (:223). Lines are never reused, so a "recreated slot" can't happen. :82's "slot generation" and :86's "association generation" read like two different things. The review called out exactly this mixed vocabulary, so it should be made consistent.
+- **Operation-lock waiting:** :152 says to refuse an unavailable lock, but :169 assumes "an owner awaiting the operation lock". Both readings are deadlock-free, but the text should pick one.
+- **Archive durability after restart is undefined:** :200 says "If its archive's durability cannot be established", but by :196's own principle a cache read can't establish it. The only sound evidence is that a cooperating writer synced the archive before any sidecar named it. It should say so, or always rewrite the archive.
+- **Retirement after an uncertain manual save:** "after that cut" (:118) is ambiguous. It should say retirement only follows a durable replacement. Today's code does this (`publication.rs:137-145` returns before cleanup).
+- **Entropy failure scope:** :42-43 names only manual Save as refused, but :37-39 also applies it to Export Copy.
+- **Unbounded files:** line coordination files are never removed (:171), so every open adds one permanent file. That's a retention cost, not a stopping-rule violation.

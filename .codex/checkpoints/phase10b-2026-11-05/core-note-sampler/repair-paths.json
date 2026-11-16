@@ -1,0 +1,14 @@
+[
+  "crates/synth_engine_v2/src/compile.rs",
+  "crates/synth_engine_v2/src/ir.rs",
+  "crates/synth_engine_v2/src/plan.rs",
+  "crates/synth_engine_v2/src/node/kernels.rs",
+  "crates/synth_engine_v2/src/plan/sampler_hot.rs",
+  "crates/synth_engine_v2/src/compile/lookup_original.rs",
+  "plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md",
+  "crates/synth_project_v2/src/authoring/saved_parameters/sampler.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs",
+  "plans/v2/specs/spec-sound-core-render-contract.md",
+  "crates/synth_engine_v2/src/tests/sampler/note_sampler.rs",
+  "crates/synth_engine_v2/src/stream/mixed/timeline_sampler_tests.rs"
+]

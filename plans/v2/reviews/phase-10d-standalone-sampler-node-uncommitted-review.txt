@@ -1,0 +1,41 @@
+I found no code defects that block acceptance. The allocation blocker from the design review is repaired. There are two documentation defects, one gap between the plan's test list and the tests, and one gate shortfall. I read the code only and ran nothing.
+
+## Design-review blocker: repaired
+
+- **Exact live batch, namespace and authority generation.** `check_batch` (`standalone.rs:128-140`) runs three checks in order:
+  - It checks batch identity through `binds_allocation`, which compares the batch's own handle (`authoring.rs:109`). Sibling batches share the authority's generation but not this handle, so they are refused.
+  - It calls `candidate_snapshot(authority)`. That refuses a failed batch, and refuses a stale generation through the `Arc::ptr_eq` at `authoring.rs:143`. `AllocationAuthority` is not `Clone` and `restore` replaces the generation, so the generation identifies one live authority lifetime.
+  - It compares the authority's namespace with `bindings.namespace()`. That also catches a caller who passed a mismatched namespace to `convert_sample_library`.
+- **IDs minted internally.** `prepare` mints the graph ID (`standalone.rs:85`) and `convert_node` mints the node ID (`:107`). No public path accepts a raw `ParameterTarget` together with a standalone capture. The project `convert_sampler_node` refuses one through the same-capture check, and `nodes.rs:255` plus the test at `standalone_sampler_nodes.rs:342` cover that.
+- **Refusal before minting.** Both `prepare` and `convert_node` run `check_batch` before calling `allocate()`. The tests confirm the snapshots of the sibling and foreign batches are unchanged, and that a reopened authority and a `restore` both fail with `StaleBatch`.
+- **One batch for everything.** The map IDs come from the same batch (`SamplerLibrary.allocation`), so the graph, node and map IDs all share one namespace and one batch.
+
+## Other claims checked and confirmed
+
+- **Separate captures.** Coordinates now use `capture.primary_member_name()`. For project captures that is still `"project"` (`capture.rs:188`), so the V1–V5 coordinate bytes are unchanged. Resource lookup always uses `bindings.capture()`. Standalone events carry the `source` member and are not tied to the export, as the test asserts.
+- **No hydration on standalone.** Hydration is gated on `Profile::RootPatch` only (`nodes.rs:300`). `convert_node` also refuses defensively if a hydration request appears.
+- **Wire isolation.** `SamplerNodeTrace` with `StandaloneRoot` scope stays private inside `StandaloneSamplerNodeTrace`. Three guards refuse it anyway: `emit_checked` (`nodes.rs:454`), its node-binding branch, and `SamplerResourceEvidence::capture`. The closed `ProjectEvidenceScope` keeps the existing policy strings. `ParameterTrace` is not `Clone`, and `emit_report` consumes it, so read-only `scalar_trace()` access cannot reach the old standalone report.
+- **Version and catalogue.** The kernel compares the standalone primary's version and the catalogue revision with the module. The export's own version stays separate.
+- **Setter law.** This is the same Root kernel: `BTreeMap` order, an object ID on any recognized key, binary32 numeric conversion, repair of invalid values to 0, unknown keys skipped, and `None` when the final selection is unavailable.
+
+## Defects
+
+1. **False status line, and the new plan is not linked anywhere (documentation; blocks acceptance of the plan, not the code).**
+   - `phase-10d-standalone-sampler-node-work.md:3` still says "design before implementation", and lines 90-91 still require a focused consultation. This delivery contains the implementation, and this review is that consultation.
+   - Nothing links to the file. There is no reference to it in `phase-10d-work.md` or `NOW.md`.
+   - `phase-10d-work.md:7685-7688` still says node replay "still needs a join between standalone coordinates and the distinct export-bound resources". That now contradicts the delivered stage.
+
+2. **The plan's test list does not match the delivered tests (the plan states them as facts, `phase-10d-standalone-sampler-node-work.md:76-81`).**
+   - "Actual captured WAV/metadata exports": the fixture (`standalone_sampler_nodes.rs:57-75`) has no `metadata.json`. No metadata row, `v1_root` or `native_root` passes through standalone replay.
+   - "Catalogue refusal": only a version mismatch (V1_0) is tested. There is no test where the catalogue revision differs from `bindings.catalogue()`.
+   - "Unknown inputs": no test has an unknown parameter key. The `"unknown source choice"` case is an unknown choice value, not an omitted key.
+   - "Rerun ... the actual standalone corpus": only 7 new and 16 `sampler_resources` tests are reported as passing.
+
+   Either add these tests and runs, or narrow the plan's wording.
+
+3. **The verification falls short of the gate.** This change touches allocation identity and minting, which is boundary-sensitive, so CLAUDE.md requires the core Rust gate plus the evidence gate. 23 targeted tests do not meet that before commit.
+
+## Not blocking (implementation detail)
+
+- `convert_node` can be called twice for the same `path` and will mint two node IDs for one source module. Nothing records which paths were already replayed. The future package-assembly step must refuse duplicates, but nothing currently says that.
+- If replay fails after a node ID is minted, only documentation ("the caller must abort conversion on any error") stops the caller from continuing with the same graph scope and batch. The burned ID is harmless because IDs only increase.

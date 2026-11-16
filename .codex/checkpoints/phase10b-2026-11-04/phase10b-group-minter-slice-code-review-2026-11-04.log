@@ -1,0 +1,33 @@
+I found no blocking defects in the declared 24-file slice. I only read code: I ran no build, test, MCP call or subagent, and changed nothing.
+
+## What I checked and found to hold
+
+- **Public execution fence.** `compile_with_preparation` refuses either non-empty declaration array with `VoiceGroupExecutionUnavailable` (`compile.rs:359`). That happens after validation and before sampler allocation, plan-ID issue and `lower`. The only other caller of `lower` is `lower_group_source_fixture` (`compile.rs:2572`), which is `#[cfg(test)]` and `pub(crate)`. `lookup_original` and `post_lowering_original` are also `#[cfg(test)]`.
+- **Source binding.** The policy is built only from the plan's own `PlanId`, its lowered `NoteTarget.voice_group` and its copied grants (`groups.rs:61`). `range()` refuses a slot from another plan or a target with no group before any slot is touched (`groups/hot.rs:11`).
+- **Disjoint subranges, no lending.**
+  - Grants are sorted by `(producer, instrument)`, and duplicates, zero-length grants and overruns are refused.
+  - Each producer's grants must sum exactly to its span, with checked arithmetic inside `INDEX_SPACE`.
+  - The table path checks the group range lies inside the producer span (`hot.rs:217`). The split path checks `local_start` and the end against the minter's span (`hot.rs:25`).
+  - The minters have no shared mutable counters, and erosion only counts slots inside the group's own range.
+- **No mutation on refusal.** Every policy refusal returns before any slot, `live` or `minted` value changes. `rebuild` refuses after the outstanding-notes check and borrows the table. Both plan-level continuation entry points, `can_continue_plan`, `can_continue_notes` and `accepts_plan_bindings` refuse when a policy is present.
+- **Real-time safety.** The mint path only reads the `Arc` and its arrays: no allocation, refcount change, lock or panic-prone indexing. Splitting and working copies clone the `Arc` off the audio thread. Dropping a minter was already a cold-path rule because of `slots`.
+- **Accounting.** The policy fee is added to `retained_backing_bytes`, `working_copy_backing_bound`, `IdentityConstructionStorageQuote::for_plan`, `ExactAdmissionStorageQuote` (construction only, matching the temporary partition), the transport-activation quote, the session quote, the post-lowering grants copy and `host_table_bytes`. Native `check_graph` refuses more grants than were quoted.
+- **Remaining raw-range constructors.** Every non-test use of `from_admitted_ranges` and `with_generation_ceiling` is now either test code or the inner step of `from_admitted_plan`. The production sites (`StreamControl`, mixed open, exact admission) use `from_admitted_plan`. `rebuild` has only test callers.
+
+## Optional details
+
+1. `GroupPolicy::prepare` uses `Arc::new` (`groups.rs:130`). On allocation failure this aborts instead of returning a typed refusal, and the storage fault hooks cannot reach it. The bytes are quoted, so this is a resilience gap, not an accounting one.
+2. `IdentityGroupStorageQuote::for_shape` adds `bytes::<usize>(2)` and `bytes::<GroupPolicy>(1)` (`groups.rs:50`), while the PCM custody and plan-header quotes use `Layout::extend` plus `pad_to_align`. The results are equal on supported targets, and the test checks this against a real allocation. Using one formula everywhere would remove the need for that argument.
+3. If a grouped note target's scope is not `InstrumentVoice`, lowering returns `PreparationStorageError::Capacity { role: "instrument note target scope" }` (`compile.rs:2325`). That labels a semantic problem as a storage one. Validation's `MissingGroup` check makes it unreachable today.
+4. `GroupRangeEroded` drops the `admitted` and `retired` counts that the old `ProducerRangeEroded` error reported.
+
+## Scope limits (outside this slice's acceptance, but still required for the goal)
+
+- **Stealing.** `IdentityTable::is_full` and `victim` (`hot.rs:690–750`) still cover the whole producer span and ignore groups. The live-ingress steal path (`ingress/offers.rs:492, 580–614`) releases the victim and then mints. With a group policy, that could end a note in group B and then fail the mint for group A. This cannot happen today because `voice_groups::validate` refuses any grouped plan with stealing (`ir/voice_groups.rs:253`). These two functions must become group-aware before that refusal is lifted.
+- **Mixed split minters.** `RangeMinter` has no retained-bytes accessor that includes the policy view, so the full fee per mixed view is still unpriced. The frame already declares this unfinished.
+- **Open-note books.** The activation, loop and mixed-history books still size against the whole producer range, not the group shares. Refusals currently come from the minter working copy before commit, so no state is mutated. This is the declared next step, not a finding.
+- **Native IR pricing.** `check_graph` checks the grant count but not `voice_groups.len()`, and the IR-side voice-group arrays are not part of this slice. That pricing belongs with the native whole-project work.
+
+The unit-only fixture tests show only that the constructor and minters work as described. They do not show that public grouped compilation, host activation or anything in 10B works.
+
+REVIEW_EXIT_STATUS=0

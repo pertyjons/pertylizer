@@ -1,0 +1,11 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+warning: function `scheduler_placement_backing` is never used
+   --> crates/synth_engine_v2/src/schedule/exact.rs:768:15
+    |
+768 | pub(crate) fn scheduler_placement_backing(count: ScheduleEventCount)
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+error: `synth_engine_v2` (lib) generated 1 warning
+error: warnings are denied by `build.warnings` configuration

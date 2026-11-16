@@ -1,0 +1,64 @@
+--- reviewed/crates/synth_engine_v2/src/ir.rs
++++ final/crates/synth_engine_v2/src/ir.rs
+@@ -1198,7 +1198,7 @@
+     /// An empty list is a plan that starts no notes, which is ordinary: a plan can be pure
+     /// automation.
+     pub note_producers: Vec<NoteProducerDeclaration>,
+-    /// Optional named policies; execution remains fenced until source enforcement lands.
++    /// Optional named policies; public execution currently requires an exclusive compiled source.
+     pub voice_groups: Vec<VoiceGroup>,
+     /// Flat disjoint producer shares; no producer can borrow another group's capacity.
+     pub voice_group_grants: Vec<VoiceGroupGrant>,
+--- reviewed/crates/synth_engine_v2/src/schedule/exact/storage.rs
++++ final/crates/synth_engine_v2/src/schedule/exact/storage.rs
+@@ -44,7 +44,7 @@
+     /// Layout only: producer ranges, compiled capacity and stealing policy.
+     /// Instrument-group policy backing is excluded; this pre-plan shape has no
+     /// note targets or group grants. Grouped callers must add a plan-aware policy
+-    /// construction quote. Public grouped compilation remains fenced separately.
++    /// construction quote, including on the admitted exclusive compiled path.
+     pub fn for_producers(
+         events: ScheduleEventCount,
+         ranges: &[crate::quantities::HeldNoteCount],
+--- reviewed/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
++++ final/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
+@@ -45,8 +45,8 @@
+     /// Conservative pre-plan quote for producer capacities and stealing policy.
+     /// Instrument-group backing is excluded: this shape has no note-target or
+     /// grant metadata. Grouped callers must add the corresponding policy
+-    /// construction quote before preparation; public grouped compilation is
+-    /// currently fenced independently of this component quote.
++    /// construction quote before preparation, including on the admitted exclusive
++    /// compiled path.
+     pub fn for_capacity_with_producers<T: ProjectedNoteIntent>(
+         inputs: ProjectionInputCount,
+         ranges: &[crate::quantities::HeldNoteCount],
+--- reviewed/crates/synth_engine_v2/src/ingress/group_tests.rs
++++ final/crates/synth_engine_v2/src/ingress/group_tests.rs
+@@ -1,4 +1,4 @@
+-//! Actual registered source offers, with the public group compiler still fenced.
++//! Registered live source offers while grouped live compilation remains unavailable.
+ use super::*;
+ use crate::{
+     identity::Resolution,
+--- reviewed/crates/synth_engine_v2/src/stream/group_tests.rs
++++ final/crates/synth_engine_v2/src/stream/group_tests.rs
+@@ -1,4 +1,4 @@
+-//! Actual grouped activation/loop sources before public group execution is enabled.
++//! Grouped activation/loop sources, including still-unavailable mixed source populations.
+ use super::*;
+ use crate::{
+     ir::NodeId,
+--- reviewed/crates/synth_engine_v2/src/compile.rs
++++ final/crates/synth_engine_v2/src/compile.rs
+@@ -2595,8 +2595,8 @@
+ #[cfg(test)]
+ pub(crate) mod resource_original;
+ 
+-/// Unit-only lowerer fixture for testing source policy before public grouped
+-/// execution is enabled. Integration/application code cannot reach this helper.
++/// Unit-only fixture for source populations not admitted by the public compiler.
++/// Integration/application code cannot reach this helper.
+ #[cfg(test)]
+ pub(crate) fn lower_group_source_fixture(
+     ir: &GraphIr,

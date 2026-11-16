@@ -1,0 +1,243 @@
+# V2 module readiness and comparison project selection
+
+Status: Source audit reviewed on 2026-11-12; targeted verification passed.
+No product playback or GUI qualification is implied.
+
+## Scope and acceptance
+
+This is step 1 of the maintainer's old/new application comparison preparation.
+It does not activate Phase 11, add a pert-ui dependency, change migration policy,
+or qualify production playback. The old and new applications will use separate
+project copies; no live bidirectional model synchronization is proposed.
+
+The falsifier is a missing current ModuleType, a catalogue/model entry described
+as audible support without an actual route, or a selected project's omission
+being described as faithful conversion. A project name alone is not evidence.
+Blocking review findings are false support claims, missing module coverage or
+unsupported comparison expectations. Optional UI detail does not block this audit.
+
+The [source snapshot and project census](module-readiness-snapshot.json) records
+hashes of inspected files and all 28 corpus inputs. HEAD alone cannot identify
+this dirty worktree. This is a dated inventory; regenerate/review affected rows
+when module, catalogue, compiler-host or corpus inputs change.
+
+## What the counts mean
+
+The current V1 ModuleType enum and parameter inventory both contain 75 types.
+The converter catalogue contains 26: 22 retained source types and four
+observation types. The other 49 have no corresponding catalogue entry. The
+native NodeDefinition has 25 variants because Script and AudioScript use one
+Script definition with distinct domains. These numbers describe coverage, not
+completion percentages. Effects are included as modules; instrument inserts,
+master and return chains additionally need their own route qualification.
+
+Best-effort whole-project conversion can succeed with reported omissions. A
+valid converted document is not proof that all source modules survived. The
+current graph/effect converter explicitly records UnsupportedKind for missing
+catalogue entries. This current behavior must not be confused with historical
+strict-conversion wording in the parameter-field inventory. No policy changes
+are made here; strict standalone import remains a separate contract.
+
+## Status vocabulary
+
+- **Model/save: yes** means a validated native representation exists. It does
+  not assert every source value is losslessly representable or every field has
+  a finished editor. Native factories/operations and specialized Script,
+  Sampler and Matrix operations supply application-side authoring mechanisms.
+- **B**: bounded canonical-to-Core execution mapping exists in the inspected
+  development host under tests/support, with field/topology refusals.
+- **K**: a Core kernel of the same module family exists, but no mapping in that canonical host. Generic utility primitives alone do not earn K.
+- **H**: host input infrastructure exists; authored-node and physical input
+  qualification must not be inferred from it.
+- **O**: observation model and generic Core infrastructure exist; actual
+  subscription/presentation integration is a separate obligation.
+- **M**: model/conversion support, without a mapping in the inspected host.
+- **D**: outside the current native module catalogue/model vocabulary.
+
+No row is a completed pert-ui editor or a qualified native product playback
+path. The cold NativeProjectFiles service does not schedule a renderer.
+The compilation coordinator owns bookkeeping, not a universal compiler.
+Core primitives, the V1 ProjectFile lowerer and the canonical development host
+are distinct paths: evidence from one must not silently qualify another.
+
+## Retained and observation module matrix
+
+For every row below, import is **catalogued, conditional** and model/save is
+**yes**. Conversion diagnostics and domain/reference validation still apply.
+Editing means application/model capability only; pert-ui controls remain to be
+integrated and tested against those operations.
+
+| Source type | Canonical execution status | Actual boundary / next gap |
+|---|---|---|
+| `amplifier` | B | Unity level and unipolar CV in the bridge; nonunity level smoothing is a named refusal. |
+| `audio_input` | H | Host/native-input software exists, but this is not a mapped AudioInput node in the inspected canonical bridge; hardware qualification remains open. |
+| `audio_script` | K | AudioScript kernel exists; uses the native Script definition with audio domain. Canonical owned-patch bridge integration is not established. |
+| `chorus` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
+| `compressor` | B | Native effect mapping includes internal/external detector settings; topology and admitted numeric limits still apply. |
+| `delay` | B | Mono, non-tempo-synced delay in the native effect bridge; other modes are refused. |
+| `distortion` | B | Six modes mapped in the native channel/master effect bridge. Do not inherit older lowerer limitations as the current native-bridge limit. |
+| `envelope` | B | ADSR with unit time scale and zero curve controls in the bridge. |
+| `eq` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
+| `filter` | B | Standard low-pass only, with restricted drive/tracking/morph/modulation fields and resonance range. |
+| `level_meter` | O | Persisted observation intent exists; Core taps/monitoring do not prove a product view subscription. |
+| `lfo` | B | Sine/triangle/saw/square subset; no tempo sync or retrigger in the bridge; modulation route restrictions also apply. |
+| `limiter` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. Generic Core mix/limiting infrastructure is not equivalent module support. |
+| `mixer` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. Generic Core mix/limiting infrastructure is not equivalent module support. |
+| `mod_matrix` | B | Typed model and conversion exist; inspected bridge admits selected LFO-to-filter/oscillator parameter laws, not every hosted source or cable. |
+| `mseg` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
+| `noise` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
+| `oscillator` | B | Sine/saw only in the inspected native bridge; one unison voice and fixed/default controls are required. Full V1 oscillator behavior is not covered. |
+| `oscilloscope` | O | Persisted observation intent exists; scope buffers and subscribers remain runtime state. |
+| `reverb` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
+| `sampler` | B | Prepared map/zone and PCM tests exist, including corpus maps at two rates; this is not proof of full-song playback. |
+| `script` | K | Control Script kernel exists; no Script arm in the inspected canonical owned-patch bridge. Legacy lowerer evidence is a separate route. |
+| `signal_monitor` | O | Persisted observation intent exists; generic Core Monitor is not proof of this authored node mapping. |
+| `spectrum_analyzer` | O | Persisted observation intent exists; FFT/presentation and production subscription remain separate. |
+| `stereo_output` | B | Level/pan/mute/limiting mapped; dither refused. Graph termination and port restrictions still apply. |
+| `wavetable_osc` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
+
+The exact admission rules live in the source, not this abbreviated table:
+[voice mapping](../../../crates/synth_project_v2/tests/support/owned_patch_native_kinds.rs),
+[envelope/amplifier/sampler composition](../../../crates/synth_project_v2/tests/support/owned_patch.rs),
+[effect mapping](../../../crates/synth_project_v2/tests/support/owned_patch_effects.rs),
+[actual native field-refusal controls](../../../crates/synth_project_v2/tests/support/owned_patch_native_dsp.rs),
+[Matrix mapping](../../../crates/synth_project_v2/tests/support/owned_patch_modulation.rs),
+[Core kinds](../../../crates/synth_engine_v2/src/node.rs),
+[native model](../../../crates/synth_project_v2/src/graph.rs) and
+[authoring factories](../../../crates/synth_project_v2/src/authoring/operations/factories.rs).
+
+## Deferred module matrix
+
+Every row has status **D**: no catalogue entry, no corresponding native module
+representation or editor, and no claimed canonical playback route. Whole-project
+best-effort import reports unsupported content rather than qualifying that
+module. This does not authorize dropping modules in native files or permanently
+removing them from the product. Phase 12 still needs native support or reviewed
+intentional exclusions. Even a generic kernel capable of similar DSP does not
+satisfy the missing model/conversion/mapping contract.
+
+| Source type | Import | Model/edit/save | Canonical playback |
+|---|---|---|---|
+| `additive_osc` | Reported unsupported | Absent | D |
+| `am_formant` | Reported unsupported | Absent | D |
+| `bbd_delay` | Reported unsupported | Absent | D |
+| `beat_detector` | Reported unsupported | Absent | D |
+| `body_resonance` | Reported unsupported | Absent | D |
+| `chaotic_osc` | Reported unsupported | Absent | D |
+| `convolver` | Reported unsupported | Absent | D |
+| `crossover_splitter` | Reported unsupported | Absent | D |
+| `drift_generator` | Reported unsupported | Absent | D |
+| `ensemble_chorus` | Reported unsupported | Absent | D |
+| `envelope_follower` | Reported unsupported | Absent | D |
+| `euclidean` | Reported unsupported | Absent | D |
+| `flanger` | Reported unsupported | Absent | D |
+| `fof` | Reported unsupported | Absent | D |
+| `fooglers` | Reported unsupported | Absent | D |
+| `formant_filter` | Reported unsupported | Absent | D |
+| `fractal_osc` | Reported unsupported | Absent | D |
+| `frequency_shifter` | Reported unsupported | Absent | D |
+| `granular_fx` | Reported unsupported | Absent | D |
+| `granular_osc` | Reported unsupported | Absent | D |
+| `keyboard_panner` | Reported unsupported | Absent | D |
+| `kinetic_modulator` | Reported unsupported | Absent | D |
+| `la_synth` | Reported unsupported | Absent | D |
+| `ladder_filter` | Reported unsupported | Absent | D |
+| `math_oscillator` | Reported unsupported | Absent | D |
+| `mechanical_noise` | Reported unsupported | Absent | D |
+| `mid_side` | Reported unsupported | Absent | D |
+| `modal_resonator` | Reported unsupported | Absent | D |
+| `pad_synth` | Reported unsupported | Absent | D |
+| `phase_vocoder` | Reported unsupported | Absent | D |
+| `phaser` | Reported unsupported | Absent | D |
+| `pitch_tracker` | Reported unsupported | Absent | D |
+| `random_gates` | Reported unsupported | Absent | D |
+| `reverse_gate_reverb` | Reported unsupported | Absent | D |
+| `ring_mod` | Reported unsupported | Absent | D |
+| `shimmer_reverb` | Reported unsupported | Absent | D |
+| `sid_oscillator` | Reported unsupported | Absent | D |
+| `spatial_panner` | Reported unsupported | Absent | D |
+| `spectral_blur` | Reported unsupported | Absent | D |
+| `sub_oscillator` | Reported unsupported | Absent | D |
+| `tilt_eq` | Reported unsupported | Absent | D |
+| `transient_shaper` | Reported unsupported | Absent | D |
+| `turing_machine` | Reported unsupported | Absent | D |
+| `univibe` | Reported unsupported | Absent | D |
+| `vector_mixer` | Reported unsupported | Absent | D |
+| `vocal_tract` | Reported unsupported | Absent | D |
+| `vocoder` | Reported unsupported | Absent | D |
+| `voice_synth` | Reported unsupported | Absent | D |
+| `waveshaper` | Reported unsupported | Absent | D |
+
+## Selected comparison projects
+
+These are selected inputs, not certified playable projects. The source census
+checks type presence only; parameters, routes, scripts, note processing and
+whole-song semantics can still prevent faithful execution. Use the immutable
+source hashes from the existing corpus inventory. Import into a new unsaved
+native owner, retain its conversion report, then save only to a separate V3
+output. Keep source files unchanged.
+
+| Priority | Existing input | Comparison purpose | Readiness / prerequisite |
+|---|---|---|---|
+| First | `corpus/v2-reference/projects/subtractive-voice.ptz` | Basic oscillator/filter/envelope/amplifier/output, editing and save/reopen | All types catalogued, but the source filter has `env_amt: 0.0` while the inspected native bridge requires envelope amount 0.25. Resolve this explicit parameter-law gap before an audio-ready claim. |
+| First | `assets/examples/projects/Chrome & Graph Teaching Demo.ptz` | Graph positions, descriptions and visual organization | Same five source types; useful visual/metadata baseline, not a demand for identical UI pixels or a certified audio match. |
+| First | `assets/examples/projects/echoing.ptz.zip` | Embedded samples, sampler controls and asset identity | Only sampler/output source types. Actual sample-map compilation/PCM controls exist; whole-song/native product playback is separate. |
+| Next | `corpus/v2-reference/projects/mod-matrix.ptz` | LFO routing and modulation editor | All source types catalogued; only selected LFO-to-target laws mapped by canonical bridge. The source also has filter `env_amt: 0.0` versus the host requirement 0.25; inspect field and route admission. |
+| Next | `corpus/v2-reference/projects/instrument-inserts.ptz` | Ordered channel effects and audible parameter edits | Delay/distortion types mapped in bounded effect bridge; the source has filter `env_amt: 0.0` versus the host requirement 0.25 and effects inside the patch. Check field admission and voice-versus-channel graph ownership. |
+| Gap control | `corpus/v2-reference/projects/sends-returns-master.ptz` | Mixer, sends/returns and master processing | The inspected host refuses nonempty return buses before effect mapping (owned_patch.rs, whole-project admission). Reverb is on a return chain and also lacks a mapping. Return routing/admission and the effect are separate gaps; the source also has filter `env_amt: 0.0` versus the host requirement 0.25. These are identified blockers, not an exhaustive readiness proof. |
+| Gap control | `corpus/v2-reference/projects/yams-control.ptz` and `yams-audio-script.ptz` in the same directory | Script editing, diagnostics, compilation and audible state | Core script kernels exist; canonical owned-patch integration is not established by that fact. |
+| Negative control | `corpus/v2-reference/projects/keyboard-panner-stereo.ptz` | Visible unsupported-module handling | KeyboardPanner is outside the catalogue. Conversion success must not be presented as equivalent sound. |
+| Census control | `assets/examples/projects/all-modules-reference.ptz` | Broad module-browser/import diagnostic coverage | A catalogue fixture, not a playable acceptance target; contains 71 of 75 current types. SidOscillator, SignalMonitor, SpatialPanner and TransientShaper are absent. |
+
+The complete per-project type counts and out-of-catalogue types are retained in
+the snapshot. Do not replace the full 28-project conversion corpus with this
+smaller interactive selection. After the first workflow is functioning, add
+`polyphonic-voice-stealing.ptz`, `shared-instrument-tracks.ptz` and
+`tempo-map-arrangement.ptz` from the reference root for lifecycle, shared-source
+and arrangement behavior; they are not certified by simple module presence.
+
+## Comparison criteria and order
+
+1. Before the first real GUI workflow: expose one qualified canonical application
+   owner and renderer adapter for the chosen subset. Keep pert-ui's transient
+   selection/layout state separate from persisted editor metadata and history.
+2. For edits: same typed operation, expected revision, affected identities and
+   undo result. Save/reopen must preserve the converted native semantic digest,
+   assets and editor metadata; fresh publication identities are deliberately
+   excluded from semantic equality.
+3. For visuals: compare visible entities, labels, connections, selection and
+   workflow outcomes. A redesigned toolkit need not reproduce old screenshots
+   pixel for pixel. Test large graphs separately; small examples prove no scale.
+4. For audio: first establish a supported route and exact inputs. Classify exact
+   parity, allowed numerical drift, deliberate semantic change or unsupported
+   scope before comparing samples. A native round trip supplies no V1 parity.
+5. Prioritize first-project blockers before broad module expansion. Then close
+   modulation/effect/Script routes and workflow-specific gaps. Return-bus admission/routing and Reverb are separate
+   early mixer gaps; the inspected host refuses nonempty returns or automation
+   before executing the project. The remaining 49 types require individual product
+   priority or exclusion decisions, not an automatic rewrite before any GUI work.
+
+This selection changes no phase exit or approval boundary. Concrete recovery
+remains a 10D requirement before activation; broader GUI migration and production
+readiness retain the master plan's first-consumer and platform gates.
+
+## Evidence and verification
+
+The existing [V3 full-gate receipt](../reviews/phase-10d-v3-publication-quality-result.txt)
+covers the preceding source snapshot. This audit additionally reruns the actual
+`best_effort_corpus::` tests in `native_project_parameters`. Those tests cover
+inventory fidelity, 28-project conversion/native round trips and sample-map
+compilation; they are not full-song playback tests. The six corpus tests pass. The targeted native field-refusal test also passes;
+it exercises the filter envelope-amount refusal among other field controls.
+Documentation/evidence validation and all 52 documentation checker tests pass.
+The [check receipt](../reviews/module-readiness-checks.json) records commands
+and log hashes.
+
+The [independent read](../reviews/module-readiness-review.txt) and
+[focused reread](../reviews/module-readiness-focused-review.txt) found no
+remaining blocking defects after the return-bus and parameter prerequisites
+were made explicit. Final low-severity wording/citation corrections received
+author self-audit; they preserve the reviewed unsupported-playback conclusion.
+All 75 Markdown rows match the source snapshot, and inspected source and
+project-file hashes were checked directly. No Rust code, manifest, corpus file
+or runtime behavior was changed.

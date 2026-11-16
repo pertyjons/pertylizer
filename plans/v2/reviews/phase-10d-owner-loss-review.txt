@@ -1,0 +1,28 @@
+**No blocking defect found** in the bounded return-owner and unknown-field repair. I read the files in the frozen tree directly. I did not hash them against the SHA list or run any commands.
+
+**Is every omitted path really a whole source value that the trace discards?**
+- **Return buses:** `prepare_project_returns` (`return_set.rs:102-113`) skips every entry that isn't `Unique`, and `continue` comes before any controls, metadata or `ReturnBus` construction. So no native value comes from a duplicate, missing-ID, invalid-ID or invalid-owner bus, and neither duplicate wins.
+- **Nothing else reports inside a dropped bus.** Return effects, sends, automation and Mod Grid targets that point at a dropped bus record rows at their own carrier paths (for example `return_bus_effects`, `global_effects/source.rs:178-258`), not under `/song/return_busses/N`. The pool entry path comes from the census, so the positional-song form (`"15"`, `census.rs:61`) binds correctly as well.
+- **Unknown fields:** `ProjectSourceRecord::capture` (`records.rs:573-594`) marks a field unknown only when its name, or its position in a positional record, isn't in the kind's field list. `field()` refuses undeclared names (`records.rs:617`), so no interpreter can read a value that was classified unknown. The `INSTRUMENT` and `PATCH` lists are pinned to the V1 structs (`best_effort_project.rs:373`).
+- **No double reporting:** `patch_metadata.rs:263-269` collects only author-level unknown fields and leaves patch-level ones to the outer converter. Patch settings use their own record kind.
+
+**Noncomplete V4 output:** it stays identical. When there is no project state, `omit_interpreted_value` goes to `record_interpreted`, which goes to `record(path, …)` because a project conversion never sets `captured`. `project` and `captured` are only ever set by separate constructors (`report.rs:746`, `778`).
+
+**Complete mode:** `record_at_interpreted` doesn't expand leaves itself because `captured` is `None`. `omit_at_interpreted_value` then adds one `DependentOmission` row per leaf with `Interpreted` ownership, which is exactly what `project::State::finish` requires. It uses the same leaf index as the coverage check (`capture.rs:174-194`). The trailing-`/` prefix stops `/…/0` from matching `/…/01`.
+
+**Limits and error poisoning:** every row still goes through `record_checked`, so the entry budget and `sources::validate` still apply. Any error sets `failed` (`record_inner`), and the return trace also wraps its errors in `reject`. No new allocation path escapes those bounds.
+
+**Tests:** both call the real complete producer (`prepare_project_conversion`, then `.validate()`). The before-repair output shows both failing with `ProjectCoverage` at the stated pointers. Each check binds the path, the raw `original` text and the omission reason. The duplicate-winner, valid-sibling and whole-document-equality checks are each able to fail.
+
+**Optional, not blocking:**
+- The 1.0/1.1 loop only uses object-form songs and instruments. Positional song and instrument records aren't exercised.
+- The return check for no false omission uses `starts_with("/song/return_busses/4")`, which would also match `/40`. That's harmless with five entries.
+- Other trace sites still collect `UnknownField` rows in the old way, for example `return_controls.rs:190` and `track_controls.rs:282`. I didn't check whether they emit through the same generic-record path; they are outside the declared scope.
+
+**Not inspected or not established:**
+- Whether the frozen files match the SHA list.
+- The shape of the `rich_source::project()` fixture, i.e. whether its instrument and patch are objects (the test's `.as_object_mut().unwrap()` depends on it).
+- How the census decides the disposition for `{"id":null}` (both `MissingIdentity` and `InvalidIdentity` map to `InvalidIdentity`, so it doesn't change the reason).
+- Whether the tests, `cargo fmt --check` (`source_law_owner_losses.rs:59-60` is longer than 100 characters inside `matches!`) or Clippy pass. I'm not inferring results from the separate pipeline.
+
+This review does not cover the rest of 10D or source-law, the production app or recovery, pending contracts or dependency edges, or the main gate.

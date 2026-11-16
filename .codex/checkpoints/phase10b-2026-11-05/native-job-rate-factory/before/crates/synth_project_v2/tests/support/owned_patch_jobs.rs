@@ -1,0 +1,906 @@
+//! Closed development-host job consumers using actual native audio, not mock work.
+use super::*;
+#[path = "owned_patch_wav.rs"]
+mod wav;
+use sha2::{Digest, Sha256};
+use synth_engine_v2::{
+    host::session::transfer::{SessionControl, SessionTransferLimits},
+    render::AudioBlockMut,
+    time::SampleTime,
+};
+use synth_project_v2::{
+    assets::PcmShape,
+    authoring::{
+        application::ApplicationService,
+        jobs::*,
+        revision::{ExpectedRevision, ProjectRevision},
+    },
+    automation::SongTick,
+    occurrence::{PlacementPass, TransportPass},
+    timeline::Placement,
+};
+
+#[derive(Clone, Copy)]
+enum AudioJobKind {
+    Render,
+    Analyze,
+    ExportWav,
+}
+#[derive(Clone, Copy)]
+#[must_use]
+struct ResultQualificationCount(usize);
+impl ResultQualificationCount {
+    const fn new(value: usize) -> Self {
+        Self(value)
+    }
+    const fn get(self) -> usize {
+        self.0
+    }
+}
+struct NativeJobOptions {
+    kind: AudioJobKind,
+    shape: PcmShape,
+    source_stop: SongTick,
+    host: HostProfile,
+    limits: NativeLimits,
+    mix: MixPolicy,
+    transfers: SessionTransferLimits,
+    qualifications: ResultQualificationCount,
+    destination: Option<std::path::PathBuf>,
+}
+impl JobMaterial for NativeJobOptions {
+    fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
+        size_of::<Self>()
+            .checked_add(
+                self.destination
+                    .as_ref()
+                    .map_or(0, |path| path.as_os_str().len()),
+            )
+            .map(JobBytes::new)
+            .ok_or(JobError::Limit("native options bytes"))
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+struct SignalMagnitude(f64);
+impl SignalMagnitude {
+    fn new(value: f64) -> std::result::Result<Self, JobError> {
+        if value.is_finite() && value >= 0.0 {
+            Ok(Self(value))
+        } else {
+            Err(JobError::Execution {
+                stage: JobStage::Analysis,
+                message: "non-finite audio magnitude".into(),
+            })
+        }
+    }
+}
+enum NativeJobOutput {
+    Render(Vec<f32>),
+    Export(wav::WavArtifact),
+    Analysis {
+        peak: SignalMagnitude,
+        rms: SignalMagnitude,
+    },
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OfflineRenderer {
+    NativeExact,
+}
+struct NativeJobResult {
+    revision: ProjectRevision,
+    renderer: OfflineRenderer,
+    shape: PcmShape,
+    mix: MixPolicy,
+    /// SHA-256 over interleaved IEEE float32 little-endian samples.
+    digest: OutputDigest,
+    qualifications: Vec<Disposition>,
+    output: NativeJobOutput,
+}
+impl JobMaterial for NativeJobResult {
+    fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
+        let samples = match &self.output {
+            NativeJobOutput::Render(samples) => samples.capacity(),
+            NativeJobOutput::Analysis { .. } | NativeJobOutput::Export(_) => 0,
+        };
+        samples
+            .checked_mul(size_of::<f32>())
+            .and_then(|bytes| {
+                self.qualifications
+                    .capacity()
+                    .checked_mul(size_of::<Disposition>())
+                    .and_then(|qualifications| bytes.checked_add(qualifications))
+            })
+            .and_then(|bytes| bytes.checked_add(size_of::<Self>()))
+            .map(JobBytes::new)
+            .ok_or(JobError::Limit("native result size"))
+    }
+}
+type NativeJobs = JobRegistry<(), NativeJobOptions, NativeJobResult>;
+type Context = WorkerContext<(), NativeJobOptions, NativeJobResult>;
+
+fn preparation(error: impl std::fmt::Display) -> JobError {
+    JobError::Preparation(error.to_string())
+}
+fn selected_sources(
+    snapshot: &ProjectSnapshot,
+    options: &NativeJobOptions,
+) -> std::result::Result<Vec<PlacementSourceRequest>, JobError> {
+    let data = snapshot.document().data();
+    if data
+        .transport
+        .loop_region
+        .is_some_and(|region| region.enabled)
+    {
+        return Err(JobError::Preparation(
+            "offline transport loops are unsupported".into(),
+        ));
+    }
+    let mut requests = Vec::new();
+    for placement in &data.placements {
+        let Placement::Pattern(placement) = placement else {
+            return Err(JobError::Preparation(
+                "offline automation placements are unsupported".into(),
+            ));
+        };
+        let mut ordinal = 0_u64;
+        loop {
+            let pass = PlacementPass::new(ordinal);
+            match snapshot
+                .document()
+                .placement_clock_binding(placement.id, pass)
+            {
+                Ok(binding) if binding.local_end().get() > 0 => {}
+                Err(
+                    synth_project_v2::note_placement_clock::PlacementNoteClockError::Unoccupied {
+                        ..
+                    },
+                ) => break,
+                _ => {
+                    return Err(JobError::Preparation(
+                        "offline placement clock is invalid".into(),
+                    ));
+                }
+            }
+            if requests.len() == options.limits.passes.get() {
+                return Err(JobError::Limit("offline placement passes"));
+            }
+            requests.push(PlacementSourceRequest::new(
+                placement.id,
+                pass,
+                TransportPass::new(0),
+                options.source_stop,
+            ));
+            ordinal = ordinal
+                .checked_add(1)
+                .ok_or(JobError::Limit("placement pass ordinal"))?;
+        }
+    }
+    Ok(requests)
+}
+fn admit<P>(
+    jobs: &mut NativeJobs,
+    service: &ApplicationService<P>,
+    expected: ExpectedRevision,
+    options: NativeJobOptions,
+) -> std::result::Result<JobId, JobError> {
+    match (options.kind, &options.destination) {
+        (AudioJobKind::ExportWav, Some(_))
+        | (AudioJobKind::Render | AudioJobKind::Analyze, None) => {}
+        _ => {
+            return Err(JobError::Preparation(
+                "only WAV export requires an output destination".into(),
+            ));
+        }
+    }
+    let frames = usize::try_from(options.shape.frames().as_u64())
+        .map_err(|_| JobError::Limit("offline frame address"))?;
+    let requested_rate = options.shape.rate().as_device_rate().as_u32();
+    let supported_rate = options.host.capabilities().sample_rate().as_f32();
+    if options.shape.rate().as_device_rate().as_f32() != supported_rate {
+        return Err(JobError::Preparation(format!(
+            "LIMIT-0004: requested {requested_rate} Hz; this prepared native host supports {supported_rate}..={supported_rate} Hz"
+        )));
+    }
+    if options.shape.channels().as_u32() != 2 {
+        return Err(JobError::Preparation(
+            "offline native output requires two channels".into(),
+        ));
+    }
+    if options.host.capabilities().channel_layout() != ChannelLayout::Stereo {
+        return Err(JobError::Preparation(
+            "offline native host requires stereo layout".into(),
+        ));
+    }
+    let current = service.read();
+    let snapshot = current.snapshot();
+    if snapshot.revision().expected() != expected {
+        return Err(JobError::Revision);
+    }
+    let _requests = selected_sources(snapshot, &options)?;
+    let map = sources::tempo(snapshot, options.host, options.limits.clock).map_err(preparation)?;
+    let stop = map
+        .position_of(synth_engine_v2::tempo::MusicalTick::new(
+            options.source_stop.as_u64(),
+        ))
+        .map_err(preparation)?;
+    if stop.as_u64() < options.shape.frames().as_u64() {
+        return Err(JobError::Preparation(
+            "offline source stop does not cover requested render".into(),
+        ));
+    }
+    let samples = frames
+        .checked_mul(2)
+        .ok_or(JobError::Limit("offline samples"))?;
+    let pcm_bytes = samples
+        .checked_mul(size_of::<f32>())
+        .ok_or(JobError::Limit("offline PCM bytes"))?;
+    if matches!(options.kind, AudioJobKind::ExportWav) {
+        let riff_bytes = pcm_bytes
+            .checked_add(128)
+            .ok_or(JobError::Limit("WAV RIFF bytes"))?;
+        u32::try_from(riff_bytes).map_err(|_| JobError::Limit("WAV RIFF bytes"))?;
+    }
+    let qualifications = options
+        .qualifications
+        .get()
+        .checked_mul(size_of::<Disposition>())
+        .ok_or(JobError::Limit("native result qualifications"))?;
+    let retained = size_of::<NativeJobResult>()
+        .checked_add(qualifications)
+        .ok_or(JobError::Limit("offline result bytes"))?
+        .checked_add(match options.kind {
+            AudioJobKind::Render | AudioJobKind::ExportWav => pcm_bytes,
+            AudioJobKind::Analyze => 0,
+        })
+        .ok_or(JobError::Limit("offline result bytes"))?;
+    let outputs = options.destination.iter().cloned().collect();
+    jobs.admit_canonical(
+        service,
+        expected,
+        JobRequest {
+            options,
+            result_reservation: JobBytes::new(retained),
+            items: WorkCount::new(0),
+            frames: WorkCount::new(frames),
+            outputs,
+        },
+        run,
+    )
+}
+
+fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
+    context.checkpoint()?;
+    let options = context.options()?;
+    let capture = context.capture()?;
+    let JobCapture::Canonical(snapshot) = capture.as_ref() else {
+        return Err(JobError::State);
+    };
+    context.progress(JobProgress {
+        stage: JobStage::Preparation,
+        unit: WorkUnit::Frames,
+        completed: WorkCount::new(0),
+        total: Some(WorkCount::new(
+            usize::try_from(options.shape.frames().as_u64())
+                .map_err(|_| JobError::Limit("offline frame address"))?,
+        )),
+    })?;
+    let requests = selected_sources(snapshot, &options)?;
+    context.checkpoint()?;
+    let program = compile(
+        snapshot,
+        &requests,
+        options.host,
+        options.limits,
+        options.mix,
+    )
+    .map_err(preparation)?;
+    if program.dispositions().len() > options.qualifications.get() {
+        return Err(JobError::Limit("native result qualifications"));
+    }
+    let mut qualifications = Vec::new();
+    qualifications
+        .try_reserve_exact(program.dispositions().len())
+        .map_err(preparation)?;
+    if qualifications.capacity() > options.qualifications.get() {
+        return Err(JobError::Limit("native result qualifications"));
+    }
+    qualifications.extend_from_slice(program.dispositions());
+    let stop = program
+        .notes()
+        .projection()
+        .tempo_map()
+        .position_of(synth_engine_v2::tempo::MusicalTick::new(
+            options.source_stop.as_u64(),
+        ))
+        .map_err(preparation)?;
+    if stop.as_u64() < options.shape.frames().as_u64() {
+        return Err(JobError::Preparation(
+            "offline source stop does not cover requested render".into(),
+        ));
+    }
+    context.checkpoint()?;
+    let (mut control, mut audio) = SessionControl::prepare_exact(
+        std::sync::Arc::clone(program.shared_plan()),
+        program.notes().stream().try_copy().map_err(preparation)?,
+        options.host,
+        options.transfers,
+    )
+    .map_err(preparation)?;
+    audio
+        .enqueue(
+            control
+                .prepare_play(SampleTime::ZERO)
+                .map_err(preparation)?,
+        )
+        .map_err(|(_, error)| preparation(error))?;
+    let total = usize::try_from(options.shape.frames().as_u64())
+        .map_err(|_| JobError::Limit("offline frame address"))?;
+    let mut samples = Vec::new();
+    if matches!(options.kind, AudioJobKind::Render | AudioJobKind::ExportWav) {
+        samples
+            .try_reserve_exact(
+                total
+                    .checked_mul(2)
+                    .ok_or(JobError::Limit("offline samples"))?,
+            )
+            .map_err(preparation)?;
+    }
+    let mut hash = Sha256::new();
+    let mut peak = 0_f64;
+    let mut squares = 0_f64;
+    let mut sample_count = 0_f64;
+    let mut completed = 0;
+    let mut buffer = [0_f32; 512];
+    context.progress(JobProgress {
+        stage: JobStage::Rendering,
+        unit: WorkUnit::Frames,
+        completed: WorkCount::new(0),
+        total: Some(WorkCount::new(total)),
+    })?;
+    let block_limit = usize::try_from(options.host.capabilities().maximum_block_size().as_u64())
+        .map_err(|_| JobError::Limit("offline block size"))?
+        .min(buffer.len() / 2);
+    while completed < total {
+        context.checkpoint()?;
+        let frames = (total - completed).min(block_limit);
+        let block = &mut buffer[..frames * 2];
+        block.fill(f32::NAN);
+        audio
+            .render(
+                AudioBlockMut::new(block, frames, ChannelLayout::Stereo).map_err(|error| {
+                    JobError::Execution {
+                        stage: JobStage::Rendering,
+                        message: error.to_string(),
+                    }
+                })?,
+            )
+            .map_err(|error| JobError::Execution {
+                stage: JobStage::Rendering,
+                message: error.to_string(),
+            })?;
+        for sample in block.iter().copied() {
+            if !sample.is_finite() {
+                return Err(JobError::Execution {
+                    stage: JobStage::Rendering,
+                    message: "offline renderer produced non-finite audio".into(),
+                });
+            }
+            hash.update(sample.to_le_bytes());
+            let sample = f64::from(sample);
+            peak = peak.max(sample.abs());
+            squares += sample * sample;
+            sample_count += 1.0;
+        }
+        if matches!(options.kind, AudioJobKind::Render | AudioJobKind::ExportWav) {
+            samples.extend_from_slice(block);
+        }
+        completed += frames;
+        context.progress(JobProgress {
+            stage: JobStage::Rendering,
+            unit: WorkUnit::Frames,
+            completed: WorkCount::new(completed),
+            total: Some(WorkCount::new(total)),
+        })?;
+    }
+    // Cold owners retire outside every DSP call. The registry owns the captured
+    // canonical assets independently of this child stream's fresh engine epoch.
+    drop(audio);
+    drop(control);
+    context.checkpoint()?;
+    if matches!(options.kind, AudioJobKind::Analyze) {
+        context.progress(JobProgress {
+            stage: JobStage::Analysis,
+            unit: WorkUnit::Frames,
+            completed: WorkCount::new(total),
+            total: Some(WorkCount::new(total)),
+        })?;
+    }
+    let output = match options.kind {
+        AudioJobKind::Render => NativeJobOutput::Render(samples),
+        AudioJobKind::ExportWav => {
+            NativeJobOutput::Export(wav::publish(&context, options.shape, &samples)?)
+        }
+        AudioJobKind::Analyze => NativeJobOutput::Analysis {
+            peak: SignalMagnitude::new(peak)?,
+            rms: SignalMagnitude::new(libm::sqrt(squares / sample_count))?,
+        },
+    };
+    Ok(NativeJobResult {
+        revision: snapshot.revision(),
+        renderer: OfflineRenderer::NativeExact,
+        shape: options.shape,
+        mix: options.mix,
+        digest: OutputDigest::from_sha256(hash.finalize().into()),
+        qualifications,
+        output,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::owned_patch_cases::{fixture, limits, profile};
+    use std::time::{Duration, Instant};
+    use synth_core::audio::DeviceSampleRate;
+    use synth_engine_v2::host::session::{SessionCommandCapacity, SessionLimits};
+    use synth_project_v2::{
+        assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate},
+        authoring::{
+            copy::{CopyChoiceCount, CopyEntityCount},
+            operations::*,
+            revision::{OpenInstanceCount, OpenInstanceRegistry},
+        },
+    };
+
+    fn service() -> ApplicationService<()> {
+        let (data, assets) = fixture();
+        let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
+            .open(data, assets)
+            .unwrap();
+        ApplicationService::new(
+            ApplicationCore::new(
+                owner,
+                ApplicationLimits {
+                    operations: OperationCount::new(8),
+                    document_bytes: DocumentByteCount::new(1_000_000),
+                    history_units: HistoryUnitCount::new(16),
+                    retained_asset_bytes: RetainedAssetByteCount::new(1_000_000),
+                    preparation_bytes: PreparationByteCount::new(4_000_000),
+                    copy_entities: CopyEntityCount::new(1024),
+                    copy_choices: CopyChoiceCount::new(1024),
+                },
+            )
+            .unwrap(),
+        )
+    }
+    fn registry() -> NativeJobs {
+        NativeJobs::new(
+            JobLimits {
+                records: JobCount::new(4),
+                queued: JobCount::new(4),
+                workers: JobCount::new(1),
+                captured_bytes: JobBytes::new(4_000_000),
+                result_bytes: JobBytes::new(4_000_000),
+                items_per_job: WorkCount::new(0),
+                frames_per_job: WorkCount::new(32768),
+                artifacts_per_job: JobCount::new(1),
+                path_bytes: JobBytes::new(4096),
+            },
+            &[],
+        )
+        .unwrap()
+    }
+    fn options(kind: AudioJobKind) -> NativeJobOptions {
+        NativeJobOptions {
+            kind,
+            shape: PcmShape::new(
+                SourceSampleRate::try_from(DeviceSampleRate::from(44_100)).unwrap(),
+                SourceChannelCount::try_from(2).unwrap(),
+                SourceFrameCount::try_from(8192).unwrap(),
+            ),
+            source_stop: SongTick::new(1000),
+            host: profile(),
+            limits: limits(),
+            mix: MixPolicy::FloatHeadroom,
+            transfers: SessionTransferLimits {
+                session: SessionLimits {
+                    commands: SessionCommandCapacity::new(4).unwrap(),
+                    command_bytes: PreparedBytes::limit(64_000).unwrap(),
+                },
+                control_bytes: PreparedBytes::limit(1_000_000).unwrap(),
+            },
+            qualifications: ResultQualificationCount::new(256),
+            destination: None,
+        }
+    }
+    fn finish(jobs: &mut NativeJobs, id: JobId) -> JobObservation {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            jobs.poll().unwrap();
+            let observation = jobs.status(id).unwrap();
+            if observation.state.is_terminal() && observation.joined {
+                return observation;
+            }
+            assert!(Instant::now() < deadline, "native audio job did not finish");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+    fn silence(service: &mut ApplicationService<()>) {
+        let snapshot = service.read().snapshot().clone();
+        let edits = snapshot
+            .document()
+            .data()
+            .patterns
+            .iter()
+            .flat_map(|pattern| {
+                pattern.notes.iter().map(|note| {
+                    ProjectOperation::Delete(DeleteEntity::Note {
+                        pattern: pattern.id,
+                        note: note.id,
+                    })
+                })
+            })
+            .collect();
+        let result = service
+            .execute(snapshot.revision().expected(), AtomicEdit::new(edits))
+            .unwrap();
+        assert_eq!(result.operation().effect(), OperationEffect::Complete);
+    }
+    #[test]
+    fn actual_render_and_analysis_keep_captured_audio_after_later_edits() {
+        let mut service = service();
+        let snapshot = service.read().snapshot().clone();
+        let mut jobs = registry();
+        let render = admit(
+            &mut jobs,
+            &service,
+            snapshot.revision().expected(),
+            options(AudioJobKind::Render),
+        )
+        .unwrap();
+        let analysis = admit(
+            &mut jobs,
+            &service,
+            snapshot.revision().expected(),
+            options(AudioJobKind::Analyze),
+        )
+        .unwrap();
+        silence(&mut service);
+        let edited = service.read().snapshot().clone();
+        assert_ne!(snapshot.revision(), edited.revision());
+        jobs.dispatch().unwrap();
+        let first = finish(&mut jobs, render);
+        assert_eq!(first.state, JobState::Succeeded, "{:?}", first.diagnostics);
+        jobs.dispatch().unwrap();
+        assert_eq!(finish(&mut jobs, analysis).state, JobState::Succeeded);
+        let rendered = jobs.result(render).unwrap();
+        let analyzed = jobs.result(analysis).unwrap();
+        let result = rendered.payload.as_ref().unwrap();
+        let analysis_result = analyzed.payload.as_ref().unwrap();
+        assert_eq!(result.revision, snapshot.revision());
+        assert_eq!(result.renderer, OfflineRenderer::NativeExact);
+        assert_eq!(result.shape, options(AudioJobKind::Render).shape);
+        assert_eq!(result.mix, MixPolicy::FloatHeadroom);
+        assert!(
+            result
+                .qualifications
+                .contains(&Disposition::UnqualifiedWholePerformance)
+        );
+        assert_eq!(result.qualifications, analysis_result.qualifications);
+        let NativeJobOutput::Render(samples) = &result.output else {
+            panic!()
+        };
+        assert_eq!(samples.len(), 8192 * 2);
+        assert!(samples.iter().any(|sample| *sample != 0.0));
+        let Placement::Pattern(first) = &snapshot.document().data().placements[0] else {
+            panic!()
+        };
+        let direct_requests = [PlacementSourceRequest::new(
+            first.id,
+            PlacementPass::new(0),
+            TransportPass::new(0),
+            SongTick::new(1000),
+        )];
+        let original_program = compile(
+            &snapshot,
+            &direct_requests,
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .unwrap();
+        assert_eq!(result.qualifications, original_program.dispositions());
+        // The older independent scheduler helper explicitly removes its first
+        // quantum. A job retains that actual startup silence in its full range.
+        let startup = usize::try_from(synth_engine_v2::time::QUANTUM_FRAMES).unwrap() * 2;
+        assert!(samples[..startup].iter().all(|sample| *sample == 0.0));
+        let reference = crate::owned_patch_cases::render(&original_program, 8192);
+        assert!(samples[startup..].iter().eq(reference.iter()));
+        let expected_digest = Sha256::digest(
+            samples
+                .iter()
+                .flat_map(|sample| sample.to_le_bytes())
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(
+            result.digest,
+            OutputDigest::from_sha256(expected_digest.into())
+        );
+        assert_eq!(result.digest, analysis_result.digest);
+        assert_eq!(analysis_result.revision, snapshot.revision());
+        let NativeJobOutput::Analysis { peak, rms } = analysis_result.output else {
+            panic!()
+        };
+        assert!(peak.0 > 0.0 && rms.0 > 0.0 && rms.0 <= peak.0);
+        let muted = compile(
+            &edited,
+            &selected_sources(&edited, &options(AudioJobKind::Render)).unwrap(),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .unwrap();
+        assert!(
+            crate::owned_patch_cases::render(&muted, 8192)
+                .iter()
+                .all(|sample| *sample == 0.0)
+        );
+        assert_eq!(service.read().snapshot().revision(), edited.revision());
+        assert_eq!(service.read().runtime().audible(), None);
+        let render_token = rendered.observation.token.unwrap();
+        let analysis_token = analyzed.observation.token.unwrap();
+        drop(rendered);
+        drop(analyzed);
+        jobs.forget(render_token).unwrap();
+        jobs.forget(analysis_token).unwrap();
+        assert!(jobs.list().unwrap().is_empty());
+    }
+    #[test]
+    fn queued_native_render_cancels_without_output_and_stale_start_refuses() {
+        let mut service = service();
+        let expected = service.read().snapshot().revision().expected();
+        let mut jobs = registry();
+        let id = admit(&mut jobs, &service, expected, options(AudioJobKind::Render)).unwrap();
+        silence(&mut service);
+        assert!(matches!(
+            admit(&mut jobs, &service, expected, options(AudioJobKind::Render)),
+            Err(JobError::Revision)
+        ));
+        assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::Requested);
+        let observation = finish(&mut jobs, id);
+        assert_eq!(observation.state, JobState::Cancelled);
+        assert!(jobs.result(id).unwrap().payload.is_none());
+        jobs.forget(observation.token.unwrap()).unwrap();
+    }
+    #[test]
+    fn occupied_repeat_passes_match_explicit_requests_and_limit_refuses() {
+        use synth_project_v2::{
+            authoring::AllocationAuthority, notes::TickSpan, timeline::LoopMode,
+        };
+        let (mut data, assets) = fixture();
+        let length = data.patterns[0].length.as_u64();
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+        let Placement::Pattern(first) = &mut data.placements[0] else {
+            panic!()
+        };
+        first.loop_mode = LoopMode::Repeat;
+        first.length_override = Some(TickSpan::new(length * 2));
+        let first_id = first.id;
+        let mut second = first.clone();
+        second.id = batch.allocate().unwrap();
+        second.start = SongTick::new(length * 3);
+        second.loop_mode = LoopMode::Clip;
+        second.length_override = None;
+        let second_id = second.id;
+        data.placements.push(Placement::Pattern(second));
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+        let snapshot = crate::owned_patch_cases::capture(data, assets);
+        let mut settings = options(AudioJobKind::Render);
+        settings.source_stop = SongTick::new(length * 8);
+        let expected = [
+            PlacementSourceRequest::new(
+                first_id,
+                PlacementPass::new(0),
+                TransportPass::new(0),
+                settings.source_stop,
+            ),
+            PlacementSourceRequest::new(
+                first_id,
+                PlacementPass::new(1),
+                TransportPass::new(0),
+                settings.source_stop,
+            ),
+            PlacementSourceRequest::new(
+                second_id,
+                PlacementPass::new(0),
+                TransportPass::new(0),
+                settings.source_stop,
+            ),
+        ];
+        assert_eq!(selected_sources(&snapshot, &settings).unwrap(), expected);
+        settings.limits.passes = SourcePassCount::new(2);
+        assert!(matches!(
+            selected_sources(&snapshot, &settings),
+            Err(JobError::Limit("offline placement passes"))
+        ));
+    }
+    #[test]
+    fn invalid_start_options_create_no_job_and_real_compile_failure_keeps_stage() {
+        let service = service();
+        let expected = service.read().snapshot().revision().expected();
+        let mut jobs = registry();
+        let mut short = options(AudioJobKind::Render);
+        short.source_stop = SongTick::new(1);
+        assert!(
+            matches!(admit(&mut jobs, &service, expected, short), Err(JobError::Preparation(reason)) if reason == "offline source stop does not cover requested render")
+        );
+        let mut no_passes = options(AudioJobKind::Render);
+        no_passes.limits.passes = SourcePassCount::new(0);
+        assert!(matches!(
+            admit(&mut jobs, &service, expected, no_passes),
+            Err(JobError::Limit("offline placement passes"))
+        ));
+        let mut wrong_rate = options(AudioJobKind::Render);
+        wrong_rate.shape = PcmShape::new(
+            SourceSampleRate::try_from(DeviceSampleRate::from(48_000)).unwrap(),
+            wrong_rate.shape.channels(),
+            wrong_rate.shape.frames(),
+        );
+        let Err(JobError::Preparation(reason)) = admit(&mut jobs, &service, expected, wrong_rate)
+        else {
+            panic!()
+        };
+        assert!(reason.contains("48000") && reason.contains("44100..=44100"));
+        assert!(jobs.list().unwrap().is_empty());
+        let mut too_small = options(AudioJobKind::Render);
+        too_small.limits.graph_nodes = NodeCount::measured(1);
+        let id = admit(&mut jobs, &service, expected, too_small).unwrap();
+        jobs.dispatch().unwrap();
+        let failure = finish(&mut jobs, id);
+        assert_eq!(failure.state, JobState::Failed);
+        assert_eq!(failure.diagnostics[0].stage, Some(JobStage::Preparation));
+        assert!(jobs.result(id).unwrap().payload.is_none());
+        jobs.forget(failure.token.unwrap()).unwrap();
+        let mut no_qualifications = options(AudioJobKind::Render);
+        no_qualifications.qualifications = ResultQualificationCount::new(0);
+        let id = admit(&mut jobs, &service, expected, no_qualifications).unwrap();
+        jobs.dispatch().unwrap();
+        let failure = finish(&mut jobs, id);
+        assert_eq!(failure.state, JobState::Failed);
+        assert_eq!(
+            failure.diagnostics[0].code,
+            JobDiagnosticCode::ResourceLimit
+        );
+        assert!(jobs.result(id).unwrap().payload.is_none());
+        jobs.forget(failure.token.unwrap()).unwrap();
+    }
+    #[test]
+    fn real_wav_export_keeps_pinned_pcm_and_records_actual_publication_and_sync() {
+        let mut service = service();
+        let snapshot = service.read().snapshot().clone();
+        let mut jobs = registry();
+        let mut token = [0_u8; 16];
+        getrandom::fill(&mut token).unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "pertylizer-native-wav-{:032x}",
+            u128::from_le_bytes(token)
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        let destination = directory.join("render.wav");
+        std::fs::write(&destination, b"previous output").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&destination, std::fs::Permissions::from_mode(0o640)).unwrap();
+        }
+        let mut export_options = options(AudioJobKind::ExportWav);
+        export_options.destination = Some(destination.clone());
+        let export = admit(
+            &mut jobs,
+            &service,
+            snapshot.revision().expected(),
+            export_options,
+        )
+        .unwrap();
+        let render = admit(
+            &mut jobs,
+            &service,
+            snapshot.revision().expected(),
+            options(AudioJobKind::Render),
+        )
+        .unwrap();
+        silence(&mut service);
+        assert_eq!(std::fs::read(&destination).unwrap(), b"previous output");
+        jobs.dispatch().unwrap();
+        let observation = finish(&mut jobs, export);
+        assert_eq!(
+            observation.state,
+            JobState::Succeeded,
+            "{:?}",
+            observation.diagnostics
+        );
+        assert_eq!(
+            observation.publications[0].outcome,
+            PublicationOutcome::Published
+        );
+        assert_eq!(
+            observation.publications[0].durability,
+            Some(PublicationDurability::Synced)
+        );
+        assert_eq!(
+            observation.temporaries[0].outcome,
+            TemporaryOutcome::Removed
+        );
+        jobs.dispatch().unwrap();
+        assert_eq!(finish(&mut jobs, render).state, JobState::Succeeded);
+        let exported = jobs.result(export).unwrap();
+        let rendered = jobs.result(render).unwrap();
+        let result = exported.payload.as_ref().unwrap();
+        assert_eq!(result.revision, snapshot.revision());
+        let NativeJobOutput::Export(artifact) = &result.output else {
+            panic!()
+        };
+        let bytes = std::fs::read(&destination).unwrap();
+        assert_eq!(artifact.bytes.get(), bytes.len());
+        assert_eq!(
+            artifact.digest,
+            OutputDigest::from_sha256(Sha256::digest(&bytes).into())
+        );
+        assert_eq!(
+            observation.publications[0].prepared_digest,
+            Some(artifact.digest)
+        );
+        let mut wav = hound::WavReader::open(&destination).unwrap();
+        assert_eq!(wav.spec().channels, 2);
+        assert_eq!(wav.spec().sample_rate, 44_100);
+        assert_eq!(wav.spec().bits_per_sample, 32);
+        assert_eq!(wav.spec().sample_format, hound::SampleFormat::Float);
+        let samples = wav
+            .samples::<f32>()
+            .collect::<std::result::Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(samples.len(), 8192 * 2);
+        let NativeJobOutput::Render(reference) = &rendered.payload.as_ref().unwrap().output else {
+            panic!()
+        };
+        assert!(samples.iter().eq(reference.iter()));
+        assert!(samples.iter().any(|sample| *sample != 0.0));
+        assert_eq!(result.digest, rendered.payload.as_ref().unwrap().digest);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                std::fs::metadata(&destination)
+                    .unwrap()
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o640
+            );
+        }
+        let export_token = exported.observation.token.unwrap();
+        let render_token = rendered.observation.token.unwrap();
+        drop(exported);
+        drop(rendered);
+        jobs.forget(export_token).unwrap();
+        jobs.forget(render_token).unwrap();
+        let mut cancelled = options(AudioJobKind::ExportWav);
+        cancelled.destination = Some(destination.clone());
+        let id = admit(
+            &mut jobs,
+            &service,
+            service.read().snapshot().revision().expected(),
+            cancelled,
+        )
+        .unwrap();
+        assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::Requested);
+        let cancelled = finish(&mut jobs, id);
+        assert_eq!(cancelled.state, JobState::Cancelled);
+        assert_eq!(std::fs::read(&destination).unwrap(), bytes);
+        jobs.forget(cancelled.token.unwrap()).unwrap();
+        drop(wav);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}

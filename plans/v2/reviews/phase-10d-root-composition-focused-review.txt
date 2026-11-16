@@ -1,0 +1,32 @@
+I checked the repairs against the prior review, the shared fixture, both consumers, the driver loop and the work record; I didn't run anything. All five prior findings are addressed. One concrete defect remains, in the work record.
+
+## Defect
+
+1. **The work record says checks passed that haven't been re-run since this repair.** `plans/v2/phase-10d-work.md:3560-3562` says the root-stage composition control passes "in default and combined JSON builds" and that "Combined project all-target Clippy and the named V1-consumer boundary check are clean." This repair changed all three things those claims rest on:
+   - the composition test and its new shared fixture;
+   - the `crate_boundary.rs` driver, which now runs a second-oracle loop (`:2531-2572`);
+   - a new test in `native_project_parameters.rs`.
+
+   Your brief says the final combined and Clippy runs are still pending, so as written the paragraph claims passes for content that hasn't been checked. The record also doesn't mention the new V1-decoder test. Either mark these runs as pending for the repaired content or record them after they run.
+
+## Prior findings: all addressed
+
+1. **Fixture is now V1-loadable.** It has every field V1 requires: `active_instrument_id`, `next_pattern_id`, `next_track_id`, instrument `channel/volume/pan/muted/solo`, and track `solo`. The new `pertylizer::project::ProjectFile` test decodes it and checks the decoded values.
+2. **Send flags are now meaningful.** `pre_fader: true` and `enabled: false` are the opposite of the V1 serde defaults (`track.rs:22-29`), and both are asserted.
+3. **Insert order is now tested.** The modules appear in source order `dly-2`, `chr-1`, while the explicit order is `chr-1`, `dly-2`. Positions 0 and 1 of `insert_order` are asserted by node definition. A converter that ignored `effect_chain_order`, or looked IDs up wrongly, would fall back to source order and fail.
+4. **Effect sources are now distinct.** The master chain holds a Reverb and return 5 holds a Distortion. The test asserts that return 0 has no effects. It also checks the report paths for the master module and the instrument module.
+5. **Bindings now have two candidates.** With two instruments and two returns, the track uses instrument 9 and return 5, so the second element is the correct answer. A "first element" fallback would fail.
+
+## Consistency checks that hold
+
+- **No false converter claim.** The test's header says "not full project conversion", and the work record (`:3556`, `:3568-3571`) says the same.
+- **Nine traces, one batch.** The composition test emits all nine traces against one `native` and `capture`. It checks before and after that nothing was committed to the authority. Its single `#[test]` matches the driver's `1 passed` summary.
+- **Path include resolves.** `#[path = "../../synth_project_v2/tests/support/root_composition_source.rs"]` points to the shared fixture. Cargo won't treat `tests/support/` as its own test target. `pertylizer` depends on `synth_core` and `serde_json` without making them optional, so the include compiles without default features.
+- **Driver runs both oracles in every combination.** It runs each one separately with `--exact` and requires both `test <name> ... ok` and `1 passed`. This happens for each of the eight feature combinations. It runs with `--no-default-features`, which already works for the existing oracle, so "passes in default build" isn't the configuration the driver checks.
+
+## Weaker spots (not blocking, no false claim)
+
+- **One ordering fallback still passes.** The explicit order `chr-1`, `dly-2` is also the order you get by sorting module IDs alphabetically. A converter that sorted by ID instead of reading `effect_chain_order` would still pass. With only two effects, one of the alternatives always coincides with the explicit order; a third effect would separate all three.
+- **The return-effect path check points at the bus, not the effect.** `/global/return_bus_effects/0/id` is return 5's bus ID, not the Distortion module, which would be `/global/return_bus_effects/0/effects/0/id`. The Distortion's source is only established through the node type assertion.
+- **Second-element identity isn't asserted.** Nothing checks `instruments[1]` and `returns[1]` by name ("Other", "Second"). A reversed output order combined with a "first element" fallback would still pass. That pairing is unlikely.
+- **Minor fixture difference from a real save.** The fixture leaves out `song.next_return_bus_id`, so it defaults to 0 even though return IDs 2 and 5 exist. V1 accepts this, but a real save with returns would have a value of at least 6.

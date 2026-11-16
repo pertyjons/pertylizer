@@ -1,0 +1,44 @@
+Still reviewing: I've read the geometry, preparation, both test files and the supporting asset and region types. I'm writing up the findings now.
+
+## Review: derived PCM geometry
+
+I did not run any tests or Clippy because I had no shell, only Read, Grep and Glob. Everything below comes from reading the code and checking the arithmetic by hand.
+
+### What holds up
+
+- **Interval membership is exact.** Projecting a boundary as `ceil(d·T/S)` gives the smallest derived frame `f` with `f·S ≥ d·T`. So a source interval `[a, b)` maps to exactly the derived frames whose source position falls inside it. The selected region's end projects to `frames()`, and the evaluator never reads past the crop: the last frame lands on source index `floor((frames−1)·S/T)`, which is at most `count−1`.
+- **Quoting and evaluation use the same length.** `prepare_linear` loops over `quote.frames()`, and that value is `geometry.frames()` from one `for_source` call. Storage is checked again against the actual reserved capacity, and `push` stays within `try_reserve_exact`.
+- **No overflow escapes.** The arithmetic is done in u128 (at most about 2⁹⁶ before the add), then checked conversions to u64 and usize. `divisor − 1` can't underflow because `SourceSampleRate` is never zero. Boundaries outside the crop return `Geometry`, empty subregions return `CollapsedRegion`, and nothing is clamped or widened.
+- **Canonical source meaning is unchanged.** Authored regions and asset bytes are never rewritten, and the tests check this.
+
+### Blocker
+
+**1. Derived-grid positions use source-frame types (CLAUDE.md "Newtypes for domain concepts (critical)").**
+- **The problem:** `project_boundary` returns `SampleFrame` and `project_region` returns `SampleRegion` (`geometry.rs:65-92`). `sampling.rs:55` defines `SampleFrame` as an "Offset in source frames", and `SampleRegion` is the serializable type for authored crops.
+- **The consequence:** a projected loop region has the same type as a canonical source region. It can be passed back into `PcmPreparationGeometry::for_source`, `project_region`, `prepare_derived_pcm`, or serialized as an authored region, and the compiler won't object. That is the "implementer cannot use the contract consistently" falsifier.
+- **A related inconsistency:** the same derived grid is measured as `FrameCount` (usize) in `frames()` but as `SampleFrame` (u64) in projected positions.
+- **What's needed:** a dedicated derived-frame position and region type, distinct from the source-frame types.
+
+### Non-blocking gaps
+
+**2. No test checks that the evaluator follows the projection.**
+- `derived_pcm_geometry.rs` tests the projection against an independent oracle, but never runs `prepare_derived_pcm`.
+- The evaluator's own rule, `left = start + floor(f·S/T)` with remainder `f·S mod T` (`preparation.rs:323-339`), agrees with the projection only by reading the code.
+- `derived_pcm.rs` covers just three rate pairs (4→7, 4→8, 4→2) with hand-picked values.
+- A fix would be a ramp source (value = source frame index) swept over rates and crops, asserting that each output frame inside a projected interval came from a source position inside the authored interval. Without it, a future change to the evaluator's rule could break the agreement unnoticed.
+
+**3. The exhaustive sweep can't catch a frame count that is too large.**
+- `derived_pcm_geometry.rs:42` lists expected frames over `0..geometry.frames()`, which is the value under test.
+- If `frames` were one too large, both the oracle and `project_region` would still leave out the extra frame, and the test would pass.
+- The hard-coded counts elsewhere (109, 4, 6, 2, 8/9) do catch this, but the sweep doesn't. Counting `f` with `f·S < 7·T` independently and asserting it equals `geometry.frames()` would close the gap.
+
+**4. `DerivedPcm` doesn't expose its geometry.**
+- To project loop boundaries for a prepared image, a consumer must rebuild a geometry from `source().asset().pcm_shape()`, `key().region()` and `profile()`.
+- Nothing ties that rebuilt geometry to the image. A geometry built for another crop or profile would give positions on a different grid.
+- Storing the geometry in `DerivedPcm` and adding a `geometry()` accessor would make the pairing explicit.
+
+**5. Small points:**
+- `derived_pcm.rs:152` asserts `data.storage_bytes() == quote.storage_bytes()`. That only holds if the allocator returns exactly the reserved capacity. The production code handles extra capacity correctly; only the test assumes it can't happen.
+- The `Numeric` error in `interpolate` is effectively unreachable: with finite inputs and a fraction below 1, the result stays within ±`f32::MAX`. That's harmless, but the error variant suggests a failure mode that no input can trigger.
+
+None of these change the projection's correctness. Finding 1 is the only one I'd hold the commit on.

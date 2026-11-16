@@ -1,0 +1,25 @@
+I found one remaining defect, a gap in the tests. Everything else you asked me to check holds. I only read files: no edits, shell, MCP or delegation.
+
+## Defect
+
+**No registered test fails if the SourceRepair row stops being emitted.**
+
+- **What the repair claims:** a global value that V1 rejects at decode is reported as SourceRepair, never Exact.
+- **The application oracle** (`native_project_parameters.rs`) checks only the trace: `trace.source_wire_recoveries().count() == usize::from(!accepted)`. It never builds a report, so it cannot see whether the SourceRepair row is emitted.
+- **The chain test** (`global_effect_chain.rs:419-451`) works out `repaired` from the report itself. It then checks only that SourceRepair and Exact don't both appear, and that the value is still 0.875. Nothing ties `repaired` to whether V1 actually rejected the value.
+- **The resulting gap:** delete the `if stages.wire_repaired { … SourceRepair … }` block at `parameter_object.rs:558-568`. In the `arbitrary-precision` combinations the trace still records the recovery, so the oracle passes. The emitted report then has an Exact row and no SourceRepair row, so the chain test takes its `else` branch and also passes. That is exactly the false Exact this repair is meant to prevent.
+- **Effect:** the work log says a separate control "pins the final SourceRepair/Exact distinction". It doesn't. It only pins that the two rows are mutually exclusive.
+- **What would close it:** work out the expected result separately from the report. For example, decode `0.875` with a local copy of the untagged V1 type inside the test and assert `repaired == !accepted`. Or have the application oracle emit a report and check for the SourceRepair row.
+
+## Checked, no defect
+
+- **Authored-first selection:** a value V1 rejected at decode is still selected through the same `apply_interpreted` path, so the authored 0.875 stays in the native data. The SourceRepair row sets `normalized = true`, which suppresses Exact. Any other normalisations (numeric, type, setter, canonicalisation, overwrite) are still emitted alongside it. A value whose decode fails still becomes an Invalid/NativeDefault row with no SourceRepair. The policy ID passes `PolicyId` validation (128 bytes max, `[A-Za-z0-9_]`).
+- **Ignored global keys:** they use the same check as active keys. With the bool payloads, `global_effect_chain.rs:85,115` no longer depends on serde features, and `[5]`, the sample object with an extra field, and `null` give the same result in every combination.
+- **Application oracle:** `owner()` and `ModuleType` resolve from the file's existing top-level imports, and the 0.875 comparison is exact in binary. It runs once per feature combination: `serde_json` is a direct dependency of pertylizer, so `--features serde_json/…` is valid. Each run uses `--no-default-features`, `--exact`, the dedicated target directory, and checks the exit status, the test line and the summary.
+- **`crate_boundary.rs`:** the 9 chain and 7 carrier test names and counts match the files.
+- **Self-alias regression (`project_global_effects.rs:309-317`):** this test does exercise the new check at `global_effects.rs:169`. In that test's setup (no returns, a master ID within the high-water mark) both `validate_id` calls pass, so `Context` can only come from the alias check.
+- **Work log:** the `1e40` sentence now says the result depends on the JSON features.
+
+## Outside this repair (not blocking)
+
+The check only runs for `GlobalEffect` lookups. V1 decodes patch-module parameters with the same untagged `ParamValue`, so in `arbitrary-precision` builds an active patch float that V1 rejects is still reported as Exact. This was already the case before this change and is outside the global scope. The work log should record it as a known limitation or a follow-up, since the repair's rule (a value V1 rejects at decode is never Exact) currently applies only to global effects.

@@ -191,11 +191,16 @@ fn references_sample(
     Ok(false)
 }
 
-/// Borrowed upper bound over unique canonical assets in authored sampler maps.
+/// Borrowed upper bound over identical-rate unique full-source images and
+/// differing-rate authored zone images in sampler maps.
 /// Inactive samplers may overcharge; this is deliberately checked before any
 /// decoding or staging allocation. PCM Arc bodies belong to the backing quote,
 /// whereas this material limit counts only interleaved f32 payload bytes.
-fn check_pcm_upper_bound(input: ProjectBindings<'_>, limit: PreparedBytes) -> Result<()> {
+fn check_pcm_upper_bound(
+    input: ProjectBindings<'_>,
+    limit: PreparedBytes,
+    profile: synth_project_v2::assets::PcmPreparationProfile,
+) -> Result<()> {
     use synth_project_v2::assets::AssetEncoding;
     let data = input.snapshot.document().data();
     let mut total = 0u64;
@@ -223,15 +228,64 @@ fn check_pcm_upper_bound(input: ProjectBindings<'_>, limit: PreparedBytes) -> Re
             .ok_or(sampler_core_bridge::BridgeError::Unsupported(
                 "project PCM shape",
             ))?;
+        if shape.rate().as_device_rate() != profile.rate() {
+            // Differing-rate crops need independent images. Counting every
+            // authored zone is conservative even when equal crops later share
+            // a cache image or equal prepared bytes merge globally.
+            for binding in input.iter() {
+                for node in &binding?.instance.patch.graph.nodes {
+                    let NodeDefinition::Sampler(sampler) = &node.definition else {
+                        continue;
+                    };
+                    let Some(map) = data
+                        .sampling
+                        .maps()
+                        .iter()
+                        .find(|map| map.id() == sampler.map)
+                    else {
+                        continue;
+                    };
+                    for zone in map.zones() {
+                        let Some(zone_source) = data
+                            .sampling
+                            .samples()
+                            .iter()
+                            .find(|source| source.id() == zone.sample())
+                        else {
+                            continue;
+                        };
+                        if zone_source.pcm() != sample.pcm() {
+                            continue;
+                        }
+                        let geometry = sampler_core_bridge::source_geometry(
+                            shape,
+                            zone.settings().region(),
+                            profile,
+                        )?;
+                        let bytes = u64::try_from(geometry.frames().as_usize())
+                            .ok()
+                            .and_then(|frames| {
+                                frames.checked_mul(u64::from(shape.channels().as_u32()))
+                            })
+                            .and_then(|values| values.checked_mul(4))
+                            .ok_or(Fault::Overflow("project prepared PCM payload upper bound"))?;
+                        total = total
+                            .checked_add(bytes)
+                            .ok_or(Fault::Overflow("project prepared PCM payload upper bound"))?;
+                    }
+                }
+            }
+            continue;
+        }
         let bytes = shape
             .frames()
             .as_u64()
             .checked_mul(u64::from(shape.channels().as_u32()))
             .and_then(|n| n.checked_mul(size_of::<f32>() as u64))
-            .ok_or(Fault::Overflow("project authored PCM payload upper bound"))?;
+            .ok_or(Fault::Overflow("project prepared PCM payload upper bound"))?;
         total = total
             .checked_add(bytes)
-            .ok_or(Fault::Overflow("project authored PCM payload upper bound"))?;
+            .ok_or(Fault::Overflow("project prepared PCM payload upper bound"))?;
     }
     if total > limit.get() {
         return Err(Fault::ProjectPcmUpperBound {
@@ -277,7 +331,7 @@ impl ProjectGraphQuote {
         limits: &NativeLimits,
         policy: MixPolicy,
     ) -> Result<Self> {
-        check_pcm_upper_bound(input, limits.pcm)?;
+        check_pcm_upper_bound(input, limits.pcm, limits.pcm_profile)?;
         let mut shape = IrStorageShape::default();
         let mut count = 0usize;
         let mut voices = 0u32;
@@ -338,6 +392,7 @@ impl ProjectGraphQuote {
             let bank = sampler_core_bridge::SamplerProgramStorageQuote::for_nodes(
                 input.snapshot,
                 &binding.instance.patch.graph.nodes,
+                limits.pcm_profile,
             )?;
             construction = add(
                 construction,
@@ -657,6 +712,7 @@ pub(crate) fn prepare(
     limits: &NativeLimits,
     policy: MixPolicy,
 ) -> Result<ProjectGraphIr> {
+    check_pcm_profile(host, limits)?;
     if host.capabilities().channel_layout() != ChannelLayout::Stereo {
         return Err(Fault::Project {
             namespace: snapshot.document().data().allocation.namespace(),

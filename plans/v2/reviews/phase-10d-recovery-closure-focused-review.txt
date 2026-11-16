@@ -1,0 +1,39 @@
+Still on the reread: I have read the four repairs and their tests, and here is the report. Code was read only; no gate, test or command was run, and nothing was edited or delegated.
+
+**Verdict:** no blocking defect. All four repairs do what they claim, and none needs a further focused reread. Two low-severity residuals follow.
+
+## Defects
+
+**1. `abandon_recovery_allocation` is refused for a seed that close would still report.**
+- The guard tests `recovery_allocation_failed` (`save/recovery.rs:377`), which `retry_recovery_allocation` clears (`save/recovery.rs:399`) while `failed_recovery_seed` stays set.
+- In that window the call returns `NoFailedRecoveryAllocation`, yet `finish_close_with` would report the same seed as an abandoned allocation (`save/lifecycle.rs:372-377`).
+- The user can only release the known-failed identity by closing, or by running another autosave that fails on the same seed.
+- No custody is lost. Guarding on `failed_recovery_seed.is_some()` would make the two views agree.
+
+**2. The missing-ancestor rule compares literal names, so a case-variant ancestor is still admitted on a case-insensitive filesystem.**
+- `location` keeps missing components as literal names (`native_recovery_root.rs:63-91`), and `admit` compares them with `starts_with` (`native_recovery_root.rs:48-50`).
+- With a root at `/d/ancestor.ptz.zip/native-recovery`, a SaveAs to `/d/ANCESTOR.ptz.zip` passes and creates the obstructing file where the filesystem folds case.
+- The outcome is the one the original finding described: it fails closed, but later admissions error.
+- `same_destination` already acknowledges this limit for missing names (`native_project.rs:131-135`). Linux is unaffected; the backend carries a `cfg(windows)` branch, so other targets are in view.
+- Either document the limit on `admit` or refuse when a missing component matches case-insensitively.
+
+## Verified, no defect
+
+- **Repair 1 (close reports the failed seed):**
+  - `failed_recovery_seed` is set only on a non-retryable `new_recovery_line` failure (`save/recovery.rs:77-81`).
+  - It is cleared only on successful materialization (`:85`), `abandon_recovery_allocation` (`:385`) and `abandon_recovery` of a claimed line (`:345`).
+  - `retry_recovery_allocation` does not touch it.
+  - Every path that drops a `SessionState` goes through `finish_close_with`: `PreparedSaveClose::commit`, `PreparedSaveReplacement::commit`, and the managed cut's `mem::replace` (`save/managed.rs:76-84`).
+  - `ProjectFileRoot::close` returns the receipt unchanged (`save/root.rs:339-346`).
+  - The test at `save/tests.rs:2341-2367` covers close and `replace_new` after retry, and asserts no backend call.
+- **Repair 2 (`RecoveryDiscovery`):**
+  - `Exhausted` is returned only when recovery is disabled or the backend has nothing (`save/recovery.rs:99-113`).
+  - `Inspection` and `Offer` carry the row's ID, and only `Offer` sets the gate.
+  - All callers are migrated, including `tests/support/canonical_save.rs:877`; no `Option`-shaped caller remains.
+  - The test at `save/tests.rs:2369-2393` shows an inspection followed by a later offer, then exhaustion.
+- **Repair 3 (missing ancestors):**
+  - A destination that is a missing prefix of either the freshly resolved root or the initially admitted root is `Reserved` (`native_recovery_root.rs:48-55`).
+  - An existing ancestor directory still passes admission and falls to the ordinary write refusal.
+  - The test at `app_services/native_project/tests.rs:794-812` covers the configured-root branch through SaveAs and shows a later ordinary save still works.
+  - The `self.admitted` branch has no test of its own.
+- **Repair 4 (comment):** `native_recovery.rs:785` now says "original archive bytes", which is true given the capture decode at line 777.

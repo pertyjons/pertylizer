@@ -1,0 +1,53 @@
+No blocking defects. All three prior findings, including the lesser invalid/missing-identity case, are closed. I found two low-severity precision issues in the Mod Grid source evidence. Neither changes a conclusion.
+
+## Closure of prior findings
+
+**1. Absent vs empty optional pool: closed.**
+- An absent pool now resolves to `Missing(InvalidIdentity)` (`bindings.rs:41-43`), the same as `Undeclared` in a present `[]` pool.
+- `genuinely_missing_pattern_graphs_…` checks that both the pattern and note reference paths report `InvalidIdentity` for an absent pool, `[]`, and `[{"id":1}]`.
+- In the ornament test, the "missing" case (absent pool) now expects `InvalidIdentity`.
+
+**2. Unreadable pool activating the dormant rack: closed.**
+- `UnavailablePool` now resolves to `Omitted(DependentOmission)`, so it falls through to the suppression arm with `native_unavailable_pattern_graph_reference_absence_v1`.
+- **Lesser case:** `Undeclared` now suppresses whenever any census entry has no recoverable key (`bindings.rs:47-61`). That covers `InvalidOwner`, `InvalidIdentity` and `MissingIdentity`. `Ambiguous` entries keep their keys, so the earlier ambiguity rule is unaffected.
+- `unreadable_pools_and_unaddressable_declarations_keep_racks_dormant` covers the scalar, `null` and object pools plus `id:"bad"`, a missing id and `[null]`. For each case it checks:
+  - actual V1 `Song` rejects the input;
+  - neither native reference is set;
+  - only the rack graph survives;
+  - both source paths report the expected omission reason;
+  - no activation policy is emitted.
+- I re-derived from `census.rs:315-386` that every one of these inputs reaches the intended branch.
+
+**3. Overclaimed limit control: closed.**
+- **GraphLimit:** the test now requires exactly `GraphLimit`, using a graph whose `id` is `"bad"`. `pooled/source.rs:139` counts every census entry before any identity filtering, so a pass shows the ordering.
+- **RackLimit:** the case with `length:"bad"` gets `RackLimit` from `racks::preflight` (`patterns.rs:516`) before `drafts()` drops the invalid length (`patterns.rs:411-420`).
+- **Pending automation:** this case still compares batch snapshots, so it shows refusal without allocation.
+
+**Boundary driver**
+- The 7 `project_note_bindings` names and the 3 `project_mod_graphs_source` names match their files, and the pass counts match.
+- Both files are in the dev-only oracle allowlist, and `synth_core`/`synth_sequencer` are declared dependencies.
+
+## Mod Grid source evidence
+
+I checked the claims against `mod_grid.rs:458-532`, `song.rs:831-838`, `shared_song.rs:28-33` and `mod_grid_build.rs:57-74`:
+- **First valid writer:** an invalid cable never claims the input. A cable from an unknown or Target node does not shadow a later valid cable.
+- **Invalid source port shadowing:** port names are not checked, so a cable with an unknown port name counts as the first writer.
+- **Exact duplicates:** they collapse to the first occurrence.
+- **Cycle repair:** cables are replayed in source order, and only the cable that closes a cycle (including a self-loop) is dropped.
+- **Node cap:** it is enforced only in `try_insert_node`, so a graph above the cap survives load.
+- **Global assignments:** they survive load, and `build_mod_grid_runtime` ignores them for Global scope, so "dormant" is accurate.
+- **Scope:** the record does not present any of this as native admission or as a producer.
+
+## Defects (low, non-blocking)
+
+**A. The "actual loader" test names point at a different path than the real project open.**
+- All three tests load through `SharedSong::new`.
+- The real V1 project open is the in-place install at `crates/pertylizer/src/project_apply.rs:99-128`, which never calls `SharedSong::new`.
+- Both paths reach the same `Song::rebuild_mod_graphs`, and the extra steps in `project_apply` (rack migration, note-graph rebuild, script recompile) don't touch mod graphs. So the results are equivalent today, but only by inspection.
+- If `project_apply` changes how it sanitizes, these controls won't notice.
+- The work record's wording ("Song decoding and SharedSong publication") is accurate; only the `actual_loader_*` test names and the "load controls" label overstate it.
+
+**B. "Rejection of unknown endpoints" is only tested for the source end.**
+- The record says the controls pin rejection of unknown endpoints (plural). The only case is an unknown source node (`cable(99, 2, …)`).
+- No control has an unknown destination node. `validate` rejects one (`mod_grid.rs:505`), so the claim holds by inspection but is not pinned.
+- Either narrow the wording or add a `cable(0, 99, …)` before a valid writer.

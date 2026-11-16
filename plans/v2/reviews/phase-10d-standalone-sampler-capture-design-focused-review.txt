@@ -1,0 +1,35 @@
+**Verdict: neither the source-authority hole nor the byte-copy ordering defect blocks the new method any longer. I found one false factual reference, and it's only wording.** I made no edits and delegated nothing.
+
+### False factual claim (blocks acceptance only until the wording is fixed)
+
+Frame line 45 says "Metadata.version remains author data". No V1 standalone `Metadata.version` exists:
+- The authored version is the top-level `Patch.version`. It has a serde default (`crates/pertylizer/src/patch.rs:78-80`).
+- `GroupTemplate` has no version field at all (`patch.rs:278-299`).
+- The bundle's `BundleMetadata` has none either (`bundle.rs:33-36`).
+
+The code comment at `source.rs:154` already names it correctly as `Patch.version`. The frame should say `Patch.version` and state that GroupTemplate has no version.
+
+### Source authority: resolved
+
+- **The binding is explicit and qualified.** Absence is defined only relative to the declared export (lines 12–18 and 60–63). Live or original-session equivalence and hydration or audio parity are explicitly disclaimed.
+- **A real V1 sequence backs it, without the frame relying on it.** `load_bundle` clears the session library and installs exactly the bundle's decodable `samples/<id>.wav` under their own IDs (`bundle.rs:178-287`). The bundle-import laws therefore describe a real V1 import of that export. The frame claims no more than that.
+- **The project.json replay claim is true.** For a `ProjectBundle` layout, logical `project` can only come from physical `project.json`:
+  - `admit_member` rejects the literal `project` and sets `primary` only for `project.json` (`capture.rs:369-376`).
+  - `ProjectBundle` is built only through `SourceCaptureBuilder::bundle`.
+  - Every other member keeps its physical name, and `bytes()` returns the exact original payload. Replaying in ordinal order into a fresh builder therefore reproduces the names, bytes, digests, ordinals and aliases.
+- **The producers can consume only the export.** `capture_library_waves` and `prepare_sampler_resources` read only the capture's members and metadata, never the content of `project.json`. All of their bindings check the capture with `Arc::ptr_eq`. Refusing a standalone capture is a new explicit requirement; today an inventory with no resources would just produce empty seeds. The frame states that requirement.
+- **The full goal is not narrowed.**
+  - The standalone constructor guards are still present (`standalone.rs:151`, `standalone/template.rs:110`).
+  - The report refusals are still present (`report.rs:878`, `:1002`, `:1024`, `:1093`).
+  - Line 3 and line 107 keep full Phase 10D active, and the node/report join is explicitly deferred.
+
+### Byte-copy ordering: resolved at the frame level
+
+- The required `decode_standalone_bytes` check comes before the `Arc<str>` allocation. That mirrors `decode_bytes` (`source.rs:126-129`).
+- On the export side, payload and name charges in `admit` come before `capture_payload` copies anything. Line 55 also requires a pre-check of the remaining allowances.
+- The worktree draft still allocates early at `capture.rs:476-477` under the `StandaloneResources` layout that is being removed. That is the draft being replaced, not a frame defect.
+
+### Checked, nothing blocking
+
+- **Cumulative accounting is computable.** The consumed allowances can be derived from the standalone capture's `"source"` name length, its payload length and its index counts. The fresh builder enforces the remaining limits, including the `project.json` plus `project` name charge (`capture.rs:405`).
+- **Two smaller statements are true.** "Report V1 has no source_members" holds: the standalone envelope passes `capture = None` (`report.rs:810`). "Equal-byte captures are different scopes" also holds, because coordinates are bound by `Arc` identity.

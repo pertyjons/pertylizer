@@ -1,0 +1,20 @@
+**Verdict: no blocking correctness defect found in `collection-capability.patch`.** I reviewed it by reading only (I have no shell here), so nothing was compiled or run; the gate still has to prove the build, Clippy and the new test.
+
+## What I checked
+
+- **Applies to current source.** All eight hunks match the current `native_recovery.rs` and `tests.rs` by line count and context, with consistent offsets (+13, +27, +34 in the source; the test append lands on the file's last line, 693).
+- **Head custody.** In `collect`, every `?` sits before or inside `confirm_collection`. After `write_head` returns `Ok` there is no fallible step before `ObservedHead(confirmed)` is returned, and every `remove_obsolete_archives` error, including the final directory sync, goes to `Cleanup { confirmed, .. }`. No path drops the new head.
+- **Certainty.** `Unconfirmed` without `UncertainHead` really means the head was not replaced: `write_with_directory_sync` returns an outer `Err` only before the rename (`atomic/durable.rs:19`), and a post-rename sync failure becomes `UncertainHead` with `previous` and `attempted` intact. `Cleanup` is reached only after both the republished archive and the head are `Durable`.
+- **Selected assets.** `remove_obsolete_archives` skips the location in `confirmed.0.body`, which is the freshly written archive. Unknown names, non-parsing tokens and non-regular entries are still never deleted.
+- **Stale authority.** For a live head the location changes, so the old `live` capability fails `check_head` with `StaleCapability` and only the returned `confirmed` is accepted on retry.
+- **Lock span.** `_operation` is bound in `collect` and lives across both the confirmation and the cleanup.
+- **Regression test.** The obstacle path equals `entry.path()` for that entry, so the `NonRegular(path)` assertion holds. The outcome does not depend on `read_dir` order: whether or not the original archive was deleted before the obstacle was hit, the retry leaves exactly one archive.
+
+## Non-blocking observations
+
+1. **Retired heads get no new capability.** `confirm_collection` does not advance `order`, so for a `Retired` head `confirmed == observed`. `Cleanup.confirmed` is then indistinguishable from the input, and an `UncertainHead` from that write has `previous == attempted`. This predates the patch and is safe (the content is identical), but the future adapter must not assume `confirmed != observed`. The new test covers only the live case.
+2. **`clippy::result_large_err` is unverified.** `CollectionFailure` is `RecoveryError` plus a `Box`, so it is slightly larger than an error type that already passes. I could not measure the size or confirm the workspace lint table; `cargo clippy --workspace --all-targets` will settle it.
+3. **Duplicate text in error chains.** `Cleanup`'s `Display` embeds `{source}` and also exposes it via `#[source]`, so a chain-printing reporter shows the cause twice. Cosmetic.
+4. **Formatting.** Several added lines exceed rustfmt width (the `obstacle` line, the `let Err(...)` pattern, the `matches!` on `confirmed.0.body`). Your planned format step covers this; `cargo fmt --check` would fail on the raw patch.
+
+None of these needs a focused reread. This is a same-family read, so under CLAUDE.md it does not count as the independent review for a Codex-authored persistence change unless you treat me as the qualifying Claude Code reader for that author.

@@ -1,0 +1,42 @@
+**Verdict:** no blocking defect found in the listed scope. Both blockers from the resume review are repaired, and the abandonment/retry custody holds on every path except session close (finding 1). I read the code only; no gate, test or command was run, and nothing was edited or delegated.
+
+This read qualifies as the independent review: fresh context, different family from the Codex author. The proposal is at `plans/v2/phase-10d-recovery-publication-proposal.md`, not under `reviews/`.
+
+## Defects
+
+**1. Closing a session silently releases a failed, unabandoned allocation seed.**
+- After a non-retryable `new_recovery_line` failure the seed stays in `SessionState` with `recovery_allocation_failed` set (`save/recovery.rs:76-80`).
+- `finish_close_with` only walks recovery rows (`save/lifecycle.rs:345-369`). The closed `SessionState` is dropped with its seed, and `SaveSessionClosure.warning` is always `None` (`save/lifecycle.rs:307`).
+- This applies to `close`, `replace_new` and the managed replacement commit (`save/managed.rs:76-84`).
+- `RecoveryAllocationAbandonment` says the identity "may have left files" and that release is an explicit, receipted act (`save/types.rs:256-263`). Close performs the same release with no receipt, so the possibly materialised line directory is unreported.
+- This contradicts the exact-custody contract; it loses no capture and blocks nothing. Either return the unreleased seed in the closure, or document that close releases it silently.
+
+**2. `offer_recovery` cannot signal "exhausted" under incremental discovery.**
+- It returns `Ok(None)` both when the backend has nothing more and when one inspection line was catalogued (`save/recovery.rs:108-110,122-123`).
+- With one line per call, a caller looping until `None` stops at the first inspection line and never reaches a later ordinary offer.
+- The only workaround is diffing `recovery_inspections()` around each call. The resume review listed this as optional; incremental discovery makes it load-bearing for the pending GUI caller. It is fillable, so not blocking.
+
+**3. The root policy does not reserve ancestors of a not-yet-created root.**
+- `admit` rejects only destinations at or under the root (`native_recovery_root.rs:46-50`).
+- A file written at a missing ancestor component of the configured root is admitted. Afterwards `location(&self.configured)` fails with `ENOTDIR`, so every later `admit` and `NativeRecoveryRoot::new` errors.
+- It fails closed, but one admitted save disables all subsequent project admission.
+- Through `NativeProjectFiles` it is reachable only when that ancestor's name ends in `.ptz.zip` (`app_services/native_project.rs:185-189`). It is open at the `SaveBackend` level.
+
+**4. One comment is false as written.**
+- `native_recovery.rs:785` says policy is resolved "before opening any archive bytes", but line 777 has already decoded the line's capture. It is true only of the original's bytes.
+
+## Verified, no defect
+
+- **Seed custody apart from close:**
+  - The seed is minted at admission when recovery is enabled (`save/lifecycle.rs:210-214`).
+  - The only backend allocation call is in `publish_autosave` (`save/publication.rs:165`).
+  - A partial failure retains the seed, and an explicit retry reuses it; the store refuses the existing directory with `AlreadyExists` and never adopts it (`native_recovery.rs:332`).
+  - `abandon_recovery_allocation` requires a failed allocation and no claimed row, returns the seed, and does no backend I/O (`save/recovery.rs:368-385`).
+  - The next `retry_recovery_allocation` mints a new seed (`save/recovery.rs:387-396`).
+  - `abandon_recovery` on a claimed row clears the seed and sets the failed flag, so a materialised identity is never reused (`save/recovery.rs:340-341`).
+- **Resume-review blocker 2:** `abandon_recovery` releases inspection rows, closed failed-cleanup rows and a live session's stale line, and clears the offer gate when applicable.
+- **arm64 flags:** `(1 << 11) | (1 << 15)` matches arm64 `O_NONBLOCK | O_NOFOLLOW`; x86_64 keeps bit 17. The test compares against rustix on the build target (`native_recovery/tests.rs:465-469`).
+- **Selected-head-only uncertain inspection:** `load_uncertain` decodes only the current union member, and a selected retirement returns `NoCapture` (`native_recovery.rs:552-560`).
+- **Incremental discovery in the store:** `RecoveryLines` re-takes the operation lock and revalidates cache identity on each step, and stops after `Busy` or `StaleCapability`.
+- **Mandatory root policy when disabled:** `NativeFileBackend::new` requires the root. `check_destination` admits unconditionally (`save/lifecycle.rs:141-143`), and `load_project` and `write_project` admit again. It resolves the namespace only; no head, archive or lock is touched.
+- **Original handle checks:** `nlink != 1` detaches as `AliasedOriginal`. The `/proc/self/fd` name is re-admitted against the reserved root, and any resolution failure detaches as `Unreadable` (`native_recovery.rs:136-150,800-802`).

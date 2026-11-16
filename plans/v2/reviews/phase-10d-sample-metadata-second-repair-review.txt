@@ -1,0 +1,52 @@
+## Result
+
+Not acceptable yet: the reread finds two narrow defects, both on positional (sequence-form) metadata with excess arity. Everything here is from static reading; I ran nothing and edited nothing.
+
+The main F1 and F2 repairs hold for object-form metadata, and the Exact versus SourceType decision follows the recorded pool precedent.
+
+## Defects
+
+### D1. F1 residual: an excess-arity region sequence that fails only on bounds is still reported as `InvalidValue`
+
+- **Where:** `metadata.rs:753-754` sets `rejected_compound` from `!region_typed(raw, looping)`. `region_typed` includes V1 arity (`metadata.rs:104-112`), but the salvage reader `region()` does not (`metadata.rs:694-702`).
+- **Counterexample:** `samples/1.wav` of 2 frames, otherwise valid row, `"crop":[5,3,9]`. Salvage reads start 5 and end 3 without complaint; the region is absent only because of bounds.
+- **What the report says:** `Omitted InvalidValue` at `/samples/0/crop`, `DependentOmission` on `/crop/0`, `/crop/1`, `/crop/2`, plus the `SourceRepair` and `NativeDefault` rows.
+- **Why it contradicts:**
+  - `"crop":[0,1,9]` in the same table is used by salvage (`SourceRepair` only, no omission).
+  - `"crop":{"start":5,"end":3}` in an untyped table gets `NativeDefault` with no `InvalidValue`.
+  - So the same bounds outcome is labelled a type rejection only when the sequence has an extra element. A loop such as `[1,2,0,7]` outside its crop behaves the same way.
+- **Scope:** both emitters, since they share the flag (`reporting.rs:264`, `:399`).
+- **Test gap:** the new typed-unrepresentable tests use only object-form regions.
+- **Direction:** set the flag where salvage itself fails to read the compound (a `region()` early return), not from V1 typing.
+
+### D2. The empty-pool row claims Exact or a `v1_` policy inside a table the same report marks as V1-rejected
+
+- **Where:** `metadata.rs:221-223` records `empty_metadata` without regard to `out.typed`; `reporting.rs:331-349` then emits Exact or `SourceType`.
+- **Counterexample:** `metadata.json` = `[[],5]`. Root arity fails (`metadata.rs:201`), so the table is `Rejected` and the root gets `Unqualified v1_metadata_table_repair`.
+- **What the report says at `/0`:**
+  - `Exact` to `/sampling/samples` when no WAV decodes;
+  - `Normalized SourceType` under `v1_empty_metadata_pool_then_decoded_samples_v1` when one does.
+- **Why it contradicts:** V1 discards this whole file, so neither is a V1-applied reading. `leaf()` suppresses Exact for salvaged rows for exactly this reason (`metadata.rs:310`), and `phase-10d-sample-library-work.md:56-58` says salvage never claims Exact.
+- **Scope:** only positional roots with excess elements; object roots cannot be untyped with an empty `samples`.
+- **Direction:** gate the Exact/`SourceType` choice on `typed`, with a `SourceRepair` disposition otherwise. This needs an explicit decision, because the plan text covers selected-row leaves and not the container.
+
+## Lesser findings
+
+- **Exact is keyed on the trace, not the candidate.** `reporting.rs:338` tests `self.expected.is_empty()`, while the precedent in `pool_defaults.rs:65-76` tests the native destination. `emit_checked` only proves expected ⊆ candidate. I did not establish whether a complete-project candidate can hold samples outside the library trace.
+- **The Exact branch has no assertion.** It is reached only by `resource_review_metadata_compound_unknown_fields…`, which checks `/future/a` and `verify_candidate`. Every empty-table assertion includes a WAV and so pins only `SourceType`.
+- **Competing claims on truly rejected compounds remain.** For `"crop":{"start":{"x":1},"end":3}`, `/crop/end` carries `DependentOmission`, `SourceRepair` and `NativeDefault`, and `/crop/start/x` is likely emitted as `DependentOmission` twice. The captured path already had this shape; no test pins it.
+
+## What holds
+
+- **F1, object form:** inverted, empty, past-the-end and outside-crop regions now produce `NativeDefault` with no `InvalidValue`, in both emitters. Truly rejected compounds (name, root_note, a compound start or end, a loop missing crossfade) keep `InvalidValue`.
+- **F2:** the shared census no longer pushes a trace row. `emit_captured_report` never reads `empty_metadata`, so the captured report keeps only its `EmptySourceContainer` evidence, and both paths resolve the same coordinate (`/samples` or `/0`).
+- **Exact versus SourceType:** this matches `phase-10d-work.md:3472-3477` and `:3485-3486` and the `…_then_derived_…` naming in `pool_defaults.rs:84-100`, subject to D2.
+- **Native values:** the diff touches no value computation.
+
+## Scope limitations
+
+- **Checks:** `results.json` shows `cargo fmt --check`, package Clippy and five suites at exit 0. Logs `06`–`08` also show `project_mod_grids`, `standalone_sampler_nodes` and `instrument_preparation` passing, though `08` was not yet in `results.json` when I read it. All seven new tests pass.
+- **Not shown:** a full `cargo test -p synth_project_v2`, the feature-specific runs, and the documentation gate.
+- **Not reread:** the `nodes.rs` change and the non-complete report rows it adds were outside the three requested points.
+
+This read does not establish source-law completeness or phase acceptance.

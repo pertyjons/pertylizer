@@ -1,0 +1,24 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.65s
+     Running tests/instrument_preparation.rs (target/debug/build/synth_project_v2/bb471f2aa63fffcf/out/instrument_preparation-bb471f2aa63fffcf)
+
+running 16 tests
+test composed_owner_keeps_controls_metadata_graph_order_output_groups_and_unknown_fields ... ok
+test missing_sampler_scope_is_a_fatal_handoff_instead_of_an_unsupported_kind_omission ... ok
+test instrument_set_binds_forward_and_cyclic_sidechains_and_reports_every_retained_owner ... ok
+test a_constructed_omitted_owner_cannot_be_reported_as_absent ... ok
+test positional_instrument_and_patch_records_keep_indexed_source_paths_end_to_end ... ok
+test resources_from_the_same_capture_in_another_batch_are_rejected_before_construction ... ok
+test sampler_resources_compose_in_the_original_owner_batch_and_emit_the_v5_report ... ok
+test instrument_set_omits_all_colliding_and_broken_owners_without_replacing_sidechain_targets ... ok
+test whole_project_sidechain_pass_can_bind_after_independent_instrument_construction ... ok
+test decoded_wave_assets_and_selected_sampler_maps_survive_composition_with_v5_only_reporting ... ok
+test empty_instrument_projection_keeps_unavailable_census_and_rejects_source_budget_and_field_limits ... ok
+test instrument_set_report_refuses_removed_owners_and_added_owners_after_an_empty_preparation ... ok
+test foreign_resources_fresh_batches_and_trusted_graph_limits_fail_without_committing ... ok
+test default_tampering_and_child_budget_failure_poison_the_aggregate_report ... ok
+test missing_or_unreadable_required_patch_returns_same_batch_and_does_not_lose_valid_siblings ... ok
+test instrument_set_checks_original_batch_repairs_unavailable_pools_and_aborts_on_late_child_failure ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+

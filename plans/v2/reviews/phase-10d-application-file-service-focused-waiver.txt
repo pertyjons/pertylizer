@@ -1,0 +1,17 @@
+Fresh-context same-family focused repair review
+
+No defects found in the scoped repairs.
+
+Review performed under the fresh-context, same-family waiver because Claude
+focused rereview failed at its usage limit (exit 1; retained unavailability
+receipt). This is not a qualifying cross-family review. Windows runtime
+behavior and directory synchronization remain unqualified.
+
+Scope: two-absent-destination refusal after resolved-path equality, custody
+regression test, destination-resolution test naming, Windows-only dependency
+boundary test, and plan/proposal wording corrections. Reader did not author
+these changes and reviewed them directly without delegation or mutation.
+
+Author note: this waiver cannot authorize a merge to main or a release. Any
+commit of this change must name the waiver and the unavailable qualifying
+reader in its message, as AGENTS.md requires.

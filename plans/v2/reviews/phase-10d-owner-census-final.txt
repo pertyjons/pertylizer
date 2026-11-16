@@ -1,0 +1,38 @@
+I found one remaining defect in the same class as the blocking finding, plus two low items. The blocking finding is repaired for absent members, and both earlier low items are fixed. This was a read-only review: I ran no tests, Clippy or feature drivers, and did not open `.codex`.
+
+## Remaining defect: a short positional Song still makes an optional pool look `Absent`
+
+`census.rs:341-343` decides `MissingRequired` or `Absent` only from whether that pool is required. A positional Song is different, because V1's derived Song reader rejects any array that ends before its last required position. In `song.rs:360-398` the last required field is `default_time_signature` at position 13, which has no `#[serde(default)]`. Positions 7 and 10-12 are also required. So V1 rejects every positional Song shorter than 14 elements.
+
+The consequence:
+- **Sections (position 8):** this pool can only be missing when the Song has 8 or fewer elements, and V1 always rejects such a Song. A positional Song with no sections is therefore never valid V1 input. The census still reports `Absent`, and `resolve` returns `Undeclared`.
+- **Return buses, Note Grids and Mod Grids (positions 15, 17 and 19):** these are legitimately absent only when the Song has 14 or more elements. In a shorter Song they are reported `Absent`/`Undeclared` although V1 rejects the Song.
+
+Example: `"song":[]` gives `MissingRequired` for Track and Pattern, which is correct. In the same census, Section, ReturnBus, NoteGraph and ModGraph are `Absent`, and looking up any of their keys returns `Undeclared`. That is the same false source claim the focused review blocked: a pool V1 never reads is called readable and empty.
+
+An object Song is not affected. There the absence is a fact about that member alone, and V1 fills in the default.
+
+The plan claims "including short positional Songs" for the three required pools, which is true. The general sentence "optional absent pools remain distinct" (`phase-10d-work.md:1771`) does not hold for positional Songs. No test covers optional pools in a short positional Song; the `"song":[]` case at `project_census.rs:462-474` checks only Track. I treat this as blocking under the same reasoning as the original finding. If the census is meant to ignore whether the Song as a whole is valid, that should be stated, and the object-Song case would then need the same statement.
+
+## Low (does not block)
+
+- **The real-V1 refusal check has no positive control and does not check the cause** (`best_effort_project.rs:237-269`):
+  - The broken input is built from `normalized`, the object form produced by serializing the accepted `ProjectFile`. The test never confirms that V1 accepts `normalized` itself; only the positional `root` is deserialized successfully (line 280).
+  - `is_err()` accepts any error, not specifically a missing `instruments`/`patterns`/`tracks` field. So the test does not prove that removing the field caused the refusal.
+  - Removal is tested only in the object form. Positional truncation is never checked against real V1, neither the refusal nor `MissingRequired` at `/song/3` or `/song/5` in a non-empty short Song. The model test covers only `"song":[]`. The code path is shared, so the risk is low.
+- **Optional-pool coverage is uneven:**
+  - Section `Absent` is never asserted; Section is only tested as `Invalid` (`project_census.rs:276`).
+  - ReturnBus `Absent` is asserted (line 275), but nothing checks that it resolves to `Undeclared`.
+  - Only NoteGraph and ModGraph are tested for both `Absent` and `Undeclared` (lines 530-544).
+
+## Checked, no defect
+
+- **Required pools:** instruments, patterns and tracks report `MissingRequired` when missing (`census.rs:43-45, 342`). `resolve` returns `UnavailablePool` for every disposition except `Present` and `Absent` (`census.rs:310-315`).
+  - Tests: `project_census.rs:238-242` (missing instruments), `472-474` (`"song":[]` Track) and `479-494` (Instrument, Track, Pattern including `"song":[]`).
+  - The two tests the focused review flagged as pinning the old behaviour are fixed.
+- **V1 field rules:** `ProjectFile.instruments` (`project.rs:25`), `Song.patterns` and `Song.tracks` (`song.rs:370, 374`) have no serde default. The four optional pools all have `#[serde(default)]`.
+- **Real-V1 control:** it removes each required field, expects V1 to reject the result, then checks `UnavailablePool(MissingRequired)` using the key from the complete project's census. It runs for both 1.0 and 1.1.
+- **Include pin:** `crate_boundary.rs:1450-1460` asserts that `tests/native_project_parameters.rs` is the only file including `support/best_effort_project.rs`, in the same way as the sibling helpers. That file includes it at line 13903.
+- **Stale paragraph:** `phase-10d-work.md:1754-1758` now reads as historical ("At the initial checkpoint … the ten-control repair below supersedes that count").
+- **Driver:** the ten test names and the `10 passed` summary line still match `project_census.rs`.
+- **No regressions:** nothing changed in the earlier conclusions on positional records, identity leaves, ambiguity, source context or limits, and the shared bounded-array reader is unchanged.

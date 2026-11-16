@@ -1,0 +1,29 @@
+The review found **two blocking defects**. Both concern self-referencing and cyclic sidechains. Retained-target proof, numeric and positional source handling, report poisoning and the final retained-set check found nothing blocking.
+
+## Blocking
+
+**B1. V1 never ran self or cycle-closing sidechains, but the conversion keeps them with no report of the difference.**
+- **What V1 does.** V1 loads instruments in source order (`project_apply.rs:91`) and sends `SetSidechainSource` for each (`project_apply.rs:973-978`). The engine handler rejects any edge that would close a chain (`synth_engine.rs:1204-1214`), using `sidechain_chain_contains` (`:1912-1934`). A self reference is always rejected, because the walk starts at the instrument it is looking for. In a cycle, only the edge that closes it in source order is rejected; earlier edges stay.
+- **What V1 saves.** The snapshot copy applies the same rejection (`control_snapshot.rs:91-99`), and saving reads that snapshot (`project_apply.rs:694`). So V1 itself never writes a self or cyclic reference. Such files come from outside edits. The work log's "retain authoring intent" claim is therefore not supported by V1.
+- **What the converter does.** `sidechain.rs:211-225` installs a Channel/PreFader tap for any target that was kept, including itself. The report rows are the same as for a tap V1 actually ran: `Normalized{SourceType}` plus the generic `v1_sidechain_previous_callback_timing` diagnostic. A reader cannot tell a route V1 ran from one V1 refused. The 2026-10-26 approval requires differences to be reported, so this is an unreported difference that changes V1 behaviour.
+- **Why the timing diagnostic is also wrong here.** The existing V1→V2 lowering (`lowering/render.rs:879-924`) wires the sidechain as a graph edge in the same processing block. ADR-0033 rule 3 refuses zero-delay cycles. So for these edges, a timing difference is not the real issue: they likely cannot run in V2 at all.
+- **Fix needed.** Either copy V1's order-dependent acceptance and omit the rejected edges, or keep them with a dedicated diagnostic per rejected edge. The kept/omitted relation must be rechecked when the report is emitted.
+
+**B2. The actual-V1 test certifies a self reference using a setter that skips V1's cycle check.**
+- In `best_effort_project.rs:954-1043`, the root instrument has id 0 (`owner_rows`, `:433`). The `Some(0)` case is therefore a self reference: the comment at `:980` says so and no target row is added.
+- The test expects `converted.tap()` to be the instrument's own channel. Its V1 witness is `synth_engine::instrument::Instrument::set_sidechain_source_id` (`:1020-1028`), a plain field setter (`instrument.rs:706`). It is not the engine command that V1's load path uses, and that command rejects this input.
+- The test therefore claims agreement with actual V1 for a value V1's loader drops. No test covers a two-instrument cycle against V1, and `tests/sidechain.rs:144-153` never emits a report for its cyclic case.
+
+## Checked, no blocking defect
+- **Retained-target proof:** the five owner IDs are matched against the live batch and authority. Duplicates and supplied instruments with mismatched IDs are rejected. Reserved-but-unconstructed targets produce `DependentOmission`. At report time the candidate must match the retained set exactly, all five IDs are rechecked, and so is the final tap. A target added after an omission and swapped channel IDs both fail.
+- **Numeric handling:** `Option<u64>` follows V1's `Raw` field type, and the census reads instrument IDs (a plain u64 wrapper) through the same serde_json path. Zero and full u64 values are real IDs. Negative numbers, strings, overflow and floats are `InvalidValue` with `NativeAbsence`. Missing and explicit `null` stay distinct.
+- **Positional records:** index 20 matches V1's `Raw` field order (`patch.rs:840-876`), via the bounded record reader.
+- **Report poisoning:** every failure goes through `report.reject`, and the tests confirm `finish()` then fails, including foreign source and a zero budget.
+
+## Optional
+1. `AbsentPool` and `UnavailablePool` map to `DependentOmission`, but they cannot occur for the required instruments pool. If they ever could, the label would be wrong because nothing was omitted upstream.
+2. Report tests match substrings rather than whole rows. For example, the `exact` case does not assert that no `native_absence` or omission row was also emitted.
+3. `construction_rejects_…stale_batch…` only uses a sibling batch, never a stale one after restore or commit. All its checks are `is_err()` without checking which error.
+4. The positional fixture (21 elements, null leaves, no `patch`) is a record V1 would refuse. It is fine as a coordinate test, but it is not V1-shaped data.
+5. `SidechainError::Context` covers six different causes, which makes failures hard to diagnose.
+6. Each call resolves every instrument reservation, taking a snapshot each time, so a whole project costs O(n²) lookups. That is acceptable within the trusted limits.

@@ -1311,13 +1311,21 @@ protocol or product boundary changes, and the affected surface is this plan.
 | Exit gate, bullet 6 | The legacy adapter is not required by the renderer itself | No legacy adapter exists and the renderer needs none | The old wording presupposed an adapter to be dispensable with |
 | Outcome (`ROADMAP.md`) | Exit requires representative native **and legacy-adapted** nodes ... and measured adapter costs inside the phase budget | Exit requires representative native nodes, one parameter composition law, and generated discovery/schema agreement | The adapted-node and adapter-cost clauses named the withdrawn thing |
 
-**`P05-R002`, the digest clause.** ADR-0027 clause 2 already forbids a persisted analyzer
-node from carrying any buffer, subscriber or connection state, so the project's serialized
-form has no observation field for a digest to see; what remains is to hold the digest to
+**`P05-R002`, the digest clause — discharged on 2026-11-06.** ADR-0027 clause 2
+already forbids a persisted analyzer node from carrying any buffer, subscriber or
+connection state, so the project's serialized form has no observation field for
+a digest to see; what remains is to hold the digest to
 that once it exists. Phase 10D owns it: its digest test asserts that opening, closing or
 saturating an observation changes no semantic project digest, before that digest is used
-for anything. It fails closed today — there is no digest to misreport — and no dependent
-phase's guarantee is weakened, which are `PROCESS.md`'s conditions for a residual.
+for anything. At Phase 5 acceptance it failed closed because no digest existed, meeting
+`PROCESS.md`'s residual conditions. The digest now exists in 10D; its
+[structural and lifecycle guard](phase-10d-work.md#observation-independent-semantic-digest)
+is now qualified by its schema/lifecycle tests, complete gate and independent read.
+The initial 10D round-trip tests preceded this guard and
+missed the required ordering; their receipts do not discharge P05-R002. The guard
+must qualify before any further round-trip, migration/conversion or production
+use of the digest. The full GUI/OSC criterion remains bound to the explicit
+first-consumer gates in 10E and Phase 11 below; no lifecycle case is withdrawn.
 
 **A third decision taken the same day, recorded beside this because it is the same
 review's input and is *not* a gate change.** Every declared `Smoothing`
@@ -2414,6 +2422,11 @@ implicitly.
       and MCP; no frontend blocks a service executor for the duration of DSP.
 - [ ] OSC/visualizer consumes revisioned telemetry without importing engine
       state, and protocol-version mismatch is visible rather than silent.
+      Before enabling any facade/OSC/visualizer subscription, qualify opening,
+      consuming, saturating and closing it against unchanged canonical project
+      bytes, semantic digest, revision, active plan and audio, absent an explicit
+      authored edit. Buffers, FFT frames, peaks, freeze snapshots, subscribers and connections
+      never enter the project or editor metadata (ADR-0027/P05-R002).
 - [ ] Host/service configuration and authorization cannot mutate project truth
       or leak onto the audio thread.
 
@@ -2510,9 +2523,12 @@ implicitly.
 - [ ] Compile failures are actionable and do not stop the last valid sound.
 - [ ] Recording a note take or audio sample, then committing/undoing it, follows
       the same Application Core history path as an equivalent manual edit.
-- [ ] Closing a scope/analyzer view releases its subscription without changing
-      the project, audio, or active plan except where an explicitly persisted
-      analyzer node itself was edited.
+- [ ] Before enabling each migrated scope/analyzer/observer view, qualify opening,
+      consuming, saturating and closing its subscription against unchanged project
+      bytes, semantic digest, revision, audio and active plan except where an
+      explicitly persisted analyzer node itself was edited. Closing releases the
+      subscription; buffers, FFT frames, peaks, freeze snapshots, subscribers and connections
+      remain runtime state under ADR-0027/P05-R002.
 
 ## Phase 12: Default cutover and V1 retirement
 
@@ -3350,7 +3366,10 @@ The compiler:
   entities refuse publication; relative targets without an optional context
   produce explicit compile diagnostics without retargeting authored intent.
 - State classification tests proving session, settings, transient GUI state,
-  and telemetry do not change the semantic project digest.
+  and telemetry do not change the semantic project digest, including opening,
+  consuming, saturating and closing GUI/OSC/facade subscriptions. Each consumer's
+  gate proves this before activation; only an explicit authored edit changes
+  project truth (ADR-0027/P05-R002).
 - Save equivalence across GUI, MCP, CLI, autosave, recovery, and rollback for
   the same project revision.
 - Revision-pinned render/analysis jobs remain on their captured document while

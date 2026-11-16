@@ -1,0 +1,59 @@
+AUTHOR PROPOSAL V1 — specific approval NOT yet requested or granted.
+Goal remains ALL10B then stop BEFORE10C-E. This is a concrete candidate for the
+manifest/shipping-edge approval boundary, not permission to modify those edges.
+
+Selected placement: pertylizer::application_v2 behind existing opt-in
+v2-mixed-app. Keep synth_project_v2 runtime/frontend-independent. Do not promote
+its Core conformance dependency into a normal model dependency. Do not create
+another runtime authority or separately compiled per-instrument master chain.
+
+Exact proposed Cargo changes are in production-application-manifest-proposal.patch.
+Add one OPTIONAL NORMAL pertylizer -> synth_project_v2 path dependency. Keep its
+existing dev declaration for existing conformance fixtures. Extend v2-mixed-app
+with dep:synth_project_v2. Existing optional pertylizer -> synth_engine_v2 and
+mixed-transfer-rehearsal activation remain the route to Core. Default features
+remain unchanged. No new third-party dependency, persisted format, native meaning,
+wire contract, unsafe code or new workspace member is proposed.
+
+Concrete implementation destination after specific approval:
+- src/application_v2/mod.rs: GUI-independent product host and operation/read/job
+  facade. All application mutations flow through canonical ApplicationService;
+  public operations never expose V1/V2 engine commands. Adapters use this facade.
+- src/application_v2/native/: actual bounded compiler, sampler bridge, source
+  assembly and storage quotes migrated from synth_project_v2/tests/support's
+  owned_patch and sampler_core_bridge implementation families. Rename development
+  terminology to actual support scope; retain explicit refusals for unsupported
+  authored settings, never claim broad fidelity from narrow witnesses.
+- src/application_v2/runtime/: actual managed family, callback session, activation
+  acknowledgements, retirement, source custody, notes/audio capture/recovery and
+  canonical commit handoff. Backend and failure-injection internals private;
+  test-only controls cfg(test). All actual grant/ledger ownership survives move.
+- Product tests invoke that compiled product implementation. Move real renderer/
+  native-host conformance to the product feature's tests; generic model service
+  tests remain in synth_project_v2. No production #[path] into tests/support,
+  duplicate alternate compiler, or pertylizer dev edge from the model.
+- Narrow V1 projection and direct/MCP/CLI/import *internal adapters* belong above
+  this facade. This does not authorize 10E shipping protocol/schema migration.
+- src/lib.rs gates pub mod application_v2 on v2-mixed-app. Actual product host
+  API must be usable headlessly and render through its owned Core audio endpoint;
+  a fixture that merely calls the development backend does not satisfy placement.
+
+Boundary controls to update narrowly AFTER approval:
+- Core tests/crate_boundary.rs gets explicit feature-gated application_v2 source
+  permission, checks its module gate and exact optional model edge activation;
+  do not replace existing source/feature controls with broad crate-wide allowance.
+- Preserve synth_project_v2 normal/build serialization and system-library-free
+  closure. Core EVD simulator closure remains free of product/system libraries.
+- Verify Cargo-resolved default / no-default / v2-lowering / v2-mixed-app /
+  all-features graphs, application headless build and full repository/MSRV gate.
+  Named production tests cover edits -> actual compile -> audio -> recording ->
+  commit -> new acknowledged audio, rejection retains old sound, and lifecycle
+  budgets/faults/cancellation. All eight master exits still need separate evidence.
+
+Review/approval stopping rule:
+Inspect this concrete proposal and migrated implementation scope before asking
+for the specific edge/manifest approval required by AGENTS.md. Do not silently
+interpret the broad code API-break approval as approval for the new edge. Until
+approval, implement and qualify useful Core/model/development work; do not change
+Cargo.toml, Cargo.lock or shipping feature/boundary controls for this proposal.
+This document is a candidate, not an accepted durable architecture or 10B exit.

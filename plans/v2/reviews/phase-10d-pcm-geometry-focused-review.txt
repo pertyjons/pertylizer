@@ -1,0 +1,36 @@
+I found no blocking defects, so the prior blocker is closed. I read the review file, `preparation.rs`, `geometry.rs`, the new test file, the `assets.rs` diff, and the other code that uses `DerivedPcm` (`tests/derived_pcm.rs`, `tests/support/derived_pcm_render.rs`). Like the previous reviewer, I only had Read, Grep and Glob, so I ran no tests, Clippy or doctests. Everything below comes from reading the code.
+
+## Prior blocker: closed
+
+- `project_boundary` now returns `DerivedPcmFrame` and `project_region` returns `DerivedPcmRegion` (`geometry.rs:117-146`). Neither type can be serialized and both keep their fields private. Nothing converts them back into `SampleFrame` or `SampleRegion`.
+- Every function that takes a position still takes only the source types: `for_source`, `project_boundary`, `project_region`, `prepare_derived_pcm` and `can_reuse_for`. A derived position therefore can't be fed back in as a source position, or saved as an authored region, without an explicit `new(...)` call.
+- The derived grid now uses one width everywhere: `DerivedPcmFrame(usize)`, `FrameCount` and `DerivedPcmRegion::length()`. The earlier mismatch between `u64` and `usize` is gone.
+
+## Falsifier: holds
+
+- **Exact phase membership:** `project_distance` rounds up exactly, which is unchanged and correct. The evaluator reads source frame `start + floor(f·S/T)` with remainder `f·S mod T`, the same grid the projection uses (`preparation.rs:324-340`).
+- **Quote and evaluation lengths agree:** `DerivedPcm.geometry` is the same value as `quote.geometry()`, the loop runs over `quote.frames()`, and the reservation is `quote.values`. The geometry it exposes therefore always matches the image it describes.
+- **Memory pricing:** the quote and the final storage figure both use `bytes::<DerivedPcm>(1)`, so the larger struct (it now holds the geometry) is priced the same way in both. The geometry is `Copy` and owns no heap memory.
+- **Frame-count check (prior gap 3) is closed:** the count is checked against `0..=56`, filtered by `f·S < 7·T` (`derived_pcm_geometry.rs:47-50`). That doesn't depend on the value under test and can detect a count one too high. The membership loop now runs over this independent count.
+- **Stereo ramp sweep (prior gap 2):** the test compares each output value bit-for-bit with `(origin·T + f·S)/T`, capped at the last selected frame, for both channels. That pins the source index of every frame and the remainder of every frame before the tail. Combined with the membership sweep, which uses the same phase rule, this closes the gap. I checked the exact `f32` equality: the evaluator rounds in `f64` and then converts to `f32`. With these small integers and denominators 1–8 it can't land on an `f32` rounding midpoint, so the comparison is sound.
+- **No regressions found:** no remaining code uses a removed accessor. The render helper uses `profile()` and `frames()`, and `derived_pcm.rs` uses `key()`, `frames()` and `storage_bytes()`, all still present.
+
+## Minor defects, non-blocking
+
+1. **The compile-fail check is weak** (`geometry.rs:27-32`).
+   - It passes on any compile error. A broken import after a rename would still pass, and stable rustdoc doesn't let it require a specific error code.
+   - It only shows there is no implicit conversion to `SampleRegion`, which two distinct types guarantee anyway.
+   - Nothing tests what actually matters: that the derived types implement neither `Serialize` nor `Deserialize`, and that a `DerivedPcmRegion` can't be passed to `project_region`, `for_source` or `prepare_derived_pcm`.
+2. **`DerivedPcmRegion` only checks that it is non-empty** (`geometry.rs:41-46`). It isn't tied to any particular image. A caller can build `DerivedPcmRegion::new(0, N)` with `N > frames()` for any image. Projected regions are always within bounds, but whoever consumes them in the future must still check against the image's `frames()`. This is within the integration work you've said isn't delivered yet.
+3. **Two earlier minor points are still open, but neither is new:**
+   - `derived_pcm.rs:152` still assumes the allocator returns exactly the reserved capacity.
+   - `PcmPreparationError::Numeric` still can't be reached.
+
+## Outside the listed files
+
+`plans/v2/phase-10d-work.md:6428-6438` is out of date:
+- It describes "Three new controls", but there are now four, counting the ramp sweep.
+- It says the independent read is "running".
+- It doesn't mention `DerivedPcmFrame`/`DerivedPcmRegion`, the geometry `DerivedPcm` now keeps, or the repaired independent count check.
+
+That entry should be updated before anything is committed.

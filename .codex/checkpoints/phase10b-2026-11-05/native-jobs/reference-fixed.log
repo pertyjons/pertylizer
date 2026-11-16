@@ -1,0 +1,23 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.19s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)
+
+running 2 tests
+test owned_patch::jobs::tests::queued_native_render_cancels_without_output_and_stale_start_refuses ... ok
+test owned_patch::jobs::tests::actual_render_and_analysis_keep_captured_audio_after_later_edits ... FAILED
+
+failures:
+
+---- owned_patch::jobs::tests::actual_render_and_analysis_keep_captured_audio_after_later_edits stdout ----
+
+thread 'owned_patch::jobs::tests::actual_render_and_analysis_keep_captured_audio_after_later_edits' (1611239) panicked at crates/synth_project_v2/tests/support/owned_patch_jobs.rs:487:10:
+called `Result::unwrap()` on an `Err` value: Unsupported { owner: EntityIdentity { ordinal: EntityOrdinal(15), kind: Node }, field: "level smoothing" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    owned_patch::jobs::tests::actual_render_and_analysis_keep_captured_audio_after_later_edits
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 202 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --test sampler_runtime_bridge`

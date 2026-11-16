@@ -1,0 +1,743 @@
+--- before/crates/synth_project_v2/tests/support/owned_patch_jobs.rs
++++ crates/synth_project_v2/tests/support/owned_patch_jobs.rs
+@@ -1,5 +1,7 @@
+ //! Closed development-host job consumers using actual native audio, not mock work.
+ use super::*;
++#[path = "owned_patch_wave_conversion.rs"]
++mod conversion;
+ #[path = "owned_patch_wav.rs"]
+ mod wav;
+ use sha2::{Digest, Sha256};
+@@ -77,20 +79,39 @@
+     transfers: SessionTransferLimits,
+     qualifications: ResultQualificationCount,
+     destination: Option<std::path::PathBuf>,
+-}
+-struct NativeJobOptions {
++    #[cfg(test)]
++    probe: NativeJobProbe,
++}
++#[cfg(test)]
++enum NativeJobProbe {
++    None,
++    PauseAfterFirstBlock,
++}
++struct NativeAudioOptions {
+     request: NativeJobRequest,
+     host: HostProfile,
+ }
++enum NativeJobOptions {
++    Audio(Box<NativeAudioOptions>),
++    WaveConversion(conversion::WaveConversionRequest),
++}
+ impl JobMaterial for NativeJobOptions {
+     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
+-        size_of::<Self>()
+-            .checked_add(
+-                self.request
++        let (body, path_bytes) = match self {
++            Self::Audio(options) => (
++                size_of::<NativeAudioOptions>(),
++                options
++                    .request
+                     .destination
+                     .as_ref()
+                     .map_or(0, |path| path.as_os_str().len()),
+-            )
++            ),
++            Self::WaveConversion(_) => (0, 0),
++        };
++        size_of::<Self>()
++            .checked_add(body)
++            .ok_or(JobError::Limit("native options bytes"))?
++            .checked_add(path_bytes)
+             .map(JobBytes::new)
+             .ok_or(JobError::Limit("native options bytes"))
+     }
+@@ -122,7 +143,7 @@
+ enum OfflineRenderer {
+     NativeExact,
+ }
+-struct NativeJobResult {
++struct NativeAudioResult {
+     revision: ProjectRevision,
+     renderer: OfflineRenderer,
+     shape: PcmShape,
+@@ -132,7 +153,7 @@
+     qualifications: Vec<Disposition>,
+     output: NativeJobOutput,
+ }
+-impl JobMaterial for NativeJobResult {
++impl JobMaterial for NativeAudioResult {
+     fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
+         let samples = match &self.output {
+             NativeJobOutput::Render(samples) => samples.capacity(),
+@@ -149,6 +170,22 @@
+             .and_then(|bytes| bytes.checked_add(size_of::<Self>()))
+             .map(JobBytes::new)
+             .ok_or(JobError::Limit("native result size"))
++    }
++}
++enum NativeJobResult {
++    Audio(NativeAudioResult),
++    WaveConversion(conversion::ConvertedWave),
++}
++impl JobMaterial for NativeJobResult {
++    fn retained_bytes(&self) -> std::result::Result<JobBytes, JobError> {
++        let payload = match self {
++            Self::Audio(result) => result.retained_bytes()?,
++            Self::WaveConversion(result) => result.retained_bytes()?,
++        };
++        size_of::<Self>()
++            .checked_add(payload.get())
++            .map(JobBytes::new)
++            .ok_or(JobError::Limit("native job result bytes"))
+     }
+ }
+ type NativeJobs = JobRegistry<(), NativeJobOptions, NativeJobResult>;
+@@ -321,6 +358,8 @@
+         .checked_mul(size_of::<Disposition>())
+         .ok_or(JobError::Limit("native result qualifications"))?;
+     let retained = size_of::<NativeJobResult>()
++        .checked_add(size_of::<NativeAudioResult>())
++        .ok_or(JobError::Limit("offline result bytes"))?
+         .checked_add(qualifications)
+         .ok_or(JobError::Limit("offline result bytes"))?
+         .checked_add(match options.kind {
+@@ -333,10 +372,10 @@
+         service,
+         expected,
+         JobRequest {
+-            options: NativeJobOptions {
++            options: NativeJobOptions::Audio(Box::new(NativeAudioOptions {
+                 request: options,
+                 host,
+-            },
++            })),
+             result_reservation: JobBytes::new(retained),
+             items: WorkCount::new(0),
+             frames: WorkCount::new(frames),
+@@ -349,8 +388,20 @@
+ fn run(context: Context) -> std::result::Result<NativeJobResult, JobError> {
+     context.checkpoint()?;
+     let admitted = context.options()?;
+-    let options = &admitted.request;
+-    let host = admitted.host;
++    match admitted.as_ref() {
++        NativeJobOptions::Audio(options) => {
++            run_audio(&context, &options.request, options.host).map(NativeJobResult::Audio)
++        }
++        NativeJobOptions::WaveConversion(request) => {
++            conversion::run(&context, *request).map(NativeJobResult::WaveConversion)
++        }
++    }
++}
++fn run_audio(
++    context: &Context,
++    options: &NativeJobRequest,
++    host: HostProfile,
++) -> std::result::Result<NativeAudioResult, JobError> {
+     let capture = context.capture()?;
+     let JobCapture::Canonical(snapshot) = capture.as_ref() else {
+         return Err(JobError::State);
+@@ -475,6 +526,10 @@
+             completed: WorkCount::new(completed),
+             total: Some(WorkCount::new(total)),
+         })?;
++        #[cfg(test)]
++        if completed == frames && matches!(options.probe, NativeJobProbe::PauseAfterFirstBlock) {
++            tests::pause_after_first_block();
++        }
+     }
+     // Cold owners retire outside every DSP call. The registry owns the captured
+     // canonical assets independently of this child stream's fresh engine epoch.
+@@ -492,14 +547,14 @@
+     let output = match options.kind {
+         AudioJobKind::Render => NativeJobOutput::Render(samples),
+         AudioJobKind::ExportWav => {
+-            NativeJobOutput::Export(wav::publish(&context, options.shape, &samples)?)
++            NativeJobOutput::Export(wav::publish(context, options.shape, &samples)?)
+         }
+         AudioJobKind::Analyze => NativeJobOutput::Analysis {
+             peak: SignalMagnitude::new(peak)?,
+             rms: SignalMagnitude::new(libm::sqrt(squares / sample_count))?,
+         },
+     };
+-    Ok(NativeJobResult {
++    Ok(NativeAudioResult {
+         revision: snapshot.revision(),
+         renderer: OfflineRenderer::NativeExact,
+         shape: options.shape,
+@@ -513,6 +568,36 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use std::sync::{Condvar, Mutex};
++    struct RenderProbeState {
++        reached: bool,
++        released: bool,
++    }
++    static RENDER_PROBE: (Mutex<RenderProbeState>, Condvar) = (
++        Mutex::new(RenderProbeState {
++            reached: false,
++            released: false,
++        }),
++        Condvar::new(),
++    );
++    pub(super) fn pause_after_first_block() {
++        let (lock, changed) = &RENDER_PROBE;
++        let mut state = lock.lock().unwrap();
++        state.reached = true;
++        changed.notify_all();
++        while !state.released {
++            state = changed.wait(state).unwrap();
++        }
++    }
++    struct ReleaseRenderProbe;
++    impl Drop for ReleaseRenderProbe {
++        fn drop(&mut self) {
++            let (lock, changed) = &RENDER_PROBE;
++            let mut state = lock.lock().unwrap_or_else(|error| error.into_inner());
++            state.released = true;
++            changed.notify_all();
++        }
++    }
+     use crate::owned_patch_cases::{fixture, limits, profile};
+     use std::time::{Duration, Instant};
+     use synth_core::audio::DeviceSampleRate;
+@@ -525,6 +610,15 @@
+             revision::{OpenInstanceCount, OpenInstanceRegistry},
+         },
+     };
++    fn audio(result: &RetainedResult<NativeJobResult>) -> &NativeAudioResult {
++        let Some(payload) = &result.payload else {
++            panic!("missing audio result")
++        };
++        let NativeJobResult::Audio(result) = payload.as_ref() else {
++            panic!("wrong job result kind")
++        };
++        result
++    }
+ 
+     fn service() -> ApplicationService<()> {
+         let (data, assets) = fixture();
+@@ -561,7 +655,7 @@
+                 workers: JobCount::new(1),
+                 captured_bytes: JobBytes::new(4_000_000),
+                 result_bytes: JobBytes::new(4_000_000),
+-                items_per_job: WorkCount::new(0),
++                items_per_job: WorkCount::new(1),
+                 frames_per_job: WorkCount::new(32768),
+                 artifacts_per_job: JobCount::new(1),
+                 path_bytes: JobBytes::new(4096),
+@@ -600,6 +694,7 @@
+             },
+             qualifications: ResultQualificationCount::new(256),
+             destination: None,
++            probe: NativeJobProbe::None,
+         }
+     }
+     fn finish(jobs: &mut NativeJobs, id: JobId) -> JobObservation {
+@@ -664,8 +759,8 @@
+         assert_eq!(finish(&mut jobs, analysis).state, JobState::Succeeded);
+         let rendered = jobs.result(render).unwrap();
+         let analyzed = jobs.result(analysis).unwrap();
+-        let result = rendered.payload.as_ref().unwrap();
+-        let analysis_result = analyzed.payload.as_ref().unwrap();
++        let result = audio(&rendered);
++        let analysis_result = audio(&analyzed);
+         assert_eq!(result.revision, snapshot.revision());
+         assert_eq!(result.renderer, OfflineRenderer::NativeExact);
+         assert_eq!(result.shape, options(AudioJobKind::Render).shape);
+@@ -759,6 +854,63 @@
+         let observation = finish(&mut jobs, id);
+         assert_eq!(observation.state, JobState::Cancelled);
+         assert!(jobs.result(id).unwrap().payload.is_none());
++        jobs.forget(observation.token.unwrap()).unwrap();
++    }
++    #[test]
++    fn actual_running_render_keeps_its_capture_while_editing_and_cancels_without_pcm() {
++        let mut service = service();
++        let original = service.read().snapshot().clone();
++        let mut jobs = registry();
++        let mut settings = options(AudioJobKind::Render);
++        settings.probe = NativeJobProbe::PauseAfterFirstBlock;
++        let id = admit(
++            &mut jobs,
++            &service,
++            original.revision().expected(),
++            settings,
++        )
++        .unwrap();
++        // Declare release after the registry so unwinding releases the actual
++        // worker before registry Drop joins it. This fence is outside DSP.
++        let release = ReleaseRenderProbe;
++        jobs.dispatch().unwrap();
++        let (lock, changed) = &RENDER_PROBE;
++        let state = lock.lock().unwrap();
++        let (state, timeout) = changed
++            .wait_timeout_while(state, Duration::from_secs(5), |state| !state.reached)
++            .unwrap();
++        assert!(!timeout.timed_out());
++        drop(state);
++        let running = jobs.status(id).unwrap();
++        assert_eq!(running.state, JobState::Running);
++        assert_eq!(running.progress.unwrap().completed, WorkCount::new(256));
++        silence(&mut service);
++        let edited = service.read().snapshot().revision();
++        assert_ne!(edited, original.revision());
++        let captured = jobs.captured(id).unwrap();
++        let JobCapture::Canonical(source) = captured.input.as_ref() else {
++            panic!()
++        };
++        assert_eq!(source.revision(), original.revision());
++        assert!(
++            source
++                .document()
++                .data()
++                .patterns
++                .iter()
++                .any(|pattern| !pattern.notes.is_empty())
++        );
++        assert_eq!(jobs.cancel(id).unwrap(), CancelOutcome::Requested);
++        drop(captured);
++        drop(release);
++        let observation = finish(&mut jobs, id);
++        assert_eq!(observation.state, JobState::Cancelled);
++        assert_eq!(
++            observation.input,
++            InputIdentity::Canonical(original.revision())
++        );
++        assert!(jobs.result(id).unwrap().payload.is_none());
++        assert_eq!(service.read().snapshot().revision(), edited);
+         jobs.forget(observation.token.unwrap()).unwrap();
+     }
+     #[test]
+@@ -988,7 +1140,7 @@
+         assert_eq!(finish(&mut jobs, render).state, JobState::Succeeded);
+         let exported = jobs.result(export).unwrap();
+         let rendered = jobs.result(render).unwrap();
+-        let result = exported.payload.as_ref().unwrap();
++        let result = audio(&exported);
+         assert_eq!(result.revision, snapshot.revision());
+         assert_eq!(result.shape.rate(), rate);
+         let NativeJobOutput::Export(artifact) = &result.output else {
+@@ -1014,12 +1166,12 @@
+             .collect::<std::result::Result<Vec<_>, _>>()
+             .unwrap();
+         assert_eq!(samples.len(), 8192 * 2);
+-        let NativeJobOutput::Render(reference) = &rendered.payload.as_ref().unwrap().output else {
++        let NativeJobOutput::Render(reference) = &audio(&rendered).output else {
+             panic!()
+         };
+         assert!(samples.iter().eq(reference.iter()));
+         assert!(samples.iter().any(|sample| *sample != 0.0));
+-        assert_eq!(result.digest, rendered.payload.as_ref().unwrap().digest);
++        assert_eq!(result.digest, audio(&rendered).digest);
+         #[cfg(unix)]
+         {
+             use std::os::unix::fs::PermissionsExt;
+@@ -1056,4 +1208,169 @@
+         drop(wav);
+         std::fs::remove_dir_all(directory).unwrap();
+     }
+-}
++    #[test]
++    fn conversion_and_render_share_the_registry_and_keep_original_assets_after_edits() {
++        use conversion::WaveEncoding;
++        for encoding in [
++            WaveEncoding::Float32,
++            WaveEncoding::Pcm16,
++            WaveEncoding::Pcm24,
++        ] {
++            convert_wave_encoding(encoding);
++        }
++    }
++    fn convert_wave_encoding(encoding: conversion::WaveEncoding) {
++        use conversion::{WaveConversionRequest, WaveEncoding};
++        use synth_project_v2::{
++            assets::{AssetEncoding, CanonicalAsset},
++            sampling::{SampleAsset, SampleOrigin, SampleSource, SamplingData},
++        };
++        let mut bytes = std::io::Cursor::new(Vec::new());
++        let (format, bits) = match encoding {
++            WaveEncoding::Float32 => (hound::SampleFormat::Float, 32),
++            WaveEncoding::Pcm16 => (hound::SampleFormat::Int, 16),
++            WaveEncoding::Pcm24 => (hound::SampleFormat::Int, 24),
++        };
++        let mut writer = hound::WavWriter::new(
++            &mut bytes,
++            hound::WavSpec {
++                channels: 1,
++                sample_rate: 44_100,
++                sample_format: format,
++                bits_per_sample: bits,
++            },
++        )
++        .unwrap();
++        for _ in 0..1024 {
++            match encoding {
++                WaveEncoding::Float32 => {
++                    for value in [0.0_f32, 1.0, -1.0, 0.5] {
++                        writer.write_sample(value).unwrap();
++                    }
++                }
++                WaveEncoding::Pcm16 => {
++                    for value in [0_i16, i16::MAX, i16::MIN, 16_384] {
++                        writer.write_sample(value).unwrap();
++                    }
++                }
++                WaveEncoding::Pcm24 => {
++                    for value in [0_i32, 8_388_607, -8_388_608, 4_194_304] {
++                        writer.write_sample(value).unwrap();
++                    }
++                }
++            }
++        }
++        writer.finalize().unwrap();
++        let original = bytes.into_inner();
++        let values = match encoding {
++            WaveEncoding::Float32 => [0.0_f32, 1.0, -1.0, 0.5],
++            WaveEncoding::Pcm16 => [0.0, 1.0, -32_768.0 / 32_767.0, 16_384.0 / 32_767.0],
++            WaveEncoding::Pcm24 => [
++                0.0,
++                1.0,
++                -8_388_608.0 / 8_388_607.0,
++                4_194_304.0 / 8_388_607.0,
++            ],
++        };
++        let expected: Vec<f32> = values.into_iter().cycle().take(4096).collect();
++        let (mut data, mut assets) = fixture();
++        let shape = PcmShape::new(
++            SourceSampleRate::try_from(DeviceSampleRate::from(44_100)).unwrap(),
++            SourceChannelCount::try_from(1).unwrap(),
++            SourceFrameCount::try_from(4096).unwrap(),
++        );
++        let pcm = assets
++            .insert(CanonicalAsset::from_pcm(shape, &expected).unwrap())
++            .unwrap();
++        let source = assets
++            .insert(
++                CanonicalAsset::from_bytes(
++                    AssetEncoding::SourceBytesV1,
++                    original.clone().into_boxed_slice(),
++                )
++                .unwrap(),
++            )
++            .unwrap();
++        let sample = &data.sampling.samples()[0];
++        let sample = SampleAsset::new(
++            sample.id(),
++            sample.name().into(),
++            sample.description().into(),
++            pcm,
++            sample.defaults(),
++            SampleSource::new(SampleOrigin::Imported { path_hint: None }, Some(source)),
++        );
++        data.sampling = SamplingData::new(vec![sample], data.sampling.maps().to_vec()).unwrap();
++        let mut service = service_from_candidate(data, assets);
++        let snapshot = service.read().snapshot().clone();
++        let mut jobs = registry();
++        let mut request = WaveConversionRequest {
++            source,
++            source_bytes: JobBytes::new(100_000),
++            pcm_bytes: JobBytes::new(100_000),
++        };
++        request.source_bytes = JobBytes::new(1);
++        assert!(matches!(
++            conversion::admit(&mut jobs, &service, snapshot.revision().expected(), request),
++            Err(JobError::Limit("conversion source bytes"))
++        ));
++        assert!(jobs.list().unwrap().is_empty());
++        request.source_bytes = JobBytes::new(100_000);
++        let converted =
++            conversion::admit(&mut jobs, &service, snapshot.revision().expected(), request)
++                .unwrap();
++        let rendered = admit(
++            &mut jobs,
++            &service,
++            snapshot.revision().expected(),
++            options(AudioJobKind::Render),
++        )
++        .unwrap();
++        assert_eq!(jobs.list().unwrap().len(), 2);
++        silence(&mut service);
++        let editing = service.read().snapshot().revision();
++        jobs.dispatch().unwrap();
++        assert_eq!(finish(&mut jobs, converted).state, JobState::Succeeded);
++        jobs.dispatch().unwrap();
++        assert_eq!(finish(&mut jobs, rendered).state, JobState::Succeeded);
++        let result = jobs.result(converted).unwrap();
++        let NativeJobResult::WaveConversion(payload) = result.payload.as_ref().unwrap().as_ref()
++        else {
++            panic!()
++        };
++        assert_eq!(payload.revision, snapshot.revision());
++        assert_eq!(payload.original.asset().id(), source);
++        assert_eq!(payload.original.asset().bytes(), original);
++        assert_eq!(payload.encoding, encoding);
++        assert_eq!(payload.shape, shape);
++        assert_eq!(payload.pcm.id(), pcm);
++        assert_eq!(
++            payload.pcm.bytes(),
++            snapshot
++                .assets()
++                .get(pcm, AssetEncoding::PcmF32LeV1)
++                .unwrap()
++                .bytes()
++        );
++        let render_result = jobs.result(rendered).unwrap();
++        let NativeJobOutput::Render(samples) = &audio(&render_result).output else {
++            panic!()
++        };
++        assert!(samples.iter().any(|sample| *sample != 0.0));
++        assert_eq!(audio(&render_result).revision, snapshot.revision());
++        assert_eq!(service.read().snapshot().revision(), editing);
++        assert_eq!(service.read().runtime().audible(), None);
++        let converted_token = result.observation.token.unwrap();
++        let render_token = render_result.observation.token.unwrap();
++        drop(result);
++        drop(render_result);
++        jobs.forget(converted_token).unwrap();
++        jobs.forget(render_token).unwrap();
++        let cancelled =
++            conversion::admit(&mut jobs, &service, editing.expected(), request).unwrap();
++        assert_eq!(jobs.cancel(cancelled).unwrap(), CancelOutcome::Requested);
++        let cancelled = finish(&mut jobs, cancelled);
++        assert_eq!(cancelled.state, JobState::Cancelled);
++        jobs.forget(cancelled.token.unwrap()).unwrap();
++    }
++}
+--- before/crates/synth_project_v2/tests/support/owned_patch_wave_conversion.rs
++++ crates/synth_project_v2/tests/support/owned_patch_wave_conversion.rs
+@@ -0,0 +1,230 @@
++//! Asset conversion from immutable canonical source bytes, with no file reopening.
++use super::{Context, NativeJobOptions, NativeJobResult, NativeJobs};
++use std::io::Cursor;
++use synth_core::audio::DeviceSampleRate;
++use synth_project_v2::{
++    assets::{
++        AssetEncoding, AssetId, CanonicalAsset, CanonicalAssetLease, PcmShape, SourceChannelCount,
++        SourceFrameCount, SourceSampleRate,
++    },
++    authoring::{
++        application::ApplicationService,
++        jobs::*,
++        revision::{ExpectedRevision, ProjectRevision},
++    },
++};
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(super) enum WaveEncoding {
++    Float32,
++    Pcm16,
++    Pcm24,
++}
++#[derive(Clone, Copy)]
++pub(super) struct WaveConversionRequest {
++    pub(super) source: AssetId,
++    pub(super) source_bytes: JobBytes,
++    pub(super) pcm_bytes: JobBytes,
++}
++pub(super) struct ConvertedWave {
++    pub(super) revision: ProjectRevision,
++    pub(super) original: CanonicalAssetLease,
++    pub(super) encoding: WaveEncoding,
++    pub(super) shape: PcmShape,
++    /// PCM16/24 use the established signed-maximum normalization, without
++    /// clamping the most-negative input. Original encoded bytes remain retained.
++    pub(super) pcm: CanonicalAsset,
++}
++impl JobMaterial for ConvertedWave {
++    fn retained_bytes(&self) -> Result<JobBytes, JobError> {
++        size_of::<Self>()
++            .checked_add(self.original.asset().bytes().len())
++            .and_then(|bytes| bytes.checked_add(self.pcm.bytes().len()))
++            .map(JobBytes::new)
++            .ok_or(JobError::Limit("converted wave result bytes"))
++    }
++}
++fn conversion_error(error: impl std::fmt::Display) -> JobError {
++    JobError::Execution {
++        stage: JobStage::Conversion,
++        message: error.to_string(),
++    }
++}
++fn header(bytes: &[u8]) -> Result<(PcmShape, WaveEncoding), JobError> {
++    let reader = hound::WavReader::new(Cursor::new(bytes)).map_err(conversion_error)?;
++    let spec = reader.spec();
++    let encoding = match (spec.sample_format, spec.bits_per_sample) {
++        (hound::SampleFormat::Float, 32) => WaveEncoding::Float32,
++        (hound::SampleFormat::Int, 16) => WaveEncoding::Pcm16,
++        (hound::SampleFormat::Int, 24) => WaveEncoding::Pcm24,
++        _ => {
++            return Err(conversion_error(
++                "unsupported WAV encoding; expected float32, PCM16 or PCM24",
++            ));
++        }
++    };
++    let channels = u32::from(spec.channels);
++    if channels == 0 || reader.len() == 0 || !reader.len().is_multiple_of(channels) {
++        return Err(conversion_error("invalid WAV frame geometry"));
++    }
++    Ok((
++        PcmShape::new(
++            SourceSampleRate::try_from(DeviceSampleRate::from(spec.sample_rate))
++                .map_err(conversion_error)?,
++            SourceChannelCount::try_from(channels).map_err(conversion_error)?,
++            SourceFrameCount::try_from(u64::from(reader.len() / channels))
++                .map_err(conversion_error)?,
++        ),
++        encoding,
++    ))
++}
++fn pcm_bytes(shape: PcmShape) -> Result<usize, JobError> {
++    shape
++        .frames()
++        .as_u64()
++        .checked_mul(u64::from(shape.channels().as_u32()))
++        .and_then(|samples| samples.checked_mul(4))
++        .and_then(|bytes| bytes.checked_add(24))
++        .and_then(|bytes| usize::try_from(bytes).ok())
++        .ok_or(JobError::Limit("converted PCM bytes"))
++}
++pub(super) fn admit<P>(
++    jobs: &mut NativeJobs,
++    service: &ApplicationService<P>,
++    expected: ExpectedRevision,
++    request: WaveConversionRequest,
++) -> Result<JobId, JobError> {
++    let read = service.read();
++    let snapshot = read.snapshot();
++    if snapshot.revision().expected() != expected {
++        return Err(JobError::Revision);
++    }
++    let source = snapshot
++        .assets()
++        .lease(request.source, AssetEncoding::SourceBytesV1)
++        .map_err(conversion_error)?;
++    let source_size = source.asset().bytes().len();
++    if source_size > request.source_bytes.get() {
++        return Err(JobError::Limit("conversion source bytes"));
++    }
++    let (shape, _) = header(source.asset().bytes())?;
++    let pcm_size = pcm_bytes(shape)?;
++    if pcm_size > request.pcm_bytes.get() {
++        return Err(JobError::Limit("converted PCM bytes"));
++    }
++    let result_bytes = size_of::<NativeJobResult>()
++        .checked_add(size_of::<ConvertedWave>())
++        .and_then(|bytes| bytes.checked_add(source_size))
++        .and_then(|bytes| bytes.checked_add(pcm_size))
++        .ok_or(JobError::Limit("conversion result bytes"))?;
++    jobs.admit_canonical(
++        service,
++        expected,
++        JobRequest {
++            options: NativeJobOptions::WaveConversion(request),
++            result_reservation: JobBytes::new(result_bytes),
++            items: WorkCount::new(1),
++            frames: WorkCount::new(
++                usize::try_from(shape.frames().as_u64()).map_err(conversion_error)?,
++            ),
++            outputs: Vec::new(),
++        },
++        super::run,
++    )
++}
++fn exact_pcm24(value: i32) -> Result<f32, JobError> {
++    if !(-8_388_608..=8_388_607).contains(&value) {
++        return Err(conversion_error("invalid PCM24 value"));
++    }
++    let high = i16::try_from(value >> 8).map_err(conversion_error)?;
++    let low = u8::try_from(value & 255).map_err(conversion_error)?;
++    Ok(f32::from(high) * 256.0 + f32::from(low))
++}
++pub(super) fn run(
++    context: &Context,
++    request: WaveConversionRequest,
++) -> Result<ConvertedWave, JobError> {
++    context.checkpoint()?;
++    let capture = context.capture()?;
++    let JobCapture::Canonical(snapshot) = capture.as_ref() else {
++        return Err(JobError::State);
++    };
++    let source = snapshot
++        .assets()
++        .lease(request.source, AssetEncoding::SourceBytesV1)
++        .map_err(conversion_error)?;
++    if source.asset().bytes().len() > request.source_bytes.get() {
++        return Err(JobError::Limit("conversion source bytes"));
++    }
++    let (shape, encoding) = header(source.asset().bytes())?;
++    if pcm_bytes(shape)? > request.pcm_bytes.get() {
++        return Err(JobError::Limit("converted PCM bytes"));
++    }
++    let mut reader =
++        hound::WavReader::new(Cursor::new(source.asset().bytes())).map_err(conversion_error)?;
++    let count = usize::try_from(reader.len()).map_err(conversion_error)?;
++    let channels = usize::try_from(shape.channels().as_u32()).map_err(conversion_error)?;
++    let total = usize::try_from(shape.frames().as_u64()).map_err(conversion_error)?;
++    context.progress(JobProgress {
++        stage: JobStage::Conversion,
++        unit: WorkUnit::Frames,
++        completed: WorkCount::new(0),
++        total: Some(WorkCount::new(total)),
++    })?;
++    let mut samples = Vec::new();
++    samples.try_reserve_exact(count).map_err(conversion_error)?;
++    for index in 0..count {
++        if index.is_multiple_of(512) {
++            context.progress(JobProgress {
++                stage: JobStage::Conversion,
++                unit: WorkUnit::Frames,
++                completed: WorkCount::new(index / channels),
++                total: Some(WorkCount::new(total)),
++            })?;
++        }
++        let sample = match encoding {
++            WaveEncoding::Float32 => reader
++                .samples::<f32>()
++                .next()
++                .ok_or_else(|| conversion_error("truncated float WAV"))?
++                .map_err(conversion_error)?,
++            WaveEncoding::Pcm16 => {
++                f32::from(
++                    reader
++                        .samples::<i16>()
++                        .next()
++                        .ok_or_else(|| conversion_error("truncated PCM16 WAV"))?
++                        .map_err(conversion_error)?,
++                ) / f32::from(i16::MAX)
++            }
++            WaveEncoding::Pcm24 => {
++                exact_pcm24(
++                    reader
++                        .samples::<i32>()
++                        .next()
++                        .ok_or_else(|| conversion_error("truncated PCM24 WAV"))?
++                        .map_err(conversion_error)?,
++                )? / 8_388_607.0
++            }
++        };
++        if !sample.is_finite() {
++            return Err(conversion_error("non-finite decoded WAV sample"));
++        }
++        samples.push(sample);
++    }
++    context.checkpoint()?;
++    let pcm = CanonicalAsset::from_pcm(shape, &samples).map_err(conversion_error)?;
++    context.progress(JobProgress {
++        stage: JobStage::Conversion,
++        unit: WorkUnit::Frames,
++        completed: WorkCount::new(total),
++        total: Some(WorkCount::new(total)),
++    })?;
++    Ok(ConvertedWave {
++        revision: snapshot.revision(),
++        original: source,
++        encoding,
++        shape,
++        pcm,
++    })
++}

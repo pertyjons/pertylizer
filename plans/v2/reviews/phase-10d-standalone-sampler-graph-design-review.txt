@@ -1,0 +1,27 @@
+I found one blocking defect and two minor issues that don't block. The frame's other claims match the code, and I didn't change anything.
+
+## Blocking
+
+**1. The stated refusal mechanism can't enforce the "any old report completes from a captured graph" falsifier.**
+The only refusal the frame requires is in `GraphTrace::emit_report` (`graph_parts/reporting.rs:17`). That stops a captured trace from writing rows, with or without a surviving Sampler. It does nothing if the caller never emits the graph trace:
+- `ReportBuilder::finish` (`report.rs:1479`) checks only `failed`, budget and decoded samples. It does not require graph rows to be present.
+- `ReportBuilder::new_standalone` (`report.rs:797`) takes a plain `Arc<SourceDocument>`, which can be `capture.source().primary()`. It accepts any validated package that matches the source kind.
+- The Patch entry point returns `GraphParts` with public `voice`, `effects` and `bindings` fields (`graph_parts.rs:377`). Nothing in them marks captured provenance. The existing binders (`prepare_standalone_patch_settings(..).bind_graph(&parts)`, `bind_standalone_outputs`, `convert_standalone_groups`; see `standalone.rs:158-178`) bind the same primary source Arc. They emit into the plain builder without any check.
+
+So a plain standalone report V1 can complete from a package built on captured graph parts by simply not emitting the graph trace. The projection stage already validated such a package. The sentence "filtering nodes cannot bypass the boundary" is true for filtering nodes, but the falsifier is broader than the mechanism. The frame should do one of two things:
+- Limit the falsifier to the trace emitter and any trace derived from the captured graph.
+- Name the boundary that makes the broader claim true, for example captured provenance on `GraphParts`/`GraphBindings` that the dependent binders or the plain builder refuse.
+
+## Minor (not blocking)
+
+**2. Omitted outcomes would no longer return the batch unchanged.** `GraphConversion` documents that "a missing or omitted owner returns the unchanged batch" (`graph_parts.rs:408`). Today the caller mints the graph IDs before conversion. The captured entry points mint them first (`StandaloneSamplerGraph::prepare` mints a graph ID at `standalone.rs:91`), so a malformed-topology `Omitted` outcome returns a batch that already contains those IDs. The frame says to reuse the existing omission handling but doesn't mention this. The implementation should state whether those orphaned graph IDs are acceptable and update the doc comment so it doesn't contradict the code.
+
+**3. The frame isn't linked from `phase-10d-work.md`.** The node and projection frames are linked from there; this one isn't referenced anywhere in `plans/`. The documentation checker doesn't detect unlinked documents, so this needs a manual fix.
+
+## Claims that check out against the code
+- **Same batch, namespace and authority lifetime:** `check_batch` compares batch identity by pointer and calls `candidate_snapshot(authority)`. That call rejects a stale generation (`authoring.rs:143`), and the generation can only change through `&mut`, so a shared `&AllocationAuthority` held for the whole call keeps it stable for ordinary, script, matrix-child and edge IDs.
+- **No raw target entry:** `convert_node` mints its own `ParameterTarget` on `self.graph` (`standalone.rs:111`). Sampler is a voice module (`synth_core/src/params/mod.rs:321`), so for Patch input it always lands in the scope's voice graph, and for GroupTemplate in the single unhosted graph.
+- **Omitted Sampler and its edges:** an omitted Sampler still counts as declared but never gets a node binding. Its edges are therefore dropped as `DependentOmission` (`graph_parts.rs:1149-1155`), through the ordinary census as the frame says.
+- **Resource projection:** the projector already rejects a foreign capture or bindings, a wrong graph, repeated node IDs or source paths, and edited definitions. Feeding it the trace's own vector of conversions needs no trace clone.
+- **Two-source custody:** `StandaloneSamplerCapture` keeps the source and the export as separate `Arc`s, and `prepare` checks the export by pointer.
+- **Unchanged existing contracts:** the plain standalone header version is still 1 (`report.rs:928`), and the plain preset and template paths still refuse Samplers through `PendingKind`.

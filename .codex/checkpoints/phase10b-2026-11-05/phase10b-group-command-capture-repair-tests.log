@@ -1,0 +1,11 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 16.35s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-fceff1415655097b)
+
+running 3 tests
+test stream::mixed::transfer::bridge::tests::group_tests::group_refused_onset_is_captured_and_its_same_key_release_cannot_end_the_next_generation ... ok
+test stream::mixed::transfer::bridge::tests::group_tests::grouped_callback_results_lost_at_join_remain_unknown_while_original_raw_take_survives ... ok
+test stream::mixed::transfer::bridge::tests::group_tests::grouped_running_reset_keeps_raw_epoch_and_separates_old_releases_from_new_sound ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1489 filtered out; finished in 0.00s
+

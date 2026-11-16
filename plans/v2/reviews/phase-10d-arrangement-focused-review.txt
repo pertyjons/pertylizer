@@ -1,0 +1,23 @@
+I found no blocking defects in the two repairs or the self-audit additions. I only read the code with Read, Grep and Glob, so I did not run any tests, and their results are still outstanding.
+
+**Finding 1 (classification): resolved.**
+- **Mapping now matches the siblings.** `arrangement.rs:261-268` and `:277-284` send `Ambiguous | Undeclared` to `InvalidIdentity`, `AbsentPool | UnavailablePool` to `DependentOmission`, and a wrong-kind `Reserved(_)` to `ProjectArrangementError::Context`. That is the same mapping as `sends/source.rs:63-68`, `track_controls.rs:318-324`, `global_effects/source.rs:219-224` and `sidechain.rs:231-237`. No wildcard arm is left.
+- **Omitted targets are told apart from undeclared ones.** A target that was declared but omitted still resolves as `Reserved`, then fails the `endpoints.patterns` or `endpoints.tracks` lookup at `:286-291`, giving `DependentOmission`. Pattern 5 (length 0, reserved then dropped) and track 4 (reserved, not retained under `setup(data, &[1])`) both take this path.
+- **The test pins every row.** Each fixture row resolves the way the test expects:
+  - **Pattern side:** ambiguous (row 0), omitted (row 1), undeclared (row 2) and unparseable (row 6).
+  - **Track side:** omitted (row 3), undeclared (row 7) and ambiguous (row 8).
+  - **Malformed record:** row 5 (`false`) gives `InvalidTopology`.
+  - **Totals:** there are eight omitted rows across eight distinct paths, so the per-path `any` checks plus the total of 8 pin one reason per row.
+
+**Finding 2 (slot-binding refusal): resolved.**
+- **Referenced case.** The control adds a slot to `patterns[1]` and requires `BindingsPending(id)` for that exact pattern. It checks itself: if `patterns[1]` were not pattern 9, preparation would succeed and the assertion would fail.
+- **Unplaced case.** Preparation succeeds with no placements. It does not mutate patterns, so the authored slot is kept.
+- **Order of checks.** The refusal at `:292-298` runs only after both endpoints have resolved and been retained. A placement that is omitted for another reason therefore does not trigger it.
+
+**Namespace freeze: correct.**
+- **Source of the namespace.** `owners.allocation()` (`reservations.rs:194`) is the namespace of the original reservation snapshot. `check_allocation` already ties the batch to it at preparation time, so the trace stores the original batch's namespace.
+- **Change 9 isolates the namespace check.** It alters only the namespace through a serde round trip and still passes `candidate.validate`. The fixture's `native()` takes its allocation snapshot from the same authority, and every other check compares unchanged data, so the namespace check at `reporting.rs:21-23` is the only thing that can reject it.
+
+**Boundary driver:** the nine `project_arrangement` names in `crate_boundary.rs` exactly match the nine `#[test]` functions.
+
+**Optional, not blocking:** no control exercises the pool-level `DependentOmission` path, where a pattern or track pool is absent or unavailable while the arrangement is present. The code is correct by inspection and matches its siblings. The work record's wording ("both endpoint domains and every omission reason") is literally true, because all three reason values are covered through other rows.

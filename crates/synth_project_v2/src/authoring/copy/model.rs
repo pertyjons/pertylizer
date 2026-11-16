@@ -25,6 +25,24 @@ pub enum DefaultTuningCopy {
     Definition(TuningId),
 }
 
+/// The consumed destination meaning, including a materialized source definition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefaultTuningResolution {
+    FollowDestinationDefault,
+    ExistingDefinition(TuningId),
+    CopiedDefinition(TuningId),
+}
+
+/// Explicit meaning for an imported instrument with no authored glide override.
+/// Destination means the resulting project's symbolic default. In whole-project
+/// copies, a separate root policy may replace it after bind-time comparison.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InheritedGlideCopy {
+    FollowDestination,
+    RequireEqualCaptured,
+    MaterializeCaptured,
+}
+
 #[derive(Debug, Clone, Copy)]
 enum DefaultTuningTarget {
     Destination(DefaultTuningCopy),
@@ -39,6 +57,7 @@ pub struct CopyModelBindings<'plan> {
     plan: &'plan CopyContext,
     references: CopyReferenceBindings<'plan>,
     default_tuning: BTreeMap<InstrumentId, DefaultTuningTarget>,
+    inherited_glide: BTreeMap<InstrumentId, InheritedGlideCopy>,
     omitted_sidechains: BTreeSet<InstrumentId>,
     audit: Option<Arc<CopyUsageAudit>>,
 }
@@ -48,6 +67,7 @@ impl CopyContext {
             plan: self,
             references: self.reference_bindings()?,
             default_tuning: BTreeMap::new(),
+            inherited_glide: BTreeMap::new(),
             omitted_sidechains: BTreeSet::new(),
             audit: None,
         })
@@ -61,6 +81,7 @@ impl CopyModelBindings<'_> {
                 plan: self.plan,
                 references: self.references.audited(Arc::clone(&audit)),
                 default_tuning: self.default_tuning.clone(),
+                inherited_glide: self.inherited_glide.clone(),
                 omitted_sidechains: self.omitted_sidechains.clone(),
                 audit: Some(Arc::clone(&audit)),
             },
@@ -78,6 +99,12 @@ impl CopyModelBindings<'_> {
                     .map(CopyUse::DefaultTuning),
             )
             .chain(
+                self.inherited_glide
+                    .keys()
+                    .copied()
+                    .map(CopyUse::InheritedGlide),
+            )
+            .chain(
                 self.omitted_sidechains
                     .iter()
                     .copied()
@@ -89,7 +116,95 @@ impl CopyModelBindings<'_> {
         self.references
             .explicit_count()
             .checked_add(self.default_tuning.len())?
+            .checked_add(self.inherited_glide.len())?
             .checked_add(self.omitted_sidechains.len())
+    }
+
+    /// Choice validation does not change either source or destination defaults.
+    /// RequireEqualCaptured compares the captured destination, before any separate
+    /// whole-project root-intent policy. Package imports always keep root intent.
+    pub fn bind_inherited_glide(
+        &mut self,
+        instrument: InstrumentId,
+        choice: InheritedGlideCopy,
+    ) -> Result<(), CopyModelError> {
+        let source = copied_source(self.plan, instrument)?;
+        if self.plan.source_is_destination {
+            return Err(CopyModelError::InDocumentPolicy(instrument));
+        }
+        if source.performance.glide_override.is_some() {
+            return Err(CopyModelError::NotInheritedGlide(instrument));
+        }
+        if choice != InheritedGlideCopy::FollowDestination {
+            let captured = self
+                .plan
+                .source
+                .inherited_glide()
+                .ok_or(CopyModelError::MissingSourceGlideContext(instrument))?;
+            if choice == InheritedGlideCopy::RequireEqualCaptured
+                && captured != self.plan.destination.document().data().default_glide
+            {
+                return Err(CopyModelError::GlideMismatch(instrument));
+            }
+        }
+        match self.inherited_glide.entry(instrument) {
+            Entry::Occupied(_) => Err(CopyModelError::DuplicateGlidePolicy(instrument)),
+            Entry::Vacant(entry) => {
+                entry.insert(choice);
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn glide_policy(&self, instrument: InstrumentId) -> Option<InheritedGlideCopy> {
+        self.inherited_glide.get(&instrument).copied()
+    }
+
+    pub(super) fn tuning_resolution(
+        &self,
+        instrument: InstrumentId,
+    ) -> Option<DefaultTuningResolution> {
+        self.default_tuning
+            .get(&instrument)
+            .map(|target| match target {
+                DefaultTuningTarget::Destination(DefaultTuningCopy::FollowDestinationDefault) => {
+                    DefaultTuningResolution::FollowDestinationDefault
+                }
+                DefaultTuningTarget::Destination(DefaultTuningCopy::Definition(tuning)) => {
+                    DefaultTuningResolution::ExistingDefinition(*tuning)
+                }
+                DefaultTuningTarget::CopiedDefinition(tuning) => {
+                    DefaultTuningResolution::CopiedDefinition(*tuning)
+                }
+            })
+    }
+
+    pub(super) fn glide(
+        &self,
+        source: &InstrumentInstance,
+    ) -> Result<Option<crate::values::GlideTime>, CopyModelError> {
+        if let Some(explicit) = source.performance.glide_override {
+            return Ok(Some(explicit));
+        }
+        let Some(choice) = self.glide_policy(source.id) else {
+            if self.plan.source.is_package() {
+                return Err(CopyModelError::MissingGlidePolicy(source.id));
+            }
+            return Ok(None);
+        };
+        if let Some(audit) = &self.audit {
+            audit.record(CopyUse::InheritedGlide(source.id));
+        }
+        match choice {
+            InheritedGlideCopy::FollowDestination | InheritedGlideCopy::RequireEqualCaptured => {
+                Ok(None)
+            }
+            InheritedGlideCopy::MaterializeCaptured => {
+                Ok(Some(self.plan.source.inherited_glide().ok_or(
+                    CopyModelError::MissingSourceGlideContext(source.id),
+                )?))
+            }
+        }
     }
 
     /// Bind a source and destination of the same persistent kind.
@@ -136,7 +251,11 @@ impl CopyModelBindings<'_> {
         instrument: InstrumentId,
     ) -> Result<(), CopyModelError> {
         self.require_default_source(instrument)?;
-        let source_default = self.plan.source.document().data().default_tuning;
+        let source_default = self
+            .plan
+            .source
+            .inherited_tuning()
+            .ok_or(CopyModelError::MissingSourceTuningContext(instrument))?;
         let target = self
             .plan
             .remap_owned(&self.plan.qualify_owned(source_default)?)?;
@@ -249,6 +368,24 @@ impl CopyModelBindings<'_> {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum CopyModelError {
+    #[error("this creation operation requires a bare patch preset")]
+    BarePatchPackageRequired,
+    #[error("this import operation requires a complete instrument preset")]
+    CompleteInstrumentPackageRequired,
+    #[error("source instrument {0} requires an explicit inherited-glide import policy")]
+    MissingGlidePolicy(InstrumentId),
+    #[error("source instrument {0} has no captured inherited glide")]
+    MissingSourceGlideContext(InstrumentId),
+    #[error("source instrument {0} has an explicit glide override")]
+    NotInheritedGlide(InstrumentId),
+    #[error("captured glide differs from the destination default for instrument {0}")]
+    GlideMismatch(InstrumentId),
+    #[error("source instrument {0} has more than one inherited-glide policy")]
+    DuplicateGlidePolicy(InstrumentId),
+    #[error("explicit inherited-glide policy was not consumed for instrument {0}")]
+    UnusedGlidePolicy(InstrumentId),
+    #[error("source instrument {0} has no captured inherited tuning")]
+    MissingSourceTuningContext(InstrumentId),
     #[error("copied Mod Grid has invalid local data: {0}")]
     ModGrid(#[from] crate::mod_grid::ModGridDataError),
     #[error("planned Mod Grid identity {0:?} was not materialized exactly once")]

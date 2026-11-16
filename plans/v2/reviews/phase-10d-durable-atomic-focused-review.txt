@@ -1,0 +1,25 @@
+I found no defects. Both blocking findings in `plans/v2/reviews/phase-10d-durable-atomic-review.txt` are fixed. I only read the files; I didn't run any tests, edit anything, open `.codex` or hand the review to anyone else.
+
+**Finding 1: crash durability on any platform.** Fixed.
+- `phase-10d-work.md:5514-5516` now says Linux checks don't qualify crash durability on any platform, macOS included, and that the outcome tests only check how outcomes are classified.
+- Line 5526 says no platform's crash durability is claimed, and line 5531 records the repair accurately.
+- Nothing in the durable tests (`durable/tests.rs`) claims more. The only injected failure is the directory sync, and the test checks the classification and that the new bytes are on disk.
+
+**Finding 2: Windows (non-Unix) permissions.** Fixed.
+- On non-Unix, `apply_permissions` (`durable.rs:140-143`) now does nothing, which matches V1's `inherit_permissions` (`atomic.rs:314-316`). It no longer copies the readonly attribute.
+- `prepare_permissions` (`durable.rs:116-120`) calls it and returns `Ok(())`. The check that the destination is a regular file still runs on every platform, as intended.
+
+**Permission order.** Correct.
+- The new durable path applies permissions after the flush and before `sync_all` (`atomic.rs:235-246`). If that fails, it goes through `cleanup_error` and returns an error without replacing the destination.
+- The V1 path still applies permissions on a best-effort basis after the sync (`atomic.rs:248-250`), and the module doc's steps 3 and 4 still describe that order.
+
+**Documentation.** Accurate.
+- `durable.rs:33-35` and `:63-65` state that the caller must coordinate path changes, because holding a directory handle doesn't protect the path-based create and rename. `phase-10d-work.md:5533-5536` says the same and says this helper is not a secure-directory API.
+- Lines 5536-5538 say that permission failure, permission order and failed cleanup on the durable path are only confirmed by reading the code. That matches the six tests: the permission test only checks the final mode, and `write_durable_with` always uses `NamedTempFile::close`.
+- Lines 5538-5539 and the `Cleanup::prior` doc (`atomic.rs:87-88`) correctly say that only the error text survives a failed cleanup, not the typed error.
+
+**Unchanged earlier code.** The error-classification and cleanup code still matches what the review confirmed. The line numbers in `durable.rs` have moved by only the added doc comments.
+
+**Nothing extra claimed or applied.**
+- No native codec, SaveBackend adapter, recovery or platform cutover is claimed (lines 5505 and 5526).
+- The zip, flate2 and crc32fast dependencies exist only in `phase-10d-production-archive-dependencies.patch`. `crates/synth_project_v2/Cargo.toml` doesn't contain them, and no Cargo manifest or lock file is modified.

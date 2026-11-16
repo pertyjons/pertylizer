@@ -69,6 +69,16 @@ pub fn convert_native_parameters(
     parameters: &[Param],
 ) -> Result<NodeDefinition> {
     let (variant, mut fields) = match module {
+        ModuleType::LevelMeter => ("level_meter", json!({"peak_hold": null})),
+        ModuleType::Oscilloscope => (
+            "oscilloscope",
+            json!({"time_scale":null,"gain":null,"trigger_level":null,"initially_frozen":null}),
+        ),
+        ModuleType::SignalMonitor => (
+            "signal_monitor",
+            json!({"time_scale":null,"gain":null,"trigger_level":null,"initially_frozen":null}),
+        ),
+        ModuleType::SpectrumAnalyzer => ("spectrum_analyzer", json!({"gain":null})),
         ModuleType::Amplifier => (
             "amplifier",
             json!({"level": null, "pan": null, "cv_bipolar": null}),
@@ -160,12 +170,50 @@ pub fn convert_native_parameters(
 }
 
 /// Typed fixed-field assignment shared by complete snapshots and wire preparation.
-pub(super) fn native_parameter_assignment(
+pub(crate) fn native_parameter_assignment(
     owner: NodeId,
     module: ModuleType,
     parameter: Param,
 ) -> Result<(String, Value)> {
     Ok(match (module, parameter) {
+        (ModuleType::LevelMeter, Param::LevelMeter(LevelMeterParam::PeakHold(value))) => (
+            "/peak_hold".to_owned(),
+            encoded(owner, "/peak_hold", value)?,
+        ),
+        (ModuleType::Oscilloscope, Param::Oscilloscope(OscilloscopeParam::Time(value))) => (
+            "/time_scale".to_owned(),
+            encoded(owner, "/time_scale", value)?,
+        ),
+        (ModuleType::Oscilloscope, Param::Oscilloscope(OscilloscopeParam::Gain(value))) => {
+            ("/gain".to_owned(), encoded(owner, "/gain", value)?)
+        }
+        (ModuleType::Oscilloscope, Param::Oscilloscope(OscilloscopeParam::Trigger(value))) => (
+            "/trigger_level".to_owned(),
+            encoded(owner, "/trigger_level", value)?,
+        ),
+        (ModuleType::Oscilloscope, Param::Oscilloscope(OscilloscopeParam::Frozen(value))) => (
+            "/initially_frozen".to_owned(),
+            encoded(owner, "/initially_frozen", value)?,
+        ),
+        (ModuleType::SignalMonitor, Param::SignalMonitor(SignalMonitorParam::Time(value))) => (
+            "/time_scale".to_owned(),
+            encoded(owner, "/time_scale", value)?,
+        ),
+        (ModuleType::SignalMonitor, Param::SignalMonitor(SignalMonitorParam::Gain(value))) => {
+            ("/gain".to_owned(), encoded(owner, "/gain", value)?)
+        }
+        (ModuleType::SignalMonitor, Param::SignalMonitor(SignalMonitorParam::Trigger(value))) => (
+            "/trigger_level".to_owned(),
+            encoded(owner, "/trigger_level", value)?,
+        ),
+        (ModuleType::SignalMonitor, Param::SignalMonitor(SignalMonitorParam::Frozen(value))) => (
+            "/initially_frozen".to_owned(),
+            encoded(owner, "/initially_frozen", value)?,
+        ),
+        (
+            ModuleType::SpectrumAnalyzer,
+            Param::SpectrumAnalyzer(SpectrumAnalyzerParam::Gain(value)),
+        ) => ("/gain".to_owned(), encoded(owner, "/gain", value)?),
         (ModuleType::Sampler, Param::Sampler(SamplerParam::PitchTracking(value))) => (
             "/pitch_tracking".to_owned(),
             encoded(owner, "/pitch_tracking", value)?,

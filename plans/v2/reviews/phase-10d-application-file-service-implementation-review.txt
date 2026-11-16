@@ -1,0 +1,42 @@
+**Verdict: not acceptable as it stands.** One defect breaks the default-feature test build, and three more concern platform and path behaviour. Nothing here was compiled or run (read-only review, performed by me alone); findings come from reading the scoped files and the `SaveHost`/root code they depend on.
+
+## Defects
+
+1. **Blocking — default-feature test build cannot resolve a module.** `crates/pertylizer/src/app_services.rs:98` adds `pub mod native_project;` inside the inline `#[cfg(all(test, feature = "gui-egui"))] mod tests { … }`.
+   - It resolves to `src/app_services/tests/native_project.rs` (or `…/native_project/mod.rs`), which does not exist; the directory holds only `native_project.rs` and `native_project/tests.rs`.
+   - `gui-egui` is a default feature, so `cargo test --workspace` and `cargo clippy --workspace --all-targets` should fail with E0583.
+   - The real test module is already declared at `app_services/native_project.rs:217-218`; this line is stray.
+   - Since those tests therefore pass only in headless builds, any claim that the five service tests pass under default features is unverified.
+
+2. **Non-Unix: alias check fails closed for any two distinct existing files.** `io/native_project.rs:109-113` returns `AliasIdentityUnavailable` whenever both paths exist and their resolved paths differ.
+   - `check_destination` (`save/lifecycle.rs:132-138`) compares the candidate against every session's active path.
+   - On Windows, with one document open at an existing file, opening a second existing file, or Save As / Export Copy onto any other existing file, always errors.
+   - Windows is a release target in `build.yml`. Four of the five service tests are `#[cfg(unix)]`, and the fifth would still pass because `open` errors for the wrong reason, so nothing exposes this.
+
+3. **Open admits a path that Save can never write.** `load_project` (`io/native_project.rs:74-80`) uses `fs::metadata` and `File::open`, both of which follow symlinks, so a symlink to a regular archive opens and becomes the clean active path.
+   - Save targets that exact path, and `durable::prepare_permissions` (`io/atomic/durable.rs:93-103`) uses `symlink_metadata` and rejects non-regular destinations.
+   - Every plain Save of that document fails with `AtomicWriteError::Destination`. No data is lost and state is preserved, but the open/save admission laws are inconsistent and untested.
+
+4. **Native suffix check is byte-exact and case-sensitive.** `native_destination` (`app_services/native_project.rs:207-216`) uses `ends_with(b".ptz.zip")`.
+   - `Song.PTZ.ZIP` becomes `Song.PTZ.ZIP.ptz.zip`. On case-insensitive filesystems the user-confirmed target and the written target differ.
+   - The normalized name may also be an existing file the caller never confirmed. The service has no overwrite-intent input, so this is silent replacement by an explicit Save As / Export Copy.
+
+5. **Low — error taxonomy.** Every `save`, `close`, `observe` and `active_path` failure surfaces as `NativeServiceError::Open(FileOpenError::File(..))`, because `ProjectFileRoot` methods return `FileOpenError` (the `Open` conversion at `native_project.rs:35`).
+   - `NativeServiceError::Save` is reachable only from `new`.
+   - `tests.rs:160-162` pins `Open(File(RecoveryUnavailable))` for an Autosave refusal, so the misleading shape is now asserted behaviour.
+
+6. **Evidence gaps against the plan's own falsifiers** (`phase-10d-application-file-service-work.md:48-51`, `132-137`):
+   - No service-level test of `ReplacedWithoutDurability`: neither that the marker stays unadvanced nor that a replaced active path is invalidated.
+   - No resource-limited read test; the only limit test is an encode-side `input_bytes` refusal.
+   - The disabled-recovery "zero backend calls" proof exists only against `MemoryBackend` in the model tests. `NativeFileBackend`'s six recovery methods return `Err` rather than counting or panicking, and close warnings are tolerated, so the service tests would detect a call only through non-empty `cleanup`/`warning`.
+
+## Checked, no defect found
+
+- **Handle authority:** `NativeDocumentId` wraps a private `SaveSessionId`. The service exposes no `ApplicationService`, backend or mutable host, and `ApplicationService<Infallible>` cannot hold a program.
+- **Dropped scheduling in `edit`:** this is the documented deferral (`application.rs:389-392`), not a discarded result.
+- **Failure custody:** `publish_next` pops the failed request, so nothing stays queued. A failed `open` or `close` leaves the existing row and handle in place, and the root's admission row is taken only after `host.close` succeeds.
+- **Disabled recovery in `SaveHost`:** every backend recovery call site in `save/` is either behind the policy branch or needs a recovery row or offer that a disabled host cannot create. The policy is sampled once in `SaveHost::new`.
+- **Legacy input:** refused as `ImportRequired` before any mint or registration.
+- **`into_candidate`:** a plain move.
+- **Dependencies:** by the Cargo.toml/Cargo.lock diff, the app gains only the normal `synth_project_v2` edge and drops the dev `flate2`/`crc32fast`. I did not open the `/tmp/pertylizer-app-dependencies-*` trees, so the "only getrandom/std" claim is unverified by me.
+- **No-GUI/no-runtime boundary:** the new modules import no GUI or engine items. The other items in `app_services` remain `pub(crate)` despite the module becoming `pub`.

@@ -1,0 +1,29 @@
+   Compiling serde_json v1.0.151
+   Compiling memchr v2.8.3
+   Compiling schemars v1.2.2
+   Compiling synth_core v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_core)
+   Compiling synth_script v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_script)
+   Compiling synth_engine_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.21s
+     Running tests/crate_boundary.rs (target/debug/deps/crate_boundary-c4df6535a7302083)
+
+running 1 test
+test project_legacy_oracle_is_dev_only_and_named_by_conformance_tests ... FAILED
+
+failures:
+
+---- project_legacy_oracle_is_dev_only_and_named_by_conformance_tests stdout ----
+
+thread 'project_legacy_oracle_is_dev_only_and_named_by_conformance_tests' (2869012) panicked at crates/synth_engine_v2/tests/crate_boundary.rs:1288:5:
+assertion `left == right` failed
+  left: ["src/conversion/project/complete/source_law_unit_discriminators.rs", "tests/delay_semantic_audit.rs", "tests/mod_grid_parameters.rs", "tests/mod_midi_request.rs", "tests/note_request_source_values.rs", "tests/project_arrangement.rs", "tests/project_mod_graphs_source.rs", "tests/project_mod_grids.rs", "tests/project_note_bindings.rs", "tests/project_note_graphs.rs", "tests/project_patterns.rs", "tests/project_racks.rs", "tests/project_return_controls.rs", "tests/project_return_set.rs", "tests/project_sections.rs", "tests/project_sends.rs", "tests/project_track_controls.rs", "tests/project_transport.rs", "tests/support/owned_patch_note_corpus.rs", "tests/support/owned_patch_saved_joins.rs", "tests/support/owned_patch_saved_passes.rs"]
+ right: ["tests/delay_semantic_audit.rs", "tests/mod_grid_parameters.rs", "tests/mod_midi_request.rs", "tests/note_request_source_values.rs", "tests/project_arrangement.rs", "tests/project_mod_graphs_source.rs", "tests/project_mod_grids.rs", "tests/project_note_bindings.rs", "tests/project_note_graphs.rs", "tests/project_patterns.rs", "tests/project_racks.rs", "tests/project_return_controls.rs", "tests/project_return_set.rs", "tests/project_sections.rs", "tests/project_sends.rs", "tests/project_track_controls.rs", "tests/project_transport.rs", "tests/support/owned_patch_note_corpus.rs", "tests/support/owned_patch_saved_joins.rs", "tests/support/owned_patch_saved_passes.rs"]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    project_legacy_oracle_is_dev_only_and_named_by_conformance_tests
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_engine_v2 --test crate_boundary`

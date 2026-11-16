@@ -8,7 +8,7 @@ use serde_json::value::RawValue;
 use std::{collections::BTreeSet, fmt};
 
 type Result<T> = std::result::Result<T, CanonicalJsonError>;
-pub(super) fn check(text: &str, limit: CanonicalJsonDepth) -> Result<()> {
+pub(crate) fn check(text: &str, limit: CanonicalJsonDepth) -> Result<()> {
     let raw: &RawValue = serde_json::from_str(text).map_err(|source| CanonicalJsonError::Json {
         path: String::new(),
         source,

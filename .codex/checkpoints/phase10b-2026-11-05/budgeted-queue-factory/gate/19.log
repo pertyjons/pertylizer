@@ -1,0 +1,4 @@
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 9.31s

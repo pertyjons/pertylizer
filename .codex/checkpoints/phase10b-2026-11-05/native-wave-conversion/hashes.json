@@ -1,0 +1,4 @@
+{
+  "crates/synth_project_v2/tests/support/owned_patch_jobs.rs": "32996fc6d158da6c5c8ef14a5283c8f74939022b2174785b5f16fe85f6d8aff7",
+  "crates/synth_project_v2/tests/support/owned_patch_wave_conversion.rs": "c48483f803a9869c1ab5642625bd5645356ef971b4cf289451222c3705e6aaa3"
+}

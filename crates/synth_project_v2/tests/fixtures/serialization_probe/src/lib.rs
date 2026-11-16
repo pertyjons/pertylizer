@@ -11,6 +11,8 @@ mod editor_surface;
 #[cfg(test)]
 mod instrument_ownership;
 #[cfg(test)]
+mod legacy_parameters;
+#[cfg(test)]
 #[path = "../../../support/native_configurations.rs"]
 mod native_configurations;
 #[cfg(test)]
@@ -19,6 +21,8 @@ mod reusable_sources;
 mod sample_map_editor;
 #[cfg(test)]
 mod strict_json;
+#[cfg(test)]
+mod tagged_tuning;
 #[cfg(test)]
 mod tests {
     use super::{canonical_fixture, native_configurations};

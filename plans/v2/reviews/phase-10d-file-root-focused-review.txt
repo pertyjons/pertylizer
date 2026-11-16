@@ -1,0 +1,32 @@
+**Focused reread: phase-10d file root**
+
+I read the review, `root.rs`, `root/import.rs`, `save/tests/file_root.rs`, `tests/support/project_file_root.rs`, the `lifecycle.rs` and `recovery.rs` open paths, and the `crate_boundary.rs` inventory. I ran no tests or gates, so this report doesn't claim anything passes.
+
+## The seven findings are repaired
+
+1. **Preflight before the `create_initial` mint:** fixed. `create_initial` calls `preflight_registration(None, None)` before it draws entropy or mints (`root.rs:157`). `prepare_registration` now runs the same function (`lifecycle.rs:211`), so the checks before and after the mint use one policy. Nothing changes the host in between, so registration can't reach a refusal the preflight passed. Two tests cover it: eight repeated `UntitledSessionOwned` refusals leave the count at 1, and a storage-limited root refuses with 0 tokens issued.
+2. **Error classes:** fixed. `close` now surfaces `ForeignHost` or `ExpiredSession` through `session_index` first. A full table now reports `SaveError::Capacity`, and `DestinationOwned` takes precedence over it for native opens because the preflight runs before the admitted-row lookup. Both are tested.
+3. **Exact mint capacity:** fixed. The test now pins `RevisionError::Mint(InstanceMintError::Capacity)`.
+4. **Both copy exclusions:** fixed. The first copy's exclusion is checked while it is the only one admitted. The second is checked after the first is closed.
+5. **Non-registration control and renamed test:** fixed. The test now asserts that observing the staged application under the incumbent session gives `ForeignApplication`. It also checks there is no active path and the incumbent is still `Unsaved`. The new name matches what the test proves.
+6. **Census-limit cause:** fixed. The test pins stage `Owners` and the source `ProjectCensusError::Limit(Instrument)`. With `total = 0`, the limit is `min(pool, 0)`, so this can only come from the total limit.
+7. **Refusal after the mint:** fixed. Rejection by `InitialDocumentLimit` returns the converted job, consumes exactly one token, and keeps the reservation pending (`check_import` passes). The incumbent session is unchanged, and restaging the same custody succeeds. The inventory lists 4 tests in `file_root` and "26 passed", which matches the four `#[test]` items there.
+
+## Defects
+
+**Blocker: the recovered open still mints before ordinary registration checks.** This was not among the seven findings, but it is the same class as finding 1.
+
+In `recovery.rs:211-220`, `load_recovery` returns the recovered `path` first, then `open_loaded` mints, and only then does `prepare_registration` run the registration checks. That means these refusals all come after the mint:
+- `UntitledSessionOwned`: the recovered document is untitled while another untitled session is open.
+- `DestinationOwned` or `RecoveryDestination`: the recovered path is already owned.
+- `CounterExhausted`, and the path-storage part of `check_extra`.
+
+`ProjectFileRoot::open_recovered` (`root.rs:211`) adds no preflight. The offer stays pending after a refusal, so retrying burns a token each time until the root mint is exhausted. That breaks frame step 6 and the doc comment on `preflight_registration` ("Run before minting a new lifetime").
+
+The checks can't move before the load, because the path is only known afterwards. They can run between the load and the mint: call `self.preflight_registration(path.as_ref(), None)?` right after `load_recovery`. That needs a control too: an open untitled session plus an untitled recovery offer, refused repeatedly with the count unchanged. The capture-size part of `check_extra` depends on the minted application, so it legitimately stays after the mint.
+
+## Optional details
+
+- `root.open_recovered` checks for a free admitted row before the host checks the offer. When the table is full, a foreign or expired offer therefore reports `Capacity` instead of `ForeignHost` or `ExpiredRecovery`. That breaks the precedence finding 2 set up for native opens. The admitted rows are sized to the session count, so this lookup could move after the host call, where the row is filled anyway.
+- The doc comment on `open_loaded` (`lifecycle.rs:281-283`) still says "The eventual product root must share this mint…". That root now exists, so the wording is stale.
+- Both non-registration controls only show that the staged application is foreign to the incumbent's session. They don't show it is unregistered in every session. Since `stage_import` reaches the host only through `&self`, this is enforced by the code's structure, so a stronger test is optional.

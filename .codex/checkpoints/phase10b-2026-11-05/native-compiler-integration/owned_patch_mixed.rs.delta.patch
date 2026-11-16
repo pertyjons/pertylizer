@@ -1,0 +1,20 @@
+--- .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_mixed.rs.before
++++ crates/synth_project_v2/tests/support/owned_patch_mixed.rs
+@@ -44,7 +44,7 @@
+     let binding = MixedTargetAdmission::admit_exact(
+         input.plan().clone(),
+         input.notes().stream().clone(),
+-        input.target(),
++        input.target().unwrap(),
+     )
+     .unwrap();
+     let prepared = MixedJoinedStream::open(
+@@ -107,7 +107,7 @@
+     let binding = MixedTargetAdmission::admit_exact(
+         input.plan().clone(),
+         input.notes().stream().clone(),
+-        input.target(),
++        input.target().unwrap(),
+     )
+     .unwrap();
+     let prepared = MixedJoinedStream::open(

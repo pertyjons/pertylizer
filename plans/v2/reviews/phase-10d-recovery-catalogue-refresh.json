@@ -1,0 +1,29 @@
+{
+  "modules_identical": true,
+  "source_revision": "0230ddbe547b3b5e371447051205eaa7ae6ab48887938b42a9b28aab866c4f7c",
+  "changed_source_hashes": {
+    "crates/synth_script/src/compiler_storage.rs": {
+      "before": "105eaf6edd25f4a47984b42055c3f29b554be40e0351c0eecc16f90274eb6f33",
+      "after": "bae14a5ffaa2dd7db7ea64e532c16948f61ed688c54362372385c5dea5914249",
+      "actual": "bae14a5ffaa2dd7db7ea64e532c16948f61ed688c54362372385c5dea5914249"
+    },
+    "crates/synth_script/src/parser_storage.rs": {
+      "before": "89567e839a950e975e85f3e6f0ae75fd224c4c4e3659fee55e8587d1bfd24878",
+      "after": "c28ba01687a191126a2657465e17eb198c4dcf3bd0f3f4676625a85bdb03835b",
+      "actual": "c28ba01687a191126a2657465e17eb198c4dcf3bd0f3f4676625a85bdb03835b"
+    }
+  },
+  "build_snapshot_hashes": {
+    "Cargo.lock": {
+      "before": "24fadbccc9f07e9ba70e94d61e8eebcd349367159956d2f3b3d1817f3a4ea212",
+      "after": "dca41baf20dafdc81b17ce26e5281a68a917d88381757224f62498609b5a5e33",
+      "actual": "dca41baf20dafdc81b17ce26e5281a68a917d88381757224f62498609b5a5e33"
+    },
+    "Cargo.toml": {
+      "before": "65e6a8d71c1f3c22423491d6e883b6ca318b6041a9213a27570726a262b50a11",
+      "after": "27155c67a3235341bbeb58292c5e5059e26b583c2a3e1bb160ebe04ea3996343",
+      "actual": "27155c67a3235341bbeb58292c5e5059e26b583c2a3e1bb160ebe04ea3996343"
+    }
+  },
+  "scope": "Explicit second regeneration; earlier receipts remain historical. No module semantics changed."
+}

@@ -1,0 +1,34 @@
+No blockers remain. Both earlier blockers are fixed, and the report and coverage repairs do what you described. I only read the code; no tests were run.
+
+## The two earlier blockers
+
+1. **Plan contradiction: fixed.** `plans/v2/phase-10d-standalone-package-work.md:219-223` now says package planning and instrument import are under review. That agrees with the status header (lines 3–7) and the checkpoint (from line 225). Line 155 now spells out `RootProjectIntentCopy::CopySource`, which clears the old name clash.
+2. **False rustdoc claim: fixed.** `package.rs:74` says reports qualify remapped randomness, and that is now true: `PackageImportReport.randomness` is set to `RandomnessMayChange` on every successful import (`package.rs:119`). That is accurate, because new IDs are always allocated, including when namespaces match. The checkpoint wording at lines 253–255 matches the report's fields.
+
+## Report accuracy
+
+- **Tuning:** `tuning_resolution` (`model.rs:163-180`) reads the same `default_tuning` map that `tuning()` uses to build the instrument, so the report matches what is actually written:
+  - Follow-destination writes `ProjectDefault`.
+  - An existing definition writes `Definition(id)`. Binding checks that the ID exists in the destination.
+  - A copied definition writes the remapped package tuning. `qualify_owned` requires that tuning to be selected, and `check_identity_delta` requires it to be materialized.
+  
+  The audit fails the import if a choice is never used, so the report can only describe a choice that took effect.
+- **Glide:** `inherited_glide_policy` and `imported_glide_override` match `glide()`. The policy is `None` exactly when the instrument already has its own override.
+- **Whole-project interaction:** the documentation matches `composite.rs:230-235`, where `CopySource` overwrites `default_glide` after the comparison made at bind time.
+
+## New tests
+
+Each new test can actually fail:
+- **No-PCM destination:** the destination starts with no assets, and the asset limit is checked only after preparation (`admit_result`), so the one-byte-short case really tests the final check.
+- **Drop before commit:** the borrows allow the drops, and reading the bytes after commit proves the import kept them.
+- **Foreign owner:** both owners get identical raw tokens, but `is_current` compares the owners by pointer (`revision.rs:364`), so the check still refuses.
+- **Exact glide:** the test uses the next float above 0.5 (one bit higher), so only an exact comparison passes.
+
+## Optional
+
+1. **Missing-binding test matches too broadly** (`standalone_import.rs:538-541`). It accepts any `Reference(_)` error rather than `CopyReferenceError::MissingBinding` for the map. Because the source and destination IDs are the same, the later `sampler.map == target` check (line 558) would also pass if the ID were passed through unchanged. Only the refusal before binding proves the binding was needed, so that check should name the exact error.
+2. **Existing-tuning test has the same weakness** (`standalone_import.rs:664-667`). With matching IDs, `target` equals the package's own captured tuning ID, so checking `imported_tuning` alone can't tell a correct result from a pass-through. The `ExistingDefinition(target)` assertion on the report variant is the part that can fail.
+3. **Doc wording** (`model.rs:37-38`). The `InheritedGlideCopy` comment says "after the comparison below", but the comparison is in `bind_inherited_glide`, not below the enum.
+4. **Foreign-owner test** (`standalone_import.rs:572-575`) calls only `check_destination`, not `prepare_instrument_package_import`. The risk is low because preparation calls that check first (`package.rs:81`).
+
+Still open, as you said: bare-patch and template attachment, runtime admission, ZIP/UI, and full phase acceptance.

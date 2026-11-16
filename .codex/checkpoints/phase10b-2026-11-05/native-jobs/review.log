@@ -1,0 +1,56 @@
+I found no correctness defect in the rendered audio, pinning, digest, epoch or custody paths. I found four problems against the spec and the design frame. Two are medium and two are low. I didn't modify or delegate anything, and I didn't run any tests; I relied on the existing logs, where `pinned-audio.log` shows both new tests passing.
+
+## Findings
+
+**1. Medium: none of the listed falsifiers for enumeration, refusal or running cancellation is tested, and the reference reuses the code it checks.**
+- The design frame names "skipped occupied passes", "cancel omitted between callbacks", "unchecked aggregate size" and "nonfinite output" as falsifiers. None of them has a test.
+- The fixture has one Clip placement with a single pass. A `selected_sources` that stopped after pass 0, or skipped Repeat passes, would still pass both tests.
+- The "independent" reference doesn't help here. It builds its program from `selected_sources(&snapshot, …)` (`owned_patch_jobs.rs:456-463`), which is the function under test. Only the playback path (direct scheduler vs. session) is independent, not source selection.
+- These paths are also untested:
+  - Refusal of enabled loops, automation placements and the pass limit (`:95-103`, `:106-110`, `:130-131`).
+  - Refusal when the source stop doesn't cover the render (`:214-217`).
+  - Cancellation while running, which should become `Cancelled` with no PCM kept.
+  - Refusal by `frames_per_job` or `result_bytes`, and NaN detection.
+- I read the code for each of these paths and it looks correct, but the tests don't support claiming them. A two-placement fixture with Repeat passes, checked against hand-written requests, would close the enumeration gap.
+
+**2. Medium/low: unsupported input and option problems are found after admission, not refused at it (JOB-INV-002).**
+- These checks run inside the worker:
+  - enabled loop region
+  - automation placements
+  - pass count over `limits.passes`
+  - `source_stop` not covering `shape.frames`
+- So these requests become admitted jobs that end `Failed`. They never become boundary refusals that "create no job" (spec Failure section; INV-002 "validates typed options and aggregate work bounds, then atomically reserves").
+- Nothing is muted and the failure is truthful, but it holds a record, queue slot and result reservation until it is forgotten.
+- Refusing at admission is possible here. `admit` holds `&ApplicationService`, so the snapshot at `expected` is the one `admit_canonical` captures. `selected_sources` could run against it first.
+
+**3. Low: render-time failures say "preparation".**
+- These errors all become `JobError::Preparation`, which displays as "job preparation: …" (`:261-262`, `:265-267`):
+  - errors from `audio.render`
+  - the non-finite output check
+  - the `SignalMagnitude` analysis check (`:47`, `:294-295`)
+- If the first block fails, `progress` is still `None`, so the stage can't be recovered anywhere. The spec requires admitted failures to keep their stage. These should say rendering or analysis.
+
+**4. Low: the format refusal doesn't say what failed (JOB-INV-020).**
+- `admit` (`:154-162`) uses one generic message, "offline native format differs from requested stereo PCM", for three different cases: rate mismatch, channel count, and host layout.
+- INV-020 requires a rate refusal to name the requested rate and the supported range.
+
+## What checks out
+- **Pinning:** the job reads only the captured `ProjectSnapshot`. Notes are deleted after admission and before dispatch; the job still produces the original audio, the later revision renders silent, and the service's revision and audibility are unchanged.
+- **Enumeration logic:** it is correct by reading `placement_clock_binding`.
+  - Clip placements stop after pass 0, and Repeat placements stop when a pass falls outside the placement.
+  - The `local_end == 0` branch can't happen because `PatternError::ZeroLength` rules it out.
+  - A pass starting after `source_stop` makes compile refuse (`Fault::Source`). It is never dropped silently.
+- **Epoch:** `prepare_exact` opens a new stream with a new generation, anchored at sample 0 / plan position 0, and plays from zero. Nothing from the job identity or revision feeds into it.
+- **Startup silence:** the job and the helper agree exactly from sample 64 onward (the first 64-frame quantum). The sampler PCM ends after 4096 frames, so if one path started a quantum later its end edge would move and the exact comparison would fail. The first-quantum silence therefore isn't a timing shift in the job.
+- **Budgets and result:**
+  - The result reservation matches `retained_bytes`: `try_reserve_exact` gives exact capacity, and the analysis job keeps no PCM.
+  - The options are `Copy` types, so `size_of` covers their bytes.
+  - The result names the revision, renderer, shape, mix and SHA-256 digest of the interleaved little-endian f32 samples. Render and analysis produce the same digest.
+  - Prefilling each block with NaN catches any sample the renderer fails to write.
+- **Cancellation and custody:**
+  - There is a checkpoint before each render call, and progress after each block also checks for cancellation. Progress never decreases or exceeds the admitted frame count.
+  - Partial PCM is dropped when a job is cancelled or fails.
+  - Queued cancellation wins over dispatch, a stale start is refused, and payload handles are dropped before `forget`.
+- **Boundaries:** nothing changes a shipping edge, persisted format, wire format or `unsafe` code. The change is confined to `tests/support` and is compiled only with `mixed-source-rehearsal`. The core gate runs it through `--test sampler_runtime_bridge`. `sha2` and `libm` were already dependencies.
+
+The patch alone doesn't establish WAV export, the full 10B jobs service, or allocator/RSS qualification.

@@ -1,0 +1,39 @@
+--- a/crates/pertylizer/Cargo.toml
++++ b/crates/pertylizer/Cargo.toml
+@@ -160,6 +160,10 @@
+ # UTC build-stamp formatting (replaces the hand-rolled civil-calendar math).
+ chrono = { workspace = true }
+ 
++[target.'cfg(windows)'.dependencies]
++# Native file authority must reject hard-link aliases between open documents.
++same-file = "1.0.6"
++
+ [dev-dependencies]
+ # Deterministic failure injection for canonical V1 project opening tests.
+ getrandom = { workspace = true }
+--- a/crates/pertylizer/src/io/native_project.rs
++++ b/crates/pertylizer/src/io/native_project.rs
+@@ -112,7 +112,12 @@
+             use std::os::unix::fs::MetadataExt;
+             Ok((a.dev(), a.ino()) == (b.dev(), b.ino()))
+         }
+-        #[cfg(not(unix))]
++        #[cfg(windows)]
++        {
++            let _existing = (a, b);
++            Ok(same_file::is_same_file(left.as_path(), right.as_path())?)
++        }
++        #[cfg(not(any(unix, windows)))]
+         {
+             let _existing = (a, b);
+             Err(NativeFileError::AliasIdentityUnavailable)
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -3584,6 +3584,7 @@
+  "rayon",
+  "ringbuf",
+  "rustix 1.1.4",
++ "same-file",
+  "schemars",
+  "serde",
+  "serde_json",

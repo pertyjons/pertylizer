@@ -1,0 +1,39 @@
+I found two defects in the new records/metadata scope. Everything else I checked holds up, and I didn't read `.codex/`.
+
+## Defects
+
+### 1. Missing object-form fields are reported at their parent record, which puts the whole parent's text into the report
+`crates/synth_project_v2/src/conversion/project/metadata.rs:128-133` and `:209-226`
+
+When a field is absent from an object-form record, the converter records the report entry at the record's own path. If the Project has no `author`, that is the root `""`. If the Song has no `name`/`author`/`description`, it is `/song`. If the Author object lacks one of its four fields, it is `/author`. If `song` itself is missing, the three text transfers also go to `""`.
+
+The report builder already supports missing object members properly. `report.rs:1012-1025` accepts them through `SourceDocument::missing_member`, `SourceCapture::coordinate` accepts them through `missing_field`, and they serialize as missing. The existing convention in `parameter_object.rs:247-251` uses `path.member(key)` whenever the parent is a valid object, and falls back to the parent only when the parent is missing or invalid.
+
+As written, the entry is serialized as `source: Present { json: <entire parent> }` (`report.rs:556-557`). So the report says a present source value, namely the whole project or the whole Song, was normalized into `/metadata/author`. That is a false provenance claim, and its size grows with the project.
+
+- **Falsifier A:** take any V1 project whose `author` is `None`. V1 omits the key on save (`skip_serializing_if = "Option::is_none"`, `crates/pertylizer/src/project.rs:29`), so this is the ordinary case. Use a project larger than `ReportLimits::encoded_bytes`. `emit_report` hits `measure` and returns `ReportError::Budget`, which poisons the report. With a larger budget it succeeds, but `source_path` is `""` and `source.present.json` is the entire file.
+- **Falsifier B:** take a V1 Song object saved before `description` existed (`Song.description` is `#[serde(default)]`, `song.rs:367`). The `SourceDefault` entry for `/metadata/description` embeds the entire Song object, every pattern and note included, as "present".
+
+The current tests don't catch this. `project_metadata.rs:117-133` checks only the reason, not the path. The phase note at `phase-10d-work.md` justifies parent anchoring only for **positional** fields. That reasoning holds for sequences, because `missing_member` requires an object parent. It doesn't apply to objects.
+
+### 2. The layout check can't tell apart neighbouring fields that hold equal values
+`crates/pertylizer/tests/support/best_effort_project.rs:268-281`, `:282-331`
+
+The control builds each positional record from its layout table and round-trips it through the real V1 types. The path check at `:194` proves the production table equals the test table. But the test table is only checked against V1 by comparing round-tripped values, and many neighbouring fields hold identical values in the fixtures:
+
+- `mute`/`solo` in Track and Return, and `muted`/`solo` in Instrument, are all `false`.
+- `notes`/`automation`/`processors` in Pattern are all `[]`.
+- `nodes`/`node_descriptions`/`node_positions` in NoteGraph and ModGraph are all empty.
+- `modules`/`connections` in Patch are both empty.
+- `return_bus_effects`/`master_effects` in Global are both `[]`.
+
+**Falsifier:** swap `"mute"` and `"solo"` in `TRACK` in both `records.rs:71-83` and the support table, or `"notes"`/`"automation"` in `PATTERN`. Every record, metadata and actual-V1 test still passes. A later owner transfer would then convert a muted track as soloed.
+
+The current tables do match the real V1 struct orders; I checked them against the source. So this is not a wrong coordinate today. It contradicts the work note's claim that the control "qualifies all twelve profiles". The metadata fields themselves (Song 0–2, Author 0–3) use distinct values, so the metadata conversion is properly covered.
+
+## Checked, no defects
+- **Layout tables:** they match V1 field order for `ProjectFile`, `Song`, the `InstrumentState` custom `Raw` deserializer, `Pattern`, `SequencerTrack`, `ReturnBus`, `ArrangementSection`, `NoteGraph`, `ModGraph`, `Patch`, `GlobalProjectState` and `Author`. None of those types uses an alias, rename or flatten that would affect the record names.
+- **Default versus repair:** `SourceDefault` versus `NativeDefault` matches V1. Song `name`/`author` are required, Song `description` and all `Author` fields default, and `ProjectFile.author` is `Option` with a default.
+- **Bounded admission:** the field limit is charged on unknown fields and tails before anything is accepted, and a nested limit failure stops construction. Duplicate keys are already rejected when the source document is decoded.
+- **Trace binding:** the report requires the exact same source allocation (pointer equality), not just equal text. It also requires the candidate's metadata to equal the converted metadata exactly, and any failure poisons the report.
+- **Driver registration:** the test names and counts in the driver (`project_records` 2, `project_metadata` 5) match the test files, and `best_effort_project.rs` has a single includer, pinned in `crate_boundary.rs`.

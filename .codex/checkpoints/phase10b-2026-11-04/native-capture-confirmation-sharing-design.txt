@@ -1,0 +1,74 @@
+AUTHOR DESIGN CONSULTATION — shared acknowledgement observations for real capture.
+Scope: resolve an actual ownership asymmetry before native capture implementation.
+This amends the V4–V6 single-owned-notice transport wording only; it accepts no
+capture implementation, source, recording recovery, production placement or phase
+exit. All actual Core custody/slot/fence/map/budget obligations remain required.
+
+Problem: the active family must retain its original ConfirmedActivation for later
+Unavailable reporting. RecordedPcmEvidence::confirmation also needs an owned,
+retained reference through projection and commit, including after replacement or
+runtime end. The current non-Clone value cannot live in both owners. Temporarily
+moving it into a caller-held projection would strand the active fatal report path.
+
+Selected representation: keep ConfirmedActivation itself private-fielded and
+non-Clone. After actual native receipt/plan/epoch/private-P-seal qualification,
+the concrete backend stores the SAME value inside Arc<ConfirmedActivation> cold.
+This allocates one container, not another confirmation or work identity. A row
+holds an Arc clone of this immutable observation; it cannot mint a new notice.
+The concrete evidence constructor remains private and must ALSO check actual
+native source/slot attachment and immutable source-map provenance. Possessing an
+Arc of a coordinator acknowledgement is explicitly insufficient source authority.
+
+RuntimeCollection::Unavailable carries Arc<ConfirmedActivation> instead of the
+unique value. RecordingOwner privately borrows its inner value into the existing
+unavailable observer, whose owner/session/sequence/revision checks remain exact.
+RuntimeConfirmation::Unqualified keeps the unique value and diagnostic, borrowed
+by that same observer synchronously before collect returns. Qualified retains the
+shared observation. All local trusted mock implementations change together; this
+is an internal Rust seam, no wire/persisted/dependency change. Manual activation
+bypasses remain closed for managed owners. No Clone impl or public constructor
+is added to ConfirmedActivation.
+
+An Unavailable event moves the backend's Arc view, NOT a clone of the inner value.
+Rows may retain other views. The observer never needs Arc::try_unwrap or to wait
+for rows/projections. Once current audible is cleared, a repeated view is stale;
+an older sequence at the same revision cannot clear a newer actual audible plan.
+Current/stale/foreign/old-session tests must include independently retained views.
+The inner allocation/pointer is the same actual confirmation across every view;
+this is not a new render acknowledgement. The host emits only its one report and
+retains first fault/report-completion/end gates as before.
+
+Fee/lifetime policy: expose a pure supported-build backing helper for one shared
+confirmation view: Arc header + ConfirmedActivation body, PLUS its independent
+RuntimeOwnerIdentity body. Containing Arc handle/wrapper headers are additional.
+No sharing discount. Native backend BASE prepays TWO full view-body allowances
+for active and transient confirmation slots before any activation; this covers
+new Arc construction while the old active view still exists, even after old P/
+native fees have retired. Every recording row/projection separately prepays a
+full independent view fee before cloning. Its source-row/evidence reservation
+outlives that view, source snapshot/map, raw owner and converted PCM until actual
+disposal; program retirement cannot return it. Base survives runtime end and
+data-only cold retention until the entire backend is destroyed. Array/wrapper
+and snapshot/PCM prices remain independently composed, not all remaining budget.
+Arc::new/clone occur only cold, after their grants; logical reservations do not
+promise OS allocation success. There is no hot reference creation/final drop.
+
+Rows capture the original shared acknowledgement at accepted arm, actual native
+plan/epoch/source-slot facts, original source snapshot and map. A completed row
+does not become a new/current source after replacement. AudioArmContext already
+checks original source lifetime, transport, confirmation revision and selection,
+not matches(current audible), so original evidence can still commit after actual
+runtime end under ordinary target/concurrency/tempo-ack/quality/custody rules.
+New arm requires CURRENT qualified actual native owner and current matching
+acknowledgement; retained old views never bypass this. New runtime bind remains
+blocked while rows/retained source slots exist, independently of runtime end.
+
+Falsifiers/blockers: source authority from a cloned observation alone; another
+inner confirmation or replayed activation minted; stale/foreign view mutates new
+audible state; active fault waits for a retained row; uncharged Arc/body/view,
+fee refunded before the last applicable view; hot allocation/drop; rows silently
+destroyed at runtime end; native evidence relabeled to latest editing revision.
+Optional representation detail does not block. Required witnesses include actual
+capture plus current fault/replacement/end while a row/projection retains the
+same observation, reader-held lifetime fees, stale same-revision sequence and
+foreign owner/session refusal. Real source/capture implementation remains open.

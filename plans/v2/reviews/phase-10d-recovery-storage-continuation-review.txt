@@ -1,0 +1,32 @@
+Review finished: reading the save host, recovery store and tests is done. I found one defect inside the declared scope, plus two lesser observations. This was a read-only review; I ran no tests or gates.
+
+## Defect
+
+**Closing a session silently drops a recovery row whose cleanup is still pending** — `crates/synth_project_v2/src/authoring/save/lifecycle.rs:354`
+
+This trips the "lost exact retry authority" falsifier.
+
+- **Cause:** `retire_row` handles `RecoveryMutation::CleanupPending` by setting `present = false` while leaving `retiring = true` and storing the new head (`recovery.rs:150`). `finish_close_with` treats `!row.present` as "nothing on disk" and takes the row with no receipt.
+- **Sequence:**
+  1. A session autosaves, then does a manual Save.
+  2. The backend durably retires the head but returns `CleanupPending`.
+  3. The publication reports `RecoveryCleanup::Failed { id }`, and `pending_cleanup()` lists that id.
+  4. The session closes, through `close`, `replace_new` or the managed `finish_close_deferred` path.
+- **Result:**
+  - The row, its line claim and the exact retired head are dropped.
+  - `SaveSessionClosure.cleanup` is empty, so nothing is reported as `Failed`, `Deferred` or abandoned.
+  - `retry_cleanup(id)` now returns `ExpiredRecovery`.
+  - The obsolete archives stay on disk, and only a fresh observation could reach them — which the `CleanupPending` doc on `RecoveryMutation` says "grants nothing".
+- **Why tests miss it:** the unowned-offer path keeps custody correctly, and `durable_retirement_with_pending_cleanup_retains_exact_retry_without_a_live_capture` covers only that path. No test closes an owned row in this state.
+- **Distinguishing condition:** an empty row has `head == None` (or `!retiring`); a cleanup-pending row has `!present && retiring`.
+
+## Lesser observations
+
+- **Dropped `Superseded` receipt on incomplete autosave** — `publication.rs:204-216`. When `write_recovery` returns `Uncertain` or `CleanupPending` on a row that was `retiring`, the `Superseded` receipt is pushed into `cleanup` and then discarded by the `Err` return. The previously reported pending-cleanup id expires with no receipt. Custody itself is kept, because the head is carried forward under the new incarnation.
+- **Outside the named repairs: `RecoveryStore::open` initialization race** — `native_recovery.rs:279-289`. The creator does `create_new` and only then takes the lock. A second opener can lock the still-empty `coordination.lock` in between. The creator then fails with `Busy` without writing the generation, and the second opener fails on the empty JSON. The file stays empty, and since openers never repair it, the cache is permanently unusable.
+
+## No defect found in
+
+- **`CollectionFailure`:** the new archive and the head are both durably written before any deletion, and an uncertain head returns `Unconfirmed` with nothing deleted. Every failure after confirmation returns `Cleanup { confirmed }`.
+- **`Retired {}` / `Untitled {}`:** the wire form is unchanged (`{"state":"retired"}`, `{"kind":"untitled"}`), and `deny_unknown_fields` now applies to them. The new tests go through the real `read_json` reader and cover unknown, missing and duplicate fields, version dispatch, the size limit and invalid identities.
+- **`RecoveryMutation` handling in `SaveHost`:** the autosave, discard and `retry_cleanup` paths retain the returned head. Neither `Uncertain` nor `CleanupPending` is ever reported as `Removed` or as a successful publication.

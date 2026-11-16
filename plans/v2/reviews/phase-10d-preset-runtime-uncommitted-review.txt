@@ -1,0 +1,31 @@
+I found no blocking defects in the runtime-qualification scope. Two non-blocking issues are left: one hunk in the diff falls outside the stated scope, and one module comment is now false. I only read files. I ran no tests or `git` commands and changed nothing.
+
+## Defects
+
+**1. `sampler_runtime_bridge.rs` has an extra hunk outside the stated scope (staging risk).**
+- The scope lists only the two `mod` includes in that file (lines 355–359). The diff also renames the test at line 240 and changes its assertion from `"source rate mismatch"` to `"PCM decode budget"` (lines 261–271).
+- That expectation follows the sampler bridge's new rate-conversion behaviour. The actual code is in `sampler_core_bridge.rs` at lines 84–91 and 323, with tests in `sampler_bank_rate_tests.rs`, which `crate_boundary.rs:483,494` lists. The runtime probe has nothing to do with it.
+- **Impact:** running `git add` on the whole file would put a different change's changed test assertion into this commit without explanation. It also means this scope's review is covering a hunk it doesn't explain. Stage only the include hunk, or record which change the rename belongs to.
+
+**2. The module comment in `native_builtin_projects.rs` is now false.**
+- Lines 1–2 say the file "does not qualify … audio".
+- The new test at lines 700–786 checks that each package compiles or names its refusal, renders the positive control, and requires its maximum sample to be above zero (line 768).
+- **Impact:** the file's stated scope contradicts its contents. Narrow the comment to say what is still not claimed: V1 sound parity, production runtime, and template hosts.
+
+## Non-blocking gaps
+
+- **The receipt's node-identity translation is never run.** `standalone_runtime_probe.rs:274–279` maps compiler node IDs back to the package's own IDs. No corpus case compiles, the positive control produces no node dispositions, and the unit test at lines 701–736 covers only the harness placement and the note-scope timing rejection. A fault there would fail loudly, not pass silently.
+- **The collision control tests only the helper function.** The test at lines 558–608 checks `copied_destination_owners`, not the membership check inside `run_package`. If `run_package` were wrong, `nodes(imported).find(..).unwrap()` at lines 451–453 would still panic on a foreign owner, so nothing can be wrongly admitted.
+
+## Requested checks that hold
+
+- **All 68 first refusals come from the package itself, with no hidden host or import failure.** In `owned_patch.rs:1363–1418`, import, placement/track binding (`owned_patch_sources.rs:227`), storage quotes, `validate_settings` (stereo layout, glide, performance settings), master gain and effect budgets all run before any refusal the probe accepts. Effect kinds and Delay mode come next, then graph output, then Matrix source kind, then per-node field checks, then the playable-target check. Only tuning binding, sampler resources and PCM come later. Those depend only on the destination, and the control exercises them on the same route. Each accepted refusal on the whitelist reads only the copied definition (`owned_patch_native_kinds.rs`, `owned_patch_effects.rs:47–109`, `owned_patch.rs:1251–1277`). The graph checks and the Matrix check recompute the exact property the compiler tested (`owned_patch.rs:1141–1146` and `1403–1418`, `owned_patch_modulation.rs:75–104`).
+- **The repairs from both design reviews are in the code:**
+  - Ownership is checked against destination IDs only (lines 262–268, 445–448), and copied entities keep their kind and sit above the old high-water mark (338–342).
+  - The harness IDs are separate from the copied ones (395–405), and the collision control finds a real same-kind ID collision.
+  - The copied instrument is compared with its import-time baseline after the note is added and again inside the compiled snapshot (356–376, 413–418), and the package bytes are checked unchanged (481–484).
+  - The output-port check tests the port name, as the compiler does (253–256).
+  - All dispositions are normalized and sorted. Note-scope timing and static master grid fail the run, and the placement-gain disposition must name the harness placement, which has unity gain and is not a copied entity (284–288, 390–393).
+- **Receipt and inventory:** the protocol types reject unknown fields. The output path is in a fresh temporary directory. The parent checks the child's exit status and its "1 passed; 0 failed; 0 ignored" line, then the format, host, 68 unique names and each case's digest. It compares the full JSON scope with the fixture, ignoring only the peak sample values. The fixture's tallies (21/12/8/3/2 effect kinds, 8/5/5/2/1/1 for the rest, 68 in total) and the control's figures (3 nodes, 192 frames) match the method document at lines 127–133.
+- **No production dependency or fake wrapper:** the child is a separate `cargo test` process with its own target directory. The probe builds a real native root with `prepare_fresh_project_root`, never a V1 source-project wrapper. The host label matches the profile (`owned_patch_cases.rs:165–171`) and the root's defaults: 12-TET, zero glide, seed 42 set explicitly, unity master set explicitly.
+- **Templates:** all 12 template runtime hosts remain explicitly pending (method lines 4–5, 134).

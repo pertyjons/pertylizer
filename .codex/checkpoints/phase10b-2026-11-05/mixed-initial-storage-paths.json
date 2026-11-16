@@ -1,0 +1,11 @@
+[
+  "crates/synth_engine_v2/src/host/mixed_targets/input.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/input_placement_original.rs",
+  "crates/synth_engine_v2/src/schedule.rs",
+  "crates/synth_engine_v2/src/schedule/storage.rs",
+  "crates/synth_engine_v2/src/stream.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/initial_storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/initial_storage_tests.rs",
+  "crates/synth_engine_v2/src/stream/mixed/tokenize_original.rs"
+]

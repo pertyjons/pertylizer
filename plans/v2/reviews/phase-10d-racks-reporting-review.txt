@@ -1,0 +1,30 @@
+I found no defects in either repair. I read the current source only and ran no tests or gates.
+
+**Finding 1, missing-link rows (`racks.rs:341-352`): resolved.**
+- **Validator path:** `missing_link` now records a `Normalized { reason: SourceRepair }` row on `/note_graphs/{i}/edges` at the stage's own coordinate, which always exists.
+  - The report validator (`report.rs:1074-1083`) only requires a null destination for `NativeAbsence`. `SourceRepair` just needs a resolvable destination, and `edges` always resolves to an array.
+  - `sources.rs:118` accepts any reason when the source value is present.
+  - The only remaining limit is that `SourceRepair` needs report version 4 or later (`report.rs:960-972`). The pattern trace already relies on version 4 for other `SourceRepair` rows (`notes.rs`, `values.rs`), and the test helper uses `new_v4`.
+  - The validator has no rule against one source path carrying both an `Omitted` row and a `Normalized` row, so stage omission and the missing adjacency stay separate.
+- **Rows produced:** I traced each test case through `build`:
+  - `[Humanize, Future, Chord, Arpeggiator]` gives rows at `/processors/1` and `/processors/2` (2 total, as the test asserts) and one edge, Chord→Arpeggiator.
+  - `[Humanize, Future]` and `[Future, Chord]` give one row each.
+  - `[Future, Future]` gives one row, at `/processors/1`.
+  - `[Future]` gives none.
+  - Every missing incoming adjacency is reported once, at its downstream stage, and never at position 0.
+- **Index-0 check:** the `source.member("0")` comparison is valid. `metadata::field_path(parent, "processors")` returns the same field path that `preflight` used to build the stage pointers, for both object and positional patterns.
+- **No side effects:** the row goes straight into `fields.rows` and doesn't change the `repairs` counter. That counter only affects decisions made inside `config::project`, so the missing-link rows can't change any per-config classification.
+- **No regression:** the terminal-output repair is untouched, and its `NativeDefault` row still has a non-null `/output` destination.
+
+**Finding 2, `note_graph` policy (`patterns.rs:487-500`): resolved.**
+- Missing gives `SourceDefault` and `null` gives `SourceType`, both under `v1_pattern_source_absence_then_retired_rack_v1`.
+- Any other invalid value gives `SourceRepair` under the new `native_invalid_pattern_graph_absence_then_retired_rack_v1`.
+- Valid `u32` values are still refused, first by `preflight_relations` before anything is allocated.
+- `"bad"`, `-1` and `4294967296` all fail to parse as `u32`, so they take the repair branch.
+- The repair row's source exists and its destination (the rack graph ID) is non-null, so the validator accepts it under version 4.
+- `rack_graph_defaults_and_pending_relations_do_not_consume_ids_on_refusal` checks the exact reason and policy at `/song/patterns/0/note_graph` for all three cases.
+- The refusal half of that test is unchanged.
+
+**Two test gaps (not defects):**
+- The adjacency test counts rows by policy but doesn't check their paths or the `/edges` destination.
+- The four loop cases check edges and output, but not their adjacency-row counts.

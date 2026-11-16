@@ -1,0 +1,10 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 15.35s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-fceff1415655097b)
+
+running 2 tests
+test plan::storage::tests::grouped_plan_view_charges_full_grants_and_step_boxes_without_allocating ... ok
+test compile::compilation_storage::tests::full_plan_view_matches_actual_deep_clone_plus_each_shared_payload_view ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1505 filtered out; finished in 0.00s
+

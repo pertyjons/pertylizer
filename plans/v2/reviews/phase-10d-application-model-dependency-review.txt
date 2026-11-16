@@ -1,0 +1,37 @@
+**This is a concrete, reviewable dependency request.** It asks for one unconditional normal edge from `pertylizer` to `synth_project_v2`, with no build edge, and the patch tests exactly that. I found no contradiction, no unbounded dependency permission and no impossible ownership claim, so nothing blocks acceptance. There are three defects to fix before approval, but none of them blocks.
+
+I had no shell, so I did not run `git apply --check`, `cargo tree` or `git diff`. Instead I matched every hunk's context by hand against the current `crates/pertylizer/Cargo.toml` (lines 60–65 and 164–171) and `crates/synth_engine_v2/tests/crate_boundary.rs` (lines 1472–1490 and 1670–1677). All of them match.
+
+## What checks out
+- **The exact edge.** After the patch, `crate_boundary.rs:1478` still counts two occurrences of `synth_project_v2`, because the new comment doesn't contain the name. The section check moves to `[dependencies]`. The inverted Cargo dependency graph (all features, every target) checks that `pertylizer` is the only normal dependent and that there is no build dependent. No workspace manifest depends on `pertylizer`, so the inverted graph can't pick up further dependents. A second normal consumer, a build consumer, or a rename via `package =` would all fail the test.
+- **Default and headless builds.** The edge is unconditional, so one graph check covers every feature set. The model declares no default features, and its only feature (`mixed-source-rehearsal`) appears nowhere in its `src/`. The feature points at a dev-only dependency, so it can't create a normal edge to Sound Core.
+- **Renderer boundaries are unchanged.** The model's normal dependencies match the list in the proposal exactly. `synth_engine_v2`, `synth_sequencer`, `synth_modules` and `synth_engine` stay development dependencies. The existing tests that forbid V1 packages from reaching the model (`crate_boundary.rs:1256–1363`) and the headless serialization tests (`:1735–1782`) are untouched by the patch.
+- **Source inventory.** No file under `crates/pertylizer/src` currently names `synth_project_v2`. The patched test therefore stays exact, and any production consumer will fail it until the inventory is extended.
+- **Ownership APIs exist and match the claims:**
+  - `ProjectFileRoot` (`authoring/save/root.rs:75`) documents "Keep one root for the application lifetime" and has a private instance registry.
+  - `prepare_native_replacement` (`root/native.rs:177`) loads the file under an exclusive borrow of the root and builds the successor through the recorder.
+  - A failed compilation still proceeds (`native.rs:271`), which supports "editing-only documents remain editable".
+  - The import path exists as described: `prepare_import_recording`, `prepare_import_replacement` and `ImportInspection`, which is kept outside native persistence.
+- **Product integration is described honestly.** `project_flow.rs`, `project_apply.rs` and `v2_flow.rs` still use V1 `ProjectFile`. The proposal does not claim the manifest move alone gives native file support. The linked archive and recovery proposals exist.
+
+## Defects
+
+1. **The patch doesn't support "it does not grant arbitrary production source access" (medium).** The source inventory is a text search for the name `synth_project_v2`. A production `src/` file can pull in model-using code through `#[path]` without ever writing that name. Two include routes have no check:
+   - `canonical_save.rs` is only checked for the exact spelling `#[path = "canonical_save.rs"]` (`crate_boundary.rs:1590`). An include such as `#[path = "../../tests/support/canonical_save.rs"]` from `src/` passes.
+   - The top-level files `tests/native_archive.rs`, `tests/native_builtin_projects.rs` and `tests/native_project_parameters.rs` have no include check at all.
+
+   While the edge was dev-only, this gap could only be used under `#[cfg(test)]`. After the move, production code could use it. **Fix:** either weaken the claim to "the lexical inventory catches every direct naming", or add a check that no `crates/pertylizer/src` file has a `#[path]` attribute pointing into `tests/`.
+
+2. **The consumer code that approval would allow is not bounded (low).** The proposal says approval covers "bounded consumer integration", but the only limit is the prose plan, and the implementer extends the inventory themselves. **Fix:** name the intended module(s) for the file service, or state that the inventory may grow only for files owned by that service and its adapters.
+
+3. **The effect on the shipping app's external libraries is not stated (low).** From the manifests and `Cargo.lock`:
+   - `libm` already ships through `synth_core` and `synth_script`, using the same workspace spec, so its features don't change.
+   - `serde_path_to_error` already ships through the unconditional `synth_mcp` → `axum` dependency, in headless builds too.
+   - `getrandom 0.3.4` appears under `tempfile`, but I couldn't confirm that dependency is enabled. The workspace spec's `std` feature may be newly turned on in the shipping build.
+
+   "No external library version is requested" is true, but the falsifier list doesn't cover a new external package or feature appearing in the default or headless shipping graph. **Fix:** add that as a falsifier, with the expected change, so the "must still be checked" step has a stopping rule.
+
+## Not verified
+- The patch is built against the current worktree, and `crate_boundary.rs` already has uncommitted changes relative to `HEAD`. Without `git diff` I couldn't tell whether those changes touch the test this patch edits. If they do, the patch depends on unrelated work that hasn't been reviewed yet.
+
+This review is not maintainer approval.

@@ -1,0 +1,38 @@
+I found one blocking defect and one moderate one. The bounded-array extraction, the feature-driver registration, and most of the declared scope check out. I could only read code, so I ran no tests or Clippy.
+
+## Blocking
+
+### 1. Owners written as positional arrays are dropped instead of censused
+`census.rs:295`, `census.rs:301` and `census.rs:324` accept only JSON objects, so they treat every array as invalid. But V1 also accepts each owner written as a JSON array of field values, in declaration order. This works because V1 loads with `serde_json::from_str` (`crates/pertylizer/src/project.rs:133`), and all seven owner types derive `Deserialize` without `flatten` or `untagged`. That includes `InstrumentState`, whose custom `Deserialize` goes through a derived `Raw`. In all seven types `id` is the first field.
+
+So a V1-valid row like `"tracks":[[1,"Lead",...]]` gets `InvalidOwner` and no key, even though it declares Track 1.
+
+That breaks three things in the declared scope:
+- **Lost declaration:** a valid V1 owner disappears from the census.
+- **Missed collision:** `{"id":1}` next to `[1,...]` in the same pool resolves as `Unique`, which silently picks a winner.
+- **Wrong parent result:** a V1-valid array-form `song` gets `InvalidParent`, and all six song pools are lost.
+
+The codebase has already accepted that V1 allows this form. The sample-library review required it (`plans/v2/phase-10d-work.md:1188`), and there are controls for it: `actual_v1_accepts_struct_sequences_in_metadata_roots_rows_and_regions` and `metadata_struct_sequences_preserve_values_and_positional_source_coordinates`. The census test then pins the wrong rule: `malformed_owners_…` expects `[]` to be `InvalidOwner`, and `missing_invalid_…` expects `"song":[]` to be `InvalidParent`. In V1, `[]` fails because the required first element is missing, so it is closer to a missing identity than an invalid owner. The plan note's sentence "non-object owners have separate facts" is therefore false as a description of V1.
+
+## Moderate
+
+### 2. `resolve` cannot tell "undeclared" from "pool unreadable"
+`census.rs:277-281` returns `Undeclared` whenever no valid key exists. That includes keys whose pool is `Invalid`, `MissingParent` or `InvalidParent`. A caller that trusts `resolve` will report a dangling reference as undeclared when the declarations simply couldn't be read. That is a false source claim, and it blurs the declared-versus-undeclared split the frame requires. A careful caller can avoid this by checking `pools()` first, so it is not strictly unfillable, but nothing in the API makes them do it.
+
+## Low (does not block)
+
+- **Paths not tied to their source:** `pools()` and `entries()` hand out bare paths with no source check. Only `resolve` enforces the `Arc::ptr_eq` check, so code that iterates the pools could read those paths against a foreign document with the same text.
+- **Coverage gaps:**
+  - Pool-level `Invalid`/`Absent` is not tested for Note Grids or Mod Grids.
+  - Ambiguity is tested only for instruments and tracks.
+  - The exact per-pool limit boundary (exactly `limit` rows passing) is tested only through the cumulative total.
+  - The cursor test's `is_some()` check on `next_pattern_id` adds nothing.
+
+## Checked, no defect
+- **Extraction:** `arrays.rs` copies the old `bounded_rows` logic exactly. The limit is checked before each push, and the limit error is mapped before the JSON error. `graph_parts::bounded_rows` keeps the same `Limit`/`Json` mapping, and `matrix.rs:68` and `graph_parts.rs:346` are untouched, so Graph and Matrix readers behave as before.
+- **Paths and key widths:** the paths match V1's `ProjectFile`/`Song` (`return_busses` and the rest). The widths match V1's ID types: instrument u64; track and return bus u16; pattern, section, Note Grid and Mod Grid u32. Instrument zero is a real ID.
+- **Raw-source edge cases:** duplicate member names are rejected by `SourceDocument`. Stored values start at the value itself (no leading whitespace), so the first-character checks are sound. Escaped key names are decoded.
+- **Budgets:** each pool is capped at the smaller of its own limit and what remains of the total. Malformed and colliding rows are counted before anything is filtered out, and a pool that hits its limit fails the whole capture.
+- **Row order and context:** rows keep their original order. The census holds the source strongly, and the foreign-source check uses `Arc::ptr_eq`.
+- **Driver registration:** all eight names in `crate_boundary.rs:2034-2047` match the test functions exactly, and the summary line `8 passed; 0 failed; 0 ignored` is correct. No `required-features` gating is needed.
+- **Plan note:** its counts (8 census, 20 graph, 4 Matrix-reference) match the registered lists. Apart from the sentence in finding 1, the gaps it says remain open are stated accurately.

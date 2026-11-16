@@ -1,0 +1,24 @@
+I found one low-severity defect. The repair code itself is sound, and nothing I found blocks acceptance. I only read files; I couldn't run any tests or gates because I had no shell access in this session.
+
+### Defect — only one side of the new empty-tags branch is tested (test evidence, low)
+
+The repair added a check at `patch_metadata.rs:291`: if at least one tag survives, the function returns early and writes no `/tags` row. The new test only checks the opposite case, where every tag is invalid.
+
+**Falsifier:** delete the early return at `patch_metadata.rs:291-293`. Then every non-empty source array gets a `Normalized{NativeDefault}` row for `/…/patch/metadata/tags`, even when tags were kept. For example, `["one","two","one"]` would be labelled a native default while its native value is `["one","two","one"]`, which is a false disposition. The report builder accepts this row: `Normalized` only needs a non-null native value (`report.rs:1062-1064`), and only `NativeAbsence` is checked against `null` (`report.rs:1074-1083`). All six tests would still pass:
+- `object_and_positional_…` (`tests/patch_metadata.rs:176-184`) only keeps entries whose path contains `/tags/` or `/6/`. The parent row's path is `/instruments/1/patch/tags` or `/instruments/1/patch/6`, with no trailing slash, so it is filtered out. Nothing else in that test counts entries.
+- `malformed_leaves_…` only collects the `InvalidValue` and `UnknownField` rows.
+- The actual V1 control (`best_effort_project.rs`) checks values and census entries, not report rows.
+
+The work log's statement that "Nonempty retained tags keep their ordered leaf mappings" is true, but nothing checks that those cases have no parent row. A fix would be one assertion in the object or malformed test that no entry's path ends in `/patch/tags` (or `/patch/6` for the positional form). I haven't made it.
+
+### Checked, no defect
+- **The review's mutations are now caught:**
+  - Line 226 changed to `(None, None)`: description `5` and notes `false` become `Exact`, so the `Normalized{NativeAbsence}` assertion fails.
+  - Line 269 changed from `NativeDefault` to `None`: `null`, `false`, `"wrong"` and `{}` go into `bounded_array`, which returns a JSON error, so `convert().unwrap()` panics.
+  - The valid color changed from `SourceType` to `None`: the row becomes `Exact` and the assertion fails.
+  - Version `false` and version `null` both reach the shared `text` helper's `NativeDefault` branch (`metadata.rs:185`).
+  - Undoing the repair: the `/tags` row is missing, so `.find(...).unwrap()` panics.
+- **The empty-result row is accurate:** its source is the array that really exists (`[false,1e200]`), and its destination is the native `/tags`, which really is `[]`. Each invalid row still gets its own `Omitted{InvalidValue}` at `/tags/0` and `/tags/1`, and the test checks both. An empty source array `[]` still gets `Exact`. The builder has no rule against a parent row and its child rows appearing together.
+- **Bounds, order and poisoning:** the tag limit is still charged on every row before filtering, and the repair adds exactly one row per patch. Rows are still written in the same order (transfers, then kept tags, then omissions), and all failures still go through `report.reject`.
+- **Original value:** the expected value comes from the same serializer that produced the source text. It therefore can't show that the report keeps the raw text rather than re-serializing it. That property belongs to the shared report builder and is already checked by the `1e1000` unknown-field case, so it's outside this repair.
+- **Registration and work log:** the six names in `crate_boundary.rs` match the test file and its `6 passed` summary. The latest work-log paragraph matches the code and the test. The earlier "Five patch metadata controls" line is clearly marked as a past checkpoint.

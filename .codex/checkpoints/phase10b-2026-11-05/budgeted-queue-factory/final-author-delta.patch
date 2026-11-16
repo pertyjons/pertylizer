@@ -1,0 +1,703 @@
+--- before/crates/synth_engine_v2/src/stream.rs
++++ current/crates/synth_engine_v2/src/stream.rs
+@@ -75,15 +75,16 @@
+     MixedSourceKeyUp, MixedSourceNoteOn, MixedSourcePacketId, MixedSourcePacketIdError, MixedSplit,
+     MixedStaged, MixedTransferArmError, MixedTransferArmRefusal, MixedTransferArmed,
+     MixedTransferAudio, MixedTransferAudioPort, MixedTransferBendApplied, MixedTransferBendRefused,
+-    MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,
+-    MixedTransferControl, MixedTransferControlPort, MixedTransferControllerApplied,
+-    MixedTransferControllerRefused, MixedTransferCustody, MixedTransferFault, MixedTransferFence,
+-    MixedTransferHandleState, MixedTransferHeldCount, MixedTransferJoinError,
+-    MixedTransferJoinParts, MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome,
+-    MixedTransferOwnerRefusal, MixedTransferPanicEnd, MixedTransferPanicRefused,
+-    MixedTransferPanicState, MixedTransferPanicked, MixedTransferPedalDown,
+-    MixedTransferPedalRefused, MixedTransferPlaces, MixedTransferProducer,
+-    MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferRefusal,
++    MixedTransferBudgetQueue, MixedTransferCollectError, MixedTransferCommand,
++    MixedTransferCommandId, MixedTransferConsumer, MixedTransferControl, MixedTransferControlPort,
++    MixedTransferControllerApplied, MixedTransferControllerRefused, MixedTransferCustody,
++    MixedTransferFault, MixedTransferFence, MixedTransferHandleState, MixedTransferHeldCount,
++    MixedTransferJoinError, MixedTransferJoinParts, MixedTransferJoinRefusal, MixedTransferLifted,
++    MixedTransferOutcome, MixedTransferOwnerRefusal, MixedTransferPanicEnd,
++    MixedTransferPanicRefused, MixedTransferPanicState, MixedTransferPanicked,
++    MixedTransferPedalDown, MixedTransferPedalRefused, MixedTransferPlaces, MixedTransferProducer,
++    MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferQueueBacking,
++    MixedTransferQueueStorageError, MixedTransferQueueStorageQuote, MixedTransferRefusal,
+     MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,
+     MixedTransferScopeCount, MixedTransferSnapshotFault, MixedTransferSources,
+     MixedTransferSourcesError, MixedTransferStreamFault, MixedTransferSubmitError,
+--- before/crates/synth_engine_v2/src/stream/mixed.rs
++++ current/crates/synth_engine_v2/src/stream/mixed.rs
+@@ -138,15 +138,17 @@
+     MixedSourceFault, MixedSourceHandoff, MixedSourceKeyUp, MixedSourceNoteOn, MixedSourcePacketId,
+     MixedSourcePacketIdError, MixedSplit, MixedStaged, MixedTransferArmError,
+     MixedTransferArmRefusal, MixedTransferArmed, MixedTransferAudio, MixedTransferAudioPort,
+-    MixedTransferBendApplied, MixedTransferBendRefused, MixedTransferCollectError,
+-    MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer, MixedTransferControl,
+-    MixedTransferControlPort, MixedTransferControllerApplied, MixedTransferControllerRefused,
+-    MixedTransferCustody, MixedTransferFault, MixedTransferFence, MixedTransferHandleState,
+-    MixedTransferHeldCount, MixedTransferJoinError, MixedTransferJoinParts,
+-    MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome, MixedTransferOwnerRefusal,
+-    MixedTransferPanicEnd, MixedTransferPanicRefused, MixedTransferPanicState,
+-    MixedTransferPanicked, MixedTransferPedalDown, MixedTransferPedalRefused, MixedTransferPlaces,
+-    MixedTransferProducer, MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferRefusal,
++    MixedTransferBendApplied, MixedTransferBendRefused, MixedTransferBudgetQueue,
++    MixedTransferCollectError, MixedTransferCommand, MixedTransferCommandId, MixedTransferConsumer,
++    MixedTransferControl, MixedTransferControlPort, MixedTransferControllerApplied,
++    MixedTransferControllerRefused, MixedTransferCustody, MixedTransferFault, MixedTransferFence,
++    MixedTransferHandleState, MixedTransferHeldCount, MixedTransferJoinError,
++    MixedTransferJoinParts, MixedTransferJoinRefusal, MixedTransferLifted, MixedTransferOutcome,
++    MixedTransferOwnerRefusal, MixedTransferPanicEnd, MixedTransferPanicRefused,
++    MixedTransferPanicState, MixedTransferPanicked, MixedTransferPedalDown,
++    MixedTransferPedalRefused, MixedTransferPlaces, MixedTransferProducer,
++    MixedTransferPublicationUsage, MixedTransferQueue, MixedTransferQueueBacking,
++    MixedTransferQueueStorageError, MixedTransferQueueStorageQuote, MixedTransferRefusal,
+     MixedTransferRenderError, MixedTransferReport, MixedTransferResourceUsage, MixedTransferResult,
+     MixedTransferScopeCount, MixedTransferSnapshotFault, MixedTransferSources,
+     MixedTransferSourcesError, MixedTransferStreamFault, MixedTransferSubmitError,
+--- before/crates/synth_engine_v2/src/stream/mixed/transfer.rs
++++ current/crates/synth_engine_v2/src/stream/mixed/transfer.rs
+@@ -56,6 +56,7 @@
+ mod bridge;
+ pub(super) mod continuation;
+ mod publication;
++mod queue_storage;
+ pub use activation::{
+     MixedActivationAdopted, MixedActivationCollectError, MixedActivationCollectRefusal,
+     MixedActivationKind, MixedActivationLoop, MixedActivationOffer, MixedActivationOutcome,
+@@ -77,6 +78,10 @@
+ pub use publication::{
+     MixedPublication, MixedPublicationFault, MixedPublicationGate, MixedPublicationPublishError,
+     MixedPublicationReceiver, MixedPublicationRefusal, MixedPublicationSender,
++};
++pub use queue_storage::{
++    MixedTransferBudgetQueue, MixedTransferQueueBacking, MixedTransferQueueStorageError,
++    MixedTransferQueueStorageQuote,
+ };
+ 
+ use synth_core::MidiChannel;
+--- before/crates/synth_engine_v2/src/stream/mixed/transfer/queue_storage.rs
++++ current/crates/synth_engine_v2/src/stream/mixed/transfer/queue_storage.rs
+@@ -0,0 +1,200 @@
++//! Cold host queue prices. A declared allowance is not a host ledger reservation.
++use super::{MixedTransferPlaces, MixedTransferQueue};
++use crate::quantities::PreparedBytes;
++use std::{alloc::Layout, sync::atomic::AtomicUsize};
++use thiserror::Error;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
++pub enum MixedTransferQueueStorageError {
++    #[error("host queue requires positive capacity and nonzero-sized packets")]
++    EmptyLayout,
++    #[error("host queue backing or index layout overflows")]
++    Layout,
++    #[error("host queue data allocation refused")]
++    Allocation,
++    #[error("host queue allowance {available:?} is below {required:?}")]
++    Allowance {
++        required: PreparedBytes,
++        available: PreparedBytes,
++    },
++    #[error("host queue capacity {actual} differs from quoted {expected}")]
++    Capacity {
++        expected: MixedTransferPlaces,
++        actual: MixedTransferPlaces,
++    },
++    #[error("host queue is not empty: {occupied}")]
++    Occupied { occupied: MixedTransferPlaces },
++    #[error("host queue {owner} backing {actual:?} exceeds quoted {expected:?}")]
++    Backing {
++        owner: &'static str,
++        expected: PreparedBytes,
++        actual: PreparedBytes,
++    },
++}
++
++/// An adapter's observation of actual capacity and its full retained backing.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[must_use]
++pub struct MixedTransferQueueBacking {
++    places: MixedTransferPlaces,
++    bytes: PreparedBytes,
++}
++impl MixedTransferQueueBacking {
++    pub const fn measured(places: MixedTransferPlaces, bytes: PreparedBytes) -> Self {
++        Self { places, bytes }
++    }
++    pub const fn places(self) -> MixedTransferPlaces {
++        self.places
++    }
++    pub const fn backing_bytes(self) -> PreparedBytes {
++        self.bytes
++    }
++}
++
++/// One contiguous array and a shared body, with full fees for both endpoint views.
++/// This quotes the supported Rust layout model, not allocator bookkeeping or RSS.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[must_use]
++pub struct MixedTransferQueueStorageQuote {
++    places: MixedTransferPlaces,
++    unsplit: PreparedBytes,
++    producer: PreparedBytes,
++    consumer: PreparedBytes,
++    retained: PreparedBytes,
++    construction: PreparedBytes,
++}
++type Refused = MixedTransferQueueStorageError;
++fn bytes(layout: Layout) -> Result<PreparedBytes, Refused> {
++    u64::try_from(layout.size())
++        .map(PreparedBytes::measured)
++        .map_err(|_| Refused::Layout)
++}
++fn add(a: PreparedBytes, b: PreparedBytes) -> Result<PreparedBytes, Refused> {
++    a.get()
++        .checked_add(b.get())
++        .map(PreparedBytes::measured)
++        .ok_or(Refused::Layout)
++}
++impl MixedTransferQueueStorageQuote {
++    /// Pure sizing for an adapter with array `[T]`, inline queue `Q`, shared
++    /// `Arc<B>` and inline endpoints `P`/`C`. Adapters must verify this model
++    /// against actual preparation and split allocations on their supported build.
++    pub fn for_arc_array<T, B, Q, P, C>(places: MixedTransferPlaces) -> Result<Self, Refused> {
++        if places.get() == 0 || size_of::<T>() == 0 {
++            return Err(Refused::EmptyLayout);
++        }
++        let _indices = places.get().checked_mul(2).ok_or(Refused::Layout)?;
++        let array = bytes(Layout::array::<T>(places.get()).map_err(|_| Refused::Layout)?)?;
++        let body = bytes(
++            Layout::new::<[AtomicUsize; 2]>()
++                .extend(Layout::new::<B>())
++                .map_err(|_| Refused::Layout)?
++                .0
++                .pad_to_align(),
++        )?;
++        let unsplit = add(array, bytes(Layout::new::<Q>())?)?;
++        let view = add(array, body)?;
++        let producer = add(view, bytes(Layout::new::<P>())?)?;
++        let consumer = add(view, bytes(Layout::new::<C>())?)?;
++        let retained = add(producer, consumer)?;
++        Ok(Self {
++            places,
++            unsplit,
++            producer,
++            consumer,
++            retained,
++            construction: add(unsplit, retained)?,
++        })
++    }
++    pub const fn places(self) -> MixedTransferPlaces {
++        self.places
++    }
++    pub const fn unsplit_backing_bound(self) -> PreparedBytes {
++        self.unsplit
++    }
++    pub const fn producer_view_backing_bound(self) -> PreparedBytes {
++        self.producer
++    }
++    pub const fn consumer_view_backing_bound(self) -> PreparedBytes {
++        self.consumer
++    }
++    pub const fn retained_split_backing_bound(self) -> PreparedBytes {
++        self.retained
++    }
++    pub const fn construction_backing_bound(self) -> PreparedBytes {
++        self.construction
++    }
++    pub fn check_allowance(self, available: PreparedBytes) -> Result<(), Refused> {
++        if available < self.construction {
++            return Err(Refused::Allowance {
++                required: self.construction,
++                available,
++            });
++        }
++        Ok(())
++    }
++    fn check(
++        self,
++        observed: MixedTransferQueueBacking,
++        expected: PreparedBytes,
++        owner: &'static str,
++    ) -> Result<(), Refused> {
++        if observed.places != self.places {
++            return Err(Refused::Capacity {
++                expected: self.places,
++                actual: observed.places,
++            });
++        }
++        if observed.bytes > expected {
++            return Err(Refused::Backing {
++                owner,
++                expected,
++                actual: observed.bytes,
++            });
++        }
++        Ok(())
++    }
++    /// Borrowed pre-split validation. A refusal consumes neither queue nor input.
++    pub fn validate_unsplit<T, Q: MixedTransferBudgetQueue<T>>(
++        self,
++        queue: &Q,
++    ) -> Result<(), Refused> {
++        if queue.capacity() != self.places {
++            return Err(Refused::Capacity {
++                expected: self.places,
++                actual: queue.capacity(),
++            });
++        }
++        if queue.occupied() != MixedTransferPlaces::NONE {
++            return Err(Refused::Occupied {
++                occupied: queue.occupied(),
++            });
++        }
++        self.check(queue.unsplit_backing()?, self.unsplit, "unsplit")
++    }
++    /// Both endpoints remain owned by the caller on refusal. This cannot restore
++    /// an unsplit input or undo a transfer already armed by the caller.
++    pub fn validate_split<T, Q: MixedTransferBudgetQueue<T>>(
++        self,
++        producer: &Q::Producer,
++        consumer: &Q::Consumer,
++    ) -> Result<(), Refused> {
++        self.check(Q::producer_backing(producer)?, self.producer, "producer")?;
++        self.check(Q::consumer_backing(consumer)?, self.consumer, "consumer")
++    }
++}
++
++/// Additional cold accounting capability for genuinely fixed host adapters.
++/// No default qualifies an arbitrary `MixedTransferQueue`. The host obtains and
++/// retains actual credit before calling `prepare`; the declared byte allowance
++/// itself is not proof of a ledger loan. Inline parent ports and all other
++/// bridge/transfer/retirement owners require their own quotes and custody.
++pub trait MixedTransferBudgetQueue<T>: MixedTransferQueue<T> {
++    fn storage_quote(
++        places: MixedTransferPlaces,
++    ) -> Result<MixedTransferQueueStorageQuote, Refused>;
++    fn prepare(places: MixedTransferPlaces, allowance: PreparedBytes) -> Result<Self, Refused>;
++    fn unsplit_backing(&self) -> Result<MixedTransferQueueBacking, Refused>;
++    fn producer_backing(producer: &Self::Producer) -> Result<MixedTransferQueueBacking, Refused>;
++    fn consumer_backing(consumer: &Self::Consumer) -> Result<MixedTransferQueueBacking, Refused>;
++}
+--- before/crates/pertylizer/src/lowering/mixed/queue.rs
++++ current/crates/pertylizer/src/lowering/mixed/queue.rs
+@@ -1,8 +1,94 @@
+ //! Local adapters preserve the library's owned host-queue boundary.
+ use super::*;
+-pub(super) struct Ring<T>(pub HeapRb<T>);
++use synth_engine_v2::{
++    quantities::PreparedBytes,
++    stream::{
++        MixedTransferBudgetQueue, MixedTransferQueueBacking, MixedTransferQueueStorageError,
++        MixedTransferQueueStorageQuote,
++    },
++};
++pub(super) struct Ring<T>(HeapRb<T>);
+ pub(super) struct Writer<T>(HeapProd<T>);
+ pub(super) struct Reader<T>(HeapCons<T>);
++type Refused = MixedTransferQueueStorageError;
++
++pub(super) fn quote<T>(
++    places: MixedTransferPlaces,
++) -> Result<MixedTransferQueueStorageQuote, Refused> {
++    Ring::<T>::storage_quote(places)
++}
++
++// The caller's resource assessment includes this construction allowance before
++// preparing stream/bridge owners. This component does not certify the rest of
++// the family's still-unqualified memory rows or create a Project ledger loan.
++pub(super) fn prepare<T>(places: MixedTransferPlaces) -> Result<Ring<T>, MixedPlaybackError> {
++    let quote = quote::<T>(places)?;
++    Ring::prepare(places, quote.construction_backing_bound()).map_err(MixedPlaybackError::from)
++}
++
++impl<T> Ring<T> {
++    fn prepare_with(
++        places: MixedTransferPlaces,
++        allowance: PreparedBytes,
++        reserve: impl FnOnce(&mut Vec<T>, usize) -> Result<(), std::collections::TryReserveError>,
++    ) -> Result<Self, Refused> {
++        let quote = Self::storage_quote(places)?;
++        quote.check_allowance(allowance)?;
++        let mut buffer = Vec::new();
++        reserve(&mut buffer, places.get()).map_err(|_| Refused::Allocation)?;
++        if buffer.capacity() != places.get() {
++            return Err(Refused::Capacity {
++                expected: places,
++                actual: MixedTransferPlaces::new(buffer.capacity()),
++            });
++        }
++        if !buffer.is_empty() {
++            return Err(Refused::Occupied {
++                occupied: MixedTransferPlaces::new(buffer.len()),
++            });
++        }
++        // Safe ringbuf From<Vec<T>> preserves the empty write position. Its Heap
++        // conversion fills the uninitialized storage extent to the exact capacity,
++        // so into_boxed_slice has no spare capacity to shrink or reallocate.
++        let queue = Self(HeapRb::from(buffer));
++        quote.validate_unsplit(&queue)?;
++        Ok(queue)
++    }
++}
++
++impl<T> MixedTransferBudgetQueue<T> for Ring<T> {
++    fn storage_quote(
++        places: MixedTransferPlaces,
++    ) -> Result<MixedTransferQueueStorageQuote, Refused> {
++        MixedTransferQueueStorageQuote::for_arc_array::<T, HeapRb<T>, Self, Writer<T>, Reader<T>>(
++            places,
++        )
++    }
++    fn prepare(places: MixedTransferPlaces, allowance: PreparedBytes) -> Result<Self, Refused> {
++        Self::prepare_with(places, allowance, Vec::try_reserve_exact)
++    }
++    fn unsplit_backing(&self) -> Result<MixedTransferQueueBacking, Refused> {
++        let places = self.capacity();
++        Ok(MixedTransferQueueBacking::measured(
++            places,
++            Self::storage_quote(places)?.unsplit_backing_bound(),
++        ))
++    }
++    fn producer_backing(producer: &Writer<T>) -> Result<MixedTransferQueueBacking, Refused> {
++        let places = MixedTransferPlaces::new(producer.0.capacity().get());
++        Ok(MixedTransferQueueBacking::measured(
++            places,
++            Self::storage_quote(places)?.producer_view_backing_bound(),
++        ))
++    }
++    fn consumer_backing(consumer: &Reader<T>) -> Result<MixedTransferQueueBacking, Refused> {
++        let places = MixedTransferPlaces::new(consumer.0.capacity().get());
++        Ok(MixedTransferQueueBacking::measured(
++            places,
++            Self::storage_quote(places)?.consumer_view_backing_bound(),
++        ))
++    }
++}
+ impl<T> MixedTransferQueue<T> for Ring<T> {
+     type Producer = Writer<T>;
+     type Consumer = Reader<T>;
+@@ -27,3 +113,229 @@
+         self.0.try_pop()
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn measured_factory<T>(places: MixedTransferPlaces) {
++        let capacity = places.get();
++        let mut quote = None;
++        assert_eq!(
++            allocation_counter::measure(|| quote = Some(Ring::<T>::storage_quote(places).unwrap()))
++                .count_total,
++            0
++        );
++        let quote = quote.unwrap();
++        let mut queue = None;
++        let prepared = allocation_counter::measure(|| {
++            queue = Some(Ring::<T>::prepare(places, quote.construction_backing_bound()).unwrap());
++        });
++        assert_eq!(prepared.count_total, 1);
++        assert_eq!(
++            prepared.bytes_max,
++            u64::try_from(capacity * size_of::<T>()).unwrap()
++        );
++        assert_eq!(
++            u64::try_from(prepared.bytes_current).unwrap(),
++            prepared.bytes_max
++        );
++        let queue = queue.unwrap();
++        assert_eq!(queue.capacity(), places);
++        assert_eq!(queue.occupied(), MixedTransferPlaces::NONE);
++        assert_eq!(
++            queue.unsplit_backing().unwrap().backing_bytes().get(),
++            prepared.bytes_max + u64::try_from(size_of::<Ring<T>>()).unwrap()
++        );
++        let mut halves = None;
++        let split = allocation_counter::measure(|| halves = Some(queue.split()));
++        assert_eq!(split.count_total, 1);
++        assert_eq!(u64::try_from(split.bytes_current).unwrap(), split.bytes_max);
++        let (producer, consumer) = halves.unwrap();
++        let physical = prepared.bytes_max + split.bytes_max;
++        assert_eq!(
++            quote.producer_view_backing_bound().get(),
++            physical + u64::try_from(size_of::<Writer<T>>()).unwrap()
++        );
++        assert_eq!(
++            quote.consumer_view_backing_bound().get(),
++            physical + u64::try_from(size_of::<Reader<T>>()).unwrap()
++        );
++        assert_eq!(
++            allocation_counter::measure(|| quote
++                .validate_split::<T, Ring<T>>(&producer, &consumer)
++                .unwrap())
++            .count_total,
++            0
++        );
++        assert_eq!(
++            quote.retained_split_backing_bound().get(),
++            Ring::<T>::producer_backing(&producer)
++                .unwrap()
++                .backing_bytes()
++                .get()
++                + Ring::<T>::consumer_backing(&consumer)
++                    .unwrap()
++                    .backing_bytes()
++                    .get()
++        );
++        assert!(physical <= quote.construction_backing_bound().get());
++        let first = allocation_counter::measure(|| drop(producer));
++        assert_eq!(first.count_total, 0);
++        assert_eq!(first.bytes_current, 0);
++        let last = allocation_counter::measure(|| drop(consumer));
++        assert_eq!(last.count_total, 0);
++        assert_eq!(last.count_current, -2);
++        assert_eq!(last.bytes_current, -i64::try_from(physical).unwrap());
++    }
++
++    #[test]
++    fn actual_packet_factories_and_split_views_match_physical_backing_and_last_owner_drop() {
++        #[repr(align(256))]
++        struct Aligned {
++            _storage: [u8; 256],
++        }
++        for capacity in [1, 3, 17, 257] {
++            let places = MixedTransferPlaces::new(capacity);
++            measured_factory::<MixedTransferCommand>(places);
++            measured_factory::<MixedTransferResult>(places);
++            measured_factory::<u8>(places);
++            measured_factory::<Aligned>(places);
++        }
++    }
++
++    #[test]
++    fn zero_overflow_and_one_byte_short_refuse_without_any_allocation() {
++        assert!(matches!(
++            prepare::<u64>(MixedTransferPlaces::NONE),
++            Err(MixedPlaybackError::QueueStorage(Refused::EmptyLayout))
++        ));
++        for places in [
++            MixedTransferPlaces::NONE,
++            MixedTransferPlaces::new(usize::MAX),
++            MixedTransferPlaces::new(usize::MAX / 2),
++        ] {
++            let measured = allocation_counter::measure(|| {
++                assert!(
++                    Ring::<MixedTransferResult>::prepare(places, PreparedBytes::measured(u64::MAX))
++                        .is_err()
++                );
++            });
++            assert_eq!(measured.count_total, 0);
++        }
++        assert!(matches!(
++            Ring::<()>::storage_quote(MixedTransferPlaces::new(1)),
++            Err(Refused::EmptyLayout)
++        ));
++        let places = MixedTransferPlaces::new(17);
++        let quote = Ring::<MixedTransferCommand>::storage_quote(places).unwrap();
++        let measured = allocation_counter::measure(|| {
++            assert!(matches!(
++                Ring::<MixedTransferCommand>::prepare(
++                    places,
++                    PreparedBytes::measured(quote.construction_backing_bound().get() - 1)
++                ),
++                Err(Refused::Allowance { .. })
++            ));
++        });
++        assert_eq!(measured.count_total, 0);
++        let queue =
++            Ring::<MixedTransferCommand>::prepare(places, quote.construction_backing_bound())
++                .unwrap();
++        quote.validate_unsplit(&queue).unwrap();
++    }
++
++    #[test]
++    fn reservation_failure_and_spare_capacity_refuse_before_conversion_without_leaking() {
++        let places = MixedTransferPlaces::new(17);
++        let quote = Ring::<u64>::storage_quote(places).unwrap();
++        let measured = allocation_counter::measure(|| {
++            assert!(matches!(
++                Ring::<u64>::prepare_with(
++                    places,
++                    quote.construction_backing_bound(),
++                    |buffer, _| buffer.try_reserve_exact(usize::MAX)
++                ),
++                Err(Refused::Allocation)
++            ));
++        });
++        assert_eq!(measured.count_total, 0);
++        let measured = allocation_counter::measure(|| {
++            assert!(matches!(
++                Ring::<u64>::prepare_with(
++                    places,
++                    quote.construction_backing_bound(),
++                    |buffer, n| buffer.try_reserve_exact(n + 1)
++                ),
++                Err(Refused::Capacity { .. })
++            ));
++        });
++        assert_eq!(measured.count_total, 1);
++        assert_eq!(measured.bytes_current, 0);
++        let measured = allocation_counter::measure(|| {
++            assert!(matches!(
++                Ring::<u64>::prepare_with(
++                    places,
++                    quote.construction_backing_bound(),
++                    |buffer, n| {
++                        buffer.try_reserve_exact(n)?;
++                        buffer.push(7);
++                        Ok(())
++                    }
++                ),
++                Err(Refused::Occupied { .. })
++            ));
++        });
++        assert_eq!(measured.count_total, 1);
++        assert_eq!(measured.bytes_current, 0);
++        let queue = Ring::<u64>::prepare(places, quote.construction_backing_bound()).unwrap();
++        quote.validate_unsplit(&queue).unwrap();
++    }
++
++    #[test]
++    fn borrowed_validation_preserves_occupied_or_wrong_capacity_queues_and_split_fifo() {
++        let places = MixedTransferPlaces::new(3);
++        let quote = Ring::<u64>::storage_quote(places).unwrap();
++        let mut queue = Ring::<u64>::prepare(places, quote.construction_backing_bound()).unwrap();
++        queue.0.try_push(7).unwrap();
++        assert!(matches!(
++            quote.validate_unsplit(&queue),
++            Err(Refused::Occupied { .. })
++        ));
++        assert_eq!(queue.0.try_pop(), Some(7));
++        let other = Ring::<u64>::storage_quote(MixedTransferPlaces::new(4)).unwrap();
++        assert!(matches!(
++            other.validate_unsplit(&queue),
++            Err(Refused::Capacity { .. })
++        ));
++        let underpriced = Ring::<u8>::storage_quote(places).unwrap();
++        assert!(matches!(
++            underpriced.validate_unsplit(&queue),
++            Err(Refused::Backing { .. })
++        ));
++        quote.validate_unsplit(&queue).unwrap();
++        let (mut producer, mut consumer) = queue.split();
++        assert!(matches!(
++            underpriced.validate_split::<u64, Ring<u64>>(&producer, &consumer),
++            Err(Refused::Backing { .. })
++        ));
++        assert!(matches!(
++            other.validate_split::<u64, Ring<u64>>(&producer, &consumer),
++            Err(Refused::Capacity { .. })
++        ));
++        let measured = allocation_counter::measure(|| {
++            for round in 0..32_u64 {
++                for offset in 0..3_u64 {
++                    producer.try_push(round * 3 + offset).unwrap();
++                }
++                assert_eq!(producer.try_push(u64::MAX), Err(u64::MAX));
++                for offset in 0..3_u64 {
++                    assert_eq!(consumer.try_pop(), Some(round * 3 + offset));
++                }
++                assert_eq!(consumer.try_pop(), None);
++            }
++        });
++        assert_eq!(measured.count_total, 0);
++        assert_eq!(measured.count_current, 0);
++    }
++}
+--- before/crates/pertylizer/src/lowering/mixed/mod.rs
++++ current/crates/pertylizer/src/lowering/mixed/mod.rs
+@@ -56,7 +56,7 @@
+ pub(crate) use resources::{MixedHeldOwners, MixedResourceAssessment};
+ mod teardown;
+ mod transport;
+-use queue::{Reader, Ring, Writer};
++use queue::{Reader, Writer};
+ pub use teardown::{MixedRetirement, MixedSessionResult};
+ use transport::{Operation, Request, RequestId};
+ 
+@@ -90,6 +90,8 @@
+ 
+ #[derive(Debug, thiserror::Error)]
+ pub(crate) enum MixedPlaybackError {
++    #[error(transparent)]
++    QueueStorage(#[from] synth_engine_v2::stream::MixedTransferQueueStorageError),
+     #[error("mixed playback preparation refused: {0}")]
+     Preparation(String),
+     #[error("software input refused: {0}")]
+@@ -511,8 +513,8 @@
+                 held_onsets: MixedTransferPlaces::new(16),
+                 peer_wait: FrameCount::new(64),
+             },
+-            Ring(HeapRb::new(depth)),
+-            Ring(HeapRb::new(depth)),
++            queue::prepare::<MixedTransferCommand>(MixedTransferPlaces::new(depth))?,
++            queue::prepare::<MixedTransferResult>(MixedTransferPlaces::new(depth))?,
+         )
+         .map_err(|failure| preparation(failure.reason()))?;
+     let recording = MixedRecording::prepare(
+--- before/crates/pertylizer/src/lowering/mixed/reset.rs
++++ current/crates/pertylizer/src/lowering/mixed/reset.rs
+@@ -52,8 +52,8 @@
+                 &self.profile,
+                 &self._connections,
+                 fence,
+-                Ring(HeapRb::new(depth)),
+-                Ring(HeapRb::new(depth)),
++                queue::prepare::<MixedTransferCommand>(MixedTransferPlaces::new(depth))?,
++                queue::prepare::<MixedTransferResult>(MixedTransferPlaces::new(depth))?,
+             )
+             .map_err(|failure| preparation(failure.reason()))?;
+         let MixedBridgeArmed {
+--- before/crates/pertylizer/src/lowering/mixed/resources.rs
++++ current/crates/pertylizer/src/lowering/mixed/resources.rs
+@@ -535,25 +535,29 @@
+     u64::try_from(bytes).ok().map(PreparedBytes::measured)
+ }
+ 
+-fn transfer_rings(profile: &HostProfile) -> Option<PreparedBytes> {
+-    let depth = transfer_depth(profile)?;
+-    add(
+-        ring::<MixedTransferCommand>(depth)?,
+-        ring::<MixedTransferResult>(depth)?,
+-    )
++fn transfer_rings(profile: &HostProfile) -> Result<PreparedBytes, MixedPlaybackError> {
++    let places = MixedTransferPlaces::new(transfer_depth(profile).ok_or_else(overflow)?);
++    let commands = queue::quote::<MixedTransferCommand>(places)?.construction_backing_bound();
++    let results = queue::quote::<MixedTransferResult>(places)?.construction_backing_bound();
++    add(commands, results).ok_or_else(overflow)
+ }
+ 
+ impl Budget {
+-    fn derive(profile: &HostProfile, slots: MixedOwnerCount) -> Option<Self> {
++    fn derive(profile: &HostProfile, slots: MixedOwnerCount) -> Result<Self, MixedPlaybackError> {
+         let memory = profile.limits().memory();
+         let sound = add(
+             add(
+                 memory.prepared_immutable_bytes(),
+                 memory.mutable_state_bytes(),
+-            )?,
++            )
++            .ok_or_else(overflow)?,
+             memory.buffer_scratch_bytes(),
+-        )?;
++        )
++        .ok_or_else(overflow)?;
+         let rings = transfer_rings(profile)?;
++        Self::finish(sound, rings, slots).ok_or_else(overflow)
++    }
++    fn finish(sound: PreparedBytes, rings: PreparedBytes, slots: MixedOwnerCount) -> Option<Self> {
+         let operation = add(
+             times(ring::<Box<Request>>(1)?, 2)?,
+             PreparedBytes::measured(u64::try_from(size_of::<Request>()).ok()?),
+@@ -617,7 +621,7 @@
+     live: &LiveOwner<'_>,
+     held: &MixedHeldOwners,
+ ) -> Result<MixedResourceAssessment, MixedPlaybackError> {
+-    let budget = Budget::derive(live.profile, held.slots).ok_or_else(overflow)?;
++    let budget = Budget::derive(live.profile, held.slots)?;
+     #[cfg(test)]
+     let budget = Budget {
+         total: TEST_BUDGET

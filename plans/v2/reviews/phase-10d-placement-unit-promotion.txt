@@ -1,0 +1,31 @@
+Phase 10D placement-loop source payload promotion
+Status: Six independently reviewed paths promoted; subsequent 19-command core gate passed.
+Frozen sources: phase-10d-placement-unit-source.sha256
+Exact delta: phase-10d-placement-unit.patch
+Independent Claude CLI read: phase-10d-placement-unit-review.txt; exit zero.
+No blocking defect. Reader's nonblocking parent Exact classification observation
+was read and reported before promotion. Existing component behavior is retained.
+
+Isolated validation: full Model 1935 passed across 106 result suites, five ignored,
+zero failures. Model all-target Clippy and workspace format check clean. All six
+frozen-corpus controls pass, covering all 28 projects. New controls exercise both
+V1 versions, object/positional records, clip/repeat, rejected payloads, escaped
+source tags, actual V1 type acceptance and partial V4 parent-only reporting.
+
+Six source hashes checked; regenerated delta matches reviewed patch exactly.
+Five existing files backed up, one new module previously absent. Six promoted
+paths match frozen source hashes afterward. No staging or commit was performed.
+Backup: /home/per/.cache/pertylizer-10d-placement-unit-promotion-a6prk0r6
+The earlier complete 32-command checkpoint excludes this repair. The core gate
+will qualify this promotion separately. No native format, dependency edge or
+original phase exit is accepted here.
+
+The first main core attempt later failed its command 7 because the feature-union
+register omitted the tenth arrangement control. All ten actual controls passed.
+See phase-10d-placement-unit-core-initial-result.txt. The exact registration
+repair is recorded separately and does not rewrite the original six-file read.
+
+After the separately reviewed exact boundary registration repair, the fresh main
+core gate passed all19 commands. See phase-10d-placement-unit-core-result.txt.
+The original failed attempt is retained; the new isolated discriminator family
+is excluded from both this promotion and the subsequent passing core gate.

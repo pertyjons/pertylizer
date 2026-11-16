@@ -1,0 +1,6 @@
+{
+  "crates/synth_engine_v2/src/compile.rs": "cbfb89f252f37f43f9b02a7782dd39c52a20b6a8d58459e47a42b495d3443c49",
+  "crates/synth_engine_v2/src/diagnostics.rs": "733429cf333a28340940c3ec30d28e7d0e3235e8681866cb3b6c9b8810f405ff",
+  "crates/synth_engine_v2/src/ir/voice_groups.rs": "1fd4a86ee33b05d7430607c5bf02ecab508a1a78dcbb86822c7d616aea3fb77f",
+  "crates/synth_engine_v2/src/ir/voice_groups/tests.rs": "946310bb22ae27ef3d99fa2433303efcd8e44bf9a1fe52f3b1edc2d81ea79b6d"
+}

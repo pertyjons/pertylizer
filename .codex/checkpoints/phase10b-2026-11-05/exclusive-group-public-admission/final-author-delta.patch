@@ -1,0 +1,169 @@
+--- before/crates/synth_engine_v2/src/compile.rs
++++ current/crates/synth_engine_v2/src/compile.rs
+@@ -356,9 +356,16 @@
+         return CompileOutcome::new(preflight, warnings, Err(cause.into()));
+     }
+ 
+-    if !ir.declarations().voice_groups.is_empty()
+-        || !ir.declarations().voice_group_grants.is_empty()
+-    {
++    let grouped = !ir.declarations().voice_groups.is_empty()
++        || !ir.declarations().voice_group_grants.is_empty();
++    // Whole-project Native playback has one explicit compiled source. Its
++    // admission, identity policy and session copies carry the complete group
++    // fees. Other source populations remain unavailable until qualified.
++    let exclusive_compiled = matches!(
++        ir.declarations().note_producers.as_slice(),
++        [producer] if producer.compiled
++    );
++    if grouped && !exclusive_compiled {
+         warnings.extend_from_slice(validated.warnings());
+         return CompileOutcome::new(
+             preflight,
+@@ -2588,8 +2595,8 @@
+ #[cfg(test)]
+ pub(crate) mod resource_original;
+ 
+-/// Unit-only lowerer fixture for testing source policy before public grouped
+-/// execution is enabled. Integration/application code cannot reach this helper.
++/// Unit-only fixture for source populations not admitted by the public compiler.
++/// Integration/application code cannot reach this helper.
+ #[cfg(test)]
+ pub(crate) fn lower_group_source_fixture(
+     ir: &GraphIr,
+--- before/crates/synth_engine_v2/src/diagnostics.rs
++++ current/crates/synth_engine_v2/src/diagnostics.rs
+@@ -27,7 +27,7 @@
+ pub enum CompileError {
+     #[error(transparent)]
+     VoiceGroup(#[from] crate::ir::VoiceGroupError),
+-    #[error("instrument voice grants cannot execute until every source enforces them")]
++    #[error("instrument voice grants require a qualified exclusive compiled source")]
+     VoiceGroupExecutionUnavailable,
+     #[error(transparent)]
+     PreparationStorage(#[from] crate::compile::storage::PreparationStorageError),
+--- before/crates/synth_engine_v2/src/ir/voice_groups.rs
++++ current/crates/synth_engine_v2/src/ir/voice_groups.rs
+@@ -1,5 +1,5 @@
+-//! Cold instrument policies and disjoint producer grants. Execution admission is
+-//! fenced until every source book enforces the grants before minting identities.
++//! Cold instrument policies and disjoint producer grants. Public execution admits
++//! an exclusive compiled source; other source populations remain unavailable.
+ use super::{ExecutionScope, GraphIr, IrObject, IrStorageEntries, IrStorageError, storage};
+ use crate::{
+     identity::ProducerId,
+--- before/crates/synth_engine_v2/src/ir/voice_groups/tests.rs
++++ current/crates/synth_engine_v2/src/ir/voice_groups/tests.rs
+@@ -160,7 +160,33 @@
+     }
+ }
+ #[test]
+-fn exact_group_range_fits_but_source_enforcement_is_not_claimed_before_it_exists() {
++fn grouped_live_only_and_mixed_sources_remain_explicitly_unavailable() {
++    let mut live = declarations(1, 1);
++    live.note_producers[0].compiled = false;
++    live.note_producers[0].simultaneous_holds = EventCount::measured(2);
++    let mut mixed = declarations(1, 1);
++    mixed.note_producers[0].simultaneous_notes = HeldNoteCount::measured(1);
++    mixed.note_producers.push(NoteProducerDeclaration {
++        compiled: false,
++        simultaneous_notes: HeldNoteCount::measured(1),
++        simultaneous_holds: EventCount::measured(1),
++    });
++    mixed.voice_group_grants[1] = VoiceGroupGrant::new(
++        instrument(2),
++        ProducerId::new(1),
++        HeldNoteCount::measured(1),
++    )
++    .unwrap();
++    for declarations in [live, mixed] {
++        assert!(matches!(
++            compile(&graph(declarations), &RenderConfig::new(profile(1, 2))).into_plan(),
++            Err(CompileError::VoiceGroupExecutionUnavailable)
++        ));
++    }
++}
++
++#[test]
++fn exclusive_compiled_groups_admit_at_the_exact_instrument_limit() {
+     for (first, second) in [(4, 8), (8, 4)] {
+         let ir = graph(declarations(first, second));
+         let outcome = compile(&ir, &RenderConfig::new(profile(4, 8)));
+@@ -173,10 +199,10 @@
+             row.requested(),
+             ResourceAmount::Voices(VoiceCount::measured(8))
+         );
+-        assert!(matches!(
+-            outcome.into_plan(),
+-            Err(CompileError::VoiceGroupExecutionUnavailable)
+-        ));
++        let plan = outcome.into_plan().unwrap();
++        assert!(plan.has_voice_group_policy());
++        assert_eq!(plan.voice_group_grants().len(), 2);
++        assert_eq!(plan.note_producer_ranges().len(), 1);
+     }
+     let outcome = compile(
+         &graph(declarations(9, 4)),
+@@ -475,8 +501,6 @@
+                 output: NodeId::new(3)
+             })
+     );
+-    assert!(matches!(
+-        outcome.into_plan(),
+-        Err(CompileError::VoiceGroupExecutionUnavailable)
+-    ));
+-}
++    let plan = outcome.into_plan().unwrap();
++    assert!(plan.has_voice_group_policy());
++}
+--- before/crates/synth_engine_v2/src/ir.rs
++++ current/crates/synth_engine_v2/src/ir.rs
+@@ -1198,7 +1198,7 @@
+     /// An empty list is a plan that starts no notes, which is ordinary: a plan can be pure
+     /// automation.
+     pub note_producers: Vec<NoteProducerDeclaration>,
+-    /// Optional named policies; execution remains fenced until source enforcement lands.
++    /// Optional named policies; public execution currently requires an exclusive compiled source.
+     pub voice_groups: Vec<VoiceGroup>,
+     /// Flat disjoint producer shares; no producer can borrow another group's capacity.
+     pub voice_group_grants: Vec<VoiceGroupGrant>,
+--- before/crates/synth_engine_v2/src/schedule/exact/storage.rs
++++ current/crates/synth_engine_v2/src/schedule/exact/storage.rs
+@@ -44,7 +44,7 @@
+     /// Layout only: producer ranges, compiled capacity and stealing policy.
+     /// Instrument-group policy backing is excluded; this pre-plan shape has no
+     /// note targets or group grants. Grouped callers must add a plan-aware policy
+-    /// construction quote. Public grouped compilation remains fenced separately.
++    /// construction quote, including on the admitted exclusive compiled path.
+     pub fn for_producers(
+         events: ScheduleEventCount,
+         ranges: &[crate::quantities::HeldNoteCount],
+--- before/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
++++ current/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
+@@ -45,8 +45,8 @@
+     /// Conservative pre-plan quote for producer capacities and stealing policy.
+     /// Instrument-group backing is excluded: this shape has no note-target or
+     /// grant metadata. Grouped callers must add the corresponding policy
+-    /// construction quote before preparation; public grouped compilation is
+-    /// currently fenced independently of this component quote.
++    /// construction quote before preparation, including on the admitted exclusive
++    /// compiled path.
+     pub fn for_capacity_with_producers<T: ProjectedNoteIntent>(
+         inputs: ProjectionInputCount,
+         ranges: &[crate::quantities::HeldNoteCount],
+--- before/crates/synth_engine_v2/src/ingress/group_tests.rs
++++ current/crates/synth_engine_v2/src/ingress/group_tests.rs
+@@ -1,4 +1,4 @@
+-//! Actual registered source offers, with the public group compiler still fenced.
++//! Registered live source offers while grouped live compilation remains unavailable.
+ use super::*;
+ use crate::{
+     identity::Resolution,
+--- before/crates/synth_engine_v2/src/stream/group_tests.rs
++++ current/crates/synth_engine_v2/src/stream/group_tests.rs
+@@ -1,4 +1,4 @@
+-//! Actual grouped activation/loop sources before public group execution is enabled.
++//! Grouped activation/loop sources, including still-unavailable mixed source populations.
+ use super::*;
+ use crate::{
+     ir::NodeId,

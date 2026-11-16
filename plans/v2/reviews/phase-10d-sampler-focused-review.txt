@@ -1,0 +1,42 @@
+**No blocking defects found.** All three earlier findings are repaired, and I found no new contract hole within the root `Patch.modules` Sampler scope. I only read code and tests; I didn't run any build, test or gate command.
+
+**Finding 1 (hydration with a final zero selection): repaired.**
+- `nodes.rs:387-400` now compares the hydration request (or 0 when there is none) with the final selection, including zero. So `{"sample_select":{"sample_id":1},"start_offset":{"sample_id":0}}` now gets `v1_sampler_project_hydration`.
+- `nodes.rs:401-415` compares the V1 root of the requested resource (`hydration.root`, from `resource.v1_root()`) with the final node's native root. A final empty map gives no native root, so it reports a difference. It no longer uses the selected resource's root in place of the requested one.
+- `hydration.root` is only set for a retained resource (`nodes.rs:179-182`), so it is never claimed for an omitted or undeclared resource.
+- Regression coverage: `sampler_resources.rs:1100-1112` and `:1155-1177`, which includes the case where the requested and selected resources have different roots.
+
+**Finding 2 (exact u64 and flags on unavailable references): repaired.**
+- Every reference event now records one `sampler_resource` observation, in both the omitted-node path (`nodes.rs:338-339`) and the retained path (`:352-353`).
+- The wire row (`sampler_resource.rs:116-141`) always carries `source_sample`, `route`, `numeric_changed`, `type_changed` and `unknown_choice`.
+- `map` and `sample` are null when the resource is unavailable.
+- `graph` and `node` are null exactly when the final node is omitted (`expected` is `None`).
+- A mapped earlier write on an omitted node still names its real map, as the plan allows.
+- The `type_changed` check compares the exact u64 decimal against the f32 value, so 2^64 saturating to `u64::MAX` is caught. Tests at `:1113-1141` cover `1e39`, `16777217` and an undeclared object, for both omitted and retained nodes.
+
+**Finding 3 (single omission per leaf): repaired.**
+- The duplicate hydration row is gone. Each event coordinate gets exactly one `Omitted` row (`nodes.rs:340-344`, `:358-367`).
+- Event coordinates are unique because each comes from a distinct key in the `BTreeMap`.
+- The owner row is written once, at the module path.
+- `graph_parts.rs:441-444` skips the id/type/description/position rows for an omitted Sampler, so nothing else duplicates the owner row.
+- The hydration request now travels only on the typed observation.
+- Test: `:1142-1149`.
+
+**Evidence binding and validation (`sampler_resource.rs:68-115`):**
+- Checks: same coordinate, same source capture, catalogue revision, source version, namespace, and that the library's single SampleMappings binding exists (`binds_capture`).
+- Owner check: a retained node must exactly equal the expected definition; an omitted node must be absent from the candidate.
+- The recorded outcome must match a fresh resolution, and a mapped outcome must match the library's source-to-Sample relation (`binds_reference`).
+- `verify_sampling` checks the complete set of expected maps and samples.
+- The constructor is `pub(crate)`. Evidence cloned from a finished report can't be used against a foreign capture, retargeted to another coordinate, or recorded without the library binding (`:812-870`).
+
+**Old formats:**
+- Builders below V5 refuse the new action (`report.rs:934`).
+- The V5 exception for missing source members is gated on `version >= 5` and the default route.
+- No other version-gated branch changed meaning.
+- Skipping `SampleSelect` defaults in `parameter_object.rs` only affects Sampler, which had no earlier route.
+- Without a resource context, a Sampler still fails with `PendingKind`.
+- No native format 2 type or encoding changed. The round-trip test (`:1180-1227`) passes through the existing envelope.
+
+**Non-blocking observation:** a bool reference (`true` → 1) gets `type_changed=false` and an `Exact` row when it is the final mapped write (`reference.rs:65-67`, `nodes.rs:539-543`). The conversion is still recorded through `route: "bool"` on the observation, and the existing scalar producer treats bool→1.0 the same way. It's neither a false claim nor an unfillable hole.
+
+The fresh complete repository gate is still required before commit, because the first gate run was stopped.

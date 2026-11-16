@@ -1,0 +1,123 @@
+//! Actual V1 constructors/getters/setters shared by non-shipping conformance tests.
+use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
+use synth_modules::{self as legacy, effects};
+pub(crate) const KINDS: [ModuleType; 18] = [
+    ModuleType::Amplifier,
+    ModuleType::AudioInput,
+    ModuleType::Chorus,
+    ModuleType::Compressor,
+    ModuleType::Delay,
+    ModuleType::Distortion,
+    ModuleType::Envelope,
+    ModuleType::Eq,
+    ModuleType::Filter,
+    ModuleType::Lfo,
+    ModuleType::Limiter,
+    ModuleType::Mixer,
+    ModuleType::Mseg,
+    ModuleType::Noise,
+    ModuleType::Oscillator,
+    ModuleType::Reverb,
+    ModuleType::StereoOutput,
+    ModuleType::WavetableOsc,
+];
+pub(crate) enum Legacy {
+    Module(Box<dyn PolyModule>),
+    Effect(Box<dyn AudioEffect>),
+}
+impl Legacy {
+    pub(crate) fn new(kind: ModuleType) -> Self {
+        match kind {
+            ModuleType::Amplifier => Self::Module(Box::new(legacy::Amplifier::new())),
+            ModuleType::AudioInput => Self::Module(Box::new(legacy::AudioInput::new())),
+            ModuleType::Envelope => Self::Module(Box::new(legacy::Envelope::new())),
+            ModuleType::Filter => Self::Module(Box::new(legacy::Filter::new())),
+            ModuleType::Lfo => Self::Module(Box::new(legacy::Lfo::new())),
+            ModuleType::Mixer => Self::Module(Box::new(legacy::Mixer::new())),
+            ModuleType::Mseg => Self::Module(Box::new(legacy::Mseg::new())),
+            ModuleType::Sampler => Self::Module(Box::new(legacy::Sampler::new())),
+            ModuleType::Script => Self::Module(Box::new(legacy::ScriptModule::new())),
+            ModuleType::AudioScript => Self::Module(Box::new(legacy::AudioScript::new())),
+            ModuleType::ModMatrix => Self::Module(Box::new(legacy::ModMatrix::new())),
+            ModuleType::SignalMonitor => Self::Module(Box::new(legacy::SignalMonitor::new())),
+            ModuleType::LevelMeter => {
+                Self::Effect(Box::new(synth_engine::visualizers::LevelMeter::new()))
+            }
+            ModuleType::Oscilloscope => {
+                Self::Effect(Box::new(synth_engine::visualizers::Oscilloscope::new()))
+            }
+            ModuleType::SpectrumAnalyzer => {
+                Self::Effect(Box::new(synth_engine::visualizers::SpectrumAnalyzer::new()))
+            }
+            ModuleType::Noise => Self::Module(Box::new(legacy::NoiseGenerator::new())),
+            ModuleType::Oscillator => Self::Module(Box::new(legacy::Oscillator::new())),
+            ModuleType::StereoOutput => Self::Module(Box::new(legacy::StereoOutput::new())),
+            ModuleType::WavetableOsc => Self::Module(Box::new(legacy::WavetableOsc::new())),
+            ModuleType::Chorus => Self::Effect(Box::new(effects::Chorus::new())),
+            ModuleType::Compressor => Self::Effect(Box::new(effects::Compressor::new())),
+            ModuleType::Delay => Self::Effect(Box::new(effects::Delay::new())),
+            ModuleType::Distortion => Self::Effect(Box::new(effects::Distortion::new())),
+            ModuleType::Eq => Self::Effect(Box::new(effects::Eq::new())),
+            ModuleType::Limiter => Self::Effect(Box::new(effects::Limiter::new())),
+            ModuleType::Reverb => Self::Effect(Box::new(effects::Reverb::new())),
+            _ => panic!("not a covered legacy oracle"),
+        }
+    }
+    pub(crate) fn descriptor(&self) -> ModuleDescriptor {
+        match self {
+            Self::Module(value) => value.descriptor(),
+            Self::Effect(value) => value.descriptor(),
+        }
+    }
+    pub(crate) fn params(&self) -> Vec<Param> {
+        match self {
+            Self::Module(value) => value.get_params(),
+            Self::Effect(value) => value.get_params(),
+        }
+    }
+    pub(crate) fn set(&mut self, parameter: Param) {
+        match self {
+            Self::Module(value) => value.set_param(parameter),
+            Self::Effect(value) => value.set_param(parameter),
+        }
+    }
+    /// Read actual dormant MSEG state without activating or resetting it.
+    pub(crate) fn materialize(&mut self, kind: ModuleType) -> Vec<Param> {
+        let mut result = self.params();
+        if kind == ModuleType::Mseg {
+            result.retain(|parameter| {
+                !matches!(
+                    parameter,
+                    Param::Mseg(
+                        MsegParam::SegmentTime(..)
+                            | MsegParam::SegmentLevel(..)
+                            | MsegParam::SegmentCurve(..)
+                    )
+                )
+            });
+            let Self::Module(module) = self else {
+                unreachable!()
+            };
+            for slot in 0..16_u8 {
+                for template in [
+                    Param::Mseg(MsegParam::SegmentTime(slot, synth_core::Seconds::ZERO)),
+                    Param::Mseg(MsegParam::SegmentLevel(
+                        slot,
+                        synth_core::NormalizedValue::MIN,
+                    )),
+                    Param::Mseg(MsegParam::SegmentCurve(
+                        slot,
+                        synth_core::BipolarValue::CENTER,
+                    )),
+                ] {
+                    let raw = module.get_param(&template).unwrap();
+                    assert!(raw.is_finite());
+                    let parameter = template.with_f32(raw);
+                    assert_eq!(parameter.as_f32().to_bits(), raw.to_bits());
+                    result.push(parameter);
+                }
+            }
+        }
+        result
+    }
+}

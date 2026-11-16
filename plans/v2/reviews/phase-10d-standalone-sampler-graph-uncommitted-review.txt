@@ -1,0 +1,31 @@
+I found no blocking defects in the declared captured-graph scope. I only read the code and did not run any gate or test.
+
+**Non-blocking**
+
+1. **The status wording in the frame is inconsistent.** `plans/v2/phase-10d-standalone-sampler-graph-work.md:97` says "Supplemental source/batch/catalogue and report controls are running." The next paragraph (`:99-103`) says the completeness boundary "is tested both ways" and that refusal "is also checked" for retained, unavailable, empty and invalid-topology outcomes. Those controls exist and match the description. If "running" means they are still executing, make `:97` say that, or drop it once the guards and Clippy finish.
+2. **The tests can't observe "before minting" for wrong-kind and catalogue refusal.** `try_entry` passes the batch by value, so on an error it is dropped and the tests only see which error came back. The code order is still correct: `validate_input` runs before `StandaloneSamplerGraph::prepare` (`graph_parts/standalone.rs:41-42`, `:72-78`). The unit catalogue control does tell the two cases apart: its module has no `id`, so it never reaches replay and would convert successfully without that check.
+
+**Verified against the code**
+
+- **Same batch, namespace and current authority:**
+  - `prepare` checks that the export is the same object (`Arc::ptr_eq`), then runs `check_batch` before minting the graph.
+  - The Patch channel graph and all ordinary, script, matrix-child and edge IDs then come from that same moved batch. The authority stays borrowed as `&` for the whole call.
+  - Each Sampler node runs `check_batch` again inside `convert_node`. `graph_parts.rs:739` checks that the minted target graph equals `for_kind(Sampler)`.
+- **No raw inputs:** neither captured entry point takes a `GraphId` or a `ParameterTarget`. `convert_unhosted_graph` and the plain paths still return `PendingKind` for a Sampler because their resources are `None` (`:722`).
+- **Source and export stay separate:** the graph and its parameters use `capture.source().primary()`, and replay uses `capture.source()`. The test checks that reference coordinates belong to the source and not the export.
+- **Ordinary graph content is preserved:** ordinary nodes, scripts, matrix children, edges, port migration, layout and source roles keep their existing code path. Unhosted targets send every node to the primary graph, and `UnhostedTarget::assemble` refuses any secondary node.
+- **Omissions:**
+  - Duplicate addresses are omitted as `InvalidIdentity` before any replay, so they leave no trace entry.
+  - An unavailable Sampler is pushed to the trace vector and then skipped. It stays declared but unbound, so its edges are dropped as dependent omissions.
+  - `position(...)?` aborts the conversion rather than skipping the node, so no Sampler can stay in the trace vector after leaving the graph.
+- **The trace's own vector feeds projection:** `standalone_sampler_nodes()` returns the slice directly. An `Omitted` outcome can only come from the invalid-topology path before declarations are processed, so its vector is always empty.
+- **Old report guard:**
+  - `emit_checked` refuses as its first statement, before checking the source binding or recording any row.
+  - `emit_report` calls `report.reject`, which poisons the builder.
+  - The `StandaloneSampler` match arm also refuses.
+  - `GraphTrace` has no other consumer that could get around the guard, and `ParameterTrace` is not `Clone`.
+  - Tests cover the V5 builder (retained, unavailable, empty, invalid topology) and the plain standalone builder (retained and unavailable).
+- **The repaired conclusion is consistent:** the frame, the doc comment on `StandaloneGraphConversion` and the `phase-10d-work.md:7757-7766` entry all limit the claim to trace emission. They note that a manual plain builder can still finish without any trace, and that the future complete captured producer has to enforce completeness. The test at `support/standalone_sampler_graph_controls.rs:418-441` shows both sides. No claim of a complete package, a complete report or phase exit is made.
+- **Earlier review findings 2 and 3 are fixed:** reserved graph IDs on an omitted outcome are documented and kept separate from the inner converter's unchanged-batch contract, and the frame is now linked from `phase-10d-work.md:7759`.
+- **The native fixtures are checked for real:** they go through `PresetCandidate` and `TemplateCandidate` `validate`, then encode, decode, revalidate and compare semantic digests.
+- **The test count matches:** there are 11 tests in `tests/standalone_sampler_nodes.rs` and 4 in its support module, for the stated 15.

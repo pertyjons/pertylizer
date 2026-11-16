@@ -1,0 +1,23 @@
+**No defects found in the two-file delta.** The test run is not finished, so nothing here is confirmed by execution: the log ends at line 345, still compiling `pertylizer` dependencies, with no test results yet.
+
+## Falsifiers, checked against the current code
+
+- **Original drop loses discovery:** not falsified. The cursor owns `root`, `generation`, `limits` and its own duplicate of the anchor (`native_recovery.rs:620-627`). `RecoveryStore` has no `Drop`, so dropping the creator has no side effect on the cursor.
+- **Old namespace authority after cache replacement:** not falsified. Each `next()` calls `operation()` (`native_recovery.rs:793`), which reopens `coordination.lock` by path and compares its device/inode and generation against the anchor (`:328-339`). The cursor's open anchor pins the old inode, so a replacement file cannot reuse that inode number. A mismatch returns `StaleCapability` and latches `stopped`.
+- **Cloned anchor releases another operation's lock:** not falsified. The anchor's open description is unlocked before `open` returns (`:317-318`), and every operation lock is taken on a freshly opened description (`:330-331`). The clone shares only the unlocked anchor description, and dropping it closes a descriptor without calling `unlock`.
+- **An operation becomes blocking or leaks claims:** not falsified. Locking is still `try_lock`, returning `Busy` (`:176-181`). `_operation` in `lines()` is released on every path, including a failed `try_clone()?`, and the cursor holds no `KernelClaim` between steps.
+
+No schema or serialized field is touched, and no `unsafe`, `unwrap` or `expect` is added to production code.
+
+## Limitations
+
+1. **The replacement test does not isolate the anchor.** In `owned_discovery_rejects_a_replaced_cache_after_its_creator_is_dropped`, the replacement cache also has a new generation, so the generation check alone would return `StaleCapability` even if the cloned anchor were wrong. A replacement carrying a byte-copy of the old `coordination.lock` (same generation, different inode) would be needed to test the anchor itself.
+2. **The drop test is mostly a compile-level proof.** `discovery_owns_its_anchor_after_the_original_store_is_dropped` could not compile against the borrowing baseline. At runtime it shows that the cursor works after the drop, not that the anchor is independent.
+3. **No test targets the lock-release falsifier.** For example, nothing drops a cursor while another thread is inside an operation and then asserts that exclusion still holds. My conclusion there rests on reading the code only.
+4. **Each live cursor holds one more descriptor than before.** It now keeps the anchor as well as the `ReadDir`, and its lifetime is no longer bounded by the store. A backend that retains cursors needs its own bound. If the ignored unlock failure at `:171` ever happened during `open`, a retained cursor would also prolong the resulting `Busy` state — conservative, not unsafe.
+5. **Unchanged behaviour I did not assess:**
+   - A `ReadDir` entry error returns `Some(Err)` without latching `stopped` (`:803`).
+   - The `ReadDir` stays bound to the originally opened directory, while revalidation is by path plus lock-file inode.
+   - I did not inspect `regular()` or the `store(&dir)` test helper.
+6. **Scope:** I read only the diff, `native_recovery.rs:150-880` and the log. I ran no commands, so no gate (fmt, clippy, tests) is verified by me.
+7. **Reviewer independence:** this touches persistence and concurrency, so CLAUDE.md requires the core Rust gate plus an independent review by a different model family. I am Claude-family, so if the author was Claude Code this read meets only the "did not author" property and counts as a waiver, not the qualifying review.

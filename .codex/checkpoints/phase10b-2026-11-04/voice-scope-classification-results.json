@@ -1,0 +1,44 @@
+{
+  "scope": "Category-only prerequisite; is_voice currently matches only Voice. No grouped semantics enabled. Full 10B incomplete; recorded-asset recompilation positive witness remains red.",
+  "checks": [
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit": 0,
+      "log": "/tmp/phase10b-voice-classification-clippy.log"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit": 0,
+      "passed": 1445,
+      "ignored": 2,
+      "failed": 0,
+      "log": "/tmp/phase10b-voice-classification-tests.log"
+    },
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit": 0,
+      "log": "/tmp/phase10b-voice-classification-evidence.log"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit": 0,
+      "passed": 52,
+      "log": "/tmp/phase10b-voice-classification-python.log"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge",
+      "exit": 0,
+      "passed": 134,
+      "ignored": 2,
+      "failed": 0,
+      "log": "/tmp/phase10b-voice-classification-integration.log"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit": 0,
+      "passed": 23,
+      "failed": 0,
+      "log": "/tmp/phase10b-voice-classification-doc.log"
+    }
+  ]
+}

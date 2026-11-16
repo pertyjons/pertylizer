@@ -1,0 +1,70 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 9.43s
+     Running tests/simulated_ingress.rs (target/debug/deps/simulated_ingress-1c54c14c56e2fd17)
+
+running 62 tests
+test a_simulated_producer_stamps_its_own_provenance_and_the_horizon_binds_it ... ok
+test a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name ... ok
+test a_live_note_on_finding_every_voice_waiting_to_start_is_dropped_by_name ... ok
+test a_live_store_may_claim_a_producer_no_authored_source_holds ... ok
+test a_live_bend_naming_a_note_the_producer_does_not_hold_is_refused_as_an_orphan ... ok
+test a_live_store_cannot_join_a_plan_that_also_declares_a_compiled_producer ... ok
+test a_live_store_cannot_claim_a_producer_an_authored_source_already_holds ... ok
+test a_release_naming_no_open_note_is_refused_at_the_boundary_rather_than_queued ... ok
+test a_note_slot_from_another_plan_is_refused_before_it_can_mint ... ok
+test a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_named ... ok
+test a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer ... ok
+test capacity::evd_0024_capacity_matrix ... ignored, EVD-0024 explicit capacity matrix; not production qualification
+test a_release_discharges_the_hold_when_it_takes_the_slot_that_hold_reserved ... ok
+test a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_offered ... ok
+test capacity::stealing_ingress_reserves_release_share_for_deferred_indices ... ok
+test a_live_note_on_spends_the_live_share_and_its_release_the_guaranteed_one ... ok
+test a_store_prepared_against_another_plan_is_refused ... ok
+test a_simulated_stamp_inside_the_horizon_is_admitted_and_moves_no_arrival_counter ... ok
+test a_stream_is_served_by_one_ingress_store ... ok
+test a_note_on_is_refused_when_the_queue_has_no_room_for_the_release_it_would_owe ... ok
+test a_refused_store_leaves_the_stream_able_to_use_its_own ... ok
+test an_activation_is_refused_once_a_stream_has_adopted_a_live_store ... ok
+test a_live_same_note_retrigger_matches_the_compiled_one ... ok
+test a_live_note_on_into_a_full_producer_steals_as_the_compiled_one_does ... ok
+test a_store_cannot_be_carried_to_a_second_stream ... ok
+test continuous::full_uncollected_outcomes_do_not_block_protected_stop ... ok
+test an_entry_whose_destination_is_past_the_window_waits_for_the_call_that_reaches_it ... ok
+test continuous::held_credit_is_reserved_before_a_new_onset_receipt ... ok
+test continuous::later_queued_pedal_cannot_revoke_an_admitted_onset_credit ... ok
+test capacity::no_stealing_ingress_refuses_a_release_share_below_its_queue_depth ... ok
+test continuous::earlier_release_reuses_held_credit_only_when_sustain_allows_it ... ok
+test a_store_this_stream_never_adopted_is_refused_by_the_drain ... ok
+test continuous::external_quality_factor_updates_require_the_positive_resonance_domain ... ok
+test continuous::bend_overload_is_terminal_silent_and_never_reports_partial_execution ... ok
+test continuous::later_release_cannot_credit_an_earlier_onset ... ok
+test a_live_release_offered_while_the_start_is_pending_is_displaced_with_it ... ok
+test a_voice_taken_twice_before_its_first_victims_release_counts_every_release_and_leaks_no_hold ... ok
+test a_live_note_arriving_while_a_taken_voice_waits_to_start_takes_the_other_voice ... ok
+test continuous::a_post_stop_onset_is_cancelled_without_held_credit ... ok
+test an_orphan_release_reaches_the_structured_report_and_not_the_drop_count ... ok
+test a_live_bend_of_a_note_whose_start_is_deferred_waits_with_it ... ok
+test continuous::normal_stop_keeps_parameter_execution_from_an_earlier_quantum_of_the_same_callback ... ok
+test continuous::outer_callback_failure_cancels_earlier_quantum_outcomes_and_parameter_versions ... ok
+test continuous::swap_output_and_release_are_equal_under_small_and_irregular_callbacks ... ok
+test continuous::parameter_flood_coalesces_without_spending_release_custody_and_cancels_at_stop ... ok
+test a_live_note_under_nineteen_tet_reaches_the_same_samples_as_the_compiled_one ... ok
+test continuous::bend_tracks_channel_sustain_and_is_inherited_by_new_notes ... ok
+test late_live_input_keeps_actual_time_and_refused_on_tombstones_do_not_release_another_note ... ok
+test the_horizon_pair_a_simulated_stamp_beyond_it_is_refused_and_one_inside_admitted ... ok
+test finite_live_owner_sustains_by_source_and_stops_without_partition_effects ... ok
+test continuous::running_swap_fades_releases_retires_and_preserves_old_key_tombstones ... ok
+test the_ring_wraps_and_delivers_every_entry_exactly_once ... ok
+test the_compiled_producer_cannot_own_a_live_store ... ok
+test a_live_bend_moves_the_note_it_names_as_the_compiled_one_does ... ok
+test continuous::failed_compile_and_refused_candidate_keep_the_active_plan_sounding ... ok
+test the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept ... ok
+test release_group_is_atomic_sample_exact_and_preserves_reused_identity_order ... ok
+test a_simulated_ingress_note_reaches_the_same_samples_as_the_compiled_one ... ok
+test capacity::capacity_probe_controls ... ok
+test continuous::one_million_real_note_identity_generations_reject_stale_handles ... ok
+test simulated_has_one_literal_construction_site_in_this_crate_s_source ... ok
+test continuous::ten_thousand_cycles_reuse_storage_without_reusing_audition_ids_or_fifo_position ... ok
+
+test result: ok. 61 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

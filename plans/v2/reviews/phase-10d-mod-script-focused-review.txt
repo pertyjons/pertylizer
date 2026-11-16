@@ -1,0 +1,36 @@
+**No blocking defects.** All six items in scope are closed. I only read code; nothing was run, changed or delegated, and I didn't open `.codex/`.
+
+## Each repair
+
+1. **Node ID rows are fixed.** Every kept Mod Grid node now gets a SourceType row on its own `/mod_grids/g/nodes/n/id` field, under policy `v1_mod_grid_numeric_node_order_and_fresh_identity_v1`, plus its ownership join (`mod_grids.rs:465-474`). The index `n` is the same one the node's config rows already use. The ID field is a plain leaf outside `parameter_state`, so no wire change is needed. `project_mod_grids.rs:207-213` checks the destination and policy for all six nodes in numeric key order.
+
+2. **Script values now have four separate outcomes** (`scripts.rs:226-247`):
+   - Unchanged kept value: SourceType, `…inactive_script_knob_request_v1`.
+   - Rounded or underflowed value: SourceNumeric, `…direct_f32_decode_v1`. This is the same policy the scalar Mod Grid path uses.
+   - Non-numeric value such as `false`: NativeAbsence, `…invalid_script_sparse_absence_v1`.
+   - Overflow to infinity: NativeAbsence, `…direct_f32_nonfinite_sparse_absence_v1`.
+   
+   `ScriptKnobValue::try_from` rejects only nonfinite values, so a kept outcome never lands on an empty knob.
+
+3. **One nonfinite diagnostic per Script.** `emit_events` returns a single flag and writes one Unqualified row. The test feeds both `+1e100` and `-1e100` and asserts a count of exactly 1.
+
+4. **Missing/malformed container wording is fixed.** The frame now says the missing-params default is covered by the fresh-host constructor rows. It says a malformed container is omitted as InvalidValue and the constructor is unchanged. Both match the code (`scripts.rs:72-78`, `181-188`), and the tests cover `null`, `[1,2]`, `false`, a missing object-form `params` and a short positional record. The tamper paragraph now claims only the public whole-graph check, which is accurate.
+
+5. **Assertions are stronger:**
+   - The three constructor rows (source, state, bindings) are checked for destination, policy and actual stored value.
+   - The Exact ownership join on `params` is checked.
+   - Each knob's reason and policy are checked, including SourceNumeric for `1e-50` and SourceType for `-0.0`.
+   - Bad Script ports are tested in both source versions: `out` as a source port and `in5` as a target port each drop exactly one edge as InvalidTopology, compared against the working `out1`/`in1` case.
+
+## The combined overflow policy
+
+I think it is a faithful report and needs no wire change:
+- `record_checked` (`report.rs:1074-1105`) only lets an empty Script knob carry a NativeAbsence row. Infinity has no native field it could be stored in.
+- A separate SourceNumeric row would need a destination holding the decoded value. None exists, so it could only point at a made-up or unrelated field.
+- The root Script producer already handles this the same way: NativeAbsence under `v1_script_nonfinite_sparse_default_v1` plus an Unqualified row (`scripts/nodes/reporting.rs:203-230`).
+- The policy name says it covers both the decode and the absence, and nothing else is claimed.
+- The sign of the infinity is not in the report, but the row points at the original source value, which keeps it. Both signs are confirmed against the real V1 `ModuleNode` decoder.
+
+## One minor inconsistency (not blocking)
+
+For an overflowing knob, the report says the value was dropped as invalid (InvalidValue). It does not say that V1 loaded the value and its fresh Script host then ignored it (SourceIgnored), which is what actually happened. The root Script producer marks an inactive overflowing knob as SourceIgnored and does not also mark it InvalidValue. Nothing in the report is false: the native model really can't hold the value, and the policy name and Unqualified row show it was an overflow. `false` keeping InvalidValue is correct, because V1 refuses to load it. A related wording nit: the work record calls the diagnostic the "same kind of unqualified-state diagnostic" as root Scripts, but its capability is `v1_mod_grid_nonfinite_script_request`, not a state capability.

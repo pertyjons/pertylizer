@@ -1,0 +1,53 @@
+I found one owner defect in the new tempo rows, one gap in the source-coverage check, and several untested paths. The earlier settings/outputs findings are resolved except for two small output test cases. The project paths look unchanged.
+
+I reviewed the worktree files, not the patch file. The patch is out of date: its stereo test still imports `prepare_standalone_patch_settings` without using it, which would fail the build because warnings are denied. The worktree file (`standalone_conversion_report.rs:1596-1598`) has already removed that import. I read code only and ran no gate or test.
+
+## Defects
+
+**1. Tempo rows name the voice graph as owner, but tempo affects the whole preset.**
+In `patch_settings.rs:402-419`, both `v1_standalone_tempo_not_materialized` and `v1_standalone_missing_settings_default_120_bpm_not_materialized` use the voice graph as owner. Tempo also drives effect-chain modules: `Delay` is an effect (`synth_core/src/params/mod.rs:353`) and reads BPM (`synth_modules/src/effects/delay.rs`). So the row understates where the missing tempo matters.
+
+The project path reports transport/tempo with `ReportOwner::Document` (`song_transport.rs:201`, `global_controls.rs:228`). The plan requires V5's owner/capability rules, and the report target frame says a wrong graph owner blocks acceptance. No test checks the owner of either tempo row.
+
+**2. The all-68 coverage check skips the empty `/connections` leaf.**
+`native_builtin_projects.rs:562-566` exempts an empty `/connections` array and only checks that both graphs have no edges. `graph_parts.rs:433-455` reports each connection row but never reports the pool itself. So an empty `connections` array in the source gets no report row.
+
+This weakens the plan's rule that every source leaf has an exact, normalized, omitted or unqualified disposition. The fix is to report the empty pool in the converter, not to exempt it in the test.
+
+## Remaining test gaps
+
+- **`CreationReferences` is never tested.** No test passes a tuning-definition selection or a sidechain to `convert_standalone_preset` (`standalone.rs:119-125`).
+- **Standalone group receipts have no failure test.** Nothing makes `ConvertedStandaloneGroups::emit_report` fail and then checks that `finish()` fails. Cases not covered:
+  - a foreign source or catalogue revision;
+  - a changed layout, group or node;
+  - a wrong instrument;
+  - a non-Patch source refused by `convert_standalone_groups` (`groups.rs:443`).
+  
+  The `/layouts/0/...` group destinations are only checked on the success path, through `verify_package`.
+- **The 120 BPM row is only counted.** The test asserts 4 rows versus 3 (`:1170-1173`) but never checks the capability name, owner or anchor.
+- **Poisoning case 4 doesn't test what it claims.** It pairs a template with a foreign GroupTemplate source, so it fails on the source check, the same way case 0 does. The template branch of `standalone_instrument()` is never reached, and as far as I can tell `new_standalone` makes it unreachable. The case only adds a duplicate of case 0.
+
+## Focused reread of the earlier settings/outputs findings
+
+- **Finding 1 (policy ID): resolved.** `emit_rows` now takes the policy ID. The standalone path emits `v1_standalone_patch_settings_and_order_v1`, the project path keeps `v1_embedded_patch_settings_and_order_v1`, and a test checks that the project ID is absent from the standalone report.
+- **Finding 2 (tempo): resolved apart from Defect 1.**
+  - A present `bpm` is still omitted as source-ignored.
+  - The general tempo row is now always emitted.
+  - The 120 row appears only when `settings` is missing entirely. That matches V1, where the whole-settings default sets `bpm` to 120 and a missing `bpm` field inside `settings` defaults to none (`patch.rs:104-105, 628-630, 658`).
+  - `settings: null` and non-object settings correctly don't get the 120 row.
+- **Finding 3 (tests): mostly resolved.**
+  - **Now covered:** settings report failures (foreign source, changed preview octave, changed insert order, changed effect set), a swapped voice/effects graph pair for both `apply_to`s, the GroupTemplate and nested-scope guards, the renamed test, exact originals for the ignored globals, `/settings/extra`, the destination of insert-order row 0, and the stereo split with its voice-graph owner.
+  - **Still not covered on the standalone path:** an omitted output selector and the repaired-row capability. The output-row emitter is shared with the project path, which tests both (`instrument_outputs.rs:229-246, 357`).
+
+## Checked with no defect found
+
+- **Single allocation batch:** one `begin()`, and the same batch passes through the graph and group conversions into `candidate_snapshot`. No project, owner reservation or wrapper is created.
+- **Named refusals:** wrong source kind, sampler, missing topology and creation references all return an error with no package.
+- **Failure poisoning:** every standalone receipt rejects on failure, and any later error drops the builder without returning a package.
+- **Bounds:** all source captures are limited.
+- **Name rows:** the second name destination uses the same rules as the metadata name.
+- **Creation inputs:** they cover every `InstrumentInstance` and `PerformanceSettings` field except the source-controlled name, preview octave and insert order.
+- **Determinism:** the namespace determinism and round-trip tests are present.
+- **Project wrappers:** checks, error variants, policy and capability strings, the `/instruments/{i}` and `/editor/layouts/{i}` prefixes, row order and owners are unchanged. `candidate()` is the same as `target().project()`. The new `missing_settings_default_tempo` flag is never emitted by the project path.
+
+One minor note: `phase-10d-standalone-package-work.md:278` still says "implementation pending". It doesn't record this partial constructor or its refusals.

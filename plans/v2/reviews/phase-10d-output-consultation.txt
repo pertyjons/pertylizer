@@ -1,0 +1,59 @@
+## Consultation: output projection and source-only selection
+
+**Verdict:** A single native endpoint with explicit diagnostics and explicit absence fits the accepted best-effort design without changing the native format. The plan says supported values must not disappear, but it does not require V1 execution parity. As written, though, the proposal has two contradictions with existing repository facts and two unbounded holes. They block building until they are resolved.
+
+### Source facts (V1)
+
+- **Two selectors, not one fallback chain.** `Voice::from_graph` picks the first `StereoOutput`, then `Amplifier`, then `Mixer` in the graph's map order (`crates/synth_engine/src/voice.rs:583-586`). It does not care about connections.
+  - Each channel then tries its own ports: `out_l`/`out_r`, then `left`/`right`, then `out`, then the mono buffer (`voice.rs:1169-1191`).
+  - The mono buffer is always the separate `ModuleGraph::resolve_output_module` result (`graph.rs:882-933`). Its rules are: first Output-category node with `out`, else the last connected sink in processing order, else any sink when the graph has cables.
+  - So the proposal's "absent a terminal it uses the mono resolver" is incomplete. The mono result is also the per-channel fallback when a terminal exists.
+- **Type comes from two places.** The tier check uses `ModuleId.module_type`, which is the ID prefix (`graph.rs:536-541`). V1 keeps modules whose prefix and declared type disagree (`session.rs:1172-1182`). Ports and the Output category come from the declared type's descriptor. Map order is by prefix type (enum order Amplifier < Mixer < StereoOutput), then instance.
+- **Which modules V1 actually admits:**
+  - Visualizers and `SignalMonitor` are skipped; unparseable IDs and failed adds are dropped (`session.rs:1141-1158`, `1307-1314`).
+  - Duplicate IDs: last declaration wins (`graph.rs:218-239`, a plain map insert).
+  - Cables are accepted one at a time in source row order. A cable that would close a cycle, has a missing port, or has an incompatible type is dropped (`graph.rs:680-738`). So the cable set V1 keeps depends on row order, not only on identities.
+
+### Native facts
+
+- `GraphDefinition.output` is one optional endpoint (`graph.rs:136-142`). Validation checks only that the node belongs to the graph (`graph.rs:161-163`); `SetOutput` checks the same (`operations/edits.rs:242-248`). No native code checks the port or direction, and no production consumer defines what the endpoint means for channels. The only one requiring `out` is a test provider (`tests/document.rs:19616-19627`).
+- The author's GraphParts currently writes `output: None` for both voice and effects (`conversion/graph_parts.rs:606,612`).
+
+### Contradictions
+
+1. **The strict precedent already projects differently.** The strict adapter writes the mono selector's `out` into `GraphDefinition.output` (`legacy_modules/bound.rs:417`). It keeps terminal/left/right separately in `LegacyVoiceOutputs` and `LegacyOpenVoiceTopologyReport` (`connections.rs:584-595`, `open/receipts.rs:137-171`). 10A states that a single output is "not claimed to encode this stereo law" (`phase-10a-saved-native-parameters.md:298-309`).
+   - The proposal says to "select the original source terminal/fallback" for the stored endpoint. If that means the Voice terminal, the same source opened two ways (strict open vs best-effort import) gets two different meanings for one native field. CLAUDE.md forbids giving a serialized field a different meaning silently.
+   - The proposal must say which selector it projects, and which port. Either it matches the precedent, or it explicitly replaces it and updates the strict path.
+   - Both choices have a falsifier:
+     - Storing mono `out` can point at a node V1 never routes to the voice output (terminal present, different mono sink).
+     - Storing terminal `out_l` (or `out`) gives a channel port, or a mono port V1 didn't use, a mono meaning.
+2. **"Use source identities for tie rules" is incomplete.** The fallback sink rules depend on which cables V1 accepted, and that depends on source row order. A rule based only on identities is falsified whenever a later row would have closed a cycle.
+
+### Contract holes
+
+3. **Selecting before retention filtering isn't computable from GraphParts.** The converter checks cable validity and cycles only among retained nodes, against the catalogue (`graph_parts.rs:859-921`). Cables touching omitted or uncatalogued nodes become `DependentOmission`/`UnsupportedKind`. So:
+   - The retained cable set is not a subset of V1's accepted set. A cable V1 dropped because it closed a cycle through a source-only node can survive in native.
+   - Computing the mono fallback from GraphParts is exactly the proposal's own falsifier, "filtering-dependent selection".
+   - The proposal needs a separately stated replay of V1's accepted graph: V1-admitted nodes, row-order acceptance, last-wins duplicates, and visualizers excluded.
+4. **"Unavailable descriptor" needs a precise boundary, and one input is missing entirely.**
+   - The frozen catalogue covers 26 kinds and has **no category field** (`conversion/catalogue.json`: zero `"category"` keys). The strict adapter avoided this by using live V1 descriptors from the host (`saved_modules.rs:69-78`). `synth_modules`/`synth_engine` are dev-dependencies only, so no shipping dependency exists.
+   - The first mono rule therefore needs a pinned, source-version-qualified fact about Output category. In the current source only `stereo_output` has it (`synth_modules/src/output.rs:142`). Adding a field to the catalogue may count as a manifest change needing approval; the proposal should say which it intends.
+   - Bounds that keep the "unqualified" case narrow:
+     - The terminal tier is decidable from prefix IDs alone. All three tier kinds are catalogued, so it is unqualified only when the selected terminal has a stale prefix whose declared kind is uncatalogued (its channel ports are unknown).
+     - The mono fallback is affected by a source-only node only if no Output-category node decides first (the first rule never looks at cables) and one of these holds:
+       - (a) the node could itself be a candidate (sink with `out`);
+       - (b) a cable incident to it could change whether a candidate counts as a sink;
+       - (c) it could change row-order cycle acceptance.
+     - Visualizers and SignalMonitor are known exclusions, not "unqualified". Treating them as unknown would over-report.
+5. **Two "no endpoint" cases have no named disposition.**
+   - The terminal or mono module V1 selected may be a duplicate that the census omits entirely (V1 kept the last one). This must be told apart from "unqualified" and from ordinary SourceOnly omission.
+   - "Valid in final graph" has no native authority beyond node ownership. The falsifier needs a stated port/direction check, with the catalogue port set named as its authority.
+6. **The existing report shape covers this; inventing a new one would conflict.** Mono output plus terminal/left/right with source bindings already exists as a data-only receipt. The report needs: both selectors, both channel endpoints (or their absence/unqualified reason), and the projected native endpoint. A design that reports only "the projection plus a stereo-law note" loses information the strict path already exposes.
+
+### Not invalidated
+
+- Storing native absence (`None`) is a valid native value (it uses `required_option`), and the editing-only, dirty import makes it acceptable under the plan.
+- Refusing to substitute another retained node is consistent with the plan's focus/first-declaration policy.
+- The effects graph has no output in either precedent. The proposal should say so rather than leave it implied.
+
+All of this comes from reading the code: I ran no tests, didn't read `.codex/`, and wrote no implementation.

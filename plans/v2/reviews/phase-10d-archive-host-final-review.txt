@@ -1,0 +1,39 @@
+I found no blocking defects in the repair scope. There is one low finding: the quality receipt is out of date.
+
+I only read code, plus the pinned zip 8.6.0 source. I did not build or run anything, so nothing here confirms that the tests pass.
+
+## Defect
+
+**Low: the quality receipt predates these repairs.**
+- **Where:** `plans/v2/reviews/phase-10d-archive-host-quality-results.json:476-480`.
+- **The problem:** It records the targeted `native_archive` run as 22 passing tests. `tests.rs` now has 24 `#[test]` functions; the extra two are the AES and early-writer-failure regressions.
+- **Consequence:** Its `source_sha256` values for `directory.rs`, `tests.rs` and `NOW.md`'s companion files also describe the earlier content. If this receipt is committed or cited as the gate for the final content, it misdescribes what was run. Regenerate it after re-running the gate commands affected by the repair.
+
+## Repairs confirmed
+
+**1. Method 99 refused for every central entry (`directory.rs:55-57`)**
+- The check runs inside `directory::read`, before `project()`, the bounded `project.json` decode and `dispatch_envelope` (`codec.rs:76-88`). So it does refuse before V1 dispatch, including for non-root members.
+- It matches the pinned rule (`read.rs:569-571`) whatever features are enabled:
+  - With `aes-crypto`, both `parse_from_u16(99)` and `AES` are `Aes`.
+  - Without it, both are `Unsupported(99)` (`compression.rs:139-144, 209-211`).
+  - So the pinned reader always rejects method 99 without a 0x9901 field. The host is stricter: it also refuses method 99 with a 0x9901 field, and 0x9901 itself is already refused (`directory.rs:279`). That only adds refusals, never different bytes.
+- A local-only method 99 still refuses through the central/local method comparison (`directory.rs:411`).
+
+**2. The regression with an embedded older archive (`tests.rs:821-859`)**
+- The patch offsets are correct: local method at +8, central method at +10. The central search keys on the name `aes.bin` at +46, which cannot match archive A's `project.json` record.
+- The host's footer scan picks B's end record, the last in the file, and refuses on the third central entry with the exact message `"unsupported AES member method"`.
+- Asserting that exact message matters. It shows the refusal comes from directory admission, not from some other path. Without the repair, the host would have returned `Legacy` with `later_json`.
+- The pinned-reader assertion (`selected == earlier_json`) shows the fallback divergence is real.
+
+**3. The early writer-failure test (`tests.rs:861-898`)**
+- I traced it through zip 8.6.0:
+  - The first `write` fails inside `start_entry`'s local-header write (`write.rs:1309`).
+  - `ok_or_abort_file`, then `abort_file`, only pops the entry and seeks; it does not write (`write.rs:1468-1495`).
+  - `encode` returns the error via `?`.
+  - `Drop`, then `finalize`, then `write_central_and_footer` writes at least an end record (`write.rs:2022-2032, 1866-1905`).
+- So `writes_after_failure > 0` really does come from `Drop`, and the caller still owns and clears the output. The work record's wording ("may attempt extra writes… may report… to stderr") matches this.
+
+**4. Dependency wording**
+- `NOW.md:31-33` and `phase-10d-work.md:189-195, 202` now consistently name the dev-only flate2/CRC dependencies and the three needed production edges (`zip`, `flate2`, `crc32fast`).
+- The diff snapshot showed a 180-character line in `NOW.md`. The current file has been rewrapped, and every line is under the checker's 120-character limit for active documents (`check_v2_docs.py:52`).
+- The new work-record paragraph on refusing method 99 before dispatch does not contradict the earlier statement that "V1 dispatch occurs before native method/path/member-closure checks". The earlier statement is about the native method-8 policy, which still runs after dispatch.

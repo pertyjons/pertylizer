@@ -1,0 +1,123 @@
+CURRENT IMPLEMENTATION CHECKPOINT — native reset prerequisites and unavailability
+Goal ACTIVE: finish ALL Phase 10B, then stop before 10C–10E. No phase acceptance.
+This turn made code/test progress. No commit, merge, push or release; main remains
+6eabd5a8. Preserve all prior WIP and historical checkpoints. Current source wins.
+
+CORE WORK NOW IMPLEMENTED AND INDEPENDENTLY READ:
+Shared metadata_layout/play_cost/scratch_layout formulas feed actual constructors
+and pure quotes. RunningExactResetStorageQuote composes fresh exact session,
+packet/reset/scratch and full conservative inherited PCM-custody body view; host
+still prices separate plan/PCM/wrapper owners. Preflight checks actual playing
+state, credits, timeline ceiling, geometry/profile, metadata budgets, scratch,
+Play share, boundary representability, incoming external producer ranges, and
+Note-script source policy before native construction. Native identity exhaustion,
+position-dependent semantic/crossing admission, actual allocation and late delivery
+remain fallible; preflight is not adoption authority.
+StreamControl::has_external_note_ranges and check_compiled_source are reused by
+actual admission, not duplicate invented rules. Early incoming refusals leave old
+0.25 audio sounding without allocations/credits. The real Note-script plan test
+proves the previously inferred unsupported-source case is actually constructible.
+New borrowed SessionAudio::interrupt_running_reset_after_quiescence validates the
+actual begun unobserved/non-continuing pair, outgoing/incoming identities/serials,
+clock/carry/fade geometry and transition flag before total terminal updates. It
+accepts already closed/faulted owners with valid physical proof, keeps first fault,
+allocates/frees nothing, preserves actual takes and leaves both owners for the
+ordinary actual Interrupted collector. No fictitious audio or render fault.
+PCM tests cover Armed/Capturing/Complete/prior Interrupted through Installed,
+render-fault interruption and fenced interruption, plus Ready attach/cancel/late
+refusal. Packet audio is always PCM-empty; retained capture keeps old binding,
+first status and sample bits through collection, then actual detach/drop refunds.
+Exact-note quote test covers crossing + boundary onset under both policies,
+actual construction peak/retention, real fade/audio and silence after boundary
+note release while the cut crossing note would otherwise still sound.
+Clippy repairs: compact SessionPreparationStorageError conversion preserves each
+cause without boxing/large Err; one shared cfg(test) schedule storage fixture
+instead of duplicate modules. Fixture plan/event visibility is pub(crate).
+Three Core reader logs: first blocking external-range omission, second blocking
+Note-source omission, both reported before fixes. Final focused reread exited 0:
+no blockers, all repaired. One NONBLOCKING optional nit: old-table tampering is
+caught by outgoing_table check before prepared_from_table comparison. Do not
+restart broad review for that nit. Saved phase10b-core-running-reset-*.txt reports.
+
+MANAGED UNAVAILABILITY CODE NOW IMPLEMENTED; FINAL REREAD STILL LIVE:
+Private coordinator/application observer consumes SAME opaque ConfirmedActivation,
+checks owner/session and exact audible sequence+revision, ignores stale same-session
+work, clears current audible, stores revision-bound charged failure, requires Plan,
+and preserves newer queued/prepared/installing full managed P. Four private tests.
+RuntimeCollection<G>::Applied carries actual ConfirmationGrant. Managed backend
+runtime_confirmed receives notice+grant and returns RuntimeConfirmation Qualified
+or Unqualified(notice, diagnostics). RecordingOwner handles Unqualified in SAME
+collect call before a read can expose false audible. Confirmation errors return
+Some(grant) to backend; other observer/refusal errors use None.
+Native initial host grant is real reserved RuntimeDiagnosticBuffer. Healthy
+confirmation retains notice + active fatal buffer; real render error stores FIRST
+ScheduledRenderError, blocks admission, and later Unavailable moves same notice
+and finishes buffer. Applied initial receipt plus a pre-collection render fault
+uses actual RefusedAfterAdoption. Inactive is silent without poisoning first use.
+Intentional end before qualification returns admission-refused-after-adoption,
+no native fault (its cancellation observation remains in last_failure).
+Fatal report resources/flag are release gates. Initial code review exited 0 and
+found refused-close cleanup and collection-failure report starvation plus low
+report-flag reset defect. Reported first, then repaired:
+- close_confirmed required for cleanup/end; close_refused is sticky;
+- collection_ready false retains packet/core but falls through to active fault
+  reporting (even if a later token is pending), then prevents cleanup;
+- confirmation_failed is an explicit unresolved release block; None preserves
+  completed report, Some retains actual confirmation grant.
+Private NativeFailureControl enum only DENIES qualification/close/collection after
+actual initial adoption. Negative-control tests do not claim those Core errors
+are reachable in normal private ownership. Native Unqualified uses actual P,
+session, receipt and paid buffer; same-call clearing and reader loan are checked.
+Actual fault+immediate end, missing pair retention, persistent refusal keeping real
+owners, and coordinator-error report completion have separate witnesses.
+Latest native subset: 19 passed on stable. New total sampler bridge is 163.
+
+LIVE INDEPENDENT READER — POLL SAME HANDLE, DO NOT DUPLICATE:
+exec session 47328; last confirmed live PID 225436, ep_poll.
+/tmp/phase10b-native-unavailability-code-reread-2026-11-04.log
+Direct Claude Read/Grep/Glob, no slash commands/MCP/subagents. Inspect actual
+process/output/rchar progress; read and report any findings BEFORE repairs.
+Do not assume success/terminal on silence or observation timeout.
+
+CURRENT OBSERVED CHECKS (INTERMEDIATE, NOT WHOLE REPOSITORY GATE):
+- stable Core mixed lib: 1440 passed, 2 ignored; mixed all-target Clippy exit 0.
+- exact running subset: 33 passed stable AND Rust 1.98 (before only later native
+  fixture changes). Custody-body actual supported allocation test passed separately.
+- evidence docs gate + all 52 doc-checker tests exit 0 after final Core changes.
+- stable full five mixed project targets showed 177 lib + 13 coordinator + 14
+  recording + 24 managed + 163 sampler tests PASS; Clippy showed success. Session
+  75251 now terminal exit 0 including Clippy/fmt/diff checks.
+- MSRV same five targets session 85524 now terminal exit 0: 177 + 13 + 14 +
+  24 + 163 passed (391 total). Earlier five-target158/native16 are superseded.
+- Core explicit mixed integrations/doc session 44178 terminal exit 0:
+  mixed_source_bridge 120 passed/2 ignored; mixed_transfer_rehearsal 14 passed;
+  doc runs 1 + 22 passed. This is NOT complete repository validation.
+- source-hashes-native-reset-and-faults-intermediate.txt covers 82 current Rust
+  files. No final acceptance receipt or complete configuration/MSRV gate.
+
+AUTHOR DESIGN STATUS AND REQUIRED NEXT WORK:
+V4 failed two blockers, V5 focused independent read exited 0 no blockers (three
+minor wording findings). V6 records selected minor repairs and typed confirmation
+resource handoff now implemented. V3 unchanged root/preflight/boundary/settlement
+clauses plus V4 and V5 and V6 amendments bind actual integration; no whole-host
+acceptance. Read those frames and terminal code reports, not older RESUME claims
+that running design is still at V2. Never reopen accepted design for optional nits.
+Actual managed native backend STILL REFUSES running replacements; capture type
+STILL UNINHABITED. These MUST be replaced before whole host/10B acceptance.
+Next after current reread: one NativeFamilyOwners root keeps current core and
+ALL packets before any P/native lease; cold take store before independent source
+credits; actual exact Reset preparation, sealed B=current render clock, carry
+prefix drain, real begin/fade/receipt, Installed AND Interrupted settlement,
+outcome-first shutdown and new checked fenced interrupt. Tagged actual receipt
+must distinguish initial Play from replacement publication. Promotion failure
+retains BOTH programs/leases in explicit unresolved root. Keep actual packet on
+EVERY error. No RT owner destruction or lifecycle/accounting/proof transition.
+Then actual note/PCM capture/source/original/projection/final insertion with pure
+pre-arm backing quote, backend-owned bounded slot identity, actual Core custody,
+terminal take detach into original cold slot after install and before teardown,
+independent recording-row credit lifetime. Runtime end can retain data-only slots;
+rebind cannot reopen that custody. Full recording replace/recovery remains needed.
+Operations/adapters, narrow V1 projection, concrete jobs/symbolic work, shipping
+placement approval proposal and ALL eight master-plan exits still remain. Finish
+ALL 10B, full required final gate, independent final code/evidence review and
+requirement-by-requirement audit, then stop before 10C–10E.

@@ -1,0 +1,27 @@
+I found one blocking defect, in disposition 4. The other five dispositions and the `.gitattributes` additions are acceptable. I changed no files and didn't delegate anything.
+
+## Blocking
+
+**Disposition 4 only fixes the case where the root is missing. A case-variant path into an existing recovery root is still admitted.**
+
+`possible_prefix` (`crates/pertylizer/src/io/native_recovery_root.rs:79-83`) returns "not a prefix" whenever names differ and *either* partial path exists. This relies on the comment that "`location` already canonicalized every existing component". That assumption is false on Linux:
+- `fs::canonicalize` uses glibc `realpath`, which resolves symlinks but keeps the case the caller typed.
+- On a case-insensitive Linux filesystem (ext4 casefold, vfat/exFAT, CIFS), take a root `/d/native-recovery` that already exists.
+- `location("/d/NATIVE-RECOVERY/capture.ptz.zip")` returns that path unchanged.
+- At the first differing name, `left_path` (`/d/native-recovery`) exists, so the function returns `false`.
+- Both directions, and the `missing_ancestor` check, then pass, and `admit` accepts a project write inside the reserved namespace.
+
+So the doc comment's promise to "conservatively reserve ASCII case variants on every platform" is still false for an existing root. The original finding raised exactly this question (whether `canonicalize` returns on-disk case), and the disposition doesn't answer it. The new regression test covers only a missing root, so it can't catch this.
+
+**Fix:** when both partial paths exist and their bytes differ, compare filesystem identity instead of returning `false`. `same_destination` already does this in `native_project.rs:139-148` (`dev`/`ino` on Unix, `same_file` on Windows). Only treat the names as distinct when exactly one side exists. Add a test that creates the root before admitting the upper-case variant. It will only be meaningful where the temp directory is case-insensitive, so the identity comparison itself should be unit-tested too.
+
+Because this is admission code on the persistence boundary, the repair needs another focused reread.
+
+## Acceptable as given
+
+1. **Windows durable writes:** the new doc line is accurate for the current code. `File::open(parent)` runs before `write_with_permissions` (`durable.rs:68-72`), so a refusal leaves the destination untouched, and no Windows support is claimed. Note the refusal comes from std's directory-open behaviour, not an explicit `cfg(windows)` check.
+2. **Missing-path identity refusal:** this is a deliberate policy, recorded in `phase-10d-application-file-service-work.md:199-205` and covered by an earlier focused waiver. It's a usability cost, not a safety hole.
+3. **Retry docs:** the new text matches the code. `retry_recovery_allocation` keeps the seed until `abandon_recovery_allocation` clears it (`recovery.rs:386-408`), and that is consistent with `new_recovery_line`'s never-adopt rule (`types.rs:552-557`).
+5. **Diagnostic wording:** the message now says "prepared at", which matches what the field documents.
+6. **`NOW.md`:** the old paragraph is now marked historical and points to the 2026-11-13 stop (lines 23 and 159). Integration stays paused.
+- **`.gitattributes`:** the patterns are narrowly scoped to the three checkpoint directories and the `phase-10d-*` review files. `-text -whitespace` only stops normalization and whitespace checks; it doesn't rewrite anything already committed.

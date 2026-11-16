@@ -1,0 +1,42 @@
+I found five defects, none of them blocking. I couldn't run tests (I only had read-only tools), so nothing here says whether anything passes.
+
+The worktree has moved on since your diff. `values.rs` now decodes through `f32` (`decode`, and `unit()` uses `from_str::<f32>`). `project_patterns.rs` has an 8th test, `actual_v1_float_underflow_and_saturating_overflow_precede_native_note_selection`. The driver now pins 8 tests, and the work record has a numeric-repair paragraph. I reviewed the files as they are on disk now. Your earlier overflow and underflow problem (V1 accepts `1e39` and `1e-50`, the first builder used the default) is fixed there.
+
+## Defects
+
+1. **False source-default claim for `duration` in short positional notes** (`patterns/values.rs:99`, called from `patterns/notes.rs:368`).
+   - `optional()` always reports `SourceDefault` when a field is missing, and only `duration` and `accent` use it.
+   - In V1, `Note.duration` is an `Option` with no `#[serde(default)]`. An object without it decodes to `None`, but a sequence is rejected by serde's sequence decoding (`invalid_length`). So a note like `[1, 0]` has no V1 default for `duration`.
+   - The fix is to pass a source-default flag the way `value()` does, or check the record's shape. That should give `NativeAbsence` here. `accent` is fine because `NoteExpression` fields have field-level defaults.
+   - It's the same class of bug the transport review caught for short positional parents.
+
+2. **Not every normalization step is reported** (`patterns/values.rs:13-26`, `:130-144`). ADR-0102 §Decode says to apply "the setter/default/clamping law first, reporting each normalization".
+   - **Overflow:** velocity, gate, probability or `grace_gate` of `1e100` decodes to infinity in `f32`, then gets clamped to 1.0. Only one `SourceSetter` row is written. The global-controls entry set the pattern of a `SourceNumeric` row followed by a `SourceSetter` row for this case.
+   - **Signed zero:** V1's `-0.0` (from `-1e-50` or a literal `-0.0`) becomes `+0.0` because `UnitValue` and the checked scalar types canonicalize zero. That change is folded into a single `SourceNumeric` row. The global-controls entry reports numeric and canonical-zero rows separately.
+   - The new 8th test only checks report rows for the glide fields, so it can't catch either gap for velocity or gate.
+
+3. **Unchanged floats are always classified as normalized** (`values.rs:70`, `:103`, `:143`).
+   - Every `Wire::Float` field and every in-range unit value gets `SourceNumeric`, even when the decimal maps to `f32` exactly (for example `0.5`, `25.5`, `1.5`).
+   - ADR §83 requires exact transfers to be classified separately from normalizations. The sibling project producers (`mixer_controls`, `sends/source`, `groups`, `instrument_controls`, `song_transport/scalars`) only emit `SourceNumeric` when `decimal_changed` or a bit comparison shows a change.
+
+4. **An invalid `Pitch` payload on glide-from becomes an audible glide from middle C** (`patterns/notes.rs:54-63`).
+   - With a valid `Pitch` key but an invalid payload (`{"Pitch":200}`), the glide is kept as `Pitch(60)`.
+   - The work record promises "declared neutral native values" for nested glide repairs and only declares middle C for the note's own pitch. A fixed start note isn't neutral: it adds a pitch sweep that wasn't authored.
+   - The fix is either to declare this default explicitly, or to drop the glide (`NativeAbsence`) or use `Semitones(0)`.
+
+5. **One policy ID covers every pattern/note normalization** (`patterns.rs:95`).
+   - `v1_pattern_note_authored_values_v1` labels all the declared defaults (start 0, pitch 60, velocity 100/127, lane 0, the glide-from 60, ornament 2/120/0.5), the wider-integer `SourceRepair` rows, the clamp `SourceSetter` rows and `NativeAbsence`.
+   - ADR §90 requires defaults to have a named source/native policy, and the Patch and global work used distinct policies per context. With one ID, the report can't say which declared default or repair rule was applied.
+
+## Checked, no defect found
+
+- **V1 serde defaults:**
+  - Ornament: the field-level `#[serde(default)]` takes precedence over the container default, so missing `dynamics` gives `Flat`, not `Crescendo`. `count` 2, `spacing` 120 and `grace_gate` 0.5 come from the container default.
+  - Note: `legato`, `lane`, `glide`, `expression` and `note_graph` default. `start`, `pitch` and `velocity` are required.
+  - Pattern: `description`, `processors` and `note_graph` default. `name`, `length`, `notes` and `automation` are required.
+  - Vibrato and glide fields have no defaults, and unknown-field handling (ornament `deny_unknown_fields`, the others ignore) is treated correctly.
+- **Widths:** `PatternTick`/`Duration` u32, ornament `count` u8, `NoteLane` u8 and V1 pitch 0–127 match the `Wire::U32`/`U8` repair classification.
+- **Ordering:** sorting by `PatternId` and `NoteId` matches `canonicalize()`. Note lanes are globally sorted because note IDs are allocated in pattern-declaration order (`note_owners.rs:307-336`), and any mismatch fails closed with `Destination`.
+- **Identity:** reserved and omitted IDs are never resurrected, because patterns and lanes are compared for exact equality and the all-kinds reserved-ordinal guard is in place.
+- **Positional field lists:** the field-order constants in `records.rs` match V1's struct field order.
+- **Driver:** the oracle list and the 8-test pin match the current test file.

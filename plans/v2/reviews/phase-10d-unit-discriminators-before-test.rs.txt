@@ -1,0 +1,114 @@
+//! Falsifier: supported typed V1 unit discriminators fail the complete producer
+//! or change their authored native result relative to the canonical string form.
+use super::*;
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::{Value, json};
+
+fn source_unit<T: DeserializeOwned + Serialize>(tag: &str) {
+    let actual: T = serde_json::from_value(json!({tag: null})).unwrap();
+    assert_eq!(serde_json::to_value(actual).unwrap(), json!(tag));
+}
+
+fn check(mut input: Value, path: &str, tag: &str) {
+    let baseline = prepare_text(&input.to_string()).validate().unwrap();
+    *input.pointer_mut(path).unwrap() = json!({tag: null});
+    let converted = prepare_text(&input.to_string()).validate().unwrap();
+    assert_eq!(converted.document(), baseline.document());
+    let child = format!("{path}/{tag}");
+    assert!(converted.report().entries().any(|row| row.path().as_str() == child
+        && row.original() == Some("null") && row.native_json().is_some()
+        && matches!(row.action(), ReportAction::Normalized {
+            reason: Normalization::SourceType,
+            destination: crate::conversion::report::ReportDestination::SnapshotField { .. }, ..
+        })));
+    assert!(
+        !converted
+            .report()
+            .entries()
+            .any(|row| row.path().as_str() == child
+                && matches!(row.action(), ReportAction::Omitted { .. }))
+    );
+}
+
+#[test]
+fn section_kind_unit_form_reaches_the_complete_native_project() {
+    source_unit::<synth_sequencer::song::SectionKind>("verse");
+    for version in ["1.0", "1.1"] {
+        let input = json!({"file_type":"project","version":version,"song":{"sections":[{
+            "id":0,"name":"Verse","kind":"verse","start":0,"length":960,
+            "color":{"red":1,"green":2,"blue":3}
+        }]}});
+        check(input, "/song/sections/0/kind", "verse");
+    }
+}
+
+#[test]
+fn patch_module_unit_form_reaches_the_complete_native_project() {
+    source_unit::<synth_core::ModuleType>("oscillator");
+    for version in ["1.0", "1.1"] {
+        check(
+            single_instrument_input(version),
+            "/instruments/0/patch/modules/0/type",
+            "oscillator",
+        );
+    }
+}
+
+#[test]
+fn master_effect_unit_form_reaches_the_complete_native_project() {
+    source_unit::<synth_core::ModuleType>("reverb");
+    for version in ["1.0", "1.1"] {
+        let effects = rich_source::project()["global"]["master_effects"].clone();
+        check(
+            json!({"file_type":"project","version":version,"global":{"master_effects":effects}}),
+            "/global/master_effects/0/type",
+            "reverb",
+        );
+    }
+}
+
+#[test]
+fn return_effect_unit_form_reaches_the_complete_native_project() {
+    source_unit::<synth_core::ModuleType>("distortion");
+    for version in ["1.0", "1.1"] {
+        let effects = rich_source::project()["global"]["return_bus_effects"].clone();
+        check(
+            json!({"file_type":"project","version":version,
+            "song":{"return_busses":[{"id":5,"name":"Return"}]},
+            "global":{"return_bus_effects":effects}}),
+            "/global/return_bus_effects/0/effects/0/type",
+            "distortion",
+        );
+    }
+}
+
+#[test]
+fn note_port_unit_form_reaches_the_complete_native_project() {
+    source_unit::<synth_sequencer::note_graph::NotePortType>("Value");
+    for version in ["1.0", "1.1"] {
+        check(
+            json!({"file_type":"project","version":version,"song":{"note_graphs":[{
+                "id":100,"name":"Grid","nodes":{"0":{"NoteLfo":{}},"1":{"ProbabilityGate":{}}},
+                "connections":[{"from":0,"to":1,"port":"Value"}]
+            }]}}),
+            "/song/note_graphs/0/connections/0/port",
+            "Value",
+        );
+    }
+}
+
+#[test]
+fn modulation_module_unit_form_reaches_the_complete_native_project() {
+    source_unit::<synth_core::ModuleType>("lfo");
+    for version in ["1.0", "1.1"] {
+        check(
+            json!({"file_type":"project","version":version,"song":{"mod_graphs":[{
+                "id":200,"name":"Grid","nodes":{"9":{"Module":{
+                    "module_type":"lfo","params":{"depth":0.375},"seed":17
+                }}}
+            }]}}),
+            "/song/mod_graphs/0/nodes/9/Module/module_type",
+            "lfo",
+        );
+    }
+}

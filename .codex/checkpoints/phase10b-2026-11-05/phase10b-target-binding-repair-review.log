@@ -1,0 +1,31 @@
+I found one blocking defect, in repair 2. The other repairs (1, 3, 4 and 5) hold. I only read the code; I did not run any tests or gates.
+
+## Defect: the new slot capacity can replace `UnrepresentableTarget` with a storage error
+
+**Where:** `crates/synth_engine_v2/src/host/mixed_targets/storage.rs:144`, together with `mixed_targets.rs:426-437`.
+
+The compiled-slot array is now reserved at exactly `min(event count, plan.note_targets().len())`. I confirmed that `StorageContext::reserve` refuses any capacity other than the exact request (`compile/storage.rs:128`). `insert_unique` returns a capacity error once the array is full. All of this runs before `expand_slot`, which is where an invalid slot is refused.
+
+The cap assumes every slot in an admitted stream is a valid index into the plan's note targets. That is not true:
+- **Keyed admission** (`schedule.rs:272-319`) only checks the slot's plan id, plus write policy for parameter and controller events. It never checks a note slot's index.
+- **Grouped check** (`schedule::groups`) returns immediately when the plan has no voice groups (`groups.rs:59, 105, 139`). That covers every plan this binding currently accepts, since the public grouped path is still fenced.
+- **Exact admission** (`schedule/exact.rs`) has the same limitation.
+
+**How to trigger it:** use `controller_plan()`, which has one note target, so capacity is 1. Admit a keyed stream with a NoteOn/NoteOff on the valid slot and a NoteOn on `NoteSlot::new(plan.id(), 1)`.
+- `admit_input_original` collects both slots, accepts slot 0, then returns `UnrepresentableTarget { slot: 1 }`.
+- The new code inserts slot 0, then fails the second distinct insert with `Storage(Capacity { stage: MixedTargetBinding, role: "compiled binding slots" })`.
+- A plan with zero note targets and any note event fails the same way on the first insert.
+
+So malformed input is now reported as a resource failure. That is a changed first semantic error, which is the frame's own falsifier. It also contradicts two claims:
+- the frame's "Same sortedunique contents, bounded by full plan distinct slotcount";
+- the initial review's conclusion that capacity checks cannot fire before a semantic refusal. That held for the old event-count capacity but not for the new one.
+
+**Reachability:** `NoteSlot::new` is `pub(crate)` (`plan.rs:284`), so code outside the crate probably can't build such a slot. Code inside the crate can, which is how the test builds the `usize::MAX` live slot.
+
+**Test gap:** the new `UnrepresentableTarget` comparison in `admission_storage_tests.rs:110-118` only puts the invalid slot on the live side. No test puts an invalid slot in the compiled stream, which is the only place this cap can change the outcome.
+
+## Repairs with no defects found
+
+- **Repair 1:** the module doc at `storage.rs:1` now matches what the file contains.
+- **Repair 4:** the quote is now taken after the plan, stealing, authored-source, producer and range checks, and just before `build_partition`. It still runs before any allocation. The first statement of `build_partition` is the same quote as before.
+- **Repair 5:** `sort_controllers` sorts on `(key, original position)`, which is a total order. The result is the same as the old stable sort, so with two routes on the same cell the later one is still the one refused. The scratch array is reserved at exactly the route count, is included in the construction quote, and is freed before the controller array is converted to its shared form. The construction and retained figures still cover the sort peak and the shared bodies allocated afterwards.

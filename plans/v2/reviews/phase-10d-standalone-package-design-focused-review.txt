@@ -1,0 +1,48 @@
+# Phase 10D standalone packages: focused design reread
+
+**Verdict:** Acceptance is still blocked, but only by two narrow holes. Six of the eight original holes are fully closed. The other two (1 and 6) are closed for what they originally covered, and each leaves one smaller gap. I checked the frame against `document.rs`, `graph.rs`, `editor.rs`, `tuning.rs`, `sampling.rs`, `authoring/copy/model.rs`, `copy/composite.rs`, `synth_engine_v2/src/script.rs`, V1 `patch.rs` and `group_templates/`, and the V1 effect-chain and output conversion code. I changed no files.
+
+## The eight original holes
+
+1. **Import needs a project: closed as stated, but see blocking hole A.** The frame now names a package-backed copy source and a template-instantiation operation, and it forbids building a fake `ProjectSnapshot`, master bus or `OpenInstance`. The bare-patch variant added in this revision has no import contract.
+2. **`default_tuning` closed or external: closed.** `inherited_tuning` appears only when real source context exists and the instrument's tuning selection is `ProjectDefault`, and it must name a packaged definition. It is absent for explicit selections, bare patches and templates. This fits the existing `bind_default_to_copied_tuning` path (`copy/model.rs:134-150`), which reads the source default. With null context, `FollowDestinationDefault` and `Definition` still work and the copied-tuning choice is refused.
+3. **Seed meaning: closed.** The seed is provenance only, with three states, and import never changes the destination seed. The randomness qualification matches the code: `CanonicalScriptIdentity::seed` mixes the project seed with namespace, node ordinal and state (`script.rs:65-73`), so remapping IDs changes randomness even with an equal seed.
+4. **Per-instrument glide: closed.** There are three per-instrument choices: follow the destination, require an equal captured default, or make it an explicit `glide_override`. Choices that need context are refused when it is missing, and the root-level `CopySource` option is explicitly excluded.
+5. **Group spanning two graphs: closed.** A group spanning the patch graph and the channel inserts graph is refused by name (instrument layouts cover both graphs, `editor.rs:107-111`). Note Grid and Mod Grid groups are also refused by name, and an ambiguous empty group is covered.
+6. **Chain role and order: closed for captured templates, but see blocking hole B.** A captured template keeps its `DspGraphRole` (the same shape as `DspGraphCapture`, `document.rs:138-142`) plus its exact order subsequence. The `graph.output` versus exposed-port rule is coherent.
+7. **Unused resources: closed.** Admission must check exact reachability and reject extra rows. Only `SamplerDefinition.map` references a resource (`graph.rs:67`), and `TuningProvenance` holds inline text with no asset, so the map → zones → samples → assets traversal is complete.
+8. **Built-in patch shape: closed.** Native bare patches use the bare variant. V1 `Patch` plus its `PatchSettings` (`patch.rs:72-106`, `622-647`) converts with null context and a full report, without claiming a fake source. There are 12 group-template files, matching the frame.
+
+## Blocking holes that remain
+
+### A. A bare `PatchDefinition` preset can't be imported under any contract the frame defines
+
+The only import paths the frame names are:
+- the generalised copy planner, which selects project entities, while a `PatchDefinition` exists only inside an `InstrumentInstance`;
+- template instantiation, which inserts a node set into an existing graph and would drop the patch's `id`, `metadata` and `output_trim`.
+
+There is also a layout conflict. A bare patch's layout is graph-scoped, but destination instruments use instrument-scoped layouts that already cover the patch graph. Adding the patch's layout fails with `DuplicateGraphLayout` (`editor.rs:217-222`).
+
+Two choices are left undecided, and the falsifiers ("silent loss", "fake entities") rule out some answers without picking one:
+- **Replace the patch of an existing instrument.** Then what happens to destination layouts, groups, parameter selectors and automation or Mod Grid targets that point at the replaced nodes?
+- **Create a new instrument.** Then where do the performance settings, channel strip and track come from? Only an explicit caller policy would avoid fake entities.
+
+The frame needs one sentence naming the operation or operations, plus a refuse/report rule for references to replaced nodes and for layout-scope projection. Today it only says what a standalone *preview* needs (lines 59-62).
+
+### B. An unhosted template placed in a chain role has no defined order
+
+Built-in templates carry no role or order, and the caller picks only a role (lines 83-84 and 159-161). If the caller picks Channel, Master or Return, the rule "chain execution continues to use its captured order" has nothing to use. Declaration order explicitly carries no meaning (`document.rs:462`).
+
+This is a concrete case, not a hypothetical one. `delay_reverb`, `chorus_reverb` and `distortion_eq` are V1 Effect templates connected by edges, while V1 conversion builds chain graphs with no edges and an explicit order (`effect_chain.rs:227-233`). Without a rule, an implementer would have to invent an order, for example a topological sort of the edges. The fix is to state either "unhosted templates go into chain roles only with an explicit order from the caller" or "they are refused in chain roles".
+
+## Optional implementation details (not blocking)
+
+- **Insert position:** where a chain-role template's ordered subsequence goes in the destination's existing `insert_order`/`effect_order`. Any explicit caller choice is acceptable.
+- **Layout merge:** template instantiation must merge its group and positions into the destination graph's existing layout, because a graph can have only one layout. A new `GraphLayout` would fail the same check as in A.
+- **References to non-member nodes:** for Mod Matrix rows and Script bindings that target nodes outside the selected group, choose between refusing and dropping with a report. The frame mentions reporting only for boundary *edges*.
+- **Role encoding:** `DspGraphRole` (`graph.rs:25-31`) is not serialisable today, so the package needs its own closed encoding for the role.
+- **"Equal captured default":** define it as exact `GlideTime` value equality.
+- **Preview seed:** previewing Script nodes needs an explicit seed input when provenance is null, redacted or unseeded.
+- **Tempo:** state that transport tempo is host context, not an inherited instrument value. V1's `PatchSettings.bpm` is already covered by the conversion report.
+- **V1 conversion choice:** give a deterministic rule for when V1 conversion picks the bare variant versus instrument content. The frame's "when needed" leaves it open, although every V1 `Patch` has settings.
+- **Template allocation state:** the frame explicitly gives presets an `AllocationState` but only implies it for templates.

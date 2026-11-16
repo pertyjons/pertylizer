@@ -1,0 +1,45 @@
+**Verdict: one blocking hole, in the source-authority / missing-resource coordinate law. The other three areas have no blocking defect.** I made no edits and delegated nothing. Note that `capture.rs` changed while I was reading it; the code points below refer to the current worktree draft (`CaptureLayout`, `standalone_resources`).
+
+### Blocking: the missing-resource law has no V1 source authority for standalone input
+
+The frame says a complete standalone inventory justifies a missing `metadata.json` and missing `samples/<id>.wav` "under the existing layout law" (plan lines 51–53). That law exists only for V1 project bundles:
+
+- **The layout comes from one V1 project-bundle loader.** `crates/pertylizer/src/bundle.rs:3-12` and `:178-287` read `project.json`, an optional `metadata.json` (allowed because "old bundles might not have it") and `samples/<id>.wav`, all from the same archive.
+- **V1 never writes or reads standalone resources.** A V1 Patch or GroupTemplate file is JSON only (`io/patch_manager.rs:158-166`, `io/group_template_manager.rs:156-164`). A loaded patch goes into the active instrument (`plans/v2/inventories/capabilities.md:711-713`), and its Sampler `sample_select` IDs resolve against whatever library the session holds at that moment.
+
+So a missing `samples/<id>.wav` in a standalone inventory is not a V1 source fact. In V1 the same ID would resolve against the session library. The frame never says what artifact or producer the inventory stands for (a session-library export, or a container defined by V2), or whose IDs the `samples/<id>.wav` keys are. Without that, an implementer cannot decide whether an absence is a source-justified missing asset or just an artifact of how the host built the inventory. The falsifier "missing metadata inferred without declared inventory" doesn't cover this: the inventory is declared, but nothing grounds what declaring it asserts about the V1 source.
+
+Feeding the existing producers makes the problem concrete, even though nothing is serialized in this stage:
+
+- **Default rows claim V1 bundle-import behaviour.** For standalone data without metadata, `metadata.rs:424-453` would emit constructor-default rows tagged `v1_imported_sample_constructor_v1` at a "justified" absent `metadata.json`. `sample_library.rs:309` applies `LegacyBundleMetadata::absent()`. Both describe V1 bundle-import behaviour that never happens for standalone sources.
+- **Fallbacks and maps assume a bundle-filled library.** The root-60 fallback (`sample_library.rs:56-60`) and the derived maps (`sampler.rs:189-279`) model V1 hydration against a bundle-filled library, not a session library.
+
+This also clashes with the frame's own rule "without promoting source-project/archive context". Adopting the bundle's absence law is adopting project-archive semantics. The frame needs to settle this authority before the method is accepted.
+
+### Code draft vs the frame (not a frame defect)
+
+The frame says primary byte/depth limits are enforced before allocation (lines 44–45). At `capture.rs:471-474` the standalone branch runs `Arc::from(std::str::from_utf8(bytes)?)` before `decode_standalone` checks `limits.primary` (`source.rs:161`). The project path checks first (`decode_bytes`, `source.rs:126-129`). This is not a budget bypass, because `admit` has already charged the cumulative payload (`capture.rs:409`), but it does break the stated ordering.
+
+### Checked and sound
+
+- **Factual claims:** all true.
+  - The standalone constructors still return `MissingSamplerResources` (`standalone.rs:151`, `standalone/template.rs:110`).
+  - Standalone reports refuse sample evidence with `StandaloneCaptureRequired` (`report.rs:877`, `:1001`, `:1023`, `:1087`).
+  - The standalone report constructor passes `capture = None` (`report.rs:810`), so no `source_members` field is emitted.
+  - Project reports refuse a non-project source kind (`report.rs:893`).
+  - `SourceMemberName::primary()` is still `project`.
+  - `decode_standalone` never goes through project dispatch.
+- **Neutral primary naming and `project.json`:**
+  - `source` is reserved.
+  - In standalone mode, `project.json` goes through `admit(.., false)` and becomes an inert blob.
+  - Project dispatch is unchanged (`capture.rs:367-381`).
+  - Two consumers name the primary by literal: the census skip at `sample_library.rs:232` and the `is_bundle` choice at `metadata.rs:429`. The frame already requires both to switch to the actual primary/layout observations.
+- **Project capture semantics:**
+  - Bundles still charge the actual name plus the logical `project` key.
+  - Plain captures still refuse layout absences.
+  - `is_bundle` stays true only for project bundles.
+- **Cumulative admission and poisoning:**
+  - The primary is charged against the same cumulative limits and gets ordinal 0.
+  - A failed standalone constructor returns no builder.
+  - Any later rejection poisons the builder.
+  - `finish` requires the full declared count and a correctly typed primary.

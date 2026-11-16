@@ -1,0 +1,460 @@
+--- main/crates/synth_project_v2/src/conversion/project.rs
++++ isolated/crates/synth_project_v2/src/conversion/project.rs
+@@ -68,6 +68,8 @@
+ pub use track_controls::*;
+ pub use track_set::*;
+ 
+-pub(crate) use records::{graph_field_anchor, graph_field_path, graph_record_fields};
++pub(crate) use records::{
++    graph_field_anchor, graph_field_path, graph_record_fields, graph_unit_variant_path,
++};
+ 
+ pub(crate) use groups::convert_unhosted_interfaces;
+--- main/crates/synth_project_v2/src/conversion/project/records.rs
++++ isolated/crates/synth_project_v2/src/conversion/project/records.rs
+@@ -710,6 +710,21 @@
+     }
+     path.member(field)
+ }
++/// Use the admitted graph record coordinate without rebuilding or rewriting it.
++pub(crate) fn graph_unit_variant_path<T: serde::de::DeserializeOwned>(
++    source: &SourceDocument,
++    record: &JsonPointer,
++    kind: ProjectRecordKind,
++    key: &str,
++) -> Option<JsonPointer> {
++    let path = graph_field_path(source, record, kind, key);
++    SourceRecordField {
++        path: &path,
++        raw: source.value(&path)?,
++    }
++    .unit_variant_path::<T>()
++}
++
+ pub(crate) fn graph_field_anchor(
+     source: &SourceDocument,
+     path: &JsonPointer,
+--- main/crates/synth_project_v2/src/conversion/graph_parts.rs
++++ isolated/crates/synth_project_v2/src/conversion/graph_parts.rs
+@@ -9,7 +9,10 @@
+         ParameterObjectError, ParameterTarget, ParameterTrace, convert_module_parameters,
+     },
+     parameters::decimal_changed,
+-    project::{ProjectRecordKind, graph_field_anchor, graph_field_path, graph_record_fields},
++    project::{
++        ProjectRecordKind, graph_field_anchor, graph_field_path, graph_record_fields,
++        graph_unit_variant_path,
++    },
+     report::{DiagnosticNumber, Normalization, NumericEvidence, Omission, ReportError},
+     source::{ConversionSourceKind, JsonPointer, SourceDocument, StandaloneSourceKind},
+ };
+@@ -438,6 +441,7 @@
+ #[derive(Debug)]
+ enum Destination {
+     Node(NodeId),
++    Definition(NodeId),
+     EmptyNodes(GraphId),
+     EmptyEdges(GraphId),
+     Description(NodeId),
+@@ -897,6 +901,21 @@
+                 Destination::Node(node),
+                 Disposition::Exact,
+             ));
++        }
++        if let Some(unit) =
++            graph_unit_variant_path::<ModuleType>(&source, &path, ProjectRecordKind::Module, "type")
++        {
++            trace.rows.push(
++                Row::mapped(
++                    unit,
++                    Destination::Definition(node),
++                    Disposition::Normalized(
++                        Normalization::SourceType,
++                        "v1_module_unit_type_definition_v1",
++                    ),
++                )
++                .with_origin(RowOrigin::ProjectOnlySource),
++            );
+         }
+         let description = description(&source, &fields, &path, node, &mut trace.rows);
+         let position = position(&source, &fields, &path, node, &mut trace.rows)?;
+--- main/crates/synth_project_v2/src/conversion/graph_parts/effect_chain.rs
++++ isolated/crates/synth_project_v2/src/conversion/graph_parts/effect_chain.rs
+@@ -200,6 +200,21 @@
+                 Destination::Node(node),
+                 Disposition::Exact,
+             ));
++        }
++        if let Some(unit) =
++            graph_unit_variant_path::<ModuleType>(&source, &path, ProjectRecordKind::Module, "type")
++        {
++            rows.push(
++                Row::mapped(
++                    unit,
++                    Destination::Definition(node),
++                    Disposition::Normalized(
++                        Normalization::SourceType,
++                        "v1_module_unit_type_definition_v1",
++                    ),
++                )
++                .with_origin(RowOrigin::ProjectOnlySource),
++            );
+         }
+         let description = description(&source, &fields, &path, node, &mut rows);
+         let position = NodeLayout {
+--- main/crates/synth_project_v2/src/conversion/graph_parts/reporting.rs
++++ isolated/crates/synth_project_v2/src/conversion/graph_parts/reporting.rs
+@@ -355,6 +355,7 @@
+     let required = |path: Option<&JsonPointer>| path.cloned().ok_or(ReportError::Destination);
+     let path = match target {
+         Destination::Node(node) => return Ok(ReportDestination::entity(*node)),
++        Destination::Definition(node) => required(locations.nodes.get(node))?.member("definition"),
+         Destination::EmptyNodes(graph) => required(locations.empty_nodes.get(graph))?,
+         Destination::EmptyEdges(graph) => required(locations.empty_edges.get(graph))?,
+         Destination::Edge(edge) => return Ok(ReportDestination::entity(*edge)),
+--- main/crates/synth_project_v2/src/conversion/project/sections/fields.rs
++++ isolated/crates/synth_project_v2/src/conversion/project/sections/fields.rs
+@@ -146,6 +146,17 @@
+     for key in ["kind", "start", "length"] {
+         transfer(rows, &record, key, format!("{destination}/{key}"), None)?;
+     }
++    if let Some(source) = record
++        .field("kind")?
++        .and_then(|field| field.unit_variant_path::<SectionKind>())
++    {
++        rows.push(Row::Field(Transfer {
++            origin: super::super::metadata::TransferOrigin::ProjectProjection,
++            source,
++            destination: format!("{destination}/kind"),
++            normalization: Some(Normalization::SourceType),
++        }));
++    }
+     let color = color(
+         source,
+         &record,
+--- main/crates/synth_project_v2/src/conversion/project/patterns/pooled/topology.rs
++++ isolated/crates/synth_project_v2/src/conversion/project/patterns/pooled/topology.rs
+@@ -204,6 +204,21 @@
+                 Some(Normalization::SourceType),
+             )?;
+         }
++        if let Some(source) = edge
++            .record
++            .field("port")?
++            .and_then(|field| field.unit_variant_path::<Port>())
++        {
++            state.rows.push(Row::Field(
++                metadata::Transfer {
++                    origin: metadata::TransferOrigin::ProjectProjection,
++                    source,
++                    destination: format!("{prefix}/signal"),
++                    normalization: Some(Normalization::SourceType),
++                },
++                "v1_note_graph_unit_port_signal_v1".into(),
++            ));
++        }
+         if edge.signal == NoteSignal::Notes {
+             retained_streams.insert(stream_key(edge.record)?.ok_or(ProjectPatternsError::Context)?);
+             if let Some(field) = edge.record.field("to_input")?
+--- main/crates/synth_project_v2/src/conversion/project/mod_grids/config.rs
++++ isolated/crates/synth_project_v2/src/conversion/project/mod_grids/config.rs
+@@ -262,17 +262,24 @@
+                 &format!("{path}/config/module/seed"),
+                 "v1_mod_grid_seed_request_v1",
+             );
++            let definition_destination = if kind == ModuleType::Script {
++                format!("{path}/config/module/definition/script/domain")
++            } else if kind == ModuleType::ModMatrix {
++                format!("{path}/config/module/definition/mod_matrix/grid_size")
++            } else {
++                format!("{path}/config/module/definition")
++            };
+             state.field(
+                 body,
+                 "module_type",
+-                if kind == ModuleType::Script {
+-                    format!("{path}/config/module/definition/script/domain")
+-                } else if kind == ModuleType::ModMatrix {
+-                    format!("{path}/config/module/definition/mod_matrix/grid_size")
+-                } else {
+-                    format!("{path}/config/module/definition")
+-                },
++                definition_destination.clone(),
+                 Some(Normalization::SourceType),
++                "v1_mod_grid_module_definition_v1",
++            )?;
++            state.unit_projection::<ModuleType>(
++                body,
++                "module_type",
++                definition_destination,
+                 "v1_mod_grid_module_definition_v1",
+             )?;
+             state.capability(
+--- main/crates/synth_project_v2/src/conversion/project/complete/tests.rs
++++ isolated/crates/synth_project_v2/src/conversion/project/complete/tests.rs
+@@ -1985,3 +1985,6 @@
+ 
+ #[path = "source_law_placement_modes.rs"]
+ mod source_law_placement_modes;
++
++#[path = "source_law_unit_discriminators.rs"]
++mod source_law_unit_discriminators;
+--- main/crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs
++++ isolated/crates/synth_project_v2/src/conversion/project/complete/source_law_unit_discriminators.rs
+@@ -0,0 +1,256 @@
++//! Falsifier: supported typed V1 unit discriminators fail the complete producer
++//! or change their authored native result relative to the canonical string form.
++use super::*;
++use serde::{Serialize, de::DeserializeOwned};
++use serde_json::{Value, json};
++
++fn source_unit<T: DeserializeOwned + Serialize>(tag: &str) {
++    let actual: T = serde_json::from_value(json!({tag: null})).unwrap();
++    assert_eq!(serde_json::to_value(actual).unwrap(), json!(tag));
++}
++
++fn check(mut input: Value, path: &str, tag: &str) {
++    let baseline = prepare_text(&input.to_string()).validate().unwrap();
++    *input.pointer_mut(path).unwrap() = json!({tag: null});
++    let converted = prepare_text(&input.to_string()).validate().unwrap();
++    assert_eq!(converted.document(), baseline.document());
++    let child = format!("{path}/{tag}");
++    assert!(converted.report().entries().any(|row| row.path().as_str() == child
++        && row.original() == Some("null") && row.native_json().is_some()
++        && matches!(row.action(), ReportAction::Normalized {
++            reason: Normalization::SourceType,
++            destination: crate::conversion::report::ReportDestination::SnapshotField { .. }, ..
++        })));
++    assert!(
++        !converted
++            .report()
++            .entries()
++            .any(|row| row.path().as_str() == child
++                && matches!(row.action(), ReportAction::Omitted { .. }))
++    );
++}
++
++fn module_sequence(module: &Value) -> Value {
++    json!([
++        module["id"],
++        module["type"],
++        module["position"],
++        module.get("description").cloned().unwrap_or(json!("")),
++        module.get("parameters").cloned().unwrap_or(json!({})),
++        module.get("scripts").cloned().unwrap_or(json!({}))
++    ])
++}
++
++#[test]
++fn section_kind_unit_form_reaches_the_complete_native_project() {
++    for tag in [
++        "intro",
++        "verse",
++        "pre_chorus",
++        "chorus",
++        "bridge",
++        "break",
++        "solo",
++        "outro",
++        "custom",
++    ] {
++        source_unit::<synth_sequencer::song::SectionKind>(tag);
++        for version in ["1.0", "1.1"] {
++            for positional in [false, true] {
++                let section = if positional {
++                    json!([0, "Section", tag, 0, 960, {"red":1,"green":2,"blue":3}])
++                } else {
++                    json!({"id":0,"name":"Section","kind":tag,"start":0,"length":960,
++                        "color":{"red":1,"green":2,"blue":3}})
++                };
++                let input =
++                    json!({"file_type":"project","version":version,"song":{"sections":[section]}});
++                check(
++                    input,
++                    if positional {
++                        "/song/sections/0/2"
++                    } else {
++                        "/song/sections/0/kind"
++                    },
++                    tag,
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn patch_module_unit_form_reaches_the_complete_native_project() {
++    source_unit::<synth_core::ModuleType>("oscillator");
++    for version in ["1.0", "1.1"] {
++        for positional in [false, true] {
++            let mut input = single_instrument_input(version);
++            if positional {
++                input["instruments"][0]["patch"]["modules"][0] =
++                    module_sequence(&input["instruments"][0]["patch"]["modules"][0]);
++            }
++            check(
++                input,
++                if positional {
++                    "/instruments/0/patch/modules/0/1"
++                } else {
++                    "/instruments/0/patch/modules/0/type"
++                },
++                "oscillator",
++            );
++        }
++    }
++}
++
++#[test]
++fn master_effect_unit_form_reaches_the_complete_native_project() {
++    source_unit::<synth_core::ModuleType>("reverb");
++    for version in ["1.0", "1.1"] {
++        let effects = rich_source::project()["global"]["master_effects"].clone();
++        check(
++            json!({"file_type":"project","version":version,"global":{"master_effects":effects}}),
++            "/global/master_effects/0/type",
++            "reverb",
++        );
++    }
++}
++
++#[test]
++fn return_effect_unit_form_reaches_the_complete_native_project() {
++    source_unit::<synth_core::ModuleType>("distortion");
++    for version in ["1.0", "1.1"] {
++        let effects = rich_source::project()["global"]["return_bus_effects"].clone();
++        check(
++            json!({"file_type":"project","version":version,
++            "song":{"return_busses":[{"id":5,"name":"Return"}]},
++            "global":{"return_bus_effects":effects}}),
++            "/global/return_bus_effects/0/effects/0/type",
++            "distortion",
++        );
++    }
++}
++
++#[test]
++fn note_port_unit_form_reaches_the_complete_native_project() {
++    source_unit::<synth_sequencer::note_graph::NotePortType>("Value");
++    for version in ["1.0", "1.1"] {
++        check(
++            json!({"file_type":"project","version":version,"song":{"note_graphs":[{
++                "id":100,"name":"Grid","nodes":{"0":{"NoteLfo":{}},"1":{"ProbabilityGate":{}}},
++                "connections":[{"from":0,"to":1,"port":"Value"}]
++            }]}}),
++            "/song/note_graphs/0/connections/0/port",
++            "Value",
++        );
++    }
++}
++
++#[test]
++fn modulation_module_unit_form_reaches_the_complete_native_project() {
++    for tag in ["lfo", "script", "mod_matrix"] {
++        source_unit::<synth_core::ModuleType>(tag);
++        for version in ["1.0", "1.1"] {
++            check(
++                json!({"file_type":"project","version":version,"song":{"mod_graphs":[{
++                    "id":200,"name":"Grid","nodes":{"9":{"Module":{
++                        "module_type":tag,"params":{},"seed":17
++                    }}}
++                }]}}),
++                "/song/mod_graphs/0/nodes/9/Module/module_type",
++                tag,
++            );
++        }
++    }
++}
++
++fn rejection_inputs(version: &str) -> Vec<(Value, &'static str, &'static str)> {
++    let master = rich_source::project()["global"]["master_effects"].clone();
++    let returns = rich_source::project()["global"]["return_bus_effects"].clone();
++    vec![
++        (
++            json!({"file_type":"project","version":version,"song":{"sections":[{
++                "id":0,"name":"Section","kind":"verse","start":0,"length":960,
++                "color":{"red":1,"green":2,"blue":3}
++            }]}}),
++            "/song/sections/0/kind",
++            "verse",
++        ),
++        (
++            single_instrument_input(version),
++            "/instruments/0/patch/modules/0/type",
++            "oscillator",
++        ),
++        (
++            json!({"file_type":"project","version":version,"global":{"master_effects":master}}),
++            "/global/master_effects/0/type",
++            "reverb",
++        ),
++        (
++            json!({"file_type":"project","version":version,"song":{"return_busses":[{"id":5,"name":"Return"}]},
++            "global":{"return_bus_effects":returns}}),
++            "/global/return_bus_effects/0/effects/0/type",
++            "distortion",
++        ),
++        (
++            json!({"file_type":"project","version":version,"song":{"note_graphs":[{
++                "id":100,"name":"Grid","nodes":{"0":{"NoteLfo":{}},"1":{"ProbabilityGate":{}}},
++                "connections":[{"from":0,"to":1,"port":"Value"}]
++            }]}}),
++            "/song/note_graphs/0/connections/0/port",
++            "Value",
++        ),
++        (
++            json!({"file_type":"project","version":version,"song":{"mod_graphs":[{
++                "id":200,"name":"Grid","nodes":{"9":{"Module":{"module_type":"lfo","params":{},"seed":17}}}
++            }]}}),
++            "/song/mod_graphs/0/nodes/9/Module/module_type",
++            "lfo",
++        ),
++    ]
++}
++
++#[test]
++fn rejected_unit_discriminators_never_acquire_false_child_transfers() {
++    for version in ["1.0", "1.1"] {
++        for (input, path, tag) in rejection_inputs(version) {
++            for rejected in [
++                json!({tag:1}),
++                json!({"__unrecognized_unit__":null}),
++                json!({tag:null,"__unrecognized_unit__":null}),
++            ] {
++                let mut input = input.clone();
++                *input.pointer_mut(path).unwrap() = rejected.clone();
++                let converted = prepare_text(&input.to_string()).validate().unwrap();
++                for (key, value) in rejected.as_object().unwrap() {
++                    let child = format!("{path}/{key}");
++                    let raw = value.to_string();
++                    assert!(
++                        converted
++                            .report()
++                            .entries()
++                            .any(|row| row.path().as_str() == child
++                                && row.original() == Some(raw.as_str())
++                                && matches!(
++                                    row.action(),
++                                    ReportAction::Omitted {
++                                        reason: Omission::DependentOmission
++                                    }
++                                )),
++                        "missing explicit loss: {child}"
++                    );
++                    assert!(
++                        !converted
++                            .report()
++                            .entries()
++                            .any(|row| row.path().as_str() == child
++                                && matches!(
++                                    row.action(),
++                                    ReportAction::Exact { .. } | ReportAction::Normalized { .. }
++                                )),
++                        "false successful transfer: {child}"
++                    );
++                }
++            }
++        }
++    }
++}

@@ -1,0 +1,42 @@
+I found two blocking defects. Both are false or contradictory statements in the documentation. The code itself follows the Revised frame in every respect I checked. I didn't run anything, and per your instructions I didn't open `.codex`.
+
+## Blockers
+
+**1. `state-ownership.md` gives gap counts that contradict the register and checker.**
+- This change edited `plans/v2/inventories/state-ownership.md:780-788`. It still says "90 component-field addresses and 14 dynamic routes" and lists "master-tap resolution" as one of the gaps.
+- The register now has 91 `field_address` entries and 13 `gap` entries. Its `.AudioTap.source` entry is now a `field_address` that points to `mod.audio_tap.master`.
+- The checker agrees with the register: `required_gap()` (`scripts/check_note_mod_graph_fields.py:108-117`) no longer produces `legacy_master_tap`. `test_master_tap_cannot_revert_to_the_closed_field_gap` (`scripts/test_check_note_mod_graph_fields.py:169`) forbids the old gap.
+- The sentence should say 91 addresses and 13 gaps, made up of 3 Module fields, 9 legacy-target fields and 1 input ordinal. The checker reads only the map table, so it won't catch this contradiction.
+
+**2. The checkpoint's reason for omitting cables is false for two of the ten unhosted kinds.**
+- `plans/v2/phase-10d-work.md:4834-4837` says inbound and outbound effect cables are omitted "because the catalogue has no effect module ports". That is true for Chorus, Delay, Distortion, Limiter, Reverb and the three visualizers.
+- It is false for Compressor (`catalogue.json:433-458`) and EQ (`catalogue.json:1170-1195`). Both are non-voice kinds, and both declare `in_l`, `in_r`, `out_l` and `out_r` ports.
+- `topology::port` (`mod_grids/topology.rs:40-47`) checks only the port name and direction. `ModGridDefinition::try_from` (`mod_grid.rs:348-363`) accepts any Module-to-Module edge. So a source cable such as `LFO.out → Compressor.in_l`, or `Compressor.out_l → Target.in`, is kept as a native edge with Exact port rows, even though V1 skipped it.
+- This behaviour is allowed by the frame (lines 4756-4758: a retained edge from an unhosted node is a disclosed difference). The node's `v1_mod_grid_factory_unhosted_stored_intent` row is the disclosure the focused review accepted. So the code is acceptable; the stated reason is not.
+- The fix is to correct the wording. Ideally, also add a Compressor or EQ cable to the control, so that both outcomes (omitted when ports don't match, kept with a disclosure when they do) are tested.
+
+## Checks that passed (no defect)
+
+- **Context selection:** `ModGridUnhosted` is chosen from `!is_voice_module()`. AudioScript, Script, ModMatrix and Sampler are routed elsewhere first, so visualizers can't enter the hosted path.
+- **Policy names:**
+  - SourceType and SourceSetter rows get distinct unhosted catalogue policy names.
+  - The SourceNumeric policy, `v1_mod_grid_direct_f32_decode_v1`, is a true statement about V1's load-time decode.
+  - `native_zero_canonicalization_v1` and `frozen_constructor_native_defaults_v1` keep their existing names and meanings.
+- **Missing parameters:** they produce `Normalized(NativeDefault)` under the separate missing-parameter policy, at a real or permitted missing-member coordinate. They never produce `SourceDefault`, and the first control checks this (`project_mod_unhosted_controls.rs:113-115`).
+- **Invalid values:** an invalid object keeps `ValueChange(NativeDefault)` with its own native policy. An invalid leaf additionally gets `Omitted(InvalidValue)`.
+- **Exact rows:** unchanged values, such as Chorus `mix`, stay Exact.
+- **AudioScript:**
+  - Each module gets `Omitted(UnsupportedKind)`.
+  - There is one capability owned by the graph and anchored at the graph record. The builder deduplicates by owner and capability, and the test asserts a count of 1.
+  - The host census still counts omitted AudioScripts.
+  - Their cables are recorded as DependentOmission but still claim the target input. Later writers (`connections/3` and `connections/4`) are not brought back.
+- **Seed:** the seed row uses the existing seed policy plus `v1_mod_grid_unhosted_seed_not_applied`. Neither row claims that V1 applied a salt.
+- **Ledger and register wording:** the state-ownership route rows and the JSON gap reasons claim only static component addresses and native config as ordinary data. No new reason, mode or wire change is proposed.
+- **Test lists:** the `crate_boundary` names and counts (30, 15, and the third oracle) match the tests.
+- **Regressions:** I found nothing in the hosted, resource, Matrix or target paths that this change introduces.
+
+## Optional details (not blocking)
+
+- `unhosted_invalid_and_positional_parameters_use_native_defaults_at_real_source_coordinates` passes if either kind of NativeDefault row exists anywhere in the report. It doesn't check the coordinates its name promises, or the `Omitted(InvalidValue)` row for an invalid leaf.
+- The comment at `parameter_object.rs:389` still says "source constructor defaults". For unhosted nodes these are now native defaults.
+- No unhosted control covers a SourceNumeric width change, or rejection when the allocation authority is foreign.

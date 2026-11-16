@@ -1,0 +1,52 @@
+The focused reread of finding 1 passes. The target-binding review found four defects. The first touches identity selection, so its repair needs a focused reread. I executed nothing, delegated nothing, and did not open `.codex` or the accepted Mod Grid work.
+
+## Focused reread: prior finding 1 is resolved
+
+- **Order:** in `prepare_project_patterns` (`patterns.rs:507-523`), the note, automation and rack raw checks run first. Pooled Note Grid admission (`:520`) comes next, then the automation and rack allocations.
+- **Pooled stage:** `prepare_project_note_graphs` runs its pool-default, reserved-ordinal and full `source::preflight` checks (`pooled.rs:102-106`) before its first allocation (`:182`).
+- **No later limit failures:** after pooled allocation, automation re-captures its target tag and body with the same field bound that `preflight_target` already used (`automation_source.rs:189-223`). Point capture is likewise already bounded. So the automation stage cannot newly fail on a limit.
+- **Control:** the graph-limit refusal case (`project_note_bindings.rs:382-405`) now includes a valid host lane in a valid pattern and requires the allocation snapshot to be unchanged. That is a real falsifier.
+- **Mechanical repairs:** the two new capability names (`patterns/automation.rs:329-336`) and the shifted-coordinate/classification control (`project_patterns.rs:595-668`) match the earlier findings 2 and 3.
+
+## Findings
+
+**1. Medium (needs focused reread): the Filter/Envelope winner census follows only headless patch loading. Loading in the actual GUI app picks a different winner.**
+- **Census rule:** `graph_parts.rs:485-494` leaves out SignalMonitor declarations and, because visualizers are not voice types, visualizer declarations too. That matches `session.rs:1141`, the headless `apply_patch` skip.
+- **What the GUI does:** GUI project loading then calls `populate_editor_from_patch` → `populate_editor_module` (`patch_bridge.rs:471-544`, called from `project_flow.rs:779`). For an ID that `apply_patch` skipped, the ID prefix is not SignalMonitor or a visualizer, and the session has no record of it. So it takes the "undo" branch: `install_editor_module_with_id` → `session.add_module_with_id(id, module_id.module_type)` (`patch_bridge.rs:118-121`). That builds a module of the **prefix** type.
+- **Effect:** a SignalMonitor or Oscilloscope saved as `flt-1` becomes a real Filter at `flt-1` in a GUI session. V1 `find_module_by_type(Filter)` then picks `flt-1`. V2 picks `flt-2`, which is the frame's falsifier "retarget an omitted source winner to a later module".
+- **Why no test catches it:** the V1 oracle only uses a bare `ModuleGraph`, so it pins neither loading path.
+- **Fix needed:** when a skipped declaration has a lower parsed ID of the target kind than the first admitted one, the winner depends on the session. Pick no winner: give it an explicit omission and a named capability. Add a control with an actual V1 session-path oracle.
+- **Docs:** the note at `phase-10d-work.md:5177-5178` ("excluding V1 patch-loading visualizer/SignalMonitor skips") needs to name this split.
+
+**2. Low–medium: explicit Module targets on SignalMonitor nodes come back as ordinary active targets.**
+- **What V2 does:** V2 keeps SignalMonitor as a voice-graph node. Its catalogue entry has scalar `time`, `gain` and `trig` parameters. `module()` (`automation_targets.rs:383-470`) attaches only the generic `module_descriptor_admission_not_qualified`.
+- **What V1 does:**
+  - Headless: the module is absent, so the lane is inactive.
+  - GUI, correctly prefixed: the module exists, so the lane is active.
+  - GUI, stale prefix: the module is rebuilt as the prefix type, so V1 runs a different module from the V2 node.
+- **Fix needed:** add an automation-specific session-dependent/inactive dispatch capability, like the effect-chain one. This is mechanical unless the repair changes the target or omission.
+
+**3. Low–medium: Global MasterVolume writes stored V1 state but gets no capability.**
+- **V1 behaviour:** `apply_global_automation` (`synth_engine.rs:3507-3523`) writes `self.master_volume` and the shared `state.master_volume`. `handle_all_notes_off` / `clear_all_param_overrides` (`:2297-2311`, `:2368-2375`) do not revert it.
+- **Why it matters:** this is the same "mutates stored state, no revert at stop" rule the frame qualifies for Instrument Volume/Pan. Yet `automation_targets.rs:201-209` returns `Bus(master).volume` with no capability, and the frame text names only the Instrument case.
+- **Fix needed:** add the capability and the matching doc line. Mechanical.
+
+**4. Low: the retained mismatched-kind Instrument path is untested, and part of it is misclassified.**
+- **Test gap:** in the "omitted winner" control, the `flt-2` EnvelopeFollower is not in the catalogue, so only the omission path runs. Nothing asserts `v1_automation_instrument_descriptor_target_was_inactive` (`:459-463`) for a retained, catalogued voice kind at the lowest Filter/Envelope ID. Yet the V1 oracle pins exactly that shape.
+- **Misclassification:** for a Script at `flt-N`, FilterCutoff returns early as `InvalidIdentity` + `script_parameter_target_unreserved` (`:425-431`) before the mismatch check runs. A source identity that is valid but whose V1 dispatch was inactive is reported as an invalid identity.
+- **Fix needed:** move the mismatch classification before the early returns and add the control. No focused reread needed unless the repair changes the selected target.
+
+## Checked and found correct
+
+- **ID parsing and order:** `LegacyModuleAddress` parsing matches V1 `ModuleId::from_str` (`commands.rs:62-92`). Ordering is per type and numeric, matching `ModuleGraph`'s `BTreeMap` lookup (`graph.rs:536-541`).
+- **Factory choice:** headless loading builds every voice type from its stored type (`module_factory.rs:13-249`). The only V1 code that matches `Param::Filter` / `Param::Envelope` is in `filter.rs` and `envelope.rs`, so a mismatched stored type really is inactive.
+- **No promotion:**
+  - Duplicate and omitted lowest addresses resolve to `DependentOmission`.
+  - Explicit Module targets keep their source instance.
+  - Script and AudioScript selectors use the retained local IDs, including inactive history and prefix mismatches. Their base descriptors have no fixed parameters.
+  - Sample-select and routing selectors are `SourceIgnored`; scalar Sampler and Matrix keys stay native.
+  - Effect-chain targets carry the inactive capability.
+- **Context checks:** these reject foreign plans, sibling batches, host-relative plans, a changed pattern length, a master ordinal that is reserved or above the high-water mark, and mismatched binding/owner/native triples. The preparer only reads the batch and never allocates.
+- **Scope:** the code returns immutable projection data only and makes no full-10D claim, consistent with the frame.
+
+Repair requiring a focused reread: finding 1. Findings 2–4 need author self-audit and affected tests only, unless a repair changes a selected target or omission.

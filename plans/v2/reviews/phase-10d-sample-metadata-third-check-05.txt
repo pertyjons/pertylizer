@@ -1,0 +1,24 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 2.59s
+     Running tests/sampler_resources.rs (target/debug/build/synth_project_v2/a10d035beb56d26b/out/sampler_resources-a10d035beb56d26b)
+
+running 16 tests
+test complete_derived_maps_preserve_entities_and_keep_sample_regions_inactive ... ok
+test reference_interpretation_preserves_object_ids_and_detects_u64_saturation_exactly ... ok
+test sampler_scalar_seed_preserves_native_requests_and_never_treats_ids_as_scalars ... ok
+test converted_sampler_round_trips_native_identity_assets_and_report_source_lifetimes ... ok
+test sampler_report_binding_failures_poison_completion_and_cloned_evidence_cannot_retarget ... ok
+test unavailable_resources_stay_classified_and_entity_budgets_are_exact ... ok
+test source_metadata_observations_distinguish_salvage_from_v1_whole_table_defaults ... ok
+test modified_library_values_and_foreign_source_observations_refuse ... ok
+test standalone_reports_refuse_real_project_sample_evidence_on_public_and_direct_paths ... ok
+test unavailable_aliases_and_differing_hydration_roots_have_typed_observations ... ok
+test node_replay_distinguishes_final_selection_hydration_and_unavailable_predecessors ... ok
+test sampler_traces_reject_modified_nodes_maps_and_missing_library_bindings ... ok
+test sampler_report_resource_budgets_and_metadata_hydration_differences_are_explicit ... ok
+test graph_parent_reports_sampler_maps_and_omits_unavailable_nodes_with_dependent_edges ... ok
+test zero_selection_and_unavailable_writes_keep_hydration_exact_ids_and_single_omissions ... ok
+test version_five_reports_intended_maps_and_hydration_without_changing_older_profiles ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+

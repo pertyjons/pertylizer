@@ -1,0 +1,59 @@
+I found two blocking defects. The coordinator side of the repair is sound and the original B1 falsifier is covered, but the native backend's refusal classification turns infrastructure and configuration errors into editing-only success. I read the source myself with read-only tools; I did not run any tests, edit anything or open `.codex`. The test results quoted in the work doc are its claims, not something I checked.
+
+## Blocking findings
+
+**R1. Any `BackendError::State` inside the quote step becomes a refusal, so infrastructure faults open the project editing-only.**
+
+`NativeBackend::quote_refusal` (`tests/support/owned_patch_runtime.rs:285-300`) turns every `BackendError::State(_)` into `RuntimeReservation::Refused` with an `AdmissionRefused` diagnostic. Both quote closures funnel unrelated errors into `State` before that point:
+
+- **Compile** (`:546-559`): `quote_error` (`:279-284`) maps every non-`Reservation` `ProgramStorageError` to `State`. That includes:
+  - `Layout` arithmetic errors (`owned_patch_program_storage.rs:29-41`);
+  - `Snapshot` storage errors;
+  - `Sampler(BridgeError::Unsupported("compiler PCM profile mismatch"))` (`owned_patch_program_storage.rs:349-353`), which is a host/limits configuration contradiction, not a decision about the content.
+- **Activation** (`:607-631`):
+  - Every non-storage `NativePreparationError` collapses to `State`. That covers `preflight_incoming`'s "native family still owns unresolved preparation or retirement" (`owned_patch_runtime_family.rs:157-171`), "native family has no Core owners", `Compilation`, `ForeignGrant`, and the `Quote`, `Session` and `Host` errors (including `SessionPreparationStorageError::Layout/Identity`).
+  - The configuration errors "native timeline ceiling exceeds Core event count" and "native timeline ceiling must be positive" also become `State`.
+
+Why this matters:
+- **The work doc's claim is false.** Lines 37-40 say "broken owner/seal checks, unhealthy ledgers, arithmetic failures … remain errors". The owner/seal check (`matches_prepared`) and the wrapper `bytes`/`add` helpers (which return `RuntimeStorageError::Overflow`) do stay errors. But the arithmetic, configuration and lifecycle faults listed above become refusals.
+- **It breaks `backend.rs:198-200`.** That contract reserves `Err` for broken binding or backend failures and keeps the queued work for retry. Under this mapping, those failures consume the work instead.
+- **Falsifier:** give the successor backend a `limits.pcm_profile` that doesn't match its host profile, or a family/session quote that fails arithmetic. `prepare_native_replacement` then records an `AdmissionRefused` failure, `managed.rs:299-306` accepts the successor as `failed`, and the open commits editing-only. It should instead return a refusal with the incumbent kept.
+- **Same effect on a running owner:** a transient "family still owns unresolved preparation" state now consumes the prepared plan and needs an explicit `request_runtime_plan`, where before it could simply be retried.
+- **Diagnostic text is lost.** The recorded message is the generic "native session/compiler … quote refused" rather than the real cause.
+- **The rule follows code position, not error meaning.** `refresh_requests` host-policy refusals (enabled loop region, automation placements; `:301-350`) are named policy refusals, yet they still escape as `Err` because they run before the closure.
+
+**Repair direction:** classify by an explicit refusal type, such as `Bytes`/`Programs`/`RoleBusy` plus a dedicated quote-policy variant, rather than by `State`. Add a negative control: a misconfigured or corrupted successor backend must refuse the open and keep the incumbent.
+
+**R2. No test covers the claim that a refusal keeps the previous audible plan within the same instance.**
+
+- `running_byte_denial_is_pure_before_the_token_and_keeps_the_old_actual_pcm` (`owned_patch_runtime_running_tests.rs:612-664`) used to be the control for a running native quote denial keeping the old PCM. Now that diagnostics are reserved first, it only exercises `DiagnosticStorage` denial.
+- No control now drives the new `Refused` paths on an owner with an audible plan:
+  - `pending_role_denial…` and `compiler_quote_denial…` use a fresh owner with nothing audible.
+  - The native-open controls are initial successors.
+- Specifically, nothing checks that a running `NativeRunningGrant` quote returning `Bytes` records `last_failure` for the edited revision while `audible` stays the original, the backend stays qualified, old PCM keeps rendering, and an explicit retry succeeds.
+- The work doc (lines 32-33, 51-53) states both the preservation and a "running activation storage denial" control. The control that remains is a diagnostic-storage denial.
+- Reading the code, `finish_compilation`/`refuse_activation` never touch `audible` and the native refusal path leaves `self.session` untouched, so the behaviour is probably right. But this is a stated claim in scope whose only control was repurposed. Either restore a running quote-refusal control (for example, pre-occupy space between the diagnostic and native-quote reservations) or narrow the claim.
+
+## Verified, no defect
+
+- **B1 falsifier covered.** `native_replacement_runtime_quote_refusals_open_clean_editable_and_silent` (`owned_patch_runtime_import_tests.rs:1113-1204`) uses real budgets for both the compile quote and the activation-only command-queue quote. It checks:
+  - a failure bound to the successor's revision and session, carrying an `AdmissionRefused` message containing "exceeds available";
+  - no compiling, prepared, installing or audible claims;
+  - programs released while the diagnostic loan is kept;
+  - old audio rendering until actual retirement, then old ledger release;
+  - a clean, silent, editable successor that accepts a real edit, and an empty ledger after close.
+- **Mandatory diagnostic denial stays an error.** It keeps the queued work (`owned_patch_runtime_tests.rs:360-380`) and the prepared plan (running test above), records no failure, and `native.rs:276/268` returns the successor in a `Prepared` refusal.
+- **Ticket/token bookkeeping:**
+  - A compile refusal goes through the real `begin_compilation` and `finish_compilation`, so `compiling` is cleared and the failure recorded.
+  - An activation refusal goes through `take_activation` and `refuse_activation`, so `installing` is cleared and the unadopted plan is dropped.
+  - Neither path calls the native compiler or prepares a session, and neither clears `audible`.
+  - The `?` on `refuse_activation` straight after `take_activation` cannot fail.
+- **Consumers.** `native.rs:249-277` and `managed.rs:297-309` accept only a failure bound to the current revision and session with no runtime claims. Import uses the same `RecordingOwner` and managed preparation paths.
+- **Protected-open host obligations.** Each is now stated in `phase-10d-protected-open-work.md`:
+  - refusal after mint but before retirement (lines 108-111);
+  - cold import preparation rechecked under whole-owner custody (lines 86-88);
+  - an incumbent that was already ending is not reversed (lines 136-138);
+  - the successor's callback stays fenced until committed handoff (lines 139-141);
+  - aborted cleanup output is discarded (lines 166-168);
+  - trusted hosts must commit, abort or retain custody; dropping a guard proves nothing (line 167).
+- **Nothing beyond scope is assumed.** No shipping dependency edge, native format 3 or archive promotion is used or claimed.

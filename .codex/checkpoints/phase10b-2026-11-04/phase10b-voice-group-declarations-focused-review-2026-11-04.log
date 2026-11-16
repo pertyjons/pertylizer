@@ -1,0 +1,33 @@
+I found no remaining defects. The repairs settle both evidence gaps and the dropped-warnings finding, and they don't open a policy or admission hole. I only read the code: I didn't run anything, so the "9 tests pass, Clippy clean" result is your claim, not something I checked.
+
+**Finding 1 (reorder stability): settled.**
+- `multiple_offenders_and_valid_ties_select_stable_identity_in_both_declaration_orders` (`ir/voice_groups/tests.rs:375`) reverses only the order of the arrays. Each instrument keeps its count, so instrument(1) always has `first`. It checks the exact identity (instrument(1)), the requested count and the fit, in both orders.
+- **Two below-min groups (2 and 3, min 4):** a "first in declaration order" rule picks instrument(2) with 3 in the reversed order and fails.
+- **Two above-max groups (9 and 10, max 8):** the same rule fails. So does "pick the worst offender", because that gives 10.
+- **Valid tie (8 and 8):** this reaches the `(Reverse(maximum), instrument)` tie-break at `voice_groups.rs:277`. Any rule that depends on array position fails in one of the two orders. That includes `max_by_key`, which returns the last match.
+- The above-max case now asserts `requested == 9` (`tests.rs:185-192`).
+
+**Finding 2 (validation wiring): settled.**
+- The fence (`compile.rs:359-368`) now fires when either array is non-empty. `compile`, `compile_with`, `compile_with_issuer` and `compile_with_sampler_bank` all go through `compile_with_preparation`. Its only exits that reach sampler allocation or `issue()` are after the fence, so grant metadata alone can no longer produce a plan.
+- `real_compilation_checks_malformed_groups_and_grants_without_any_groups` (`tests.rs:403`) calls the real `compile()`:
+  - The duplicate-group case expects `CompileError::VoiceGroup(DuplicateGroup{instrument(1)})`.
+  - The grants-only legacy case (all nodes `GLOBAL`) expects `VoiceGroup(ForeignGrant{instrument(1), ProducerId 0})`.
+- If the call at `validate.rs:376` were removed or moved after the fence, both cases would get `VoiceGroupExecutionUnavailable` from the fence and fail. That call is the first statement in `validate()`, so the grants-only case can't be pre-empted by the producer rules that follow it.
+
+**Finding 3 (dropped warnings): settled.**
+- The fence now copies `validated.warnings()` into the outcome, the same way the sampler and `PlanIdentityExhausted` refusals do.
+- The test can actually fail. `OutputNotReached` is produced only by validation (`validate.rs:1161-1175`), and before line 362 the outcome's warnings contain none of the validation warnings; line 412 is evidence of that. Removing line 362 would make `fenced_group_compilation_preserves_actual_structural_warnings` fail.
+
+**Finding 4:** dismissing it as optional is fine. The plan is still refused and the diagnostic is accurate.
+
+**No new hole.** The broader fence only adds refusals, and it still runs after the validation, path, early-limit and `warnings.failure()` checks. The one side effect predates this repair: a valid grouped plan that would also exceed a limit after the arena row reports the fence error instead of that `LimitExceeded`. The initial review already accepted that.
+
+**Accepted component repairs vs. unfinished feature:**
+- **Accepted:** all three repairs (findings 1–3) hold within the reviewed slice. The fence holds whichever array is non-empty.
+- **Unfinished:**
+  - Groups don't yet limit or allocate voices when a note starts ("source/mint enforcement").
+  - Valid grouped plans still stop at the fence, before sampler allocation and plan ID issue.
+  - Nothing here supports any native or 10B acceptance claim.
+  - Your disposition notes still list the core lib and evidence reruns as pending, so the gate for this change isn't closed yet.
+
+REVIEW_EXIT_STATUS=0

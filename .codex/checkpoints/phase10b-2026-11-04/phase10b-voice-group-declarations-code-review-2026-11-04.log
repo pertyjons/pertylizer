@@ -1,0 +1,35 @@
+I found no blocking code defect in the declared slice. Two stated falsifiers aren't actually tested, though, so the evidence claims for them don't hold yet. I didn't run tests or check the source hashes (no shell, as you instructed). I compared the review diff's hunks against the current worktree: `voice_groups.rs`, `voice_groups/tests.rs` and the `compile.rs` fence and voice-row hunks are identical.
+
+## Findings
+
+**1. The reorder-stability falsifier can't fail (evidence gap; blocks only the claim that it is tested).**
+`profile_minimum_is_checked_for_each_group_and_refusal_names_the_real_instrument` uses A=8/B=2 with min 4, which has exactly one offender. Reversing the arrays therefore can't change which group is picked under any selection rule. The valid cases (4,8)/(8,4) have a unique maximum, so the identity tie-break in `report()` (`voice_groups.rs:274-278`) is never reached either.
+- **Failure path:** replace `.min_by_key(|g| g.instrument)` with `.find(..)` or "first in declaration order". Every current test still passes.
+- **Fix:** add two offenders with reversed declarations, e.g. A=2/B=3 at min 4, or A=9/B=10 at max 8. Expect the smaller identity and its actual count. Also add a valid tie (A=8/B=8, reversed) and assert `requested == 9` in the above-max case, which currently checks only the contributor.
+
+**2. The fence covers groups only, and the `validate.rs` wiring is never tested.**
+The fence at `compile.rs:359` fires only when `voice_groups` is non-empty. Declarations with grants but no groups get past it and depend entirely on `voice_groups::validate` returning `ForeignGrant`. That refusal is correct today, but:
+- No test covers the grants-without-groups case.
+- The malformed-declaration tests call `voice_groups::validate` directly, never `compile()`. Nothing shows that `crate::ir::voice_groups::validate(ir)?` at `validate.rs:376` is actually called.
+- When groups are present, the fence would hide a missing call: the result would be `VoiceGroupExecutionUnavailable` instead of `CompileError::VoiceGroup`.
+- **Failure path:** delete or move that call. A legacy-scope IR with only `voice_group_grants` then compiles into an executable plan whose grants are silently ignored, and no test fails.
+- **Fix:** fence when either array is non-empty, and add `compile()`-level tests: one malformed grouped case expecting `CompileError::VoiceGroup(..)`, and one grants-only case.
+
+**3. Low: the fence return drops structural warnings.**
+The sampler-reservation and `PlanIdentityExhausted` refusals both call `warnings.extend_from_slice(validated.warnings())`. The fence return doesn't, so a valid grouped plan's structural warnings are missing from its `CompileOutcome`. This is diagnostic only.
+
+**4. Optional:** grants-only declarations on a plan with anonymous `Voice` nodes report `MissingGroup { node }` instead of the grant problem. The plan is still refused.
+
+## Checks that found no problem
+- **Arithmetic:** the group and producer sums use `checked_sub`, so they can't overflow. Each producer's capacity must equal its grant sum exactly, so a producer with no grants needs zero capacity. Every grant must name an existing producer index, and `ProducerId` indexing matches `note_producer_ranges`.
+- **Stable identity:** `LogicalInstrumentIdentity` derives `Ord` over (namespace, ordinal), so selection doesn't depend on array position.
+- **Refusal order:** `VoicesPerInstrument` comes before `BufferScratchBytes` in `ResourceField::ALL`. A group outside the profile's min/max is therefore refused with `LimitExceeded` by the early check, before the fence runs.
+- **Min-0 convention:** the existing rule that a zero count always fits is unchanged. A zero group can't be built: fields are private, the constructor checks, and there is no serde or `Default`.
+- **Fence placement:** it sits after validation, path analysis, early resource checks and `warnings.failure()`, and before the sampler-bank reservation and `issue()`. `lower()` is called directly only from tests, so no production path skips the fence.
+- **Legacy behaviour:** when both arrays are empty, validation returns `Ok` immediately and the row falls back to the scalar count with `IrObject::Plan`. Every `PlanDeclarations` literal outside `admission.rs` uses `..Default::default()`.
+- **`IrObject::Instrument`:** no exhaustive match on it outside its own `Display`, and no serialization or wire use.
+- **Quote:** `for_shape` prices both arrays with their actual element layouts and claims no reservation; the measurement test matches that claim.
+
+Out of scope and not a fence bypass: `InstrumentVoice` scopes declared without any groups still execute. That comes from the earlier scope slice and involves no grants.
+
+REVIEW_EXIT_STATUS=0

@@ -1,0 +1,87 @@
+{
+  "scope": "Isolated resource-report repair, not promoted or phase acceptance",
+  "checks": [
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-sample-metadata-check-01.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-sample-metadata-check-02.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "project_root_composition"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-sample-metadata-check-03.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "sample_library"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-sample-metadata-check-04.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "sampler_resources"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-sample-metadata-check-05.txt"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "project_mod_grids"
+      ],
+      "exit_code": 0,
+      "log": "plans/v2/reviews/phase-10d-sample-metadata-check-06.txt"
+    }
+  ],
+  "isolated_source_sha256": {
+    "crates/synth_project_v2/src/conversion/sample_library/metadata.rs": "800ea4b0e610f5dd545835e8cb207a6634e9dd7445b9c58eb6024d1a08a34ec1",
+    "crates/synth_project_v2/src/conversion/sample_library/reporting.rs": "f39e8d2c5e22229db98d797d237b762807392aa353c1789abab40bc42929dd79",
+    "crates/synth_project_v2/src/conversion/sampler/nodes.rs": "08b44cee9a70e5fd28b97700e721e0c86354bcb727fa89c23093300fb5e10bec",
+    "crates/synth_project_v2/tests/support/project_complete_conversion.rs": "c2612de36a56ebd4f9c4cb9d9ef7f7716f984b10ea29efe79068e30853c99eda"
+  },
+  "main_baseline_sha256": {
+    "crates/synth_project_v2/src/conversion/sample_library/metadata.rs": "4910f5f932780c267a1f88b9f7156d38b7e69ef96ab2eaa0902b005df542631f",
+    "crates/synth_project_v2/src/conversion/sample_library/reporting.rs": "be165707163093f735d2f23f981a7be1239d21d28954f1339c7cfd7689fb8266",
+    "crates/synth_project_v2/src/conversion/sampler/nodes.rs": "cf7510840226ba37973ba365f7c995fb48ae95b3abecfe12f575a85f9383f7f5",
+    "crates/synth_project_v2/tests/support/project_complete_conversion.rs": "f78f3c0195a99d6c764e897de7d1d3c59938f4022961c0df6ac2ba4feb6eebe7"
+  },
+  "tests_passed": 92,
+  "independent_review": "pending"
+}

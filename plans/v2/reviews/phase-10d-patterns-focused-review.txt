@@ -1,0 +1,43 @@
+## Focused reread: the five pattern-review findings
+
+None of the five findings is still blocking. Each repair holds against the code as it is now. I found three small non-blocking defects next to the repairs, listed at the end. I had only Read, Grep and Glob, so I ran nothing and this says nothing about whether tests pass.
+
+### Findings 1–5: repairs confirmed
+
+1. **Missing `duration`.** `notes.rs` passes `record.shape() == SourceRecordShape::Object` as the source-default flag to `optional()`.
+   - In V1, `Note.duration` is an `Option` with no `#[serde(default)]`. A missing field in an object gives `None`; a short sequence fails with `invalid_length`.
+   - So an object reports `SourceDefault`, and a short positional note reports `NativeAbsence` at the parent (`metadata.rs:210`).
+   - `legato`, `lane`, `glide`, `expression`, `ornament` and `note_graph` keep `SourceDefault`. That's correct: V1 has field-level `#[serde(default)]` on all of them (`note.rs:319-343`), and serde applies field defaults in short sequences too.
+   - Test 9 checks the V1 decoder on both shapes, then checks both report rows.
+
+2. **Each normalization step reported.** `numeric_rows` writes a `SourceNumeric` row only when `decimal_changed` holds. It then writes the setter or default row, or, if neither applies, a separate canonical-zero row. This matches the `global_controls.rs:126-147` sequence. I traced these cases:
+   - `1e100` decodes to +inf, which `decimal_changed` treats as changed. You get a `SourceNumeric` row, then `SourceSetter`, because V1's `Velocity::new` / `NormalizedValue::new` clamp to 1.0.
+   - A literal `-0.0` survives `f32::clamp` as -0.0 in V1. Native stores +0.0, so you get one `SourceType` row under `native_zero_canonicalization_v1`.
+   - `-1e-50` gives `SourceNumeric`, then the canonical-zero row.
+   - `0.5`, `25.5` and `1.5` give one `Exact` row each.
+
+3. **Exact for unchanged floats.** Fixed, as shown above. Explicit `null` for an optional field also lands on `Exact`, which is correct.
+
+4. **Invalid glide-from `Pitch`.** `MidiNote` and V1's `Pitch` both reject values above 127 (`synth_core/types/pitch.rs:477`, `synth_sequencer/pitch.rs:93`). On that failure the whole glide is removed with `NativeAbsence`, so no middle-C sweep is invented. An invalid `Semitones` payload falls back to 0, which is neutral.
+
+5. **Policy names.** They are now built from record kind, field and rule. Binary32 decoding and canonical zero use shared policies. All generated IDs satisfy `PolicyId` (ASCII alphanumerics and `_`, at most 128 bytes).
+
+The driver pins nine tests, and the ninth name matches `project_patterns.rs:480`. The work record doesn't claim the repaired checks passed.
+
+### Remaining defects (non-blocking)
+
+**A. The two glide-drop paths now handle unknown fields differently** (`notes.rs:29-36` vs `:55-62`).
+- The new invalid-`Pitch` path calls `self.unknown(&glide)`. The older missing- or unknown-discriminator path doesn't.
+- So a glide like `{"from":{"Unknown":2},"extra":1,…}` gives `extra` no report row.
+- Every other dropped block keeps its unknown-field omissions: ornament on span failure (`:244-250`) and empty expression (`:211-218`).
+- Fix: call `self.unknown(&glide)` in the first path too.
+
+**B. Some different rules still share one policy ID.**
+- `patterns.rs:311-328`: the `/notes` collection projection (sorted by NoteId) and the `/note_order` destination both get `v1_import_pattern_notes_native_representation_v1`.
+- `notes.rs:377-389`: a duration whose end overflows the native range and a duration that fails to decode both get `v1_import_note_duration_native_absence_v1`.
+- The destinations make the first pair distinguishable, but the duration pair isn't. This is weaker than the stated "kind/field/rule" naming.
+
+**C. Two repaired behaviours aren't fully tested.**
+- Nothing pins the two-row `SourceNumeric` → canonical-zero sequence. Test 8 only checks with `any` that a `SourceNumeric` row exists for `-1e-50` glide time.
+- Test 9's zero case also uses `any`, so an extra `SourceNumeric` row for a literal `-0.0` wouldn't be caught.
+- Fix: assert the exact row sequence for `-1e-50` velocity or gate, as test 9 already does for overflow.

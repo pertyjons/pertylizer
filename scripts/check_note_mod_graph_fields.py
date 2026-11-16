@@ -42,6 +42,7 @@ UNQUALIFIED = {
     'midi_component_version': {('mod.midi_cc.channel', '/midi_cc/version'), ('mod.midi_cc.omni', '/midi_cc/version')},
     'note_input_resolution': {('note.edge', '/input/control'), ('note.edge.notes', '/input')},
     'track_tap_position': {('mod.audio_tap.track', '/audio_tap/source/track_source_channel/position')},
+    'master_tap_position': {('mod.audio_tap.master', '/audio_tap/source/point/position')},
     'note_terminal': {('note.graph.null', '/output'), ('note.graph.node_terminal', '/output/node')},
     'note_edge_identity': {('note.edge', '/id')},
     'mod_edge_identity': {('mod.edge', '/id')},
@@ -111,8 +112,6 @@ def required_gap(path):
         return 'note_input_ordinal'
     if path in {mod + 'Module.' + field for field in ('module_type', 'params{key}', 'params{}')}:
         return 'hosted_descriptor_mapping'
-    if path == mod + 'AudioTap.source':
-        return 'legacy_master_tap'
     if path.startswith(mod + 'Target.target.'):
         return 'legacy_target_resolution'
     return None

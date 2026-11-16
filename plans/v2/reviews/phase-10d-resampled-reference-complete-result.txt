@@ -1,0 +1,46 @@
+Phase 10D source/report/resource/PCM snapshot — complete repository gate
+Status: All 32 commands passed; no diagnostic warnings/errors.
+Machine receipt: phase-10d-resampled-reference-complete-results.json
+Logs: /tmp/pertylizer-10d-resampled-reference-complete-gate/01.log through 32.log
+Every command log SHA256 is recorded. Prior failed/stopped runs remain archived.
+
+This includes all promoted source/report/operation-registry/instrument-unit and
+resampled PCM witness repairs, all workspace/configuration/mixed/MSRV/standalone
+consumer commands. The separate isolated placement-loop unit repair is EXCLUDED.
+No original phase exit, shipping edge, native format change, staging or commit
+is accepted. Product app/recovery, final format/examples and full source-law
+qualification remain open; the three concrete approval requests are unanswered.
+
+Actual sequential commands, all exit zero:
+01. python3 -B scripts/check_v2_docs.py --evidence
+02. python3 -B -m unittest scripts/test_check_v2_docs.py
+03. cargo fmt --check
+04. cargo build --workspace
+05. cargo clippy --workspace --all-targets
+06. cargo clippy -p pertylizer --all-targets --features v2-lowering
+07. cargo test --workspace
+08. cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+09. cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+10. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
+11. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge
+12. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
+13. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+14. cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+15. cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+16. cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
+17. cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
+18. cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+19. cargo doc --workspace --no-deps
+20. cargo check --workspace --all-targets --no-default-features
+21. cargo check --workspace --all-targets --all-features
+22. cargo check -p pertylizer --no-default-features --features v2-lowering
+23. cargo check -p pertylizer --no-default-features --features v2-mixed-app
+24. cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app
+25. cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
+26. cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
+27. cargo +1.98.0 check --workspace
+28. cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+29. cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
+30. cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+31. cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
+32. cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets

@@ -1,0 +1,36 @@
+I found no remaining defects in this scope. The repair checks every host binding against the table before the host is created. I only read the code and did not compile or run the repaired probe.
+
+**The expected kinds come from fixed policy, not from the package data**
+- `assert_host_bindings` (`standalone_template_runtime_probe.rs:229-276`) uses the package name only to pick a row. The kind each row expects is written into the code, and `require_kind` compares the actual node definition against it. The node IDs being checked come from the declared host bindings, not from the name.
+- For the Patch, Channel and Filter-input hosts, a name with no row fails. For the LFO-modulated-filter and dual-Envelope hosts, the kind is fixed (LFO, Envelope), so no row lookup is needed.
+- The `.find(Oscillator)` at line 730 only picks the wrong node for a negative test. It never sets an expected kind.
+- The corpus names are checked against `case.name` (line 725) and must be unique (line 718). The control package names (`native_template_runtime_controls.rs:203`) match the policy strings "…Voice", "…Channel" and "…Filter".
+
+**The checks match the table and the inventory**
+- **Patch output:** Amplifier for Basic Synth Voice (6), Dual Oscillator Voice (8), AM Synthesis (7) and Subtractive 101 (6). Oscillator for FM Pair (6).
+- **Channel order:** [Chorus, Reverb], [Delay, Reverb] and [Distortion, EQ]. The length is checked too.
+- **Filter Sweep:** Filter 4 `in` and Filter 4 `out`. The Filter control outputs from an Amplifier, which matches the control's description.
+- **Modulated filter:** LFO `out`.
+- **Dual Envelope:** two Envelope `out` endpoints. Not requiring two distinct nodes is correct, because the one-Envelope control deliberately binds the same node twice.
+- Every endpoint in `TemplateRuntimeHost` is checked. Chain order has no ports to check.
+
+**The declared ports match the real compiler and modules**
+- In the compiler (`owned_patch.rs`):
+  - Edge sources must use `out` (line 1508).
+  - A Filter or Amplifier audio input must be `in` (lines 1534-1541).
+  - The graph output port must be `out` (line 1145).
+  - A modulation source port must be `out` (`owned_patch_modulation.rs:94`).
+- In `synth_modules`, the Oscillator, Amplifier and Filter outputs and the LFO and Envelope control outputs are all named `out`. The Filter audio input is `in` (`filter.rs:337`).
+- Any kind and direction outside the reviewed set fails (line 220).
+
+**The negative tests fail for the intended reason**
+- Each one changes a single thing from the real Basic Synth Voice binding:
+  - `wrong_kind` keeps the valid `out` port but points at an Oscillator, so only the kind check can fail.
+  - `wrong_port` keeps Amplifier 6 but uses a port that doesn't exist, so only the port check can fail.
+- The real binding then goes through the same function inside `run_package` (line 283), so a negative test can't pass only because the name lookup panicked.
+- `assert_host_bindings` runs before `host::prepare`, so the claim "rejected before host creation" is true by construction.
+
+**The method section is accurate**
+Lines 231-244 of `phase-10d-template-runtime-method.md` describe what the code does. I found no contradictions with the table.
+
+One optional point, not blocking: the LFO-modulated-filter and dual-Envelope checks don't confirm that the case name belongs to that host type. They still enforce the required kinds and ports, and the checked-in inventory pins which host each case uses.

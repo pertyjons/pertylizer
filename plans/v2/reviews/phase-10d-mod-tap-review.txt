@@ -1,0 +1,43 @@
+I found two defects in the AudioTap scope, two gaps in the test evidence and one minor diagnostic issue. Master binding, record limits, cable history, unknown-member reporting and the report rows all hold up. As you asked, I didn't execute, fix or delegate anything, and didn't read `.codex/`.
+
+## Defects
+
+**1. A valid Track tap is dropped when its track has no instrument (conflicts with ADR-0102).**
+- `taps.rs:42-60` omits the tap with `DependentOmission` when the retained `InstrumentTrack` has `instrument: None`. The case-5 control (`tests/project_mod_grids.rs:789-806`) locks that in, and the frame states the same rule ("A retained track must have an actual retained instrument").
+- The native schema stores such a tap. Validation only requires that the target is an instrument track (`document.rs:853-859`). `tests/document.rs:21961-21976` explicitly validates a `TrackSourceChannel` whose track has `instrument = None`. The "absent source must refuse" note in `mod_grid.rs:102-104` is about resolving the binding at run time, not about whether the document is valid.
+- In V1 the tap also survives. It follows the track's current instrument (`mod_grid_build.rs:259-262`), and a missing instrument reads 0.0 (`synth_engine.rs:2564-2571`).
+- ADR-0102:46 and :64-66 require supported values the native schema can store to transfer "even if a native execution consumer is unavailable". It also forbids dropping a supported mapping "merely because rendering is unqualified".
+- The current behavior removes a valid authored reference and the cables that depend on it. It should transfer with the existing SourceType and Unqualified rows.
+
+**2. The field inventory now contradicts the converter.**
+- `plans/v2/inventories/note-mod-graph-fields.json:198-202` still marks `AudioTap.source` (Master) as `"status": "gap"`.
+- Lines 211 and 999 say PreFader "is only a native schema witness, not a selected conversion law".
+- The converter now selects PreFader for both kinds under the named policy `v1_mod_grid_prefader_tap_intent_v1`. ADR-0102:143-144 makes that ownership ledger authoritative for every V1 field, so the ledger and the code disagree.
+
+## Evidence gaps against the frame's own falsifiers
+
+**3. Nothing tests that a Track tap binds to the right track.**
+- The only accepted Track tap is in the root-composition fixture, which has a single track (`root_composition_source.rs:40`; assertion at `project_root_composition.rs:386-388`).
+- A bug that bound to the first retained track would still pass. Every Track case in `project_mod_grids.rs:760-829` is an omission case.
+- There is no positive Track-tap control with at least two retained tracks where the tapped one is not first, and none at all for source version 1.0.
+
+**4. Rejection of later track, instrument and master changes is untested.**
+- The frame lists "The trace must reject later track/instrument/master/tap mutation" as required evidence.
+- The only tamper control changes the master tap's position (`project_mod_grids.rs:736-754`).
+- Nothing changes the tapped track's instrument, the instrument set, the master BusId or the `TrackSourceChannel` track after preparation. So the late equality checks (`reporting.rs:21-31`) have no tap-specific failing control.
+
+## Minor diagnostic issue
+
+**5. A sequence-form `source` gets a false UnknownField row.**
+- If `source` is an array, `source::record` (`taps.rs:26`) still captures it as a `ModTapSource` record and reads it positionally.
+- For example, `["Master",0,1]` reports `/source/2` as `UnknownField`, even though V1's enum never accepts an array. The node is then also omitted as `InvalidValue`, which is correct.
+- `UnknownField` is meant for extra fields on a recognized object, so calling an array element one is wrong. The Target tag path (`targets.rs:286-303`) has the same pattern, but this change adds the tap instance.
+
+## Your interpretation checked against ADR-0102
+
+Your narrowed reading holds.
+- **SourceType is justified.** V1 documents its own tap as reading "a pre-fader level" and the Track source as "pre-fader instrument output" (`synth_sequencer/src/mod_grid.rs:162-166`). The code matches V1's actual read points: Track taps read the instrument after its effects and before the fader (`instrument.rs:710-717, 1548-1549`). Master taps read the previous block's mix after master effects and click, before master volume (`synth_engine.rs:4363-4372`).
+- **No NativeDefault on a valid source and no execution claim.** The tap rows are one SourceType row plus one Unqualified row per tap node.
+- **The work record rejects the consultation's broader statement correctly.** The consultation (`phase-10d-mod-tap-design-review.txt:7-8`) speaks of a `NativeDefault` row and a "reported approximation". The code uses neither.
+
+Defect 1 is the one place where the implemented rule is stricter than ADR-0102 allows.

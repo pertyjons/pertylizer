@@ -1,0 +1,149 @@
+{
+  "scope": "Complete instrument-pool preparation before sidechain binding: recoverable owner omission, collision reports, original-batch checks even for an empty pool, complete-set sidechain decisions and aggregate final-candidate report validation. This is a project-construction component. Root/track/note/automation/bus construction, protected Application opening, archive/recovery, corpus delivery and original Phase 10D acceptance remain pending.",
+  "status": "Passed",
+  "completed_utc": "2026-11-07T13:08:44.533283+00:00",
+  "base_commit": "5783b33f2f77bae7c26038d281dd32647339445d",
+  "gate": "All 19 core Rust gate commands. Workspace tests run all eight JSON feature combinations, including all 15 instrument-preparation controls, plus the existing reservation and sidechain controls. This receipt does not claim the complete repository configuration/MSRV gate for this checkpoint.",
+  "source_sha256": {
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "36c0c300659320180087729579238a66a136b6f1a9559728235e8e6824145e1e",
+    "crates/synth_project_v2/src/conversion/project.rs": "0aeb36f595772f8b1196acc07352ccad21473e7fa1d50c1cbc9c66a15b754fac",
+    "crates/synth_project_v2/src/conversion/project/instrument_set.rs": "c2136e1624fcfdee008b13f81a9aba2a21a661ca7619a9592b0f2148c1c5cc06",
+    "crates/synth_project_v2/src/conversion/project/reservations.rs": "5c85ef50510f0bacb0e2534192ff18aae1a172783e9588708f5badff638e8787",
+    "crates/synth_project_v2/tests/instrument_preparation.rs": "2d9e5e8a824faf3e46792b3b0c6c45f7f23bb21fe8748c27d0ede22a1e13f7ea"
+  },
+  "checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 17.319186981010716,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/01.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.2583295209915377,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/02.log",
+      "log_sha256": "a32a77f20c348812297a6b4a36d0554a9bb721c1eaa1fbacb3aae63573f837e1"
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 7.275225582008716,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 32.86776297300821,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/04.log",
+      "log_sha256": "65d11b6f6172e2780585df381e9d3fb51733519822306620607ec727fea59bb9"
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 14.07520495200879,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/05.log",
+      "log_sha256": "74c3e37a963c4b64d212b533a1721c97fe94bfd67e67dcfd87dce9832bb56c10"
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 6.419840379996458,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/06.log",
+      "log_sha256": "7cd8e31af4b55c18e96621232399ad8910590c299c1295f5b43a8e542bc9c07e"
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 924.4294952659984,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/07.log",
+      "log_sha256": "f272210167bebdb79ceec8f16632fc8076d9ce92456e6e32e11e853f23c2edc3"
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 3.1789784939901438,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/08.log",
+      "log_sha256": "100fa5c78411b17cf108dd1377744c9d5a7ef86b7b16d26a8f6f97a8da93835b"
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 4.893937838991405,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/09.log",
+      "log_sha256": "f00675c117b011a336497a649311324f0319a261ac4ab80b895f73ff05230afb"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.13523479099967517,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/10.log",
+      "log_sha256": "954acef60a593d4d493fcd0d2b58e53654b95f861b3516ce8b7559aa33a2662d"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.66131278098328,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/11.log",
+      "log_sha256": "fd7341284c2f6924e514b47d19f54148d149e43da85498e3ae952d0d592765e2"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 8.014446770015638,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/12.log",
+      "log_sha256": "cbbbc523d2bc33120bae87b3afcf35eec3574292dfc696ffe0bc01c255266edd"
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.5676210470264778,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/13.log",
+      "log_sha256": "3d1812b4f809ed4610fb74ebef2710d46fa34607f5b7c60652ef040b29c7fb84"
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.31957360901287757,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/14.log",
+      "log_sha256": "703dbf50400e49f08206013242dc7aa04e80e90489a2f7b1501905bd52199c5d"
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 13.768290581996553,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/15.log",
+      "log_sha256": "0b204c8fdd2c961464daf3948a20dd31746339764a1a8b13a25bca2541028c78"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit_code": 0,
+      "seconds": 59.61185924298479,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/16.log",
+      "log_sha256": "afcff0de542061b4602ff21fd83d4cbf7fa0657ee0e785987b290c1e93fd4fba"
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit_code": 0,
+      "seconds": 1.3793214799952693,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/17.log",
+      "log_sha256": "c5229012388437a58174550809d15a8514f9d2b49cad7b0e694364c1a11f503f"
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.1384233819844667,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/18.log",
+      "log_sha256": "0949c9c9ec74e4c88613dc19e7c5624df904eefdde66a8afe4ed47fa64947733"
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 104.23438308798359,
+      "log": "/tmp/pertylizer-10d-instrument-set-core-gate/19.log",
+      "log_sha256": "7caeb18120cd20ff8675e164250b46a7b7528a05f072d3388d7c1c623b174f6b"
+    }
+  ]
+}

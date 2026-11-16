@@ -1,0 +1,27 @@
+I found no blocking defects. The six findings from the rejected review are each repaired in the current code, and the repairs introduce no new problems with the `CLAUDE.md` invariants in this scope.
+
+I couldn't check the frozen hashes or re-run any gate commands, because I have no shell.
+
+**How each finding was repaired**
+1. **Raw epoch now comes from the raw owner.** `software_stamp` (`recording/notes.rs:959-968`) builds the stamp from the recorder's own `epoch` field and refuses an owner without software provenance. It sits in the existing `mixed-transfer-rehearsal` impl, adds no field or allocation, and nothing ever reassigns that field.
+   - `record()` (`group_tests.rs:480-496`) takes no epoch argument.
+   - The 560/561/580 packets are created and published after `commit_reset` moves `control.epoch()` to the new epoch (`:629-664`).
+   - Publishing with the new sound epoch is refused with `ForeignEpoch`, and the source sequence is unchanged (`:634-655`).
+   - If that failed publish had left anything behind, the final count of 6 records and the 0↔3 / 1↔4 / 2↔5 occurrence pairing would catch it.
+2. **The pending-outcome gate is now tested in isolation.** Stop and fence happen first, and the result refuses with 4 outcomes pending (`:757-761`). With exactly one real outcome held back, it still refuses (`:788-791`); only that last resolution produces `Complete`.
+   - Each call to `resolve_software_audition` attempts to seal, so the second refusal can only come from that one outcome.
+   - Both variants are run: the held-back outcome is a split (`old_off`) or a report (`next_off`).
+3. **Plan and epoch are checked inside the window.** Old plan and old epoch are checked after Fading opens and the receipt exists, but before commit (`:618-623`). New plan and new epoch are checked after commit (`:629-630`). The earlier before-B check is kept (`:616`).
+4. **Capacity is now observed, not assumed.** `assert_group_budget` (`:76-101`) checks four things:
+   - the live minter's policy plan equals the bound plan;
+   - both spans have length 2;
+   - both minters are pristine;
+   - Live A1, Live B1 and Compiled A1 are separate grants, with A ≠ B.
+
+   A minter with no policy and a range of 1 now fails this check. The live getter reuses the same pristine-check body as the compiled one (`identity/table.rs:341-352`, `:408-410`, `:428-431`). The compiled getter is still used in every test build through `history_tests`, so no dead-code warning appears.
+5. **Packet, identity, occurrence and handle are tied together.** Reports are matched by packet ID (`:538-545`). The accepted identity is checked as `Sounding` in the occurrence table at the handle's real occurrence (`:549-561`). The exact `Tombstoned` end must appear in the receipt (`:624-627`), and the same end must appear in the retired handles (`:741-744`).
+6. **The scope correction is accurate.** The frame now says plainly that `close_software` doesn't read the join and that join-gated recovery is still unfinished work. It names the type correctly as `SimulatedNoteRecorder::prepare_software`.
+
+**Two non-blocking notes**
+- **Compiled minter's policy isn't observed.** Frame item 4 says compiled A is an "actual positive bound grant on fresh actual owners". The code checks that grant only in the plan's grant list, plus the compiled minter's span and pristine state. Nothing checks that the compiled minter itself carries the plan's policy, because `CompiledRangeMinter` has no policy getter. This doesn't weaken the falsifier, since the second A is refused on the live producer, but the wording claims slightly more than the test checks.
+- **API surface.** `software_stamp` is `pub`, but its only callers are inside the crate (`software_tests.rs` and `group_tests.rs`). That matches its `pub` sibling methods (`interrupt_software`, `close_software`), but `pub(crate)` would be enough under the minimise-public-surface rule.

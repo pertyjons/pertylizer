@@ -1,0 +1,37 @@
+**Focused reread verdict: no blocking defect in the three repairs, the Cargo metadata fixes or the `synth_script` rewrites.** One minor residual from the coordination repair is listed below. This was read-only; I ran no tests or gates.
+
+## Residual (minor, does not trip a stated falsifier)
+
+**Crash-orphaned `.initialization-*` files become permanent discovery errors** — `crates/pertylizer/src/io/native_recovery.rs:271`, `:808`
+
+- The repair creates its temporary file inside the cache root. If the process dies between creation and `persist_noclobber`, the file stays there; nothing ever removes it.
+- `RecoveryLines::next` only skips `coordination.lock`, so every later scan yields `RecoveryError::NonRegular` for that orphan.
+- The same error can appear transiently when one process is already scanning while a losing initializer's temporary file still exists.
+- Deletion is never authorized by it and no incomplete metadata is reachable, so this is diagnostic noise. Nothing consumes it yet, because the native backend's recovery methods are still stubbed to `recovery_unavailable()`.
+
+## The three findings
+
+- **`finish_close_with` and `!present && retiring`** (`lifecycle.rs:354`): a cleanup-pending row is now kept, retried with its exact retained head, and its outcome is pushed into the closure receipt.
+  - The row is dropped only on `Removed`; on `Failed` or `Deferred` it stays unowned and retiring, so `pending_cleanup()` and `retry_cleanup(id)` still reach it under the same incarnation.
+  - Only rows that are neither present nor retiring are dropped silently, and those hold either no head or a durably retired one.
+  - `close_retains_durably_retired_pending_cleanup_and_its_receipt` covers this through `close`. The managed `finish_close_deferred` path and `replace_new` share the same function but have no test in this state.
+- **Incomplete autosave carrying the superseded identity** (`publication.rs:190-226`): `superseded` is taken from the row's pre-write incarnation and attached to both `RecoveryUncertain` and `RecoveryCleanupPending`.
+  - The returned head is stored before the error returns, so custody moves forward under the new incarnation.
+  - A plain backend `Err` leaves the row and its pending id untouched.
+  - `incomplete_autosave_reports_the_superseded_cleanup_identity` checks both variants and that `pending_cleanup()` is then empty.
+- **`initialize_coordination`** (`native_recovery.rs:265-294`): the generation is written and synced to a locked temporary file before `persist_noclobber`, and the root directory is synced after.
+  - The lock clone shares the temporary file's open description, so the name appears already locked and complete; a competing opener sees no name, or `Busy`, or a complete file.
+  - The loser of the race removes its temporary file, releases its lock and locks the winner's file.
+  - `open` unlocks only after reading the generation, and `operation()` locks a separate description, as the comment claims.
+  - The eight-thread test would fail on any parse of incomplete JSON and asserts only `coordination.lock` remains.
+
+## Also checked
+
+- **Serialized meaning:** the coordination file's content is still `CacheMetadata::new(generation)` read through the same `read_json`; nothing in the head or cache schema changed.
+- **Cargo metadata:** no workspace member inherits `description`, so removing it from `[workspace.package]` breaks nothing; `repository.workspace = true` resolves against the existing workspace key.
+- **`synth_script` rewrites** (`compiler_storage.rs:254`, `parser_storage.rs:205`): equivalent in both configurations.
+  - Outside tests, the result is `!failed()` before and after.
+  - Under test, the early return on failure still precedes the `attempts` increment, and the injected fault still sets `failure` and returns `false`.
+  - Parser behaviour is unchanged.
+
+The dependency moves in the same `crates/pertylizer/Cargo.toml` diff (`synth_project_v2` to a shipping dependency, `same-file`, removed dev-dependencies) are outside the declared scope and were not reviewed.

@@ -1,0 +1,35 @@
+    Blocking waiting for file lock on build directory
+   Compiling synth_script v0.1.0 (/home/per/github/pertylizer/crates/synth_script)
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+   Compiling synth_mcp v0.1.0 (/home/per/github/pertylizer/crates/synth_mcp)
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 32.12s
+     Running unittests src/lib.rs (target/debug/build/pertylizer/a17a3ecf3712b669/out/pertylizer-a17a3ecf3712b669)
+
+running 22 tests
+test io::native_recovery::tests::discovery_revalidates_cache_and_never_waits_between_entries ... ok
+test io::native_recovery::tests::closed_head_schema_rejects_unknown_missing_and_invalid_fields ... ok
+test io::native_recovery::tests::discovery_releases_coordination_between_entries_and_reports_invalid_names ... ok
+test io::native_recovery::tests::opened_handle_rejects_fifo_and_symlink_even_without_the_precheck ... ok
+test io::native_recovery::tests::replaced_coordination_file_refuses_old_capabilities ... ok
+test io::native_recovery::tests::pre_minted_line_identity_is_never_reallocated_or_adopted_after_partial_failure ... ok
+test io::native_recovery::tests::metadata_reader_dispatches_version_before_body_and_enforces_limit_and_identities ... ok
+test io::native_recovery::tests::actual_metadata_reader_rejects_unknown_missing_and_duplicate_variant_fields ... ok
+test io::native_recovery::tests::uncertain_inspection_never_resurrects_an_unselected_capture ... ok
+test io::native_recovery::tests::uncertain_discard_is_not_success_until_a_fresh_retirement_syncs ... ok
+test io::native_recovery::tests::missing_or_corrupt_heads_never_authorize_collection ... ok
+test io::native_recovery::tests::cache_and_line_locks_exclude_another_process_and_release_on_exit ... ok
+test io::native_recovery::tests::cache_archive_paths_cannot_become_manual_associations ... ok
+test io::native_recovery::tests::uncertain_autosave_requires_its_exact_union_and_advances_both_orders ... ok
+test io::native_recovery::tests::exact_head_fences_stale_cleanup_and_restart_retains_pcm ... ok
+test io::native_recovery::tests::original_handle_namespace_is_checked_after_a_parent_alias_changes ... ok
+test io::native_recovery::tests::independent_live_lines_and_cache_operations_never_wait ... ok
+test io::native_recovery::tests::concurrent_cache_creation_never_exposes_uninitialized_coordination_metadata ... ok
+test io::native_recovery::tests::failed_archive_sync_cannot_advance_the_selected_head ... ok
+test io::native_recovery::tests::cleanup_failure_returns_the_new_confirmed_head_without_observational_refresh ... ok
+test io::native_recovery::tests::repeated_semantic_state_with_a_new_manual_publication_detaches_old_recovery ... ok
+test io::native_recovery::tests::uncertain_head_reports_both_cuts_and_restart_collection_republishes ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 825 filtered out; finished in 0.01s
+

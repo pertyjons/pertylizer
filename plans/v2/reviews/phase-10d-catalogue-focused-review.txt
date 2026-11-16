@@ -1,0 +1,36 @@
+I found two defects that block acceptance and three minor ones. I only read the code; nothing was built or run.
+
+## Remaining defects
+
+**1. High: hashing `Cargo.lock` and the root `Cargo.toml` breaks `cargo test --workspace` on every release and every dependency change.**
+`regenerate_catalogue` (`tests/legacy_catalogue.rs:83-99`) now records hashes for `Cargo.lock` and the root `Cargo.toml` (`catalogue.json:4259-4260`). The ordinary test, `frozen_data_matches_actual_constructors_descriptors_and_source_hashes`, compares those hashes byte for byte.
+- `Cargo.lock` contains the pertylizer version (`Cargo.lock:3562-3563`, `0.317.0`). Release step 4 bumps that version, so the next `cargo test --workspace` fails. That breaks the complete gate and the tag-triggered `build.yml` jobs.
+- The same happens for any unrelated change to the lockfile or workspace manifest anywhere in the repository.
+- Regeneration refuses to run until the files match `HEAD` (`:101-107`). The required single `Release vX.Y.Z` commit therefore cannot contain both the version bump and a matching catalogue. The only ways out are an extra commit or amending, and amending leaves the recorded revision pointing at a discarded commit.
+
+The manifests of `synth_core`, `synth_modules`, `synth_dsp` and `synth_sampler` are enough for drift detection. The workspace-wide lockfile and root manifest make the frozen table fail on changes that have nothing to do with it.
+
+**2. Medium: `source_revision` points at a branch commit that the required merge workflow makes unreachable.**
+The committed value is `e2591625ba74…` (`catalogue.json:4441`), which is a commit on `phase-10d-project-format`. CLAUDE.md requires `git merge --squash` and then `git branch -D`, so that commit will not be reachable from `main`. Regeneration always records the current `HEAD`, which in this workflow is always a branch commit, so this happens every time. The recorded provenance ends up naming a commit that will eventually be garbage-collected. This is the same "provenance silently false" problem as the original finding 3, now caused by the merge workflow rather than by edits.
+
+**3. Low: the regeneration guard only covers tracked files.**
+`git ls-files` lists only tracked files, so an untracked `.rs` file in the four crates is neither hashed nor checked against `HEAD`. Such a file is still compiled when a committed `mod` declaration names it, so it can affect the captured constructors. Running `git status --porcelain` on the same paths would catch it.
+
+**4. Low: the duplicate-JSON-key test would pass even without the duplicate check.**
+`catalogue.rs:321-327` inserts `"first"` and `"second"` as hash values. Neither is 64 lowercase hex characters, so `parse` already rejects them in the header check. The test does not show that the preflight's duplicate-key rejection works. The preflight itself does reject duplicate keys (`json/preflight.rs:81-89`).
+
+**5. Low: the public `Deserialize` derives bypass validation.**
+`Module`, `Parameter` and `Port` are `pub` and derive `Deserialize`. An external crate can therefore deserialize a `Module` directly, for example with templates from another module family or duplicate constructor kinds, without going through `Catalogue::parse`. That conflicts with the rule that construction validates the invariant.
+
+## Repairs confirmed
+- **Ordinary test:** it needs no Git. It reads only the committed inventory keys and revision string, and the keys use forward slashes. Joining them with `root()` works on Windows.
+- **Hash coverage:** it includes the sources and manifests of `synth_core`, `synth_modules`, `synth_dsp` and `synth_sampler`. `synth_modules` has no other workspace path dependency, and none of these crates uses `include_bytes!` or `include_str!`.
+- **Parser checks:**
+  - It rejects duplicate keys before deserializing.
+  - It requires exactly 18 distinct kinds, which together with the `_` arm forces exactly the reference-free set, and it checks `type_id` against each kind.
+  - It detects duplicate constructor entries with `same_kind`. MSEG segments are compared by index (`kind_impls.rs:2317-2319`), so the 16 dormant slots do not count as duplicates.
+  - It rejects duplicate port names.
+  - The tests use `"sampler"`, which is a valid snake_case `ModuleType`, so that test does reach the coverage check.
+- **Owner exceptions:** they match the frozen data exactly. AudioInput has only Amplifier Level. StereoOutput has Mixer Master, Mute, Limit and Dither plus Amplifier Pan.
+- **Template docs:** the doc comment on `template()` now says it is neither a constructor default nor a setter normalization law.
+- **Boundary test:** `crate_boundary.rs` lists `legacy_catalogue.rs`, because its git path argument contains the string `synth_modules`. It also lists the oracle, and it names both files that include the oracle. `PathBuf` comparison works on Windows.

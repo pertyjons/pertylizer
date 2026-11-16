@@ -1,0 +1,14 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 33.32s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 6 tests
+test conversion::project::complete::tests::source_law_unit_discriminators::section_kind_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::note_port_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::return_effect_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::patch_module_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::master_effect_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::modulation_module_unit_form_reaches_the_complete_native_project ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 392 filtered out; finished in 0.02s
+

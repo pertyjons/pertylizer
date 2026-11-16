@@ -1,0 +1,40 @@
+I found no blocking defects in the repairs. There are two low-severity gaps, both in the new seventh test. I only read the code (Read, Grep and Glob); I did not run any tests or gates.
+
+## Findings
+
+**1. Low: the 1680-request corpus never sends most fields an out-of-range value** (`tests/native_conversion_values.rs:290-302`)
+
+The test builds each request with `parameter.with_f32(value)`. For most constructor parameters, that call clamps the value first:
+- `NormalizedValue::new` clamps to 0..1 and `BipolarValue::new` clamps to -1..1.
+- `BitDepth`, `TimeScale` and `VoiceCount` clamp to their own ranges.
+- MSEG `SegmentCount` is limited to 1..=16, and `SustainSegment`, `LoopStart` and `LoopEnd` to at most 15 (`synth_core/src/params/kind_impls.rs:2358-2361`).
+- Booleans become `value > 0.5` and enums use `from_index(...).unwrap_or_default()`.
+
+So -1e30, ±1e30 and ±∞ become in-range values for all of these, and only NaN gets through on the float ones. The authored-request refusal followed by the setter or default fallback is only exercised on raw-f32 fields such as `Gain`, `Hertz`, `Seconds`, `Decibels`, `Milliseconds` and `Ratio`.
+
+A value V1 decoding can produce but `with_f32` cannot, such as MSEG `SustainSegment(200)`, never reaches the native `MsegSegmentSlot` refusal. "Ten extreme typed inputs" therefore overstates what the corpus covers.
+
+**2. Low: the corpus assertions cannot catch a wrong selection order** (`tests/native_conversion_values.rs:309-319`)
+
+- **One check can never fail.** `requested()` stores the input unchanged, so comparing its `same_kind` and bits with `request` always passes.
+- **The other check is too weak.** The rest only shows that no error occurred and that the final node round-trips. That holds for any valid native node.
+- **What is never checked:**
+  - the origin of each field;
+  - the refusal reason;
+  - that `native_json()` matches the field in the finished node;
+  - that the other fields still hold their constructor values.
+
+A regression that always chose the setter value, or that hid a canonicalization, would still pass all 1680 requests. The falsifiers in the frame are covered only by the hand-written example tests.
+
+## Verified, no defect
+
+- **Field text:** `native_field_text` now indexes `serde_json::to_string(node)`, so f32 values are written directly, and returns the exact text from the shared `JsonIndex`. The variant is externally tagged and MSEG goes through `MsegFields` directly, so nothing is buffered through `Value` on serialization. The limits on value count and pointer bytes hold for this trusted, typed text. Field order under `preserve_order` does not matter because only the field's own text is returned.
+- **`write_field` still goes through `Value`, but that is harmless.** The native decoders check the raw decimal text against bounds of 0, 1 and 16, which f32 represents exactly. The f64-widened text and the shortest f32 text therefore always fall on the same side of a bound. The underflow rule also behaves the same either way.
+- **Canonicalization check:** both sides of the comparison come from `serde_json::to_value`, so they agree under every feature combination. A -0.0 input is still detected.
+- **Refusals:** `Nonfinite` and `NativeDomain` with fixed diagnostic strings. Parser positions no longer appear in refusal records.
+- **Original vs projected request:** `requested` keeps the original and `target_request` the rewritten one. `AddressRule` covers Delay (`DelayTimeBothChannels`) and MSEG (`MsegFixedSlotClamp` exactly when the slot is above 15). The setter's Delay changes are matched per channel by `same_kind`, and the MSEG setter's `i.min(15)` matches the clamped slot.
+- **Constructor replay** now asserts `!canonicalized()` for every field.
+- **Delay alias after a failed request:** NaN falls back to the distinct defaults 0.375 and 0.5, not the preceding 4.0. MSEG is tested both in range (`Direct`) and clamped (255 → 15).
+- **Visibility:** changing `native_parameter_assignment` to `pub(crate)` is the minimum the sibling module needs, and `conversion` has no feature gate.
+- **Union runner:** it requires each of the seven names as `test {name} ... ok` together with `7 passed; 0 failed; 0 ignored`, which pins exactly these seven tests.
+- **Formats:** no persisted native format or meaning changes.

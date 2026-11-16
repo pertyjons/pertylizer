@@ -1,0 +1,95 @@
+    Checking futures-io v0.3.33
+   Compiling serde_core v1.0.229
+   Compiling serde v1.0.229
+   Compiling winnow v1.0.4
+   Compiling equivalent v1.0.2
+   Compiling hashbrown v0.17.1
+   Compiling toml_datetime v1.1.1+spec-1.1.0
+   Compiling enumflags2_derive v0.7.12
+    Checking parking v2.2.1
+    Checking concurrent-queue v2.5.0
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+    Checking synth_sequencer v0.1.0 (/home/per/github/pertylizer/crates/synth_sequencer)
+   Compiling endi v1.1.1
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Checking futures-util v0.3.33
+   Compiling async-io v2.6.0
+    Checking errno v0.3.14
+    Checking async-task v4.7.1
+    Checking futures-lite v2.6.1
+    Checking piper v0.2.5
+   Compiling async-recursion v1.1.1
+   Compiling serde_repr v0.1.21
+    Checking ordered-stream v0.2.0
+    Checking hex v0.4.3
+    Checking signal-hook-registry v1.4.8
+    Checking event-listener v5.4.1
+   Compiling phf_shared v0.13.1
+   Compiling fastrand v2.5.0
+    Checking siphasher v1.0.3
+    Checking hashbrown v0.16.1
+    Checking rmp v0.8.15
+    Checking serde_bytes v0.11.19
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Checking synth_sampler v0.1.0 (/home/per/github/pertylizer/crates/synth_sampler)
+   Compiling phf_generator v0.13.1
+    Checking event-listener-strategy v0.5.4
+    Checking enumflags2 v0.7.12
+    Checking rmp-serde v1.3.1
+    Checking async-channel v2.5.0
+    Checking async-lock v3.4.2
+    Checking async-broadcast v0.7.2
+   Compiling phf_macros v0.13.1
+    Checking syn v2.0.119
+    Checking accesskit_consumer v0.36.0
+   Compiling indexmap v2.14.0
+    Checking egui_inspection v0.35.0
+    Checking phf v0.13.1
+    Checking async-executor v1.14.0
+    Checking blocking v1.6.2
+   Compiling toml_parser v1.1.3+spec-1.1.0
+    Checking async-signal v0.2.14
+    Checking async-process v2.5.0
+   Compiling toml_edit v0.25.13+spec-1.1.0
+    Checking toml v1.1.4+spec-1.1.0
+   Compiling serde_json v1.0.151
+    Checking synth_config v0.1.0 (/home/per/github/pertylizer/crates/synth_config)
+   Compiling proc-macro-crate v3.5.0
+    Checking tokio-util v0.7.19
+    Checking tower v0.5.3
+    Checking futures-executor v0.3.33
+    Checking sse-stream v0.2.5
+    Checking futures v0.3.33
+   Compiling zvariant_utils v3.5.0
+    Checking tower-http v0.6.11
+    Checking h2 v0.4.15
+   Compiling zvariant_derive v5.13.1
+   Compiling rmcp-macros v3.1.2
+   Compiling zvariant v5.13.1
+    Checking rmcp v3.1.2
+    Checking synth_engine v0.1.0 (/home/per/github/pertylizer/crates/synth_engine)
+   Compiling zbus_names v4.3.4
+    Checking hyper v1.11.0
+   Compiling zbus_xml v5.2.1
+    Checking synth_osc v0.1.0 (/home/per/github/pertylizer/crates/synth_osc)
+   Compiling zbus_macros v5.18.0
+   Compiling zbus-lockstep v0.5.2
+   Compiling zbus-lockstep-macros v0.5.2
+    Checking hyper-util v0.1.20
+    Checking zbus v5.18.0
+    Checking axum v0.8.9
+    Checking hyper-rustls v0.27.9
+    Checking reqwest v0.13.4
+    Checking jsonschema v0.49.5
+    Checking synth_mcp v0.1.0 (/home/per/github/pertylizer/crates/synth_mcp)
+    Checking atspi-common v0.13.0
+    Checking atspi-proxies v0.13.0
+    Checking accesskit_atspi_common v0.18.1
+    Checking atspi v0.29.0
+    Checking accesskit_unix v0.21.1
+    Checking accesskit_winit v0.32.2
+    Checking egui-winit v0.35.0
+    Checking eframe v0.35.0
+    Finished `dev` profile [optimized + debuginfo] target(s) in 24.12s

@@ -1,0 +1,200 @@
+Isolated pattern and structural source-coverage checkpoint, 2026-11-09
+Source: /home/per/.cache/pertylizer-10d-coverage-85t_36s_
+No promotion or final repository gate. Full corpus conversion is not accepted.
+
+=== All complete-producer controls, including the formerly red rich fixture ===
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 49.26s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 24 tests
+test conversion::project::complete::tests::actual_root_creation_anchors_cannot_replace_deleted_source_dispositions ... ok
+test conversion::project::complete::tests::actual_return_effect_discard_reports_the_complete_source_value ... ok
+test conversion::project::complete::tests::actual_rejected_rgb_preserves_default_and_disposes_each_source_component ... ok
+test conversion::project::complete::tests::actual_mod_grid_unit_object_variants_project_their_null_payload_coordinates ... ok
+test conversion::project::complete::tests::rich_complete_source_requires_every_actual_leaf_disposition ... ok
+test conversion::project::complete::tests::whole_value_decision_cannot_be_replaced_by_a_direct_execution_omission ... ok
+test conversion::project::complete::tests::real_scalar_owners_cover_compound_omissions_key_range_and_both_rgb_shapes ... ok
+test conversion::project::complete::tests::real_transport_object_and_positional_values_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::real_collapsed_empty_expression_preserves_each_default_value_without_claiming_loss ... ok
+test conversion::project::complete::tests::real_transport_empty_records_and_rejected_compounds_do_not_use_creation_shortcuts ... ok
+test conversion::project::complete::tests::real_focus_rejection_keeps_scalar_pairs_and_explicitly_omits_invalid_compounds ... ok
+test conversion::project::complete::tests::actual_empty_note_configs_positions_and_interval_elements_have_precise_source_rows ... ok
+test conversion::project::complete::tests::actual_rejected_tag_containers_and_owner_pools_report_every_discarded_child ... ok
+test conversion::project::complete::tests::real_hosted_parameter_container_rejection_covers_actual_scalar_and_compound_inputs ... ok
+test conversion::project::complete::tests::real_empty_credit_and_song_records_and_unknown_credit_subtrees_are_accounted_for ... ok
+test conversion::project::complete::tests::actual_non_rejected_default_paths_do_not_gain_invalid_value_omissions ... ok
+test conversion::project::complete::tests::actual_patch_settings_discarded_canvas_and_invalid_values_keep_source_provenance ... ok
+test conversion::project::complete::tests::real_empty_global_invalid_global_and_invalid_song_have_source_owned_dispositions ... ok
+test conversion::project::complete::tests::real_rejected_note_blocks_and_note_pool_have_complete_discard_decisions ... ok
+test conversion::project::complete::tests::actual_transport_mod_grid_and_send_default_anchors_cannot_complete_source_leaves ... ok
+test conversion::project::complete::tests::real_focus_fallback_and_missing_or_empty_source_pool_keep_the_actual_decisions ... ok
+test conversion::project::complete::tests::actual_graph_discarded_modules_and_partial_position_repairs_have_complete_source_rows ... ok
+test conversion::project::complete::tests::actual_send_fields_and_rejected_subtrees_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::actual_mod_grid_rgb_empty_bodies_and_rejected_fields_have_explicit_dispositions ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 342 filtered out; finished in 0.08s
+
+
+=== Six affected existing integration targets ===
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 53.38s
+     Running tests/graph_parts.rs (target/debug/deps/graph_parts-dd4bb92d1fca9017)
+
+running 25 tests
+test authored_cable_retained_after_source_cycle_rejection_is_explicitly_normalized ... ok
+test bindings_refuse_foreign_captures_and_scopes_and_reports_follow_native_reordering ... ok
+test stale_prefixes_keep_declared_types_and_prefix_based_port_migration ... ok
+test duplicates_renames_cycles_bad_ports_and_malformed_tuples_have_explicit_dispositions ... ok
+test positional_patch_modules_positions_and_connections_keep_real_source_coordinates ... ok
+test census_omits_all_canonical_collisions_and_every_dependent_connection ... ok
+test matrix_native_slots_and_owned_children_bind_the_complete_forward_graph ... ok
+test script_missing_cross_graph_and_invalid_references_preserve_source_without_zero_bindings ... ok
+test script_forward_references_bind_ports_native_fields_and_logical_knobs_before_reporting ... ok
+test matrix_missing_cross_graph_and_normalized_sources_have_explicit_smallest_omissions ... ok
+test known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_native_consumers ... ok
+test matrix_parent_and_child_tampering_and_old_report_profiles_poison_completion ... ok
+test pending_kinds_binding_states_and_foreign_instrument_pairs_refuse_false_reports ... ok
+test mixed_record_collisions_and_positional_pool_limits_precede_content_filtering ... ok
+test script_reports_reject_old_profiles_and_changed_values_and_poison_completion ... ok
+test audio_script_keeps_structural_right_cables_and_reports_sparse_and_shadowed_values ... ok
+test tagged_unit_discriminators_follow_actual_enum_decoding_without_accepting_invalid_payloads ... ok
+test every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_bindings ... ok
+test direct_position_decode_defaults_underflow_signed_zero_and_additive_fields_are_reported ... ok
+test carried_default_reports_follow_saved_resets_without_claiming_stale_values ... ok
+test slot_alias_reports_preserve_selected_source_carried_values_and_failed_text ... ok
+test positional_script_audio_script_and_matrix_bind_values_programs_and_reports ... ok
+test header_edge_layout_source_and_report_budget_failures_poison_completion ... ok
+test omitted_owner_required_pools_and_trusted_limits_never_publish_partial_parts ... ok
+test mseg_fixed_roles_and_monitor_fields_bind_declared_native_parameter_keys ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/patch_settings.rs (target/debug/deps/patch_settings-60c265497d102923)
+
+running 6 tests
+test limits_and_original_allocation_authority_precede_filtering_and_publish_nothing ... ok
+test requested_effects_precede_unmentioned_source_order_even_after_native_reordering ... ok
+test report_rechecks_complete_order_preview_identity_and_budget_with_poisoned_failure ... ok
+test order_aliases_duplicates_bad_roles_and_omitted_declarations_have_explicit_dispositions ... ok
+test binding_and_apply_preflight_refuse_foreign_source_changed_graphs_and_wrong_owners ... ok
+test absent_empty_and_malformed_settings_default_at_real_source_coordinates ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/project_global_effects.rs (target/debug/deps/project_global_effects-60988e1c998be672)
+
+running 7 tests
+test repeated_carriers_append_in_source_order_and_bus_reordering_preserves_report_coordinates ... ok
+test duplicate_module_addresses_across_repeated_carriers_are_all_omitted_without_cross_bus_collisions ... ok
+test both_versions_with_positional_global_records_keep_fresh_chain_layouts_and_default_unmentioned_returns ... ok
+test raw_limits_and_foreign_empty_batches_refuse_before_allocating_and_wrong_roles_apply_atomically ... ok
+test repeated_empty_invalid_and_missing_carrier_contributions_never_claim_the_combined_order_is_exact_or_a_native_default ... ok
+test missing_empty_invalid_and_positional_carriers_have_explicit_default_and_omission_dispositions ... ok
+test final_order_layout_retained_set_capture_budget_and_owner_changes_poison_report_completion ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/project_note_graphs.rs (target/debug/deps/project_note_graphs-a4acc50dec1f6b20)
+
+running 10 tests
+test raw_counts_and_nested_records_refuse_before_invalid_graph_or_node_filtering ... ok
+test invalid_leaves_preserve_siblings_full_step_tables_and_explicit_span_repairs ... ok
+test absent_empty_invalid_pools_keep_default_origins_when_derived_graphs_coexist ... ok
+test terminal_selection_matches_actual_v1_longest_chain_and_numeric_source_ties ... ok
+test all_twelve_node_kinds_keep_actual_v1_defaults_requests_and_scoped_metadata ... ok
+test unsupported_nodes_bad_keys_and_conflicting_edges_have_no_identity_winner_or_bridge ... ok
+test final_graph_layout_source_namespace_and_diagnostic_budget_changes_poison_completion ... ok
+test cycles_omit_the_graph_and_late_report_paths_follow_retained_native_positions ... ok
+test source_sanitization_keeps_last_writers_before_filtering_and_collapses_exact_duplicates ... ok
+test source_value_and_gate_inputs_keep_roles_defaults_and_ignored_stream_indices ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/project_patterns.rs (target/debug/deps/project_patterns-e3679abc2fb99612)
+
+running 14 tests
+test nested_record_limits_apply_before_parent_and_note_owner_filtering ... ok
+test raw_automation_bounds_precede_invalid_pattern_filtering_and_native_allocations ... ok
+test invalid_automation_lanes_are_omitted_without_fabricated_point_defaults ... ok
+test empty_expressions_and_overflowing_optional_structures_emit_only_existing_destinations ... ok
+test host_target_shapes_unknown_fields_and_omitted_prefixes_keep_final_inline_coordinates ... ok
+test invalid_leaves_keep_valid_siblings_and_wider_native_requests_have_explicit_wire_repairs ... ok
+test reviewed_defaults_and_each_numeric_step_have_distinct_policies_and_exact_transfers ... ok
+test colliding_and_invalid_owners_have_no_winner_while_unavailable_notes_get_an_explicit_empty_pool ... ok
+test duplicate_host_and_fixed_automation_leave_sealed_separate_plans_in_the_original_batch ... ok
+test unique_host_automation_is_inline_relative_and_round_trips_with_final_field_reports ... ok
+test inline_automation_final_value_target_and_late_budget_changes_poison_reports ... ok
+test actual_v1_float_underflow_and_saturating_overflow_precede_native_note_selection ... ok
+test final_note_order_values_lanes_source_version_and_budget_changes_poison_reports ... ok
+test both_versions_and_record_shapes_preserve_note_values_tie_order_and_hidden_zero_duration ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/project_racks.rs (target/debug/deps/project_racks-282c5cad78b5e12f)
+
+running 8 tests
+test raw_rack_payload_and_array_limits_run_before_invalid_parent_or_tag_filtering ... ok
+test rack_report_paths_follow_actual_graph_positions_among_other_pooled_graphs ... ok
+test racks_longer_than_the_v1_node_cap_are_retained_in_full_within_trusted_limits ... ok
+test rack_graph_defaults_and_automation_limits_do_not_consume_ids_on_refusal ... ok
+test all_four_processor_kinds_preserve_authored_order_defaults_banks_and_seed_in_both_versions ... ok
+test unsupported_stages_and_incident_adjacencies_are_omitted_without_a_bridge ... ok
+test malformed_leaves_keep_valid_siblings_and_wider_native_requests_are_explicit_repairs ... ok
+test changed_rack_values_edges_layout_source_namespace_and_budget_poison_report_completion ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+=== Private report-gate controls ===
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 13 tests
+test conversion::report::project::tests::missing_and_duplicate_real_stage_markers_refuse_completion ... ok
+test conversion::report::project::tests::public_rows_never_gain_ownership_from_an_interpreter_origin ... ok
+test conversion::report::project::tests::private_interpretation_preserves_empty_escaped_and_raw_number_leaves ... ok
+test conversion::report::project::tests::root_omission_and_equal_byte_foreign_capture_poison_the_builder ... ok
+test conversion::report::project::tests::rejected_original_and_native_absence_can_share_one_source_leaf ... ok
+test conversion::report::project::tests::execution_only_omission_never_explains_unreported_compound_children ... ok
+test conversion::report::project::tests::identical_pointers_in_other_members_cannot_complete_the_primary_source ... ok
+test conversion::report::project::tests::exact_and_one_below_explicit_row_and_encoded_limits_are_enforced ... ok
+test conversion::report::project::tests::missing_leaf_creation_anchor_and_unqualified_notice_do_not_complete_a_project ... ok
+test conversion::report::project::tests::real_parameter_interpreter_omits_only_unknown_contents_and_keeps_the_known_sibling ... ok
+test conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory ... ok
+test conversion::report::project::tests::actual_empty_parameter_maps_have_explicit_source_default_rows_not_creation_coverage ... ok
+test conversion::report::project::tests::whole_value_dispatch_input_references_stay_in_the_reviewed_scope_inventory ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 353 filtered out; finished in 0.01s
+
+
+=== Model all-target Clippy ===
+    Checking synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 16.89s
+
+=== Full frozen-corpus attempt: inventory passes, conversion still fails on automation point coverage ===
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+   Compiling pertylizer v0.317.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 9.02s
+     Running tests/native_project_parameters.rs (target/debug/deps/native_project_parameters-c2fe299cb52d2403)
+
+running 2 tests
+assets/examples/projects/Chrome & Graph Teaching Demo.ptz: assets=0, report_entries=831
+test best_effort_corpus::bundled_conversion_inventory_covers_both_roots_with_exact_container_version_and_bytes ... ok
+assets/examples/projects/Classic Amiga module.ptz: assets=0, report_entries=2833
+assets/examples/projects/Escape from Stockholm.ptz: assets=0, report_entries=8293
+assets/examples/projects/Expression & Note-Processor Demo.ptz: assets=0, report_entries=3242
+
+thread 'best_effort_corpus::every_inventory_project_converts_with_retained_report_and_exact_native_round_trip' (2194857) panicked at crates/pertylizer/tests/support/best_effort_corpus.rs:227:33:
+assets/examples/projects/Karu Sydän — Suomalainen Tango.ptz: project conversion failed during Report: project conversion has no source disposition for SourceMemberName("project") at JsonPointer("/song/patterns/1/automation/0/points/0/curve")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test best_effort_corpus::every_inventory_project_converts_with_retained_report_and_exact_native_round_trip ... FAILED
+
+failures:
+
+failures:
+    best_effort_corpus::every_inventory_project_converts_with_retained_report_and_exact_native_round_trip
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 249 filtered out; finished in 0.47s
+
+error: test failed, to rerun pass `-p pertylizer --test native_project_parameters`

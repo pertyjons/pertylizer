@@ -1,0 +1,35 @@
+Two findings below; the first blocks acceptance.
+
+## Blocking
+
+**1. The host census leaves out voice kinds that V1 hosts but the converter catalogue lacks, so the report says "undeclared" for endpoints that were declared.**
+- **Converter:** `SourceHostCensus::capture` (`mod_grids/matrices.rs:40-46`) only counts a kind if it is both `is_voice_module()` and present in the catalogue for that version.
+- **Catalogue gap:** `catalogue.json` lists only about 16 voice kinds. `envelope_follower`, `kinetic_modulator` and roughly 30 other voice kinds are missing.
+- **V1:** `build_instance` hosts every `create_voice_module` kind and gives each its own `ModuleGraph::add_module` instance number (`mod_grid_build.rs:99-117`, `graph.rs:177-187`). That set equals `is_voice_module()`.
+- **Reachable from numeric Matrix values:** `ModSource::ALL` indices 11–15 are KineticPos/Vel/Acc (`kin-1`) and EnvFollower(0/1) (`efl-1`/`efl-2`) (`synth_core/src/params/mod_matrix.rs:155-171, 709-718`).
+- **What happens:** such a node gets past preflight (it is a voice kind, so the Pending check skips it). `config::node` then drops it as `UnsupportedKind` (`config.rs:144-151`). Because the census never declared its address, the reference resolves as `Undeclared`. The report then records `Omitted{InvalidIdentity}` plus `v1_matrix_undeclared_reference_owner`. It should record `DependentOmission` plus `v1_matrix_omitted_reference_owner`, and for Kinetic `vel`/`acc` the Root path gives `v1_matrix_unsupported_kinetic_output` (`nodes.rs:396-404`).
+- **Why it matters:** the frame says to count source-hosted factory kinds before native omission, and that only cheap or unhostable kinds stop the counters. A converter-catalogue absence is a native filter, not V1 unhostability. The result is a false report claim about the source.
+- **Not affected:** counters are per kind, so no other kind's address shifts and nothing binds to the wrong endpoint.
+
+## Evidence defect
+
+**2. The cross-grid control can't fail, so the "cross-grid endpoint retained" falsifier has no real test.**
+- `a_factory_in_another_grid_never_fills_an_undeclared_local_matrix_endpoint` (`project_mod_matrix_controls.rs:90-119`) points slot 1 at `ModSource::Lfo(1)`, which is `lfo-2` (`mod_matrix.rs:709`).
+- The other grid has only one LFO (`lfo-1`), so it could never supply `lfo-2`, even if bindings were shared across grids.
+- The other grid is also pushed after grid 0, so a pooled census wouldn't contain it yet when grid 0's Matrix is bound in `build`.
+- The test passes whether or not grids are isolated, yet `phase-10d-work.md:4580-4581` and the `crate_boundary` list present it as covering this falsifier.
+- The isolation itself looks correct: each grid gets its own `ModGridModuleBindings`, and the `binding.graph() == self.target.graph` check rejects other graphs. Only the test is weak.
+
+## Non-blocking notes
+- **Scope check compares a value with itself.** `ReferenceBindings::resolve` (`nodes.rs:41-49`) passes `bindings.scope()` back into `bindings.resolve`. So the "checked source capture/scope" wording at `phase-10d-work.md:4566-4567` really means the source pointer plus graph ID. The Matrix's own module path is never checked against the grid record. The Root path has the same pattern from before this change, and `finish` only binds with the grid's own bindings, so nothing exploits it today.
+- **The app oracle copies the host loop instead of calling it.** `native_project_parameters.rs:14116-14136` repeats the loop rather than calling the public `pertylizer::mod_grid_build::build_mod_grid_runtime`, whose `ModGridInstance` exposes `dsp` and `node_modules`. "Actual ModuleGraph host insertion" is still literally true, but the instance assignment is checked against a copy of `build_instance`.
+
+## Checked with no defect found
+- **Value profile:** exact type ID lookup via `GlobalEffect`. `decode_mod_grid` rejects anything that isn't a number, so aliases, strings, bools and objects never enter the numeric path. Raw parameter limits go through `mod_grid_location`, and positional records are handled.
+- **Programs:** hosted `prepare_programs` returns an empty result, and `bind_mod_grid` refuses if any children exist. No child node or ScriptStateId is allocated.
+- **Census order:** it follows numeric node keys. Source parsing rejects duplicate members, and `legacy_u32_map_key` rejects leading zeros, so keys can't collide. An omitted Sampler doesn't shift other kinds.
+- **Report owner guard:** `binds_mod_grid_node` vs `binds_node` is chosen from the profile fixed at preparation, and the four-way role test covers it. Changed Matrix candidates are rejected both by the Matrix guard and by the whole-grid equality check in `Projection::emit`. Hosted policy names are separate from Root's.
+- **Root regressions:** the Root path is unchanged in behaviour (same field source, lookup, census interpretation and scope argument).
+- **Counts and fixtures:** the 26-test named list matches 14 + 9 + 3. The 910 = 65 × 7 × 2 count holds. Root composition retains 15 nodes / 12 edges with `lfos[1]` (key 16), the case that would come out differently under text-order sorting.
+
+I only read files: nothing was executed, nothing was delegated, and `.codex/` was not opened.

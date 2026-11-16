@@ -1,0 +1,75 @@
+AUTHOR IMPLEMENTATION FRAME: plan-bound group identity minters, staging slice.
+Accepted V3 architecture remains; ALL10B active, before10C-E. No manifest/shipping,
+unsafe, persisted/wire change or implementation delegation. Exact24file scope in
+group-minter-slice-paths.json, current hashes adjacent. Pre-existing WIP remains.
+
+CompiledPlan retains full immutable positive producer grants and policy flag;
+actual lowered NoteTarget holds its InstrumentVoice logical owner ONLY when
+explicit groups exist. Source policy constructed from THAT plan, original PlanId
+and actual target map, never caller-supplied raw group labels. Larger target/plan
+layouts use size-based quotes; post-lowering grants copy is quoted/retained;
+NativeCompilationStorageShape.with_voice_group_grants prices explicit ceilings
+and check rejects excess. host_table_bytes includes full retained grant array.
+
+IdentityTable.from_admitted_plan builds one immutable Arc<GroupPolicy> before
+mint. Within each original producer span, canonical full instrument identity
+order partitions positive grants into disjoint identity SUBRANGES; producer/group
+sums already validated, reconstructed totals/duplicates/bounds checked. Target
+slots must belong to original plan; missing producer grant refuses before any
+mutation. IdentityTable and CompiledRangeMinter/LiveRangeMinter actual mint paths
+search ONLY that grant subrange. No shared mutable quota counters or locks. Idle
+B cannot lend A capacity; compiled+live cannot each spend A's entire cap. Multiple
+actual note targets in A share its same grant. Existing release/generation rules
+stay, erosion named per group and never borrows another group's fresh indices.
+
+Working copies and fresh two-way split retain actual immutable policy by Arc;
+every independent retained view pays full body+arrays (no sharing discount).
+IdentityGroupStorageQuote measures full shared body with two strong/weak usize
+counters and arrays, excluding inline source owner; supported layout verified by
+actual allocation. IdentityConstructionStorageQuote.for_plan adds policy fee;
+working_copy_backing_bound includes full view; Session/Stream/ExactAdmission
+quotes updated for actual plan. ALL managed mixed/full runtime fee integration
+still requires further audit before enabling execution; no full host claim.
+Actual StreamControl, mixed source and exact admission constructor sites now use
+from_admitted_plan. All other raw-range setup stays legacy; source origin/ingress
+registration and preparation admission coverage still need final audit.
+
+Group-aware in-place rebuild clearly refuses, original borrowed owner intact.
+Exact AND structural plan continuation refuse named group policies; identity
+preflight also refuses because old PlanId/NoteSlot cache relocation has NOT been
+qualified. Legacy no-policy continuation remains unchanged. Native host already
+uses whole reset; do not silently fake compatibility. Qualify metadata relocation
+before supporting that group path.
+
+IMPORTANT: public group EXECUTION FENCE REMAINS INTACT. Both nonempty declaration
+arrays refuse VoiceGroupExecutionUnavailable before sampler allocation/plan ID.
+The UNIT-ONLY compile::lower_group_source_fixture uses real validate/lower/
+into_plan solely to exercise actual metadata/minters before whole source support.
+It is cfg(test), crate-private and unavailable to application/integration crates.
+It DOES NOT qualify public grouped compilation, host activation or10B. The genuine
+recorded-asset two-instrument public compiler success witness stays RED.
+
+Known required next work OUTSIDE this component's acceptance:
+keyed/exact whole-artifact/OpenNotes admission must check same static group shares
+before mutating a book; verify live ingress hold/capture rollback on these actual
+new minter refusals, authored/loop/seek/reset paths and actual source-origin guards.
+Complete mixed per-view/copy/packet/header population pricing, all lifecycle
+witnesses, then remove fence only when entire Core source policy is qualified.
+Then ONE bounded native whole-project graph/stream/master post-sum path with all
+instruments/placements, stable InstId->actualNoteSlot, original tunings and valid
+shared sample/map catalog, full reservation and real managed ownership/audio.
+All remaining operations/adapters/V1/jobs/symbolic/recording/recovery/replace/
+production host/all8 exits and final full gate remain. No smaller success target.
+
+Tests are scoped actual constructor/minter proof, not test-generated phase claims:
+- Real lowered plan has A two targets and B one, A cap2/B1; P0 grantsA1+B1,
+  P1 grantA1. Canonical grant order independent of input order. A second target
+  cannot take another A note while B idle; exact mutable state unchanged on deny.
+- Actual split typed minters mint simultaneously without alloc/free and refuse
+  wrong producer/group. Stale release never ends current A or B.
+- Actual construction/retained/working-view <=quotes; storage faults release new
+  backing, split failure returns original owner. Foreign PlanId, retirement,
+  mass release and unsupported rebuild/continuation preserve original state.
+Core lib1462pass/2existingignored; group minter7pass stable+MSRV1.98; Core mixed
+Clippy0, product v2-lowering Clippy0, evidence0 at initial checks. Further checks
+and review still pending; narrow results do not accept full Core or whole10B.

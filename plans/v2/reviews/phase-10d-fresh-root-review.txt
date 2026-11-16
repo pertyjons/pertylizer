@@ -1,0 +1,27 @@
+I found no blocking defects in the fresh-root constructor. I only read the code: Bash isn't available in this session, so I didn't run any tests and can't say whether the default tests pass.
+
+**Requirements that hold in the code:**
+- **Tuning:** there are 12 cents degrees, 0, 100, …, 1100. They are built from exact multiples of 100, so the f32 values are exact. Degree 0 compares as unison, and `ScaleDefinition::new` accepts the order. The period is `Cents::OCTAVE`, which is 1200.
+- **Keyboard and reference pitch:** each key maps to key − 69, and the zip sends key i to `keys[i]`. The reference is `MidiNote::A4` (69) at `Hertz::A4` (440 Hz).
+- **Allocation:** one `AllocationAuthority::open` on `AllocationState::new(namespace)` and one `begin()`. The tuning, mapping, master and master-graph IDs get ordinals 1 to 4 in that order, matching `phase-10d-work.md:3117-3128`. Nothing is committed.
+- **What it doesn't do:** the seed is `None`. There is no legacy foundation, saved path, `InitialDocument`, revision, runtime or I/O, and the authority is plain staging state.
+- **ID uniqueness:** besides the test's four-ordinal check, `ProjectCandidate::validate` rejects any repeated ordinal across all kinds (`identity_table.rs:157`).
+- **Doc comments:** the comments in `fresh.rs` and the test file make no false claims.
+- **Pitch test:** it checks all 128 keys for both mapped degree and frequency. A relative tolerance of 1e-6 is well above the f32 rounding error, and the key range spans more than 10 octaves, so a wrong period or semitone would fail.
+
+**Low-severity defects:**
+
+1. **Raw `69` for a MIDI note** (`fresh.rs:53`). `ScaleDegree::new(key - 69)` hard-codes the reference key, while `reference_key` uses `MidiNote::A4` separately. Two independent sources of one value can drift apart. The legacy foundation derives it with `i32::from(MidiNote::A4.as_u8())` (`saved_legacy_project/open.rs:270`). The result is correct today; this is a newtype-rule issue.
+
+2. **The constructor doesn't guard the plan's "second batch replaces the first" falsifier** (`fresh.rs:36-40`). `PreparedProjectRoot` exposes `pub authority` and `pub allocation` and records nothing tying the root IDs to the batch that minted them.
+   - Any sibling batch from `root.authority.begin()` passes `reserve_project_owners`, because its check (`reservations.rs:226`) takes its identity from whichever batch was passed in. It then mints ordinals 1, 2, … again, colliding with the tuning, mapping and master IDs.
+   - This is not silent: the global-effects master checks (`global_effects.rs:167-168, 275-279`) and the final `validate` duplicate check reject it. But the error appears late, in other components, and no test covers it.
+   - Separately, `candidate.allocation` has to be resynced by hand after each later allocation. Forgetting this is caught only as `BeyondHighWater` at validation.
+
+3. **Small test gaps** (`tests/project_fresh_root.rs`):
+   - It never asserts `tunings.len() == 1`.
+   - It never asserts that the stored namespace equals the one passed in. The final equality only compares against the authority the constructor opened itself.
+   - It never asserts the initial candidate floor is 4 before the batch continues.
+   - It checks the period only indirectly, through the frequencies.
+
+The `FreshProjectRootError` variants can't fail in practice because every input is a constant. Using `?` instead of `unwrap` is the right call under `CLAUDE.md`, so I don't count that as a defect.

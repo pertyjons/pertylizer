@@ -1,0 +1,29 @@
+I found one defect in the slice. It doesn't change behaviour, but it fails the clean-gate requirement. I found no defects in the bounds, fees, candidate custody, allocation-failure paths or equivalence to the frozen original. I reviewed by reading the code and did not run any builds or tests myself.
+
+## Defect
+
+**1. Medium (blocks the clean gate): new dead-code warnings in builds without `cfg(test)`.**
+- **Where:** `crates/synth_engine_v2/src/schedule.rs:1101` (`OpenNotes::new`), `:1127` (`OpenNotes::open_at`), `:1259` (`OpenNotes::entries`), and `crates/synth_engine_v2/src/schedule/storage.rs:174-181` (`Grow` and its `BookStorage` impl). The `Infallible` import at `schedule/storage.rs:7` is used only by `Grow`.
+- **Cause:** before this slice, `prepare_history` and `prepare_suffix_until` were the last production callers of these items. The pre-slice root backup still calls `book.entries()` at line 5262. Every remaining caller now sits in a `cfg(test)` module: `history_storage_original.rs`, `tokenize_original.rs`, `schedule/storage_original.rs`, and `stream/storage/parent.rs`, which is reached only through test modules. `record_at` already got `#[cfg(test)]` in an earlier slice; these four items did not.
+- **Effect:** `cargo build --workspace`, the lib target of `cargo clippy --workspace --all-targets`, and the featureless check will report dead-code warnings, so the gate is not clean. Your own resume note (`RESUME-mixed-history-storage-pending-review.txt`) records the same failure in the gate pipeline.
+- **Scope note:** the fix needs `schedule/storage.rs`, which is not one of the eight frozen paths. The scope therefore has to grow.
+
+## Checked, no defect found
+- **History:**
+  - The book and the open-at-destination snapshot each hold min(prefix events, capacity) entries.
+  - With policy `None` nothing is ever stolen, and the book only adds an entry when it is below capacity, so a `Fixed` insert can never fail spuriously.
+  - The construction quote covers everything live at the peak: book, values, the exact gate-row fee, snapshot and restoration.
+  - What a candidate retains matches its reported capacities, and errors return by value with no residue.
+- **Suffix:**
+  - The copied book keeps the original's full capacity.
+  - The construction quote adds the copy, the min(remaining events, capacity) suffix book, the index array and the refusal box. Adding them together is correct, because the working arrays are still live when a semantic refusal is boxed.
+  - On every refusal the original candidate comes back untouched.
+  - On success, only the index array is new retained backing.
+- **Stamp:**
+  - Placement plus the token quote plus the combined restoration-and-suffix list is a deliberately conservative peak.
+  - Taking the larger of that and the refusal box is correct, because the helper drops its arrays before the caller boxes.
+  - The retained new arrays are exactly the combined list and the outstanding tokens.
+  - When the candidate is sealed, the old restoration vector is dropped and the getter reports zero for it.
+  - The group preflight and checks allocate nothing.
+- **Oracle:** the three frozen methods match the pre-slice bodies line for line, apart from names and visibility.
+- **Tests:** the six new tests support the narrow claims made in the frame: field-by-field equivalence across the three fixtures at ten boundaries, quote purity, peak and retained fees, every allocation-fault point with custody and retry, and the semantic refusal peak including the box. As the frame itself says, they are not an exhaustive comparison of every error path.

@@ -1,0 +1,43 @@
+I found two medium-severity defects and two low-severity ones. The StopOnDrop guard itself is sound. I checked the claims against the pinned `zip` 8.6.0 source. I ran no tests.
+
+## Defects
+
+**1. Medium: unread bytes inside a member's compressed span are accepted, so the "complete physical closure" claim is false.**
+`member.rs:36-42` drops the decoder after `action` succeeds without checking that the whole span `[data, data + compressed)` was used up. The pinned decoder is `flate2::bufread::DeflateDecoder` (`zip-8.6.0/src/compression.rs:506-507`). It returns end-of-file at the deflate end-of-stream marker and leaves any later input unread. `FormatReadBudget::read_payload` (`synth_project_v2/src/format/read.rs:147`) and `Crc32Reader` (`zip-8.6.0/src/crc32.rs:50`) only check the decoded side.
+
+- **The hole:** a native member can carry any number of extra bytes after its final deflate block, up to the declared compressed size. Even a complete fake local member fits there.
+- **Why the closure check misses it:** `validate_native` (`directory.rs:385-409`) and `descriptor()` measure from `data + compressed` as declared. So the bytes pass closure checks, CRC checks and the decoded-length check.
+- **The record's claim:** `phase-10d-work.md` says "complete physical/member closure" and "Local members cannot … hide". With the drain disabled, nothing ever reads those bytes.
+- **No test covers it.**
+- **For whoever repairs it:** `MemberStream.remaining == 0` alone is not enough. `make_reader` wraps the span in an 8 KiB `BufReader` (`readers.rs:289`), so the stream can reach zero while the decoder has not consumed the buffered tail.
+
+**2. Medium: the host ignores the Unicode Path extra field (0x7075), so a member's name can mean something different to the pinned library and to the V1 loader.**
+- **What the host does:** it parses extra fields only for ZIP64 (`directory.rs:250-261`). Names are compared and checked as raw header bytes (`directory.rs:334`, `365`, `414-429`; `codec.rs:108`).
+- **What the library does:** zip 8.6 applies 0x7075 to central entries (`read.rs:567`, which calls `705-713`) and to streamed local entries. The field replaces `file_name` whenever its embedded CRC matches the raw name, which an attacker can compute.
+- **Native consequence:** an archive can pass the path checks (raw `assets/<digest>.bin`) while its effective name, as `ZipArchive` and Info-ZIP see it, is `../escape` or a duplicate. The FORMAT-INV-001 path and duplicate rules therefore hold only for a meaning the source format does not use.
+- **V1 dispatch consequence:** the V1 loader picks its member with `ZipArchive::by_name("project.json")` (`bundle.rs:188`), which uses the effective name. The host picks by raw name. One entry can have raw name `project.json` and a 0x7075 rename, while another entry's 0x7075 says `project.json`. The host then hands the converter a different JSON than the V1 loader would read. FORMAT-INV-002 and FORMAT-INV-006 require V1 input to keep its original meaning.
+- **Scope:** this is the one metadata normalization I found that does not preserve the source meaning. Dropping the flags, the name and the extra field in the synthetic header is harmless for stored and deflate under the `deflate`-only feature set. Encryption is refused first, and the CRC and sizes come from the checked directory.
+
+**3. Low: the writer chooses ZIP64 from the decoded length only.**
+`codec.rs:55` sets `.large_file(length >= u32::MAX)`. Deflate output from incompressible data, which f32 PCM often is, is slightly larger than the input. An asset decoding to just under 4 GiB can therefore produce more than `u32::MAX` compressed bytes, and zip 8.6 then fails with "Large file option has not been set" (`write.rs:775-792`, `2457`). The failure is explicit, not silent. But a valid document with such an asset cannot be saved, even though FORMAT-INV-005 allows up to 8 GiB per asset.
+
+**4. Low: two status and claim wording problems in the docs.**
+- `NOW.md:28` says "The selected slice **qualifies** the native archive development host". The surrounding lines use "is qualified" for finished slices, while the work record says "Candidate under qualification". That reads as a qualification claim made before review.
+- The work record's "complete physical closure" also overstates the reader on a second point. Native input may contain non-empty archive or entry comments and arbitrary unknown extra fields. FORMAT-INV-001 restricts only the writer here, so this is a precision problem in the claim rather than a contract violation. It is also how finding 2 gets through.
+
+## StopOnDrop, as you asked: no defect
+
+- **Drop order:** `stop` is declared after `file` (`member.rs:31-35`). On unwinding it is dropped first and clears `enabled`. `LazyMember` and its `ZipFile` drop next. `ZipFile::drop` drains through `take_raw_reader` (`read.rs:1127-1136`), and `MemberStream::read` now returns `Ok(0)` (`member.rs:115-117`), so nothing is drained.
+- **Success and refusal:** the explicit `drop(stop); drop(file);` (`member.rs:40-41`) gives the same result.
+- **Other paths:** the `ZipFile` cannot escape `action` through `&mut dyn Read`. If `read_zipfile_from_stream` fails, no `ZipFile` exists to drain.
+- **Even without the guard:** a drain would stop at the member's own span, because `remaining` is capped at `compressed`. The comment's word "unbounded" overstates that, but the code is correct.
+
+## Checked and correct
+
+- Counts are bounded before allocation. Central-header bounds are checked before name and extra reads, and local-header metadata is charged before reading.
+- The ZIP32/ZIP64 footer is reconciled, and multipart and split archives are refused.
+- Descriptors are checked by length, signature and value. Members are contiguous from offset 0 to the directory start, and the directory end must equal the footer start.
+- V1 dispatch happens before any method, path or closure check.
+- Names are unique, the entry count equals asset records + 1, and the decoded length must equal `byte_length`. The CRC is checked through the budget's extra 1-byte read at end of stream.
+- The writer's metadata and path order are fixed.
+- Only the test oracle constructs a `ZipArchive`.

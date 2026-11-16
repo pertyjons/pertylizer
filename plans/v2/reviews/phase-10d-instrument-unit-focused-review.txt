@@ -1,0 +1,43 @@
+**No blocking defect found.** This covers only the final helper-reuse repair and its three tests. It does not cover 10D, the source law, the main core gate or any pending approval.
+
+**Implementation** (`instrument_controls.rs:233-280` in the frozen tree)
+
+- **Matches the stated difference.** `mapped` now has only the `S: DeserializeOwned` bound, and the source enums (`:395-409`) derive only `Deserialize`. The helper is called only when `parsed.is_some()` (`:253-259`), so a rejected or fallback value never reaches it. The new projection row has the same origin (`ProjectProjection`), destination and `SourceType` reason as the earlier candidate, and it is pushed after `row()`.
+- **Nothing else depends on `last_mut()` here.** When a projection exists, `rejected` is false, so the `RejectedSource` change and the new push can't conflict. The only later `last_mut()` uses (key range and max voices) follow `exact()`, not `mapped()`.
+- **Same source path as the candidate.** For a present field, `field.path()` is what `field_path(record, key)` returns (`metadata.rs:269-270`). Any edit to `native_zero` happens only in `scalar`, so the policy still resolves to `frozen_v1_instrument_controls_v1`.
+- **Helper** (`records.rs:491-521`):
+  - It returns `None` unless the raw value starts with `{` and decodes as the typed `T`.
+  - It then reads the tag with `variant::<String>()`, which decodes escapes. It requires `unit_variant` (a `null` payload), and serde_json's enum path rejects a second key.
+  - So the tag is the decoded string that `T`'s exact-name identifier just accepted: exactly one real leaf, with no fallback.
+  - `JsonPointer::member` (`source.rs:48-54`) escapes `~` and `/`.
+  - The helper returns `Option` and has no error path. The candidate's `to_value(...)?` failure path is gone. If the helper ever missed an accepted object, the result would be the coverage refusal shown in the before-repair output, not false evidence.
+- **The five caller types.** Category, channel and oversampling use `u8`, which can never decode from an object, so they always get `None`. Allocation and stealing are closed unit enums. Most other `T` shapes could not pass the helper. In principle, a map-like type that accepts a one-key `null` object could, but no `mapped` caller uses one.
+- **Partial V4 and failure behavior.** Partial V4 still skips `ProjectProjection` (`metadata.rs:72`). Complete V4 goes through `record_interpreted`, which rejects the report on an unresolved coordinate (`report.rs:840-842`). The change adds no new whole-value operation or source-inventory entry: it adds no `omit_interpreted_value` call, and the transfer is no longer than the candidate's.
+
+**Tests** (I read the complete new file. It has the same 147 lines as the patch, and its `#[path]` declaration is at `complete/tests.rs:1983-1984`.)
+
+- **All nine variant expectations.** The native names `polyphonic`, `mono`, `legato`, `unison`, `none`, `oldest`, `quietest`, `lowest_priority` and `same_note` match the snake_case enums at `document.rs:390-406`. Each is checked against the string-form native document, in both 1.0 and 1.1.
+- **String and object forms.** Whole-document equality is asserted. The payload row must match on path, original `null`, `native_json`, `SourceType` and destination `SnapshotField`. A no-`Omitted` guard also covers the field subtree. The falsifier actually fires: the before-repair output fails at `:28` with `ProjectCoverage` at `/allocation_mode/Polyphonic`.
+- **Negative controls.** These are `{"Mono":1}`, `{"Future":null}` for both enums, `{"Quietest":1}` and oversampling `{"Two":null}`. Each requires:
+  - the native default (`polyphonic`, `oldest` or `one`);
+  - an `InvalidValue` row on the parent, with the compact raw text as the original;
+  - a `DependentOmission` row on the child, with original `1` or `null`;
+  - no `Exact` or `Normalized` row on the child.
+
+  A raw-tag-only helper that skipped typed validation would emit a projection for `Future` or `Two`, and this test would catch it. The test also passed before the repair, so it guards against regressions rather than reproducing a failure.
+- **Escaped key.** The test rewrites `"Mono":null` as `"Mon\u006f":null` and checks with `contains` that the rewrite happened. It then requires document equality and a `SourceType` row at `/allocation_mode/Mono` with original `null` and native `"mono"`. A helper that used the undecoded key would fail to resolve the coordinate, so the test would panic on `unwrap`. This genuinely exercises source-side decoding.
+
+**Non-blocking notes**
+
+1. The escaped-key test does not assert the destination, and no test asserts the policy ID.
+2. `{"Mono":1}` and `{"Quietest":1}` are already rejected by `T`'s own unit check. So the helper's separate unit-only check is not tested on its own; for these derived enums it can't be.
+3. The negative test has no object input for category or channel. `u8` makes those cases impossible anyway.
+
+**Not inspected**
+
+- I computed no hashes. I compared the frozen files with the patch by reading them.
+- I reasoned about serde_json's enum, key and unit behavior from the library's known behavior, not from vendored source.
+- I did not read the duplicate-path and budget logic in `record_checked` past `report.rs:1451`.
+- I did not read the partial-V4 tests.
+- I did not read `phase-10d-instrument-unit-focused-review.txt`.
+- I infer no result from any Model test, Clippy, fmt, V1 oracle or corpus run of the final helper version.

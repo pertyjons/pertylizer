@@ -1,0 +1,46 @@
+AUTHOR IMPLEMENTATION AMENDMENT V6 — V5 remains the design authority except below.
+V5's independent read exited zero and found no blocking design defect. Its three
+minor wording findings were reported before this amendment. These explicit choices
+resolve them; final code and evidence review remain required. No full-host/phase exit.
+
+Fault-report completion is explicit: emission of Unavailable, a real fault-bearing
+RefusedAfterAdoption, OR the returned Unqualified(notice, diagnostics) counts as the
+report. RecordingOwner processes the latter before returning from the same call.
+An Unqualified replacement cold-retires its superseded old notice/fatal buffer;
+its returned new notice immediately clears the current audible label. No leftover
+old report resources block release or get silently carried into the next binding.
+
+Intentional ending is not a persistent native fault. If an actual applied receipt
+is collected while already ending, settle physical ownership and return an explicit
+RefusedAfterAdoption admission diagnostic (activation retired before qualification).
+This is a truthful cancellation/admission observation in last_failure, not a render
+fault; status.fault remains empty unless a real independent native error occurred.
+Do not send that ended activation through healthy confirmation. End then follows
+normal runtime release. Tests update the old Applied(Unqualified) expectation for
+this explicitly chosen end-before-collection policy. An actual receipt fault still
+keeps its first fault reason and uses the actual fault diagnostic instead.
+
+The unavailable observer intentionally preserves newer queued/prepared/installing
+work even if its original compile impact was Controls: this is a PRIVATE managed
+path and every managed P is a complete plan (CaptureRuntimeBackend contract).
+required_impact remains Plan for subsequent scheduling. It is not permission for
+an external delta-only host to restore sound with a Controls patch. Tests preserve
+this distinction; current observer code documents it. Faulted host admission still
+blocks further preparation until native teardown/rebind. Already installing full
+programs remain inspectable and may be settled without losing their ownership.
+
+Typed confirmation-resource handoff prevents a missing-buffer fallback: add the
+trusted backend's associated ConfirmationGrant; RuntimeCollection<Grant>::Applied
+moves the actual token AND that grant to RecordingOwner. After coordinator confirm,
+runtime_confirmed receives the same notice AND grant. Native grant is the existing
+reserved RuntimeDiagnosticBuffer, so every Qualified or Unqualified branch owns its
+diagnostic resource structurally. Qualified retains the pair; Unqualified returns
+notice plus finished diagnostics. Synthetic protocol mocks can use unit grants;
+that does not qualify native storage. If coordinator confirmation fails, return
+Some(grant) to runtime_confirmation_failed for retained unresolved ownership; other
+collection errors call it with None. Admission/release remains blocked on that
+unresolved buffer/fault. No allocation is added to any render entry. All local
+consumers change together; this is an internal Rust seam, no wire/persisted break.
+
+Concrete implementation still must deliver NativeFamilyOwners, actual reset/fade,
+all fault/end/report cases, real PCM capture/projection and all remaining 10B work.

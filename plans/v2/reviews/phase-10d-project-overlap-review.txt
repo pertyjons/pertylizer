@@ -1,0 +1,35 @@
+I found five defects in the declared scope: one contract gap in the helper and four in its controls or types. The arithmetic itself is correct: it uses checked addition, compares against the full ceilings rather than current balances, and runs the shared-ledger and health checks before the sum. `&self` keeps the helper read-only. I did not run any tests or gates, and nothing here says they passed.
+
+### 1. The quote does not bind the successor's recording ceiling or its ledger (contract gap)
+`owner.rs:128-180`, `backend.rs:88-95`
+
+- **The successor's limit is just an argument.** `successor_limits` is whatever the caller passes in. The result is a plain `RuntimeBytes` number with no token that `RecordingOwner::new` has to take. There is also no accessor for a built owner's backend or limits, so the helper only works with a bare `D` before construction.
+- **Nothing ties that limit to the real one.** A caller can preflight with a 16 MB `total_bytes` and then pass a larger `RecordingLimits` to `RecordingOwner::new`. The successor's recording growth is then not inside the admitted grant.
+- **The ledger stability rule has a gap.** The `project_runtime_storage` doc says "do not … change it while the binding remains live". But the successor is unbound at preflight time, and the helper is only usable then. So nothing stops the ledger being swapped between preflight and `new`, and the ceiling admitted may not be the one that ends up live.
+- **The doc comment promises more than the method enforces.** It says "so later compilation cannot grow past the combined grant". `phase-10d-work.md:5828-5829` also lists "a successor bind before admission" as a falsifier. Neither holds unless the caller keeps the limits and backend identical. That obligation isn't written on the method, and the code doesn't enforce it.
+- **Smaller point:** the helper never checks that the successor's base plus registry fits `successor_limits.total_bytes`. It can approve a quote for a successor that `new` will then refuse. That refusal is harmless, but it means the quote isn't the same check that construction applies.
+
+### 2. The exact and one-below controls can't catch a successor-limit bug
+`owned_patch_runtime_replacement_tests.rs:536-558`
+
+The incumbent comes from `owner_from_backend`, which uses `total_bytes = 16_000_000` (`owned_patch_runtime_tests.rs:110`). The test's `limits.total_bytes` is also `16_000_000`.
+
+So an implementation that adds `self.limits.total_bytes` twice and ignores `successor_limits` would still produce exactly 82,000,000. It would refuse at 81,999,999 and admit 82,000,000, so the test would pass. The claim that both recording ceilings are counted is therefore unproven. The two ledger terms (20M and 30M) are different values and are properly distinguished.
+
+### 3. None of the claimed refusals has a control
+The only refusals tested are one-below, shared ledger and overflow. Yet `phase-10d-work.md:5816-5820` claims all of these, and none is exercised through this helper:
+
+- "default backends refuse": the trait default `None` on either side
+- a successor without `managed_runtime()`
+- `Poisoned` or `Inconsistent` health on either ledger
+- non-empty incumbent capture custody (rows, retained sources or an active capture)
+
+A regression that removed any of these checks would leave the test green.
+
+### 4. The old-audio check is weaker than in the sibling tests (low)
+Line 561 only asserts `audible().is_some()`. The sibling tests at lines 505-508 compare against a captured `old_audible`. The unchanged-ledger assertions plus `&self` make a real regression unlikely. Still, this doesn't prove what the user asked for: that the actual old audio is preserved.
+
+The successor-unbound assertion (line 563) can't fail by construction, because `next` is a bare `NativeBackend` that is never handed to `RecordingOwner::new`. So it doesn't count as evidence for "unbound successor".
+
+### 5. The combined grant uses the wrong unit type (low, newtype invariant)
+`budget` and the return value are `RuntimeBytes`, but the figure includes two `RecordingBytes` terms. CLAUDE.md asks for newtypes that name the concept. This combined overlap grant is neither a runtime-storage amount nor a recording amount.

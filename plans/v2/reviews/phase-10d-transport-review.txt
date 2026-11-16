@@ -1,0 +1,39 @@
+I found one blocking defect and two test-coverage gaps. I only read the code: Bash is disabled in this session, so I ran no tests, and nothing below claims a test passes.
+
+## Blocking
+
+**1. A missing or malformed Song makes the whole transport conversion fail, while the sibling producers fill in defaults and continue.**
+- **Where:** `song_transport.rs:224` and `:230-232` return `ProjectTransportError::Song` when `/song` is missing, `null`, or not an object or array. `tests/project_transport.rs:333-342` pins that refusal.
+- **What the siblings do:**
+  - `convert_project_metadata` (`metadata.rs:84-103`) states "Invalid/absent Song supplies explicit native empty text". It anchors those defaults at `/song`.
+  - The census (`census.rs:337-341`) treats a missing or wrong-typed `/song` as `MissingParent` or `InvalidParent` and carries on.
+  - `return_set.rs:113-122` reports `SourceDefault` at `/song`.
+- **Why it matters:** the same input converts in those producers but fails here, so whole-root assembly cannot produce a best-effort result for it.
+- **It also contradicts this producer's own rule for leaves.** A missing required leaf (`default_tempo`, `default_time_signature`, `tempo_changes`, `time_signature_changes`) gets an explicit `NativeDefault`. V1's `ProjectFile.song` is equally required (`crates/pertylizer/src/project.rs:32`, no `serde(default)`), yet here it refuses instead of defaulting.
+- **Expected:** treat a missing or malformed Song like a missing required leaf: native-default every transport and grid destination, anchored at `/song`. Keep refusals for the record-limit and context errors only. The current behaviour is the falsifier "a wrong default", and the test locks it in.
+
+## Test-coverage gaps (the code itself is not affected)
+
+**2. Test 6 does not check what its name claims.**
+- `invalid_optional_loops_have_explicit_absence_while_disabled_valid_bounds_survive` (`project_transport.rs:344-366`) only checks invalid loops.
+- That a disabled valid loop survives is only checked in test 1 (lines 157-161).
+- Test 6 has no case for `start < end, enabled:false` or `enabled:true`, and no Exact rows for `start`, `end` or `enabled`.
+
+**3. Test 7 leaves some final-value checks untested.**
+- `emit_checked` (`song_transport.rs:166-171`) does compare `default_meter`, each tempo change's `at` and `shape`, and each meter change's `meter`.
+- But test 7 (`project_transport.rs:379-399`) never changes any of those. A regression that dropped `default_meter` from the comparison would pass all eight tests.
+- The rejection cases it does cover are default tempo, one tempo change's BPM, clearing the meter changes, the loop, the grid, a foreign source, budget and V3.
+
+## Checked, no defect found
+- **Tempo (BPM) decoding:** the producer reads the value both as V1's `Bpm` and as a plain `f32`. The setter fallback to 120 is real (`Bpm::new`, reached through `From<f32>`). The derived `Default` (0.0) is never used because neither field has `serde(default)`. Rounding (`SourceNumeric`), setter repairs (`SourceSetter`) and unreadable values (`NativeDefault`) are reported separately and in order. The native value is the f32 widened to f64.
+- **Zero meters and grids:** V1's derived serde accepts 0 and bypasses the `TimeSignature::new`, `RowCount::new` and `TicksPerRow::new` clamps. The producer repairs zeros as `NativeDefault` and does not invent a setter. `ticks_per_row` values from 1 to 39 stay Exact, which is correct.
+- **Defaults:** `row_resolution` and `transport_loop` use `SourceDefault` when absent, `ramp` likewise. `NativeDefault` is used when they are present but invalid. A loop of `null` is Exact `None`; a malformed or inverted loop becomes `NativeAbsence`.
+- **Duplicate ticks and sorting:**
+  - Every row sharing a tick is omitted, so no duplicate wins.
+  - Rows are sorted stably, and the pool is reported as `SourceRepair`.
+  - Each kept row's source coordinate stays its raw path, while its destination index comes from the sorted order.
+- **Ramp:** the `Unqualified` check uses either a raw or a native successor. That can over-report, but it never makes a false equivalence claim.
+- **Limits:** raw row counts are checked before any filtering. Nested `signature` records are captured before the tick check, so omitted rows still hit the limit. The loop, grid and default-meter records pass `Limit` errors up instead of hiding them.
+- **Report checks:** emitting the report requires format V4 and the same source, compares the final values, and on failure rejects the report through `reject`.
+- **Ownership:** sections are never written or compared, and the only editor field touched is `row_grid`.
+- **Allowlist:** the eight test names in the allowlist in `crate_boundary.rs` match the test functions exactly, and `tests/project_transport.rs` is on the `synth_sequencer` consumer list.

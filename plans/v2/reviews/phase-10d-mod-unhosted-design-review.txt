@@ -1,0 +1,52 @@
+# Independent design consultation: "Proposed frame: remaining hosted module profiles"
+
+**Verdict: the frame cannot proceed yet.** Two blocking defects remain. Both are about how leaves are classified in the report, and the author can fix both by revising the frame. Neither requires changing native admission. Everything else in the frame checks out against the repository.
+
+## Factual claims checked against the repo
+
+- **V1 hosts only voice modules.** `build_instance` calls only `create_voice_module` (`crates/pertylizer/src/mod_grid_build.rs:99`). Any other kind is skipped with a warning before `dsp.add_module`, so it never gets a ModuleId, never has its params or seed applied, and is never counted. Cables touching such a node are skipped in step 2. A Target fed by one still gets pushed, but with `source: None` (`:198-202`, `:252-254`).
+- **"Voice module" means the same thing in both places.** `is_voice_module` (`synth_core/src/params/mod.rs:278-342`) matches the list in `create_voice_module`, and that list includes `AudioScript` (`module_factory.rs:237`) and `SignalMonitor`. So keeping the source-host census voice-only matches V1, and counting omitted AudioScripts in it is also correct.
+- **Native Mod Grids accept every non-voice kind the catalogue covers.** That is Chorus, Compressor, Delay, Distortion, Eq, Limiter and Reverb, plus LevelMeter, Oscilloscope and SpectrumAnalyzer (`synth_project_v2/src/mod_grid.rs:406-435`). `validate_structure` adds no kind restriction (`document.rs:842-861`). Script is rejected unless its domain is Control (`mod_grid.rs:408-410`), and there is no separate AudioScript NodeDefinition. So the claim that this needs no schema change holds.
+- **The catalogue covers exactly 26 kinds** (`catalogue.rs:144-181`). Non-voice kinds outside it (Phaser, Flanger and so on) already go to the `UnsupportedKind` omission (`mod_grids/config.rs:144-151`). The current preflight returns `Pending` for covered non-voice kinds and for AudioScript (`mod_grids.rs:321-333`).
+- **V1 decodes every node's params at load, hosted or not.** `ModuleNode.params` is a `BTreeMap<String, f32>` with a serde default. So the frame's claim that numeric observations may describe the actual persisted f32 decode is true.
+- **The existing scalar producer would make exactly the claims this frame forbids.** In the Mod Grid context, `ParameterTrace` emits:
+  - `SourceDefault` / `frozen_v1_constructor_defaults_v1` for untouched leaves (`parameter_object.rs:897-905`);
+  - `SourceSetter` / `frozen_v1_setter_laws_v1` (`:824-839`);
+  - `SourceType` / `v1_parameter_type_v1` whenever `with_f32` changes the scalar (`:803-822`, `parameters.rs:429`).
+
+  `mod_grid_location` rejects only `is_effect()` kinds (`parameter_object.rs:179-181`), so visualizers would get through it. The frame is right to require a separate profile.
+
+## Blocking defects
+
+**B1. Applying setter and type laws "as a proposal" has no permitted report reason.**
+
+- The frame keeps the catalogue's "scalar mapping" as a deterministic native proposal. It bans `SourceSetter` rows and says counterfactual setter results must be identified "solely as proposal calculation".
+- The existing pipeline for a native-invalid authored request goes AuthoredRequest → `with_f32` type law and catalogue setter law (labelled `SourceType` or `SourceSetter`) → NativeDefault (`native_values.rs:381-433`). `decode_mod_grid` always computes `template.with_f32(scalar)`, so integer truncation and choice-index typing happen here too. The frame only mentions setter laws, not this typing step.
+- The report has a closed set of reasons. Normalized can be SourceRepair, SourceNumeric, SourceType, SourceSetter, SourceDefault, NativeDefault or NativeAbsence; ValueChange can be NativeDefault or SourceKeyOrder (`report.rs:122-130`, `:252-255`). None of them means "a counterfactual source law was applied as a proposal". Adding one would change the report wire format, which the frame rules out.
+- ADR-0102 (lines 64-76) allows only three things: preserve the authored request, apply the source catalogue's setter/clamping law and report it as such, or use a declared native default or absence. It also says "No other approximation … or new clamp is allowed."
+- So an implementer has no compliant option. They would have to emit the banned SourceSetter label, mislabel the value change, or change the wire.
+- For the same reason, `SourceType` with `v1_parameter_type_v1` or `v1_unknown_choice_zero_v1` would falsely claim that a V1 type law ran, because V1 never called `with_f32` on an unhosted node.
+- To fix this, the frame must name which of ADR-0102's existing categories each changed-value path uses. Keeping a counterfactual clamp would need separate user approval.
+
+**B2. The ban on Exact misclassifies authored values that transfer unchanged.**
+
+- "Every mapped leaf gets an explicit projection disposition … no Exact", combined with separate "authored-projection" policy names, means a bit-identical authored f32 stored in its catalogue-mapped native field gets a Normalized row.
+- ADR-0102 line 83 requires exact authored-value transfers to be classified separately from normalizations. Lines 84-86 put execution non-equivalence in Unqualified rows instead. The accepted pattern review applied the same rule: unchanged float transfers are reported as Exact.
+- A voice leaf and an unhosted leaf with the same source shape, field mapping and value would therefore be classified differently. The only real difference is V1 hosting, and the frame's per-node factory-unhosted Unqualified row already reports that.
+- The phrase "Exact execution/state claim" leaves it unclear whether an Exact value-transfer row is allowed. As written, the frame directs a normalization label that falsely says a value was changed.
+
+## Non-blocking findings
+
+1. **The ownership ledger needs updating.** ADR-0102 lines 142-143 require every V1 persisted field to have a native destination or an explicit approved removal recorded in the ownership ledger. `Module.module_type`, `params{}` and `params{key}` are still marked `gap` in `plans/v2/inventories/note-mod-graph-fields.json:262-276`. The frame doesn't mention recording the unhosted retention or the AudioScript removal there. An implementer can do this, and 10D acceptance requires it.
+2. **Visualizers can reach the voice producer.** Because `mod_grid_location` refuses only effects, a visualizer routed through `convert_mod_grid_parameters` would emit SourceDefault and SourceSetter rows. The "multiple unhosted" controls should include at least one visualizer kind.
+3. **"Editing-only" is not stored anywhere.** Nothing in the native file marks these nodes as unhosted in V1, and the import report is session-only (ADR lines 106-110). Once native grid execution exists, these nodes will run. ADR-0102 allows that, but the frame's wording shouldn't suggest a persisted mode.
+4. **One existing capability row doesn't fit unhosted nodes.** `v1_mod_grid_host_seed_salt_not_qualified` (`config.rs:240-244`) is emitted for every Module node. V1 never applied any seed to an unhosted node, so the row isn't false, but a more precise capability would be clearer.
+5. **The AudioScript omission reason is unnamed.** The frame doesn't say which Omission reason the per-object AudioScript row uses. The graph-owned Unqualified row together with the per-object Omitted row is consistent with ADR lines 83-85, and anchoring once per graph avoids the duplicate-coordinate poisoning.
+
+## Asymmetries the frame already controls
+
+- Non-voice kinds the catalogue covers are retained, while uncovered ones are omitted. That follows from whether native can represent the kind, not from V1 behaviour, so it is consistent with ADR line 64.
+- V1 replays cables at load without checking descriptors, while native filters edges by catalogue ports. The required source-history controls cover this.
+- A Target fed by an unhosted node has a null source in V1 but a retained edge in native. That is an execution difference, and the per-node Unqualified capability covers it.
+
+Once B1 and B2 are resolved in the frame, I see no other blocking defect, and no change to native admission or wire meaning is needed. This consultation does not cover the external-target or Matrix reviews. Phase 10D overall remains incomplete.

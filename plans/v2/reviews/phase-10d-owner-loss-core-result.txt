@@ -1,0 +1,33 @@
+Phase 10D reviewed track/return/unknown report repairs and exact source registry
+Status: All 19 core Rust commands passed; no diagnostic warnings/errors.
+Machine receipt: phase-10d-owner-loss-core-results.json
+Logs: /tmp/pertylizer-10d-owner-loss-core-gate/01.log through 19.log
+Each log SHA256 is recorded in the machine receipt. Prior failed/stopped runs
+remain archived; their partial prefixes are not reused as this result.
+
+Scope: promoted report/resource/source-law/track-mode/owner-loss repairs plus the
+exact three whole-value operation registrations. The separate isolated instrument
+unit-enum repair is EXCLUDED. This is the required core gate, not the complete
+32-command configuration/MSRV repository gate, a phase exit or approval for any
+shipping edge/native format change. No staging, commit, merge or push occurred.
+
+Actual sequential commands, all exit zero:
+01. python3 -B scripts/check_v2_docs.py --evidence
+02. python3 -B -m unittest scripts/test_check_v2_docs.py
+03. cargo fmt --check
+04. cargo build --workspace
+05. cargo clippy --workspace --all-targets
+06. cargo clippy -p pertylizer --all-targets --features v2-lowering
+07. cargo test --workspace
+08. cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+09. cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+10. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
+11. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge
+12. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
+13. cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+14. cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+15. cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+16. cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
+17. cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
+18. cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+19. cargo doc --workspace --no-deps

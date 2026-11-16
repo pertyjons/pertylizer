@@ -1,0 +1,94 @@
+[
+  {
+    "command": [
+      "cargo",
+      "fmt",
+      "--check"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/01.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "clippy",
+      "-p",
+      "synth_project_v2",
+      "--all-targets"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/02.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--test",
+      "project_root_composition"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/03.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--test",
+      "sample_library"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/04.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--test",
+      "sampler_resources"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/05.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--test",
+      "project_mod_grids"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/06.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--test",
+      "standalone_sampler_nodes"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/07.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--test",
+      "instrument_preparation"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/pertylizer-10d-completion/resource-capability-checks/08.log"
+  }
+]

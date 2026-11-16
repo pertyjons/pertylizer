@@ -1,0 +1,16 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.81s
+     Running tests/jobs.rs (target/debug/deps/jobs-332e49b8e4a60ec3)
+
+running 8 tests
+test finite_retention_and_nonblocking_close_keep_real_running_worker_custody ... ok
+test exported_capture_options_and_result_keep_their_registry_byte_charges_until_released ... ok
+test worker_uses_admitted_paths_when_requested_output_parent_is_a_symlink ... ok
+test result_and_whole_job_work_bounds_fail_truthfully_and_allow_healthy_retry ... ok
+test real_worker_pins_canonical_input_across_service_edit_and_retains_until_exact_release ... ok
+test failed_cleanup_and_unobserved_real_rename_require_explicit_exact_resolution ... ok
+test actual_publication_barriers_order_cancel_and_hold_destination_lease_through_result_release ... ok
+test cancellation_at_each_worker_boundary_stays_cancelled_and_cleans_real_temporaries ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

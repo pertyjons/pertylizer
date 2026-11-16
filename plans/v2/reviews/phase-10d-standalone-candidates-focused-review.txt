@@ -1,0 +1,35 @@
+I found no blocking defects. The strict-decoder conflict is closed, but one of the repair's new tests can't fail and so proves nothing. I only read code, with no shell: nothing was compiled or run, I couldn't diff the tracked `graph.rs` change, and I changed no files.
+
+## Is the strict-decoder conflict closed?
+
+Yes. `TemplateOrigin` is now externally tagged (`standalone.rs:107-116`). I traced how the strict decoder handles it:
+
+- **`Captured`** is read as a named struct variant (`schema/json.rs:92-98`), which accepts only a JSON object.
+- **`processing_order`** is read as an optional typed list (`schema/json.rs:144-145`, then `:186`). Typed lists allow arrays (`:150-156`).
+- **The old failure path is gone.** Nothing in `TemplateOrigin` now goes through the untyped path that buffered fields and rejected every array.
+- **`role`** is a plain string, so it decodes normally.
+- **`Unhosted {}`** keeps the enum-level `deny_unknown_fields`.
+
+The new crate-internal test (`standalone.rs:140-161`) does discriminate. It decodes full Channel, Master and Return orders with `crate::schema::json::from_str`. Under the old internally tagged design any array was rejected, even an empty one, so this test would have failed.
+
+The other nested bodies reuse project types that `ProjectDocument::decode_json` already decodes through the same strict decoder (`json.rs:89`). `PresetContent` is externally tagged, so it is not buffered either. The positional, unknown and multi-key cases are refused by the strict decoder itself.
+
+## Native serialized meaning and admission
+
+- **No native serialized meaning changes.** `standalone.rs` is a new module. As the prior review noted, `DspGraphRole` was not serializable before. My search found none of its uses inside a type that derives `Serialize`; `LegacyOpenGraphReport` (`receipts.rs:204-211`) derives only `Debug`.
+- **No package capability or admission is enabled.** No source file outside `standalone.rs` mentions `pertylizer-preset` or `pertylizer-template`. The dispatch test (`tests/standalone_candidates.rs:199-208`) still expects `Unsupported` for both. The DTOs grant no authority, the module documentation says so, and they remain unvalidated.
+
+## Defect (non-blocking)
+
+**The positional-body test can't fail** (`standalone.rs:163-183`). It replaces the root, `/resources`, `/metadata`, `/graph`, `/layout` and `seed_provenance` with an empty array `[]`. Plain `serde_json` already rejects that with "invalid length 0", because every one of these structs has required fields (for example `GraphDefinition` at `graph.rs:137-143` and `GraphLayout` at `editor.rs:118-126`). So the test would pass even if the decoder accepted positional arrays.
+
+This contradicts the repair claim and the test name, "strict decoder refuses positional bodies". The strict behaviour itself is correct, so the conflict stays closed. A test that can actually fail would use each object's values in field order, as `schema/json.rs:253-268` does.
+
+## Optional (not blocking)
+
+- **Second spelling for unit seeds:** the adjacently tagged `SourceSeedProvenance` probably still accepts `{"kind":"unseeded","value":null}`, and the same for `redacted`. This was flagged before and is still untested.
+- **Origin cases not tested under strict decoding:** a multi-key origin (`{"unhosted":{},"captured":{…}}`) and an unknown variant (`{"other":{}}`). The content tests already exercise the same mechanism.
+- **"Bare content has neither"** (`phase-10d-standalone-package-work.md:53`) can still be read as missing fields. Lines 48-49 now say "explicit null", so the same wording here would remove the ambiguity.
+- **Integration template test:** `template_keeps_canonical_graph_layout_group_and_explicit_role_order` still decodes with plain `serde_json`. This is acceptable now that the unit tests cover the strict path, and the file says it checks body schema only.
+
+All the other repair items are in place: `author_text` replaces the free-text author, the create-instrument settings include instrument trim, every chain binding requires an insertion point, and both test sets share one fixture. The fixture compiles inside the crate through `extern crate self as synth_project_v2` (`lib.rs:9`).

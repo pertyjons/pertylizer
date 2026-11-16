@@ -1,0 +1,35 @@
+I found four blocking defects and two minor ones. The review covered only the two files listed in `command-capture-slice-paths.json`. I couldn't check the hashes in `source-hashes-command-capture.txt` because I had no shell.
+
+## Blocking (a claim is false or a required observable is missing)
+
+**1. The test 3 raw-epoch claim can't fail.** The frame says all six raw records keep the original raw epoch across the new sound epoch. But the test supplies the stamp itself: `record()` calls `CaptureStamp::software_arrival(raw_epoch, …)` for every packet, including the post-seal 540/560/561/580 (`group_tests.rs:457`, `:550`). The recorder is also prepared with `raw_epoch` (`:483`) and is never connected to the bridge's epoch. So the check at `:701-705` would pass whatever the reset did to `control.epoch()`. It shows the recorder keeps a value it was given. It doesn't show that the raw path ignores the sound-epoch change, because no step derives the raw stamp from host or bridge state after commit.
+
+**2. Test 3 never checks "Raw Complete only after all reports and splits are resolved."** Every `resolve_software_audition` call (`:513-523`, `:619-626`, `:650-660`) happens before `stop`/`fence` (`:692-695`). The test never calls `recorder.result(ticket)` while a report or split is still pending. Test 1 has that negative check (`:311-314`); test 3 doesn't. The test would also pass if the take sealed with unresolved metadata.
+
+**3. Test 3 never checks the "old plan doesn't move before receipt" half of its claim.** `old_plan` is only used in `assert_ne!(old_plan, new_plan)` (`:528`); nothing checks `control.plan().id() == old_plan` before `commit_reset`. The one pre-commit epoch check (`:578`) also runs before `render_reset(&mut wrapper, 8)` opens Fading. So the window the claim is about (Fading open, receipt issued, not yet committed) has no epoch or plan check at all.
+
+**4. The test 1 oracle can't tell a group-quota refusal from producer exhaustion.** Ingress maps `GroupCapacity`, `ProducerOverEmitted` and `ProducerRangeEroded` all to the same `Dropped { Identity }` and the same counter (`ingress/offers.rs:527-544`). The falsifier is "refuse second A … despite other group/producer unused capacity". Yet the test never checks that capacity exists:
+- no check that P1's admitted range is 2;
+- no check that P1's B1 or P0's A1 grant is unused;
+- no check that the live minter carries the group policy (`instrument_policy_plan()`).
+
+If the live minter lost its policy and had a range of 1, ON101/ON103 would give exactly the same reports and counters. The pass therefore depends on the fixture's declaration being correct, not on anything the test observes.
+
+## Non-blocking (weak but not false)
+
+**5. The accepted handle in test 3 isn't tied to its identity.** `MixedRetiredHandle::Ended(_)` (`:678`) is matched with a wildcard. The test never captures the `NoteIdentity` from `initial[0]`, and never checks `initial[i].packet()` against `accepted.packet`/`refused.packet` (`:500-512` match by position only). Packet-to-class correlation is still covered indirectly by `old.handles()` and the split onsets. Still, the retired handle's identity could drift from the one actually minted and the test would pass.
+
+**6. Test 2's "joined ack-loss closure" has no data flow from the join to the recorder.** `close_software` (`recording/notes.rs:974-1000`) marks every `SoftwarePending` record as `UnresolvedAtShutdown` on its own, without reading the teardown. The test checks both sides separately (`:406-422` and `:432-443`), and they agree because both cover the same five or six packets. That agreement isn't enforced: a packet the join classified as something other than `Uncollected` would still get `UnresolvedAtShutdown`. The frame wording "actual joined ack-loss closure" goes further than the code. "Not fake report input" is accurate.
+
+## Text-only
+
+The frame says "real SoftwareNoteRecorder publish" (line 14). No such type exists; the test uses `SimulatedNoteRecorder::prepare_software`, as frame line 18 correctly says.
+
+The remaining claims check out:
+- report↔packet correspondence in tests 1 and 2;
+- FIFO key-up pairing;
+- same index with a new identity;
+- 1 identity drop and 0 hold drops;
+- zero allocations and frees per callback (`count_allocs` counts frees);
+- split-onset mapping in test 3;
+- Uncollected custody in test 2.

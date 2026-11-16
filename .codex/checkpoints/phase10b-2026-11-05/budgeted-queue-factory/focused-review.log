@@ -1,0 +1,21 @@
+**No defects in the focused scope. Nothing blocks acceptance under the stopping rule.**
+
+I read everything myself: `review.log`, `review-response.txt`, `author-delta.patch` and `repaired-author-delta.patch`, the before snapshots, and the current `queue.rs`, `mixed/mod.rs`, `resources.rs` and `reset.rs`. I also looked at the one place that matches on `MixedPlaybackError` and at the repaired test log.
+
+**Minor1: typed error propagation**
+- **Only the error handling changed.** `transfer_rings` (`resources.rs:538-543`) runs the same steps in the same order as the reviewed version: `transfer_depth`, then the command quote's construction bound, then the result quote's, then a checked add. The only change is that a quote refusal now arrives as `MixedPlaybackError::QueueStorage` instead of being turned into `None` by `.ok()?`.
+- **A failing `transfer_depth` still reports overflow,** as before.
+- **Byte formulas and thresholds are unchanged.** The body of `Budget::finish` (`resources.rs:560-593`) matches the old tail of `Budget::derive` (before snapshot `:557-588`) line for line. That covers `operation`, `active_transfer`, `reset_transfer`, `successor_metadata`, `retained_observers`, `live`, `retained` and `total`. Any `None` in it still reports as overflow. The `ring::<T>` formula itself is also unchanged.
+- **Validation order is unchanged:** the sound arithmetic is checked first, then the queue quotes, then the rest of the budget arithmetic. All of it runs inside `assess` (`resources.rs:624`), which runs before the factory calls at `mod.rs:516-517` and `reset.rs:55-56`. Only a derive error from `assess` now propagates directly instead of through `.ok_or_else(overflow)`. The test-only budget override still applies after `derive`, as before.
+- **No new swallowed errors.** The factory helper now uses `?` and `MixedPlaybackError::from` instead of `map_err(preparation)`. The one consumer that matches on the error (`app/mixed_route.rs:270-275`) still treats it as `MixedPreparationRefusal::Other`, so it is still refused. The test at `resources/tests.rs:69` that calls `derive(...).unwrap()` still works with `Result`.
+
+**Minor2:** `Ring<T>(HeapRb<T>)` is now private (`queue.rs:10`). Only the child `tests` module still uses `.0`, which it is allowed to do. `mod.rs` no longer imports `Ring`, and no direct `Ring(HeapRb::new(..))` construction is left in the app crate.
+
+**Minor3:** the new test (`queue.rs:275-290`) reserves exactly the right capacity, so it passes the capacity check and actually reaches the `!buffer.is_empty()` refusal. It checks for `Refused::Occupied` with one allocation and zero bytes left afterwards. The repaired test log shows 28 passed, 0 failed.
+
+**Things the repair did not touch:**
+- The Core `queue_storage.rs` hunks, meaning the quote and capability, are identical in both patches.
+- Minor4 and Minor5 are explained in the response as the accepted limitations. It makes no claim that the allowance refuses anything on its own, that production validates the split, or that the bridge or whole family is qualified.
+- No all-source closure claim was added, and Native PCM is unchanged.
+
+**One wording note, not a defect:** queue refusals no longer start with "mixed playback preparation refused:". The new variant is `#[error(transparent)]`, so it shows only the "host queue …" message. It is still refused and still typed.

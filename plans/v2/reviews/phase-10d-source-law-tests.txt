@@ -1,0 +1,82 @@
+Focused source-law conformance — repaired isolated slice
+Status: Repaired targeted pipeline and independent reread passed; promoted.
+Source: /home/per/.cache/pertylizer-10d-coverage-85t_36s_
+Frozen input list: phase-10d-source-law-source.sha256
+
+Final sequential pipeline, terminal status 0:
+  cargo test -p synth_project_v2 --lib conversion::project::complete::tests:: -- --nocapture
+  cargo clippy -p synth_project_v2 --all-targets
+  cargo fmt --all --check
+
+39 complete-producer controls passed; zero failed. Four new controls exercise
+both V1 1.0/1.1: all 256 category codes plus missing/invalid input; RGBA hex,
+null/absence/rejected colors; explicit ignored allocation counters using their
+actual u16/u32/u64 maxima; and vestigial note.track with two real candidate
+owner tracks, two distinct instrument bindings, an actual placement and lane 3.
+Track cases compare all native document data/digest, output bindings and assets.
+Raw color input must be on the same actual destination/value/reason transfer row.
+No V1 audio parity, full source-law/capability or phase-exit claim follows.
+
+The first independent read accepted scopes 1–3 but found the old ownership
+fixture unfalsifiable because it contained no tracks/placements. The repair
+adds actual competing owners; its focused reread found no blocking defect. An earlier
+color assertion also used the source /patch/color as the native destination;
+its corrected destination is /patch/metadata/color. No converter implementation,
+persisted format, native schema or dependency changed. Both test paths are now promoted with hash checks and backup; see
+phase-10d-source-law-promotion.txt. The subsequent 19-command main core gate passed; see
+phase-10d-source-law-core-result.txt. The isolated track-mode repair is excluded.
+
+Actual final test output:
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 24.13s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 39 tests
+test conversion::project::complete::tests::actual_root_creation_anchors_cannot_replace_deleted_source_dispositions ... ok
+test conversion::project::complete::tests::actual_return_effect_discard_reports_the_complete_source_value ... ok
+test conversion::project::complete::tests::actual_empty_patch_module_and_connection_arrays_map_to_checked_empty_native_pools ... ok
+test conversion::project::complete::tests::actual_rejected_rgb_preserves_default_and_disposes_each_source_component ... ok
+test conversion::project::complete::tests::actual_mod_grid_unit_object_variants_project_their_null_payload_coordinates ... ok
+test conversion::project::complete::tests::actual_extracted_automation_targets_name_native_owner_and_parameter_fields ... ok
+test conversion::project::complete::tests::actual_scalar_graph_description_and_axis_rejections_keep_retained_siblings ... ok
+test conversion::project::complete::tests::real_collapsed_empty_expression_preserves_each_default_value_without_claiming_loss ... ok
+test conversion::project::complete::tests::actual_empty_note_configs_positions_and_interval_elements_have_precise_source_rows ... ok
+test conversion::project::complete::tests::actual_rejected_tag_containers_and_owner_pools_report_every_discarded_child ... ok
+test conversion::project::complete::tests::actual_sampler_object_reference_members_and_missing_node_bodies_have_source_dispositions ... ok
+test conversion::project::complete::tests::actual_script_rejected_maps_names_and_values_keep_valid_saved_siblings ... ok
+test conversion::project::complete::tests::actual_non_rejected_default_paths_do_not_gain_invalid_value_omissions ... ok
+test conversion::project::complete::tests::actual_exponential_string_preserves_curve_kind_and_defaults_only_missing_strength ... ok
+test conversion::project::complete::tests::actual_arrangement_rejections_do_not_erase_retained_sibling_fields ... ok
+test conversion::project::complete::tests::actual_inline_automation_points_keep_source_fields_and_explicitly_reject_only_bad_values ... ok
+test conversion::project::complete::tests::real_focus_rejection_keeps_scalar_pairs_and_explicitly_omits_invalid_compounds ... ok
+test conversion::project::complete::tests::actual_patch_settings_discarded_canvas_and_invalid_values_keep_source_provenance ... ok
+test conversion::project::complete::tests::real_empty_credit_and_song_records_and_unknown_credit_subtrees_are_accounted_for ... ok
+test conversion::project::complete::tests::rich_complete_source_requires_every_actual_leaf_disposition ... ok
+test conversion::project::complete::tests::real_transport_object_and_positional_values_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::actual_sidechain_source_and_rejected_compounds_have_distinct_dispositions ... ok
+test conversion::project::complete::tests::real_scalar_owners_cover_compound_omissions_key_range_and_both_rgb_shapes ... ok
+test conversion::project::complete::tests::actual_note_grid_metadata_tracks_retained_rejected_and_empty_source_values ... ok
+test conversion::project::complete::tests::real_focus_fallback_and_missing_or_empty_source_pool_keep_the_actual_decisions ... ok
+test conversion::project::complete::tests::real_empty_global_invalid_global_and_invalid_song_have_source_owned_dispositions ... ok
+test conversion::project::complete::tests::actual_root_script_empty_saved_maps_use_logical_parameters_without_exposing_state ... ok
+test conversion::project::complete::tests::real_rejected_note_blocks_and_note_pool_have_complete_discard_decisions ... ok
+test conversion::project::complete::tests::real_transport_empty_records_and_rejected_compounds_do_not_use_creation_shortcuts ... ok
+test conversion::project::complete::tests::real_hosted_parameter_container_rejection_covers_actual_scalar_and_compound_inputs ... ok
+test conversion::project::complete::tests::whole_value_decision_cannot_be_replaced_by_a_direct_execution_omission ... ok
+test conversion::project::complete::tests::actual_graph_discarded_modules_and_partial_position_repairs_have_complete_source_rows ... ok
+test conversion::project::complete::tests::actual_transport_mod_grid_and_send_default_anchors_cannot_complete_source_leaves ... ok
+test conversion::project::complete::tests::actual_send_fields_and_rejected_subtrees_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::actual_mod_grid_rgb_empty_bodies_and_rejected_fields_have_explicit_dispositions ... ok
+test conversion::project::complete::tests::source_law::vestigial_note_track_never_becomes_editor_lane_or_native_ownership ... ok
+test conversion::project::complete::tests::source_law::optional_hex_colors_preserve_rgba_or_report_the_actual_rejection ... ok
+test conversion::project::complete::tests::source_law::legacy_allocation_counters_are_explicit_loss_and_never_native_allocation_authority ... ok
+test conversion::project::complete::tests::source_law::category_codes_follow_the_v1_load_law_through_the_complete_producer ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 342 filtered out; finished in 2.50s
+
+
+Clippy:
+    Checking synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 5.80s
+
+Formatting: terminal status 0, no output.

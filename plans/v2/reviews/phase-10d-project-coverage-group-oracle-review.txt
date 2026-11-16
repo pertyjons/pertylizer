@@ -1,0 +1,28 @@
+I found **no blocking defect** in either repaired test. I only read the files; I ran nothing. Apart from the two changed blocks below, both files match the baseline exactly.
+
+## What changed and why it holds
+
+**`native_builtin_projects.rs:337-353, 383-405` (the test)**
+- **Root losses are still pinned.** They stay limited to the same three templates and indices (lines 318-322), with path, original value and `InvalidTopology`. Line 401 compares the exact set.
+- **Child losses are pinned separately.** The expected child rows are built from the same serialized port the root comparison uses (line 345). `ExposedPortState` has three scalar fields (`patch.rs:219-225`), and line 350 checks that assumption. Each field's path is `{root}/{key}` with its original value, compared exactly at lines 402-405.
+- **Missing or extra losses fail the test.** Any omitted row under `/groups/0/exposed_` with a reason other than `InvalidTopology` or `DependentOmission` panics (line 394). The two outcomes below both fail the set comparison:
+  - A root dropped with `DependentOmission` lands in the child set at a path that doesn't end in `/{key}`.
+  - A missing child, or a stray child in another template (such as AM Synthesis), leaves the sets unequal.
+- **The production path matches what the test expects.** In complete-project mode, `emit_group_rows` calls `omit_interpreted_value` for every omitted row (`groups/reporting.rs:130-133`). That records the root with the producer's reason, then adds one `DependentOmission` row for each leaf under it (`report.rs:921-944`). `original()` reads the captured value at the row's own path (`report.rs:514-523`), so each child row carries its own scalar, which the test then compares.
+- **Retained checks are unchanged:** single group, name, member count, the call to `check_group_ports`, and the ordered input/output label lists. If an omitted port were wrongly kept, the label lists would catch it (they filter out omitted indices).
+
+**`native_builtin_oracle.rs:186-207` (`check_group_ports`)**
+- **The skip is narrow.** It only fires for a `{prefix}{index}/module_id` row whose action is exactly `DependentOmission`, and only if its own parent `{prefix}{index}` has an `InvalidTopology` row. Otherwise it panics. Any other non-`Exact` action still reaches the "unmapped port node" panic.
+- **Retained ports are still protected.** The `Exact` checks are unchanged: node destination, port destination and label destination share one native prefix, the native pointer values match, and node identity matches the module mapping. Line 277 still requires the checked count to equal the actual count. So a native port whose `module_id` row was skipped as dependent leaves `checked` short and fails.
+- **The skip can't hide a missing root.** The oracle requires the parent row, and the test pins the exact root set.
+- **The member check is unchanged** (lines 161-169). `check_group_ports` has one caller (`native_builtin_projects.rs:418`).
+
+## Non-blocking residuals
+1. **Identical duplicate rows would go unnoticed.** Both loss collections are `BTreeSet`s, so two identical `(path, original)` rows collapse into one. The root comparison already had this limit; the new child set extends it to children. It matters because `record_at_interpreted` (`report.rs:882-902`) also expands leaves when `self.captured` is set. I didn't confirm whether the complete-project path that `check_project` uses can have `captured` set, or whether the report rejects duplicate paths (I found no such guard by search). Counting with a multiset would close the gap.
+2. **The oracle doesn't require the parent's `label` and `port` children.** This is fine, because the test's exact child set pins them for every caller that exists today.
+
+## Not inspected, and not accepted
+- I didn't run the builtin test, so whether it passes is still open.
+- I didn't trace the per-template production reason to the specific `groups.rs` and `references.rs` producers again. I relied on the prior review's acceptance for that.
+- I haven't checked whether `captured` is set in this mode (residual 1).
+- I'm not accepting full 10D, source-law completeness, or any gate results.

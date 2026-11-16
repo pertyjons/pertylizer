@@ -1,0 +1,24 @@
+I found no defects in the ordering-hole repair. I only read the code; I ran nothing, and I'm not assuming the result of the verification that's still running.
+
+**Order check (`track_set.rs:114-130`)**
+- `prepare_project_tracks` runs `check_allocation` first, then returns `NotesNotReserved` when `owners.note_owners().is_none()`.
+- Both steps happen before `retained_instruments`, `empty_pool_projection` and `reserved_ordinals` (line 130). So when notes are missing, no `TrackSetTrace` and no `source_reserved` set is ever built.
+
+**The guard can't change after it's captured**
+- `ReservedProjectOwners.notes` is `pub(super)`. The only write is in `note_owners.rs:338`; the read at `:276` is the single-assignment check.
+- `reserve_project_note_owners` takes the owner book by value. It checks the batch and authority, refuses `AlreadyReserved` if notes are already set, and sets `Some` even when the pool is empty. `ReservedProjectOwners` is not `Clone`.
+- So once tracks pass the new check, the note book is installed and can't be replaced or extended. The ordinal set copied into the trace stays complete for the rest of staging.
+- The note book's batch identity comes from the same batch that `check_allocation` checked, so there's no separate batch mismatch.
+- `reserved_ordinals` has only one caller (`track_set.rs:130`), and it is guarded.
+
+**Fixtures and the refusal test**
+- Every `prepare`/`prepare_project_tracks` call in `project_track_set.rs` uses a fixture built by `with_note_reservations`, which reserves notes first. That includes the foreign-batch, field-limit and unavailable-pool checks at lines 173, 544 and 579.
+- `project_root_composition.rs` reserves notes (line 99) before preparing tracks (line 140). No other caller exists.
+- `tracks_refuse_to_capture_an_incomplete_note_reservation_guard` uses a plain `Fixture::new` with notes not reserved and a valid batch, and expects `NotesNotReserved` exactly. Since that's an error, no trace can exist for the "reserve notes after tracks" order the earlier review described.
+
+**Eight-feature driver (`crate_boundary.rs:2196`)**
+- `project_track_set` lists 11 names, which match the file's 11 `#[test]` functions one-to-one, including the new refusal test. The summary line expects `11 passed`.
+- The driver checks each `test <name> ... ok` line plus that summary for every selected feature set.
+- Also checked: the 7 `project_note_owners` names match that file.
+
+One harmless leftover, not a defect: `reserved_ordinals` (`reservations.rs:186`) still treats missing notes (`None`) as an empty set. Its only caller now refuses that state, so this only matters if someone adds a second caller inside the module.

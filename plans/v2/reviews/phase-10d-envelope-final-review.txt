@@ -1,0 +1,37 @@
+I found one blocking defect, in the `sort_all_objects` change. The five repairs from the earlier review all hold up. I only read code; I couldn't build or run anything with the tools I had.
+
+## Defect
+
+**Blocking: canonical bytes and the digest still depend on a serde_json feature, `arbitrary_precision`.**
+
+`encode_envelope` (`format.rs:336-344`) and `SemanticProjectDigest::of` (`format.rs:356-358`) first convert the document to a `serde_json::Value`, then print that. Sorting the keys fixes the `preserve_order` problem. But the conversion also changes how every f32 is written, and the result depends on a different feature:
+
+- **What happens to an f32.** Converting an f32 into a `Value` goes through `Number::from_f32` (serde_json 1.0.151, `number.rs:323-339`).
+  - Normally, it widens the value to f64, so `0.1f32` is written as `0.10000000149011612`.
+  - With `arbitrary_precision` enabled, it keeps the short f32 form `0.1`.
+  - Writing the document directly, without the conversion, always gives `0.1`.
+- **Where this hits.** The document has many f32 fields: `Pan`, `CanvasCoordinate`, `ViewZoom` and all the `scalar_unit!` types in `values.rs`. So both the envelope bytes and `SemanticProjectDigest` change if any crate in a consumer's build turns on `arbitrary_precision`. That is the same kind of feature unification the new comment says the code is protected against.
+- **Why the tests miss it.**
+  - Reading the file back still gives the same values: `parse_scalar` rounds the long form back to the same f32.
+  - The round-trip and digest tests (`tests/format.rs:31-56`, `:268-291`) run under one feature setting, so they can't see the difference.
+- **Side effect.** The document part of the envelope no longer uses the same number text as the direct path that 10A treats as canonical.
+- **What I checked.** No manifest in the workspace or the probes enables `arbitrary_precision`. I didn't check whether any transitive dependency enables it.
+- **Where the problem comes from.** `preserve_order` only changes how `serde_json::Map` is stored. Writing structs and `BTreeMap`s directly is already independent of it, and I found no `Value` or `Map` among the types that make up the document. So the conversion to `Value` is what made sorting necessary in the first place, and it is also what brings in the `arbitrary_precision` dependence.
+
+## The five repairs: confirmed
+
+1. **Depth ceiling and the 10A document.**
+   - The doc comment, the error text, the probe's 129 check and the 10A boundary document (lines 44-47) all agree now.
+   - The hash-pinned record `phase-10a-canonical-json-quality-results.json:1066` still says 64. That is historical evidence, and the document now describes it as the original 10A cap.
+   - At depth 128, `dispatch_envelope` works:
+     - serde_json skips over raw values with a loop (`ignore_value`, `de.rs:1102`), which doesn't count nesting.
+     - The document is parsed with a fresh parser, so it can be at most 127 levels deep, which is below serde_json's own limit.
+   - The plain `decode_json` limit is disclaimed accurately.
+2. **Typed path errors.** `"../escape"` is now checked as `AssetDeclaration(id)` (`tests/format.rs:255-257`).
+3. **Wrong-bank encoding and two reversed IDs.**
+   - Wrong encoding: the replacement bank has the same IDs. `CanonicalAssets::get` returns `EncodingMismatch`, which surfaces as `AssetContent`. If that check regressed, the test would still fail, because the byte lengths match and validation would return `Document` instead.
+   - Reversed IDs: two distinct, reversed IDs give `AssetDeclaration` (`:387-392`).
+4. **`Unsupported` for unknown versions.** A non-native `format` is rejected before the version is parsed. A non-number native version and a non-string V1 version both map to `Unsupported`. All four inputs are covered (`:79-81`).
+5. **`AssetRecord` deserialization.** `AssetRecord` is now `Serialize` only. Its fields type is private, so the only way to read one goes through `Strict` and `try_from`.
+
+This covers only the initial JSON/digest slice, not phase exit.

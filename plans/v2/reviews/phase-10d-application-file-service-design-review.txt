@@ -1,0 +1,37 @@
+## Verdict
+
+Not acceptable as written. Steps 1–2 have no blocking contradiction. Step 3 contradicts the current host code, and steps 4–5 leave the V1-to-canonical transition without falsifiable obligations. This was a read-only consultation: nothing was run and no gate was executed.
+
+## Blocking: disabled recovery with manual save
+
+1. **Manual save cannot both work and never invoke recovery.** `publish_request` calls `recovery_slot` twice and `recovery_exists` before `write_project`, then `retire_recovery` after it (`save/publication.rs:87-96`, `:193`). An erroring disabled method aborts the save; a succeeding one is the "discover" the frame forbids. Step 3 names only a backend policy, not the host call sites that must branch. Other call sites: `lifecycle.rs:326-330` and `:374`, and `recovery.rs:76`, `:149`, `:178`, `:221`, `:289`.
+
+2. **"Disabled recovery methods that fail if invoked" is not observable.** Discard close turns a discovery error into `warning` and still succeeds (`lifecycle.rs:341-346`). Retirement errors become `RecoveryCleanup::Failed` receipts. A control with erroring methods passes while they were invoked.
+
+3. **"Immutable policy" has no stated observable.** `SaveBackend` methods take `&mut self`; the frame does not say where the policy is sampled or what makes a later different answer impossible.
+
+4. **The falsifier ignores the live V1 recovery store.** The GUI autosaves `create_project_from_app()` keyed by `current_project_path` (`autosave_flow.rs:91-180`), and `mark_saved()` retires that snapshot (`egui_backend.rs:823-826`). Startup offers snapshots by mtime (`recovery.rs:134-145`). Nothing says what this store does while a canonical document owns the GUI.
+
+## Blocking: V1-to-canonical GUI transition
+
+5. **No retirement witness exists for the V1 incumbent.** `prepare_native_replacement`, `begin_import` and `prepare_import_replacement` all require a registered session and a `RecordingOwner`; V1 GUI state is neither. The only incumbent-free entries are `create_initial`, cold `open_native` and `open_recovered`, so a first V1 import must replace a freshly minted untitled document. That document's ledger is the "empty unrelated ledger" step 5 disqualifies. The only V1 quiescence today is two queued commands returning a send flag (`v2_flow.rs:140-142`). "Publication without real runtime retirement" names no artifact for V1.
+
+6. **"Qualified owner/runtime adapters" names no qualification.** Every `CaptureBackend` and `CaptureRuntimeBackend` impl is under `tests/` or a test module; REV-P10B claims no product runtime API. GUI native open/save is the first product consumer, which triggers P10C-R001/R002, P05-R002's GUI gate and P04-R004. The frame defers GUI authoring without saying whether these are discharged, pulled forward or scoped out.
+
+7. **Post-commit ownership is undefined.** V1 song, session, undo, dirty marker and sample library persist, and V1 writers stay reachable: `save_current_project_outcome` (`project_flow.rs:1008`), MCP `do_save_project` (`mcp_bridge.rs:921`), `service_mcp_project_requests`, and `enable_from(create_project_from_app)`. No falsifier covers a V1 writer reaching a native-owned path, the V1 `*` marker speaking for a canonical document, or what the V1 panels show.
+
+8. **The existing flow destroys V1 state before success is known.** "Don't Save" calls `mark_saved()` before the pending action runs (`project_flow.rs:1083-1085`). `load_recent_project` clears the sample library, tears down the engine, logs an apply failure, then marks saved anyway (`:868-904`, `:956-959`). A failed native or import request routed through these `PendingAction`s violates "incumbent unsaved state available" and "false clean marker". The acceptance list has no V1-incumbent failure control.
+
+9. **Native files written here become unopenable at the next step.** The slice writes version 2; the approved version 3 refuses version 2 with no converter. The dependency edge is unconditional, and the frame does not bound reachability of the GUI save route before version 3.
+
+10. **Cross-format dispatch has no falsifier.** Native normalizes to `.ptz.zip`, which is V1's `BUNDLE_EXTENSION` (`project.rs:174`). V1 `load_file` sends any ZIP to the bundle loader (`project.rs:250`), which serves recent files, MCP and headless render. Two cases are unstated: overwriting the imported V1 source at its own name, and Save silently retargeting a native file opened under another name (`publication.rs:59-62`, `:150`).
+
+## Non-blocking proof obligations
+
+- **Non-regular inputs:** "reject before opening" is check-then-use, and the durable writer assigns namespace coordination to an unnamed caller (`io/atomic/durable.rs:33-35`).
+- **GUI save outcome:** `SaveOutcome` has three states (`project_flow.rs:13-21`); replaced-without-durability is exercised only at adapter level.
+- **Synchronous load:** `prepare_native_replacement` reads and compiles with the incumbent moved in (`native.rs:214-249`); no thread or time bound is stated.
+
+## Stopping rule
+
+Findings 1–10 are false claims or holes an implementer cannot fill from the frame. Not read: `RecordingOwner` internals, `project_apply.rs`, `lowering/app`.

@@ -873,16 +873,16 @@ pub enum PreparationFault {
         /// The dangling reference.
         sample: crate::sample::SampleRef,
     },
-    /// A zone's sample was recorded at a rate other than the stream's (ADR-0026).
+    /// A zone's prepared PCM has a rate other than the stream's (ADR-0026).
     ///
-    /// Refused by name rather than played at the stream's rate: V1's speed formula never
-    /// read a source rate either, so the mismatch would play mis-pitched on both engines,
-    /// and resampling or a rate ratio is a decision with no consumer yet.
-    #[error("its zone's {sample} was recorded at {recorded} Hz for a stream at {stream} Hz")]
+    /// Refused rather than retagged or converted on the audio thread. A cold
+    /// authoring consumer may derive renderer-rate PCM from canonical source
+    /// audio, but the result must match its labelled rate, which must equal the stream's.
+    #[error("its zone's {sample} was prepared at {recorded} Hz for a stream at {stream} Hz")]
     SampleRateMismatch {
         /// The sample.
         sample: crate::sample::SampleRef,
-        /// The rate it was recorded at.
+        /// The prepared image's rate.
         recorded: crate::quantities::SampleRate,
         /// The stream's rate.
         stream: crate::quantities::SampleRate,

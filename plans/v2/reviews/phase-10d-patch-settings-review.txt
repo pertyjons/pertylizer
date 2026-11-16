@@ -1,0 +1,37 @@
+I found no blocking defects in the declared patch-settings scope. There are two low-severity findings below; neither breaks your declared falsifier. I used Read, Grep and Glob only, did not delegate, and did not open `.codex/`. I also did not run anything, so I have not checked your pass counts.
+
+## Findings
+
+**L1 — Retained order references are reported as "normalized: source_type" even when nothing changed.** `patch_settings.rs:163-167` records every retained request as `Normalized(SourceType)`. `patch_settings.rs:189` does the same for the parent `/channel/insert_order` row whenever the order array exists and is not the empty/empty case.
+- **Falsifier:** modules `chr-1, chr-2, chr-3` with `"effect_chain_order":["chr-1","chr-2","chr-3"]`. Each entry lands at the same native index, nothing is appended and nothing is dropped. The report still says a V1 type law normalized every entry and the whole list.
+- **Precedent:** the graph converter reports the same kind of mapping (module address string to native node ID) as Exact, for both module ids and connection endpoints (`graph_parts.rs:527-532`, `graph_parts.rs:959-960`).
+- **Suggested fix:** report Exact for retained entries and for a complete permutation with nothing appended. Keep a normalization only when the V1 reorder actually changes something (unmentioned nodes appended, or entries dropped). If you keep a normalization there, `SourceSetter` describes it better than `SourceType`.
+- This is the same kind of attribution issue as the earlier signed-zero finding. It needs no wire change, and the final order and native values are correct.
+
+**L2 — One work-log claim is too strong (`phase-10d-work.md`, settings/order paragraph).** It says "Invalid identities/values, unknown source IDs, omitted declarations, voice-graph references and repeated requests receive separate dispositions."
+- In the code, unknown IDs and invalid identities get the same omission, `invalid_identity`. That covers undeclared IDs (`patch_settings.rs:145-146`), unparseable addresses (`:142-143`) and empty strings (`:418`).
+- The test confirms it: `"chr-99"`, `"bad"` and `""` (rows 4, 5 and 6) all assert `invalid_identity`.
+- The behaviour is acceptable, since the closed `Omission` enum has no separate undeclared-reference tag and adding one would change the wire format. Only the sentence needs fixing: say that invalid and undeclared references share `invalid_identity`.
+
+## What I checked and found correct
+
+- **Embedded-project-only ownership:** you can only get prepared settings through the reserved project owners, a live matching allocation batch and its authority (the census check must then give a unique source owner). A missing patch gives `MissingPatch`; a non-record patch gives a shape error. V1 also requires `patch` on instruments (`patch.rs:876`).
+- **Source defaults vs native defaults:** this matches V1. `Patch.settings` defaults when missing (`patch.rs:104`), and the settings fields use `#[serde(default)]` without `deny_unknown_fields`. Explicit `null` or wrong types for `settings`, `octave_offset` and `effect_chain_order` are refused by V1 and become native defaults. A missing record or member, `{}` or `[]` becomes the source default at the missing-member or owning-record coordinate.
+- **Paths and unknown fields:** the `PatchSettings` field list (`records.rs:135-142`) matches the V1 field order and is guarded by the declaration-order check. Positional coordinates are correct (`/instruments/0/21/10` for settings, `/2` for `octave_offset`). Unknown object fields and positional tails are reported as `unknown_field`. The four ignored fields are reported only when present.
+- **Bounded order prepass:** every row is counted before any filtering (`[null,null]` with a limit of 1 gives `OrderLimit`).
+- **Comparison with V1:** `apply_patch` adds effects in `patch.modules` order and skips visualizers and invalid ids (`session.rs:1139-1158`). `install_instrument` drops ids that fail to parse and calls `set_slot_order` only for a non-empty list (`project_apply.rs:889-909`). `set_slot_order` puts requested slots first, ignores repeats and unknown ids, and appends the rest in existing order (`effect_chain.rs:320-329`). `bind_graph` follows the same rules.
+- **Aliases:** V1's module-id parser and the native address parser behave the same way, so `chr-01` and `chr-+2` resolve identically.
+- **Stale prefixes:** a module whose id prefix differs from its declared type goes to the graph for its declared type in both V1 and native.
+- **Original order is immutable:** it is a private field filled at binding time (`graph_parts.rs:514-516`) and cannot be changed through the public `GraphParts`. Binding also requires the effect node set to exactly equal the declared effect nodes.
+- **One test limitation (not a defect):** node IDs are allocated in increasing declaration order, so no test can tell "uses declaration order" apart from "sorts by node ID". That part of your falsifier is settled by reading the code, which does use the captured declaration order.
+- **Observation modules:** they keep their native authoring order. `graph_parts/reporting.rs:71-78` still owns the `v1_project_observation_not_installed` diagnostic, and nothing else in the conversion code touches `insert_order`.
+- **Binding, apply and report checks:**
+  - Binding requires the same source, patch scope, graph targets and voice/effects graph ids.
+  - `apply_to` checks everything before changing the instrument.
+  - The report checks the version (4 or later), the source, the instrument found by its native id, the effect node set, the full order and the preview octave, and marks itself failed on any error.
+  - Document validation separately requires the insert order to be a permutation (`document.rs:904-912`).
+- **V1 oracle and registration:** the oracle runs for both source versions and covers i32 extremes, absent/`{}`/`[]` settings, and repeated, invalid, unknown and alias requests. `crate_boundary.rs` pins `best_effort_project.rs` to its single includer, and the six registered test names match `tests/patch_settings.rs` exactly.
+
+## Stopping rule
+
+Nothing here breaks the declared falsifier. The final insert list always follows the V1 rule and keeps every retained effect. Owners are never guessed, colliding declarations are never silently picked, and binding, apply and report failures all fail closed. L1 and L2 are fixable by the author (report attribution and work-log wording) and do not block acceptance.

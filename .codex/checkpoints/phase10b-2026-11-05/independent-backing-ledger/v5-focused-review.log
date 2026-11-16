@@ -1,0 +1,25 @@
+**The V5 rule closes the remaining V4 minor at InstalledUnconfirmed. I found no new defect: no custody contradiction, no sizing contradiction, and nothing that blocks under the stopping rule.**
+
+I only read the two checkpoint files and the exchange and recovery paths in `crates/synth_engine_v2/src/stream/mixed/transfer/continuation.rs`. I ran nothing, edited nothing, delegated nothing and used no MCP tools.
+
+**Checks against the code**
+
+- **Sizing old metadata at preparation is sound.** The only code that writes the control's `plan`, `stream`, `compiled_slots`, `live_slot` and `partition` is the swap in `exchange` (`continuation.rs:129-135`). So the copy left over at InstalledUnconfirmed is exactly what Ucontrol measured from the current control at preparation, including the `compiled_slots` capacity. A second preparation can't overwrite a pending one, because it is refused while `continuation_pending` is set (`continuation.rs:273`).
+- **The old>new and new>old falsifiers are both covered.**
+  - After Unpublished recovery, the leftover is the unused new copy.
+  - After InstalledUnconfirmed recovery (`:672`), the leftover is the old copy.
+  - The Weak token that has run out is kept (`:675-677`).
+  - Ucontrol is the sum of old copy, new copy and Weak view, so it covers whichever copy is left over, whichever is larger. Neither packet drop nor recovery releases it.
+- **The old active-state loan no longer has a gap.**
+  - Recovery requires a strong count of 0 (`:646`), and `_custody` is the packet's last field (`:159-160`). So the old renderer state the packet held after install has already been destroyed.
+  - The surviving old plan and partition views live only in the leftover copy, which Ucontrol now covers in full.
+  - The line 40 wording "Unew becomes current-state fee" can no longer underfund the leftover however it is read. My V4 finding is resolved.
+- **The handover to the next preparation is exact.** No error return happens after `:509`. When the next preparation succeeds, both the old leftover copy (`:509`) and the old Weak allocation (`:517`) have been destroyed. When it is refused, both remain. The host can therefore tell from the returned result when to release the old Ucontrol, after the new Ucontrol was paid upfront.
+- **Collection and cancellation are consistent.** The control keeps neither copy (`:559-561`, `:601-603`). Line 37's "move only the fees matching actually returned metadata/custody" and line 59's "transfer the unchanged conservative envelope" therefore describe the same action. The Weak allocation stays alive through the packet's `_custody` until the retired wrapper is dropped, and the moved Ucontrol covers that.
+
+**Optional (not defects)**
+
+- Line 37's "move only the fees matching" could say that, after collection or cancellation, this is the whole Ucontrol envelope, so it can't be read as allowing Ucontrol to be split. Line 59 already forbids a smaller successor-only fee, so this is wording only.
+- Line 38's "retired transition credit" for the old metadata is now satisfied by the moved Ucontrol together with the old active-state loan. Naming Ucontrol there would match line 40.
+
+**Not checked:** I didn't look at the new independent `size_of` header assertion, and I make no claim about test or Clippy results. The rerun you describe is still needed before commit.

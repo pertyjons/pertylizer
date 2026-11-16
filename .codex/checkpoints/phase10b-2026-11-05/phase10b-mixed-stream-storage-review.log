@@ -1,0 +1,18 @@
+I found no blocking defects in the ten declared paths. I read the frame, the paths file, both new `storage.rs` files, `storage_tests.rs`, the `open` body and the `PreparedRenderer` and mixed owner structs; I did not run any tests or gates.
+
+**Falsifiers checked:**
+- **The quote is pure.** `for_binding` only reads metadata. The test checks that it makes no allocations, and it issues no epoch, identity, renderer or buffer.
+- **No discounted alias.**
+  - **Partition:** the control, the audio half and the renderer's `mixed_partition` each hold one, which is 3 views. The audio getter charges the renderer's copy through `renderer.retained_backing_bytes()` plus its own field, and the control getter charges one. That totals 3, matching the quote's `0..3` loop and the test's strong count of 3.
+  - **Controllers:** the control and audio each hold one when the mixed feature is on, 0 when it is off. The struct fields, `controller_views()` and the getters all use the same `cfg`.
+  - **Source policy:** both minters' getters charge the full policy, and `IdentitySplitStorageQuote` counts it once per minter.
+- **Renderer getter covers everything it owns.** It charges all 21 `Vec` fields of `PreparedRenderer`, each `Box<[f32]>` history payload at its length, the registry, the producer runtime and the optional partition. `DiagnosticsReport` and `RehearsalCounters` own no heap memory, so nothing is missed.
+- **The binding is not consumed early.** `prepare_tokens` runs before `binding.into_parts()`, and every error path returns the original binding. If the second buffer fails, the first is dropped inside `prepare_tokens` before the failure `Box` is allocated.
+- **The failure `Box` is counted additively.** The tuple size is added to the construction bound. The renderer and minters are still alive when `Box::new` runs, so adding (rather than taking a maximum) is correct.
+- **The note-script refusal still comes first**, before the epoch is issued or the quote is computed.
+- **Exclusions match the docs.** The plan views and the stream's deep backing are left out. The compiled slots use the binding's actual capacity, and the control getter reads the same moved `Vec`.
+
+**Non-blocking findings:**
+1. **Untested claim.** `both_compiled_buffer_failures_return_the_original_binding_and_free_new_owners` checks only the leftover bytes (`bytes_current == size_of::<Box tuple>`). It never checks `measured.bytes_max <= quote.construction_backing_bound()` on the refusal path. The additive failure-`Box` term exists for exactly that path, and the success-path test cannot reach it, so that part of the bound has no test. The reasoning suggests it holds; the test simply doesn't show it.
+2. **Duplicated mapping (nit).** `split_error` in `stream/mixed/storage.rs:15` is the same as the inline `IdentitySplitError` mapping in `open` (`stream/mixed.rs:4204-4211`). `open` could call it, so the two can't drift apart.
+3. **Older behaviour, not this slice.** If the quote refuses, one stream epoch is already spent (`issue_epoch` comes before `for_binding`). Later refusals in `open` did the same before this change, so this is not a regression.

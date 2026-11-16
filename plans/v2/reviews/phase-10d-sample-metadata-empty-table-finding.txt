@@ -1,0 +1,23 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 47.36s
+     Running tests/project_root_composition.rs (target/debug/build/synth_project_v2/478a99fa585d94ea/out/project_root_composition-478a99fa585d94ea)
+
+running 2 tests
+test complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions ... FAILED
+test complete_conversion::resource_review_mod_grid_compound_sampler_reference_has_complete_dispositions ... ok
+
+failures:
+
+---- complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions stdout ----
+
+thread 'complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions' (766670) panicked at crates/synth_project_v2/tests/support/project_complete_conversion.rs:416:10:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("metadata.json"), pointer: JsonPointer("/samples") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p synth_project_v2 --test project_root_composition`

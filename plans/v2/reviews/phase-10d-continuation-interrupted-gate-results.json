@@ -1,0 +1,76 @@
+[
+  {
+    "command": [
+      "python3",
+      "-B",
+      "scripts/check_v2_docs.py",
+      "--evidence"
+    ],
+    "exit_code": 0,
+    "seconds": 21.9,
+    "log": "plans/v2/reviews/phase-10d-continuation-interrupted-gate-01.txt",
+    "original_log": "/tmp/pertylizer-10d-completion/continuation-repaired-gate/01.log"
+  },
+  {
+    "command": [
+      "python3",
+      "-B",
+      "-m",
+      "unittest",
+      "scripts/test_check_v2_docs.py"
+    ],
+    "exit_code": 0,
+    "seconds": 0.28,
+    "log": "plans/v2/reviews/phase-10d-continuation-interrupted-gate-02.txt",
+    "original_log": "/tmp/pertylizer-10d-completion/continuation-repaired-gate/02.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "fmt",
+      "--check"
+    ],
+    "exit_code": 0,
+    "seconds": 7.67,
+    "log": "plans/v2/reviews/phase-10d-continuation-interrupted-gate-03.txt",
+    "original_log": "/tmp/pertylizer-10d-completion/continuation-repaired-gate/03.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "build",
+      "--workspace"
+    ],
+    "exit_code": 0,
+    "seconds": 12.88,
+    "log": "plans/v2/reviews/phase-10d-continuation-interrupted-gate-04.txt",
+    "original_log": "/tmp/pertylizer-10d-completion/continuation-repaired-gate/04.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "clippy",
+      "--workspace",
+      "--all-targets"
+    ],
+    "exit_code": 0,
+    "seconds": 8.65,
+    "log": "plans/v2/reviews/phase-10d-continuation-interrupted-gate-05.txt",
+    "original_log": "/tmp/pertylizer-10d-completion/continuation-repaired-gate/05.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "clippy",
+      "-p",
+      "pertylizer",
+      "--all-targets",
+      "--features",
+      "v2-lowering"
+    ],
+    "exit_code": 0,
+    "seconds": 3.62,
+    "log": "plans/v2/reviews/phase-10d-continuation-interrupted-gate-06.txt",
+    "original_log": "/tmp/pertylizer-10d-completion/continuation-repaired-gate/06.log"
+  }
+]

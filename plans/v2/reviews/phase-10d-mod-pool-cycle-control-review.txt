@@ -1,0 +1,23 @@
+**Verdict: not accepted.** Two of the three repairs close cleanly. The third is correct in the code, but its regression test passes for an unrelated reason, so the work record's claim that a control pins it is false. I read the code myself, ran nothing, changed nothing and didn't open `.codex/`.
+
+### Blocking
+
+**The `to_port` cycle-history test doesn't actually test the repair** (`tests/project_mod_grids.rs:533-552`)
+- The test makes node 20 an LFO and sends the reverse cable to node 10, also an LFO, on input `reset`.
+- The LFO's ports in `conversion/catalogue.json:1595-1614` are only `retrigger`, `rate_cv` and `out`. No `reset` port exists anywhere in the catalogue.
+- So the reverse cable is always rejected at the port check (`topology.rs:203-205`), with the same `InvalidTopology` row at `/connections/1`. The pre-repair code, which recorded no history for the first cable, produced exactly the same empty `edges` and the same row. The test can't tell the two apart.
+- This makes the work record's line "Controls pin … rejection of the reverse cable after a malformed forward cable with an unknown input name" false as evidence for the repair. (The previous review's example also used `reset`.)
+- **Fix:** use a real LFO input such as `rate_cv` or `retrigger` on the reverse cable. Without the history edge 10→20 that cable would be kept; with it, the cycle check (`reaches(10→20)`) rejects it. The test then fails on the old code and passes on the new.
+
+### Checked, no defects found
+
+- **Repair 1 (capability name):** a malformed cable now gets only `native_mod_grid_conservative_topology_recovery` (`mod_grids.rs:552-558`). The unreadable-node capability name no longer appears anywhere in production code, so the test's absence check (line 521) can't fail. The presence check (line 520) and the `/connections` SourceRepair row are real checks.
+- **Repair 2 (one body omission):** `config.rs:290-296` skips the DependentOmission row when an Omitted row already exists at the same body path. `targets.rs:282-284` writes InvalidValue at exactly that path. Unknown-field rows go to child paths, so they don't interfere. Both the named body (`{"amount","combine"}`) and the empty positional body (`[]`) assert exactly one Omitted row, with reason InvalidValue. The old code would have produced two rows, so this test does catch the bug. The unresolved-Instrument case still gets DependentOmission.
+- **Repair 3 (code):** `topology.rs:116-142` records history only when `to` is readable and declared.
+  - A known Target source is refused, and so is a known but undeclared `from`.
+  - A readable input that is already claimed is refused, and so is a cable that would close a cycle.
+  - An unknown `to_port` leaves the input unclaimed while still recording the `from→to` edge.
+  - No IDs or port names are invented. Extra history and claims can only reject more later cables, which is what "conservative" should mean.
+- **The two malformed-writer cases** (`from:"bad"` and `from_port:false`) each fail on the old shadowing behaviour, check that the actual V1 Song decoder refuses the input, and assert one kept edge.
+- **Test count:** still nine tests, and the names in `crate_boundary.rs` match. `AudioTap` still stops with Pending before child allocation (`config.rs:336`).
+- **Work record:** it keeps the findings and makes no claim that Mod Grid or Phase 10D is complete.

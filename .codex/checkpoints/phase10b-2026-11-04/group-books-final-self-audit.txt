@@ -1,0 +1,14 @@
+Both independent Claude reviews terminal0; no live readers. Initial low findings
+reported before repair; focused reread accepted repairs, one comment-only finding
+reported before cleanup. Final source differs from focused reviewed hashes ONLY:
+- schedule/groups.rs preflight NoteOff nestedif becomes equivalent guardedmatch
+  as Clippy requires. Guard executes close_at once, unmatched still same error;
+  matched release falls through wildcard with same book mutation as nestedif.
+- schedule.rs comment now distinguishes group preflight from legacy pass2minter.
+No conclusion/contract/safety/method change; author self-audit per AGENTS rule6,
+no further broad/focused review restart required. Final hashes adjacent. Current
+Clippy0 and full mixedlib1474pass/2existingignored. Other final gates underway.
+Source policy/fees/production integration/full10B STILL OPEN; executionfence intact.
+User authorizes cargo clean when appropriate. After final gates/log archival,
+clean workspace target (currently154G) and record reclaimed disk; never during
+active verification. Full mastergoal active, no10C-E. No commits or staging.

@@ -1,0 +1,36 @@
+The reread found one remaining defect. Repair 1 is incomplete; repairs 2, 3 and 4 hold. I read the initial findings, the repair delta and the final code, tests and docs. I ran no builds or tests; the run results below are the logs on disk.
+
+### Defect: repair 1 left a false per-scope claim in the ADR
+
+- **Where:** `plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md:279` still says "An envelope plus `NoteSampler`, or two `NoteSampler` nodes in one scope, still refuses as `AmbiguousNoteScope`."
+- **Why it is wrong:** this is the second sentence the initial finding cited, and the repair left it unchanged. The code refuses per connected island: `ir/resources.rs:213-239` joins nodes only through same-scope cables and modulations. Two NoteSamplers in separate islands of one `Voice` scope are admitted. The ADR's own lines 273 and 278 now say island, and the spec (lines 788 and 1259) says island, so the ADR contradicts itself and the spec.
+- **Severity:** it is a false normative claim, so under the stopping rule it blocks acceptance.
+
+### Repaired contracts found sound
+
+**Repair 2: companion samplers are cut**
+- **Classification:** `sampler_in_direct_note_island` reads the precomputed island map without allocating.
+- **Islands:** a Script's signal bindings become real edges (`ir.rs:2410-2416`). The test's AudioScript sum therefore joins both samplers into one island, so the companion is genuinely in it.
+- **Lowerers:** both the real and the frozen lowerer give every instance the flag. Non-sampler control-0 rows are excluded by the node-kind guard.
+- **Runtime:** `queue_sampler_cuts` still limits cuts to the compiled span, so live rows are kept.
+- **Capacity:** the extra cut rows fit the existing adoption-gate bound, which is one entry per scheduled record (`render.rs:270-273`).
+- **Test:** the companion test distinguishes outcomes. 0.5 at 256..406 means both compiled players were cut and both live ones kept; an uncut companion would give 0.75.
+
+**Start test change**
+- The old expectation really failed before the change: `core-lib-before-start-test-repair.log:1408-1411` shows 0.25 where the test expected 0.5.
+- The new frame arithmetic checks out. Start at engine 320 resumes plan 138. The key-61 note at plan 160..240 then plays at output 406..486, and the crossing key-60 note stays cut.
+
+**Repair 3: zero rate holds**
+- **Code:** `looping && step != 0.0` skips the wrap at zero rate. When looping with zero step, the fall-through crop check cannot fire, because the position was already normalized into the crop before the read.
+- **Test:** the far-side starts (Reverse at 4, Forward at 9) hold under zero pitch, and the old near-side test is kept.
+- **V1 difference:** the newly documented one is accurate. V1's `check_and_wrap_position` (`synth_sampler/src/playback.rs:234-302`) wraps a far-side start before its first read; native reads it first.
+
+**Repair 4: crop-end report limited to Reverse**
+- **V1 Forward matches native:**
+  - **Finite modes:** V1 stops at `crop_end` before reading, so it is silent like native.
+  - **Loop at offset one:** V1's `ls + (crop_end − le) % len` lands on the same position as native's `wrap_loop`.
+- **V1 Reverse differs:** with an offset of one, V1 reads the `crop_end` frame (`playback.rs:140-145, 268-275`). Native does not, so the row is correctly reported for Reverse only.
+
+**Other changes**
+- The project test now looks up the note address through `resolve_note`, which works without the feature-only field.
+- No persisted fields or wire formats changed.

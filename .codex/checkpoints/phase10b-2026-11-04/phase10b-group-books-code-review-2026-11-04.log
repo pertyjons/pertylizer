@@ -1,0 +1,32 @@
+I found no blocking defects in the declared group-books slice. The falsifier's core claims hold in the code as written; I read the code but did not run the tests:
+
+- **Group A overclaim with B idle** is refused before anything changes. The check is read-only. It counts only unexpired book entries in the target's own group, and it uses the actual compiled producer's grant.
+- **Agreement across paths:** keyed admission, `stamp_all`'s first pass, the shared exact/keyed `commit`, both mixed tokenizer passes and the minter all apply the same per-group limit and report the same error.
+- **Validation backs the policy.** Grant sums are checked per producer and per group (`ir/voice_groups.rs:221-252`), and group stealing is refused (`ir/voice_groups.rs:253`). So the global book cannot refuse once the group check has passed.
+- **Grouped `stamp_into`:**
+  - It refuses a table with no group policy, or another plan's, before copying, and allocates nothing (`matches_group_policy`).
+  - It stamps into a full working copy and only installs it on success, so a late mint refusal against existing holds rolls back.
+  - Its bound adds the full candidate view, including a full charge for the shared policy.
+- **Admission quote:** positions plus the larger of the group book and the retained copy matches the real allocation order. `admit_linear` allocates nothing, and every allocation refusal leaves nothing behind.
+- **Non-group plans:** behaviour is unchanged. `check` and `admit` return early, and `stamp_into` keeps its direct path.
+
+## Findings (low severity, not blocking)
+
+1. **Admission and stamping can name different first faults for grouped plans.**
+   - `AdmittedCompiledStream::admit` (`schedule.rs:279-330`) checks order, plan and note-context writes across the whole list before `groups::admit` runs.
+   - `stamp_all`'s first pass (`schedule.rs:1519`) and the mixed tokenizer's first pass (`stream/mixed.rs:1216`) check group capacity event by event. So an earlier overclaim hides a later structural fault.
+   - Example: `[A on@0, A′ on@1 (same group), NoteOn for another plan @2]`. Admission returns `ForeignPlan { event_index: 2 }`. `stamp_into` and the tokenizer return `Identity { event_index: 1, GroupCapacity }`.
+   - Before this change, the first pass never refused on capacity, so a structural fault anywhere always came first. Nothing is minted either way, so this only affects which diagnostic is reported. But it does not fully match the frame's line that "structural/order/density check priority … must remain".
+   - The comment at `schedule.rs:1515-1517` ("A refusal here is the minter's to report, in pass two…") is now partly out of date. It sits right above a first-pass refusal.
+
+2. **One error message is wrong for most of the faults that use it.** `CompiledStreamError::GroupIdentity` (`schedule.rs:185`) always says "compiled event {n} exceeds its instrument source share". Admission also uses it for:
+   - `GroupTarget`
+   - `GroupNotGranted`
+   - `GroupPolicyLayout`, which is also what an unexpected global-book refusal maps to (`schedule/groups.rs:117-123`)
+
+   Only `GroupCapacity` actually exceeds a share. The inner `{source}` gives the real cause, but the leading phrase is false for the other three. Similarly, `GroupedLifetimeFault::Expression` says "expression has no matching live note" but also covers `Bend` (`schedule/groups.rs:134-141`). These are wording only.
+
+## Checked and not a defect
+
+- The lowering fallback that turns a non-`InstrumentVoice` note target into `PreparationStorageError::Capacity` (`compile.rs`, outside the slice) can't be reached. `voice_groups::validate` already refuses plain `Voice` and ungrouped nodes in grouped plans.
+- The policy body uses an infallible `Arc::new` (`identity/groups.rs:134`). That matches the existing cold-path pattern (`Arc::new(plan)` when a stream opens), so I don't count it against this slice.

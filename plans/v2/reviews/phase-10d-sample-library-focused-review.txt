@@ -1,0 +1,27 @@
+I found no blocking defects. All six items you asked me to check hold up against the code, V1's `bundle.rs` and the decoder hound actually uses. On the disputed Finding 2, I agree with you: the metadata ID row is valid under the report contract, and the structural-repair tags don't claim anything was preserved that wasn't. I read code only and ran no commands, so test counts come from the docs.
+
+## The items you asked me to check
+
+1. **Positional struct sequences and coordinates (`metadata.rs:57-89`, `Fields::path`).** These now match V1. serde_json accepts either an object or an array for a struct, and V1's decoder rejects both short and over-long arrays, so `arity = len == names.len()` is the right validity test. `SAMPLE_FIELDS` has the same order as `BundleSampleEntry`, with `loop_region` (6) before `crop` (7). Positions come out as numbers, such as `/0/0/1` and `/samples/0/6/2`. Extra elements are reported as `UnknownField` at their index. A missing element is reported against the array that should contain it, which always exists. Root `[[]]` is accepted with no repair, and `[]` is repaired. The cases from the prior review's Finding 1 now behave correctly.
+2. **`source_ignored` / `source_shadowed` only on present JSON (`sources.rs:41-54`).** Both tags are now refused on a missing archive member, on a blob, and on a missing pointer. `record()` without a coordinate also refuses them on missing paths (`report.rs:941-954`). The library only emits them where the value is present: ignored rows use `contains_key`, and shadowed rows point at a real earlier row.
+3. **Entity limit checked before decoding (`sample_library.rs:224`).** The check now runs after the header inspection and before the PCM work charge and the decode. Headers that are rejected use up neither budget. The NaN test pins this.
+4. **Region-child diagnostics.** A child is tagged `source_setter` only when the chosen value differs from the source integer. When the region owner falls back to None, the children point at the owner field. Crop `start` and `crossfade` now come out as `exact`.
+5. **Container width checked before any budget (`preflight.rs:58-67`).** Hound refuses any data chunk that isn't an exact multiple of the container size (`hound-3.5.1/src/read.rs:607`), so `length / count` is exactly the container width. The allowed set (Float:4/32, Int:2/16, Int:3|4/24) matches what hound's readers decode (`lib.rs:243, 281-282, 312`). Unsupported widths are skipped before either the per-WAV or total PCM budget, the entity limit or the decode.
+6. **Struct-form validity check.** I looked for cases where V1 accepts a table and the importer marks it repaired, or the reverse, and found none. Integers stay digit-only, `-0` and `1e2` are rejected the same way serde does it, ranges are checked as u8, u16, u32 and u64, and optional fields only get None in object form.
+
+## Finding 2: the ID row
+The current row is valid. `phase-10d-report-export.md:53` defines `exact` as "the producer's declared authored-value/identity mapping … not a generic JSON-equality test". The mapping really is identity:
+- The selected row's key is the WAV's own source ID (`metadata.rs:363`).
+- The native ID only ever comes from the central allocation batch.
+- The separate entity mapping that the snapshot-field text asks for (`:84-85`) is reported through `SampleMappings` and the decoded-sample rows.
+
+Repair tagging also makes no false preservation claim. In a table V1 would reject, `leaf()` drops the `Exact` row and emits only `source_repair`. A replaced value also gets its own `native_default` or `source_type` row. A document-level `v1_metadata_table_repair` row states that V1 rejected the table. Constructor-only fields such as description and origin keep `source_default`, and V1 really did apply those.
+
+There's one optional parity point. `graph_parts` points its ID rows at the node entity itself (`graph_parts/reporting.rs:222`), whose `native_json` is null. Doing the same with `ReportDestination::entity(sample_id)` would stop a reader from misreading source `1` next to a native ordinal as a numeric claim. The contract doesn't require this.
+
+## Non-blocking observations (no false claim)
+1. **Duplicate rows for missing sequence children.** Take crop `[5]` in a table V1 would reject. The missing `end` falls back to the crop array as its coordinate, so it emits the same `source_repair` + `native_default` → `/defaults/crop` pair as the owner row. The redundant rows take report budget but don't misstate anything.
+2. **Gap in the actual-V1 controls.** `actual_v1_accepts_struct_sequences_in_metadata_roots_rows_and_regions` proves that V1 accepts arrays. It doesn't observe the other half, that V1 rejects short or over-long arrays such as `{"samples":[[1,"partial"]]}`, yet the importer reports a table repair on that basis. Its `[[]]` case can't tell acceptance from rejection either, because both give `"imported"`. serde's rule makes the claim correct, but no actual-V1 test pins it.
+3. **Stale counts in `NOW.md`.** It still says "eleven model and six actual V1/application controls". The worktree now has 13 model tests, 4 V4 tests and 7 actual-V1 tests, including the new struct-sequence one. The latest paragraph of `phase-10d-work.md` has the current count.
+
+Not covered, as you said: full phase exit, publishing the parent project, dependent Samplers, archive/recovery, the JSON feature matrix and the final repository gate.

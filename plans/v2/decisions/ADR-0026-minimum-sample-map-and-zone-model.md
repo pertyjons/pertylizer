@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 6/10A/10B/10D |
 | Created | 2026-09-06 |
-| Last reviewed | 2026-11-05 |
+| Last reviewed | 2026-11-08 |
 | Related | ADR-0025, ADR-0059, ADR-0058, `SOUND-INV-016`, `SOUND-INV-021`, `SOUND-INV-025`, `P06-S005`, `EVD-0007`, master plan question 26 |
 | Supersedes | — |
 | Superseded by | — |
@@ -172,7 +172,7 @@ amendment below extends Q2 and Q3 for the recorded sampler consumer.
    velocity falls outside the one zone's ranges plays nothing and is counted, not refused: a
    range is the zone's, and silence is what an unmatched key is in every sampler.
 3. **A prepared sample is immutable PCM with its shape and digest**: interleaved `f32`
-   frames, a channel count of one or two, a frame count, the source sample rate, and a
+   frames, a channel count of one or two, a frame count, the prepared image's sample rate, and a
    content digest computed at preparation. It is prepared off the audio thread, held **once
    per plan** in a plan-side table beside the prepared tunings, referenced by a
    `SampleSlot` that resolves to one array index on the audio thread, deduplicated by
@@ -231,7 +231,7 @@ The legacy `SampleMap::new` policy keeps clause 2's singleton admission.
 An explicit Rust-only `FirstMatch` policy extends the same prepared map/player
 shape, gated by host opt-in and a playable allocator-backed voice island with
 scope tuning. Every zone is validated. Empty maps, keyless/global consumers,
-unsupported directions, and source-rate mismatches receive explicit refusals.
+unsupported directions, and prepared-image rate mismatches receive explicit refusals.
 This is an experimental runtime contract; its implementation and required
 witnesses are tracked in the [integration work](../phase-10a-sampler-runtime-integration.md)
 and do not establish Phase 10A acceptance or enable a shipping lowerer.
@@ -334,6 +334,10 @@ from V1's ratio for any key, if the interpolation, downmix or fade differs from 
 fixture inside the stated reproduction policy, or if a singleton-policy map with two zones is admitted. A different refusal
 name, or a later slice's multi-zone selection, is not a defect.
 Direct addressing and reverse/crop playback follow the Phase 10B amendment.
+The V1 rate-ratio and interpolation reproduction falsifiers compare playback
+over the same prepared image's frames. Differing-rate canonical-source
+preparation is outside those V1 reproduction falsifiers and follows the
+Phase 10D derived PCM consumer's falsifier below.
 Multiple-wrap rounding follows clause 7's bounded amendment rather than an
 unbounded V1 subtraction oracle. A reachable rate-proportional wrap loop blocks
 acceptance. The amendment and its counterexample are recorded in
@@ -361,6 +365,35 @@ acceptance. The amendment and its counterexample are recorded in
 - **Revisit condition.** The first multi-zone consumer, which extends clause 2's selection;
   Phase 10A's `SampleAsset`, which must meet clause 4; the first consumer with a sample at
   another rate, which decides the ratio.
+  The Phase 10D consumer below answers the rate revisit with cold derivation;
+  it introduces no additional rate ratio in Core playback.
+
+## Phase 10D derived PCM consumer
+
+The nonshipping authoring consumer now separates the canonical source rate from
+the prepared renderer rate, as required by Phase 10D. The earlier "no consumer
+yet" premise for cold preparation no longer applies. Core still refuses a
+prepared sample whose rate differs from the stream; it does not perform
+canonical-source rate conversion on the audio thread.
+
+The current experimental consumer explicitly selects `LinearClampedV1` at the
+integer host rate. It prepares the selected source crop off-thread, projects
+source boundaries onto that derived grid and refuses collapsed loops. Identical
+rates may share an exact full-source image, with Core enforcing each crop's
+bounds. Cache identity includes canonical source digest, effective crop and
+preparation profile. Source bytes, declared rate and authored source-frame
+positions remain unchanged. The prepared image's actual profile must match its
+Core rate; changing the rate label alone is never sufficient.
+
+This derives playback timing from the declared source rate and therefore differs
+from V1's player given a stored sample at another rate. V1's WAV loader already
+resamples when its source and requested target rates differ; it is the player
+that ignores the stored rate. The new consumer makes no V1 audio-parity or
+bandlimited-quality claim and does not select a future production resampler.
+The [integration checkpoint](../phase-10d-work.md#host-profile-sampler-bank-integration-checkpoint)
+records scoped controls and remaining product/qualification work. A cache alias,
+crop bleed, raw playback with only a changed rate label, or an unpriced derived
+image blocks acceptance of this consumer.
 
 ## Specification update
 
@@ -383,3 +416,6 @@ read with theirs; recorded there.
 Stopping rule: a per-note allocation, a second address in a scope, a key converted in a
 kernel, a prepared sample held twice, or a rate that is not V1's ratio under twelve-tone
 equal temperament blocks acceptance. A refusal name or a later selection order does not.
+The rate-ratio and interpolation comparisons use the same prepared image's
+frames; differing-rate canonical-source preparation follows the Phase 10D
+consumer's separate falsifier, not the V1 reproduction stopping rule.

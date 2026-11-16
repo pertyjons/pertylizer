@@ -1,0 +1,37 @@
+I re-read the repaired files against the original eight findings. **One defect remains, and it blocks acceptance:** the arbitrary-precision coverage you describe isn't in the worktree. I ran no commands; this was a read-only review with Read, Grep and Glob.
+
+## Remaining defect
+
+**1. The arbitrary-precision repair has no test you can run, so its central claim is unverified.**
+- **What the brief claims:** finding 4 is closed because "model AP tests use declared numeric goldens and actual typed setters". `phase-10d-work.md` also says numeric reading keeps V1's meanings "under arbitrary-precision feature unions".
+- **What the worktree has:** nothing that runs this code under `arbitrary_precision`.
+  - Only three files use `conversion::parameters`: `parameters.rs`, `legacy_catalogue.rs` and `native_project_parameters.rs`. All of them build only with the workspace's default serde_json features (`raw_value`).
+  - The serialization probe's crate is unchanged. Its feature-union runner at `crate_boundary.rs:1747-1783` filters to `tagged_tuning::` and requires exactly 2 passing tests, so even a probe test for this API would not run.
+- **Same gap for the catalogue capture:** the `widen_binary32` comment says the capture produces "identical JSON bytes under arbitrary_precision". That too is only exercised without the feature.
+- **Why it blocks:** the frame's own falsifier ("a source/typed/setter normalization is hidden") can't fail under the feature combination the repair exists for. The one-off app-oracle run you mention left no check in the gate.
+- **Fix:** gate it, either through the probe's feature matrix or another way.
+
+## Checked, no defect
+
+- **Setters run before the finiteness check, and errors leave state unchanged.**
+  - In the ordinary path, the setter law runs first, then the target is located, then finiteness is checked, and only then is anything written. The Delay path clamps first and finds both targets before writing either.
+  - The app test treats a non-finite V1 getter as the oracle for `Nonfinite`, so a mismatch in either direction fails the test.
+- **Numeric decoding matches V1** (`ParamValue` holds an `i32` integer or an `f32` float, read through serde's `Content`).
+  - Integers in i32 range become `i as f32`. Larger i64/u64 integers fall through to `f32`'s integer visitors, which round directly to f32, the same as `text.parse::<f32>()`.
+  - Decimal numbers go through f64 and then `as f32`, using the same serde_json parsing algorithm.
+  - Bare `-0` parses as F64(-0.0), fails both integer probes and stays negative. `-0e<huge>` gives -0.0 as well.
+  - A nonzero number with a huge positive exponent is refused by both V1 and the converter.
+- **The exact decimal comparison is correct.**
+  - Formatting an f32 to 149 decimal places gives its exact value, and normalizing digits and exponent handles fractions, trailing zeros, `E` and `e+N`.
+  - Zero mantissas return early. Exponents that don't fit in i64 make the comparison fail, which correctly reports a change for `1e-<huge>`.
+- **`sample_id` objects:** the converter decodes `{"sample_id":N}` exactly as V1 does. V1's untagged struct variant has no sequence form, so refusing `[N]` is consistent. Every module type in the reference-free list ignores the request, and the app test confirms that against the real host.
+- **MSEG:** indices are clamped with `min(15)` in all three segment variants.
+- **Delay:** `changes()` reports both targets with their before and after values.
+- **Module docs:** both module docs are current.
+- **Pin:** the four application files are pinned.
+- **Catalogue load:** constructor finiteness is now checked when the catalogue loads.
+- **Ordering:** sorting map keys is deterministic with `preserve_order` on or off.
+
+## Not a defect today (hardening note)
+
+`widen_binary32` checks only that the narrowed value is finite. It doesn't check that `f64::from(narrow)` equals the original, so a real f64 payload would be silently narrowed. No covered module type has one; only `sid_oscillator` in `synth_core::params` uses f64. Checking round-trip equality would make the comment's assumption enforced rather than trusted.

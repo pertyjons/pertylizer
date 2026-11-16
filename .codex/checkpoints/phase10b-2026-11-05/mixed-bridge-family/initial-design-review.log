@@ -1,0 +1,64 @@
+I found six defects that block the method as written. Most of the frame's description of the current code is accurate: the six arrays, the seal layout, the successor box and how deep it can nest, the reset pair's contents, and the getter refusals all match the code. The problems are in how the method assigns ownership across a reset and how queues are priced. I made no edits.
+
+## Blocking defects
+
+### 1. A queue can only declare its size after it exists, but the grant must come first
+- **Item 1 vs the falsifiers.** Item 1 measures the queue from "actual allocated capacity" on the queue instance, so the queue must already be allocated. The falsifiers say "grant obtained after owner creation" fails acceptance. Every current caller builds its queues inline as arm arguments: `crates/pertylizer/src/lowering/mixed/reset.rs:55-56`, `lowering/mixed/mod.rs:514-515`, `bridge_tests/group_tests.rs:58-59`. No step prices a queue before it is allocated.
+- **`split()` allocates after Core has already accepted the queue.** ringbuf 0.5.1 `rb/shared.rs:159-160` does `Arc::new(self).split()`, and the cache-padded indices at `shared.rs:52-53` set that block's alignment. Core calls `split` at `transfer.rs:1641-1642`, after the serial is issued (`:1609`) and the owner is consumed (`:1619`). The "returns … queues usable" rule cannot hold there.
+- **To fix:** the declaration needs a size-only form that can be granted before the queue is allocated, plus a check on the real instance before `split`. The declaration must cover the allocation `split` itself makes.
+- **The frame names one adapter; there are nine** `MixedTransferQueue` impls:
+  - The app's `Ring` (`crates/pertylizer/src/lowering/mixed/queue.rs:6`) is the host that actually performs resets.
+  - `HostQueue` (`tests/mixed_transfer_rehearsal.rs:99-103`) reports a capacity that differs from what it allocated.
+  - `Tap` (`:146-196`) shares an `Arc<Mutex<VecDeque>>` that grows without limit through `put`, and the test keeps a third copy of it.
+  - The frame must say whether the declaration is required at every arm (fault-injection adapters then refuse, and those tests change) or only at a new budgeted entry point.
+
+### 2. Charging "old" and "successor" generations separately doesn't match where things move at commit
+In `commit_reset` (`bridge.rs:2007-2020`):
+- **Lanes:** the live bridge keeps the original arm's four lane arrays through every reset. The successor's four lane arrays are dropped at commit, because `next.lanes` is never moved out.
+- **Pending-command and handle tables:** the old ones move into the retired control, and the successor's replace them.
+- **Boundary clock:** the old bridge's copy is dropped, and the successor's moves in.
+- **New shared reference at commit:** commit creates a new reference to the successor's halt flag (`Arc::clone(&transfer.inner.ingress_halt)`, `:2011`) and stores it in the retired control (`:1109`). That reference can keep the successor's halt flag allocated after the successor itself is joined.
+
+So releasing the "old grant" when the retired control is joined would free the budget for lanes the live bridge still holds. The method needs a category for objects owned by the bridge across all generations: the lanes, and the reset pair's fade scratch (`reset.rs:295,339`). Shared references created at commit must be charged to the retired object.
+
+Separately, the seal compares array `limit`s (`:1861-1867`), not their actual capacities. The live check must read capacity from whichever object physically holds the array.
+
+### 3. A single up-front budget for the whole family is impossible
+- The host decides how many generations are alive at once. `seal_refusal` (`bridge.rs:1831-1905`) does not check for an unjoined retired control.
+- `offer_with_mode` (`reset.rs:367`) only needs the secondary slot empty, and `take_retired` empties it while the host keeps the old owner.
+- Abandoned successors are returned to the host too (`bridge.rs:2118-2140`).
+
+Item 4's "aggregate … precede whole-family construction" therefore has no finite value. Grants must be per transition, each taken before that transition allocates, with a typed ledger refusal.
+
+The falsifiers also need a case with at least two overlapping retired generations. The one existing reset witness (`group_tests.rs:509-811`) and the app (`lowering/mixed/reset.rs:115-120`) join the retired control immediately, so neither can catch defect 2.
+
+### 4. A failed "actual within quote" check has nowhere to go, and there is no existing bridge check to reuse
+- Both existing getters refuse every bridge arm, because every bridge arm has a reset seal:
+  - `initial_engine_backing_bytes` refuses whenever `reset_seal` is attached (`transfer.rs:1436`).
+  - The audio getter refuses `reset_seal` (`arm_storage.rs:481`).
+  - The seal is always attached at `bridge.rs:1709`.
+  
+  "Compose existing getters" is therefore impossible here. A new getter has to be specified that covers the seal, not one that skips it.
+- If the actual-size check can only run after the serial, owner consumption, shared allocations and split, the original inputs cannot be returned. Each check must run before the irreversible step it covers, as `LocalQuote::prepare` does (`arm_storage.rs:375`). Any check that can only run later needs a defined typed terminal outcome, with the grant held until joined teardown.
+
+### 5. "Ledger empty after joined destruction" is invalid as written
+Joined teardown allocates report storage while every owner is still alive, and returns it to the caller:
+- `transfer.rs:2397-2490`: `collect`/`push` into `outstanding`, `accounted`, `unserved`, `uncollected`, `lost`, `handles`, and the sounding snapshot.
+- `bridge.rs:3726-3763` and `:3991-4031`: the bridge-level reports.
+
+Capacities follow normal `Vec` growth, which no quote fixes. Refused joins also box whole control and audio halves plus ports (`:3557,3572,3696`). This storage must be priced at sizes the existing journal/handle/stage capacities bound, reserved exactly and fallibly, or explicitly granted separately. Otherwise the falsifier contradicts the actual heap.
+
+### 6. Some owners can never be collected, so their grants are never released
+- **Orphaned activation offer:** an offer prepared against the old transfer holds a reference to the old activation counter (`activation.rs:555-556,761-781`). After commit it is foreign to the live bridge (`bridge.rs:2260`). `MixedBridgeRetiredControl` has no `collect_activation` (`:3592-3773`). Neither collection nor joined teardown consumes it.
+- **Expired continuation token and displaced metadata:** an expired continuation token is deliberately kept after recovery (`continuation.rs:675-676`). Displaced metadata stays until the next preparation (`:509`). That assignment builds the new metadata before dropping the old, so the peak is old plus new.
+
+The release rule needs an event for these: a ledger token held inside the actual owner, or a refusal to commit while old-transfer offers are outstanding. I found no such check in `seal_refusal` or `commit_reset`.
+
+## Not blocking: name these explicitly
+- **Refusal boxes overlap.** A box whose contents were moved out is only freed when its variable goes out of scope, after the new `Box::new` has run. At `transfer.rs:1621-1631` and `reset/host.rs:117`, both boxes exist at once, so the construction sum must add them, not take the larger.
+- **`seal_reset` allocates after publishing.** `Box::new(successor)` runs after the seal is published (`bridge.rs:1817,1823`), so its grant must be taken before calling `seal_reset`. The seal-refusal box holds a whole bridge control inline.
+- **One audio-owner box per generation.** `MixedResetTransferOwner::new` boxes each generation's audio owner (`reset.rs:584`); no arm quote includes it.
+- **Handle-table width comes from a built object.** `occurrence_ledger.width()` (`bridge.rs:1719`) must be derived from the shape before any input is consumed.
+- **Real-time:** any budget assertions run between callbacks must not allocate.
+
+Grouped continuation correctly stays refused.

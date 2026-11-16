@@ -1,0 +1,30 @@
+I found no remaining blocking defect. The repaired finding is closed, and both test gaps are closed in substance. I only read the code: no edits, no subagents, and I did not run any gates or tests, so whether the new tests pass is unconfirmed.
+
+## Defect 1 (Note-domain script refused only after construction): closed
+- `StreamControl::check_compiled_source` is now `pub(crate)` (`stream.rs:634`). `check_running_input` calls it at `running.rs:220`. That is after the transport and obligation checks and before any serial, credit, generation, epoch or allocation is used.
+- Both `preflight_running_exact_replacement` (`running.rs:266`) and `prepare_running_timeline_replacement` (`running.rs:341`) go through `check_running_input`. They report the same error, `Prepare(HostError::Compile(Script { NoteSourceRequired }))`.
+- The test `incoming_note_script_without_an_authored_source_refuses_before_any_native_allocation` (`running/tests.rs:335-405`):
+  - compiles a real plan containing a Note script;
+  - asserts that `has_external_note_ranges` is false, so the external-range refusal can't fire first;
+  - asserts zero allocations and the matching node from both preflight and the actual constructor;
+  - checks that no replacement was taken and the old audio is unchanged.
+- The comment at `running.rs:250-254` no longer leaves out any check that depends only on the plan.
+
+## Shared static check vs. supported paths: no change in what is accepted
+- The plain constructors (`prepare` and `prepare_exact` → `open_shared`) and the stopped `replace_compiled_shared` are unchanged. Each still runs its own check.
+- On the running Reset and keyed `ContinueOrReset` paths, `prepare_pair` (`running.rs:363`) always runs `open_shared` → `check_compiled_source` anyway. So every plan the new early check refuses was already refused.
+- The only difference is which error comes first: a Note-script plan now reports the compile error before `RunningTimeline`, `Geometry`, `Full` or `try_continuation` errors. No construction or credit work happens before it.
+
+## Gap 2 (crossing-note audio): closed
+- `playing()` puts the boundary at position 256. The test renders frames 256–320 (fade), 320–384 (asserted 1.0) and 384–448 (asserted 0.0).
+- The boundary note ends at 384. The crossing note's NoteOff is at 512, which comes after the silent window.
+- So if the crossing note were wrongly kept and the boundary note dropped, the 384–448 window would be 1.0 and the test would fail. The case where both notes sound (2.0) is still caught by the earlier 1.0 check.
+- It runs under both voice policies.
+
+## Gap 3 (identity tampering): closed, with one small leftover
+- Each tampered value really differs from the original:
+  - `candidate.plan` is set to the old plan id. The test at `quiescent_tests.rs:54/72` already shows the new and old plan ids differ, and the check at `hot.rs:432` catches it.
+  - The old owner's generation and epoch are replaced with values from a separate session. Both are unique, so the checks at `hot.rs:443` and `hot.rs:444` each catch their own tamper.
+- **Leftover (non-blocking test gap):** the old-table tamper at `quiescent_tests.rs:185` is caught earlier, at `hot.rs:433` (`candidate.outgoing_table != Some(old.origin.table)`). That is because `outgoing_table` was set from the old table at begin (`running/hot.rs:202`). As a result, the `old.origin.table != candidate.prepared_from_table` check at `hot.rs:445` is never tested on its own. A mismatched old table is still refused, so behaviour is protected. To test that check directly, tamper `next.prepared_from_table` instead.
+
+REVIEW_EXIT_STATUS=0

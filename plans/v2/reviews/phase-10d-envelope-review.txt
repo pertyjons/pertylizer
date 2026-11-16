@@ -1,0 +1,50 @@
+I found one blocking defect. There are also two medium and two low findings. I reviewed `format.rs`, `tests/format.rs`, `phase-10d-work.md` and the tracked diffs to `json.rs`, `preflight.rs`, `lib.rs`, `NOW.md` and `ROADMAP.md`. I checked them against CLAUDE.md and the FORMAT spec, and excluded `.codex/`. I did not run any builds or tests; every finding comes from reading the code.
+
+### 1. Blocking: the envelope and asset records accept JSON arrays in place of named objects
+**Where:** `format.rs:142` and `format.rs:149`
+
+Both are parsed with plain `serde_json::from_str`. The document itself goes through the repository's `Strict` wrapper, but these two do not. That wrapper exists to reject one specific thing: an array standing in for a named object (`schema/json.rs:151-155`). Without it, the generated deserializers for `BorrowedEnvelope` and `AssetRecordFields` also accept arrays. Two examples would decode successfully:
+- a whole envelope written as `["pertylizer-project",2,{…},[]]`
+- an asset record written as `["sha256:…","assets/….bin",3,"source-bytes-v1"]`
+
+The preflight check doesn't catch this either, because it only enforces depth and duplicate keys.
+
+**Contract broken:**
+- FORMAT-INV-002 requires a root object with exactly the four required fields.
+- FORMAT-INV-003 requires asset records with exactly the fields `id`, `path`, `byte_length` and `encoding`.
+
+`deny_unknown_fields` gives no protection here, because an array has no field names. No test covers this case. It also makes NOW.md's statement that the slice "implements strict envelope dispatch" false.
+
+### 2. Medium: no test uses a non-empty asset closure
+The shared fixture has `"sampling":{"samples":[],"maps":[]}` and no assets (`tests/support/note_rack_fixture.rs:55,70`). As a result, these paths have no test at all:
+- the round trip with real PCM or source assets
+- the ordering and duplicate check in `decode` (`format.rs:150-158`)
+- the `byte_length` mismatch check (`format.rs:188-195`)
+- a record whose encoding differs from the stored asset
+- an asset that is referenced but not declared
+
+Work-plan step 1 lists "canonical manifest paths/order, exact referenced asset closure" as checked. FORMAT-INV-003's required test (`asset_digest_length_path_and_closure_rejection`) needs those checks to actually run.
+
+There is also a weak assertion. The `"../escape"` case (`tests/format.rs:151`) only checks `is_err()`, so it would pass if the decode failed for any unrelated reason.
+
+### 3. Medium-low: the version check runs after a full strict parse of the envelope
+The format and version are compared only after `BorrowedEnvelope` has fully deserialized, with `deny_unknown_fields` on and all four fields required (`format.rs:142-148`). This has two consequences:
+- **V1 projects:** a V1 file has `file_type` and a string `"version":"1.1"` (`crates/pertylizer/src/project.rs:19-23`). It fails as a generic `FormatError::Json` error.
+- **Future versions:** a later envelope with a different set of root fields fails as "unknown field".
+
+Neither gets the typed `Unsupported`/UnknownVersion diagnostic. FORMAT-INV-002 says the dispatch fields are inspected first, and only a declared V1 envelope may route to the converter. The dispatch test (`tests/format.rs:50-63`) only tries envelopes with the same four fields.
+
+A related problem: a path mismatch caught inside `AssetRecord::try_from` comes out as a stringified serde error. In practice `FormatError::AssetDeclaration` is only produced by the ordering loop.
+
+Files are still rejected in every case, so nothing gets misread as V2. The defect is the diagnostic contract.
+
+### 4. Low: asset path is a raw `String`
+`AssetRecord::path` is a plain `String` (`format.rs:36,44`). The spec's "Types and ownership" section gives Project I/O a `CanonicalAssetPath` type, and CLAUDE.md requires newtypes for domain concepts. The risk is limited because the path is always derived from the asset ID and encoding.
+
+### 5. Low: depth limits don't match the spec
+- **Cap below the spec:** `DecodedEnvelope::decode` uses `CanonicalJsonLimits`, which caps depth at 64 (`json.rs:26`). FORMAT-INV-005's default is 128.
+- **Valid documents that can't be reopened:** the envelope adds one nesting level, and `encode_envelope` never checks its output against the read limits. A document accepted by `ProjectDocument::decode_json` at depth 64 can therefore be written in a form that this decoder will refuse.
+
+The trusted read limits are planned for step 2, so this is not blocking for an initial slice. It does need resolving before that step.
+
+No other defects found. The diff checks (`encode_envelope`'s exact-closure requirement, the canonicalized digest input and the visibility changes in `json.rs` and `preflight.rs`) are all consistent with the spec and CLAUDE.md.

@@ -1,0 +1,38 @@
+I found one blocking defect, one claim that needs correcting, and one missing test. Everything else in R1–R4 holds up. I only read files: no edits, shell, MCP or delegation.
+
+## Blocker
+
+**1. Float values under ignored global keys no longer match the test's fixed expectations when `serde_json/arbitrary_precision` is enabled.**
+- **Change:** before the repair, ignored global values were classified the same way as the strict helper (`authoring/saved_parameters/global_effects.rs:57`), which reads number tokens directly. The new copy of V1's `ParamValue` shape (`parameter_object.rs:680`) instead goes through serde's untagged buffering.
+- **What happens:** with `arbitrary_precision`, a float token is held as serde_json's private number map, so `Float(f32)` fails. The repo already records this at `tests/tuning_numeric.rs:85` ("invalid type: map, expected f32"). Integer tokens are unaffected.
+- **Which test breaks:** `global_effect_chain.rs:85,115` asserts `SourceIgnored` for `"TIME":0.875` and `"TIME_LEFT":0.9`. In the four combinations that include `arbitrary-precision`, the converter correctly reports those keys as `InvalidValue`.
+- **Effect:** `crate_boundary.rs` requires all 8 chain tests to pass in every combination, so the registered control should fail in 4 of 8. The default-build result in the work log cannot catch this, and the combined reruns are still pending.
+- **Also:** within the same module and build, the active path reads `"time_left":0.375` without serde buffering and treats it as V1-valid, while an ignored `0.875` is now V1-invalid.
+- **Fix:** choose one numeric rule for both paths and record it. If the copy's feature-dependent behaviour stays (the oracle already agrees with it in all eight combinations), the test should take its expectation from the actual decoder rather than hard-code it.
+- The other fixed expectation, `{"sample_id":5,"x":1}` → accepted at `global_effect_chain.rs:373`, holds in all combinations because `5` is an integer.
+
+## Non-blocking
+
+**2. One work-log claim needs qualifying.** The phase-10d work doc says `1e40` "need[s] V1-compatible source classification", which implies V1 accepts it. V1 accepts it only without `arbitrary_precision`; with that feature, both V1 and the copy refuse it. The oracle handles this correctly; only the sentence is unqualified.
+
+**3. The new self-alias guard has no test.** The check that rejects a master whose bus ID and graph ID share an ordinal (`global_effects.rs:152`) is never exercised. `project_global_effects.rs:265-310` tests the return, track and high-water cases, but none sets the master's bus and graph to the same ordinal.
+
+## Checked, no defect
+
+- **R1 (repeated contributions):**
+  - Every bus-targeted order row on a bus with more than one contribution becomes `SourceType`.
+  - An empty `[]` uses the contribution-append policy.
+  - `null`, malformed or missing `effects` use the named native-empty-then-append policy.
+  - A missing object member is anchored to the existing carrier record. A short positional carrier already reports at its record, via `metadata::field_path`.
+  - Master rows and rows for returns that no carrier mentions are left alone.
+  - The regression test covers all three kinds, before and after the active carrier, and checks the policy, the final destination and the captured non-empty order.
+- **R2 (master IDs):**
+  - `validate_id` enforces the current high water.
+  - The ordinal sweep covers every reservation, because reservations are only minted for `Unique` census entries (`reservations.rs:216`). That includes omitted returns and other kinds.
+  - There is no lower-bound check, which matches the fact that the master can be allocated in the fresh root skeleton.
+- **R3 (layout scope):** `EffectChainTrace` now considers only layouts scoped to its own graph. The control mutates the only layout (the root fixture has none, as the `len()==2` assertion elsewhere shows), and the same install path validates in the other tests.
+- **R4 (ignored values):**
+  - The copy matches `pertylizer::patch::ParamValue` exactly in variant order and types.
+  - The oracle uses the real type with the real streaming decode path (`project.rs:261`) and compares the trace's omissions directly.
+  - The strict authoring helper is unchanged.
+- **`crate_boundary.rs`:** the 8 chain and 7 carrier test names and counts match the files. The oracle runs once per combination with matching `--features`, a dedicated target directory, `--exact`, and checks the exit status, the test line and the summary.

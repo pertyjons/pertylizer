@@ -45,6 +45,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
+mod durable;
+#[cfg(test)]
+pub(crate) use durable::write_with_directory_sync;
+pub use durable::{DirectorySyncError, DurableWriteOutcome, write_durable_with};
 
 /// Prefix for the temporary file created next to the destination. Visible in a
 /// directory listing if the process dies or explicitly reported cleanup fails.
@@ -57,6 +61,24 @@ const TEMP_PREFIX: &str = ".pertylizer-save-";
 /// mid-flight, which `rename` itself performs atomically.
 #[derive(Debug, thiserror::Error)]
 pub enum AtomicWriteError {
+    /// The parent directory could not be opened before a durable replacement.
+    #[error("Cannot open save directory {dir}: {source}")]
+    OpenDirectory {
+        dir: PathBuf,
+        source: std::io::Error,
+    },
+    /// The durable writer could not inspect its regular-file destination.
+    #[error("Cannot admit save destination {path}: {source}")]
+    Destination {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    /// Required permissions could not be applied before syncing the temporary.
+    #[error("Cannot apply save permissions for {path}: {source}")]
+    Permissions {
+        path: PathBuf,
+        source: std::io::Error,
+    },
     /// The original operation failed and its owned temporary could not be removed.
     #[error("{prior}; cannot remove temporary file {temporary} for {path}: {source}")]
     Cleanup {
@@ -64,7 +86,8 @@ pub enum AtomicWriteError {
         path: PathBuf,
         /// The temporary path whose removal failed; it may still exist.
         temporary: PathBuf,
-        /// The original payload, flush, sync or replacement diagnostic.
+        /// The original payload, destination, permission, flush, sync or
+        /// replacement diagnostic. Cleanup retains its text, not its error type.
         prior: String,
         /// The removal error.
         source: std::io::Error,
@@ -159,6 +182,28 @@ fn write_with_cleanup<T, E>(
 where
     E: From<AtomicWriteError> + std::fmt::Display,
 {
+    write_with_permissions(
+        path,
+        write_contents,
+        cleanup,
+        PermissionHandling::BestEffort,
+    )
+}
+
+enum PermissionHandling {
+    BestEffort,
+    Required,
+}
+
+fn write_with_permissions<T, E>(
+    path: &Path,
+    write_contents: impl FnOnce(&mut File) -> Result<T, E>,
+    cleanup: impl FnOnce(NamedTempFile) -> std::io::Result<()>,
+    permissions: PermissionHandling,
+) -> Result<T, E>
+where
+    E: From<AtomicWriteError> + std::fmt::Display,
+{
     let dir = path.parent().ok_or_else(|| AtomicWriteError::NoParent {
         path: path.to_path_buf(),
     })?;
@@ -189,6 +234,11 @@ where
         };
         return Err(cleanup_error(path, temp, E::from(error), cleanup));
     }
+    if matches!(permissions, PermissionHandling::Required)
+        && let Err(error) = durable::prepare_permissions(&temp, path)
+    {
+        return Err(cleanup_error(path, temp, E::from(error), cleanup));
+    }
     if let Err(source) = temp.as_file().sync_all() {
         let error = AtomicWriteError::Sync {
             path: path.to_path_buf(),
@@ -197,7 +247,9 @@ where
         return Err(cleanup_error(path, temp, E::from(error), cleanup));
     }
 
-    inherit_permissions(&temp, path);
+    if matches!(permissions, PermissionHandling::BestEffort) {
+        inherit_permissions(&temp, path);
+    }
 
     if let Err(error) = temp.persist(path) {
         let primary = AtomicWriteError::Replace {

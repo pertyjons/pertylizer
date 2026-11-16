@@ -1,0 +1,31 @@
+The four repairs hold. Repair 3 introduced one low-severity regression that the tests don't catch.
+
+## Defect
+
+**(Low, classification) Losing a stream-capable node is reported as V1's ordinary Source result.**
+
+- **Where:** `crates/synth_project_v2/src/conversion/project/patterns/pooled.rs:230-248`.
+- **Cause:** `has_stream_output` only looks at the nodes that were kept. If the conversion omits every stream-capable node, the graph looks value-only. It then falls through to `SourceType` with `v1_note_grid_drawn_spine_terminal_v1`, even though `repaired_topology` is true.
+- **Trigger:** nodes `{"x":{"ProbabilityGate":{}},"0":{"NoteLfo":{}}}`, connections `[]`. An oversized key such as `"4294967296"` does the same.
+  - `source.rs:184` omits the ProbabilityGate as `InvalidIdentity`, even though its config is valid. Only the NoteLfo survives.
+  - `topology::output` returns `Source`.
+  - The row claims V1's drawn-spine rule produced `Source`. Applied to the authored graph, that rule would pick the ProbabilityGate as terminal.
+  - So the Source output comes from lost stream topology. It should get `NativeDefault` with `native_note_graph_source_output_after_topology_omissions_v1`.
+  - With nodes `{"x":{"ProbabilityGate":{}}}` alone, the same false `SourceType` row appears for an empty graph.
+- **Why it's a regression:** before repair 3, any omission plus a `Source` output gave the omission policy. The new value-only gate fixes the reviewer's case, where an invalid control edge was omitted. But it also catches this case, where the stream node itself was omitted.
+- **Test gap:** the value-only control at `project_note_graphs.rs:425-435` only omits an edge. No control omits a stream-capable node and leaves only value nodes. The other Source fallback, at `:400-410`, keeps ProbabilityGate nodes, so it never reaches this branch.
+- **Possible fix:** count a node as lost stream topology if it was omitted with a known stream-capable config, as with an invalid key. Do the same when its capability can't be known. Base the value-only gate on that, not on the kept nodes alone.
+
+## Repairs that hold
+
+- **Repair 1:** `unshadowed` (`topology.rs:398-403`) now claims `(to, index)` for Value and Gate edges without decoding `from`. This matches V1's `sanitize_connections`, which keys on `(c.to, c.to_input)` after the exact-duplicate check.
+  - Exact duplicates are marked both repeated and shadowed. Either way they become `SourceShadowed`, which matches V1.
+  - The test (`project_note_graphs.rs:904-940`) covers 99, `"bad"`, -1, 4294967296 and a role failure. Each case either runs V1's sanitizer or confirms V1 can't decode `from` as a u32. Each requires `/connections/0` to be `SourceShadowed` and no edges to survive.
+- **Repair 2:** repairs are keyed by the full `SourceEdgeKey` with the input repaired to 0. They are emitted only when `stream_key` of a kept, conflict-free edge matches (`:207`, `:250-260`).
+  - Kept edges have unique keys, so the witness is unambiguous.
+  - Both collapse orderings resolve to the same key, because `stream_key` also maps an invalid index to 0.
+  - The 99-endpoint case and the NoteLfo-role case emit no witness (`:476-494`). Both orderings emit exactly one (`:495-506`).
+- **Repair 3:** the reviewer's two-NoteLfo trigger now gives `SourceType` (`:425-435`). The ProbabilityGate fallback uses the renamed policy (`:410`).
+- **Repair 4:** `Node(5)` is checked as `nodes[2]`, since nodes are sorted by key with 2 omitted, and its `SourceRepair` policy is asserted (`:411-424`). The ordinary `SourceType` destination is asserted at `:218` and `:435`.
+
+I didn't run any tests.

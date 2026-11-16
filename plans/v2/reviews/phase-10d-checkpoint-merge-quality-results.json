@@ -1,0 +1,162 @@
+[
+  {
+    "command": "python3 -B scripts/check_v2_docs.py --evidence",
+    "exit": 0,
+    "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+  },
+  {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit": 0,
+    "log_sha256": "c62a8f50e6c3cd4fdb92a612523b19c068d076b9407070aeea72aa320ddde86f"
+  },
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+    "command": "cargo build --workspace",
+    "exit": 0,
+    "log_sha256": "8daa6ba74202014423a6ee278cb634784c12cbb5495f935052f97786dd9e312a"
+  },
+  {
+    "command": "cargo clippy --workspace --all-targets",
+    "exit": 0,
+    "log_sha256": "f8efea8b5acf859b0f1924af5e463ebcb33e9f1619a01ae6201f6152fb2ffb41"
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+    "exit": 0,
+    "log_sha256": "76412e2df93a84bcdf4e06552660b2b069866f39ad1c11b2ec27cc56fb710008"
+  },
+  {
+    "command": "cargo test --workspace",
+    "exit": 0,
+    "log_sha256": "6f276f217cde640b929708685d0064c430385bf57b1a664dbe577a9e66a26f23"
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+    "exit": 0,
+    "log_sha256": "3950b2656a9722e702c489cdaaba1cc33d15b12c078fde412c6ab0995b9efe89"
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+    "exit": 0,
+    "log_sha256": "ef46e98439f0884f14f91602e4a5b6cd2f459d280884a10745b053693f69fb09"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+    "exit": 0,
+    "log_sha256": "b3097dc9da02e217ac743d8f317c8cd4ced4e7c9cbaf71b16a19f036a4529773"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+    "exit": 0,
+    "log_sha256": "f3a6ff1e735f26b1d0830c7c76c52a09aa5a6cae2d347773d629c152d602e88f"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+    "exit": 0,
+    "log_sha256": "bb08a197a8ccd4edaa78dc280afc43b7821e0343e0c5ef9a3ff79efffda4d31e"
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+    "exit": 0,
+    "log_sha256": "dacd369d8a97e333d2284ca1f03f31fbd59eed19010b3e93f12326d41346b3dd"
+  },
+  {
+    "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+    "exit": 0,
+    "log_sha256": "c86006a8ada2cc811030b62caddd00fc3b57f730af30a1d477197421e1185884"
+  },
+  {
+    "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "log_sha256": "59ecd5d332d37aed6dc5ff103d55c2c75920075d279324e1a8497d855d62262a"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+    "exit": 0,
+    "log_sha256": "ff9ba3d4c6b534737ba927aa00a11773e32e50e395ca33710567c0056233f45b"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+    "exit": 0,
+    "log_sha256": "4b66a238253462a3d1c7837ff7bc977f37db01195f2bf97f5d9ebb5a81a18cc4"
+  },
+  {
+    "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+    "exit": 0,
+    "log_sha256": "82233d92ac1de9acea393d51bde99fc982007294fbbdb0b609d594294c56c45f"
+  },
+  {
+    "command": "cargo doc --workspace --no-deps",
+    "exit": 0,
+    "log_sha256": "ac785c4dd5bd34fcf9dd7c3f9b40ce86215275de7563664768a2dac77084bdb5"
+  },
+  {
+    "command": "cargo check --workspace --all-targets --no-default-features",
+    "exit": 0,
+    "log_sha256": "dce70f262224ebd115499207dde035adda3353a6a34395363866fd33d27d9860"
+  },
+  {
+    "command": "cargo check --workspace --all-targets --all-features",
+    "exit": 0,
+    "log_sha256": "43614d265fefcfc631f6982bad225ad1c1b15aa12612b13ca093c0c229480f18"
+  },
+  {
+    "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+    "exit": 0,
+    "log_sha256": "c1636a8a77c3d35f065a22e80697124182c7abcdbb92f424cf24f4599c7e978b"
+  },
+  {
+    "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+    "exit": 0,
+    "log_sha256": "cbb91f3e78ae95889627aff0dbf3a245351feaa1ca5ee528057f84bb26976973"
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+    "exit": 0,
+    "log_sha256": "00d7a232bb8cbd5d394d617853deaf7d3984ac396ee4d9b44e7069636e97cd21"
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+    "exit": 0,
+    "log_sha256": "46e96f50e8fdc4c6cb47d81e7c42c731b2d56236ed34b30f4cacf4b22019dd8e"
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+    "exit": 0,
+    "log_sha256": "b6d00c4cd939a8ecf81c33f3234b1d9622cb224733d778530b8330df35c071b5"
+  },
+  {
+    "command": "cargo +1.98.0 check --workspace",
+    "exit": 0,
+    "log_sha256": "bf4cadf3dba6d1a240264068dc62fd6cffd20cfb2f4cbe026950a74e726956c9"
+  },
+  {
+    "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "log_sha256": "a70ee3afc31c97d1f959ef03ca14d074ac34889c31aa11ee49a16dd6054cc83d"
+  },
+  {
+    "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+    "exit": 0,
+    "log_sha256": "99f71393b9903dca098310bb446022a4bdee195ea9996f351a787195555210a6"
+  },
+  {
+    "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+    "exit": 0,
+    "log_sha256": "99f71393b9903dca098310bb446022a4bdee195ea9996f351a787195555210a6"
+  },
+  {
+    "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+    "exit": 0,
+    "log_sha256": "59639588a6f1826f129cbcd121edc07279dab94786f5fa5bde6b3439b2e845cc"
+  },
+  {
+    "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+    "exit": 0,
+    "log_sha256": "59639588a6f1826f129cbcd121edc07279dab94786f5fa5bde6b3439b2e845cc"
+  }
+]

@@ -1,0 +1,124 @@
+AUTHOR DESIGN V1 — whole-project native multi-instrument program, NOT implemented.
+Goal ALL10B stays active, stop BEFORE10C-E. No shipping dependency/manifest,
+persisted/wire meaning or unsafe change. Prepare reviewable production placement
+proposal separately; useful Core/dev seams remain authorized.
+
+Failure observed: actual PCM commits, next native compilation rejects ANY second
+instrument (binding() in owned_patch.rs). Positive sound-after-recording test stays
+RED until solved with BOTH original and recorded instruments. No filtered request
+list, deleted/unbound old track, partial-as-complete status or changed expected
+refusal is an acceptable repair.
+
+Selected architecture:
+ONE combined GraphIr/CompiledPlan, ONE merged exact stream, ONE original canonical
+snapshot, ONE sealed managed Work and actual session pair/transfer/retirement.
+One post-channel master input sum, master effects/fader/policy limiter/output ONCE.
+No separately mastered per-instrument outputs or separate activation authorities.
+Existing actual running reset/PCM ownership remains the outer lifecycle.
+
+1. Borrowed shape preflight inventories ALL selected occupied placement passes,
+   associates each with actual track/instrument IDs, validates missing references,
+   budgets aggregate sources/material/work/events and counts distinct instruments
+   without allocating. Grants before compiler ticket remain SAME RuntimeStorage.
+   Concrete assembly then sorts instrument IDs canonically in fixed quoted arrays;
+   execution addresses are transient, persistent/logical identity is never order.
+2. Factor existing lower_graph into bounded IR emission and one final compilation.
+   Emit each instrument patch/velocity/track/instance/channel/limiter stages under
+   its own logical identities and distinct channel tags; emit master exactly once
+   after deterministic channel sum using existing MasterInputSum derived role.
+   One shared prepared sample/map bank gives globally valid references, or explicit
+   checked remapping before binding; no index collisions or Arc-sharing fee credit.
+   All active instruments remain in program, even silent/muted channels where
+   needed for their actual DSP/routing intent. Unsupported shape names responsible
+   object, no silently dropped object or field. All source contexts retained.
+3. New Core ExecutionScope::InstrumentVoice(LogicalInstrumentIdentity) names a
+   DISTINCT voice execution scope; existing anonymous Voice remains legitimate
+   standalone IR with its existing meaning. This is scope identity, NOT an
+   implicit canonical performance/producer authorization. Add is_voice() and use
+   it wherever code currently classifies Voice for instance duplication, sums,
+   parameter/sample-positioned buffers, admission/resources/latency/roles/
+   continuation. Use exact scope equality for note islands and tuning lookup.
+   Distinct groups cannot cable/modulate directly into one another; a normal
+   explicit voice-sum boundary into channel/nonvoice scope is required. Global
+   controls remain legal under existing parent/scope rules. Preserve category
+   ordering rules explicitly, not derived enum ordering between group identities.
+   All direct comparisons/matches must be audited, including frozen controls where
+   relevant. No fallback that treats new grouped voice nodes as once-per-plan.
+4. SOUND-INV-021 remains one tuning per EXECUTION SCOPE. Each InstrumentVoice owns
+   its selected original prepared tuning. Existing note-island binding collects
+   only that scope/island's destinations, so two scales do not leak into one
+   another. Equal prepared tables may dedup within one plan under existing SOUND
+   rule; independent plan/snapshot views still pay full backing. No node-local
+   tuning override violating existing scope invariant. Non-default instrument
+   tunings cannot be replaced with project default to make multi-instrument work.
+5. Scope implementation may initially instantiate every group over the common
+   declared identity-pool width, as current whole-project V1 lowerer does: memory/
+   work prices must count ACTUAL replicas, not assume per-group compact layout.
+   Note-on/off/pitch/velocity/trigger writes reach only selected group's island;
+   normal notes for A never reset B's tail/state. Existing whole-plan transport
+   reset may reset all scopes. No heap/locks/refcount/loan changes on hot path.
+
+Canonical voice-policy admission (separate from execution-scope identity):
+6. Canonical compiler MUST emit per-instrument policy and actual source quotas.
+   Use bounded VoiceGroup declarations keyed by logical instrument identity, plus
+   per-declared-producer HeldNoteCount grants (producer execution index is a typed
+   transient address, not persistent identity). Every canonical instrument group
+   and every playable target resolves to exactly one policy. Reject duplicate,
+   missing, foreign, zero/unrepresentable, over-producer and over-group grants.
+   For group g, sum across producer grants <=authored max_voices(g); producer i's
+   identity capacity is the sum of its group grants. No borrowing unused capacity
+   from another instrument. Physical identity pool sums producer capacities;
+   voices_per_instrument report is MAX authored group, never mislabeled SUM.
+7. Source grants partition group authority statically, rather than giving separate
+   compiled/live threads each the full authored instrument capacity. Each source's
+   existing owning OpenNotes/identity book enforces its group grant before mint,
+   using plan-sealed NoteSlot->group and producer->grant lookup. Therefore all
+   sources combined cannot exceed group cap, without shared mutable quota locks.
+   Compiled exact/keyed whole-artifact admission and preparation use same rule;
+   actual live admission/publication must use it before enabling grouped live.
+   Refused group onset leaves book/mint unchanged and reports resource cause.
+   Source actual ownership/final source authority remains existing minters, no
+   group ID/view clone can mint. Future source steps cannot substitute authority.
+8. Initially current canonical supported Polyphonic/NoStealing semantics remain
+   the same independently per instrument. Grouped stealing needs victim selection
+   restricted to correct group AND producer partition; until qualified, explicit
+   grouped stealing refuses. This does not turn canonical unsupported settings
+   into defaults, nor defer any actual recording/source work out of ALL10B.
+9. NativeProgram target table maps stable InstrumentId to its actual compiled gate
+   NoteSlot (logical table, fixed price). Every source request uses its actual
+   instrument's settings/target/tuning. ONE ExactNoteIssuer covers the full merged
+   input; equal key/ordinal from distinct instruments/placements never aliases.
+   Mixed host configuration must specify real per-instrument compiled/live split;
+   a single global split cannot silently authorize every target. All local
+   consumers update cleanly; no arbitrary first target for multi-instrument API.
+
+10. Price all group/producer/target/binding/reference/source/IR/prepared/native
+    arrays and wrappers plus temporary overlap BEFORE construction, from same
+    captured input. Extend Core IR/report/storage/pricing counters for actual new
+    metadata and changed scope header size. Compose whole program, no per-patch
+    grant that accidentally omits combined plan or doubles resource roles. Same
+    immutable plan view fee through session/reset/callback-drop/fatal diagnostics.
+11. Qualify audible revision only after actual complete combined plan acknowledgement
+    and rendering; compile failure preserves old audible revision, refusal before
+    adoption returns old family intact, partial native failure unqualifies actual
+    combined family and retains owners/diagnostics. No change to persisted format,
+    protocol, hardware timestamp provenance or actual PCM original slot binding.
+
+Falsifiers/required witnesses:
+- Keep original recorded-asset sound-after-commit test, both instruments present;
+  actual new asset audible through newly acknowledged revision, no old onset fake.
+- Distinct scopes/scales/velocity/keys/crossing equal-key releases, reordered input
+  retains logical ownership; zero cross-trigger/pitch/tail/reset leakage.
+- Overfill A while B idle still refuses A; simultaneous compiled+live caps cannot
+  each consume full group. Exact release/steal/carry/seek/reset lifecycle and source
+  no-mutation refusals use actual book/mint and rendered audio, not scalar labels.
+- Nonlinear master (clip/distortion) distinguishes ONE post-sum chain from summing
+  individually mastered channels; master latency/history/routing counted once.
+- Actual construction/retained peak <=complete named grants, byte-short pre-token
+  denial, source/plan/epoch provenance and whole owner drop, RT zero alloc/free.
+- All required old tests and complete final gate/independent evidence audit before
+  phase acceptance. Scope-only prerequisites are NOT whole multi-instrument or10B
+  acceptance, and grouped scope identity alone never claims canonical quota policy.
+Stopping rule: false claim, authority/contract/evidence hole blocks; optional
+implementation detail does not. Reader must inspect actual APIs and not author
+constraints for author. No implementation delegation.

@@ -1,0 +1,104 @@
+{
+  "scope": "Third-repair snapshot before the later captured-empty assertion and documentation clarification. Current production-source hashes; captured test changed after the run, so its current hash is excluded.",
+  "commands": [
+    {
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/01.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/02.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "project_root_composition"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/03.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "sample_library"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/04.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "sampler_resources"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/05.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "project_mod_grids"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/06.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "standalone_sampler_nodes"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/07.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--test",
+        "instrument_preparation"
+      ],
+      "exit_code": 0,
+      "log": "/tmp/pertylizer-10d-completion/resource-third-checks/08.log"
+    }
+  ],
+  "sources": {
+    "crates/synth_project_v2/src/conversion/sample_library/metadata.rs": "c68b4f4575df4c16059525d98b3c46301c887f963ed02155f11c0fdda0fa118c",
+    "crates/synth_project_v2/src/conversion/sample_library/reporting.rs": "e84915ce3b00fd486e31675a9cb4456cf1b851e4e50273172f1ed75140904dc0",
+    "crates/synth_project_v2/src/conversion/sampler/nodes.rs": "08b44cee9a70e5fd28b97700e721e0c86354bcb727fa89c23093300fb5e10bec",
+    "crates/synth_project_v2/tests/support/project_complete_conversion.rs": "4318ed35eea2437e660fa4dbb64bc1c977ac593a4bc20929322516ef653eab5d",
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "b6d04a9bd181623a1ae2b7930a38fab26f1415d0be0a57d341705cda32fac91b"
+  }
+}

@@ -1,0 +1,48 @@
+**Verdict:** the four points of the previous blocking ambiguity are resolved consistently in the code, but two new blockers stand: a wrong `O_NOFOLLOW` constant on aarch64, and quarantined rows that can never be released. Nothing was run, edited or delegated, and the closure review was read from `plans/v2/reviews/` (the `reviews/` path you gave does not exist).
+
+If this draft was authored by Claude Code, this read does not count as the different-family review CLAUDE.md requires.
+
+## Previous ambiguity against the code
+
+- **Failed or uncertain discard moves to inspection:** resolved. `discard_offer` marks the row `inspection` on any outcome other than `Removed` and never reports success (`save/recovery.rs:160-169`).
+- **Only its own ordinary gate clears:** resolved. The gate clears only when `self.offer` equals the discarded incarnation (`save/recovery.rs:162-164`), and `save/tests.rs:2082-2087` asserts it.
+- **Backend uncertainty retains the exact union:** resolved.
+  - The host stores the returned capability and passes it back unchanged on every later mutation; it never rereads (`save/recovery.rs:134,143-145`, `save/publication.rs:184,195-197`).
+  - The store builds the union as the exact previous and attempted heads (`native_recovery.rs:369-376`) and accepts only a current head equal to one member (`native_recovery.rs:605-633`).
+  - New orders exceed both members (`native_recovery.rs:488,600`).
+- **Selected retired head must not load the previous archive:** resolved in the store. `load` requires full-struct equality with the selected head and decodes only that head; a retired head returns `NoCapture` (`native_recovery.rs:385-395,503,514-522`). On an `Inspection` read the host clears the gate and keeps the row (`save/recovery.rs:233-245`).
+
+## Blocking
+
+**1. `O_NOFOLLOW` is wrong on aarch64, so the stated symlink rejection is false there.**
+- `native_recovery.rs:115-118` sets `1 << 17` and says the value comes from asm-generic and is shared by x86_64 and aarch64.
+- arm64 overrides these flags: `O_NOFOLLOW` is `0o100000` (`1 << 15`), and `1 << 17` is `O_LARGEFILE`. This is from my memory of `arch/arm64/include/uapi/asm/fcntl.h`; check it against the header.
+- On aarch64 the open therefore follows a final-component symlink swapped in after the precheck. The handle check at `native_recovery.rs:121` passes when the target is a regular file.
+- The module is gated as qualified on aarch64 (`io/mod.rs:14-17`, `native_recovery.rs:229-232`). `native_recovery/tests.rs:336` would fail on that target.
+
+**2. Inspection and pending-cleanup rows have no release path, so quarantined lines can block other lines.**
+- A row leaves only through a `Removed` retirement or a successful open (`save/recovery.rs:165-166,279,310-311`, `save/lifecycle.rs:360-361`).
+- The store refuses both for a corrupt or out-of-union line (`native_recovery.rs:532-534,596-598,625`), so such a row holds its slot and line claim until process exit.
+- Once the inspection region is full, `offer_recovery` returns `Capacity` before it asks the backend, so no valid ordinary offer can be issued (`save/recovery.rs:98`).
+- A closed session's failed cleanup stays in the session region (`save/lifecycle.rs:347-363`). When that region fills, every other session's first autosave and every recovery open fail with `Capacity` (`save/recovery.rs:56,192`).
+- A live session whose own line goes stale or corrupt gets a backend error on every autosave and cannot obtain a new line (`save/recovery.rs:49-55,316-320`). The `inspection` check at `save/publication.rs:177` is unreachable for session-owned rows. At close that row becomes one of the unremovable ones above.
+- This contradicts B2 ("quarantined records never block another line's autosave or offer") and D (cleanup-abandoned receipt, then release the claim).
+
+## Unevidenced, not blocking by the stopping rule
+
+- **Host uncertain paths are untested.** No test backend returns `RecoveryMutation::Uncertain`. `save/recovery.rs:143-146` and `save/publication.rs:195-212` are never executed, so the union-retention resolution rests on reading alone.
+- **The retired-head load refusal is not asserted.** `native_recovery/tests.rs:279-313` checks the retry but never that `load` with the previous live head is refused after an uncertain retirement.
+
+## Optional detail
+
+- **`collect` loses the confirmed head on late failure.** After the fresh head is published, an error in the deletion loop or final sync returns `Err` without it (`native_recovery.rs:667-691`). The caller's capability is then stale, and the only way forward is `observe`.
+- **`observe` can bypass the union.** It is `pub(crate)` and returns a generic head (`native_recovery.rs:380`); B1 compliance then depends on adapter discipline. Returning the initial head from `new_line` would remove the need for it.
+- **Offer kind does not bind open mode.** An inspection row can be opened with `open_recovered` in `Reconnect` mode (`save/recovery.rs:183,194-200`). The proposal (`:108-109`) says detached captures open only unsaved. It is safe only because the backend revalidates at acceptance.
+- **Any registration preflight error demotes an ordinary offer.** A transient `Capacity` or storage refusal moves it to inspection and clears the gate, the same as `DestinationOwned` (`save/recovery.rs:253-262`).
+- **`offer_recovery` return is ambiguous.** It returns `Ok(None)` both for "nothing found" and "an inspection line was catalogued" (`save/recovery.rs:118-119`). A caller looping until `None` stops before a later ordinary offer.
+- **An uncertain autosave drops its `Superseded` receipt.** The old cleanup id expires without being reported (`save/publication.rs:200-212`).
+- **`RecoveryStore::open` can leave a broken cache.** Initialization is not atomic: a peer that takes the lock between `create_new` and `lock`, or a crash before the sync, leaves an empty `coordination.lock` that every later open refuses (`native_recovery.rs:241-261`). It fails closed.
+- **The `SaveHost::new` pre-check undercounts.** It counts only `recovery_slots` while allocating slots plus inspections (`save.rs:96-98,110`). The post-allocation check at `save.rs:129` catches it.
+- **Schema rejection tests are thin.** They cover only the retired `Head` (`native_recovery/tests.rs:118-141`). The live body, `Association` and `CacheMetadata` have no unknown-field or missing-field tests.
+
+Capacity accounting otherwise matches its declared contract: line and head backing is excluded from the manual grant (`save.rs:158-159`), and receipts are pre-reserved (`save/publication.rs:4-13`). Acceptance-time revalidation is in place: the backend supplies the connection, then the host applies destination ownership and path policy before assigning the path (`save/recovery.rs:247-262`), and the capture's own publication never becomes a manual witness.

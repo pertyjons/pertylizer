@@ -1,0 +1,26 @@
+Isolated compound-loss and cable qualification pipeline
+All commands completed with exit0 and no diagnostic warnings/errors.
+cargo test -p synth_project_v2
+  1965 passed, five ignored,106 result suites, zero failures.
+cargo clippy -p synth_project_v2 --all-targets
+cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+cargo fmt --check
+cargo test -p pertylizer --no-default-features --test native_project_parameters best_effort_corpus:: -- --nocapture
+  Six controls passed; all28 frozen projects exercised.
+
+Fifteen focused controls (eleven compound-loss/alias and four cable cases) pass.
+Existing all28 native/resource inventory JSON, including semantic digests and
+host results, exactly matches the prior discriminator checkpoint. No data or
+V1 execution-parity conclusion beyond those tested cases is implied.
+Source hashes remain identical to the submitted ten-path review snapshot.
+No path is promoted and independent semantic review is still live/pending.
+The passing main19-command discriminator gate explicitly excludes this batch.
+
+An initial additional alias test removed a raw Script parameter name from its
+baseline. The logical name history then differed as designed. The corrected
+comparison keeps both alias/canonical names and the same actual last writer,
+changing only the earlier scalar value to an invalid compound. It checks whole
+native data, asset bytes, SourceShadowed and actual dependent payload loss.
+An initial asset comparison did not compile because the store is not PartialEq;
+the final control compares typed IDs/encodings and exact bytes, without any
+production equality or numeric change. Failed logs remain under/tmp separately.

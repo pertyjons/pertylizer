@@ -9,3 +9,10 @@ plans/v2/reviews/phase-10a-*.patch -whitespace
 plans/v2/evidence/phase-10c/history-retention-exploratory.txt -text whitespace=-blank-at-eof
 # Preserve the exact committed-source history-retention command log.
 plans/v2/evidence/phase-10c/history-retention-committed.txt -text whitespace=-blank-at-eof
+# Preserve verbatim archived Phase 10B checkpoints, including patches and logs.
+.codex/checkpoints/phase10b-2026-10-30/** -text -whitespace
+.codex/checkpoints/phase10b-2026-11-04/** -text -whitespace
+.codex/checkpoints/phase10b-2026-11-05/** -text -whitespace
+# Preserve exact Phase 10D review receipts and patch context markers.
+plans/v2/reviews/phase-10d-*.patch -text -whitespace
+plans/v2/reviews/phase-10d-*.txt -text -whitespace

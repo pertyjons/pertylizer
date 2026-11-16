@@ -1,0 +1,52 @@
+I found two real defects in the native host and three gaps in the tests V5 asks for. The coordinator observer and the `RecordingOwner` handoff match V5/V6 as far as I checked. I only read code; nothing was compiled or run.
+
+## Defects
+
+**1. A refused close says owners are kept, but the next collection destroys them and ends the session** (`tests/support/owned_patch_runtime.rs:647-660` and `:587-594`)
+
+- `request_runtime_end` sets `status.ending = true` before `close_after_quiescence()` runs. If the close fails, it returns `"native serial session close refused; owners retained"`.
+- `RecordingOwner::request_runtime_end` (`runtime.rs:171`) then returns early through `?`, so `cancel_queued_for_runtime_end` never runs.
+- The next `collect_runtime` reports the fault correctly: it emits `Unavailable` from the active notice/buffer pair, or a fault-bearing refusal if work is still installing.
+- The collection after that reaches the ending-cleanup branch and runs `self.session = None`, assuming the close succeeded ("closed actual session owners").
+- `released()` then becomes true, `runtime_end_ready` is true, and `observe_session_ended` ends the session.
+
+So the caller is told the end was refused and the owners kept, but the host destroys the owners whose close failed and ends normally anyway. The error text and the cleanup branch contradict each other, and end gating doesn't check whether the close actually happened.
+
+**2. A failed command collection blocks fault reporting while the coordinator still says audible** (`owned_patch_runtime.rs:492-498`)
+
+- When `session.collect_started()` fails, the host calls `fail(...)` and returns `Pending`, before the fault-report branch at `:570`.
+- The failed packet is kept in `uncollected` and retried on every collection. If the error persists, every later collection returns `Pending` early as well.
+- A qualified host that hits this keeps its confirmed notice and fatal buffer, but never emits `Unavailable`. The coordinator keeps reporting the faulted work as audible.
+- `released()` never becomes true (the fault is unreported and the session stays), so the end request stays `Pending` forever.
+
+V5 §4 requires a recorded active fault to emit `Unavailable` before end cleanup. Here the report is gated on collection succeeding, even though the notice/buffer pair needed to report it is still held. Whether this happens in practice depends on `SessionControl::collect` failing for the host's own packets, which I did not establish.
+
+**3. (Low; appears unreachable while owner and session stay consistent) A coordinator error marks an already-reported fault as unreported, with no way left to report it** (`owned_patch_runtime.rs:634-646`, called from `runtime.rs:153` and `:215`)
+
+- `runtime_confirmation_failed` always sets `fault_reported = false`. It is called with `None` when `observe_runtime_unavailable` fails after `Unavailable` or `Unqualified`, and when `reject_adopted_activation` or `refuse_activation` fail after a collected refusal.
+- On those paths the notice and buffer were already used up, and the old flag was already true.
+- `released()` stays false for good: `collect_runtime` returns `Pending` at `:579-584` because the pair is gone, and end and rebind can never proceed.
+
+This contradicts V5 §4 ("No active fault lacks its reserved report path in an admitted state") without retaining any resource. The `Some(grant)` case is different: keeping it there is V6's stated design.
+
+## Test gaps against V5's required list
+
+- **Unqualified clearing:** it is only tested with the synthetic unit-grant mock. Nothing tests that the native host's `runtime_confirmed` Unqualified branch finishes the real reserved buffer, clears the audible claim in the same call, and keeps the failure charged.
+- **Active fault plus immediate end:** nothing covers a fault after a qualified activation where `request_runtime_end` comes before any collection. `actual_render_failure_invalidates_qualification…` collects `Unavailable` first and ends afterwards.
+- **Missing report pair:** nothing tests the refusal paths at `:500-509` and `:579-584`.
+
+## Checked and found consistent
+
+- **Coordinator observer:**
+  - A foreign owner or an old session is refused before any change.
+  - A stale sequence at the same revision, or an ended coordinator, is ignored.
+  - Newer queued, prepared and installing work is kept.
+  - The scheduling target becomes a full plan (`Plan`), with the reason documented.
+- **Notices:** `ConfirmedActivation` is not `Clone` and is only created by `confirm_bound_activation`, so it travels as moved, opaque provenance.
+- **Charging:** diagnostic text and the `RuntimeFailure` `Arc` are covered by the buffer's quote on the same ledger, and the rows are dropped before their reservation is released.
+- **Render faults:** the first fault's reason is kept, admission is blocked, and `Inactive` never records a fault.
+- **Fault before collection:** a fault after the program is installed but before collection gives a refused-after-adoption result.
+- **Intentional end:** an applied activation collected during an intentional end gives an `AdmissionRefused` refusal with no native fault.
+- **Grant on confirmation failure:** if coordinator confirmation fails, the grant goes back to `activation_diagnostics`, and release stays blocked.
+
+REVIEW_EXIT_STATUS=0

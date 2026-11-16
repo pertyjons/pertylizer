@@ -1,0 +1,35 @@
+Independent semantic review by Claude; read-only, no delegation; exit 0.
+
+**Verdict: no blocking defects.** I found no false support claim, no missing module coverage and no omission described as faithful conversion. Two medium defects make stated comparison prerequisites incomplete and should be repaired before these rows are used for ordering; one low defect follows.
+
+## Defects
+
+**1. Medium — `module-readiness.md:185` and `:213-214` (sends-returns-master, "Reverb is an explicit early mixer gap")**
+The row names only the missing Reverb mapping as the gap. The inspected host refuses any project with a return bus, whatever its effect kinds: `owned_patch.rs:1016-1027` returns `Fault::Project { field: "returns or automation execution" }` when `data.returns` is non-empty. `owned_patch_effects.rs:1` and `source_budget` cover channel and master chains only. The project's reverb sits in `global.return_bus_effects` (`sends-returns-master.ptz:290-309`); only the compressor is a master effect. Mapping Reverb would therefore not make this project executable. The general caveat at line 30-31 mentions return-chain qualification, but the row and ordering item 5 do not carry it.
+
+**2. Medium — `module-readiness.md:180` (subtractive-voice, "First")**
+The row defers to "inspect actual parameter refusals", but one refusal is already visible in the audited sources. The bridge requires `envelope_amount == 0.25` (`owned_patch_native_kinds.rs:78-82`), and the project authors `env_amt: 0.0` (`subtractive-voice.ptz:89`). The host's own case table lists `("env_amt", 0.0) → "envelope_amount"` as a refusal (`owned_patch_native_dsp.rs:167`). I did not trace the converter or run anything, so this is a source reading, not an observed refusal. If it holds, the first-priority baseline is refused as authored, and that should be recorded against the row.
+
+**3. Low — `module-readiness.md:83-84` versus the status vocabulary at `:48,53`**
+The `limiter` and `mixer` rows are classed M, yet their text cites generic Core mix/limiting infrastructure. `NodeKindId` does have `Mix`, `SoftClip` and `HardClamp`, so the K/M boundary is a judgement here. The text discloses it; nothing is overstated.
+
+## Verified against source
+
+- **75 types:** `ModuleType` (`synth_core/src/params/mod.rs:151-257`) has 75 variants. The snapshot lists 75 kinds, and `module-parameter-fields.json` has 75 dispositions (22 retained, 4 observation, 49 deferred).
+- **26 catalogue / 25 variants:** `catalogue.json` has 26 `kind` entries matching the retained table exactly. `NodeDefinition` (`graph.rs:81-108`) has 25 variants with one `Script`.
+- **49 deferred:** the table equals enum minus catalogue, name for name. The section says this is neither removal nor permission to drop modules.
+- **Best-effort versus strict:** the converter records `Omission::UnsupportedKind` for non-catalogue kinds (`graph_parts.rs:785-792`, `effect_chain.rs:167-169`). The parameter inventory's notes still carry the older "whole-capability conversion refusal … no partial successful import" wording. Lines 33-38 separate the two correctly and change no policy.
+- **B rows:** every stated bound matches the bridge code (oscillator, filter, LFO, stereo output, envelope, amplifier, delay, distortion, compressor, mod matrix).
+- **K, O, M and H rows:** Core has `Script`, `AudioScript` and `Monitor` kinds, and none is mapped in the `owned_patch*` host. Core has no kernel for chorus, EQ, reverb, noise, MSEG or wavetable. `host/audio_input.rs` exists for H.
+- **Layer separation:** `native_project.rs:1-5` (no renderer) and `compilation.rs:1-8` (bookkeeping only) support lines 56-60.
+- **Projects:** all 28 paths exist. Paths, containers, versions and hashes match `project-conversion-corpus.json` entry for entry. Type presence is confirmed for all ten reference projects and the Chrome demo.
+- **all-modules-reference:** 71 types; it lacks `signal_monitor`, `sid_oscillator`, `spatial_panner` and `transient_shaper`, so "not exhaustive" is correct.
+- **Recommendations:** they are worded as proposed ordering. Lines 7-10 and 217-219 disclaim phase activation, policy change and playback qualification.
+
+## Not verified
+
+- I had no shell, so no SHA-256 was recomputed. That covers the snapshot's `sources` hashes and the project file bytes; I only confirmed the snapshot agrees with the stored corpus inventory.
+- `echoing.ptz.zip` contents were not opened. Its 9 samplers are consistent with the `(…, 10)` sampler-node assertion in `best_effort_corpus.rs:543-546`.
+- Per-type counts for the large example projects were spot-checked on nine types only.
+- The "Phase 12" obligation (line 113) and the recovery/first-consumer statement (lines 217-219) were not traced to the master plan.
+- No test or documentation-check results are inferred, including those in `plans/v2/reviews/module-readiness-checks.json`.

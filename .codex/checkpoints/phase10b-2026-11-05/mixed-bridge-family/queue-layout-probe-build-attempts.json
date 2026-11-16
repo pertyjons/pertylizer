@@ -1,0 +1,78 @@
+[
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-7885ef5d4f1c5fa1.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-eed42b3bd8da3d8d.rlib"
+    ],
+    "exit": 1,
+    "stderr": "error[E0514]: found crate `allocation_counter` compiled by an incompatible version of rustc\n --> .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs:7:16\n  |\n7 |     let make = allocation_counter::measure(|| queue = Some(HeapRb::<T>::new(places)));\n  |                ^^^^^^^^^^^^^^^^^^\n  |\n  = note: the following crate versions were found:\n          crate `allocation_counter` compiled by rustc 1.98.0 (88d9e12ae 2026-08-18): /home/per/github/pertylizer/target/debug/deps/liballocation_counter-eed42b3bd8da3d8d.rlib\n  = help: please recompile that crate using this compiler (rustc 1.99.1 (58cf8f9c3 2026-10-13)) (consider running `cargo clean` first)\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0514`.\n"
+  },
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-679efa7be0b11641.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-eed42b3bd8da3d8d.rlib"
+    ],
+    "exit": 1,
+    "stderr": "error[E0514]: found crate `ringbuf` compiled by an incompatible version of rustc\n --> .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs:2:5\n  |\n2 | use ringbuf::{HeapRb, traits::Split};\n  |     ^^^^^^^\n  |\n  = note: the following crate versions were found:\n          crate `ringbuf` compiled by rustc 1.98.0 (88d9e12ae 2026-08-18): /home/per/github/pertylizer/target/debug/deps/libringbuf-679efa7be0b11641.rlib\n  = help: please recompile that crate using this compiler (rustc 1.99.1 (58cf8f9c3 2026-10-13)) (consider running `cargo clean` first)\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0514`.\n"
+  },
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-177a920c74c766aa.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-eed42b3bd8da3d8d.rlib"
+    ],
+    "exit": 1,
+    "stderr": "error[E0514]: found crate `allocation_counter` compiled by an incompatible version of rustc\n --> .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs:7:16\n  |\n7 |     let make = allocation_counter::measure(|| queue = Some(HeapRb::<T>::new(places)));\n  |                ^^^^^^^^^^^^^^^^^^\n  |\n  = note: the following crate versions were found:\n          crate `allocation_counter` compiled by rustc 1.98.0 (88d9e12ae 2026-08-18): /home/per/github/pertylizer/target/debug/deps/liballocation_counter-eed42b3bd8da3d8d.rlib\n  = help: please recompile that crate using this compiler (rustc 1.99.1 (58cf8f9c3 2026-10-13)) (consider running `cargo clean` first)\n\nerror: aborting due to 1 previous error\n\nFor more information about this error, try `rustc --explain E0514`.\n"
+  },
+  {
+    "args": [
+      "rustc",
+      "--edition=2024",
+      "--crate-name",
+      "queue_layout_probe",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs",
+      "-L",
+      "dependency=target/debug/deps",
+      "-o",
+      ".codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe",
+      "--extern",
+      "ringbuf=target/debug/deps/libringbuf-7885ef5d4f1c5fa1.rlib",
+      "--extern",
+      "allocation_counter=target/debug/deps/liballocation_counter-16165690d1741e72.rlib"
+    ],
+    "exit": 0,
+    "stderr": ""
+  }
+]

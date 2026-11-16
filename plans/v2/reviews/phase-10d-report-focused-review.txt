@@ -1,0 +1,47 @@
+I found no blocking defect in the repaired scope. Four low-severity issues remain: one cost residual and three documentation or test gaps. This was a static read only; I didn't compile or run anything.
+
+## Defects
+
+**1. Snapshot-field rows still cost CPU outside any budget (low-medium; what's left of finding 4).** Entity and node lookup are now indexed (`report.rs:465-466`, `626-632`, `662-665`). Snapshot-field rows are not.
+- Each `SnapshotField` row calls `resolve_pointer` (`report.rs:654`, `717-750`). That function re-parses the whole cached snapshot from the start (`from_str::<&RawValue>` over the full text).
+- At each pointer step it also builds a `BTreeMap` of every key in the container it passes through, starting with the top-level object.
+- Total work is about rows × snapshot bytes. Only the product of the entry limit and the capture limit bounds it.
+- The claim that "native entity/node lookup [is] indexed" is true, but a producer that reports many snapshot coordinates gets quadratic work. Node-field rows re-parse only their own cached definition, which is minor.
+
+**2. The export contract understates what the capture budget holds (low, accuracy).** `phase-10d-report-export.md:112-118` describes "total cached native-definition capture bytes" and says "each referenced node is serialized once". It also says the candidate witness "does not retain another native snapshot". In the code, the first `SnapshotField` row serializes the entire candidate, charges it to `native_capture_bytes`, and keeps it until `finish` or drop (`report.rs:636-649`). A producer that sizes that limit for node definitions will get `Budget` on its first snapshot row. The work-doc wording ("bounded cached native JSON") is accurate; the export contract needs the same statement.
+
+**3. The "golden" wire test doesn't pin what the contract claims (low).** In `conversion_report.rs:423-484`:
+- **Key order:** the contract requires `header`/`entries` and the header fields "in that order" (`export.md:11-13`). The test compares `serde_json::Value`s, and map equality ignores order with or without `preserve_order`. Reordering struct fields would change the export bytes without failing the test.
+- **ID encoding:** `graph`, `node` and the `id` values are compared against the same `Serialize` impl, not literal strings. A switch from decimal strings to numbers would still pass, although the contract specifies "canonical positive decimal strings".
+- **Header values:** the shapes of `source_version`, `source_sha256` ("64 lowercase hex"), `catalogue_revision` and `native_namespace` are not checked.
+- **Entry 4:** only its `action` is pinned.
+
+Either pin exact bytes or drop the ordering claim.
+
+**4. Wording inconsistencies (nit).**
+- `export.md:64-65` says an unqualified row "names a native entity owner". Lines 69-70 and the code (`ReportOwner::Document`) also allow a document owner.
+- `phase-10d-work.md` says "The builder now records and verifies the candidate semantic digest". The builder only records it; checking it is the producer's call to `ConversionReport::verify_candidate`, which is what `export.md:24` correctly says.
+
+**5. Gaps in snapshot refusal tests (low).** Nothing tests:
+- `SnapshotFieldPath::parse("")` rejection (the contract says "The root itself is not a field").
+- A snapshot pointer that doesn't resolve.
+- The `Budget` refusal when the capture limit is too small for a snapshot. Only the node-field case is tested.
+- Deduplication of a `Document` owner across two source paths.
+
+## Repaired claims I verified as correct
+- **Poisoning wording:** it is narrowed to this builder (`report.rs:460`), and the export doc says the producer owns completeness and atomic publication.
+- **Candidate witness:**
+  - The digest is stored and exported.
+  - `verify_candidate` returns `CandidateMismatch` for a changed candidate in the same namespace, and a test covers it.
+  - The digest is computed from the same `serde_json::to_writer` bytes that the snapshot cache serializes, so snapshot coordinates match the witnessed snapshot.
+- **Streaming digest:** `SemanticProjectDigest::of` now feeds the same bytes as `to_vec` straight into SHA-256. The test compares it against `Sha256(to_vec(document))`.
+- **Order of source checks:** byte and entry checks (`check_manifest` with no records, so the count is 1) run before indexing. The `NativeV2` → `Version` branch is now tested, and the documentation says lexical and resource errors may come before the version check.
+- **Coordinate types:** `NativeFieldPath` rejects the root and tag-only paths. `NodeDefinition` is externally tagged (`graph.rs:77-80`), so the two-separator rule is correct, and escaped `~1` is not counted as a separator. Source, node-field and snapshot coordinates are now distinct types.
+- **NaN evidence:** `DiagnosticNumber` has a private representation, and NaN keeps its full bits. A test covers payload `0xffc01234`.
+- **Deduplication:** unqualified rows are deduplicated by `(ReportOwner, CapabilityId)` before the entry budget is charged. The owner type includes `Document`.
+- **Refusal tests:** the earlier gaps are now covered: `Source`, `Field`, non-null `NativeAbsence`, an absent owner, `Identifier`, and node-capture `Budget`. The encoded-byte test now checks for `Budget` specifically. Each refusal row is otherwise valid, so `is_err()` is enough to show its check fires.
+- **Feature-union harness:**
+  - Each target has its own invocation, its own exact test names and its own summary line.
+  - The 7 listed names match the 7 tests in `conversion_report.rs`.
+  - The summary loophole where swapped counts could pass is closed, and no target requires features.
+- **Other changes:** widening `check_manifest` to `pub(crate)` is minimal, and the link in the format spec resolves to `plans/v2/phase-10d-report-export.md`.

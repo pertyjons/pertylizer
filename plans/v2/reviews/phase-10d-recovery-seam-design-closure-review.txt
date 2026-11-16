@@ -1,0 +1,30 @@
+**Verdict:** B1 closes its hole as stated. B2 closes the no-exit gate for missing and corrupt heads but leaves one contradiction with B1, which blocks. The other wording decisions have no blocking defect.
+
+Nothing was run, edited or delegated. I did not open the existing `recovery-design-closure-review.txt`, to keep this read independent. The pending-offer gate behaviour is taken from the prior review's citations (`publication.rs:230`, `recovery.rs:147`), not re-verified.
+
+## Blocking
+
+**B2 does not define "stale" relative to B1's union, and the two give opposite dispositions for the same state.**
+- B keeps "the pending claim/offer" after an uncertain discard. The rename may have happened, so the selected head can then be the attempted Retired head.
+- That head is not "the exact offered head", so B2's wording reads it as stale: quarantine, release the claim, clear the gate.
+- B1 reads the same head as inside the union, so it is not quarantined and the claim and offer stay.
+- Acceptance in that state is therefore unnamed. The text does not say whether it loads the previous head's archive, which the sidecar no longer selects, or refuses.
+- If it refuses and sync keeps failing, the only exit is another discard that fails the same way. That is the no-exit pending gate B2 was written to remove.
+
+## Needs a recorded statement, does not block
+
+- **B1, quarantine on session-owned paths:** B2 gives a terminal disposition only for an offer. For a live session's autosave, a clean/discard close and a queued retry, B1 says "quarantined" but not what follows. It is unstated whether the close proceeds, whether the queue entry is removed, and whether the claim is released. Every fill preserves data. The fill that keeps the entry holds a bounded queue slot and the line claim until process exit.
+- **B1, head order on autosave:** "order strictly greater than both pair orders" is stated only for the retired sidecar. An autosave that resolves a union whose selected head is the previous member could reuse the attempted head's order with a different digest. That conflicts with the proposal's "checked line-local monotonic head order".
+- **B1, scope after custody ends:** "every mutation of an uncertain line" is absolute. After a cleanup-abandoned release or a B2 release, the same process can rediscover that line with no union and act under the proposal's restart rule. That is consistent with the proposal, but B1 should say its scope ends with the capability.
+- **B2, the unsaved-recovery action:** B2 names only "successful explicit recovery acceptance" as clearing the offer. A also has the explicit unsaved-recovery action resolve Detached and Owned dispositions. The prior review flagged this, and B2's wording still omits it.
+- **B2 versus acceptance-time Detached:** quarantined offers now leave the gate. An offer found Detached at acceptance, which now includes policy-refused originals, is still "retained" under A. It therefore keeps blocking every session's autosave until answered, against the proposal's "detached/corrupt lines … do not block new-line autosaves". It has exits (discard, or the unsaved action), so it is not the no-exit hole, but the two dispositions for the proposal's single class differ without a stated reason.
+- **B2, "terminal":** a line that is stale because it was superseded can hold a valid head with a matching base. After the claim is released, the next discovery may offer it normally again. "Terminal" needs to bind the offer capability, not the line. "Never block another line's … offer" is silent on the same line.
+- **Policy before read:** E does not assert namespace coordination for discovery. A check on the path followed by an open is a check-then-use gap unless the policy is also applied to the opened handle. The consequence is a read-only, unlocked read of a cache archive that ends Detached.
+- **Managed replacement receipt:** the receipt now owns a live line claim. Three things are unstated:
+  - Dropping the receipt releases the claim without surfacing it, against D's "the caller must surface that receipt".
+  - An unlock failure in a destructor has no reporting path.
+  - This custody is counted by neither the session registry nor the cleanup queue limit.
+- **Allocation failure boundary:** "before/after directory creation" is ambiguous when `mkdir` itself errors with the outcome unknown. A retry with the same pre-minted ID can then find an existing directory, and the text does not say that case counts as post-creation.
+- **Platform scope:** "named-unavailable" is scoped by E to discovery. If autosave still publishes on unqualified platforms, lines accumulate that can never be offered or collected. State whether unavailability covers the whole recovery store.
+
+The blocking item changes a safety boundary, so its repair needs a focused reread.

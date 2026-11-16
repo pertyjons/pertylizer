@@ -1,0 +1,34 @@
+Phase 10D promoted report/resource/source-law snapshot — core Rust gate
+Status: All 19 required core commands completed with exit zero.
+Machine receipt: phase-10d-source-law-core-results.json
+Logs: /tmp/pertylizer-10d-source-law-core-gate/01.log through 19.log
+Each log SHA256 is recorded in the machine receipt. Prior failed runs are kept.
+
+Scope: reviewed report/source-coverage promotion, sampler resource test promotion,
+first four-family source-law tests and exact project-oracle source/caller repair.
+The isolated track-mode implementation/test repair is excluded and not promoted.
+No staging, commit, merge, push or phase exit occurred. This is the core gate,
+not the complete 32-command repository/configuration/MSRV gate. Product native
+open/save, concrete durable recovery, all pending approvals, example resave and
+full source-law/capability qualification remain open.
+
+Actual sequential results:
+01. exit 0: python3 -B scripts/check_v2_docs.py --evidence
+02. exit 0: python3 -B -m unittest scripts/test_check_v2_docs.py
+03. exit 0: cargo fmt --check
+04. exit 0: cargo build --workspace
+05. exit 0: cargo clippy --workspace --all-targets
+06. exit 0: cargo clippy -p pertylizer --all-targets --features v2-lowering
+07. exit 0: cargo test --workspace
+08. exit 0: cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+09. exit 0: cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+10. exit 0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
+11. exit 0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge
+12. exit 0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
+13. exit 0: cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+14. exit 0: cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
+15. exit 0: cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+16. exit 0: cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
+17. exit 0: cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
+18. exit 0: cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+19. exit 0: cargo doc --workspace --no-deps

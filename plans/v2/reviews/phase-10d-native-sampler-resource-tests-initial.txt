@@ -1,0 +1,104 @@
+ARCHIVED / NOT ACCEPTED — superseded private test-transport V1 checkpoint.
+
+The original claim below that all 28 empty maps were unused/editing-only is
+FALSE. All Modules has a real Sampler bound to one empty map. The initial read
+completed with B1–B3 and rejected this checkpoint. Its conditional PCM check
+also had no observed branch count. Do not use this record as repaired evidence.
+
+This final V1 pipeline belongs to:
+  phase-10d-native-sampler-resource-source-initial.sha256
+  phase-10d-native-sampler-resource-results-initial.json
+Its probe source hash is 78087819659154eeb56ca0788384cb205e448062b43f7e63b7545568cb5750a2.
+The separate phase-10d-native-sampler-resource-first-pass-source.sha256 belongs
+to an earlier functional-only pass before the err_expect cleanup; its probe hash
+is fcb45e9c191d915fb46dc850e374f5d5955b42a88b7dab97955c12c539813acd.
+It is NOT the source list for the final V1 pipeline below. Both are unaccepted.
+The current V2 source/result are different files and are not archive inputs.
+The original pending-review wording below describes its recording time only;
+that read has since completed with B1–B3 and rejected acceptance.
+
+Original unaccepted V1 transcript, preserved with corrected archive pointers:
+
+Phase 10D isolated native sampler resource inventory
+Source tree: /home/per/.cache/pertylizer-10d-coverage-85t_36s_
+Frozen inputs: phase-10d-native-sampler-resource-source-initial.sha256
+Native result: phase-10d-native-sampler-resource-results-initial.json
+
+Sequential final pipeline, terminal status 0:
+  cargo clippy -p synth_project_v2 --test sampler_runtime_bridge
+  cargo clippy -p pertylizer --no-default-features --test native_project_parameters
+  cargo test -p pertylizer --no-default-features --test native_project_parameters best_effort_corpus::every_bundled_native_sample_map_round_trips_and_compiles_at_both_rates -- --exact --nocapture
+  cargo fmt --all --check
+
+The test includes the exact frozen 28-project census and both programmatic
+registries (68 patches, 12 templates, currently zero Sampler modules).
+It decodes actual native envelopes and fresh asset payloads, validates them,
+prepares every map through the real sampler resource bank, and invokes the
+common Core compiler for each nonempty map at 44100 and 48000 Hz.
+Actual totals: 37 native maps, 9 zones, 18 compiled map/host outcomes and
+56 explicitly named empty-map/host exclusions. The 28 empty placeholders are
+editing-only unassigned maps, not sounding resources or successful compiles.
+Per-zone PCM dimensions follow actual source geometry; at the source rate the
+actual prepared PCM re-encodes to that zone's canonical source asset ID.
+Native envelope bytes, semantic digest and original asset bytes stay unchanged.
+
+Earlier attempts, not counted as successes: the initial probe used the wrong
+DeviceSampleRate module path, then an incorrect serialized lowercase enum in a
+synthetic sampler node. The final host uses typed enum/newtype constructors.
+A passing initial functional run then exposed Clippy err_expect; the equivalent
+explicit error-pattern assertion replaced it, and the entire final pipeline
+above was rerun successfully with no warnings.
+
+The main documentation/evidence gate, 52 Python controls and git diff --check
+passed for the new method note. This is isolated resource evidence, not main
+source promotion, an accepted phase exit, V1 audio parity or product integration.
+The independent semantic read is pending.
+
+Model Clippy:
+    Checking synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1.59s
+
+App Clippy:
+    Checking pertylizer v0.317.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/pertylizer)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 3.10s
+
+Actual test output (machine result stored separately):
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.28s
+     Running tests/native_project_parameters.rs (target/debug/deps/native_project_parameters-c2fe299cb52d2403)
+
+running 1 test
+assets/examples/projects/Chrome & Graph Teaching Demo.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Classic Amiga module.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Escape from Stockholm.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Expression & Note-Processor Demo.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Karu Sydän — Suomalainen Tango.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Nemesis_the_Warlock.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Neon Horizon.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Neuro F#m 174-extended.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Ornament Demo.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Oxygene Dreams (80s Techno).ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Sidechain Demo.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/Synth Pop a la Codex.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/YAMS AudioScript Wavefolder.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/YAMS Script Demo.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/YAMS Script Lab.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/all-modules-reference.ptz: maps=1, zones=0, samples=0
+assets/examples/projects/echoing.ptz.zip: maps=10, zones=9, samples=9
+assets/examples/projects/oxygene-dreams-2-fixed.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/instrument-inserts.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/keyboard-panner-stereo.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/mod-matrix.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/polyphonic-voice-stealing.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/sends-returns-master.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/shared-instrument-tracks.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/subtractive-voice.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/tempo-map-arrangement.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/yams-audio-script.ptz: maps=1, zones=0, samples=0
+corpus/v2-reference/projects/yams-control.ptz: maps=1, zones=0, samples=0
+test best_effort_corpus::every_bundled_native_sample_map_round_trips_and_compiles_at_both_rates ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 251 filtered out; finished in 8.14s
+

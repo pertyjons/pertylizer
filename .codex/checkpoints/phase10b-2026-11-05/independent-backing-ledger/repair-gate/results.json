@@ -1,0 +1,65 @@
+[
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "seconds": 4.67,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0,
+    "seconds": 0.06,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  },
+  {
+    "command": "cargo build --workspace",
+    "exit": 0,
+    "seconds": 15.69,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  },
+  {
+    "command": "cargo clippy --workspace --all-targets",
+    "exit": 0,
+    "seconds": 9.37,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+    "exit": 0,
+    "seconds": 4.73,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  },
+  {
+    "command": "cargo test --workspace",
+    "exit": 0,
+    "seconds": 103.04,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --lib authoring::recording::runtime_storage::tests::",
+    "exit": 0,
+    "seconds": 26.41,
+    "hashes": {
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs": "d7276ac21232ecee8361f6ab045a6f50090a5724ffb98615550bb4f4bebd27d6",
+      "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs": "4bea123223bf017ff3c74cbeec235d2dc54dedfbec4b50e2aab5e5172c9d66a3"
+    }
+  }
+]

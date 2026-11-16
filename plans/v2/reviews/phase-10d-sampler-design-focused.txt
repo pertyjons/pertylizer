@@ -1,0 +1,33 @@
+I found no blocking contract holes or false claims in the revised frame. All seven repairs you listed are supported by the source. I didn't edit any files, write replacement wording or delegate the review. I also didn't run the five tests (no shell was available this session), so "five tests pass" is your claim. I read the tests and they assert what you described.
+
+## Repairs checked against source
+
+- **Root instrument scope only.** V1 hydration loops only over `project.instruments[].patch.modules` (`project_apply.rs:1091-1092`). Mod Grid uses an exact, case-sensitive `type_id` match and sets values through `with_f32` only (`mod_grid_build.rs:118-120`). The scope statement is accurate.
+- **Full-frame, loop-free zones.** `load_sample_data` passes `None, None` for crop and loop (`sampler.rs:399-407`), and the `LoadSampleData` command carries no crop, loop or sample rate (`preview.rs:33-43`). Native playback never falls back to `Sample.defaults`: the only `.defaults()` reader is the strict planner, which already builds full-frame, loop-free zones (`legacy_modules/library.rs:333-342`). Keeping crop/loop as inactive Sample metadata is correct.
+- **Selected versus exact-key hydration.** Hydration reads only `parameters.get("sample_select")` as a positive `ParamValue::SampleId`, whatever the final selection is (`project_apply.rs:1099-1130`). Nothing calls `needs_sample_reload()`.
+  - The wrong-buffer test (`best_effort_sampler.rs:344-357`) and the numeric exact-key case (`:148`, the `9.0` float) both show this.
+  - Every normalized alias of `sample_select` sorts before the exact key in BTreeMap order: uppercase sorts before lowercase, and a space before an underscore. So only a later scalar key, such as `start_offset` or `velocity_sensitivity`, can override the hydrated ID. The plan correctly describes it that way and not as an alias case.
+- **Typed, numeric, default and unavailable classes.**
+  - V1 decodes untagged `ParamValue` with `Int(i32)` before `Float(f32)` (`patch.rs:370-376`), then `with_f32` turns the value into a u64. The interpreter mirrors this (`parameters.rs:344-392`).
+  - The examples check out: 16777217 becomes 16777216, 3.7 becomes 3, `true` becomes 1, negatives and unknown strings become 0, and 1e30 or infinity becomes `u64::MAX`.
+  - Malformed leaves already go through `restore_defaults(parameter)`, which changes only the looked-up descriptor's field (`parameter_object.rs:166-173`). That matches "reset that scalar only".
+  - The native `SamplerDefinition.map` field is required (`graph.rs:66-67`), so an empty map for selection zero is needed. An empty map is valid.
+- **Actual library status.** `LibrarySampleResolution` really is only Retained, Omitted or Undeclared, and both ambiguous and corrupt resources become `Omitted`/`InvalidAsset` (`sample_library.rs:102-130, 201-249`). The plan states this accurately.
+- **Per-node metadata-root repair.** V1 decodes the whole table with `.ok()` (`bundle.rs:206`), and WAV loading never sets a root (`bundle.rs:355`). So any table V1 rejects plays at C4 (`preview.rs:39-42`). Meanwhile, `metadata.rs:325-335` keeps salvaged roots in the native Sample. Duplicate rows resolve last-wins on both sides, and roots above 127 clamp the same way (`pitch.rs:391`).
+- **Planned observations and report V5.** `ReportVersion` currently ends at V4 (`report.rs:260-274`), so V5 is a new version and V1–V4 are untouched. "Inherit without rebinding" fits the rule that SampleMappings can be bound only once.
+
+## Non-blocking notes
+
+1. **One overflow case evades the existing flags.** The source token `18446744073709551616` (2^64) parses to binary32 2^64 exactly, which saturates to `u64::MAX`. Converting that back to f32 gives 2^64 again, so neither `source_numeric_changed_value` nor `parameter_type_changed_value` fires. The plan's rule ("report every … normalization", with the exact u64 kept) covers it only if the check compares the source number with the u64 result directly. Make it a native control.
+2. **The V5 field list is incomplete.** Lines 71-72 require reference diagnostics to keep the original JSON, but the `sampler_resource` field list at lines 156-159 doesn't include it. This is fillable, but the pinned wire order needs to include it.
+3. **"V1 played A" holds only for project loading.** Live load and WAV export go through `push_loaded_sample_data`. V1's snapshot-based renderers (`instrument_hydration.rs:160`, used by `arrangement_render.rs:837` and the preview) load the live selected ID, which is B. Report wording should keep "project hydration" and not imply that every V1 path plays A.
+4. **Evidence gaps in the existing controls:**
+   - The crop/loop comparison renders 256 frames after note-on with loop 1024..2048, so only the crop half is observed. The loop half rests on the source reading (still true).
+   - The hydration test's 1.0/1.1 loop calls `apply_project` directly, which doesn't depend on the version, so the version loop adds no coverage.
+   - "Nine Echoing Samplers" is plausible (nine instruments with two modules each and nine samples in `echoing.json`), but I couldn't confirm the module types without opening the zip. The qualified library evidence is "nine Echoing WAVs".
+5. **Some V1 behavior isn't recorded or listed:**
+   - When a final unavailable selection omits a node, V1's exact-key request may still have played audio. The omission is reported, but that request isn't recorded.
+   - V1 hydration ignores the sample rate. The per-node "unqualified execution" marker covers this, but no line in the plan lists it.
+   - Whether an omitted node's earlier zero write still causes the empty map to be created is left unspecified. It is deterministic within one implementation.
+
+The claims carried over from the first review hold, and nothing here claims implementation, adoption, phase exit or publication.

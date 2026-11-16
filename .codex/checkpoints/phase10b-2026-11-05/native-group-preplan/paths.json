@@ -1,0 +1,4 @@
+[
+  "crates/synth_project_v2/tests/support/owned_patch_source_storage.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs"
+]

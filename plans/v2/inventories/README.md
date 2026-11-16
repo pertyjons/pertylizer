@@ -64,3 +64,11 @@ test are confirmed.
 
 Inventory files are living registers. A frozen audit snapshot needed for a review may be archived, but the current
 register stays at its stable path.
+
+## Current old/new application comparison preparation
+
+The [module readiness matrix](module-readiness.md) separates conversion, native
+model/authoring, bounded development-host execution and product integration. Its
+[dated source snapshot](module-readiness-snapshot.json) records the module census
+and existing comparison-project inputs; it does not replace the capability ledger
+or qualify audio from successful file conversion.

@@ -1,0 +1,36 @@
+{
+  "scope": "Continuation storage/schema/custody repairs, including Rust 1.100 warning fixes; not 10D acceptance",
+  "toolchain": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+  "checks": [
+    {
+      "log": "plans/v2/reviews/phase-10d-recovery-continuation-model.txt",
+      "passed_tests": 60,
+      "status": "passed"
+    },
+    {
+      "log": "plans/v2/reviews/phase-10d-recovery-continuation-storage.txt",
+      "passed_tests": 22,
+      "status": "passed"
+    },
+    {
+      "log": "plans/v2/reviews/phase-10d-recovery-continuation-workspace-clippy.txt",
+      "passed_tests": null,
+      "status": "passed"
+    }
+  ],
+  "source_sha256": {
+    "Cargo.toml": "27155c67a3235341bbeb58292c5e5059e26b583c2a3e1bb160ebe04ea3996343",
+    "crates/pertylizer/Cargo.toml": "8b4b1719fa1c6daf2ea53ed885c2d697fe482c84e9c49abb24d273e5b6eddb4b",
+    "crates/pertylizer/src/io/native_recovery.rs": "654ccd715c0851c8c10288f4f56a2a79810ff6ddc8400ec0689df531706f6ffb",
+    "crates/pertylizer/src/io/native_recovery/types.rs": "e752643f5af2219d4a6a722b7e3feb50ec4ed3adb809aa0cee2917275e247dc1",
+    "crates/pertylizer/src/io/native_recovery/tests.rs": "86b3ca7979ac3ea7ec55d7b2aabff68deeb530a51a84d1740fd9cfda273169cc",
+    "crates/synth_project_v2/src/authoring/save/types.rs": "8b91b4791f28a5e22ae5b04c3b5aba4fb4ec11a5e080e135e51ff190f33b8bb0",
+    "crates/synth_project_v2/src/authoring/save/recovery.rs": "f7f632bf0d5466b6d089cc5cc235aba8b56ef5e900ac5c326ee320ccd2a8c780",
+    "crates/synth_project_v2/src/authoring/save/publication.rs": "3b48329d073629bd70f7f00296c9088dfdd165303eb7d5d88ed00c567521d8e7",
+    "crates/synth_project_v2/src/authoring/save/lifecycle.rs": "f75e675f7696c88377f06af98321b41a3c950878723d8e23914270fbe4ae2bdb",
+    "crates/synth_project_v2/src/authoring/save/tests.rs": "3a8431f8f1501e6e0f2d6e37b0c60687b7546b471bf965aba230aeeb92379896",
+    "crates/synth_script/src/compiler_storage.rs": "bae14a5ffaa2dd7db7ea64e532c16948f61ed688c54362372385c5dea5914249",
+    "crates/synth_script/src/parser_storage.rs": "c28ba01687a191126a2657465e17eb198c4dcf3bd0f3f4676625a85bdb03835b"
+  },
+  "note": "Hashes identify whole current files including earlier uncommitted work; no claim of sole authorship. Complete gate still pending."
+}

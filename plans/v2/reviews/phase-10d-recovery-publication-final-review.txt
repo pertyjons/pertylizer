@@ -1,0 +1,42 @@
+**Verdict:** the remaining blocker is closed. I found no new blocking defect, false claim or contradiction with the earlier accepted repairs. The defects below are wording gaps and retention costs that an implementer could fill, so none blocks acceptance. I didn't edit or delegate anything, and this is not implementation or approval.
+
+## Blocker: closed
+
+- **Attribution by location:** every archive, staging file and apparent orphan now sits in a directory named for exactly one line, whatever the sidecar says (`phase-10d-recovery-publication-proposal.md:191-193`).
+- **Every collection path is covered:** retention and orphan collection both need the line claim, the operation lock and a fresh durable republication (:193-196). This matches :169's rule that all head changes and collection need both locks.
+- **The counterexample now fails:**
+  1. P2 must claim L1, which it can because P1 is dead.
+  2. P2 validates S1 → C, rewrites C to a new location C′ and syncs it.
+  3. P2 republishes S2 → C′ and syncs the directory.
+  4. Only then may P2 delete B and C.
+
+  If power fails at any point before step 3 finishes, nothing has been deleted. If it fails after step 3, the disk holds S2 → C′.
+- **Unattributable files and bad sidecars:** a file that can't be tied to a line is never collected, and a missing, corrupt or unsupported sidecar can't authorize deletion (:196-198).
+- **Earlier repairs still hold:**
+  - Live lines stay protected by their lifetime claims (:162-168).
+  - Retired sidecars are freshly confirmed (:222).
+  - Retirement only follows a durable replacement (:120-121).
+  - Neither lock waits for the other (:170-172).
+  - The old "slot", entropy-scope and lock-waiting wording is fixed.
+
+## Defects (non-blocking)
+
+1. **"If no association was ever published" can't be checked (:198-201).** A process can't tell "never published" apart from "missing", and :197-198 says missing doesn't allow deletion. So for the same observed state (no sidecar), the text reads either as "never collect" or as "collect after a durable retirement". Both readings are safe, but one leaks forever and the other doesn't. Suggested wording: *"An absent selected association permits orphan collection only after a freshly published, durable retirement for that line; a corrupt or unsupported one never does."* Three related gaps:
+   - **"Explicit":** it isn't clear whether automatic retention may publish that retirement or whether a user action is required.
+   - **"Validated":** it isn't clear what is validated when there's no sidecar. The line generation lives in the sidecar (:81-82), and the directory name carries only the line identity.
+   - **Unsupported layouts:** absence is only checked under this version's sidecar name. Automatic retirement on absence is safe only if a newer version's layout can't look like "absent" here.
+
+2. **A sidecar's archive location isn't required to be in its own line's directory.** :191-192 ties each archive to a line "independently of the selected sidecar". But nothing says a sidecar is invalid if its recorded location (:83) or archive closure points into another line's directory. Without that rule, being in L1's directory doesn't mean only L1's sidecar refers to the file. L1's collection could then delete a capture that L2's selected head names. :141 already treats persisted paths as untrusted, so the fix is one validation clause: a sidecar that names an archive outside its own line's directory is corrupt.
+
+3. **"Exclusive lifetime claim" (:194) is the wrong term for offline lines.** Orphan collection for an offline line runs under the non-blocking offline claim (:163-165), not a session-lifetime claim. Read literally, :194 allows collection only for live lines.
+
+4. **The two restart rewrite sentences don't line up (:212-219).**
+   - :213-215 says to rewrite "that same selected association". :217-219 then moves the archive to a new location, so the republished sidecar is not the same.
+   - One sentence says the trigger is "before any collection for a claimed offline line"; the other says "startup". A line can be claimed long after startup.
+
+   It should say one rewrite rule: the archive is rewritten at a new location and its association republished pointing there, with the archive digest unchanged.
+
+5. **Retention costs (not stopping-rule violations).**
+   - Every collection on a line with a live head first needs room for a full copy of that head's archive. A nearly full cache can only free space through retired lines, whose republication is small.
+   - Corrupt lines, lines with no sidecar (unless defect 1 is resolved toward retirement), and leftover temporary sidecars outside line directories are never collected automatically.
+   - Startup rewrites of full archives also hold the cache-wide operation lock longer. Because other processes refuse rather than wait (:171-172), their autosaves will refuse more often while that happens.

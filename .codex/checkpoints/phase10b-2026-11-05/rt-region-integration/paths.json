@@ -1,0 +1,8 @@
+[
+  "crates/synth_engine_v2/tests/render_loop_purity.rs",
+  "crates/synth_engine_v2/src/identity/groups.rs",
+  "crates/synth_engine_v2/src/identity/groups/hot.rs",
+  "crates/synth_engine_v2/src/identity/table.rs",
+  "crates/synth_engine_v2/src/identity/hot.rs",
+  "crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs"
+]

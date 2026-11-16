@@ -1,0 +1,103 @@
+{
+  "scope": "Group declarations, validation, profile resource row and sizing only. Group execution explicitly FENCED before plan identity until all source minters enforce quotas. Not multi-instrument/native/10B acceptance.",
+  "checks": [
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "log": "/tmp/phase10b-voice-groups-clippy.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "log": "/tmp/phase10b-voice-groups-application-clippy.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "log": "/tmp/phase10b-voice-groups-lib.log",
+      "exit": 0,
+      "result": {
+        "passed": 1455,
+        "ignored": 2,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test admission --test note_magnitudes --test scripts --test mixed_transfer_rehearsal --test mixed_source_bridge",
+      "log": "/tmp/phase10b-voice-groups-integration.log",
+      "exit": 0,
+      "result": {
+        "passed": 203,
+        "ignored": 2,
+        "failed": 0
+      },
+      "note": "203 integration cases passed before focused fence repair; unchanged empty-group paths. Repaired group branches/wiring/warnings separately covered by current 9 group tests/full lib, MSRV and Clippy."
+    },
+    {
+      "command": "cargo +1.98.0 test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib ir::voice_groups::tests",
+      "log": "/tmp/phase10b-voice-groups-msrv.log",
+      "exit": 0,
+      "result": {
+        "passed": 9,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "log": "/tmp/phase10b-voice-groups-doc.log",
+      "exit": 0,
+      "result": {
+        "passed": 23,
+        "failed": 0
+      }
+    },
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "log": "/tmp/phase10b-voice-groups-evidence.log",
+      "exit": 0
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "log": "/tmp/phase10b-voice-groups-python.log",
+      "exit": 0,
+      "result": {
+        "passed": 52,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge captures::",
+      "log": "/tmp/phase10b-voice-groups-pcm-regression.log",
+      "exit": 101,
+      "result": {
+        "passed": 9,
+        "failed": 1,
+        "cause": "Existing canonical compiler rejects second instrument at Track24 AFTER actual source capture/commit; positive test kept real and red."
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib ir::voice_groups::tests",
+      "exit": 0,
+      "log": "/tmp/phase10b-voice-groups-repair-tests.log",
+      "result": {
+        "passed": 9,
+        "failed": 0
+      }
+    }
+  ],
+  "prior_scope_review": {
+    "reader": "fresh Claude CLI, read only, no delegation/MCP",
+    "exit": 0,
+    "findings": "No blocking defects. Four nits reported to user then repaired: real Signal/AudioSignal/Parameter peer-read test (legal same/parent too); remove unused Observation error variant; clarify sibling scope diagnostic; document cable error fields. Author audit + affected tests, no broad reread.",
+    "log": ".codex/checkpoints/phase10b-2026-11-04/phase10b-instrument-voice-scopes-code-review-2026-11-04.log"
+  },
+  "current_group_review": {
+    "reader": "fresh different-family Claude CLI, read only, no delegation/MCP",
+    "initial_exit": 0,
+    "initial_log": ".codex/checkpoints/phase10b-2026-11-04/phase10b-voice-group-declarations-code-review-2026-11-04.log",
+    "initial_findings": "No blocking code defects; two evidence gaps and diagnostic warning omission reported before repairs. Optional anonymous-scope diagnostic priority remains truthful refusal.",
+    "repair": "Multiple simultaneous offenders/tie order tests, true compile-level validation wiring tests incl grants-only GLOBAL legacy IR; fence covers either array; structural warnings copied/tested.",
+    "focused_exit": 0,
+    "focused_log": ".codex/checkpoints/phase10b-2026-11-04/phase10b-voice-group-declarations-focused-review-2026-11-04.log",
+    "focused_findings": "No remaining defects in repaired slice. Explicitly no source/mint/native/10B qualification. Reader did not run tests; actual terminal outputs recorded above."
+  }
+}

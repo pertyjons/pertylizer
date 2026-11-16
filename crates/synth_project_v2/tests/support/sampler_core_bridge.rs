@@ -19,7 +19,11 @@ use synth_engine_v2::{
     tuning::PreparedTuning,
 };
 use synth_project_v2::{
-    assets::{AssetEncoding, AssetId},
+    assets::{
+        AssetEncoding, AssetId, CanonicalAssetLease, DerivedPcmFrame, DerivedPcmRegion,
+        PcmPreparationAlgorithm, PcmPreparationError, PcmPreparationGeometry, PcmPreparationLimits,
+        PcmPreparationProfile, PcmPreparationQuote, PcmShape, prepare_derived_pcm,
+    },
     authoring::revision::ProjectSnapshot,
     graph::SamplerDefinition,
     sampling::ZoneSelection,
@@ -33,6 +37,9 @@ pub use storage::{SamplerBankEntries, SamplerBankStorageQuote, SamplerProgramSto
 #[path = "sampler_bank_original.rs"]
 pub(crate) mod original;
 #[cfg(test)]
+#[path = "sampler_bank_rate_tests.rs"]
+mod rate_tests;
+#[cfg(test)]
 #[path = "sampler_bank_storage_tests.rs"]
 mod storage_tests;
 
@@ -44,6 +51,8 @@ pub enum BridgeError {
     Capacity(&'static str),
     #[error(transparent)]
     PcmStorage(#[from] SampleStorageError),
+    #[error(transparent)]
+    Preparation(#[from] PcmPreparationError),
     #[error("cannot reserve {what}: {source}")]
     Allocation {
         what: &'static str,
@@ -54,6 +63,108 @@ pub enum BridgeError {
     Unsupported(&'static str),
 }
 type Result<T> = std::result::Result<T, BridgeError>;
+
+/// Exact integer renderer profile; fractional rates are refused, never rounded.
+pub fn preparation_profile(host: HostProfile) -> Result<PcmPreparationProfile> {
+    let rate = u32::try_from(
+        host.capabilities()
+            .sample_rate()
+            .frames_per_second()
+            .as_u64(),
+    )
+    .map_err(|_| BridgeError::Unsupported("integer renderer rate"))?;
+    if f64::from(rate) != f64::from(host.capabilities().sample_rate().as_f32()) {
+        return Err(BridgeError::Unsupported("integer renderer rate"));
+    }
+    Ok(PcmPreparationProfile::linear_clamped_v1(
+        synth_core::audio::DeviceSampleRate::new(rate),
+    )?)
+}
+
+pub(super) fn source_geometry(
+    shape: PcmShape,
+    selected: synth_project_v2::sampling::SampleRegion,
+    profile: PcmPreparationProfile,
+) -> Result<PcmPreparationGeometry> {
+    // At an identical rate no interpolation reads across a crop boundary, so
+    // one exact full-source image remains reusable by every authored crop.
+    let selected = if shape.rate().as_device_rate() == profile.rate() {
+        checked(
+            synth_project_v2::sampling::SampleRegion::new(
+                synth_project_v2::sampling::SampleFrame::new(0),
+                synth_project_v2::sampling::SampleFrame::new(shape.frames().as_u64()),
+            ),
+            "full source region",
+        )?
+    } else {
+        selected
+    };
+    let geometry = PcmPreparationGeometry::for_source(shape, selected, profile)?;
+    checked(
+        u32::try_from(geometry.frames().as_usize()),
+        "Core PCM frame count",
+    )?;
+    Ok(geometry)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BankPcmKey {
+    source: AssetId,
+    geometry: PcmPreparationGeometry,
+}
+impl BankPcmKey {
+    fn compare(self, other: Self) -> std::cmp::Ordering {
+        self.source
+            .cmp(&other.source)
+            .then_with(|| {
+                self.geometry
+                    .source_region()
+                    .start()
+                    .cmp(&other.geometry.source_region().start())
+            })
+            .then_with(|| {
+                self.geometry
+                    .source_region()
+                    .end()
+                    .cmp(&other.geometry.source_region().end())
+            })
+            .then_with(|| {
+                self.geometry
+                    .profile()
+                    .rate()
+                    .as_u32()
+                    .cmp(&other.geometry.profile().rate().as_u32())
+            })
+            .then_with(|| {
+                match (
+                    self.geometry.profile().algorithm(),
+                    other.geometry.profile().algorithm(),
+                ) {
+                    (
+                        PcmPreparationAlgorithm::LinearClampedV1,
+                        PcmPreparationAlgorithm::LinearClampedV1,
+                    ) => std::cmp::Ordering::Equal,
+                }
+            })
+    }
+}
+struct StagedPcm {
+    source: CanonicalAssetLease,
+    geometry: PcmPreparationGeometry,
+}
+
+fn derived_frame(value: DerivedPcmFrame) -> Result<SampleFrame> {
+    Ok(SampleFrame::new(checked(
+        u32::try_from(value.as_usize()),
+        "derived frame offset",
+    )?))
+}
+fn derived_region(value: DerivedPcmRegion) -> Result<PlaybackRegion> {
+    checked(
+        PlaybackRegion::new(derived_frame(value.start())?, derived_frame(value.end())?),
+        "derived playback region",
+    )
+}
 fn checked<T, E>(value: std::result::Result<T, E>, what: &'static str) -> Result<T> {
     value.map_err(|_| BridgeError::Unsupported(what))
 }
@@ -101,7 +212,7 @@ pub struct SamplerResourceBank {
     limit: PreparedBytes,
     used: PreparedBytes,
     samples: Vec<PreparedSample>,
-    assets: Vec<(AssetId, SampleRef)>,
+    assets: Vec<(BankPcmKey, SampleRef)>,
 }
 impl SamplerResourceBank {
     pub fn new(capture: &ProjectSnapshot, limit: PreparedBytes) -> Self {
@@ -119,8 +230,12 @@ impl SamplerResourceBank {
     pub const fn used(&self) -> PreparedBytes {
         self.used
     }
-    pub fn storage_quote(&self, node: &SamplerDefinition) -> Result<SamplerBankStorageQuote> {
-        SamplerBankStorageQuote::for_map(self, node)
+    pub fn storage_quote(
+        &self,
+        node: &SamplerDefinition,
+        host: HostProfile,
+    ) -> Result<SamplerBankStorageQuote> {
+        SamplerBankStorageQuote::for_map(self, node, preparation_profile(host)?)
     }
     pub fn pcm_backing_bytes(&self) -> Result<PreparedBytes> {
         self.samples
@@ -133,7 +248,7 @@ impl SamplerResourceBank {
         storage::add(
             storage::add(
                 storage::bytes::<PreparedSample>(SamplerBankEntries::new(self.samples.capacity()))?,
-                storage::bytes::<(AssetId, SampleRef)>(SamplerBankEntries::new(
+                storage::bytes::<(BankPcmKey, SampleRef)>(SamplerBankEntries::new(
                     self.assets.capacity(),
                 ))?,
             )?,
@@ -161,15 +276,13 @@ impl SamplerResourceBank {
             Cents::new(node.fine_tune.as_cents().as_f32()),
             "node fine tuning outside Core domain",
         )?;
-        let quote = self.storage_quote(node)?;
-        let mut assets = storage::reserve::<(AssetId, SampleRef)>(
+        let profile = preparation_profile(host)?;
+        let quote = self.storage_quote(node, host)?;
+        let mut assets = storage::reserve::<(BankPcmKey, SampleRef)>(
             quote.zone_entries(),
             "staged asset references",
         )?;
-        let mut leases = storage::reserve::<synth_project_v2::assets::CanonicalAssetLease>(
-            quote.zone_entries(),
-            "source leases",
-        )?;
+        let mut leases = storage::reserve::<StagedPcm>(quote.zone_entries(), "source leases")?;
         let mut total_bytes = self.used.get();
         let mut zones = storage::reserve::<SampleZone>(quote.zone_entries(), "sample zones")?;
         for authored in map.zones() {
@@ -179,39 +292,35 @@ impl SamplerResourceBank {
                 .iter()
                 .find(|sample| sample.id() == authored.sample())
                 .ok_or(BridgeError::Unsupported("sample identity"))?;
-            let sample = if let Some(index) = storage::get(&self.assets, source.pcm())
-                .or_else(|| storage::get(&assets, source.pcm()))
+            let asset = checked(
+                snapshot
+                    .assets()
+                    .get(source.pcm(), AssetEncoding::PcmF32LeV1),
+                "PCM asset",
+            )?;
+            let shape = asset
+                .pcm_shape()
+                .ok_or(BridgeError::Unsupported("PCM shape"))?;
+            let geometry = source_geometry(shape, authored.settings().region(), profile)?;
+            let cache_key = BankPcmKey {
+                source: source.pcm(),
+                geometry,
+            };
+            let sample = if let Some(index) =
+                storage::get(&self.assets, cache_key).or_else(|| storage::get(&assets, cache_key))
             {
                 index
             } else {
-                let lease = checked(
-                    snapshot
-                        .assets()
-                        .lease(source.pcm(), AssetEncoding::PcmF32LeV1),
-                    "PCM asset lease",
-                )?;
-                let shape = lease
-                    .asset()
-                    .pcm_shape()
-                    .ok_or(BridgeError::Unsupported("PCM shape"))?;
-                let payload = shape
-                    .frames()
-                    .as_u64()
-                    .checked_mul(u64::from(shape.channels().as_u32()))
-                    .and_then(|samples| samples.checked_mul(4))
+                let payload = u64::try_from(geometry.frames().as_usize())
+                    .ok()
+                    .and_then(|frames| frames.checked_mul(u64::from(shape.channels().as_u32())))
+                    .and_then(|values| values.checked_mul(4))
                     .ok_or(BridgeError::Unsupported("PCM size overflow"))?;
                 total_bytes = total_bytes
                     .checked_add(payload)
                     .ok_or(BridgeError::Unsupported("PCM aggregate overflow"))?;
                 if total_bytes > self.limit.get() {
                     return Err(BridgeError::Unsupported("PCM decode budget"));
-                }
-                let rate = checked(
-                    SampleRate::new(shape.rate().as_device_rate().as_f32()),
-                    "source rate",
-                )?;
-                if rate != host.capabilities().sample_rate() {
-                    return Err(BridgeError::Unsupported("source rate mismatch"));
                 }
                 if !matches!(shape.channels().as_u32(), 1 | 2) {
                     return Err(BridgeError::Unsupported("source channels"));
@@ -222,17 +331,24 @@ impl SamplerResourceBank {
                     .checked_add(leases.len())
                     .ok_or(BridgeError::Unsupported("sample table overflow"))?;
                 let index = SampleRef::new(checked(u32::try_from(count), "sample table size")?);
-                storage::insert(&mut assets, source.pcm(), index, "staged asset references")?;
-                storage::push(&mut leases, lease, "source leases")?;
+                storage::insert(&mut assets, cache_key, index, "staged asset references")?;
+                let lease = checked(
+                    snapshot
+                        .assets()
+                        .lease(source.pcm(), AssetEncoding::PcmF32LeV1),
+                    "PCM asset lease",
+                )?;
+                storage::push(
+                    &mut leases,
+                    StagedPcm {
+                        source: lease,
+                        geometry,
+                    },
+                    "source leases",
+                )?;
                 index
             };
-            if self
-                .samples
-                .get(sample.index())
-                .is_some_and(|pcm| pcm.rate() != host.capabilities().sample_rate())
-            {
-                return Err(BridgeError::Unsupported("source rate mismatch"));
-            }
+            let playback = derived_region(geometry.project_region(authored.settings().region())?)?;
             let settings = authored.settings();
             let fine = checked(
                 Cents::new(settings.fine_tune().as_cents().as_f32()),
@@ -246,36 +362,35 @@ impl SamplerResourceBank {
                     "velocity range",
                 )
             };
-            let mut zone = SampleZone::new(
-                sample,
-                key(settings.root_key())?,
-                region(settings.region())?,
-            )
-            .selected_by_keys(checked(
-                KeyRange::new(key(settings.keys().low())?, key(settings.keys().high())?),
-                "key range",
-            )?)
-            .selected_by_velocities(checked(
-                VelocityRange::new(
-                    velocity(settings.velocities().low())?,
-                    velocity(settings.velocities().high())?,
-                ),
-                "velocity range",
-            )?)
-            .tuned_by(fine)
-            .at_gain(checked(
-                synth_engine_v2::quantities::GainFactor::new(settings.gain().as_gain().as_f32()),
-                "zone gain",
-            )?);
+            let mut zone = SampleZone::new(sample, key(settings.root_key())?, playback)
+                .selected_by_keys(checked(
+                    KeyRange::new(key(settings.keys().low())?, key(settings.keys().high())?),
+                    "key range",
+                )?)
+                .selected_by_velocities(checked(
+                    VelocityRange::new(
+                        velocity(settings.velocities().low())?,
+                        velocity(settings.velocities().high())?,
+                    ),
+                    "velocity range",
+                )?)
+                .tuned_by(fine)
+                .at_gain(checked(
+                    synth_engine_v2::quantities::GainFactor::new(
+                        settings.gain().as_gain().as_f32(),
+                    ),
+                    "zone gain",
+                )?);
             if let Some(looping) = settings.loop_region() {
                 if looping.crossfade().as_u64() != 0 {
                     return Err(BridgeError::Unsupported("loop crossfade law"));
                 }
+                let projected = geometry.project_region(looping.region())?;
                 zone = zone.looping(checked(
                     LoopRegion::new(
-                        frame(looping.region().start())?,
-                        frame(looping.region().end())?,
-                        region(settings.region())?,
+                        derived_frame(projected.start())?,
+                        derived_frame(projected.end())?,
+                        playback,
                     ),
                     "loop region",
                 )?);
@@ -295,40 +410,62 @@ impl SamplerResourceBank {
         } else {
             Some((
                 storage::reserve::<PreparedSample>(quote.bank_entries(), "PCM bank candidate")?,
-                storage::reserve::<(AssetId, SampleRef)>(
+                storage::reserve::<(BankPcmKey, SampleRef)>(
                     quote.bank_entries(),
                     "asset cache candidate",
                 )?,
             ))
         };
-        for lease in leases {
+        for staged in leases {
+            let lease = staged.source;
+            let geometry = staged.geometry;
             let asset = lease.asset();
             let shape = asset
                 .pcm_shape()
                 .ok_or(BridgeError::Unsupported("PCM shape"))?;
-            let bytes = asset
-                .bytes()
-                .get(24..)
-                .ok_or(BridgeError::Unsupported("PCM payload"))?;
-            let count = bytes.len() / 4;
-            let mut frames =
-                storage::reserve::<f32>(SamplerBankEntries::new(count), "PCM payload")?;
-            let (samples, remainder) = bytes.as_chunks::<4>();
-            if !remainder.is_empty() {
-                return Err(BridgeError::Unsupported("PCM scalar alignment"));
-            }
-            for bytes in samples {
-                storage::push(&mut frames, f32::from_le_bytes(*bytes), "PCM payload")?;
-            }
+            let frames = if shape.rate().as_device_rate() == geometry.profile().rate() {
+                let bytes = asset
+                    .bytes()
+                    .get(24..)
+                    .ok_or(BridgeError::Unsupported("PCM payload"))?;
+                let count = bytes.len() / 4;
+                let mut frames =
+                    storage::reserve::<f32>(SamplerBankEntries::new(count), "PCM payload")?;
+                let (samples, remainder) = bytes.as_chunks::<4>();
+                if !remainder.is_empty() {
+                    return Err(BridgeError::Unsupported("PCM scalar alignment"));
+                }
+                for bytes in samples {
+                    storage::push(&mut frames, f32::from_le_bytes(*bytes), "PCM payload")?;
+                }
+                frames
+            } else {
+                let quote = PcmPreparationQuote::for_source(
+                    shape,
+                    geometry.source_region(),
+                    geometry.profile(),
+                )?;
+                let prepared = prepare_derived_pcm(
+                    &lease,
+                    geometry.source_region(),
+                    geometry.profile(),
+                    PcmPreparationLimits {
+                        storage: quote.storage_bytes(),
+                        work: quote.work(),
+                    },
+                )?;
+                let (_source, actual_geometry, frames) = prepared.into_parts();
+                if actual_geometry != geometry {
+                    return Err(BridgeError::Unsupported("changed PCM geometry"));
+                }
+                frames
+            };
             let channels = if shape.channels().as_u32() == 1 {
                 ChannelLayout::Mono
             } else {
                 ChannelLayout::Stereo
             };
-            let rate = checked(
-                SampleRate::new(shape.rate().as_device_rate().as_f32()),
-                "source rate",
-            )?;
+            let rate = host.capabilities().sample_rate();
             let sample = match PreparedSample::prepare(frames, channels, rate) {
                 Err(synth_engine_v2::sample::SampleError::Storage(error)) => {
                     return Err(BridgeError::PcmStorage(error));

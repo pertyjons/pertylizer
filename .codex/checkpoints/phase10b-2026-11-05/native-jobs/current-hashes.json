@@ -1,0 +1,8 @@
+{
+  "crates/synth_project_v2/tests/support/owned_patch.rs": "ffee4fe5eba50fe5a3c56e6241daa11ecfe138228f7dd8850a6854bb790475fe",
+  "crates/synth_project_v2/tests/support/owned_patch_jobs.rs": "bd6312d3e18dbe5079ee1070ff287bff929c2e2d7e08e9a378e9011bad0e99fd",
+  "crates/synth_project_v2/tests/support/owned_patch_wav.rs": "377a100ade5c6325101997ce2d20e70c00fc9342562f6f38e3b61ca21f5b5e39",
+  "crates/synth_project_v2/src/authoring/jobs.rs": "8f8b0b56567bc6bffb111fb01c5c6fdf1bc5d2f54bd6473bceaf26f5a2d71acf",
+  "crates/synth_project_v2/src/authoring/jobs/worker.rs": "161b24707faadcee069764ae7b735cb80c88d73f051a16a6e5e2b4e25343820c",
+  "crates/synth_project_v2/tests/jobs.rs": "37777f0b4678e2980c3e938adc6286fa32bb32ac070e2358e65af3b81e1328ff"
+}

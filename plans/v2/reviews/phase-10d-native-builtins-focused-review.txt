@@ -1,0 +1,30 @@
+I found no blocking defects. All four findings are repaired.
+
+**Repair check**
+
+1. **Patch losses are now explicit.** `oracle::check_graph_dispositions` (`native_builtin_oracle.rs:28-90`) requires an `UnsupportedKind` row for every source module whose kind isn't in the catalogue. That row must carry the exact original object and the module must have no node mapping. The number of retained mappings must equal the native node count (graph plus inserts). Every connection needs a root disposition that keeps its original object. The plan section now names the patch losses and says round-trip success doesn't mean the sound is preserved.
+2. **Group losses beyond exposed ports are explicit.**
+   - The pinned connection indices match the constructors: Chorus + Reverb and Delay + Reverb `[0,1]`, Distortion + EQ `[0]`, five connections in total, all asserted as `InvalidTopology`.
+   - AM Synthesis `[0,1,2]` are the three cables touching `rng-1`, asserted as `DependentOmission`. Because the dropped list must equal exactly `[0,1,2]`, index 3 (`env-1→amp-1 cv`) must survive.
+   - The sentence about there being no AM audio path is accurate.
+3. **Digest binding is now separate from coverage.** Plan lines 6158-6159 describe `verify_candidate` correctly. Coverage comes from separate leaf checks in `check_source_dispositions`. The plan describes that test's limits honestly: it checks that a disposition exists, not that it is correct, and it names the key_range and empty-connections exceptions.
+4. **Embedding scope and port mappings.**
+   - `template_patch` no longer copies the template's author, description or tags into the Patch.
+   - Copying `color` into the group matches `insert_group_template` (`patch_bridge.rs:836`).
+   - The scope wording says plainly that this is a synthetic fixture, not the GUI insertion path.
+   - `check_group_ports` now traces each surviving port's `module_id` and `port` report destinations to the native values, and checks the node identity against the source module's mapped identity.
+   - Two set checks are exact: member identities equal all mapped modules, and every native port is matched.
+
+**Minor defects (not blocking)**
+
+- **Labels aren't tied to each port** (`native_builtin_oracle.rs:186-221` and `native_builtin_projects.rs:317-334`). Plan line 6176 says surviving ports are checked by mapped node, port address *and label*. In fact labels are only compared as an ordered list, separately from the node/port check. Two gaps follow:
+  - The `find` at lines 208-214 doesn't require the node pointer (`target`) and the port pointer (`destination`) to point at the same native port entry.
+  - No source label is compared with the label on the native port that the report maps it to.
+
+  A converter that moved a port's binding while leaving the labels in their original order would pass. The fix is to require both pointers to share the same `/inputs/{k}` or `/outputs/{k}` prefix, and to assert that the native `label` at that prefix equals the source label.
+- **The loss counts aren't pinned by any assertion.** Plan lines 6192-6193 give "47 of 68 patches" and "43 of 80 constructed inputs", but these come only from `println!` output. I couldn't confirm them by reading the code.
+  - Outside the four pinned templates, nothing requires a connection touching an omitted module to be omitted.
+  - Nothing checks that connections reported as surviving actually exist as native edges.
+
+  The plan doesn't claim either of those, so nothing in it is false. But the counts will drift without the test noticing. Either pin them in the test or label them in the plan as observed output.
+- **The pass statement is ahead of the evidence.** Plan line 6203 says "Both target tests pass across all 80 constructed inputs". By your account, the last passing run came before the final identity-set strengthening, and the final checks are still running. That sentence and the Clippy/fmt/doc-gate line should wait for those results.

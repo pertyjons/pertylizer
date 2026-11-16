@@ -1,0 +1,170 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.26s
+     Running tests/native_builtin_projects.rs (target/debug/deps/native_builtin_projects-f8f7df88e40d1204)
+
+running 2 tests
+Basic Synth Voice: omitted_modules=[], omitted_connections=[]
+Basic Synth Voice: report_entries=203
+Grand Piano: omitted_modules=[("sub-1", SubOscillator), ("kbp-1", KeyboardPanner)], omitted_connections=[4, 8, 9, 10]
+Grand Piano: report_entries=301
+Dual Oscillator Voice: omitted_modules=[], omitted_connections=[]
+Dual Oscillator Voice: report_entries=251
+Ambient Keys: omitted_modules=[], omitted_connections=[]
+Ambient Keys: report_entries=261
+FM Pair: omitted_modules=[], omitted_connections=[]
+FM Pair: report_entries=205
+Chorus + Reverb: omitted_modules=[], omitted_connections=[0, 1]
+Chorus + Reverb: report_entries=126
+Fluid Keys: omitted_modules=[], omitted_connections=[]
+Fluid Keys: report_entries=301
+Delay + Reverb: omitted_modules=[], omitted_connections=[0, 1]
+Delay + Reverb: report_entries=130
+Distortion + EQ: omitted_modules=[], omitted_connections=[0]
+Distortion + EQ: report_entries=124
+PWM E-Piano: omitted_modules=[], omitted_connections=[]
+PWM E-Piano: report_entries=311
+Filter Sweep: omitted_modules=[], omitted_connections=[]
+Filter Sweep: report_entries=137
+Vibrato LFO: omitted_modules=[], omitted_connections=[]
+Vibrato LFO: report_entries=111
+Slow Modulation: omitted_modules=[], omitted_connections=[]
+Slow Modulation: report_entries=111
+Vintage Electric Piano: omitted_modules=[("mec-1", MechanicalNoise), ("enc-1", EnsembleChorus), ("bbd-1", BbdDelay), ("cnv-1", Convolver)], omitted_connections=[2]
+Vintage Electric Piano: report_entries=345
+Dual Envelope: omitted_modules=[], omitted_connections=[]
+Dual Envelope: report_entries=132
+Spacey Bass: omitted_modules=[], omitted_connections=[]
+Subtractive 101: omitted_modules=[], omitted_connections=[]
+Spacey Bass: report_entries=252
+Subtractive 101: report_entries=219
+AM Synthesis: omitted_modules=[("rng-1", RingMod)], omitted_connections=[0, 1, 2]
+AM Synthesis: report_entries=181
+Aggressive Bass: omitted_modules=[("sub-1", SubOscillator)], omitted_connections=[1]
+test every_programmatic_group_converts_with_members_and_explicit_port_dispositions ... ok
+Aggressive Bass: report_entries=232
+Sub Bass: omitted_modules=[("sub-1", SubOscillator)], omitted_connections=[1]
+Sub Bass: report_entries=233
+Acid Bass: omitted_modules=[], omitted_connections=[]
+Acid Bass: report_entries=318
+Wave Folder Bass: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0, 4]
+Wave Folder Bass: report_entries=206
+Auto-Wah Bass: omitted_modules=[("efl-1", EnvelopeFollower)], omitted_connections=[3]
+Auto-Wah Bass: report_entries=281
+Vintage Lead: omitted_modules=[("drf-1", DriftGenerator)], omitted_connections=[0, 1]
+Vintage Lead: report_entries=350
+Moog Resonant Sweep: omitted_modules=[("sub-1", SubOscillator)], omitted_connections=[2]
+Moog Resonant Sweep: report_entries=303
+Expressive Lead: omitted_modules=[], omitted_connections=[]
+Expressive Lead: report_entries=345
+Waveshaper Lead: omitted_modules=[("wsh-1", Waveshaper)], omitted_connections=[]
+Waveshaper Lead: report_entries=292
+Screamer Lead: omitted_modules=[("teq-1", TiltEq)], omitted_connections=[]
+Screamer Lead: report_entries=293
+Unison Supersaw: omitted_modules=[], omitted_connections=[]
+Unison Supersaw: report_entries=302
+Unison Sync Lead: omitted_modules=[("wsh-1", Waveshaper)], omitted_connections=[]
+Unison Sync Lead: report_entries=320
+Harmonic Lead: omitted_modules=[], omitted_connections=[]
+Harmonic Lead: report_entries=218
+MSEG Crystal Lead: omitted_modules=[("add-1", AdditiveOsc), ("fln-1", Flanger), ("bbd-1", BbdDelay)], omitted_connections=[0]
+MSEG Crystal Lead: report_entries=345
+Deep Space Pad: omitted_modules=[("drf-1", DriftGenerator)], omitted_connections=[0]
+Deep Space Pad: report_entries=359
+Velocity Pad: omitted_modules=[], omitted_connections=[]
+Velocity Pad: report_entries=331
+Glitch Pad: omitted_modules=[("wsh-1", Waveshaper)], omitted_connections=[]
+Glitch Pad: report_entries=291
+Fluid Pad: omitted_modules=[], omitted_connections=[]
+Fluid Pad: report_entries=319
+Stereo Unison Pad: omitted_modules=[("mds-1", MidSide)], omitted_connections=[]
+Stereo Unison Pad: report_entries=207
+Vocal Pad: omitted_modules=[("fmt-1", FormantFilter)], omitted_connections=[2, 3, 5]
+Vocal Pad: report_entries=210
+Vector Pad: omitted_modules=[("vec-1", VectorMixer)], omitted_connections=[0, 1, 2, 3, 4, 5, 6]
+Vector Pad: report_entries=296
+Ethereal Shimmer Pad: omitted_modules=[("add-1", AdditiveOsc), ("enc-1", EnsembleChorus), ("shr-1", ShimmerReverb), ("mds-1", MidSide)], omitted_connections=[0]
+Ethereal Shimmer Pad: report_entries=239
+Spectral Freeze Pad: omitted_modules=[("add-1", AdditiveOsc), ("pvc-1", PhaseVocoder), ("sbl-1", SpectralBlur), ("shr-1", ShimmerReverb), ("cxo-1", CrossoverSplitter)], omitted_connections=[0]
+Spectral Freeze Pad: report_entries=218
+Fractal Cosmos: omitted_modules=[("frc-1", FractalOsc), ("frc-2", FractalOsc), ("frc-3", FractalOsc)], omitted_connections=[0, 1, 2, 8]
+Fractal Cosmos: report_entries=277
+Kick Drum: omitted_modules=[], omitted_connections=[]
+Kick Drum: report_entries=210
+Snare Drum: omitted_modules=[], omitted_connections=[]
+Snare Drum: report_entries=253
+Hi-Hat: omitted_modules=[], omitted_connections=[]
+Hi-Hat: report_entries=185
+Resonant Percussion: omitted_modules=[("mec-1", MechanicalNoise), ("mdr-1", ModalResonator), ("rgr-1", ReverseGateReverb)], omitted_connections=[1]
+Resonant Percussion: report_entries=234
+String Ensemble: omitted_modules=[("mth-1", MathOscillator), ("uvb-1", Univibe)], omitted_connections=[0, 6]
+String Ensemble: report_entries=315
+Unison PWM Strings: omitted_modules=[], omitted_connections=[]
+Unison PWM Strings: report_entries=338
+FM Bell: omitted_modules=[], omitted_connections=[]
+FM Bell: report_entries=280
+Metallic Bell: omitted_modules=[("rng-1", RingMod)], omitted_connections=[0, 1]
+Metallic Bell: report_entries=211
+Pluck Synth: omitted_modules=[], omitted_connections=[]
+Pluck Synth: report_entries=233
+Punchy Stab: omitted_modules=[], omitted_connections=[]
+Punchy Stab: report_entries=258
+Chaos Drone: omitted_modules=[("mth-1", MathOscillator), ("cha-1", ChaoticOsc)], omitted_connections=[0, 1, 4]
+Chaos Drone: report_entries=205
+Karplus Guitar: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0]
+Karplus Guitar: report_entries=179
+Shepard Riser: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0, 3]
+Shepard Riser: report_entries=189
+Bytebeat Glitch: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0]
+Bytebeat Glitch: report_entries=190
+Formant Voice: omitted_modules=[("mth-1", MathOscillator)], omitted_connections=[0, 3]
+Formant Voice: report_entries=212
+Hybrid Resonator: omitted_modules=[("mth-1", MathOscillator), ("sub-1", SubOscillator), ("rng-1", RingMod), ("bdy-1", BodyResonance), ("kbp-1", KeyboardPanner)], omitted_connections=[1, 2, 3, 5, 7, 8, 9, 10, 11]
+Hybrid Resonator: report_entries=306
+Digital Chime: omitted_modules=[], omitted_connections=[]
+Digital Chime: report_entries=223
+Kinetic Pluck: omitted_modules=[("kin-1", KineticModulator)], omitted_connections=[]
+Kinetic Pluck: report_entries=279
+Kinetic Pad: omitted_modules=[("kin-1", KineticModulator)], omitted_connections=[]
+Kinetic Pad: report_entries=330
+LA Synth Pluck: omitted_modules=[("las-1", LaSynth)], omitted_connections=[0, 1]
+LA Synth Pluck: report_entries=217
+Euclidean Texture: omitted_modules=[("euc-1", Euclidean), ("tur-1", TuringMachine), ("rgt-1", RandomGates), ("pvc-1", PhaseVocoder), ("rgr-1", ReverseGateReverb)], omitted_connections=[0, 1, 2, 3, 4, 5]
+Euclidean Texture: report_entries=264
+Pitch Following Drone: omitted_modules=[("grn-1", GranularOsc), ("ptr-1", PitchTracker), ("mdr-1", ModalResonator), ("enc-1", EnsembleChorus)], omitted_connections=[1, 2, 3]
+Pitch Following Drone: report_entries=268
+Solo Voice: omitted_modules=[("vox-1", VoiceSynth)], omitted_connections=[0]
+Solo Voice: report_entries=157
+Choir: omitted_modules=[("vox-1", VoiceSynth), ("mds-1", MidSide)], omitted_connections=[0, 1, 3]
+Choir: report_entries=174
+FOF Choir: omitted_modules=[("fof-1", Fof), ("mds-1", MidSide)], omitted_connections=[0, 1, 3]
+FOF Choir: report_entries=176
+Vocal Tract: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+Vocal Tract: report_entries=172
+SATB Soprano: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Soprano: report_entries=172
+SATB Alto: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Alto: report_entries=172
+SATB Tenor: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Tenor: report_entries=172
+SATB Bass: omitted_modules=[("vtr-1", VocalTract)], omitted_connections=[0, 1]
+SATB Bass: report_entries=172
+Brown Drone: omitted_modules=[], omitted_connections=[]
+Brown Drone: report_entries=218
+Noise Sweep: omitted_modules=[], omitted_connections=[]
+Noise Sweep: report_entries=229
+Ring Mod Drone: omitted_modules=[("rng-1", RingMod)], omitted_connections=[0, 1, 2]
+Ring Mod Drone: report_entries=215
+Warm Evolving: omitted_modules=[], omitted_connections=[]
+Warm Evolving: report_entries=229
+Spectral Drone: omitted_modules=[("fsf-1", FrequencyShifter), ("cha-1", ChaoticOsc)], omitted_connections=[5]
+Spectral Drone: report_entries=254
+Granular Cathedral: omitted_modules=[("grn-1", GranularOsc), ("sbl-1", SpectralBlur), ("gfx-1", GranularFx), ("cnv-1", Convolver)], omitted_connections=[0]
+Granular Cathedral: report_entries=235
+Granular Storm: omitted_modules=[("grn-1", GranularOsc), ("gfx-1", GranularFx), ("phs-1", Phaser), ("mds-1", MidSide)], omitted_connections=[0]
+Granular Storm: report_entries=239
+Analog Dream Machine: omitted_modules=[("phs-1", Phaser), ("fln-1", Flanger), ("bbd-1", BbdDelay)], omitted_connections=[]
+Analog Dream Machine: report_entries=461
+test every_programmatic_patch_converts_as_project_and_round_trips_native_json ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+

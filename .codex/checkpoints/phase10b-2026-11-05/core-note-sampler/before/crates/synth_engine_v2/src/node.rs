@@ -1,0 +1,5172 @@
+//! The node registry: what a node kind declares, and which kernel runs it.
+//!
+//! [ADR-0004](../../plans/v2/decisions/ADR-0004-native-node-representation.md) selects a
+//! **closed kernel registry dispatched through a prepared function table**, and this is
+//! the table. Everything a node kind says about itself lives here — its ports, its
+//! controls, the prepared data admission builds for it, and the kernel that renders it —
+//! so that adding a node kind is a descriptor and a kernel rather than an edit to the
+//! compiler, the arena, the validator, or the render loop.
+//!
+//! # The split, and which side of it this file is on
+//!
+//! This file runs **at admission only**. It allocates, it reads [`IrNodeKind`], and it
+//! knows about the profile. [`kernels`] is the other side: the per-quantum work, scanned
+//! by `tests/render_loop_purity.rs` together with the render loop, and holding nothing a
+//! compiler would need. The registry below is the seam, and it is resolved once — the
+//! renderer is handed function pointers and slots.
+
+pub mod kernels;
+pub(crate) mod metadata;
+use metadata::DescriptorValues;
+
+use crate::diagnostics::{CompileError, PreparationFault};
+use crate::ir::{IrNodeKind, NodeId, ParameterId, SignalDomain, parameters};
+use crate::plan::ControlRate;
+use crate::quantities::{
+    ChannelLayout, CutoffFrequency, NormalizedLevel, Resonance, SampleRate, Seconds, SegmentFrames,
+};
+use crate::time::FrameCount;
+use crate::validate::{PortDirection, PortSpec};
+use kernels::{ControlIndex, Kernel, PreparedNode};
+
+/// Which magnitude of a note payload a control is the destination of.
+///
+/// `SOUND-INV-021`: a note-on carries exactly two magnitudes beside its gate, and a node
+/// **kind** declares which of its controls each one lands on. A producer names a node and
+/// never a destination, so this is what lets a key reach an oscillator that is not the node
+/// the note was sent to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NoteMagnitude {
+    /// The key identity, resolved to a frequency through the node's prepared tuning.
+    Pitch,
+    /// The velocity, as the normalized magnitude it was validated as.
+    Velocity,
+    /// The note's edges, for a kind that starts on a note without being its address
+    /// (ADR-0026 clause 5). The expansion writes the on edge with the note-on and the off
+    /// edge with the release; a sampler declares one, an envelope declares a gate instead.
+    Trigger,
+    /// An occurrence's quantum-rate source, separate from sample-positioned magnitudes.
+    Source(crate::controller::NoteSource),
+}
+
+impl std::fmt::Display for NoteMagnitude {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Pitch => f.write_str("pitch"),
+            Self::Velocity => f.write_str("velocity"),
+            Self::Trigger => f.write_str("trigger"),
+            Self::Source(source) => write!(f, "{source:?} source"),
+        }
+    }
+}
+
+/// The unit a parameter is stated in, and with it the domain its values may take.
+///
+/// `P05-S006`. A unit names the quantity, and the quantity's own newtype already states the
+/// domain — so this carries no second range that could disagree with the type: a
+/// [`Self::Hertz`] value is any finite number, negative included, because
+/// [`crate::quantities::Frequency`] says a negative frequency runs the phase backwards;
+/// a [`Self::NormalizedLevel`] is `[0, 1]` because [`crate::quantities::NormalizedLevel`]
+/// refuses anything else. A narrower range than the type's would be a semantic change to
+/// what the IR admits, which no declaration may make on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ParameterUnit {
+    /// A YAMS scalar knob, linear in its authored finite range.
+    ScriptScalar(crate::script::ScriptRange),
+    /// A bipolar normalized value in [-1, 1].
+    BipolarLevel,
+    /// Cycles per second; any finite value, negative runs backwards.
+    Hertz,
+    /// A linear amplitude; any finite value, negative inverts.
+    LinearAmplitude,
+    /// A level in `[0, 1]`.
+    NormalizedLevel,
+    /// A gate: zero or below is released, above zero is held.
+    ///
+    /// The slot resolves a gate under [`ModulationLaw::ThresholdedBoolean`], so what a kernel
+    /// reads is exactly zero or exactly one, and its own test — above zero — agrees with
+    /// the law's threshold on every value the slot can hand it.
+    Gate,
+    /// A filter's quality factor; any finite value, and the kernel holds its coefficients
+    /// where one is not above zero (`P07-S002`).
+    QualityFactor,
+    /// A duration in seconds; held at or above zero by the slot, since a segment cannot last
+    /// a negative time (`P07-S002`).
+    Seconds,
+    /// A delay's feedback in `[0, 0.95]`, V1's own domain, held there by the slot so no write
+    /// carries a loop to unity (`SOUND-INV-033`).
+    DelayFeedback,
+    /// A delay's time in `[0.001, 2]` seconds, V1's own domain, held there by the slot
+    /// (`SOUND-INV-033`).
+    DelayTime,
+}
+
+/// How long a parameter takes to reach a new resolved value — `SOUND-INV-024`'s
+/// smoothing policy, declared per parameter.
+///
+/// ADR-0006 decides the ramp's shape and leaves its duration to the declaration. The policy
+/// is `None` for a gate and for every `ControlRate::Sample` destination, whose timing
+/// `SOUND-INV-016` owns; `a_sample_positioned_control_declares_no_smoothing` holds every
+/// declaration to that. No declared parameter smooths yet: whether an oscillator's amplitude
+/// de-zippers over a quantum as V1's level does is a delivered-behaviour decision the
+/// `SOUND-INV-024` conformance row records as open (`P05-R001`), and the filter's corner and
+/// quality and the envelope's times and sustain, quantum-rate since `P07-S002a`, are likewise
+/// unsmoothed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Smoothing {
+    /// A step: the new value is read on its first frame.
+    None,
+    /// A linear segment over exactly one quantum, ADR-0006's de-zipper length.
+    Quantum,
+}
+
+impl Smoothing {
+    /// The segment length in frames.
+    #[must_use]
+    pub const fn frames(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::Quantum => crate::time::QUANTUM_FRAMES,
+        }
+    }
+}
+
+/// How a parameter's layers combine into the one value a kernel reads.
+///
+/// [ADR-0007](../../../plans/v2/decisions/ADR-0007-parameter-modulation-laws.md)'s closed
+/// set, stated by `SOUND-INV-023`. A declaration names exactly one per addressable
+/// parameter; the parameter slot applies it in one place — `render::slot` — and a kernel
+/// never composes. The arithmetic of each, over a resolved base `b` and a modulation sum
+/// `m` in the law's own units, is the record's and lives on `ModulationLaw::resolve` in
+/// that module; the identity `m` each law has — the sum an unmodulated slot holds — is
+/// [`Self::identity`].
+///
+/// Not exhaustive by intention: adding a law is an amendment to the record with its
+/// arithmetic stated, and every match over this enum is exhaustive so that the amendment
+/// cannot be half made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ModulationLaw {
+    /// `clamp(b + m, 0, 1)`, `m` in normalized units.
+    NormalizedAdditive,
+    /// `clamp(b + m, −1, 1)`, `m` in bipolar units.
+    BipolarAdditive,
+    /// `b × 2^(m / 12)`, `b` in hertz and `m` in semitones. Pitch and cutoff, as V1
+    /// computes them.
+    SemitoneAdditive,
+    /// `b × 10^(m / 20)`, `b` a linear amplitude and `m` in decibels.
+    DecibelAdditive,
+    /// `b + m` in the parameter's physical unit, then the type's clamp.
+    PhysicalLinearAdditive,
+    /// `b × m`, `m` a linear factor.
+    MultiplicativeGain,
+    /// `b + m ≥ 0.5`, resolved to exactly one or exactly zero. Only where the declaration
+    /// explicitly supports it; a boolean without that support is [`Self::NotModulatable`].
+    ThresholdedBoolean,
+    /// A choice, a reference, or an unsupported boolean: the base is the value, and a write
+    /// from any other layer is refused at admission — the compiler gives such a parameter
+    /// no slot, so no event can address it.
+    NotModulatable,
+}
+
+/// A modulation sum `m`, in the units of the law it is composed under.
+///
+/// Its own type rather than a bare `f32` because it is a persistent field of the parameter
+/// slot, not an intermediate: a semitone offset and a decibel offset are both sums, and
+/// neither is a parameter value. Finite by construction, so the one way composition can
+/// leave the finite domain is a law's exponential of a finite sum, which the slot
+/// saturates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct ModulationSum(f32);
+
+impl ModulationSum {
+    /// A sum. Must be finite.
+    pub fn new(sum: f32) -> Result<Self, crate::quantities::QuantityError> {
+        if sum.is_finite() {
+            Ok(Self(sum))
+        } else {
+            Err(crate::quantities::QuantityError::NotFinite {
+                quantity: "ModulationSum",
+                value: sum,
+            })
+        }
+    }
+
+    /// The raw sum, for the law's arithmetic.
+    #[must_use]
+    pub const fn as_f32(self) -> f32 {
+        self.0
+    }
+
+    /// A per-note bend as the semitone law's modulation (`SOUND-INV-021`, ADR-0058 clause 5's
+    /// expression). Infallible: a [`Cents`](crate::quantities::Cents) is finite and bounded.
+    pub const fn from_bend(cents: crate::quantities::Cents) -> Self {
+        Self(cents.as_semitones())
+    }
+
+    /// A sum computed in the loop from two finite sums: infinite only on overflow, held to
+    /// the largest finite value rather than refused where nothing can refuse.
+    pub(crate) fn saturating(sum: f32) -> Self {
+        if sum.is_finite() {
+            Self(sum)
+        } else if sum.is_sign_negative() {
+            Self(f32::MIN)
+        } else {
+            Self(f32::MAX)
+        }
+    }
+}
+
+impl ModulationLaw {
+    /// The modulation sum under which the law resolves to its base: what an unmodulated
+    /// slot holds, and what every modulator contributes when it contributes nothing.
+    pub const fn identity(self) -> ModulationSum {
+        match self {
+            Self::MultiplicativeGain => ModulationSum(1.0),
+            Self::NormalizedAdditive
+            | Self::BipolarAdditive
+            | Self::SemitoneAdditive
+            | Self::DecibelAdditive
+            | Self::PhysicalLinearAdditive
+            | Self::ThresholdedBoolean
+            | Self::NotModulatable => ModulationSum(0.0),
+        }
+    }
+
+    /// Whether a layer other than the base may write the parameter at all.
+    ///
+    /// `false` only for [`Self::NotModulatable`], and the compiler reads it: a control whose
+    /// law refuses every write gets no parameter slot, which is how "refused at admission"
+    /// is spelled — an address that does not resolve, rather than an event that is ignored.
+    #[must_use]
+    pub const fn admits_writes(self) -> bool {
+        !matches!(self, Self::NotModulatable)
+    }
+
+    /// The unit a modulation edge into a parameter under this law states its depth in, or
+    /// `None` where no edge may reach it (`SOUND-INV-027`; ADR-0007 clause 5's "validation
+    /// refuses an edge whose units do not match the target's law").
+    #[must_use]
+    pub const fn depth_unit(self) -> Option<crate::ir::ModulationUnit> {
+        match self {
+            Self::NormalizedAdditive => Some(crate::ir::ModulationUnit::Normalized),
+            Self::BipolarAdditive => Some(crate::ir::ModulationUnit::Bipolar),
+            Self::SemitoneAdditive => Some(crate::ir::ModulationUnit::Semitones),
+            Self::DecibelAdditive => Some(crate::ir::ModulationUnit::Decibels),
+            Self::PhysicalLinearAdditive => Some(crate::ir::ModulationUnit::Physical),
+            Self::MultiplicativeGain => Some(crate::ir::ModulationUnit::Factor),
+            Self::ThresholdedBoolean => Some(crate::ir::ModulationUnit::Boolean),
+            Self::NotModulatable => None,
+        }
+    }
+}
+
+/// A parameter's resting value, carried in its own quantity type.
+///
+/// The value and its unit are one thing: a `Hertz` default is a [`crate::quantities::Frequency`]
+/// and cannot be read as a level, which a bare `f32` beside a unit field could — an
+/// independent review found that shape. The unit is derived from the variant, so the two
+/// cannot disagree.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ParameterDefault {
+    /// A YAMS knob default validated against its authored range.
+    ScriptScalar(crate::script::ScriptDefault),
+    /// A bipolar normalized value.
+    BipolarLevel(crate::controller::BipolarLevel),
+    /// A frequency in hertz.
+    Hertz(crate::quantities::Frequency),
+    /// A linear amplitude.
+    LinearAmplitude(crate::quantities::Amplitude),
+    /// A level in `[0, 1]`.
+    NormalizedLevel(crate::quantities::NormalizedLevel),
+    /// A gate value: zero or below released, above zero held.
+    Gate(crate::quantities::ParameterValue),
+    /// A filter's quality factor.
+    QualityFactor(crate::quantities::Resonance),
+    /// A duration in seconds.
+    Seconds(crate::quantities::Seconds),
+    /// A delay's feedback (`SOUND-INV-033`).
+    DelayFeedback(crate::quantities::DelayFeedback),
+    /// A delay's time (`SOUND-INV-033`).
+    DelayTime(crate::quantities::DelayTime),
+}
+
+impl ParameterDefault {
+    /// The unit this default is stated in, and so the parameter's domain.
+    #[must_use]
+    pub const fn unit(self) -> ParameterUnit {
+        match self {
+            Self::ScriptScalar(value) => ParameterUnit::ScriptScalar(value.range()),
+            Self::BipolarLevel(_) => ParameterUnit::BipolarLevel,
+            Self::Hertz(_) => ParameterUnit::Hertz,
+            Self::LinearAmplitude(_) => ParameterUnit::LinearAmplitude,
+            Self::NormalizedLevel(_) => ParameterUnit::NormalizedLevel,
+            Self::Gate(_) => ParameterUnit::Gate,
+            Self::QualityFactor(_) => ParameterUnit::QualityFactor,
+            Self::Seconds(_) => ParameterUnit::Seconds,
+            Self::DelayFeedback(_) => ParameterUnit::DelayFeedback,
+            Self::DelayTime(_) => ParameterUnit::DelayTime,
+        }
+    }
+
+    /// The value as the number it is, for a consumer that has already read the unit.
+    #[must_use]
+    pub fn as_f32(self) -> f32 {
+        match self {
+            Self::ScriptScalar(value) => value.value().as_f32(),
+            Self::BipolarLevel(value) => value.as_f32(),
+            Self::Hertz(value) => value.as_f32(),
+            Self::LinearAmplitude(value) => value.as_f32(),
+            Self::NormalizedLevel(value) => value.as_f32(),
+            Self::Gate(value) => value.as_f32(),
+            Self::QualityFactor(value) => value.as_f32(),
+            Self::Seconds(value) => value.as_f32(),
+            Self::DelayFeedback(value) => value.as_f32(),
+            Self::DelayTime(value) => value.as_f32(),
+        }
+    }
+
+    /// The value as a control write carries it. Infallible: each quantity type is finite by
+    /// construction, and every widening is the type's own.
+    pub const fn as_parameter_value(self) -> crate::quantities::ParameterValue {
+        match self {
+            Self::ScriptScalar(value) => value.value(),
+            Self::BipolarLevel(value) => crate::quantities::ParameterValue::from_bipolar(value),
+            Self::Hertz(value) => crate::quantities::ParameterValue::from_frequency(value),
+            Self::LinearAmplitude(value) => {
+                crate::quantities::ParameterValue::from_amplitude(value)
+            }
+            Self::NormalizedLevel(value) => crate::quantities::ParameterValue::from_level(value),
+            Self::Gate(value) => value,
+            Self::QualityFactor(value) => crate::quantities::ParameterValue::from_resonance(value),
+            Self::Seconds(value) => crate::quantities::ParameterValue::from_seconds(value),
+            Self::DelayFeedback(value) => {
+                crate::quantities::ParameterValue::from_delay_feedback(value)
+            }
+            Self::DelayTime(value) => crate::quantities::ParameterValue::from_delay_time(value),
+        }
+    }
+}
+
+/// What an observation tap carries.
+///
+/// `SOUND-INV-022`: a tap declares its data type; one quantum of that type per quantum is
+/// its rate, and its cost follows from the tapped port's layout at compilation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TapData {
+    /// The audio samples of the tapped output port, one quantum at a time.
+    Audio,
+}
+
+/// One observation tap a node kind declares — `SOUND-INV-022`'s single source.
+///
+/// A tap names one of the kind's **output** ports; a tap not declared here does not exist,
+/// and a declared one exists in every compiled plan that carries the kind, whether or not
+/// anything subscribes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub(crate) struct TapSpec {
+    /// The output port whose signal the tap names.
+    pub(crate) port: crate::ir::PortId,
+    /// What it carries.
+    pub(crate) data: TapData,
+}
+
+/// One control a node kind exposes, and the parameter identity that addresses it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub(crate) struct ControlSpec {
+    /// Whether a validated controller replacement may mask this parameter's override.
+    pub(crate) controller: bool,
+    /// What a caller names.
+    pub(crate) parameter: ParameterId,
+    /// What discovery calls it. Unique within its kind; a test holds it to that.
+    pub(crate) name: &'static str,
+    /// The value discovery presents when nothing has been authored, in its own quantity
+    /// type, which also states the unit and so the domain.
+    ///
+    /// Dynamic Script descriptors carry the installed initial value here for
+    /// execution; public installed discovery keeps its source declaration separate.
+    /// For static native declarations this is not what the IR uses — every IR
+    /// field is authored — and not what the lowerer uses,
+    /// which takes V1's own descriptor default for a key V1 omits. It is the declaration's
+    /// statement of the kind's resting value, which is also what its state starts at where
+    /// the state has a resting value at all: a gate released, a velocity full.
+    pub(crate) default: ParameterDefault,
+    /// How its layers combine — `SOUND-INV-023`'s one law per parameter.
+    ///
+    /// Beside the default because the two state the parameter's domain together: the
+    /// default's type is the unit the law's base is in, and the law's `m` is in the units
+    /// the record pairs with it. `a_declared_control_pairs_its_law_with_its_unit` holds the
+    /// pairing, so a law whose arithmetic is meaningless for the unit — a semitone offset on
+    /// a level — cannot be declared by mistake.
+    pub(crate) law: ModulationLaw,
+    /// How long it takes to reach a new resolved value — `SOUND-INV-024`'s policy.
+    pub(crate) smoothing: Smoothing,
+    /// What the node's state calls it.
+    pub(crate) control: ControlIndex,
+    /// When moving it takes effect, per ADR-0001 clause 14.
+    ///
+    /// Declared by the kind rather than chosen by the caller: the clause splits on the
+    /// *effect*, so a gate is sample-positioned whichever payload addressed it.
+    pub(crate) rate: ControlRate,
+    /// Which note magnitude this control is the destination of, where it is one.
+    ///
+    /// Pitch, velocity and trigger destinations are sample-positioned (`SOUND-INV-021`).
+    /// A `Source` is instead the note's quantum-rate modulation source (`P07-S004`), sampled
+    /// at the next boundary. The declaration test holds each category to its own rate.
+    pub(crate) magnitude: Option<NoteMagnitude>,
+}
+
+impl ControlSpec {
+    /// Discovery and installed interfaces project the same admitted declaration.
+    pub(crate) const fn description(self) -> ParameterDescription {
+        ParameterDescription {
+            controller: self.controller,
+            id: self.parameter,
+            name: self.name,
+            unit: self.default.unit(),
+            default: self.default,
+            law: self.law,
+            smoothing: self.smoothing,
+            rate: self.rate,
+            magnitude: self.magnitude,
+        }
+    }
+}
+
+/// Everything the compiler needs to know about a node kind.
+///
+/// Read at admission and nowhere else: the plan carries the kernel pointer and the
+/// prepared data, and the render loop carries neither this nor the kind it came from.
+#[derive(Debug, Clone)]
+#[must_use]
+pub(crate) struct NodeDescriptor<'a> {
+    /// The kernel that renders it.
+    pub(crate) kernel: Kernel,
+    /// The ports it declares, given the stream the plan renders into.
+    pub(crate) ports: DescriptorValues<'a, PortSpec>,
+    /// The controls a parameter event can move.
+    pub(crate) controls: DescriptorValues<'a, ControlSpec>,
+    /// Whether writing its output over its first input changes its result.
+    ///
+    /// ADR-0005 clause 5's *first* condition. The arena's second condition — that the
+    /// input is not read again — is not a property of the node and stays there.
+    pub(crate) in_place_safe: bool,
+    /// The control a note edge moves, where the kind can be played at all.
+    ///
+    /// `None` for every kind that is not playable, which is what makes
+    /// [`crate::plan::CompiledPlan::resolve_note`] able to refuse a node a caller cannot
+    /// send a note to instead of accepting an event that would do nothing.
+    pub(crate) note_control: Option<ControlIndex>,
+}
+
+/// An amplifier's control port, which is its second input.
+pub const AMPLIFIER_CONTROL: crate::ir::PortId = crate::ir::PortId::new(1);
+
+/// The audio output every source declares.
+const AUDIO_OUT: PortSpec = PortSpec::new(
+    crate::ir::PortId::FIRST,
+    PortDirection::Output,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+
+/// The audio output every source declares, for the arms not yet moved to a declaration.
+const fn audio_out() -> PortSpec {
+    AUDIO_OUT
+}
+
+/// A declared kind's preparation: its prepared record from its IR fields and the rate.
+pub(crate) type PrepareFn =
+    fn(NodeId, IrNodeKind, &mut PrepareContext<'_>) -> Result<PreparedNode, CompileError>;
+
+/// What a kind's prepared data is built against: the stream's rate, and the plan's tables
+/// for the kinds that reference one (ADR-0026).
+///
+/// A prepare function takes this rather than the rate alone because a sampler's prepared
+/// record names a **plan** slot for its sample, and only admission knows which slot the
+/// IR's reference resolved to once the table was deduplicated.
+pub(crate) struct PrepareContext<'a> {
+    /// The stream's rate.
+    pub(crate) rate: SampleRate,
+    /// The IR, for the sample maps and samples a sampler's zone names.
+    pub(crate) ir: &'a crate::ir::GraphIr,
+    /// The plan slot each IR sample reference resolved to, by reference index; `None` for
+    /// a sample no sampler reaches, which the plan does not prepare.
+    pub(crate) samples: &'a [Option<crate::plan::SampleSlot>],
+    pub(crate) plan: crate::plan::PlanId,
+    pub(crate) tuning: Option<&'a crate::tuning::PreparedTuning>,
+    pub(crate) sampler_maps: &'a mut Vec<crate::sample::prepared::PreparedSamplerMap>,
+    pub(crate) sampler_preparation: &'a mut dyn crate::sample::preparation::SamplerPreparation,
+}
+
+/// What a declaration answers when handed a kind that is not its own.
+fn declared_for_another_kind(node: NodeId) -> CompileError {
+    CompileError::DeclaredForAnotherKind { node }
+}
+
+/// A frame as a fraction of a second, so a frequency becomes a phase step by one
+/// multiply instead of a divide per quantum.
+fn seconds_per_frame(rate: SampleRate) -> f64 {
+    1.0 / f64::from(rate.as_f32())
+}
+
+fn prepare_silence(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Silence = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Silence)
+}
+
+fn prepare_constant(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Constant { level } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Constant { level })
+}
+
+fn prepare_impulse(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Impulse { position } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Impulse { position })
+}
+
+fn prepare_sine(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let rate = ctx.rate;
+    let IrNodeKind::Sine {
+        frequency,
+        amplitude,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Sine {
+        seconds_per_frame: seconds_per_frame(rate),
+        frequency,
+        amplitude,
+    })
+}
+
+fn prepare_saw(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let rate = ctx.rate;
+    let IrNodeKind::Saw {
+        frequency,
+        amplitude,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Saw {
+        seconds_per_frame: seconds_per_frame(rate),
+        frequency,
+        amplitude,
+    })
+}
+
+fn prepare_lfo(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Lfo {
+        waveform,
+        rate,
+        depth,
+        phase_offset,
+        polarity,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Lfo {
+        seconds_per_frame: seconds_per_frame(ctx.rate),
+        waveform,
+        polarity,
+        phase_offset: f64::from(phase_offset.as_f32()),
+        rate,
+        depth,
+    })
+}
+
+fn prepare_gain(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Gain { factor } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Gain { factor })
+}
+
+fn prepare_amplifier(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Amplifier = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Amplifier)
+}
+
+/// The monitor, declared once — `P05-S008`. A pass-through with one declared tap on its
+/// output: `SOUND-INV-022`'s single source of tap capability. Nothing prepared, nothing
+/// kept, and in-place safe because its output is its input.
+pub(crate) static MONITOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Monitor,
+    name: "monitor",
+    kernel: kernels::MONITOR,
+    ports: &[AUDIO_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[TapSpec {
+        port: crate::ir::PortId::FIRST,
+        data: TapData::Audio,
+    }],
+    prepare: prepare_monitor,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+fn prepare_monitor(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Monitor = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    // The copy record: a monitor carries nothing of its own, and its kernel reads none.
+    Ok(PreparedNode::Copy)
+}
+
+fn prepare_filter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let rate = ctx.rate;
+    let IrNodeKind::Filter { cutoff, resonance } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    low_pass(node, cutoff, resonance, rate)
+}
+
+fn prepare_envelope(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let rate = ctx.rate;
+    let IrNodeKind::Envelope {
+        attack,
+        decay,
+        sustain,
+        release,
+        velocity_sensitivity,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    // Each authored segment has to be a frame count the counter holds, which is where a
+    // plan is refused rather than given a segment that never advances. The frames
+    // themselves are derived by the kernel where a segment starts, from the duration its
+    // slot holds at that frame (`P07-S002`), by the same arithmetic.
+    for duration in [attack, decay, release] {
+        if frames_in(duration, rate).is_none() {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::SegmentTooLong {
+                    duration,
+                    limit: u32::MAX,
+                },
+            });
+        }
+    }
+    Ok(PreparedNode::Envelope {
+        attack,
+        decay,
+        release,
+        sustain,
+        velocity_sensitivity,
+        rate: f64::from(rate.as_f32()),
+    })
+}
+
+/// Prepare a velocity scaler: its sensitivity, as authored (ADR-0059).
+fn prepare_velocityscaler(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::VelocityScaler { sensitivity } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::VelocityScaler { sensitivity })
+}
+
+/// Prepare a mix channel: its fader, pan and mute, as authored (`SOUND-INV-031`).
+fn prepare_channel(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Channel { fader, pan, muted } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Channel { fader, pan, muted })
+}
+
+/// Prepare an explicit sum: nothing, the compiler sums its cables (`SOUND-INV-031`).
+fn prepare_mix(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Mix = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Mix)
+}
+
+/// Prepare a balance stage: its level, pan and mute, as authored (`SOUND-INV-032`).
+fn prepare_balance(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Balance { level, pan, muted } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Balance { level, pan, muted })
+}
+
+/// Prepare a trim: its level, as authored (`SOUND-INV-032`).
+fn prepare_trim(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Trim { level } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Trim { level })
+}
+
+/// Prepare a send: its level and mute, as authored (`SOUND-INV-034`).
+fn prepare_send(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Send { level, muted } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Send { level, muted })
+}
+
+/// Prepare a post-fader send: the channel's fader, pan and mute and its own level, as
+/// authored (`SOUND-INV-034`).
+fn prepare_postfadersend(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::PostFaderSend {
+        fader,
+        pan,
+        muted,
+        level,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::PostFaderSend {
+        fader,
+        pan,
+        muted,
+        level,
+    })
+}
+
+/// Prepare a soft clipper: nothing, its law has no parameter (`SOUND-INV-032`).
+fn prepare_softclip(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::SoftClip = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::SoftClip)
+}
+
+/// Prepare a hard clamp: nothing, its bounds are full scale (`SOUND-INV-032`).
+fn prepare_hardclamp(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::HardClamp = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::HardClamp)
+}
+
+/// Prepare a distortion: its three authored levels and the rate its tone corner is derived at
+/// (`SOUND-INV-033`).
+fn prepare_distortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Distortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Distortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_hardclipdistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::HardClipDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::HardClipDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_tubedistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::TubeDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::TubeDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_foldbackdistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::FoldbackDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::FoldbackDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+fn prepare_bitcrushdistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::BitcrushDistortion {
+        drive,
+        tone,
+        mix,
+        bit_depth,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::BitcrushDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+        bit_depth,
+        levels: 2.0_f32.powf(bit_depth.as_f32().max(1.0)),
+    })
+}
+
+fn prepare_variabledistortion(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::VariableDistortion { drive, tone, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::VariableDistortion {
+        drive,
+        tone,
+        mix,
+        rate: ctx.rate.as_f32(),
+    })
+}
+
+/// Prepare a delay: its five authored values, the rate, and the line length V1 keeps per side
+/// (`SOUND-INV-033`). Nothing to refuse: the feedback and the times arrive in their own
+/// types, whose domains are V1's, and the slot holds every later write to the same.
+fn prepare_delay(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Delay {
+        time_left,
+        time_right,
+        feedback,
+        mix,
+        tone,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Delay {
+        time_left,
+        time_right,
+        feedback,
+        mix,
+        tone,
+        rate: ctx.rate.as_f32(),
+        line: delay_line_frames(ctx.rate),
+    })
+}
+
+/// The frames V1 keeps per delay side: `2 s` at the rate, truncated as V1 truncates it.
+///
+/// V1's own expression, `(MAX_DELAY_SECONDS * rate) as usize`, so a fractional-frame delay
+/// wraps at the same index on both engines. `as` because V1's is: the value is at most
+/// `2 × 192 000`, which every index type holds.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "V1's own truncation, on a value bounded by the accepted sample rates"
+)]
+pub(crate) fn delay_line_frames(rate: SampleRate) -> usize {
+    (kernels::MAX_DELAY_SECONDS * rate.as_f32()) as usize
+}
+
+/// Prepare a latency: its frames as the line's length, in this platform's index type
+/// (`SOUND-INV-035`).
+fn prepare_latency(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Latency { frames } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let Some(frames) = frames.as_usize() else {
+        return Err(CompileError::LatencyUnrepresentable { node, frames });
+    };
+    Ok(PreparedNode::Latency { frames })
+}
+
+/// A latency's timing (`SOUND-INV-035`): the authored frames as its latency — the lookahead
+/// every path through it carries — as its tail, since its output outlasts its input by
+/// exactly that, and as its history, the line the renderer keeps for it.
+fn timing_latency(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
+    let IrNodeKind::Latency { frames } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        latency: frames,
+        tail: Some(frames),
+        history: frames,
+    }
+}
+
+/// A distortion's timing (`SOUND-INV-033`): no latency, no history, and a tail of the
+/// frames its tone filter takes to decay by 60 dB at the authored tone — the one state it
+/// keeps, a one-pole whose coefficient is `e^(−2π f / rate)` for `f = 200 + tone² × 15000`.
+fn timing_distortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::Distortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_hardclipdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::HardClipDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_tubedistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::TubeDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_foldbackdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::FoldbackDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_bitcrushdistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::BitcrushDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+fn timing_variabledistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::VariableDistortion { tone, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let p = f64::from(kernels::distortion_tone_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(p))),
+        history: FrameCount::ZERO,
+    }
+}
+
+/// A delay's timing (`SOUND-INV-033`): no latency, a history of one line, and a tail of the
+/// frames its loop takes to decay by 60 dB at the authored values.
+///
+/// The rule is V2's own and it is stated so a test can falsify it. After the input stops
+/// the loop is `y = tanh(feedback × s)`, `s = (1 − p) × d + p × s'` per side and `d` a
+/// two-tap read of `y` a side's time ago, averaged over the sides; `tanh` and the two-tap
+/// read are magnitude contractions and the one-pole a convex combination, so the loop is
+/// majorised by the positive linear system with those coefficients, whose slowest mode is
+/// the real `r` in `(p, 1)` solving `feedback × (1 − p) / (1 − p / r) × (r^−L + r^−R) / 2 = 1`
+/// for the two sides' delays `L` and `R` in frames — found by bisection, since the left side
+/// falls from above one at `r → p` to `feedback` below one at `r → 1`. That root lies above
+/// `p`, so the filter's own decay is inside the mode's and needs no term of its own. The
+/// mode alone is not the whole transient, so the tail adds one traversal of the longer side:
+/// `ln 1000 / −ln r + max(L, R)`. **Checked, not proved tight**:
+/// `a_delay_decays_below_60_db_within_its_declared_tail` renders the loop from an impulse
+/// and from sustained input at the corpus's values, at a short dark loop where the filter's
+/// memory outlasts a traversal, and at V1's feedback ceiling; a mutation run showed the
+/// traversal term needed at those points and a filter-decay term not. The naive count of
+/// repeats, `⌈ln 1000 / −ln feedback⌉ × delay`, was falsified at the short dark loop by an
+/// independent read before this rule was written.
+fn timing_delay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::Delay {
+        time_left,
+        time_right,
+        feedback,
+        tone,
+        ..
+    } = kind
+    else {
+        return NodeTiming::UNDECLARED;
+    };
+    let line = delay_line_frames(rate);
+    let frames_of = |time: crate::quantities::DelayTime| {
+        // The kernel's own clamp, in the kernel's own arithmetic, then the frames the read
+        // reaches back: the two taps sit at the floor and the frame before.
+        let frames = (time.as_f32() * rate.as_f32()).min(line.saturating_sub(1) as f32);
+        f64::from(frames).ceil().max(1.0)
+    };
+    let (left, right) = (frames_of(time_left), frames_of(time_right));
+    let p = f64::from(kernels::delay_high_cut_coefficient(
+        tone.as_f32(),
+        rate.as_f32(),
+    ));
+    let feedback = f64::from(feedback.as_f32());
+    let mode = delay_loop_mode(feedback, p, left, right);
+    let asymptotic = if mode <= 0.0 {
+        0.0
+    } else {
+        (1_000.0_f64.ln() / -mode.ln()).ceil()
+    };
+    let transient = left.max(right);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a ceiling of a finite positive count, held to u64 by the clamp"
+    )]
+    let tail = (asymptotic + transient).clamp(0.0, 1e15) as u64;
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(tail)),
+        history: FrameCount::new(line as u64),
+    }
+}
+
+/// The slowest decay per frame of a delay loop's majorant, or zero where the loop has no
+/// feedback and its output is the one repeat.
+///
+/// Bisection over `(p, 1)` on `g(r) = feedback × (1 − p) / (1 − p / r) × (r^−L + r^−R) / 2`,
+/// which exceeds one as `r` approaches `p` from above and equals `feedback` at one; sixty
+/// halvings of the interval place `r` within `2^−60`, far below what a frame count reads.
+fn delay_loop_mode(feedback: f64, p: f64, left: f64, right: f64) -> f64 {
+    if feedback <= 0.0 {
+        return 0.0;
+    }
+    let g = |r: f64| {
+        let filter = (1.0 - p) / (1.0 - p / r);
+        feedback * filter * (r.powf(-left) + r.powf(-right)) / 2.0
+    };
+    let (mut low, mut high) = (p.max(0.0), 1.0_f64);
+    for _ in 0..60 {
+        let mid = (low + high) / 2.0;
+        if mid <= low || mid >= high {
+            break;
+        }
+        if g(mid) > 1.0 {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    high
+}
+
+/// Prepare a singleton or explicit FirstMatch map after validating its admission policy.
+/// Root frequency is resolved through this node's scope tuning off the audio thread.
+fn prepare_sampler(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Sampler {
+        map,
+        level,
+        velocity_sensitivity,
+        start_offset,
+        play_mode,
+        direction,
+        pitch_tracking,
+        fine_tune,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    if direction != crate::sample::PlayDirection::Forward {
+        return Err(CompileError::DirectionNotBuilt { node, direction });
+    }
+    let Some(map) = ctx.ir.map_of(map) else {
+        return Err(CompileError::NodeNotPreparable {
+            node,
+            fault: PreparationFault::SampleMapMissing { map },
+        });
+    };
+    let zones = map.zones();
+    let selection = map.selection_policy() == crate::sample::SampleSelectionPolicy::FirstMatch;
+    let fault = |message: &'static str| CompileError::SamplerSelection { node, message };
+    if !selection && zones.len() != 1 {
+        return Err(CompileError::MapBeyondOneZone {
+            node,
+            zones: zones.len(),
+        });
+    }
+    if zones.is_empty() {
+        return Err(fault("an empty map has no playable zone"));
+    }
+    if selection {
+        let islands = ctx.ir.note_islands();
+        let island = islands.get(&node);
+        let playable = ctx.ir.nodes().iter().any(|candidate| {
+            islands.get(&candidate.id()) == island
+                && declaration(candidate.kind()).is_some_and(|kind| kind.note_control.is_some())
+        });
+        if !ctx
+            .ir
+            .declarations()
+            .note_producers
+            .iter()
+            .any(|producer| producer.simultaneous_notes.get() > 0)
+            || !ctx
+                .ir
+                .scope_of(node)
+                .is_some_and(crate::ir::ExecutionScope::is_voice)
+            || !playable
+            || ctx.tuning.is_none()
+        {
+            return Err(fault(
+                "FirstMatch requires an allocator-backed playable voice island and scope tuning",
+            ));
+        }
+    }
+    let mut resolved = Vec::new();
+    ctx.sampler_preparation
+        .reserve_zones(node, &mut resolved, zones.len())
+        .map_err(|_error| fault("resolved-zone allocation failed"))?;
+    if resolved.capacity() != zones.len() {
+        return Err(fault("zone reservation exceeds preflight layout"));
+    }
+    for zone in zones {
+        let Some(sample) = ctx.samples.get(zone.sample().index()).copied().flatten() else {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::SampleMissing {
+                    sample: zone.sample(),
+                },
+            });
+        };
+        if let Some(audio) = ctx.ir.samples().get(zone.sample().index())
+            && audio.rate() != ctx.rate
+        {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::SampleRateMismatch {
+                    sample: zone.sample(),
+                    recorded: audio.rate(),
+                    stream: ctx.rate,
+                },
+            });
+        }
+        if play_mode == crate::sample::PlayMode::Loop && zone.loop_region().is_none() {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::LoopWithoutRegion,
+            });
+        }
+        let root = ctx
+            .tuning
+            .map_or(crate::quantities::Frequency::ZERO, |tuning| {
+                tuning.frequency_of(zone.root())
+            });
+        resolved.push(
+            crate::sample::prepared::PreparedSamplerZone::prepare_with_offset(
+                sample, zone, root, fine_tune,
+            ),
+        );
+    }
+    let prepared_map = if selection {
+        ctx.sampler_preparation
+            .first_match(node, resolved.into_boxed_slice(), map)
+            .map_err(|error| fault(crate::sample::preparation::selection_message(&error)))?
+    } else {
+        crate::sample::prepared::PreparedSamplerMap::try_singleton(resolved.into_boxed_slice())
+            .map_err(|_error| fault("singleton zone missing"))?
+    };
+    let map = crate::sample::prepared::SamplerMapSlot::new(ctx.plan, ctx.sampler_maps.len());
+    ctx.sampler_maps.push(prepared_map);
+
+    Ok(PreparedNode::Sampler {
+        pitch_tracking,
+        map,
+        level,
+        velocity_sensitivity,
+        start_offset,
+        play_mode,
+    })
+}
+
+/// A node kind's stable identity, for discovery and for anything that persists a choice.
+///
+/// Distinct from the kind's display name, which may be renamed, and from [`IrNodeKind`],
+/// which carries a node's authored values. An independent review found discovery exposing
+/// only the label, so that renaming `"low-pass filter"` would have changed its identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum NodeKindId {
+    /// A control-rate YAMS program with a program-specific interface.
+    Script,
+    /// A per-sample YAMS program with a program-specific interface.
+    AudioScript,
+    NoteScript,
+    /// Mod wheel source.
+    ModWheel,
+    /// Aftertouch source.
+    Aftertouch,
+    /// Pitch bend source.
+    PitchBend,
+    /// Midi cc source.
+    MidiCc,
+    /// Note velocity source.
+    NoteVelocity,
+    /// Note number source.
+    NoteNumber,
+    /// Polyphonic pressure source.
+    PolyPressure,
+    /// Release velocity source.
+    ReleaseVelocity,
+
+    /// A pass-through with a declared observation tap on its output.
+    Monitor,
+    /// Zeros.
+    Silence,
+    /// A constant level.
+    Constant,
+    /// One click at a plan position.
+    Impulse,
+    /// A sine.
+    Sine,
+    /// A band-limited sawtooth.
+    Saw,
+    /// A fixed gain.
+    Gain,
+    /// V1's voice-output velocity stage (ADR-0059).
+    VelocityScaler,
+    /// Stereo velocity stage.
+    StereoVelocityScaler,
+    /// V1 mono amplifier output.
+    VoiceAmplifier,
+    /// V1 terminating stereo stage.
+    VoiceOutput,
+    /// Stereo observation point.
+    StereoMonitor,
+    /// A mix channel: fader, pan and mute over one stereo signal (`SOUND-INV-031`).
+    Channel,
+    /// An explicit stereo sum whose input declares fan-in (`SOUND-INV-031`).
+    Mix,
+    /// A one-zone sampler on the prepared map/zone contract (ADR-0026).
+    Sampler,
+    /// A balance stage: level, balance pan and mute over one stereo signal
+    /// (`SOUND-INV-032`).
+    Balance,
+    /// A trim: one declared level over one stereo signal (`SOUND-INV-032`).
+    Trim,
+    /// A send: one declared level and a mute over one tapped stereo signal, into a bus
+    /// (`SOUND-INV-034`).
+    Send,
+    /// V1's post-fader channel send: the channel's gain times the level, in V1's order
+    /// (`SOUND-INV-034`).
+    PostFaderSend,
+    /// V1's channel-stage soft clipper, explicit (`SOUND-INV-032`).
+    SoftClip,
+    /// V1's output clamp as an explicit sink policy (`SOUND-INV-032`).
+    HardClamp,
+    /// V1's distortion insert, soft-clip mode (`P08-S003`, `SOUND-INV-033`).
+    Distortion,
+    /// Fixed V1 HardClipDistortion processing law.
+    HardClipDistortion,
+    /// Fixed V1 TubeDistortion processing law.
+    TubeDistortion,
+    /// Fixed V1 FoldbackDistortion processing law.
+    FoldbackDistortion,
+    /// Fixed V1 BitcrushDistortion processing law.
+    BitcrushDistortion,
+    /// Fixed V1 VariableDistortion processing law.
+    VariableDistortion,
+    /// V1's delay insert, mono mode, the first kind with a tail (`P08-S003`, `SOUND-INV-033`).
+    Delay,
+    /// A declared latency and nothing else, the first kind with one (`P08-S005`,
+    /// `SOUND-INV-035`).
+    Latency,
+    /// Stereo dynamics with a current-quantum sidechain input.
+    Compressor,
+    /// Explicit shared feedback history.
+    FeedbackDelay,
+    /// An amplifier driven by a control input.
+    Amplifier,
+    /// A low-pass filter.
+    Filter,
+    /// An envelope.
+    Envelope,
+    /// A low-frequency oscillator, the first native modulation source (`SOUND-INV-027`).
+    Lfo,
+    /// Explicit stereo-to-mono half-sum. Appended to preserve existing kind identities.
+    StereoToMono,
+}
+
+/// The stable identity of a node's kind, or `None` for the output node, which has none.
+#[must_use]
+pub fn kind_id(kind: IrNodeKind) -> Option<NodeKindId> {
+    declaration(kind).map(|declared| declared.id)
+}
+
+/// What a kind imposes on time and keeps across it — the declaration's **latency**, **tail**
+/// and **history** fields, owed by Phase 5 to their first reader and given one by `P08-S003`
+/// (`SOUND-INV-033`).
+///
+/// A function of the kind's authored values and the stream's rate, so the resource report
+/// can state the figure before anything is prepared and the renderer can size its slab from
+/// the same one. Every count is in frames of plan time, independent of the host's block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct NodeTiming {
+    /// The lookahead the kind imposes on every path through it: its output at frame `n`
+    /// answers its input at frame `n − latency`. Reported per node by the plan; summed along
+    /// paths and compensated by `P08-S005`, until which no declared kind declares one and
+    /// `no_declared_kind_declares_latency_until_p08_s005_compensates_it` holds them to zero.
+    pub latency: FrameCount,
+    /// How long the kind's output outlasts its audio input: the frames after the input
+    /// falls silent within which the kind's own rule says its output has decayed below
+    /// −60 dB of what it was — `Some(0)` for a kind whose output is a function of its
+    /// input frame, or which has no audio input to outlast; `None` for a kind that keeps
+    /// signal and has not stated its rule (the filter, the envelope, the sampler and the
+    /// scripts), which is owed to the first reader that needs a bound over such a kind.
+    /// The delay and the distortion state theirs (`timing_delay`, `timing_distortion`).
+    /// A stated tail is for the **authored** values; a write that moves a feedback or a time
+    /// moves the true tail, and the reader that needs a bound over every admitted write
+    /// takes it at the unit's ceiling.
+    pub tail: Option<FrameCount>,
+    /// The frames of signal the kind keeps between quanta — a delay line — which the renderer
+    /// allocates per scheduled step at the kind's output width and hands the kernel as
+    /// [`kernels::NodeIo::history`]. Charged to `mutable_state_bytes`.
+    pub history: FrameCount,
+}
+
+impl NodeTiming {
+    /// No latency, no tail, no history: a kind whose output is a function of its input frame,
+    /// or a source, which has no audio input to outlast.
+    pub const STATELESS: Self = Self {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::ZERO),
+        history: FrameCount::ZERO,
+    };
+
+    /// No latency and no history, and a tail the kind has not stated.
+    pub const UNDECLARED: Self = Self {
+        latency: FrameCount::ZERO,
+        tail: None,
+        history: FrameCount::ZERO,
+    };
+}
+
+/// A declared kind's timing, from its IR fields and the stream's rate.
+pub(crate) type TimingFn = fn(IrNodeKind, SampleRate) -> NodeTiming;
+
+/// The timing of a kind whose output is a per-frame function of its input, or a source.
+fn stateless_timing(_: IrNodeKind, _: SampleRate) -> NodeTiming {
+    NodeTiming::STATELESS
+}
+
+/// The timing of a kind that keeps signal in its state and has not stated a decay rule.
+fn undeclared_timing(_: IrNodeKind, _: SampleRate) -> NodeTiming {
+    NodeTiming::UNDECLARED
+}
+
+/// The frames a one-pole low-pass with coefficient `p` takes to decay by 60 dB: its state
+/// is multiplied by `p` per frame, so `n` frames leave `p^n`, and `n = ln 1000 / −ln p`.
+/// One frame where `p` is zero, where the state is gone at the next frame.
+fn one_pole_decay_frames(p: f64) -> u64 {
+    if p <= 0.0 {
+        return 1;
+    }
+    let frames = (1_000.0_f64.ln() / -p.ln()).ceil();
+    // `as`: a finite positive count; `p` below one bounds it, and a `p` at one is not a
+    // coefficient either kernel derives from a finite corner.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a ceiling of a finite positive count, held to u64 by the clamp"
+    )]
+    let frames = frames.clamp(1.0, 1e15) as u64;
+    frames
+}
+
+/// What one node kind declares about itself, in one place.
+///
+/// Phase 5's first slice, `P05-S001`, and the shape every later kind moves to. Before it,
+/// what a kind said about itself was spread over one `match` arm per registry function —
+/// its descriptor, its prepared and mutable byte attribution — so a kind's facts could
+/// disagree with each other and nothing asked. A declaration is one value the registry
+/// functions **derive** from through [`declaration`], so the facts cannot disagree. The
+/// descriptor and the two byte attributions still match exhaustively over every kind, so
+/// a declared kind keeps an arm in each — but that arm **defers** to the declaration and
+/// states nothing, and `tests/node_representation.rs` holds every arm of a declared kind
+/// to that form; [`prepare`] has no arm at all and forwards to the declaration's entry.
+///
+/// Preparation is here too, as `P05-S005` moved it: each declaration names the function
+/// that builds its prepared record from its own IR fields, so [`prepare`] has no arm per
+/// kind and the four registry functions all derive from one value. The IR still carries
+/// a kind's stored base as typed variant fields; when parameters become slots the
+/// preparation reads them there, and the declaration's entry stays where it is.
+#[derive(Debug)]
+#[must_use]
+pub(crate) struct NodeDeclaration {
+    /// The kind's stable identity. Unique across kinds; a test holds it to that.
+    pub(crate) id: NodeKindId,
+    /// What discovery calls the kind — a display label, renamable. Unique too.
+    pub(crate) name: &'static str,
+    /// The kernel that renders it.
+    pub(crate) kernel: Kernel,
+    /// The ports it declares. Stream-independent for every kind but the output node,
+    /// which has no declaration because it has no kernel.
+    pub(crate) ports: &'static [PortSpec],
+    /// The controls a parameter event can move, with the note magnitude each carries.
+    pub(crate) controls: &'static [ControlSpec],
+    /// ADR-0005 clause 5's first condition, as [`NodeDescriptor::in_place_safe`].
+    pub(crate) in_place_safe: bool,
+    /// The control a note edge moves, where the kind can be played at all.
+    pub(crate) note_control: Option<ControlIndex>,
+    /// The observation taps it declares, `SOUND-INV-022`'s only source; empty for every
+    /// kind but the monitor.
+    pub(crate) taps: &'static [TapSpec],
+    /// How this kind's prepared data is built from its IR fields, against the stream's
+    /// rate — the master plan's *off-thread preparation*, as the kind's own entry.
+    ///
+    /// Takes the kind by value and reads its own variant's fields — a fieldless kind still
+    /// matches its variant — and a kind that is not this declaration's is refused as
+    /// [`CompileError::DeclaredForAnotherKind`], which [`declaration`]'s pairing makes
+    /// unreachable and a test holds it to.
+    pub(crate) prepare: PrepareFn,
+    /// The immutable payload this kind is charged for, per node, in the resource report.
+    pub(crate) prepared_bytes: u64,
+    /// The mutable payload this kind is charged for, per node, in the resource report.
+    pub(crate) state_bytes: u64,
+    /// The latency, tail and history the kind imposes, from its IR fields and the rate
+    /// (`SOUND-INV-033`): [`stateless_timing`] for a per-frame kind or a source,
+    /// [`undeclared_timing`] for a kind that keeps signal and has not stated its decay.
+    pub(crate) timing: TimingFn,
+}
+
+impl NodeDeclaration {
+    /// The bytes the renderer holds for this kind's parameter slots: one `SlotState` and
+    /// one buffer-offset index per control that admits a write, since a not-modulatable
+    /// control compiles to no slot, plus one quantum of control values per such control at
+    /// quantum rate — the buffer a kernel reads its per-frame value from
+    /// (`SOUND-INV-024`). Charged to `mutable_state_bytes` through
+    /// [`slot_payload_bytes`], so the report's figure and preparation's allocation are one
+    /// count; the per-node run table the renderer keeps beside these is charged there too,
+    /// per scheduled record.
+    #[must_use]
+    pub(crate) fn slot_bytes(&self) -> u64 {
+        control_slot_bytes(self.controls.iter().copied())
+    }
+
+    /// The descriptor admission reads, derived rather than restated.
+    fn descriptor(&self) -> NodeDescriptor<'_> {
+        NodeDescriptor {
+            kernel: self.kernel,
+            ports: DescriptorValues::borrowed(self.ports),
+            controls: DescriptorValues::borrowed(self.controls),
+            in_place_safe: self.in_place_safe,
+            note_control: self.note_control,
+        }
+    }
+}
+
+/// The sawtooth, declared once.
+///
+/// A pitch destination on its frequency, as the sine's is and for the same reason: a
+/// note's key has to be in force at the sample its gate rises, so the destination is
+/// sample-positioned. The byte attributions name the kernel's prepared and state layouts
+/// — a phase accumulator beside its frequency and amplitude — as the report charges them.
+pub(crate) static SAW: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Saw,
+    name: "sawtooth",
+    kernel: kernels::SAW,
+    ports: &[AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAW_FREQUENCY,
+            name: "frequency",
+            default: ParameterDefault::Hertz(crate::quantities::Frequency::A4),
+            law: ModulationLaw::SemitoneAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SAW_FREQUENCY,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Pitch),
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAW_AMPLITUDE,
+            name: "amplitude",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SAW_AMPLITUDE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_saw,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(
+        f64,
+        crate::quantities::Frequency,
+        crate::quantities::Amplitude,
+    )>() as u64,
+    state_bytes: size_of::<(f64, crate::quantities::Frequency)>() as u64,
+};
+
+/// The control-rate output an envelope declares.
+const CONTROL_OUT: PortSpec = PortSpec::new(
+    crate::ir::PortId::FIRST,
+    PortDirection::Output,
+    SignalDomain::Control,
+    ChannelLayout::Mono,
+);
+
+/// The envelope, declared once — `P05-S002`, the first **playable** declared kind.
+///
+/// Its gate is the control a note edge moves, so `note_control` names it and the gate is
+/// sample-positioned (ADR-0001 clause 14): addressing it as a parameter and playing the node
+/// as a note reach the same control under the same timing law. Its velocity is
+/// `SOUND-INV-021`'s velocity destination, and the reason it is the envelope's rather than
+/// an oscillator's: the invariant requires the played node's scope to declare a destination
+/// that **scales** the rendered amplitude, and an envelope's output is what an amplifier
+/// multiplies its audio by. The byte attributions name the kernel's layouts: three segment
+/// lengths and a sustain level prepared; a segment, three levels, a remaining count, the
+/// gate and the velocity kept between quanta.
+pub(crate) static ENVELOPE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Envelope,
+    name: "envelope",
+    kernel: kernels::ENVELOPE,
+    ports: &[CONTROL_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_GATE,
+            name: "gate",
+            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+            law: ModulationLaw::ThresholdedBoolean,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_GATE,
+            rate: ControlRate::Sample,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_VELOCITY,
+            name: "velocity",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_VELOCITY,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Velocity),
+        },
+        // ADR-0059: how much the velocity scales the level, V1's `vel_sens`. Quantum-rate,
+        // authored, and read per frame by the kernel that computes `1 − s × (1 − v)`.
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_VELOCITY_SENSITIVITY,
+            name: "velocity_sensitivity",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_VELOCITY_SENSITIVITY,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        // `P07-S002`: the segment times and the sustain level as addressable, quantum-rate
+        // controls — V1's automation targets. A time is read where its segment starts, the
+        // sustain where it is held; each is the physical-additive law over seconds or the
+        // normalized law over a level.
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_ATTACK,
+            name: "attack",
+            default: ParameterDefault::Seconds(Seconds::ZERO),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_ATTACK,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_DECAY,
+            name: "decay",
+            default: ParameterDefault::Seconds(Seconds::ZERO),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_DECAY,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_SUSTAIN,
+            name: "sustain",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_SUSTAIN,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::ENVELOPE_RELEASE,
+            name: "release",
+            default: ParameterDefault::Seconds(Seconds::ZERO),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::ENVELOPE_RELEASE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: false,
+    note_control: Some(kernels::ENVELOPE_GATE),
+    taps: &[],
+    prepare: prepare_envelope,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        Seconds,
+        Seconds,
+        Seconds,
+        NormalizedLevel,
+        NormalizedLevel,
+        f64,
+    )>() as u64,
+    state_bytes: size_of::<(
+        kernels::Segment,
+        f32,
+        f32,
+        f32,
+        u32,
+        bool,
+        crate::quantities::NoteVelocity,
+    )>() as u64,
+};
+
+/// The sine, declared once — `P05-S003`. The sawtooth's shape with the sine's kernel.
+pub(crate) static SINE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Sine,
+    name: "sine",
+    kernel: kernels::SINE,
+    ports: &[AUDIO_OUT],
+    controls: &[
+        // `SOUND-INV-021`'s pitch destination. Sample-positioned because it is one: a
+        // note's key describes the note its gate starts, so a frequency that waited for
+        // the next boundary would sound the previous note's pitch for up to a quantum.
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SINE_FREQUENCY,
+            name: "frequency",
+            default: ParameterDefault::Hertz(crate::quantities::Frequency::A4),
+            law: ModulationLaw::SemitoneAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SINE_FREQUENCY,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Pitch),
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SINE_AMPLITUDE,
+            name: "amplitude",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SINE_AMPLITUDE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_sine,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(
+        f64,
+        crate::quantities::Frequency,
+        crate::quantities::Amplitude,
+    )>() as u64,
+    state_bytes: size_of::<(f64, crate::quantities::Frequency)>() as u64,
+};
+
+fn prepare_control_source(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    match kind {
+        IrNodeKind::Controller { kind } => Ok(PreparedNode::Controller { kind }),
+        IrNodeKind::NoteSource { .. } => Ok(PreparedNode::NoteSource),
+        _ => Err(declared_for_another_kind(node)),
+    }
+}
+
+pub(crate) static MOD_WHEEL: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ModWheel,
+    name: "mod wheel",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: true,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::controller::ControllerKind>() as u64,
+    state_bytes: 0,
+};
+
+pub(crate) static AFTERTOUCH: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Aftertouch,
+    name: "aftertouch",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: true,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::controller::ControllerKind>() as u64,
+    state_bytes: 0,
+};
+
+pub(crate) static PITCH_BEND: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::PitchBend,
+    name: "pitch bend",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: true,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::BipolarLevel(crate::controller::BipolarLevel::ZERO),
+        law: ModulationLaw::BipolarAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::controller::ControllerKind>() as u64,
+    state_bytes: 0,
+};
+
+pub(crate) static MIDI_CC: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::MidiCc,
+    name: "MIDI CC",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: true,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::controller::ControllerKind>() as u64,
+    state_bytes: 0,
+};
+
+pub(crate) static NOTE_VELOCITY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoteVelocity,
+    name: "note velocity",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: Some(NoteMagnitude::Source(
+            crate::controller::NoteSource::Velocity,
+        )),
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+pub(crate) static NOTE_NUMBER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoteNumber,
+    name: "note number",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: Some(NoteMagnitude::Source(
+            crate::controller::NoteSource::NoteNumber,
+        )),
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+pub(crate) static POLY_PRESSURE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::PolyPressure,
+    name: "polyphonic pressure",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: Some(NoteMagnitude::Source(
+            crate::controller::NoteSource::Pressure,
+        )),
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+pub(crate) static RELEASE_VELOCITY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ReleaseVelocity,
+    name: "release velocity",
+    kernel: kernels::CONTROL_SOURCE,
+    ports: &[CONTROL_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::SOURCE_VALUE,
+        name: "value",
+        default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+        law: ModulationLaw::NormalizedAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::SOURCE_VALUE,
+        rate: ControlRate::Quantum,
+        magnitude: Some(NoteMagnitude::Source(
+            crate::controller::NoteSource::ReleaseVelocity,
+        )),
+    }],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_control_source,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// The low-frequency oscillator, declared once — `P07-S001`, `SOUND-INV-027`'s first
+/// modulation source.
+///
+/// One control-domain output and two quantum-rate controls, and **no** input port and no
+/// sample-positioned control: that is what lets the renderer evaluate it before the
+/// quantum's positioned writes are placed, so the value a modulation edge composes into a
+/// target is this quantum's. Its rate pairs with the semitone law as every frequency does,
+/// and its depth with the normalized law; both are ordinary slots, so an LFO is itself a
+/// target — V1's `LfoRate` and `LfoDepth` destinations. The byte attributions name the
+/// kernel's layouts: a phase step, a shape, a polarity, an offset and two bases prepared;
+/// one phase kept.
+pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Lfo,
+    name: "lfo",
+    kernel: kernels::LFO,
+    ports: &[CONTROL_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::LFO_RATE,
+            name: "rate",
+            default: ParameterDefault::Hertz(crate::quantities::Frequency::ONE),
+            law: ModulationLaw::SemitoneAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::LFO_RATE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::LFO_DEPTH,
+            name: "depth",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::LFO_DEPTH,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_lfo,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(
+        f64,
+        crate::ir::LfoWaveform,
+        crate::ir::LfoPolarity,
+        f64,
+        crate::quantities::Frequency,
+        NormalizedLevel,
+    )>() as u64,
+    state_bytes: size_of::<f64>() as u64,
+};
+
+/// Zeros, declared once — `P05-S003`. No control, nothing prepared, nothing kept.
+pub(crate) static SILENCE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Silence,
+    name: "silence",
+    kernel: kernels::SILENCE,
+    ports: &[AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_silence,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// A constant level, declared once — `P05-S003`. The level is prepared; nothing is kept.
+pub(crate) static CONSTANT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Constant,
+    name: "constant",
+    kernel: kernels::CONSTANT,
+    ports: &[AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_constant,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::quantities::Amplitude>() as u64,
+    state_bytes: 0,
+};
+
+/// One click at a plan position, declared once — `P05-S003`. The position is prepared.
+pub(crate) static IMPULSE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Impulse,
+    name: "impulse",
+    kernel: kernels::IMPULSE,
+    ports: &[AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_impulse,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::time::PlanPosition>() as u64,
+    state_bytes: 0,
+};
+
+/// The mono audio input on the first port, for the kinds that take one.
+const AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::FIRST,
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+
+/// The amplifier's control input, on [`AMPLIFIER_CONTROL`].
+const AMPLIFIER_CONTROL_IN: PortSpec = PortSpec::new(
+    AMPLIFIER_CONTROL,
+    PortDirection::Input,
+    SignalDomain::Control,
+    ChannelLayout::Mono,
+);
+
+/// The amplifier, declared once — `P05-S004`. Audio in, control in, audio out, and nothing
+/// prepared or kept: each output sample is its input sample times its control sample, so
+/// writing the result over the audio input changes nothing about it (ADR-0005 clause 5).
+pub(crate) static AMPLIFIER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Amplifier,
+    name: "amplifier",
+    kernel: kernels::AMPLIFIER,
+    ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_amplifier,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// A fixed gain, declared once — `P05-S004`. The factor is prepared; nothing is kept; and a
+/// gain scales each sample independently, so one buffer serves as input and output.
+pub(crate) static GAIN: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Gain,
+    name: "gain",
+    kernel: kernels::GAIN,
+    ports: &[AUDIO_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_gain,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::quantities::GainFactor>() as u64,
+    state_bytes: 0,
+};
+
+/// The low-pass filter, declared once — `P05-S004`. Three coefficients prepared, two
+/// history samples kept. A biquad reads each input sample before it writes that sample's
+/// output and its history is in its state rather than in the buffer, so writing over its
+/// input changes nothing about its result.
+pub(crate) static FILTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Filter,
+    name: "low-pass filter",
+    kernel: kernels::FILTER,
+    ports: &[AUDIO_IN, AUDIO_OUT],
+    // `P07-S002`: the corner and the quality as addressable, quantum-rate controls — V1's
+    // `FilterCutoff` and `FilterResonance` targets. The corner is a frequency under the
+    // semitone law, as V1 modulates it; the quality is its own unit under the physical law.
+    // The kernel re-derives its coefficients where the pair moves and holds them where the
+    // pair has no usable filter.
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::FILTER_CUTOFF,
+            name: "cutoff",
+            default: ParameterDefault::Hertz(crate::quantities::Frequency::A4),
+            law: ModulationLaw::SemitoneAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::FILTER_CUTOFF,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::FILTER_RESONANCE,
+            name: "resonance",
+            default: ParameterDefault::QualityFactor(Resonance::BUTTERWORTH),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::FILTER_RESONANCE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_filter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<([f32; 3], CutoffFrequency, Resonance, f64)>() as u64,
+    state_bytes: size_of::<(f32, f32, f32, f32, [f32; 3])>() as u64,
+};
+
+/// Generic template; the installed program supplies its concrete ports and controls.
+static SCRIPT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Script,
+    name: "script",
+    kernel: kernels::SCRIPT,
+    ports: &[CONTROL_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_script,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::script::ScriptSlot, crate::script::ScriptSeed, f32)>() as u64,
+    state_bytes: size_of::<(
+        synth_core::script::RegisterFile,
+        crate::script::ScriptSeed,
+        bool,
+        crate::script::ScriptVoiceId,
+        bool,
+        [f32; synth_core::script::MAX_SOURCES],
+        bool,
+    )>() as u64,
+};
+
+static AUDIO_SCRIPT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::AudioScript,
+    name: "audio_script",
+    kernel: kernels::AUDIO_SCRIPT,
+    ports: &[AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_audioscript,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::script::ScriptSlot, crate::script::ScriptSeed, f32)>() as u64,
+    state_bytes: size_of::<(
+        synth_core::script::RegisterFile,
+        crate::script::ScriptSeed,
+        bool,
+        crate::script::ScriptVoiceId,
+        bool,
+        [f32; synth_core::script::MAX_SOURCES],
+        bool,
+    )>() as u64,
+};
+
+static NOTE_SCRIPT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::NoteScript,
+    name: "note_script",
+    kernel: kernels::NOTE_SCRIPT,
+    ports: &[],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_notescript,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::script::ScriptSlot, crate::script::ScriptSeed, f32)>() as u64,
+    state_bytes: size_of::<(
+        synth_core::script::RegisterFile,
+        crate::script::ScriptSeed,
+        bool,
+        crate::script::ScriptVoiceId,
+        bool,
+        [f32; synth_core::script::MAX_SOURCES],
+        bool,
+    )>() as u64,
+};
+
+fn prepare_script(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Script { program: reference } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    prepare_script_program(node, reference, ctx)
+}
+
+fn prepare_audioscript(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::AudioScript { program: reference } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    prepare_script_program(node, reference, ctx)
+}
+
+fn prepare_notescript(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::NoteScript { program: reference } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    prepare_script_program(node, reference, ctx)
+}
+
+fn prepare_script_program(
+    node: NodeId,
+    reference: crate::script::ScriptRef,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let fault = |fault| CompileError::Script { node, fault };
+    let program = ctx
+        .ir
+        .script_program(reference)
+        .ok_or_else(|| fault(crate::script::ScriptFault::Missing))?;
+    if program.node() != node {
+        return Err(fault(crate::script::ScriptFault::WrongNode {
+            actual: program.node(),
+        }));
+    }
+    if program.rate() != ctx.rate {
+        return Err(fault(crate::script::ScriptFault::RateMismatch {
+            compiled: program.rate(),
+            stream: ctx.rate,
+        }));
+    }
+    Ok(PreparedNode::Script {
+        program: crate::script::ScriptSlot::new(reference.index()),
+        seed: program.seed(),
+        rate: program.domain().evaluation_rate(ctx.rate),
+    })
+}
+
+/// Every declaration, for the surfaces that walk kinds rather than resolve one.
+///
+/// Discovery reads this; `declaration` resolves a kind to one of these. A test holds the
+/// two together — every kind's declaration is one of these, **by address**, which is why
+/// the declarations are `static` rather than `const`: a `const` is materialised at each
+/// use and has no single address to compare — so a kind declared but left out here cannot
+/// be discovered, and one listed here but not resolvable cannot compile.
+/// Borrow the closed registry for cold metadata accounting.
+pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
+    &DECLARED
+}
+
+static DECLARED: [&NodeDeclaration; 47] = [
+    &SCRIPT,
+    &AUDIO_SCRIPT,
+    &NOTE_SCRIPT,
+    &SILENCE,
+    &CONSTANT,
+    &IMPULSE,
+    &SINE,
+    &SAW,
+    &GAIN,
+    &AMPLIFIER,
+    &FILTER,
+    &ENVELOPE,
+    &MONITOR,
+    &STEREO_MONITOR,
+    &STEREO_TO_MONO,
+    &STEREO_VELOCITY_SCALER,
+    &VOICE_AMPLIFIER,
+    &VOICE_OUTPUT,
+    &VELOCITY_SCALER,
+    &CHANNEL,
+    &MIX,
+    &BALANCE,
+    &TRIM,
+    &SEND,
+    &POST_FADER_SEND,
+    &SOFT_CLIP,
+    &HARD_CLAMP,
+    &DISTORTION,
+    &HARD_CLIP_DISTORTION,
+    &TUBE_DISTORTION,
+    &FOLDBACK_DISTORTION,
+    &BITCRUSH_DISTORTION,
+    &VARIABLE_CLIP_DISTORTION,
+    &DELAY,
+    &LATENCY,
+    &COMPRESSOR,
+    &FEEDBACK_DELAY,
+    &SAMPLER,
+    &LFO,
+    &MOD_WHEEL,
+    &AFTERTOUCH,
+    &PITCH_BEND,
+    &MIDI_CC,
+    &NOTE_VELOCITY,
+    &NOTE_NUMBER,
+    &POLY_PRESSURE,
+    &RELEASE_VELOCITY,
+];
+
+/// V1's voice-output velocity stage, declared once — ADR-0059. Its sensitivity is prepared;
+/// the velocity its destination last received is kept; and it scales each sample
+/// independently, so one buffer serves as input and output.
+pub(crate) static VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::VelocityScaler,
+    name: "velocity_scaler",
+    kernel: kernels::VELOCITY_SCALER,
+    ports: &[AUDIO_IN, AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::VELOCITY_SCALER_VELOCITY,
+            name: "velocity",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::VELOCITY_SCALER_VELOCITY,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Velocity),
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::VELOCITY_SCALER_SENSITIVITY,
+            name: "sensitivity",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::VELOCITY_SCALER_SENSITIVITY,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_velocityscaler,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<NormalizedLevel>() as u64,
+    state_bytes: size_of::<crate::quantities::NoteVelocity>() as u64,
+};
+
+/// A stereo audio input, the mix channel's.
+const STEREO_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::FIRST,
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Stereo,
+);
+
+/// A stereo audio output, the mix channel's and the sum's.
+const STEREO_AUDIO_OUT: PortSpec = PortSpec::new(
+    crate::ir::PortId::FIRST,
+    PortDirection::Output,
+    SignalDomain::Audio,
+    ChannelLayout::Stereo,
+);
+
+/// A stereo audio input whose cables are summed, the sum's (`SOUND-INV-031`).
+const SUMMED_STEREO_AUDIO_IN: PortSpec = PortSpec::summing(
+    crate::ir::PortId::FIRST,
+    SignalDomain::Audio,
+    ChannelLayout::Stereo,
+);
+
+/// The mix channel, declared once — `P08-S001`, `SOUND-INV-031`.
+///
+/// Stereo in and stereo out, so a mono voice sum reaching it is widened by the compiler's
+/// scheduled conversion and a stereo insert chain, when one exists, reaches it as it is.
+/// Three controls: the **fader**, a linear amplitude under the decibel law, quantum-rate
+/// and unsmoothed — V1 applies its channel fader as one gain per block, measured in
+/// `mix_channel_busses`, so a step is parity and `P05-R001`'s trigger is discharged here
+/// by that reading rather than by a ramp; the **pan**, bipolar and quantum-rate; and the
+/// **mute**, a thresholded boolean and sample-positioned, held from the frame it lands on.
+/// In-place safe: every output sample is its own input sample times a gain. The byte
+/// attributions name the kernel's layouts: the three authored bases, and the held mute.
+pub(crate) static CHANNEL: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Channel,
+    name: "channel",
+    kernel: kernels::CHANNEL,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::CHANNEL_FADER,
+            name: "fader",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::CHANNEL_FADER,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::CHANNEL_PAN,
+            name: "pan",
+            default: ParameterDefault::BipolarLevel(crate::controller::BipolarLevel::ZERO),
+            law: ModulationLaw::BipolarAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::CHANNEL_PAN,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::CHANNEL_MUTE,
+            name: "mute",
+            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+            law: ModulationLaw::ThresholdedBoolean,
+            smoothing: Smoothing::None,
+            control: kernels::CHANNEL_MUTE,
+            rate: ControlRate::Sample,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: MONITOR.taps,
+    prepare: prepare_channel,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(
+        crate::quantities::Amplitude,
+        crate::controller::BipolarLevel,
+        bool,
+    )>() as u64,
+    state_bytes: size_of::<bool>() as u64,
+};
+
+/// The explicit sum, declared once — `P08-S001`, `SOUND-INV-031`.
+///
+/// One stereo input that declares fan-in and one stereo output, no control: every cable
+/// into the input is summed by operations the compiler schedules, and the node's own step
+/// passes that region through. In-place safe, so the arena may hand the step the summed
+/// region and the pass writes nothing. Nothing is prepared and nothing kept.
+pub(crate) static MIX: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Mix,
+    name: "mix",
+    kernel: kernels::MIX,
+    ports: &[SUMMED_STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_mix,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// The balance stage, declared once — `P08-S002`, `SOUND-INV-032`.
+///
+/// V1's per-voice track control as one stage: stereo in and stereo out, three controls in
+/// the mix channel's shape — a **level**, a linear amplitude under the decibel law,
+/// quantum-rate and unsmoothed, because V1 refreshes a track's control once per block and
+/// never ramps it; a **pan**, bipolar and quantum-rate, under the **balance** law whose
+/// centre is unity; and a **mute**, a thresholded boolean and sample-positioned. In-place
+/// safe: every output sample is its own input sample times a gain, or zero.
+pub(crate) static BALANCE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Balance,
+    name: "balance",
+    kernel: kernels::BALANCE,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::BALANCE_LEVEL,
+            name: "level",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::BALANCE_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::BALANCE_PAN,
+            name: "pan",
+            default: ParameterDefault::BipolarLevel(crate::controller::BipolarLevel::ZERO),
+            law: ModulationLaw::BipolarAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::BALANCE_PAN,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::BALANCE_MUTE,
+            name: "mute",
+            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+            law: ModulationLaw::ThresholdedBoolean,
+            smoothing: Smoothing::None,
+            control: kernels::BALANCE_MUTE,
+            rate: ControlRate::Sample,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_balance,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(
+        crate::quantities::Amplitude,
+        crate::controller::BipolarLevel,
+        bool,
+    )>() as u64,
+    state_bytes: size_of::<bool>() as u64,
+};
+
+/// The trim, declared once — `P08-S002`, `SOUND-INV-032`.
+///
+/// Stereo in and stereo out and one control, the **level**: a linear amplitude under the
+/// decibel law, quantum-rate and unsmoothed — V1 applies its master volume as one gain per
+/// callback and never ramps it. In-place safe for the reason the balance stage is.
+pub(crate) static TRIM: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Trim,
+    name: "trim",
+    kernel: kernels::TRIM,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::TRIM_LEVEL,
+        name: "level",
+        default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+        law: ModulationLaw::DecibelAdditive,
+        smoothing: Smoothing::None,
+        control: kernels::TRIM_LEVEL,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_trim,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::quantities::Amplitude>() as u64,
+    state_bytes: 0,
+};
+
+/// The send, declared once — `P08-S004`, `SOUND-INV-034`.
+///
+/// Stereo in and stereo out and two controls: the **level**, a linear amplitude under the
+/// decibel law, quantum-rate and unsmoothed — V1 reads a send's level once per block and
+/// multiplies the tapped signal by it in `apply_send_tap`, so a step at quantum grain is
+/// parity — and the **mute**, a thresholded boolean, sample-positioned, which is V1 tapping
+/// nothing from a channel that is not audible. V1's pre-fader channel tap and its bus tap;
+/// the post-fader channel tap is its own kind because its arithmetic is. The tap point and
+/// the target are cables rather than fields, and the scope's tag says whose send it is;
+/// the compiler holds the shape (`validate::mixer_scopes`). In-place safe for the reason
+/// the trim is. The byte attributions name the kernel's layouts: the authored level and
+/// mute, and the held mute.
+pub(crate) static SEND: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Send,
+    name: "send",
+    kernel: kernels::SEND,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SEND_LEVEL,
+            name: "level",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SEND_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SEND_MUTE,
+            name: "mute",
+            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+            law: ModulationLaw::ThresholdedBoolean,
+            smoothing: Smoothing::None,
+            control: kernels::SEND_MUTE,
+            rate: ControlRate::Sample,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_send,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(crate::quantities::Amplitude, bool)>() as u64,
+    state_bytes: size_of::<bool>() as u64,
+};
+
+/// V1's post-fader channel send, declared once — `P08-S004`, `SOUND-INV-034`.
+///
+/// Stereo in and stereo out and four controls: the channel's **fader**, **pan** and **mute**,
+/// with the mix channel's laws and rates, and the send's **level**, a linear amplitude under
+/// the decibel law, quantum-rate and unsmoothed. Per frame the kernel forms each side's gain
+/// as V1's `apply_send_tap` forms it — the pan coefficient times the fader, **then** times
+/// the level — and multiplies the signal the channel reads by that; a channel followed by a
+/// send would round the other way. In-place safe for the reason the channel is. The byte
+/// attributions name the kernel's layouts: the four authored bases, and the held mute.
+pub(crate) static POST_FADER_SEND: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::PostFaderSend,
+    name: "post-fader send",
+    kernel: kernels::POST_FADER_SEND,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::POST_FADER_SEND_FADER,
+            name: "fader",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::POST_FADER_SEND_FADER,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::POST_FADER_SEND_PAN,
+            name: "pan",
+            default: ParameterDefault::BipolarLevel(crate::controller::BipolarLevel::ZERO),
+            law: ModulationLaw::BipolarAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::POST_FADER_SEND_PAN,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::POST_FADER_SEND_MUTE,
+            name: "mute",
+            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+            law: ModulationLaw::ThresholdedBoolean,
+            smoothing: Smoothing::None,
+            control: kernels::POST_FADER_SEND_MUTE,
+            rate: ControlRate::Sample,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::POST_FADER_SEND_LEVEL,
+            name: "level",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::POST_FADER_SEND_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_postfadersend,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(
+        crate::quantities::Amplitude,
+        crate::controller::BipolarLevel,
+        bool,
+        crate::quantities::Amplitude,
+    )>() as u64,
+    state_bytes: size_of::<bool>() as u64,
+};
+
+/// V1's soft clipper, declared once — `P08-S002`, `SOUND-INV-032`.
+///
+/// Stereo in and stereo out, no control, nothing prepared and nothing kept: the law is a
+/// fixed function of each sample. In-place safe.
+pub(crate) static SOFT_CLIP: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::SoftClip,
+    name: "soft clip",
+    kernel: kernels::SOFT_CLIP,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_softclip,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// V1's output clamp, declared once — `P08-S002`, `SOUND-INV-032`.
+///
+/// Stereo in and stereo out, no control, nothing prepared and nothing kept. In-place safe.
+pub(crate) static HARD_CLAMP: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::HardClamp,
+    name: "hard clamp",
+    kernel: kernels::HARD_CLAMP,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_hardclamp,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// V1's distortion insert in its soft-clip mode, declared once — `P08-S003`,
+/// `SOUND-INV-033`.
+///
+/// Stereo in and stereo out, three quantum-rate levels under the normalized law and none
+/// smoothed, because V1 applies a parameter change per block: the **drive**, the **tone** and
+/// the **mix**. In-place safe: every output sample is its own input sample through the law
+/// and the side's filter state. The byte attributions name the kernel's layouts: the three
+/// authored levels and the rate, and the two filter states with the tone and coefficient
+/// last read.
+pub(crate) static DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Distortion,
+    name: "distortion",
+    kernel: kernels::DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_distortion,
+    timing: timing_distortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 HardClipDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static HARD_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::HardClipDistortion,
+    name: "hard_clip_distortion",
+    kernel: kernels::HARD_CLIP_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_hardclipdistortion,
+    timing: timing_hardclipdistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 TubeDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static TUBE_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::TubeDistortion,
+    name: "tube_distortion",
+    kernel: kernels::TUBE_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_tubedistortion,
+    timing: timing_tubedistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 FoldbackDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static FOLDBACK_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FoldbackDistortion,
+    name: "foldback_distortion",
+    kernel: kernels::FOLDBACK_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_foldbackdistortion,
+    timing: timing_foldbackdistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 BitcrushDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static BITCRUSH_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::BitcrushDistortion,
+    name: "bitcrush_distortion",
+    kernel: kernels::BITCRUSH_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_bitcrushdistortion,
+    timing: timing_bitcrushdistortion,
+    prepared_bytes: size_of::<(
+        NormalizedLevel,
+        NormalizedLevel,
+        NormalizedLevel,
+        f32,
+        crate::quantities::BitDepth,
+        f32,
+    )>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// Fixed V1 VariableDistortion; shared tone/filter geometry, distinct kernel.
+pub(crate) static VARIABLE_CLIP_DISTORTION: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::VariableDistortion,
+    name: "variable_clip_distortion",
+    kernel: kernels::VARIABLE_CLIP_DISTORTION,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_DRIVE,
+            name: "drive",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_DRIVE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DISTORTION_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DISTORTION_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_variabledistortion,
+    timing: timing_variabledistortion,
+    prepared_bytes: size_of::<(NormalizedLevel, NormalizedLevel, NormalizedLevel, f32)>() as u64,
+    state_bytes: size_of::<([f32; 2], f32, f32)>() as u64,
+};
+
+/// V1's delay insert in its mono mode, declared once — `P08-S003`, `SOUND-INV-033`.
+///
+/// Stereo in and stereo out, five quantum-rate controls and none smoothed: the two **times**
+/// in seconds under the physical additive law, and the **feedback**, **mix** and **tone**
+/// levels under the normalized law. The first kind that declares a **tail** and a
+/// **history**: [`timing_delay`] states both. In-place safe: an output frame is its own input
+/// frame and a read from the history, never from another frame of the input. The byte
+/// attributions name the kernel's layouts: the five authored values, the rate and the line
+/// length; and the write index, the two filter states, and the tone and coefficient last
+/// read — the lines themselves are the history, charged by [`history_bytes`].
+pub(crate) static DELAY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Delay,
+    name: "delay",
+    kernel: kernels::DELAY,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DELAY_TIME_LEFT,
+            name: "time_left",
+            default: ParameterDefault::DelayTime(crate::quantities::DelayTime::MIN),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DELAY_TIME_LEFT,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DELAY_TIME_RIGHT,
+            name: "time_right",
+            default: ParameterDefault::DelayTime(crate::quantities::DelayTime::MIN),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DELAY_TIME_RIGHT,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DELAY_FEEDBACK,
+            name: "feedback",
+            default: ParameterDefault::DelayFeedback(crate::quantities::DelayFeedback::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DELAY_FEEDBACK,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DELAY_MIX,
+            name: "mix",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DELAY_MIX,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::DELAY_TONE,
+            name: "tone",
+            default: ParameterDefault::NormalizedLevel(NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::DELAY_TONE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_delay,
+    timing: timing_delay,
+    prepared_bytes: size_of::<(
+        crate::quantities::DelayTime,
+        crate::quantities::DelayTime,
+        crate::quantities::DelayFeedback,
+        NormalizedLevel,
+        NormalizedLevel,
+        f32,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(usize, [f32; 2], f32, f32)>() as u64,
+};
+
+/// The same latency kernel for a compiler-inserted line at the consuming port's width.
+pub(crate) fn latency_descriptor() -> NodeDescriptor<'static> {
+    LATENCY.descriptor()
+}
+
+/// A declared latency and nothing else, declared once — `P08-S005`, `SOUND-INV-035`.
+///
+/// Audio in and audio out at the port's layout, no control, the frames prepared as the line's
+/// length and the write index kept. The first kind that declares a **latency**:
+/// [`timing_latency`] states the authored frames as its latency, its tail and its history,
+/// and the compiler's path sum reads them. In-place safe: a frame is read from the line and
+/// from its own input before either is written. The byte attributions name the kernel's
+/// layouts: the line length, and the write index and valid-frame count.
+pub(crate) static LATENCY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Latency,
+    name: "latency",
+    kernel: kernels::LATENCY,
+    ports: &[AUDIO_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_latency,
+    timing: timing_latency,
+    prepared_bytes: size_of::<usize>() as u64,
+    state_bytes: size_of::<(usize, usize)>() as u64,
+};
+
+/// The one-zone sampler, declared once — ADR-0026, `P06-S005`.
+///
+/// Three sample-positioned note destinations and no `note_control`: the **trigger** takes
+/// the note's on and off edges, the **pitch** the frequency the scope's tuning resolves,
+/// the **velocity** the note's own. Being a destination on every one of them and the
+/// address of none is what lets it sit beside the envelope that plays the voice without
+/// becoming a second playable node. Two quantum-rate controls are authored and read per
+/// frame: the level, V1's `level`, and the velocity sensitivity. The byte attributions name
+/// the kernel's layouts: map slot and common controls, plus a fixed cursor, position,
+/// rate, velocity, playback, fade count and trigger state kept between quanta. The map
+/// header/zone payload is charged separately before lowering. The fixed player also
+/// retains effective pitch so a resolved zone's root can rederive its rate.
+pub(crate) static SAMPLER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Sampler,
+    name: "sampler",
+    kernel: kernels::SAMPLER,
+    ports: &[AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAMPLER_TRIGGER,
+            name: "trigger",
+            default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+            law: ModulationLaw::ThresholdedBoolean,
+            smoothing: Smoothing::None,
+            control: kernels::SAMPLER_TRIGGER,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Trigger),
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAMPLER_PITCH,
+            name: "pitch",
+            default: ParameterDefault::Hertz(crate::quantities::Frequency::ZERO),
+            law: ModulationLaw::SemitoneAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SAMPLER_PITCH,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Pitch),
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAMPLER_VELOCITY,
+            name: "velocity",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SAMPLER_VELOCITY,
+            rate: ControlRate::Sample,
+            magnitude: Some(NoteMagnitude::Velocity),
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAMPLER_LEVEL,
+            name: "level",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SAMPLER_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::SAMPLER_VELOCITY_SENSITIVITY,
+            name: "velocity_sensitivity",
+            default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::SAMPLER_VELOCITY_SENSITIVITY,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_sampler,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::sample::prepared::SamplerMapSlot,
+        crate::quantities::Amplitude,
+        NormalizedLevel,
+        NormalizedLevel,
+        crate::sample::PlayMode,
+        crate::sample::PitchTracking,
+    )>() as u64,
+    state_bytes: size_of::<(
+        crate::sample::prepared::SamplerCursor,
+        crate::quantities::Frequency,
+        f64,
+        f64,
+        crate::quantities::NoteVelocity,
+        kernels::Playback,
+        u32,
+        bool,
+    )>() as u64,
+};
+
+/// One port, as discovery presents it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PortDescription {
+    /// The port's identity on its node.
+    pub id: crate::ir::PortId,
+    /// Input or output.
+    pub direction: PortDirection,
+    /// The signal domain it carries.
+    pub domain: SignalDomain,
+    /// The channel layout it carries.
+    pub layout: ChannelLayout,
+    /// How many cables it takes (`SOUND-INV-031`).
+    pub fan_in: crate::validate::FanIn,
+}
+
+/// One addressable parameter, as discovery presents it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ParameterDescription {
+    /// Whether this parameter declares a controller replacement layer.
+    pub controller: bool,
+    /// The identity a caller addresses it by, scoped to its node.
+    pub id: ParameterId,
+    /// Its name, unique within the kind.
+    pub name: &'static str,
+    /// Its unit, and so its domain — derived from the default's own type.
+    pub unit: ParameterUnit,
+    /// The value presented when nothing has been authored, in its own quantity type.
+    pub default: ParameterDefault,
+    /// How its layers combine, from ADR-0007's closed set.
+    pub law: ModulationLaw,
+    /// How long it takes to reach a new resolved value, from ADR-0006's shape.
+    pub smoothing: Smoothing,
+    /// When a change to it takes effect.
+    pub rate: ControlRate,
+    /// Which note magnitude lands on it, where one does.
+    pub magnitude: Option<NoteMagnitude>,
+}
+
+/// A parameter's declaration and its separately installed Script initial value.
+///
+/// Native authored bases remain on their typed IR nodes; they are not inferred
+/// from declaration defaults. A Script initial value may override its source
+/// declaration default without changing that declaration or its finite range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct InstalledParameterDescription {
+    pub(crate) declaration: ParameterDescription,
+    pub(crate) script_initial: Option<crate::quantities::ParameterValue>,
+}
+impl InstalledParameterDescription {
+    pub const fn declaration(self) -> ParameterDescription {
+        self.declaration
+    }
+    /// Present for installed Script knobs, including when their source default is used.
+    pub const fn script_initial(self) -> Option<crate::quantities::ParameterValue> {
+        self.script_initial
+    }
+}
+
+/// One observation tap, as discovery presents it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TapDescription {
+    /// The output port whose signal it names.
+    pub port: crate::ir::PortId,
+    /// What it carries.
+    pub data: TapData,
+}
+
+/// One node kind, as discovery presents it.
+///
+/// `P05-S006`, and the Phase 5 exit gate's second bullet in its V2 form: this and the
+/// compiler's crate-private `descriptor` are both derived from the same crate-private
+/// `NodeDeclaration`, so what discovery says a kind has is what admission validates
+/// against. The output node is not
+/// here, because it has no declaration: it is the renderer's boundary, not a kind a graph
+/// author picks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KindDescription {
+    /// The kind's stable identity.
+    pub id: NodeKindId,
+    /// The kind's display name, unique across kinds and renamable.
+    pub name: &'static str,
+    /// Its ports.
+    pub ports: Vec<PortDescription>,
+    /// Its addressable parameters.
+    pub parameters: Vec<ParameterDescription>,
+    /// Whether a note can play it.
+    pub playable: bool,
+    /// Whether it may write its output over its first input.
+    pub in_place_safe: bool,
+    /// The observation taps it declares — `SOUND-INV-022`'s only source.
+    pub taps: Vec<TapDescription>,
+}
+
+/// Every declared kind, as discovery presents it — derived from the declarations and
+/// stating nothing of its own.
+#[must_use]
+pub fn catalog() -> Vec<KindDescription> {
+    DECLARED
+        .iter()
+        .map(|declared| KindDescription {
+            id: declared.id,
+            name: declared.name,
+            ports: declared
+                .ports
+                .iter()
+                .map(|port| PortDescription {
+                    id: port.id(),
+                    direction: port.direction(),
+                    domain: port.domain(),
+                    layout: port.layout(),
+                    fan_in: port.fan_in(),
+                })
+                .collect(),
+            parameters: declared
+                .controls
+                .iter()
+                .map(|control| control.description())
+                .collect(),
+            playable: declared.note_control.is_some(),
+            in_place_safe: declared.in_place_safe,
+            taps: declared
+                .taps
+                .iter()
+                .map(|tap| TapDescription {
+                    port: tap.port,
+                    data: tap.data,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// The declaration a kind has, where it has moved to one.
+///
+/// The **only** per-kind `match` that carries a fact about a declared kind — its own
+/// `prepare_*` function destructures its variant, and every other arm forwards here. Every
+/// registry function asks here first and falls back to its own arms for the kinds that
+/// have not moved yet, so migration is one kind at a time and a kind cannot be half
+/// declared: its descriptor and both byte attributions come from the same value or none of
+/// them do.
+pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> {
+    match kind {
+        IrNodeKind::Saw { .. } => Some(&SAW),
+        IrNodeKind::Envelope { .. } => Some(&ENVELOPE),
+        IrNodeKind::Sine { .. } => Some(&SINE),
+        IrNodeKind::Silence => Some(&SILENCE),
+        IrNodeKind::Constant { .. } => Some(&CONSTANT),
+        IrNodeKind::Impulse { .. } => Some(&IMPULSE),
+        IrNodeKind::Amplifier => Some(&AMPLIFIER),
+        IrNodeKind::Monitor => Some(&MONITOR),
+        IrNodeKind::StereoMonitor => Some(&STEREO_MONITOR),
+        IrNodeKind::StereoToMono => Some(&STEREO_TO_MONO),
+        IrNodeKind::StereoVelocityScaler { .. } => Some(&STEREO_VELOCITY_SCALER),
+        IrNodeKind::VoiceAmplifier { .. } => Some(&VOICE_AMPLIFIER),
+        IrNodeKind::VoiceOutput { .. } => Some(&VOICE_OUTPUT),
+        IrNodeKind::Gain { .. } => Some(&GAIN),
+        IrNodeKind::VelocityScaler { .. } => Some(&VELOCITY_SCALER),
+        IrNodeKind::Channel { .. } => Some(&CHANNEL),
+        IrNodeKind::Mix => Some(&MIX),
+        IrNodeKind::Balance { .. } => Some(&BALANCE),
+        IrNodeKind::Trim { .. } => Some(&TRIM),
+        IrNodeKind::Send { .. } => Some(&SEND),
+        IrNodeKind::PostFaderSend { .. } => Some(&POST_FADER_SEND),
+        IrNodeKind::SoftClip => Some(&SOFT_CLIP),
+        IrNodeKind::HardClamp => Some(&HARD_CLAMP),
+        IrNodeKind::Distortion { .. } => Some(&DISTORTION),
+        IrNodeKind::HardClipDistortion { .. } => Some(&HARD_CLIP_DISTORTION),
+        IrNodeKind::TubeDistortion { .. } => Some(&TUBE_DISTORTION),
+        IrNodeKind::FoldbackDistortion { .. } => Some(&FOLDBACK_DISTORTION),
+        IrNodeKind::BitcrushDistortion { .. } => Some(&BITCRUSH_DISTORTION),
+        IrNodeKind::VariableDistortion { .. } => Some(&VARIABLE_CLIP_DISTORTION),
+
+        IrNodeKind::Delay { .. } => Some(&DELAY),
+        IrNodeKind::Latency { .. } => Some(&LATENCY),
+        IrNodeKind::Compressor { .. } => Some(&COMPRESSOR),
+        IrNodeKind::FeedbackDelay => Some(&FEEDBACK_DELAY),
+        IrNodeKind::Sampler { .. } => Some(&SAMPLER),
+        IrNodeKind::Filter { .. } => Some(&FILTER),
+        IrNodeKind::Controller { kind } => Some(match kind {
+            crate::controller::ControllerKind::ModWheel => &MOD_WHEEL,
+            crate::controller::ControllerKind::Aftertouch => &AFTERTOUCH,
+            crate::controller::ControllerKind::PitchBend => &PITCH_BEND,
+            crate::controller::ControllerKind::MidiCc(_) => &MIDI_CC,
+        }),
+        IrNodeKind::NoteSource { kind } => Some(match kind {
+            crate::controller::NoteSource::Velocity => &NOTE_VELOCITY,
+            crate::controller::NoteSource::NoteNumber => &NOTE_NUMBER,
+            crate::controller::NoteSource::Pressure => &POLY_PRESSURE,
+            crate::controller::NoteSource::ReleaseVelocity => &RELEASE_VELOCITY,
+        }),
+        IrNodeKind::Lfo { .. } => Some(&LFO),
+        IrNodeKind::Script { .. } => Some(&SCRIPT),
+        IrNodeKind::AudioScript { .. } => Some(&AUDIO_SCRIPT),
+        IrNodeKind::NoteScript { .. } => Some(&NOTE_SCRIPT),
+        // The output node has no kernel and no declaration: writing the stream's channels
+        // is the renderer's boundary rather than a node's work.
+        IrNodeKind::Output => None,
+    }
+}
+
+/// One mono audio input on the given port.
+const fn audio_in(port: crate::ir::PortId) -> PortSpec {
+    PortSpec::new(
+        port,
+        PortDirection::Input,
+        SignalDomain::Audio,
+        ChannelLayout::Mono,
+    )
+}
+
+/// What `kind` declares, for a plan rendering into `stream`.
+///
+/// The output node is the one kind with no kernel: it does not produce a signal, and
+/// what it does — writing the stream's channels — is the renderer's boundary rather than
+/// a node's work. It is the only kind whose ports depend on the stream, because it is
+/// the one place a plan meets the layout the host asked for.
+pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
+    let declared = declaration(kind);
+    // Every kind but the output node is declared, so every arm below defers to its
+    // declaration and states nothing; `tests/node_representation.rs` holds each to that
+    // form. The match stays exhaustive rather than collapsing to `declared.map(..)` so that
+    // a kind added to the IR is a compile error here until `declaration` knows it.
+    match kind {
+        IrNodeKind::Output => None,
+        IrNodeKind::Silence => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Constant { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Impulse { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Sine { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Saw { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Envelope { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Amplifier => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::VoiceAmplifier { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Monitor => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::StereoMonitor => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::StereoToMono => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Filter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Gain { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::VelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::StereoVelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Channel { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Mix => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Balance { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Trim { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::PostFaderSend { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Distortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::HardClipDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::TubeDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FoldbackDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::BitcrushDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::VariableDistortion { .. } => declared.map(NodeDeclaration::descriptor),
+
+        IrNodeKind::Delay { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Latency { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Compressor { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::VoiceOutput { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FeedbackDelay => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Sampler { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
+            declared.map(NodeDeclaration::descriptor)
+        }
+        IrNodeKind::Lfo { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Script { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AudioScript { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::NoteScript { .. } => declared.map(NodeDeclaration::descriptor),
+    }
+}
+
+/// The ports `kind` declares. The output node's depend on the stream; nothing else's do.
+///
+/// Public because it is the plan's *interface*: a caller building a graph, and the test
+/// that checks every declared port is reachable, both need to read it. Everything else in
+/// the registry is admission's.
+#[must_use]
+pub fn ports(kind: IrNodeKind, stream: ChannelLayout) -> Vec<PortSpec> {
+    port_specs(kind, stream).into_iter().collect()
+}
+
+pub(crate) fn port_specs(
+    kind: IrNodeKind,
+    stream: ChannelLayout,
+) -> DescriptorValues<'static, PortSpec> {
+    match descriptor(kind) {
+        Some(descriptor) => descriptor.ports,
+        None => DescriptorValues::one(PortSpec::new(
+            crate::ir::PortId::FIRST,
+            PortDirection::Input,
+            SignalDomain::Audio,
+            stream,
+        )),
+    }
+}
+
+/// The compiler's own copy operation, which no authored node declares.
+///
+/// ADR-0002 clause 7 makes a mono-to-stereo widening a scheduled operation with an
+/// identity; this is the descriptor the compiler schedules it under.
+pub(crate) fn copy_descriptor() -> NodeDescriptor<'static> {
+    const PORTS: &[PortSpec] = &[audio_in(crate::ir::PortId::FIRST), audio_out()];
+    NodeDescriptor {
+        kernel: kernels::COPY,
+        ports: DescriptorValues::borrowed(PORTS),
+        controls: DescriptorValues::borrowed(&[]),
+        // A copy exists to produce a second buffer. Writing it over its own input would
+        // leave one buffer where the plan needs two.
+        in_place_safe: false,
+        note_control: None,
+    }
+}
+
+/// The descriptor of the compiler-inserted voice sum's accumulate step (`P06-S001`).
+///
+/// Two audio inputs — the instance's output and the sum itself, which is also the step's
+/// output — and no controls. Not in-place safe with respect to its first input: the sum must
+/// never take over an instance's buffer, and its second input is the sum by construction.
+pub(crate) fn accumulate_descriptor() -> NodeDescriptor<'static> {
+    const PORTS: &[PortSpec] = &[
+        audio_in(crate::ir::PortId::FIRST),
+        audio_in(crate::ir::PortId::new(1)),
+        audio_out(),
+    ];
+    NodeDescriptor {
+        kernel: kernels::ACCUMULATE,
+        ports: DescriptorValues::borrowed(PORTS),
+        controls: DescriptorValues::borrowed(&[]),
+        in_place_safe: false,
+        note_control: None,
+    }
+}
+
+pub(crate) fn control_slot_bytes(controls: impl IntoIterator<Item = ControlSpec>) -> u64 {
+    let writable = controls
+        .into_iter()
+        .filter(|control| control.law.admits_writes());
+    writable.fold(0_u64, |total, control| {
+        let buffer = match control.rate {
+            ControlRate::Quantum => crate::render::slot::RAMP_BUFFER_BYTES,
+            ControlRate::Sample => 0,
+        };
+        // The slot, its buffer offset, its buffer, and the one-byte mark that says
+        // whether a modulation edge lands on it (`SOUND-INV-027`), which decides
+        // where in the quantum the slot advances.
+        total
+            .saturating_add(size_of::<crate::render::slot::SlotState>() as u64)
+            .saturating_add(size_of::<usize>() as u64)
+            .saturating_add(size_of::<bool>() as u64)
+            .saturating_add(buffer)
+    })
+}
+
+/// Build the prepared data for one node, against the stream it will render into.
+///
+/// Everything derived from the stream is derived **here**, once — a sine's per-frame
+/// phase step rather than a divide per quantum.
+pub(crate) fn prepare(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    match declaration(kind) {
+        Some(declared) => (declared.prepare)(node, kind, ctx),
+        // The output node has no kernel and no prepared data of its own; it is given a
+        // record so that the prepared and state tables stay indexed by the same slot.
+        None => Ok(PreparedNode::Silence),
+    }
+}
+
+/// How many frames a duration lasts at a rate, or `None` where that is not a frame count.
+///
+/// `Seconds` admits any finite non-negative value, and the largest of them is more frames
+/// than a counter can hold — `f32::MAX` seconds is longer than the universe has run. The
+/// conversion is where that stops being a quantity and becomes a number this node cannot
+/// use, so it is where the plan is refused rather than silently given a segment that
+/// never advances. `u32::MAX` frames is a little over a day at 48 kHz.
+fn frames_in(duration: Seconds, rate: SampleRate) -> Option<SegmentFrames> {
+    // Rounded, not truncated. A decimal duration is not exactly representable, so ten
+    // milliseconds at 48 kHz is 479.999989 frames — and truncating it would make every
+    // ordinary duration one frame short of what was written.
+    let frames = (f64::from(duration.as_f32()) * f64::from(rate.as_f32())).round();
+    if frames.is_finite() && frames <= f64::from(u32::MAX) {
+        Some(SegmentFrames::new(frames as u32))
+    } else {
+        None
+    }
+}
+
+/// The coefficients of a two-pole low-pass, or why this stream cannot have one.
+///
+/// The topology-preserving state-variable form: `g = tan(pi f / fs)` and a damping of
+/// `1/Q`, from which the three integrator coefficients follow. Evaluated once, in `f64`,
+/// off the audio thread.
+///
+/// A corner frequency at or above the stream's Nyquist frequency is **refused rather
+/// than clamped**: clamping would render a filter the caller did not ask for, and a plan
+/// whose corner frequency is above the rate it is being admitted against is a mistake
+/// worth a diagnostic.
+fn low_pass(
+    node: NodeId,
+    cutoff: CutoffFrequency,
+    resonance: Resonance,
+    rate: SampleRate,
+) -> Result<PreparedNode, CompileError> {
+    let nyquist = rate.nyquist();
+    if cutoff.as_f32() >= nyquist.as_f32() {
+        return Err(CompileError::NodeNotPreparable {
+            node,
+            fault: PreparationFault::CutoffAboveNyquist { cutoff, nyquist },
+        });
+    }
+
+    let integrator = kernels::low_pass_coefficients(
+        f64::from(cutoff.as_f32()),
+        f64::from(resonance.as_f32()),
+        f64::from(rate.as_f32()),
+    );
+
+    // The **derived** values are what the kernel reads, so they are what is checked, and
+    // the check is what the form makes possible: this filter's gain at DC is one by
+    // construction, so the only way it can be wrong is for a coefficient to leave the
+    // representable range. A quality factor small enough to be subnormal drives the
+    // damping past `1e45` and takes the coefficients down with it, producing a plan that
+    // admits, renders, and is silent forever with nothing saying so.
+    //
+    // **Subnormal counts as unusable**, not merely zero. A subnormal coefficient has
+    // lost most of its significand, so it is already the wrong filter — and it would go
+    // on to be multiplied on the audio thread, where subnormal arithmetic is a stall on
+    // several of the processors this runs on. Exact zero stays legal for the last
+    // coefficient, which is `g²` scaled and is genuinely zero for a corner frequency
+    // near the bottom of the range.
+    if !kernels::coefficients_representable(integrator) {
+        return Err(CompileError::NodeNotPreparable {
+            node,
+            fault: PreparationFault::CoefficientsUnusable { cutoff, resonance },
+        });
+    }
+
+    // Representable is not the same as stable, and the difference is a filter that grows
+    // without bound. The check is over the **rounded** coefficients — the ones the kernel
+    // will actually multiply — because rounding is what moves a pole: this recurrence's
+    // state matrix is `[[2a1-1, -2a2], [2a2, 1-2a3]]`, and Jury's criterion for a
+    // second-order system puts both of its eigenvalues inside the unit circle exactly
+    // when the determinant is below one and the trace is inside `1 + determinant`. A
+    // quality factor in the tens of millions rounds `a1` up far enough to fail it, after
+    // which an impulse response climbs for as long as the stream runs.
+    if !kernels::coefficients_stable(integrator) {
+        return Err(CompileError::NodeNotPreparable {
+            node,
+            fault: PreparationFault::CoefficientsUnstable { cutoff, resonance },
+        });
+    }
+
+    Ok(PreparedNode::Filter {
+        integrator,
+        cutoff,
+        resonance,
+        rate: f64::from(rate.as_f32()),
+    })
+}
+
+/// The prepared data the compiler's copy operation carries.
+pub(crate) const fn prepare_copy() -> PreparedNode {
+    PreparedNode::Copy
+}
+
+/// The bytes one node's prepared data occupies.
+///
+/// **Measured from the representation, not declared per kind.** ADR-0004's registry gives
+/// every node one [`PreparedNode`] record whatever its kind, so this is what a plan
+/// actually allocates — which is what `HOST-INV-014` asks the report to state. The kind
+/// with the widest payload therefore sets the cost of every node, and
+/// [`prepared_payload_bytes`] is how the report says which kind that was.
+#[must_use]
+pub const fn prepared_bytes_per_node() -> u64 {
+    size_of::<PreparedNode>() as u64
+}
+
+/// The bytes one node's mutable state occupies.
+#[must_use]
+pub const fn state_bytes_per_node() -> u64 {
+    size_of::<kernels::NodeState>() as u64
+}
+
+/// The prepared payload one kind carries, before the representation rounds it up.
+///
+/// Not what a node costs — [`prepared_bytes_per_node`] is that. This is what the report
+/// attributes *with*: every node costs the same, so the object responsible for that cost
+/// is the one whose payload is widest, and a reader who wants the row smaller needs to
+/// know which kind that is.
+///
+/// Each figure is `size_of` a tuple of the variant's own field types rather than a sum of
+/// their sizes. The difference is alignment: a payload of one `f64` and two `f32`s is
+/// wider than one of four `f32`s even though the sums are equal, and it is the wider one
+/// that sets the record. Summing by hand named the wrong node for exactly that reason.
+#[must_use]
+pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
+    let declared = declaration(kind);
+    (match kind {
+        // Declared: the arm defers and states nothing.
+        IrNodeKind::Saw { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Silence => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Constant { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Impulse { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Sine { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Amplifier => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::VoiceAmplifier { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Monitor => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::StereoMonitor => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::StereoToMono => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Mix => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Balance { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Trim { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::SoftClip => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::HardClamp => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Distortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::HardClipDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::TubeDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FoldbackDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::BitcrushDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::VariableDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+
+        IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FeedbackDelay => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Filter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        // The output node has no kernel, so it carries no prepared data of its own.
+        IrNodeKind::Output => 0,
+        IrNodeKind::Envelope { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
+            return declared.map_or(0, |d| d.prepared_bytes);
+        }
+        IrNodeKind::Lfo { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Script { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AudioScript { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::NoteScript { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+    }) as u64
+}
+
+/// The bytes the renderer holds for one kind's parameter slots — `SOUND-INV-023`'s
+/// composition state, one per control that admits a write, with `SOUND-INV-024`'s
+/// per-frame buffer and its offset.
+///
+/// Beside the state payload rather than inside it, because a slot is not part of the node's
+/// state record: the record bound `a_declared_payload_never_exceeds_the_record_that_holds_it`
+/// holds is over the state alone. `HOST` admits parameter slots through
+/// `mutable_state_bytes` rather than as a count of their own, so
+/// [`crate::ir::GraphIr::mutable_bytes`] sums this with the state payload per node.
+#[must_use]
+pub fn slot_payload_bytes(kind: IrNodeKind) -> u64 {
+    declaration(kind).map_or(0, NodeDeclaration::slot_bytes)
+}
+
+/// The latency, tail and history `kind` declares at `rate` (`SOUND-INV-033`); none for the
+/// output node, which has no declaration.
+pub fn timing_of(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    declaration(kind).map_or(NodeTiming::STATELESS, |declared| {
+        (declared.timing)(kind, rate)
+    })
+}
+
+/// The bytes the renderer keeps for `kind`'s declared history at `rate`: its history frames at
+/// its output port's width. One count for the report row and the allocation.
+#[must_use]
+pub fn history_bytes(kind: IrNodeKind, rate: SampleRate) -> u64 {
+    let channels = declaration(kind).map_or(0, |declared| {
+        declared
+            .ports
+            .iter()
+            .find(|port| port.direction() == PortDirection::Output)
+            .map_or(0, |port| port.layout().channels() as u64)
+    });
+    timing_of(kind, rate)
+        .history
+        .as_u64()
+        .saturating_mul(channels)
+        .saturating_mul(size_of::<f32>() as u64)
+}
+
+/// The bytes the renderer keeps per scheduled record beside its state: the entry of the
+/// per-node run table that hands a kernel its quantum-rate buffers (`SOUND-INV-024`).
+/// One `usize` per record plus a terminator, which [`crate::ir::GraphIr::mutable_bytes`]
+/// charges with the records.
+#[must_use]
+pub const fn ramp_table_bytes_per_record() -> u64 {
+    size_of::<usize>() as u64
+}
+
+/// The history owner cell for one scheduled state record (`SOUND-INV-033`).
+/// Its payload is charged separately; this table has no terminator.
+#[must_use]
+pub const fn history_table_bytes_per_record() -> u64 {
+    size_of::<Box<[f32]>>() as u64
+}
+
+/// The mutable payload one kind carries, for the same attribution and by the same rule.
+#[must_use]
+pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
+    let declared = declaration(kind);
+    (match kind {
+        // Declared: the arm defers and states nothing.
+        IrNodeKind::Saw { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Sine { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Silence => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Constant { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Impulse { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Filter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Amplifier => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::VoiceAmplifier { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Monitor => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::StereoMonitor => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::StereoToMono => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Gain { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::VelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Mix => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Balance { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Trim { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::SoftClip => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::HardClamp => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Distortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::HardClipDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::TubeDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FoldbackDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::BitcrushDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::VariableDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
+
+        IrNodeKind::Delay { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Latency { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Compressor { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::VoiceOutput { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FeedbackDelay => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Envelope { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
+            return declared.map_or(0, |d| d.state_bytes);
+        }
+        IrNodeKind::Lfo { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Script { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AudioScript { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::NoteScript { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Output => 0,
+    }) as u64
+}
+
+/// Stereo compressor. The second audio input is a detector, never audible by itself.
+static COMPRESSOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Compressor,
+    name: "compressor",
+    kernel: kernels::COMPRESSOR,
+    ports: &[
+        PortSpec::new(
+            crate::ir::PortId::FIRST,
+            PortDirection::Input,
+            SignalDomain::Audio,
+            ChannelLayout::Stereo,
+        ),
+        PortSpec::new(
+            crate::ir::PortId::new(1),
+            PortDirection::Input,
+            SignalDomain::Audio,
+            ChannelLayout::Stereo,
+        ),
+        PortSpec::new(
+            crate::ir::PortId::FIRST,
+            PortDirection::Output,
+            SignalDomain::Audio,
+            ChannelLayout::Stereo,
+        ),
+    ],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_compressor,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(crate::dynamics::CompressorSettings, [f32; 3])>() as u64,
+    state_bytes: size_of::<[f32; 3]>() as u64,
+};
+
+fn prepare_compressor(
+    _node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Compressor { settings } = kind else {
+        return Ok(PreparedNode::Silence);
+    };
+    let rate = ctx.rate.as_f32();
+    let attack = (-1.0 / (settings.attack.to_seconds().as_f32() * rate).max(1.0)).exp();
+    let release = (-1.0 / (settings.release.to_seconds().as_f32() * rate).max(1.0)).exp();
+    let high_pass = match settings.detector {
+        crate::dynamics::CompressorDetector::External { cutoff } if cutoff.as_f32() > 20.0 => {
+            let rc = 1.0 / (2.0 * std::f32::consts::PI * cutoff.as_f32());
+            rc / (rc + 1.0 / rate)
+        }
+        _ => 0.0,
+    };
+    Ok(PreparedNode::Compressor {
+        settings,
+        attack,
+        release,
+        high_pass,
+    })
+}
+
+/// An explicit state boundary. Input is captured by a deferred plan operation.
+static FEEDBACK_DELAY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FeedbackDelay,
+    name: "feedback_delay",
+    kernel: kernels::FEEDBACK_READ,
+    ports: &[
+        PortSpec::new(
+            crate::ir::PortId::FIRST,
+            PortDirection::Input,
+            SignalDomain::Audio,
+            ChannelLayout::Stereo,
+        ),
+        PortSpec::new(
+            crate::ir::PortId::FIRST,
+            PortDirection::Output,
+            SignalDomain::Audio,
+            ChannelLayout::Stereo,
+        ),
+    ],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_feedback,
+    timing: feedback_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+fn prepare_feedback(
+    _: NodeId,
+    _: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    Ok(PreparedNode::FeedbackDelay)
+}
+fn feedback_timing(_: IrNodeKind, _: SampleRate) -> NodeTiming {
+    NodeTiming {
+        latency: FrameCount::QUANTUM,
+        tail: None,
+        history: FrameCount::QUANTUM,
+    }
+}
+
+/// Stereo observation uses the same copy kernel and host subscription as the mono tap.
+pub(crate) static STEREO_MONITOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::StereoMonitor,
+    name: "stereo_monitor",
+    kernel: kernels::MONITOR,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: MONITOR.taps,
+    prepare: prepare_stereomonitor,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+/// An explicit layout-changing operation; differing layouts forbid in-place reuse.
+pub(crate) static STEREO_TO_MONO: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::StereoToMono,
+    name: "stereo_to_mono",
+    kernel: kernels::STEREO_TO_MONO,
+    ports: &[STEREO_AUDIO_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_stereotomono,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+fn prepare_stereotomono(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    if !matches!(kind, IrNodeKind::StereoToMono) {
+        return Err(declared_for_another_kind(node));
+    }
+    Ok(PreparedNode::Copy)
+}
+
+/// The velocity destination after a stereo terminating node.
+pub(crate) static STEREO_VELOCITY_SCALER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::StereoVelocityScaler,
+    name: "stereo_velocity_scaler",
+    kernel: kernels::VELOCITY_SCALER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: VELOCITY_SCALER.controls,
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_stereovelocityscaler,
+    timing: stateless_timing,
+    prepared_bytes: VELOCITY_SCALER.prepared_bytes,
+    state_bytes: VELOCITY_SCALER.state_bytes,
+};
+
+fn prepare_stereomonitor(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::StereoMonitor = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Copy)
+}
+
+fn prepare_stereovelocityscaler(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::StereoVelocityScaler { sensitivity } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::VelocityScaler { sensitivity })
+}
+
+/// The mono port of V1's amplifier at unity level.
+pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::VoiceAmplifier,
+    name: "voice_amplifier",
+    kernel: kernels::VOICE_AMPLIFIER,
+    ports: AMPLIFIER.ports,
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_voiceamplifier,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<[f32; 2]>() as u64,
+    state_bytes: 0,
+};
+
+fn prepare_voiceamplifier(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::VoiceAmplifier { pan } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let angle = (pan.as_f32() + 1.0) * std::f32::consts::FRAC_PI_4;
+    Ok(PreparedNode::VoiceAmplifier {
+        left: angle.cos(),
+        right: angle.sin(),
+    })
+}
+
+/// V1's voice terminal has no detector history or lookahead.
+pub(crate) static VOICE_OUTPUT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::VoiceOutput,
+    name: "voice_output",
+    kernel: kernels::VOICE_OUTPUT,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: MONITOR.taps,
+    prepare: prepare_voiceoutput,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<([f32; 3], bool, crate::output::OutputLimiting)>() as u64,
+    state_bytes: 0,
+};
+
+fn prepare_voiceoutput(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::VoiceOutput {
+        master,
+        pan,
+        muted,
+        limiting,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    let angle = (pan.as_f32() + 1.0) * std::f32::consts::FRAC_PI_4;
+    Ok(PreparedNode::VoiceOutput {
+        left: master.as_f32() * angle.cos(),
+        right: master.as_f32() * angle.sin(),
+        threshold: synth_core::Decibels::new(-0.3).to_linear(),
+        muted,
+        limiting,
+    })
+}
+
+#[cfg(test)]
+pub(crate) mod metadata_original;
+#[cfg(test)]
+mod metadata_tests;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::quantities::{Amplitude, GainFactor};
+    use crate::time::PlanPosition;
+
+    /// An IR holding one prepared sample and a one-zone map naming it, so the sampler
+    /// kind can be prepared like every other (ADR-0026).
+    fn sampler_fixture() -> crate::ir::GraphIr {
+        use crate::sample::{
+            PlaybackRegion, PreparedSample, SampleFrame, SampleMap, SampleRef, SampleZone,
+        };
+        let sample = PreparedSample::prepare(
+            vec![0.0, 0.5, -0.5, 0.25],
+            ChannelLayout::Mono,
+            SampleRate::new(48_000.0).expect("a real rate"),
+        )
+        .expect("four finite frames prepare");
+        let region = PlaybackRegion::new(SampleFrame::FIRST, SampleFrame::new(4))
+            .expect("a region of four frames");
+        let zone = SampleZone::new(
+            SampleRef::new(0),
+            crate::quantities::KeyIdentity::new(60).expect("a keyboard position"),
+            region,
+        );
+        crate::ir::GraphIr::builder()
+            .sample(sample)
+            .sample_map(SampleMap::new(vec![zone]))
+            .build()
+            .expect("a plan with one sample and one map builds")
+    }
+
+    /// Every kind this phase has, so a scan over them is a scan over all of them.
+    /// `SOUND-INV-033` and `SOUND-INV-035`: the latency kind alone imposes a latency, exactly
+    /// its authored frames, and each kind's tail is stated or honestly unstated — `Some(0)`
+    /// for a per-frame kind or a source, `None` for the kinds that keep signal without a rule.
+    #[test]
+    fn only_the_latency_kind_declares_a_latency_and_it_is_its_authored_frames() {
+        let rate = SampleRate::new(48_000.0).expect("a rate");
+        for kind in every_kind() {
+            let timing = timing_of(kind, rate);
+            let expected_latency = match kind {
+                IrNodeKind::Latency { frames } => frames,
+                IrNodeKind::FeedbackDelay => FrameCount::QUANTUM,
+                _ => FrameCount::ZERO,
+            };
+            assert_eq!(timing.latency, expected_latency, "{kind:?}");
+            let expected_tail = match kind {
+                IrNodeKind::FeedbackDelay
+                | IrNodeKind::Filter { .. }
+                | IrNodeKind::Envelope { .. }
+                | IrNodeKind::Sampler { .. }
+                | IrNodeKind::Script { .. }
+                | IrNodeKind::AudioScript { .. }
+                | IrNodeKind::NoteScript { .. } => None,
+                IrNodeKind::Distortion { .. }
+                | IrNodeKind::HardClipDistortion { .. }
+                | IrNodeKind::TubeDistortion { .. }
+                | IrNodeKind::FoldbackDistortion { .. }
+                | IrNodeKind::BitcrushDistortion { .. }
+                | IrNodeKind::VariableDistortion { .. }
+                | IrNodeKind::Delay { .. } => Some(timing.tail.expect("stated")),
+                IrNodeKind::Latency { frames } => Some(frames),
+                _ => Some(FrameCount::ZERO),
+            };
+            assert_eq!(timing.tail, expected_tail, "{kind:?}");
+            let keeps_history = matches!(
+                kind,
+                IrNodeKind::Delay { .. } | IrNodeKind::Latency { .. } | IrNodeKind::FeedbackDelay
+            );
+            assert_eq!(timing.history > FrameCount::ZERO, keeps_history, "{kind:?}");
+        }
+        assert_eq!(
+            timing_of(
+                IrNodeKind::Latency {
+                    frames: FrameCount::ZERO
+                },
+                rate
+            ),
+            NodeTiming::STATELESS,
+            "a latency of no frames is a pass-through and declares nothing"
+        );
+    }
+
+    #[test]
+    fn every_declared_control_is_below_the_reserved_floor() {
+        // ADR-0058 reserves two control indices to the render loop — a reset and a fade —
+        // and a declaration using either would have its control moved by a steal.
+        for kind in every_kind() {
+            let Some(descriptor) = descriptor(kind) else {
+                continue;
+            };
+            for spec in &descriptor.controls {
+                assert!(
+                    spec.control < kernels::ControlIndex::RESERVED_FLOOR,
+                    "{kind:?} declares control {:?}, a loop-reserved index",
+                    spec.control
+                );
+            }
+        }
+    }
+
+    pub(super) fn every_kind() -> Vec<IrNodeKind> {
+        vec![
+            IrNodeKind::Script {
+                program: crate::script::ScriptRef::new(0),
+            },
+            IrNodeKind::AudioScript {
+                program: crate::script::ScriptRef::new(0),
+            },
+            IrNodeKind::NoteScript {
+                program: crate::script::ScriptRef::new(0),
+            },
+            IrNodeKind::Controller {
+                kind: crate::controller::ControllerKind::ModWheel,
+            },
+            IrNodeKind::Controller {
+                kind: crate::controller::ControllerKind::Aftertouch,
+            },
+            IrNodeKind::Controller {
+                kind: crate::controller::ControllerKind::PitchBend,
+            },
+            IrNodeKind::Controller {
+                kind: crate::controller::ControllerKind::MidiCc(
+                    crate::controller::MidiController::new(2).expect("CC"),
+                ),
+            },
+            IrNodeKind::NoteSource {
+                kind: crate::controller::NoteSource::Velocity,
+            },
+            IrNodeKind::NoteSource {
+                kind: crate::controller::NoteSource::NoteNumber,
+            },
+            IrNodeKind::NoteSource {
+                kind: crate::controller::NoteSource::Pressure,
+            },
+            IrNodeKind::NoteSource {
+                kind: crate::controller::NoteSource::ReleaseVelocity,
+            },
+            IrNodeKind::Silence,
+            IrNodeKind::Constant {
+                level: Amplitude::UNITY,
+            },
+            IrNodeKind::Impulse {
+                position: PlanPosition::ZERO,
+            },
+            IrNodeKind::Sine {
+                frequency: crate::quantities::Frequency::ZERO,
+                amplitude: Amplitude::UNITY,
+            },
+            IrNodeKind::Saw {
+                frequency: crate::quantities::Frequency::ZERO,
+                amplitude: Amplitude::UNITY,
+            },
+            IrNodeKind::Gain {
+                factor: GainFactor::UNITY,
+            },
+            IrNodeKind::Sampler {
+                pitch_tracking: crate::sample::PitchTracking::Follow,
+                fine_tune: crate::quantities::Cents::ZERO,
+                map: crate::sample::SampleMapRef::new(0),
+                level: Amplitude::UNITY,
+                velocity_sensitivity: NormalizedLevel::FULL,
+                start_offset: NormalizedLevel::ZERO,
+                play_mode: crate::sample::PlayMode::Sustain,
+                direction: crate::sample::PlayDirection::Forward,
+            },
+            IrNodeKind::VelocityScaler {
+                sensitivity: crate::quantities::NormalizedLevel::FULL,
+            },
+            IrNodeKind::Channel {
+                fader: Amplitude::UNITY,
+                pan: crate::controller::BipolarLevel::ZERO,
+                muted: false,
+            },
+            IrNodeKind::Mix,
+            IrNodeKind::Balance {
+                level: Amplitude::UNITY,
+                pan: crate::controller::BipolarLevel::ZERO,
+                muted: false,
+            },
+            IrNodeKind::Trim {
+                level: Amplitude::UNITY,
+            },
+            IrNodeKind::Send {
+                level: Amplitude::UNITY,
+                muted: false,
+            },
+            IrNodeKind::PostFaderSend {
+                fader: Amplitude::UNITY,
+                pan: crate::controller::BipolarLevel::ZERO,
+                muted: false,
+                level: Amplitude::UNITY,
+            },
+            IrNodeKind::SoftClip,
+            IrNodeKind::HardClamp,
+            IrNodeKind::Distortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::HardClipDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::TubeDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::FoldbackDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::BitcrushDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+                bit_depth: crate::quantities::BitDepth::DEFAULT,
+            },
+            IrNodeKind::VariableDistortion {
+                drive: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+                mix: NormalizedLevel::FULL,
+            },
+            IrNodeKind::Delay {
+                time_left: crate::quantities::DelayTime::MIN,
+                time_right: crate::quantities::DelayTime::MIN,
+                feedback: crate::quantities::DelayFeedback::ZERO,
+                mix: NormalizedLevel::ZERO,
+                tone: NormalizedLevel::FULL,
+            },
+            IrNodeKind::Latency {
+                frames: FrameCount::new(7),
+            },
+            IrNodeKind::Compressor {
+                settings: crate::dynamics::CompressorSettings::default(),
+            },
+            IrNodeKind::FeedbackDelay,
+            IrNodeKind::Amplifier,
+            IrNodeKind::Monitor,
+            IrNodeKind::VoiceAmplifier {
+                pan: crate::controller::BipolarLevel::ZERO,
+            },
+            IrNodeKind::VoiceOutput {
+                master: crate::quantities::NormalizedLevel::FULL,
+                pan: crate::controller::BipolarLevel::ZERO,
+                muted: false,
+                limiting: crate::output::OutputLimiting::SoftKnee,
+            },
+            IrNodeKind::StereoVelocityScaler {
+                sensitivity: crate::quantities::NormalizedLevel::FULL,
+            },
+            IrNodeKind::StereoMonitor,
+            IrNodeKind::StereoToMono,
+            IrNodeKind::Envelope {
+                attack: crate::quantities::Seconds::ZERO,
+                decay: crate::quantities::Seconds::ZERO,
+                sustain: crate::quantities::NormalizedLevel::FULL,
+                release: crate::quantities::Seconds::ZERO,
+                velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+            },
+            IrNodeKind::Lfo {
+                waveform: crate::ir::LfoWaveform::Sine,
+                rate: crate::quantities::Frequency::ONE,
+                depth: NormalizedLevel::FULL,
+                phase_offset: crate::quantities::PhaseOffset::ZERO,
+                polarity: crate::ir::LfoPolarity::Bipolar,
+            },
+            IrNodeKind::Filter {
+                cutoff: CutoffFrequency::new(1_000.0).expect("positive"),
+                resonance: Resonance::BUTTERWORTH,
+            },
+            IrNodeKind::Output,
+        ]
+    }
+
+    #[test]
+    fn descriptor_destinations_are_sample_positioned() {
+        // `SOUND-INV-021`: a note's magnitudes must be in force at the sample its gate
+        // rises. A destination declared at quantum rate could not be — its write would
+        // wait for the boundary after the gate — so the pairing is checked rather than
+        // remembered. This is the assertion `ControlSpec::magnitude`'s documentation
+        // names, and it fails for a kind added with the wrong rate.
+        for kind in every_kind() {
+            let Some(descriptor) = descriptor(kind) else {
+                continue;
+            };
+            for spec in &descriptor.controls {
+                if let Some(magnitude) = spec.magnitude {
+                    assert_eq!(
+                        spec.rate,
+                        if matches!(magnitude, NoteMagnitude::Source(_)) {
+                            ControlRate::Quantum
+                        } else {
+                            ControlRate::Sample
+                        },
+                        "{kind:?} declares a {magnitude} destination at quantum rate, which \
+                         cannot be in force at the sample its note's gate rises"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_playable_kind_declares_no_magnitude_twice() {
+        // The renderer writes one control per declared destination, so a kind naming the
+        // same control as both a pitch and a velocity destination — or naming one twice —
+        // would produce two writes racing for one value with no rule about which wins.
+        for kind in every_kind() {
+            let Some(descriptor) = descriptor(kind) else {
+                continue;
+            };
+            let mut seen: Vec<ControlIndex> = Vec::new();
+            for spec in &descriptor.controls {
+                if spec.magnitude.is_some() {
+                    assert!(
+                        !seen.contains(&spec.control),
+                        "{kind:?} declares control {:?} as a note destination twice",
+                        spec.control
+                    );
+                    seen.push(spec.control);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_declared_payload_never_exceeds_the_record_that_holds_it() {
+        // The payload figures are written by hand beside the variants they describe, so
+        // they drift when a variant changes — one already did, and a reviewer caught it
+        // rather than a test. A payload larger than the record it lives in is that drift
+        // made checkable: it cannot be true, and it is what an out-of-date figure looks
+        // like when the variant shrank.
+        for kind in every_kind() {
+            assert!(
+                prepared_payload_bytes(kind) <= prepared_bytes_per_node(),
+                "{kind:?} declares a prepared payload larger than a whole prepared record"
+            );
+            assert!(
+                state_payload_bytes(kind) <= state_bytes_per_node(),
+                "{kind:?} declares a state payload larger than a whole state record"
+            );
+        }
+    }
+
+    #[test]
+    fn the_widest_payload_accounts_for_the_record_it_sets() {
+        // The other direction: the widest declared payload is what makes the record as
+        // wide as it is, so the two may differ only by the discriminant and the padding
+        // that follows it. A figure that is far *under* the record is the same drift seen
+        // from the other side — a variant grew and its line was not updated.
+        let widest = every_kind()
+            .into_iter()
+            .map(prepared_payload_bytes)
+            .max()
+            .unwrap_or(0);
+        let record = prepared_bytes_per_node();
+        assert!(
+            record.saturating_sub(widest) <= size_of::<u64>() as u64,
+            "the widest declared payload is {widest} bytes and a record is {record}; one of \
+             the payload figures is out of date"
+        );
+    }
+
+    /// `P05-S006`: what discovery presents is derived from the declarations and states
+    /// nothing of its own, and the names it presents can be looked up.
+    ///
+    /// Each catalog entry is compared field by field against the declaration it came from
+    /// and against the descriptor admission reads, so a catalog that restated a port or a
+    /// parameter — the only way discovery and validation could disagree — fails here. Names
+    /// are unique across kinds and within a kind, because a discovery surface whose names
+    /// collide cannot be addressed by name.
+    #[test]
+    fn discovery_is_derived_from_the_declarations_admission_reads() {
+        let catalog = catalog();
+        assert_eq!(catalog.len(), DECLARED.len());
+        let mut kind_names = std::collections::BTreeSet::new();
+        let mut kind_ids = std::collections::BTreeSet::new();
+        for (entry, declared) in catalog.iter().zip(DECLARED) {
+            assert_eq!(entry.id, declared.id);
+            assert!(
+                kind_ids.insert(entry.id),
+                "{:?} is declared twice",
+                entry.id
+            );
+            assert_eq!(entry.name, declared.name);
+            assert!(
+                kind_names.insert(entry.name),
+                "{} is declared twice",
+                entry.name
+            );
+            let ports: Vec<PortDescription> = entry.ports.clone();
+            assert_eq!(ports.len(), declared.ports.len(), "{}", entry.name);
+            for (port, spec) in ports.iter().zip(declared.ports) {
+                assert_eq!(
+                    (port.id, port.direction, port.domain, port.layout),
+                    (spec.id(), spec.direction(), spec.domain(), spec.layout()),
+                    "{}",
+                    entry.name
+                );
+            }
+            assert_eq!(
+                entry.parameters.len(),
+                declared.controls.len(),
+                "{}",
+                entry.name
+            );
+            let mut parameter_names = std::collections::BTreeSet::new();
+            for (parameter, spec) in entry.parameters.iter().zip(declared.controls) {
+                assert_eq!(parameter.id, spec.parameter, "{}", entry.name);
+                assert_eq!(parameter.controller, spec.controller);
+                assert_eq!(parameter.name, spec.name, "{}", entry.name);
+                assert_eq!(parameter.unit, spec.default.unit(), "{}", entry.name);
+                assert_eq!(parameter.default, spec.default, "{}", entry.name);
+                assert_eq!(parameter.law, spec.law, "{}", entry.name);
+                assert_eq!(parameter.smoothing, spec.smoothing, "{}", entry.name);
+                assert_eq!(parameter.rate, spec.rate, "{}", entry.name);
+                assert_eq!(parameter.magnitude, spec.magnitude, "{}", entry.name);
+                assert!(
+                    parameter_names.insert(parameter.name),
+                    "{}: {} twice",
+                    entry.name,
+                    parameter.name
+                );
+                assert!(parameter.default.as_f32().is_finite());
+            }
+            assert_eq!(entry.playable, declared.note_control.is_some());
+            assert_eq!(entry.in_place_safe, declared.in_place_safe);
+        }
+    }
+
+    /// `P05-S001`, extended by `P05-S002`: every registry fact about a declared kind is the
+    /// declaration's.
+    ///
+    /// Read back through the registry functions rather than from the constant, so this
+    /// fails if any of them stops forwarding: the descriptor's kernel, ports, controls,
+    /// in-place eligibility and note control, and both byte attributions, must be the
+    /// declaration's own values, for every kind `declaration` knows. Mutation-verified by
+    /// restating any one of them in the function's own arm — the scan in
+    /// `tests/node_representation.rs` catches the form, and this catches a restated value
+    /// that happens to differ.
+    #[test]
+    fn a_declared_kinds_registry_facts_derive_from_its_declaration() {
+        let declared: Vec<IrNodeKind> = every_kind()
+            .into_iter()
+            .filter(|kind| declaration(*kind).is_some())
+            .collect();
+        assert_eq!(
+            declared.len(),
+            DECLARED.len(),
+            "every kind but the output node is declared"
+        );
+
+        for kind in declared {
+            let declared = declaration(kind).expect("filtered on it");
+            let descriptor = descriptor(kind).expect("a declared kind has a descriptor");
+            assert!(descriptor.kernel.is_same(declared.kernel), "{kind:?}");
+            assert_eq!(
+                descriptor.ports.iter().collect::<Vec<_>>(),
+                declared.ports.to_vec(),
+                "{kind:?}"
+            );
+            assert_eq!(
+                descriptor.controls.iter().collect::<Vec<_>>(),
+                declared.controls.to_vec(),
+                "{kind:?}"
+            );
+            assert_eq!(descriptor.in_place_safe, declared.in_place_safe, "{kind:?}");
+            assert_eq!(descriptor.note_control, declared.note_control, "{kind:?}");
+            assert_eq!(
+                ports(kind, ChannelLayout::Stereo),
+                declared.ports.to_vec(),
+                "{kind:?}: the public port set is the declaration's, for any stream"
+            );
+            assert_eq!(
+                prepared_payload_bytes(kind),
+                declared.prepared_bytes,
+                "{kind:?}"
+            );
+            assert_eq!(state_payload_bytes(kind), declared.state_bytes, "{kind:?}");
+            // The declaration's preparation builds **this** kind's record: a declaration
+            // wired to another kind's `prepare_*` is refused rather than rendered.
+            let rate = SampleRate::new(48_000.0).expect("a real rate");
+            // The sampler prepares against a plan's sample table (ADR-0026), so every kind
+            // is prepared against an IR holding one sample and a one-zone map naming it.
+            let ir = if matches!(
+                kind,
+                IrNodeKind::Script { .. }
+                    | IrNodeKind::AudioScript { .. }
+                    | IrNodeKind::NoteScript { .. }
+            ) {
+                let mut identity = crate::script::ScriptIdentity::new(
+                    NodeId::new(0),
+                    crate::script::ScriptStateId::new(1),
+                    crate::script::ProjectSeed::new(2),
+                );
+                let program = match kind {
+                    IrNodeKind::AudioScript { .. } => {
+                        identity.compile_audio("out = 1", rate, ChannelLayout::Mono, &[])
+                    }
+                    IrNodeKind::NoteScript { .. } => {
+                        identity.compile_note("out.pitch = note_pitch", rate, &[])
+                    }
+                    _ => identity.compile_control("out = 1", rate, &[]),
+                }
+                .expect("program");
+                crate::ir::GraphIr::builder()
+                    .script(program, crate::ir::ExecutionScope::Global)
+                    .build()
+                    .expect("IR")
+            } else {
+                sampler_fixture()
+            };
+            let slots = [Some(crate::plan::SampleSlot::new(
+                crate::plan::PlanId::FILL,
+                0,
+            ))];
+            let mut sampler_maps = Vec::new();
+            let mut context = PrepareContext {
+                rate,
+                ir: &ir,
+                samples: &slots,
+                plan: crate::plan::PlanId::FILL,
+                tuning: None,
+                sampler_maps: &mut sampler_maps,
+                sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
+            };
+            let prepared =
+                prepare(NodeId::new(0), kind, &mut context).expect("a declared kind prepares");
+            let matches_kind = matches!(
+                (kind, &prepared),
+                (IrNodeKind::Silence, PreparedNode::Silence)
+                    | (
+                        IrNodeKind::Script { .. }
+                            | IrNodeKind::AudioScript { .. }
+                            | IrNodeKind::NoteScript { .. },
+                        PreparedNode::Script { .. }
+                    )
+                    | (IrNodeKind::Constant { .. }, PreparedNode::Constant { .. })
+                    | (IrNodeKind::Impulse { .. }, PreparedNode::Impulse { .. })
+                    | (IrNodeKind::Sine { .. }, PreparedNode::Sine { .. })
+                    | (IrNodeKind::Saw { .. }, PreparedNode::Saw { .. })
+                    | (IrNodeKind::Gain { .. }, PreparedNode::Gain { .. })
+                    | (
+                        IrNodeKind::VelocityScaler { .. },
+                        PreparedNode::VelocityScaler { .. }
+                    )
+                    | (IrNodeKind::Channel { .. }, PreparedNode::Channel { .. })
+                    | (IrNodeKind::Mix, PreparedNode::Mix)
+                    | (IrNodeKind::Balance { .. }, PreparedNode::Balance { .. })
+                    | (IrNodeKind::Trim { .. }, PreparedNode::Trim { .. })
+                    | (IrNodeKind::Send { .. }, PreparedNode::Send { .. })
+                    | (
+                        IrNodeKind::PostFaderSend { .. },
+                        PreparedNode::PostFaderSend { .. }
+                    )
+                    | (IrNodeKind::SoftClip, PreparedNode::SoftClip)
+                    | (IrNodeKind::HardClamp, PreparedNode::HardClamp)
+                    | (
+                        IrNodeKind::Distortion { .. },
+                        PreparedNode::Distortion { .. }
+                    )
+                    | (
+                        IrNodeKind::HardClipDistortion { .. },
+                        PreparedNode::HardClipDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::TubeDistortion { .. },
+                        PreparedNode::TubeDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::FoldbackDistortion { .. },
+                        PreparedNode::FoldbackDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::BitcrushDistortion { .. },
+                        PreparedNode::BitcrushDistortion { .. }
+                    )
+                    | (
+                        IrNodeKind::VariableDistortion { .. },
+                        PreparedNode::VariableDistortion { .. }
+                    )
+                    | (IrNodeKind::Delay { .. }, PreparedNode::Delay { .. })
+                    | (IrNodeKind::Latency { .. }, PreparedNode::Latency { .. })
+                    | (
+                        IrNodeKind::Compressor { .. },
+                        PreparedNode::Compressor { .. }
+                    )
+                    | (IrNodeKind::FeedbackDelay, PreparedNode::FeedbackDelay)
+                    | (IrNodeKind::Amplifier, PreparedNode::Amplifier)
+                    | (
+                        IrNodeKind::Monitor | IrNodeKind::StereoMonitor | IrNodeKind::StereoToMono,
+                        PreparedNode::Copy
+                    )
+                    | (
+                        IrNodeKind::VoiceAmplifier { .. },
+                        PreparedNode::VoiceAmplifier { .. }
+                    )
+                    | (
+                        IrNodeKind::VoiceOutput { .. },
+                        PreparedNode::VoiceOutput { .. }
+                    )
+                    | (
+                        IrNodeKind::StereoVelocityScaler { .. },
+                        PreparedNode::VelocityScaler { .. }
+                    )
+                    | (IrNodeKind::Filter { .. }, PreparedNode::Filter { .. })
+                    | (IrNodeKind::Envelope { .. }, PreparedNode::Envelope { .. })
+                    | (IrNodeKind::Sampler { .. }, PreparedNode::Sampler { .. })
+                    | (IrNodeKind::Lfo { .. }, PreparedNode::Lfo { .. })
+                    | (
+                        IrNodeKind::Controller { .. },
+                        PreparedNode::Controller { .. }
+                    )
+                    | (IrNodeKind::NoteSource { .. }, PreparedNode::NoteSource)
+            );
+            assert!(matches_kind, "{kind:?} prepared as {prepared:?}");
+            // The kind resolves to the identity its declaration states.
+            assert_eq!(kind_id(kind), Some(declared.id), "{kind:?}");
+            // And the kind's declaration is one discovery walks — by address, so a second
+            // declaration with equal contents would not satisfy it.
+            assert!(
+                DECLARED
+                    .iter()
+                    .any(|listed| std::ptr::eq(*listed, declared)),
+                "{kind:?}'s declaration is not in `DECLARED`, so it cannot be discovered"
+            );
+            // What each kind prepares and keeps, so a zero written where a layout belongs
+            // — or a layout where nothing is kept — is caught by kind.
+            let (prepares, keeps) = match kind {
+                IrNodeKind::Saw { .. } | IrNodeKind::Sine { .. } | IrNodeKind::Envelope { .. } => {
+                    (true, true)
+                }
+                IrNodeKind::Controller { .. }
+                | IrNodeKind::Constant { .. }
+                | IrNodeKind::Impulse { .. }
+                | IrNodeKind::Trim { .. }
+                | IrNodeKind::Gain { .. }
+                | IrNodeKind::VoiceAmplifier { .. }
+                | IrNodeKind::VoiceOutput { .. } => (true, false),
+                IrNodeKind::Filter { .. }
+                | IrNodeKind::VelocityScaler { .. }
+                | IrNodeKind::StereoVelocityScaler { .. }
+                | IrNodeKind::Channel { .. }
+                | IrNodeKind::Send { .. }
+                | IrNodeKind::PostFaderSend { .. }
+                | IrNodeKind::Balance { .. }
+                | IrNodeKind::Sampler { .. }
+                | IrNodeKind::Script { .. }
+                | IrNodeKind::AudioScript { .. }
+                | IrNodeKind::NoteScript { .. }
+                | IrNodeKind::Lfo { .. }
+                | IrNodeKind::Distortion { .. }
+                | IrNodeKind::HardClipDistortion { .. }
+                | IrNodeKind::TubeDistortion { .. }
+                | IrNodeKind::FoldbackDistortion { .. }
+                | IrNodeKind::BitcrushDistortion { .. }
+                | IrNodeKind::VariableDistortion { .. }
+                | IrNodeKind::Delay { .. }
+                | IrNodeKind::Compressor { .. }
+                | IrNodeKind::Latency { .. } => (true, true),
+                IrNodeKind::NoteSource { .. }
+                | IrNodeKind::Silence
+                | IrNodeKind::Amplifier
+                | IrNodeKind::Mix
+                | IrNodeKind::SoftClip
+                | IrNodeKind::HardClamp
+                | IrNodeKind::FeedbackDelay
+                | IrNodeKind::StereoMonitor
+                | IrNodeKind::StereoToMono
+                | IrNodeKind::Monitor => (false, false),
+                other => panic!("{other:?} is declared but this test does not know its shape"),
+            };
+            assert_eq!(
+                (declared.prepared_bytes > 0, declared.state_bytes > 0),
+                (prepares, keeps),
+                "{kind:?}"
+            );
+            // ADR-0005 clause 5's first condition, per kind: the three kinds that take an
+            // input each compute an output sample from that sample and their own state, so
+            // writing over the input changes nothing; a source has no input to overwrite.
+            // Flipping the flag is behaviour-preserving — the arena simply allocates — so
+            // nothing else notices, and this is what holds the declaration to the fact.
+            assert_eq!(
+                declared.in_place_safe,
+                matches!(
+                    kind,
+                    IrNodeKind::Amplifier
+                        | IrNodeKind::VoiceAmplifier { .. }
+                        | IrNodeKind::VoiceOutput { .. }
+                        | IrNodeKind::StereoVelocityScaler { .. }
+                        | IrNodeKind::StereoMonitor
+                        | IrNodeKind::Monitor
+                        | IrNodeKind::Gain { .. }
+                        | IrNodeKind::VelocityScaler { .. }
+                        | IrNodeKind::Channel { .. }
+                        | IrNodeKind::Mix
+                        | IrNodeKind::Balance { .. }
+                        | IrNodeKind::Trim { .. }
+                        | IrNodeKind::Send { .. }
+                        | IrNodeKind::PostFaderSend { .. }
+                        | IrNodeKind::SoftClip
+                        | IrNodeKind::HardClamp
+                        | IrNodeKind::Distortion { .. }
+                        | IrNodeKind::HardClipDistortion { .. }
+                        | IrNodeKind::TubeDistortion { .. }
+                        | IrNodeKind::FoldbackDistortion { .. }
+                        | IrNodeKind::BitcrushDistortion { .. }
+                        | IrNodeKind::VariableDistortion { .. }
+                        | IrNodeKind::Delay { .. }
+                        | IrNodeKind::Compressor { .. }
+                        | IrNodeKind::Latency { .. }
+                        | IrNodeKind::Filter { .. }
+                ),
+                "{kind:?}"
+            );
+        }
+
+        // And each declaration says what its kind is. The sawtooth is a pitched source: its
+        // frequency is a sample-positioned pitch destination and no note plays it directly.
+        assert!(
+            SAW.controls
+                .iter()
+                .any(|c| c.magnitude == Some(NoteMagnitude::Pitch) && c.rate == ControlRate::Sample)
+                && SAW.note_control.is_none()
+        );
+        // The envelope is the played node: its gate is the note control, sample-positioned,
+        // and its velocity is the velocity destination, also sample-positioned.
+        let gate = ENVELOPE
+            .controls
+            .iter()
+            .find(|c| Some(c.control) == ENVELOPE.note_control)
+            .expect("the note control is one of the declared controls");
+        assert_eq!(gate.rate, ControlRate::Sample);
+        assert!(
+            ENVELOPE
+                .controls
+                .iter()
+                .any(|c| c.magnitude == Some(NoteMagnitude::Velocity)
+                    && c.rate == ControlRate::Sample)
+        );
+    }
+
+    #[test]
+    fn only_the_monitor_declares_a_tap_and_a_tap_names_an_output_port() {
+        // `SOUND-INV-022`: a declaration is the only source of tap capability, and a tap
+        // names a signal point — one of the kind's **output** ports. Every kind but the
+        // monitor declares none; the monitor declares exactly one, on its output, carrying
+        // audio; and discovery presents the same taps the declaration holds.
+        for declared in DECLARED {
+            for tap in declared.taps {
+                // Port identities are per direction, so the tap's port is looked up among
+                // the outputs: a kind with no output of that identity has no such tap.
+                assert!(
+                    declared.ports.iter().any(|port| {
+                        port.direction() == PortDirection::Output && port.id() == tap.port
+                    }),
+                    "{}'s tap names no output port of its own",
+                    declared.name
+                );
+            }
+            let expected = if matches!(
+                declared.id,
+                NodeKindId::Monitor
+                    | NodeKindId::StereoMonitor
+                    | NodeKindId::Channel
+                    | NodeKindId::VoiceOutput
+            ) {
+                1
+            } else {
+                0
+            };
+            assert_eq!(
+                declared.taps.len(),
+                expected,
+                "{} declares {} taps",
+                declared.name,
+                declared.taps.len()
+            );
+        }
+        assert_eq!(MONITOR.taps[0].data, TapData::Audio);
+        for entry in catalog() {
+            let declared = DECLARED
+                .iter()
+                .find(|declared| declared.id == entry.id)
+                .expect("every catalog entry is declared");
+            assert_eq!(entry.taps.len(), declared.taps.len(), "{}", entry.name);
+            for (presented, spec) in entry.taps.iter().zip(declared.taps) {
+                assert_eq!(presented.port, spec.port, "{}", entry.name);
+                assert_eq!(presented.data, spec.data, "{}", entry.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_declared_control_pairs_its_law_with_its_unit() {
+        // `SOUND-INV-023`: one law per parameter, and a law whose arithmetic reads the
+        // base in a unit the parameter is not stated in — a semitone offset on a level, a
+        // decibel offset on a gate — is a declaration error this holds against every kind.
+        // The pairing is the record's: a frequency is semitone-additive, a linear
+        // amplitude decibel-additive, a level normalized-additive, and a gate thresholded
+        // because the envelope explicitly supports it. A kind declaring a control in a
+        // fifth unit extends this table, not the exemptions.
+        for declared in DECLARED {
+            for spec in declared.controls {
+                let expected = match spec.default.unit() {
+                    ParameterUnit::ScriptScalar(_) => ModulationLaw::PhysicalLinearAdditive,
+                    ParameterUnit::Hertz => ModulationLaw::SemitoneAdditive,
+                    ParameterUnit::LinearAmplitude => ModulationLaw::DecibelAdditive,
+                    ParameterUnit::NormalizedLevel => ModulationLaw::NormalizedAdditive,
+                    ParameterUnit::BipolarLevel => ModulationLaw::BipolarAdditive,
+                    ParameterUnit::Gate => ModulationLaw::ThresholdedBoolean,
+                    ParameterUnit::QualityFactor
+                    | ParameterUnit::Seconds
+                    | ParameterUnit::DelayTime => ModulationLaw::PhysicalLinearAdditive,
+                    ParameterUnit::DelayFeedback => ModulationLaw::NormalizedAdditive,
+                };
+                assert_eq!(
+                    spec.law,
+                    expected,
+                    "{}'s {} is a {:?} parameter under {:?}",
+                    declared.name,
+                    spec.name,
+                    spec.default.unit(),
+                    spec.law
+                );
+            }
+        }
+
+        // `SOUND-INV-024`: the policy is `None` for a gate and for every sample-positioned
+        // destination, whose timing `SOUND-INV-016` owns — a smoothed gate or pitch would
+        // land somewhere other than its render position.
+        for declared in DECLARED {
+            for spec in declared.controls {
+                let sample_positioned = matches!(spec.rate, ControlRate::Sample)
+                    || matches!(spec.default.unit(), ParameterUnit::Gate);
+                assert!(
+                    !sample_positioned || spec.smoothing == Smoothing::None,
+                    "{}'s {} is sample-positioned and declares smoothing",
+                    declared.name,
+                    spec.name
+                );
+            }
+        }
+
+        // And every note destination admits a write: a gate is an override-layer write and a
+        // magnitude is one too, so a not-modulatable control can be neither. The compiler
+        // refuses a plan whose declaration breaks this; this is what keeps that unreachable.
+        for declared in DECLARED {
+            for spec in declared.controls {
+                let destination =
+                    spec.magnitude.is_some() || declared.note_control == Some(spec.control);
+                assert!(
+                    !destination || spec.law.admits_writes(),
+                    "{}'s {} is a note destination that admits no write",
+                    declared.name,
+                    spec.name
+                );
+            }
+        }
+    }
+}

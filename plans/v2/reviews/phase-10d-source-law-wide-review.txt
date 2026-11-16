@@ -1,0 +1,50 @@
+I found one defect class, at four sites. Each one makes the whole project conversion fail; none silently loses or misreads data. I also checked several other stages and found nothing else. This was a static read only: I ran nothing and edited nothing, so every site still needs a runtime reproduction.
+
+## Defect: a valid V1 enum form fails the complete-project report
+
+**How it happens.** V1 enums are serialized with Serde's default external tagging. Serde accepts a unit variant either as a string (`"intro"`) or as a one-key object with a null value (`{"intro":null}`). The affected stages decode both forms and build the native value. But they only report a row at the field itself (`…/kind`), not at the inner `…/kind/<tag>` path.
+
+The complete-project coverage check requires every source leaf to be reported at its exact path (`conversion/report/project.rs:102-129`). A non-empty object is not a leaf, so the leaf is `…/kind/intro` (`conversion/source.rs:279-291`). Child paths are filled in automatically only for omissions (`report.rs:921-946`), never for transfers.
+
+So the stage reports a successful transfer, the native value is built, and then `ReportBuilder::finish` fails with `ReportError::ProjectCoverage`. `PreparedProjectConversion::validate` returns an error at stage `Report` (`complete.rs:227`).
+
+**Expected behaviour.** The repaired sites handle the same form correctly: track mode (`track_controls.rs:265-275`), instrument allocation/stealing via `unit_variant_path` (`instrument_controls.rs:253-278`), placement loop mode (`arrangement/fields.rs:201`), pattern-material variants (`patterns/values.rs:305-318`) and mod-grid targets (`mod_grids/targets.rs:538`). Each adds an explicit row for the inner tag path.
+
+**Affected sites:**
+
+| # | V1 declaration | Where it's decoded | Where it's reported | Uncovered leaf |
+|---|---|---|---|---|
+| 1 | `ArrangementSection.kind: SectionKind` (`synth_sequencer/src/song.rs:192`) | `sections.rs:143` reads it as the native `SectionKind` (same names, same derive) | `sections/fields.rs:146-147`: no extra row, and the row claims an exact transfer | `/song/sections/<i>/kind/<tag>` |
+| 2 | `ModuleState.module_type` with `#[serde(rename="type")]` (`pertylizer/src/patch.rs:138-139`) | Instrument patches: `graph_parts.rs:761-767`. Global effects: `graph_parts/effect_chain.rs:150-154` | `graph_parts.rs:894-899`, `effect_chain.rs:197-203`: exact mapped row at `/type` only | `/instruments/<i>/patch/modules/<j>/type/<tag>`, `/global/master_effects/<j>/type/<tag>`, `/global/return_bus_effects/<k>/effects/<j>/type/<tag>` |
+| 3 | `NoteConnection.port: NotePortType` (`note_graph.rs:1020`) | `patterns/pooled/topology.rs:78-80` (and the shadowing pass at `:368-370`) | `topology.rs:199-205` and `:216-229`: rows at `/port` only | `/song/note_graphs/<g>/connections/<e>/port/<tag>` |
+| 4 | Mod-grid `Module` node `module_type: ModuleType` | `mod_grids/config.rs:164-166` | `config.rs:265-277`: `state.field` only. `unit_projection` exists (`mod_grids.rs:221-232`) but isn't called here | `/song/mod_graphs/<g>/nodes/<n>/Module/module_type/<tag>` |
+
+**Smallest mutations to try**, each applied to an otherwise passing corpus project:
+- **Site 1:** change one section's `"kind":"verse"` to `"kind":{"verse":null}`.
+- **Site 2:** change `"type":"oscillator"` to `"type":{"oscillator":null}` in one instrument patch module. Do the same with a master effect's `type`.
+- **Site 3:** change one note-graph connection's `"port":"Value"` to `"port":{"Value":null}`.
+- **Site 4:** change one mod-grid `Module` body's `"module_type":"lfo"` to `"module_type":{"lfo":null}`.
+
+For each, V1 deserialization succeeds, because these are all plain derived enums. The stage admits and builds the value. I expect the complete pipeline to fail with `ProjectCoverage` at the tag path.
+
+**Why the existing tests don't catch it:**
+- `tests/graph_parts.rs:1783-1822` ("tagged_unit_discriminators_follow_actual_enum_decoding…") asserts `{"oscillator":null}` is retained with an exact row.
+- `tests/project_note_graphs.rs:466` admits `"port":{"Value":null}`.
+
+Both use a non-complete report (`ReportBuilder::new_v4`, `project_note_graphs.rs:66-75`), which doesn't run the leaf-coverage check. The test suite therefore claims these forms are supported, but no test runs them through `prepare_project_conversion` → `validate`.
+
+**Evidence status:** the decode-accepts and no-child-row behaviour is proven from the code. The final `ProjectCoverage` failure follows directly from `project.rs:102-129`, but needs a runtime reproduction on the complete pipeline. A reproduction would also show whether some other stage happens to cover these paths; I found none.
+
+**Severity under your stopping rule:** this is the first falsifier, a decoded shape that conversion controls present as supported being rejected. The failure is fail-closed (no wrong native data is written), but it rejects the whole project, not just the field.
+
+## Checked, no defect found
+- **Global controls:** master volume, glide and `octave_offset` disposition, and V1's setter clamps.
+- **Transport:** tempo/meter scalars, change pools (duplicate ticks omitted with a report row, re-sorting reported), loop region, row grid.
+- **Sends:** retargeting and duplicate targets. Return-send cycles are reported as unqualified (`sends/reporting.rs:106-140`).
+- **Track solo:** reported as ignored, which matches the approved session-only classification (ADR-0013).
+- **Instrument channel and key range:** V1's own deserializer clamps the channel to 16 (`patch.rs:883`) and `KeyRange::new` swaps low/high; the converter matches both.
+- **Ornament defaults:** field-level `#[serde(default)]` gives `Flat`, which the converter uses.
+- **Glide time units:** milliseconds on both sides.
+- **Saved focus:** the fallback matches `resolved_active_instrument`.
+
+Not finding more doesn't prove the rest of the source law or W16/E02. I didn't exhaustively review parameter/catalogue conversion, the sampler and sample library, automation joins, or mod-grid topology and scripts.

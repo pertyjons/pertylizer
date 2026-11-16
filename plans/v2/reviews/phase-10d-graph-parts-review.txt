@@ -1,0 +1,55 @@
+I found two high-severity problems, three medium and two low, listed below. I ignored `.codex/`, made no edits, and didn't delegate the review.
+
+### High
+
+**1. All modules go into one native graph, but V1 splits voice modules and effects.**
+- In V1, the effect modules in `patch.modules` are added to the instrument's effect chain (`session.rs:1429`, `synth_engine.rs:3093`). Voice modules go into the voice graph.
+- The existing strict importer follows this split: voice modules go to `patch.graph` and effects to `channel.inserts` (`legacy_modules/effects.rs:428-478`).
+- `convert_graph_parts` takes a single `GraphId`. It puts all eighteen kinds, including the seven effect kinds, into that one graph and its layout.
+- The report check `GraphTrace::locations` (`graph_parts/reporting.rs:70-121`) looks up every node and position only inside that one graph. If the parent moves effect nodes to `channel.inserts`, the report is refused. If the parent leaves them, effects are wrongly owned by `patch.graph`.
+- The frame says the parent owns chain order, but which graph each node belongs to is already fixed here. The parent cannot fix this without the report refusing. This is a contract hole an implementer cannot fill, and it conflicts with ADR-0102's rule that graph ownership transfers to the existing native fields.
+
+**2. A module whose address prefix doesn't match its declared type is dropped, but V1 keeps it.**
+- `graph_parts.rs:290-295` omits such a module as `InvalidIdentity`, which also omits every connection to it.
+- V1 warns and then loads the module anyway (`session.rs:1160-1182`). Its comment explains that the module, its cables and its parameters all resolve by id, so dropping it would lose all of them.
+- The address is valid and unique, and native IDs are fresh. Nothing in ADR-0102 makes this an invalid identity, and the frame never states this rule. The result is an unexplained loss of supported content, against the ADR's "preserve every supported valid source value".
+- Note: V1's port rename is keyed by the address's kind (`session.rs:1356`), not the declared type.
+
+### Medium
+
+**3. A coordinate that underflows to −0.0 reports only one of its two changes.**
+- In `position()` (`graph_parts.rs:447-459`), "source numeric" and "zero canonicalization" are exclusive branches.
+- For an input like `-1e-1000` or `-1e-50`, the V1 decode gives −0.0 and the native value is +0.0. Only the `v1_direct_f32_position_decode_v1` row is written.
+- The frame promises "explicit zero canonicalization", and ADR-0102 requires reporting each normalization. The parameter producer does emit both rows (`parameter_object.rs:457-466`).
+- The source-numeric row also has `evidence: None`, unlike the parameter rows, so the intermediate decoded value is never reported.
+
+**4. The parent can't tell why a reference to a missing module fails.**
+- `GraphBindings::resolve` (`graph_parts.rs:76-89`) returns `None` both for an address that was declared and then omitted (collision, unsupported kind, type mismatch) and for one that was never declared.
+- The address count (`counts`) is never exposed, and neither is the kind of a resolved node.
+- The parent's own references (`effect_chain_order`, groups, mod-matrix addresses) need to be reported as dependent omissions versus invalid identities, as the converter does for connections at `graph_parts.rs:555-561`. The parent can only do that by re-implementing the address count separately, which can drift from this one.
+
+**5. A missing graph owner stops the whole import.**
+- At `graph_parts.rs:198`, an absent `scope` raises `GraphConversionError::Location`, a fatal error.
+- A malformed owner or missing pools only omit the owner. The frame and doc comment describe owner omission, not refusal.
+- The parent must therefore check that the owner exists before calling, and nothing documents that requirement.
+
+### Low
+
+**6. Kinds outside the eighteen are reported as permanently unsupported.**
+- They are omitted as `UnsupportedKind` and their connections as `DependentOmission`. Per the frame, resource-bearing kinds still remain due, and those V2 supports natively.
+- There is no "not yet converted" disposition. Any report produced from this public trace before that work lands would wrongly call natively supported kinds unsupported.
+
+**7. The effect-connection rule isn't covered by the V1 controls or the frozen hashes.**
+- V1 refuses every connection to an effect because effects are never in the voice graph. That depends on `synth_engine/src/synth_engine.rs` (`handle_connect` and `handle_add_effect_instance`), which is not in `source_hashes`.
+- The V1 control at `best_effort_graph_parts.rs:41-45` covers only the eleven voice kinds.
+- The converter currently agrees with V1 only because the frozen catalogue gives the seven effect kinds empty port lists.
+
+### Checked, no defect found
+- Trusted row limits apply even when a sibling pool is malformed, and failures leave the allocation authority unchanged.
+- Address collisions omit every member, and the count is taken before kinds are filtered.
+- The port rename, duplicate-connection, self-loop and source-order cycle rules match `ModuleGraph::validate_connection` and `connect`.
+- Descriptor port names are unique, so direction-aware lookup is equivalent to V1's.
+- Bindings refuse a foreign source document or scope.
+- Report locations follow native reordering, and mismatched node, edge or layout values poison the report.
+- The three new frozen source paths are required in the conformance check.
+- The seven test names and the `7 passed` summary in `crate_boundary.rs` match `tests/graph_parts.rs` exactly.

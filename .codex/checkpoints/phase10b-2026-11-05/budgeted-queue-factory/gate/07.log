@@ -1,0 +1,13 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.33s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-775619cfad9a54d3)
+
+running 5 tests
+test audio::backends::retirement::tests::failed_registration_returns_cold_destruction_without_consuming_a_reservation ... ok
+test audio::backends::retirement::tests::delayed_closures_hold_the_fixed_admission_bound ... ok
+test audio::backends::retirement::tests::completion_waits_for_the_destructor_and_stalled_work_cannot_spawn_workers ... ok
+test audio::backends::retirement::tests::an_unwinding_destructor_is_failed_and_the_same_worker_continues ... ok
+test audio::backends::retirement::tests::terminal_guard_never_destroys_a_processor_in_either_parent_drop_order ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 802 filtered out; finished in 0.01s
+

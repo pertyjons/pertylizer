@@ -1,0 +1,98 @@
+# Consultation on the Phase 10D complete-project source coverage frame
+
+**The method can be implemented.** I found no ownership or budget hole that can't be filled, no false source premise that blocks the work, and nothing that needs a report-contract approval as long as the conditions in section 3 hold. One case would need approval: a source leaf, most likely an empty container, that no existing V5 action can honestly describe. Several premises also need tightening, or the obvious implementation will break the frame's own rules 3 and 5.
+
+## 1. What I checked and found to hold
+
+- **Private metadata can carry ownership without touching the wire format.**
+  - `Row.origin` is never serialized; the row wire output at `report.rs:532-541` has no origin field.
+  - `source_scope` is written only when the standalone state assigns a scope (`report.rs:1482-1486`). A separate project-mode state that leaves `scope = None` adds no tag, and doesn't change the header version or `source_captures`.
+- **Primary member name.** The project primary is already named `project`. `record()`'s `SourceMemberName::primary()` (`report.rs:1250`) is the same as `primary_member_name()` for both plain and bundle layouts (`capture.rs:210-215`). The frame's premise is true.
+- **Binding to the capture.**
+  - `record_at` refuses coordinates from a foreign capture by Arc identity (`report.rs:1274`).
+  - Trace emitters bind the primary `SourceDocument` by Arc (`binds_source`).
+  - The equal-byte capture and same-pointer foreign-member controls can therefore be enforced.
+- **Leaf index.**
+  - `json_leaf_locations`/`json_leaf_descendants` read the existing raw-span index. No JSON `Value` round-trip is involved, so large and underflow number lexemes are preserved.
+  - Escaped keys are prefix-safe because `/` inside a key is stored as `~1`.
+  - Duplicate keys are rejected when the source is captured.
+- **Every non-JSON member already gets a whole-member disposition.**
+  - Directories, unknown blobs and aliased or invalid WAVs get one from the actual library census (`sample_library.rs:237-251`).
+  - Decoded WAVs are covered by their `DecodedSample` row.
+- **The check runs before anything escapes.** `finish()` runs before `ValidatedProjectConversion` is built and before `allocation.commit` (`complete.rs:162-171`).
+- **The emitters already know which rows are anchors.** Their traces carry the information:
+  - library `anchor_only` (`sample_library/reporting.rs:256`)
+  - `parameter_object` creation defaults (`:918`)
+  - `captured_only` omission rows (`graph_parts/reporting.rs:62`, `effect_chain.rs:326`, `groups/reporting.rs:126`, `parameter_object.rs:756`)
+  - `rejected_compound` (`report.rs:858`)
+
+  Today all of these are gated on `captured_pair()`. Turning them on for a private project-complete mode adds only V5-valid `Omitted` rows. The 28-file inventory includes both 1.0 and 1.1 sources.
+
+## 2. Premises that need correcting (fix in the frame; not blockers on their own)
+
+**P1. Standalone coverage is a deny-list; rule 3 needs an allow-list.**
+- `captured::State::accept` (`captured.rs:120-149`) counts every row except `Unqualified`, `Creation` and `LibraryAnchor`. That includes rows with `origin == None`.
+- `with_captured_origin` sets the origin for a whole closure, so public `record()` calls inside that closure count too.
+- Copying that design ("reuse that ownership principle") would break rule 3.
+- **Falsifier:** in complete mode, a public `record()`/`record_at()` row (inside or outside a stage's source-owned scope) on an otherwise uncovered leaf must still leave `finish()` failing with `Coverage`.
+
+**P2. Classify by origin, never by normalization reason.** Rows with a default reason that sit on a present, invalid leaf are real source interpretation:
+- `pool_defaults.rs:148-165` writes `NativeDefault` at an invalid pool value or at a non-object `/song` parent. `root_fields` writes nothing for a non-container `song`, so these rows are the only disposition of that leaf.
+- `graph_field_anchor` (`records.rs:676-689`) anchors at an empty positional record `[]`, which is itself a leaf.
+- **Falsifier:** for `"song": 5`, the conversion must either complete because an explicit source-owned row covers `/song`, or refuse. It must not complete because default rows are counted by their reason.
+
+**P3. The descendant-omission reason rule is new to V5.**
+- `record_at_interpreted` has never expanded anything in V5 (`report.rs:824` is captured-only). Expanding would copy the ancestor's reason (for example `InvalidIdentity` or `UnknownField`) onto unrelated scalar descendants, which stretches what V5 `Omission` reasons mean.
+- The frame should say which reason descendants get, for example `DependentOmission`.
+- **Falsifier:** an expanded descendant row whose reason describes the ancestor rather than the leaf.
+
+**P4. The expansion helper has no primary-root guard.**
+- `record_at_interpreted` with an `Omitted` at the primary root `""` expands over every leaf. Rule 5 forbids this, but nothing enforces it.
+- The `Captured`-subtree root guard (`captured.rs:142-147`) doesn't apply to this path.
+- **Falsifier:** an `Omitted` at the primary `""` through the interpreted API in complete mode must refuse rather than expand.
+
+**P5. Expanded omissions can contradict transfers.**
+- Coverage counts rows; it never detects a leaf that has both an expanded `Omitted` and an `Exact`/`Normalized` row.
+- **Falsifier:** any corpus leaf with both kinds of row.
+
+**P6. This changes the product import path.**
+- `ImportOpenJob::convert` (`authoring/save/root/import.rs:39-41`) already calls `prepare_project_conversion(...).validate()`.
+- Adding the gate turns any uncovered leaf in a user project outside the corpus into an import refusal. That is consistent with the best-effort approval, but it is a production-facing behaviour change: under CLAUDE.md that means the core gate plus independent review. The frame should state it.
+
+**P7. Completeness exists only in memory.**
+- The witness is `ValidatedProjectConversion` itself. `into_parts()` and `StagedImportApplication.report` keep a `ConversionReport` that is indistinguishable from a partial `new_v5` report, and the exported V5 JSON can't show completeness.
+- That fits "no new completeness claim". Any later claim that a stored or exported report is complete would need a contract change.
+
+Minor: `finish()` doesn't check the candidate binding; `complete.rs:163` calls `verify_candidate` afterwards. The frame's sentence slightly overstates `finish`.
+
+## 3. When a report-contract approval would be needed
+
+No approval is needed if all of the following hold:
+- origin and project state stay private;
+- `scope` stays `None`;
+- V5 never emits a `Captured` action, `source_scope` or `source_captures`;
+- every added row uses an existing V5 action whose meaning is true for that leaf.
+
+**The open case is empty containers, plus any similar leaf.**
+- The standalone producer needed the V2-only `empty_source_container` wire action (`captured.rs:432-502`, `:650`). In V5, a `Captured` action fails with `ReportError::Version` (`report.rs:1298`).
+- Pool-level empty arrays already use an honest `Exact`/`Normalized` (`pool_defaults.rs`).
+- Some per-entity empty containers have no honest V5 disposition yet:
+  - module `"parameters": {}`, whose only rows are `Creation` defaults;
+  - an empty `metadata.json` pool;
+  - positional `[]` records;
+  - empty arrays whose native field is absent.
+- Each needs an existing action whose meaning holds:
+  - `Exact` to an equal empty native container; or
+  - `Normalized` with a concrete destination and a named policy; or
+  - `Omitted` only when the value truly isn't transferred.
+- **Stop for approval** if any corpus leaf fits none of these. Don't repurpose a reason or invent a tag.
+
+Compound child dispositions (for example `key_range` at `instrument_controls.rs:461`, recorded as one compound row) can be expressed with existing `Exact`/`Normalized` rows that target the finest native field. That's additional valid rows, not a contract change. Avoid coarse `Normalized` destinations: each row copies its resolved native JSON, so bytes grow roughly with children × fragment size.
+
+## 4. Stopping-rule assessment
+
+Nothing above blocks acceptance, provided the frame records P1–P7 and the empty-container condition in section 3. A blocker would arise only if:
+- the implementation counts untagged or default-reason rows as coverage (P1/P2); or
+- a corpus leaf can be covered only by a new V5 action or reason meaning (section 3).
+
+I made no edits and delegated nothing.

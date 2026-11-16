@@ -1,0 +1,15 @@
+Security Warning: Skipping system settings file '/tmp/pertylizer-10d-completion/gemini-review-settings.json': Parent directory '/tmp/pertylizer-10d-completion' is insecure: Directory '/tmp/pertylizer-10d-completion' is not owned by root (uid 0). Current uid: 1000. To fix this, run: sudo chown root:root "/tmp/pertylizer-10d-completion"
+Error authenticating: IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google
+    at throwIneligibleOrProjectIdError (file:///home/per/.nvm/versions/node/v24.14.0/lib/node_modules/@google/gemini-cli/bundle/chunk-NR7L3FXV.js:311997:11)
+    at _doSetupUser (file:///home/per/.nvm/versions/node/v24.14.0/lib/node_modules/@google/gemini-cli/bundle/chunk-NR7L3FXV.js:311986:5)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  ineligibleTiers: [
+    {
+      reasonCode: 'UNSUPPORTED_CLIENT',
+      reasonMessage: 'This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google',
+      tierId: 'free-tier',
+      tierName: 'Gemini Code Assist for individuals'
+    }
+  ]
+}
+Gemini CLI is not running in a trusted directory. To proceed, either use `--skip-trust`, set the `GEMINI_CLI_TRUST_WORKSPACE=true` environment variable, or trust this directory in interactive mode. For more details, see https://geminicli.com/docs/cli/trusted-folders/#headless-and-automated-environments

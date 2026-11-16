@@ -1,0 +1,51 @@
+I found no remaining defects in R1 or R2, so I'm closing both. I only read and searched the code: I didn't run tests, edit anything, delegate, or open `.codex`. Every pass count I mention comes from the work doc; I haven't checked them.
+
+## R1: closed
+
+`quote_refusal` (`owned_patch_runtime.rs:285-299`) now treats only three errors as a refusal: `RuntimeStorageError::Bytes`, `Programs` and `RoleBusy`. Every other error, including every `BackendError::State`, comes back as `Err`.
+
+- **Where those three errors come from.** `Bytes` is only produced when a request exceeds the ledger limit (`runtime_storage.rs:204-208`). `Programs` and `RoleBusy(Pending)` are only produced by real slot checks in `reserve_program` (`:466-481`). `RoleBusy(Retiring)` comes from `check_pending`. In the native family it can't reach a running quote: `preflight_incoming` already rejects unresolved retirement, and `finish_replacement` drops the old program as soon as the new one is promoted.
+- **The faults the earlier read listed now stay errors:**
+  - layout and snapshot errors, and the compiler PCM-profile mismatch: `quote_error` turns them into `State`, which gives `Err`;
+  - every non-storage `NativePreparationError`, including the running owner's "unresolved preparation or retirement" state: also `State`, so `Err`;
+  - the two timeline-ceiling configuration errors, and wrapper `Overflow`: `Err`.
+- **The open no longer goes editing-only on these faults.** The `Err` path in `compile_runtime` and `prepare_runtime_activation` (`runtime.rs:123`, `:141`) returns before the ticket or token is taken, so queued or prepared work stays available for retry. This matches the contract at `backend.rs:197-200` and `:212-214`.
+- **Classification control.** `native_runtime_quote_classification_keeps_infrastructure_errors_fallible` checks that `ProgramLimit`, `Overflow`, `Poisoned`, `Inconsistent`, `NotPending` and `State` all return `Err`, and that the ledger is empty afterwards (the diagnostic buffer is released). Any other variant falls into the catch-all arm and also returns `Err`.
+- **PCM-profile misconfiguration (case 3 of the bound-refusal control).** It changes the backend's real `limits.pcm_profile` and asserts the profile differs from the host's. The failure therefore happens inside the real compile quote, after the diagnostic buffer is reserved. The test then checks:
+  - the error is a `Prepared` refusal carrying the `State` error, with `superseded` empty;
+  - the successor still has queued work and no `last_failure`;
+  - the incumbent's audible revision is unchanged, it isn't ending, its file is clean and its active path is unchanged;
+  - the incumbent still renders non-silent audio;
+  - the successor's program slots are released.
+
+  This is the negative control the earlier read asked for.
+- **Real refusals.** They carry a charged `AdmissionRefused` diagnostic. A compile refusal goes through the real `begin_compilation` and `finish_compilation`. An activation refusal goes through `take_activation` and `refuse_activation`, which drops the program that was never installed.
+
+## R2: closed
+
+`running_quote_refusal_records_current_failure_keeps_old_pcm_and_retries_explicitly` (`owned_patch_runtime_running_tests.rs:667-724`):
+
+- **The pressure setup really leaves only the diagnostic backing free.** It measures the backend's actual `NativeConfirmationGrant::reserve` cost on the same ledger, using the same text limit. It then holds a pressure reservation that leaves exactly that amount available.
+  - If the diagnostic reservation were refused instead, the result would be `Err` and `.unwrap()` would fail.
+  - The `"exceeds available"` message proves the refusal is a ledger `Bytes` error. Under the new classification, `Err` can no longer reach that diagnostic. So the refusal comes from the real `NativeRunningGrant` quote (`reserve_native` or the wrapper's `reserve_more`).
+- **Assertions:**
+  - the failure is bound to the edited revision and the current session;
+  - the audible revision is unchanged;
+  - nothing is prepared or installing;
+  - the backend is still qualified;
+  - the old audio still renders non-silent.
+- **Retry.** After the pressure is released, an explicit `request_runtime_plan`, compile and activation succeed, and the result is qualified with the edited revision audible. The ledger is empty after close. That retry compile could not succeed while the refused program still held its pending slot, so it also shows the refused program was dropped.
+- **Diagnostic-only denial.** `running_byte_denial…` is still a separate control for a running activation denied at diagnostic storage only. It shows that work is kept for retry, nothing is allocated, and the ledger snapshot is unchanged.
+
+## Original B1 budget controls
+
+Both cases in `native_replacement_runtime_quote_refusals_open_clean_editable_and_silent` still drive real native quotes:
+
+- **Compile case.** The ledger holds exactly the diagnostic loan plus its header. The diagnostic reservation succeeds (otherwise `prepare_native_replacement(...).unwrap()` would fail), and the asserted `"exceeds available"` can only come from the real `reserve_program` or heap and wrapper growth.
+- **Activation case.** The budget is 600,000,000 bytes with a 16,000,000-command queue. Compilation succeeds, and the `Bytes` refusal can only come from the initial `NativeActivationGrant` `reserve_native` or wrapper growth.
+
+## Work doc
+
+The claims at lines 36-42 and 70-97 match the code. One stale detail, which doesn't block: line 55 still says "passes 251 controls", while line 93 says 253. The older paragraph could be dated or updated.
+
+No shipping dependency edge, archive promotion or native format 3 is used or claimed.

@@ -34,7 +34,22 @@ fn pcm_owner_with_service(
     storage: &RuntimeStorage,
     policy: MixPolicy,
     limits: RecordingLimits,
+    service: ApplicationService<ManagedNativeProgram>,
+) -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
+    pcm_owner_with_service_and_control(
+        storage,
+        policy,
+        limits,
+        service,
+        NativeFailureControl::Disabled,
+    )
+}
+fn pcm_owner_with_service_and_control(
+    storage: &RuntimeStorage,
+    policy: MixPolicy,
+    limits: RecordingLimits,
     mut service: ApplicationService<ManagedNativeProgram>,
+    control: NativeFailureControl,
 ) -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
     let snapshot = service.read().snapshot().clone();
     let synth_project_v2::document::Track::Instrument(track) =
@@ -54,12 +69,9 @@ fn pcm_owner_with_service(
         )
         .unwrap();
     assert_eq!(result.operation().effect(), OperationEffect::Complete);
-    RecordingOwner::new(
-        service,
-        NativeBackend::new(storage.clone(), configuration(policy)).unwrap(),
-        limits,
-    )
-    .unwrap()
+    let mut backend = NativeBackend::new(storage.clone(), configuration(policy)).unwrap();
+    backend.failure_control = control;
+    RecordingOwner::new(service, backend, limits).unwrap()
 }
 fn audio_context(
     owner: &RecordingOwner<ManagedNativeProgram, NativeBackend>,
@@ -217,6 +229,116 @@ fn actual_pcm_source_commits_exact_bits_original_signed_endpoints_and_one_atomic
                 assert!(storage.snapshot().is_empty());
             }
         }
+    }
+}
+
+#[test]
+fn managed_replacement_refuses_actual_active_capture_without_ending_or_discarding_its_owner() {
+    for control in [
+        NativeFailureControl::Disabled,
+        NativeFailureControl::ProjectRowFenceOnly,
+    ] {
+        use super::replacement;
+        use synth_project_v2::authoring::save::{DirtyState, ManagedReplacementError};
+        let storage = ledger(u64::MAX);
+        let mut incumbent = pcm_owner_with_service_and_control(
+            &storage,
+            MixPolicy::FloatHeadroom,
+            recording_limits(),
+            service(),
+            control,
+        );
+        activate(&mut incumbent, 256);
+        let take = incumbent
+            .arm(
+                audio_context(&incumbent, 16, 32),
+                pcm_input(400, false, ChannelLayout::Stereo),
+            )
+            .unwrap();
+        let before = incumbent.read().snapshot().revision();
+        let backend =
+            NativeBackend::new(ledger(600_000_000), configuration(MixPolicy::FloatHeadroom))
+                .unwrap();
+        let limits = RecordingLimits {
+            rows: CaptureRowCount::new(2),
+            total_bytes: RecordingBytes::new(18_000_000),
+            projection_notes: RecordedNoteCount::new(64),
+            projection_bytes: RecordingBytes::new(16384),
+            receipt_bytes: RecordingBytes::new(32768),
+            pinned_bytes: RecordingBytes::new(1_000_000),
+            preparation_bytes: RecordingBytes::new(4_000_000),
+        };
+        let refusal = incumbent
+            .build_project_successor(
+                service(),
+                backend,
+                limits,
+                ProjectOverlapBytes::new(u64::MAX),
+            )
+            .err()
+            .unwrap();
+        let ProjectRecordingRefusal::Unbuilt {
+            backend, reason, ..
+        } = *refusal
+        else {
+            panic!("active capture must refuse before binding")
+        };
+        assert!(matches!(reason, RecordingError::Unresolved));
+        assert!(backend.status.binding.is_none());
+        assert_eq!(incumbent.read().runtime().audible(), Some(before));
+        let intent = replacement::intent(&incumbent);
+        let successor = replacement::prepare_owner(ledger(u64::MAX), false);
+        let mut files = replacement::file_host(false);
+        let session = files.register_new(incumbent.application()).unwrap();
+        let refusal = files
+            .prepare_managed_replacement(&session, incumbent, successor, intent)
+            .err()
+            .unwrap();
+        assert!(matches!(
+            refusal.reason,
+            ManagedReplacementError::Recording(RecordingError::Unresolved)
+        ));
+        let mut owners = refusal.owners;
+        assert_eq!(owners.incumbent.read().runtime().audible(), Some(before));
+        assert!(!owners.incumbent.runtime_backend_status().ending);
+        let rows = owners.incumbent.enumerate().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].capture, *take.capture());
+        assert_eq!(
+            rows[0].quality.observation.state,
+            CaptureState::ArmedOrActive
+        );
+        drop(rows);
+        assert_eq!(
+            files
+                .observe(&session, owners.incumbent.application())
+                .unwrap()
+                .dirty,
+            DirtyState::Unsaved
+        );
+        // Disposal is explicit only after the refused transition returns custody.
+        render_owner(&mut owners.incumbent, 256);
+        owners
+            .incumbent
+            .input(take.capture(), NativeCaptureInput::Stop)
+            .unwrap();
+        let quality = owners.incumbent.enumerate().unwrap()[0].quality.version;
+        assert_eq!(
+            owners
+                .incumbent
+                .acknowledge_quality(take.capture(), quality)
+                .unwrap(),
+            AcknowledgementStatus::Acknowledged
+        );
+        assert_eq!(
+            owners
+                .incumbent
+                .dispose(&take.capture().disposal_identity())
+                .unwrap(),
+            RetainedStatus::Resolved
+        );
+        replacement::close_owner(owners.successor);
+        replacement::close_owner(owners.incumbent);
     }
 }
 

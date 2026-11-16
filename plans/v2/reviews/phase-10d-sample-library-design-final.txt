@@ -1,0 +1,26 @@
+**Verdict: nothing blocks acceptance.** The one blocker from the focused read, the conflicting shape-verification rule, is fixed. The optional items listed in the request are in the frame. I found six more optional defects. I did not assess the unimplemented full converter or phase exit, and I fixed nothing.
+
+## The blocker is fixed
+
+- **The old wording is gone.** "verify stored shape against decoded PCM" and "must agree with the decoded source" no longer appear anywhere under `plans/v2`, except where the two review files quote them.
+- **The ledger now matches the frame.** `state-ownership.md:579` and `:669-680` treat `sample_rate`/`channels`/`frame_count` as source-unused information. They are reported as ignored, and the WAV's shape and PCM are kept. This matches the frame's lines 88-95 and V1 (`bundle.rs:264-277`).
+- **"Strict adapters keep their refusal" is true.** `legacy_sample_assets/metadata.rs:243-269` collects the shape conflicts and `legacy_sample_assets.rs:294-297` refuses them. The frame takes its default sample from `LegacyBundleMetadata::absent().prepare_sample`. With no metadata it has no conflicts, so the strict refusal never touches the new import path.
+- **The native header claim is true.** `assets.rs:232-239` and `:408-412` check the canonical PCM header and its exact byte length.
+
+I also re-checked against the source: the per-leaf field types in `bundle.rs:40-72`, the missing-member rule in `report/sources.rs:72-84` (the reason V4 needs its new allowance), `playback.rs:85-98` against the two-step region law, `playback.rs` in the frozen catalogue (`catalogue.json:4449`), and Hound accepting rate zero (`read.rs:408-421`, plus the control at `best_effort_sample_library.rs:276-292`).
+
+## Optional defects
+
+1. **The frame wrongly says V1 silently falls back on non-UTF-8 metadata.** Line 75 says the new refusal is "unlike V1's silent whole-file fallback" for malformed, duplicate-key and non-UTF-8 metadata. For non-UTF-8, V1 doesn't fall back: `read_to_string(...)?` (`bundle.rs:203-205`) fails the whole bundle, and the frame's own control asserts this (`best_effort_sample_library.rs:314-315`).
+   - Duplicate keys are only partly covered. A duplicate inside an unknown member (which V1 doesn't deny) leaves the table valid, so V1 neither falls back nor refuses.
+   - Nothing changes for the importer, since it refuses both cases either way. Only the description of V1 is wrong. I rate this optional to match the first review's optional item 6; read strictly, the stopping rule's "false claim" would make it blocking.
+
+2. **"Positive" is not V1's type for `id`.** Line 72 lists "id is a positive integer u64" among the frozen V1 JSON field types. V1's type is plain `u64` (`bundle.rs:42`), so `id: 0` passes V1's decoder. Only filenames require `> 0` (`bundle.rs:243`). Lines 50-52 correctly decide table repair with V1's own decoder, so the outcome is only an unmatchable row omitted as InvalidIdentity. The sentence still misstates the type.
+
+3. **Some `source_repair` rows have no native field to point at.** Lines 53-55 tag every native-mapped leaf of a selected row in a rejected table. A `Normalized` row needs a destination that resolves to a native value (`report.rs:938-940`). When the frame resets a crop or loop to `None` (lines 117-118, 126-130), leaves such as `crop.start` have no native field. The frame doesn't say whether those rows target the parent field (which resolves to `null`). An implementer can fill this in.
+
+4. **The ledger's "strict conformance" doesn't match the 10A document's wording.** `phase-10a-legacy-sample-assets.md:72` and `:115` say "**Ordinary** admission refuses those conflicts". The ledger now calls that same path "strict source-conformance adapters … not the ordinary importer". Neither text links to the other, and 10A never uses the word "strict". Someone reading only 10A could take its "ordinary admission" as the importer rule.
+
+5. **Formatting: two ledger paragraphs run together.** `state-ownership.md:669` follows `:668` with no blank line. The STATE-0056 text therefore renders as part of the STATE-0040 processor-rack paragraph.
+
+6. **Outside the requested scope, in the same uncommitted change:** `phase-10d-work.md:1178` says "Four actual application V1 controls". It then lists five, and `best_effort_sample_library.rs` has five tests (lines 81, 135, 179, 212, 273). Line 1181 also says "SourcePlayer"; the V1 type is `SamplePlayer`.

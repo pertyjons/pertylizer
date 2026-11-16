@@ -1,0 +1,23 @@
+I found **no blockers**. The code does what the scope claims, and nothing I found would stop acceptance under the stopping rule. I did not run any commands, so the targeted tests, Clippy and fmt results are still yours to read. I edited nothing.
+
+## What holds
+
+- **Order of operations:** the sampling section is checked against the original references before anything is removed (`portability.rs:102`). So a missing original, or one stored under the wrong encoding, still fails and is not cleaned up by `Redact`. After removal, the whole document is validated again against the selected assets (`:133-135`). That is what refuses a bad root, such as an unknown default tuning.
+- **Every field handled:** `SampleAsset` and `SampleSource` are destructured field by field, and the match on `SampleOrigin` covers every variant. `path_hint` is the only path carrier anywhere in `synth_project_v2/src`, and the redaction clears it. Recorded imports create `Recorded {}` with no source bytes (`audio_import/material.rs:135`).
+- **Asset closure:** it is built the same way as the Application capture (`revision.rs:407`), and `encode_envelope` independently refuses any closure that doesn't match (`format.rs:331`). Assets the image keeps share the same `Arc`s as the input, so PCM bytes are not copied.
+- **Retained-output grant:** it charges the returned document, the selected assets (with no discount for shared assets) and the report's reserved capacity. The report never outgrows the 2×N capacity reserved up front, so filling it never allocates again.
+- **No persistence change:** nothing is serialized, no schema or version changes, and no saved-marker authority is created. `ProvenanceRedaction` and the policy enum have no `Serialize`. The ID-sorted sample order keeps the report deterministic.
+- **ADR-0017 and the spec:** all referenced assets are embedded, and missing or corrupt content is refused. Provenance is never used to look up files. `Redact` drops provenance that ADR-0017 says to "preserve", but only in an explicit, reported export copy. The master plan requires that redaction policy (`master-plan.md:2252-2254`, `:2328`), so I read this as within scope rather than a contradiction.
+
+## Non-blocking findings
+
+1. **The frame leaves out a refusal case the code has.** Frame lines 6263-6264 say the grant bounds the returned document, leases and report. The code also refuses up front when the incoming DTO plus the largest possible report exceed the grant (`portability.rs:94-99`). So a redacted image that would fit can still be refused. The rustdoc says this; the frame doesn't.
+2. **The frame's status and wording are out of date.** "Implementation, controls and independent final-artifact review follow" (line 6265) is now partly done and should record the outcome once the gates finish. "Separate owned candidate image" (line 6251) should be "validated document image": the function returns a `ProjectDocument`.
+3. **The frame doesn't cite its authority.** It doesn't name the master-plan clauses behind the redaction or explain how `Redact` fits ADR-0017's "preserve provenance" clause. Adding that would save the next reader my reasoning above.
+4. **The report contains a fingerprint of the removed private file.** `OriginalSourceBytes { asset }` holds the SHA-256 of the removed bytes. It is not persisted and is not a path. But anything that displays or logs the report shows a content hash that could confirm a guess about the file. Consider documenting this, or saying it is intended.
+5. **Test gaps:**
+   - Nothing tests the up-front refusal itself: an input that is over the grant while its redacted output would fit.
+   - No test has two or more samples, so report order and duplicate entries for a shared original are unpinned.
+   - No negative test covers an original reference that points at a PCM asset (wrong encoding).
+   - `zero_retained_grant_refuses_without_mutating_source_data` passes `candidate.clone()` by value, so its "unchanged candidate" assertion can't fail. Only the asset check means anything.
+6. **New root fields aren't forced through review.** Field-by-field coverage stops at the sample level. If a provenance field is later added elsewhere in `ProjectCandidate` (for example, recording device metadata), nothing makes portable export consider it. A short note, or a destructuring guard, would close that gap.

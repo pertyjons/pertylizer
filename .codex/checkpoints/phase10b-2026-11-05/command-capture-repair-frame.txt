@@ -1,0 +1,67 @@
+FOCUSED REREAD of the4blocking+2minor findings from terminal0 process whose
+review REJECTED original proof. Log phase10b-group-command-capture-review-2026-11-05.log
+adjacent; originalframe historical/notqualified. Findings read/reported BEFORE
+repair. Current5file scope in command-capture-repair-paths.json/frozenhashadjacent.
+WholeALL10B remainsactive, no10C-E, no publicgroupcompile/nativebackend qualification.
+No sourceedits while reader runs, no implementation delegation. No commit.
+
+1 Replace constant-fed rawEpoch oracle with actual raw-owner API/dataflow.
+New production SimulatedNoteRecorder.software_stamp(nominal,origin) derives epoch
+from its OWN existing epochfield, refuses nonsoftwareowner provenance. No field,
+extra plan cache, allocation, ownerlayout/fee/dependency/persisted/wire change.
+Method sits in existingmixedfeatureimpl. Rawstamp factory is used by actual test
+hostrecord(), which now TAKES NO epoch argument. Newunit tests actualsoftware vs
+fixtureowner refusal, noalloc, no publicationsequence mutation. This is a read-only
+factory, not publication/admission authority; publish still enforces provenance/
+sourceepoch and other checks.
+Resettest now stagesonlynewON540 whileSealed; creates+publishes oldOFF560/561 and
+newOFF580 AFTER commit has moved actualcontrol.epoch to newEpoch. Hoststampderives
+from actualrawowner at that point, not manually suppliedexpectedconstant. It also
+attempts actualpublish with currentNEWSoundEpoch on an originalpacket and proves
+ForeignEpoch with unchangedactualsourceSequence before properowner-stamp publish.
+All6finalrecords remain oldRawEpoch. This qualifies this explicit testhost workflow
+and enginefactory; NOT a productionNative host, canonicalproject mapping, hardware
+clock or concurrent rawInputCaptureAudio proof. Rawowner is actual serial recorder.
+
+2 Reset runs twice: delayoneACTUALnewreport oroneACTUALresetSplit. Preserve those
+originalpayloads in host-owned outcomes; stop+fence raw before reconciliation,
+resultrefuses while4outcomespending. ResolveallBUTchosenone, resultSTILLrefuses.
+Onlylastactualpayload resolves ->Complete. This isolates both report and split
+pendinggate rather than relying on otherpendingmetadata. No fabricated outcomes.
+
+3 Observe oldplanANDoldepoch AFTER actualFading opened/receipt exists and BEFORE
+commit, then actualnewplan/newepoch AFTERcommit. EarlierbeforeB checkretained.
+
+4 Observe actualsource capacities, notmerelyfixtureconstant: group_rig asserts
+actualLiveRangeMinter.instrument_policy_plan ==actualboundPlanId; liveandcompiled
+actualspanlen2; bothminters pristine (no mint/live/retired andALLfreegeneration0).
+Assertactualplan grants LiveA1/LiveB1/CompiledA1 with AdistinctB. Existingcompiled
+pristine testgetter now delegates sameoldbody toRangeMinter; test-onlylivegetter
+uses SAMEbody and is cfgtest+mixedfeature. No shippingfield/hotbehavior change.
+SecondA sourcegroup denial can no longer be reproduced by a no-policy one-index
+minter; spareB is observed as a positive plan grant beside the bound live policy; compiledA is observed in the plan with a fresh compiled span, not as a direct compiled-policy observation.
+
+5 Initialreports found by actualpacketIDs, notpositions. CaptureactualoldNoteIdentity
+and source'sactualhandleOccurrence, observeaudiooccurrence table Sounding THAT
+identity. ActualFadingreceipt must contain Tombstoned exactoldbinding/occurrence;
+coldretiredhandle class must be EXACTsameexpectedend for acceptedsourcepacket.
+No wildcard identity/handle correlation remains at this boundary.
+
+6 Scope correction, no invented join-gated API:
+Test2 observesactualjoinedcustody matching5/6pendingpacketIDs and then invokes
+GENERIC rawclose_software. The rawmethod intentionally doesn't consume joined
+teardown. This test DOESNOT prove a join-driven/perpacket recovery API or typed
+final-source-loan enforcement. It proves: afterthishostactuallyjoins, genericraw
+closurepreservescompleteperformedinput+anyknownreport andmarksremainingmetadata
+unknown, never inferringpacketoutcomes fromaggregatecounter. Fullnativeowner
+join/final-loan/ledger gating remains REQUIRED unfinished10B work. Originalphrase
+"joined ack-loss closure" was overbroad; don't reinterpret as coupledproductionAPI.
+Type corrected: actualSimulatedNoteRecorder::prepare_software, no nonexistent
+SoftwareNoteRecorder type. Raw/audition independence remains intentional.
+
+Current revised3bridge tests+newstamp test terminal0; mixedalltargetsClippy0;
+full regression/MSRV/evidence reruns running. OriginalFENCE stays. Originalrequired
+nativePCMsuccess remainspreviouslyRED atsecondinstrument binding, no workaround.
+Remainingfullmixedfees/NativeNotes/projectcommit/projection/recovery/all8exits/
+finalcompleterepogate stillrequired. Review only repairs/interactions/newfactory
+and testintrospection, notfullunrelatedWIP. No fixes/delegation; reportdefectsonly.

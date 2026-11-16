@@ -1,0 +1,33 @@
+FOCUSED REVIEW OF ACTUAL APPLICATION CONSUMER ONLY.
+Prior focusedreview phase10b-group-command-capture-focused-2026-11-05.log accepted
+all4blocking proofrepairs and2minorfindings, noblockers. Its2newnonblockingnotes
+were read/reported BEFORE this follow-up. Fullsource proof neednotbereviewedagain.
+Sourcehashes command-capture-consumer.txt;6filepathlistadjacent,5earliercodefiles
+UNCHANGED from acceptedfocusedsource. Onlynewcodeis actualapplicationconsumer:
+crates/pertylizer/src/lowering/mixed/recording.rs.
+
+Codechange: existingMixedRecording.publish previously built
+CaptureStamp::software_arrival(self.epoch,at,origin). Now aftersame service(at),
+it calls self.recorder.software_stamp(at,origin).map_err(preparation)?, thenpasses
+thatstamp to same actualrecorder.publish withsameconnection,input,SoftwarePending
+packet. RemoveunusedCaptureStampimport. No callorder/sourceID/lifetime/take/trace
+orstructlayout/fee/dependency/feature/serialization change. Existingprepare ALWAYS
+calls SimulatedNoteRecorder.prepare_software using originalepoch and sourcepair;
+itsrawowner.epoch field never reassigns. Existingparentself.epoch stillusedfor
+armwindow/fences, same immutableinitialepoch; not a soundepochcache. Nonewcache.
+This actualexternalconsumer justifies pubsoftware_stamp: Coremethodcaller isnow
+in applicationcrate, notjusttests. No made-up futureexternalconsumer justification.
+Noproductionmethod/dependencyedge beyondexisting opt-inv2-mixed-app route.
+
+Othernote: originalfalsifier wording overclaimedcompiledpolicyobservation.
+Correctscope: Livepolicyplan+actualspan2+pristine checked, planLiveA1/B1/CompiledA1
+positive; compiledminterspan2+pristine checked. ThisdoesNOTdirectlyobservecompiled
+policyidentity. Thatclaim isnotneeded forliveproducer groupdenialfalsifier, and
+prior directminter tests independentlycheckcompiled groupbehavior. No code weakened.
+
+Check onlythisapp->acceptedCorefactory seam againstCLAUDE.md invariants, including
+mode/epoch/callorder/errors/featureavailability. Expectedno behavior change while
+parentandrecorderinitialepochs match, withownedrawepoch authorityatpublication.
+HeadlessproductmixedClippy/allloweringtests/MSRVcheck running; actualcodeauthoritative.
+Reportdefectsonly; do notfix/delegate orrestartbroadproofreview. Whole10B active,
+noNativebackend/publicgroupqualification, allpreviousfullscopeexclusionsremain.

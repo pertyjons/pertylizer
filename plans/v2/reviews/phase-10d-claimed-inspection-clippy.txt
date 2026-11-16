@@ -1,0 +1,3 @@
+   Compiling pertylizer v0.317.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/pertylizer)
+    Checking synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 13.34s

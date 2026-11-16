@@ -15,10 +15,19 @@ use crate::{
     values::ProjectColor,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "f64", into = "f64")]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(into = "f64")]
 #[must_use]
 pub struct TempoBpm(f64);
+impl<'de> Deserialize<'de> for TempoBpm {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+        // Native binary64 values use the original JSON number lexeme. The
+        // feature-dependent fast JSON float parser need not round-trip f64.
+        let value = raw.get().parse::<f64>().map_err(serde::de::Error::custom)?;
+        Self::try_from(value).map_err(serde::de::Error::custom)
+    }
+}
 impl TempoBpm {
     pub const fn as_f64(self) -> f64 {
         self.0

@@ -1,0 +1,47 @@
+{
+  "scope": "Ad hoc serialization/digest feature probe; no arbitrary_precision native reader qualification or Phase 10D exit",
+  "serde_json_version": "1.0.151",
+  "fixture": "crates/synth_project_v2/tests/support/note_rack_fixture.rs",
+  "fixture_sha256": "7b507f5767067e3a971f18dc5bfb4bb870106520e86bfc742425a98ee22a80f6",
+  "probe_source": "#[path = \"/home/per/github/pertylizer/crates/synth_project_v2/tests/support/note_rack_fixture.rs\"]\nmod fixture;\nuse synth_project_v2::{format::*, json::*, values::GlideTime};\nfn main() {\n    let (mut candidate, assets) = fixture::fixture();\n    candidate.default_glide = GlideTime::try_from(synth_core::Seconds::new(0.1)).unwrap();\n    let document = candidate.validate(&assets).unwrap();\n    let limits = CanonicalJsonLimits {bytes: CanonicalJsonBytes::new(1_000_000), depth: CanonicalJsonDepth::MAX};\n    let encoded = encode_envelope(&document, &assets, limits).unwrap();\n    match DecodedEnvelope::decode(&encoded, limits).and_then(|value| value.validate(&assets)) {\n        Ok(decoded) => assert_eq!(document, decoded),\n        Err(error) => {\n            eprintln!(\"Native read refused under this feature configuration: {error}\");\n            let text = serde_json::to_string(&document).unwrap();\n            if let Err(error) = synth_project_v2::document::ProjectDocument::decode_json(&text, &assets, limits) {\n                eprintln!(\"Existing canonical admission result: {error}\");\n            }\n        },\n    }\n    println!(\"{:?}\", SemanticProjectDigest::of(&document).unwrap().bytes());\n    println!(\"{encoded}\");\n}\n",
+  "manifest": "[package]\nname = \"pertylizer_10d_serde_feature_probe\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n[workspace]\n[features]\npreserve-order = [\"serde_json/preserve_order\"]\narbitrary-precision = [\"serde_json/arbitrary_precision\"]\n[dependencies]\nsynth_project_v2 = { path = \"/home/per/github/pertylizer/crates/synth_project_v2\" }\nsynth_core = { path = \"/home/per/github/pertylizer/crates/synth_core\" }\nserde_json = { version = \"=1.0.151\", features = [\"raw_value\"] }\n",
+  "commands": [
+    "cargo run --quiet --manifest-path <temporary-probe>/Cargo.toml --target-dir <temporary-target>",
+    "cargo run --quiet --manifest-path <temporary-probe>/Cargo.toml --target-dir <temporary-target> --features preserve-order",
+    "cargo run --quiet --manifest-path <temporary-probe>/Cargo.toml --target-dir <temporary-target> --features arbitrary-precision",
+    "cargo run --quiet --manifest-path <temporary-probe>/Cargo.toml --target-dir <temporary-target> --features preserve-order,arbitrary-precision"
+  ],
+  "outcomes": {
+    "default": {
+      "output_sha256": "fb7ef45443bef3aa1a72dba001d3fa4c61212c19573ba4dd6fbfba3567659afc",
+      "read_diagnostic": ""
+    },
+    "preserve-order": {
+      "output_sha256": "fb7ef45443bef3aa1a72dba001d3fa4c61212c19573ba4dd6fbfba3567659afc",
+      "read_diagnostic": ""
+    },
+    "arbitrary-precision": {
+      "output_sha256": "fb7ef45443bef3aa1a72dba001d3fa4c61212c19573ba4dd6fbfba3567659afc",
+      "read_diagnostic": "Native read refused under this feature configuration: native envelope JSON: invalid type: map, expected f32 at line 1 column 402\nExisting canonical admission result: canonical JSON at tunings[0].scale.degrees[0]: invalid type: map, expected f32 at line 1 column 402\n"
+    },
+    "preserve-order,arbitrary-precision": {
+      "output_sha256": "fb7ef45443bef3aa1a72dba001d3fa4c61212c19573ba4dd6fbfba3567659afc",
+      "read_diagnostic": "Native read refused under this feature configuration: native envelope JSON: invalid type: map, expected f32 at line 1 column 402\nExisting canonical admission result: canonical JSON at tunings[0].scale.degrees[0]: invalid type: map, expected f32 at line 1 column 402\n"
+    }
+  },
+  "source_hashes": {
+    "crates/pertylizer/tests/support/canonical_save.rs": "afba10e67bd3786d961ae11ead0eb3da1787cc46dfa6aa9744d6479ce31e8368",
+    "crates/synth_project_v2/src/authoring/save.rs": "ae3c6e41fc367a2372d171d9d7175e720629f2fc2f39ca4803e122acc47d8cf8",
+    "crates/synth_project_v2/src/authoring/save/lifecycle.rs": "5addc4ddcb686b583a686035de62e6bd41060594d33c68bce911e3dc8e6ad913",
+    "crates/synth_project_v2/src/authoring/save/publication.rs": "7a64ac212b6df46e8ade5a083d08a2367ab2dab3d7bafefb7f065b6b1f879bda",
+    "crates/synth_project_v2/src/authoring/save/tests.rs": "952fae2c4ab908da6cd31e670525baacad851945a3a3938f8932aeff1f140f92",
+    "crates/synth_project_v2/src/authoring/save/types.rs": "3c03138349acfcb9c2c44f6d629045913723f52ecf177d632d9d049b58b3f697",
+    "crates/synth_project_v2/src/json.rs": "2fe3f63e9e9bb914fcdf636facda3da868c7ff000cde6283ef9e7b3453834085",
+    "crates/synth_project_v2/src/json/preflight.rs": "208c706ac3f93f7a545adc3a4a522b127ef2dcce0605f0f133d87ad0803af8b5",
+    "crates/synth_project_v2/src/lib.rs": "bb07193e2746fef64475e3d7ed3bb60cb8c4c05a688c1a60d3419793ba016484",
+    "crates/synth_project_v2/tests/fixtures/serialization_probe/src/strict_json.rs": "849ff917b686c19f3ada357768d065f653878b1a87f604155fd6902f04cfb3c7",
+    "crates/synth_project_v2/src/format.rs": "e1240a16c7f47c39ccf923c2967a6c3e57e61226710669e49ff177e705c6a65a",
+    "crates/synth_project_v2/tests/format.rs": "63a8c41a53743bd1b4e8d120d04d72daf9025e2b5d25b0e70222bd1af4a3a003"
+  },
+  "interpretation": "All four encodings and document digests match. Default and preserve_order read successfully. Both arbitrary_precision builds refuse the same tuning value in both the native envelope and preexisting canonical JSON boundary. No successful arbitrary_precision round trip is claimed."
+}

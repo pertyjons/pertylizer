@@ -1,0 +1,42 @@
+I found one blocking defect in the track set and one missing set of test controls. The return-set repairs pass this reread. I only read files, as you asked: no shell, so I didn't run any tests. Nothing in the work log claims the latest owner-set runs passed.
+
+## Track set: blocking
+
+**1. A new automation track can reuse a reserved ID left behind by an omitted owner of a different kind.**
+- `track_set.rs:76-80` rejects an automation track only if its ID is in `source_tracks`. That set holds only reserved track IDs (`:121`, `:147`).
+- One allocation batch gives out IDs for every kind of owner, so they all draw from the same number sequence (`reservations.rs:78-98`). Native validation (`identity_table.rs:154-161`) only checks the high-water mark and duplicates among entities that are still in the document.
+- So an automation `TrackId` can reuse the reserved number of any owner that is no longer in the final document and still pass both checks. That covers an omitted instrument (and its patch, channel or graph IDs), pattern, section, note graph or mod graph. `TrackId::try_from(u64)` is public (`identity.rs:148-153`), so nothing in the types prevents this.
+- This doesn't meet the scope you set ("without reusing any source reservation"). It also falls short of the precedent the master-bus review accepted: `global_effects.rs:243-281` checks against every reserved ID of every kind, including omitted owners.
+- The work log's wording ("any reserved source track ID") matches the code but is the narrower contract.
+- The only reuse control (`project_track_set.rs:184-218`) uses an omitted track's own ID. No test covers reuse across kinds.
+
+## Track set: needed before delivery
+
+**2. Most of the final-report falsifiers have no test.** The code does reject each case: role and set at `track_set.rs:57-89`, value through `ConvertedProjectTrackControls::emit_checked`, source at `:53`, budget through `report.record`. But `project_track_set.rs` only tests reordering (`:222-233`) and reusing a track ID (`:184-218`). Nothing tests:
+- removing or adding an instrument track;
+- changing a retained instrument's roles after preparation (the work log names "a changed retained track set or instance roles still finishing a report" as a falsifier);
+- a changed value;
+- a foreign source;
+- an exhausted budget.
+
+The return set has the matching case loop at `project_return_set.rs:225-253`.
+
+Smaller optional gaps: the empty-pool preflight test changes only one of the five instrument roles (the channel), and there is no stale-authority (`AllocationContext`) case on an empty track pool.
+
+## Track set: checked and correct
+- **Instrument checks on an empty pool:** the original batch and the instrument roles are checked before the pool lookup (`track_set.rs:108-117`).
+- **Shared role helper:** `retained_instruments` builds no source track identity, checks all five roles plus duplicates, and the per-track converter reuses it.
+- **Omissions:** every member of an ID collision is omitted, and no ID is reserved for any of them. An invalid mode omits its own track, but that track's ID is still recorded before conversion (`:147`). It is reported as `InvalidTopology` and no instrument allocation is invented. V1 `mode` is required with only `Polyphonic` (`track.rs:157-192`), which matches.
+- **Shared instruments:** shared instrument references and each track's own mix are kept, and the instruments slice is not changed.
+- **Order and pool:** the order of source tracks is kept (automation tracks are filtered out before comparing). A missing, null or invalid-parent tracks pool fails with `Pool`.
+
+## Return-set focused reread: no defects
+- **Order is checked:** `return_set.rs:61-71` compares the final return IDs, in order, against the saved `order`. The doc comment at `:96-98` now matches that. The construction test keeps source order, and reversing the returns poisons the report (case 5, `project_return_set.rs:236`). Before this change it finished with every row `Exact`.
+- **Empty-pool evidence is exact:**
+  - Each of the four cases finds exactly one row at the exact path.
+  - Each row captures `[]` and points at `/returns`.
+  - The present-empty case must be `Exact`.
+  - The other cases must use the `v1_return_pool_empty_v1` policy, with `NativeDefault` only for the null pool.
+  - The test name now says "dispositions", not "policies".
+- **Positional Song:** the field order in the test (`:120-135`) matches V1 `Song` field order 0-13 (`song.rs:360-390`). `sections` is filled with `[]` because V1 skips it when serializing an empty list. The test calls the actual V1 decoder and unwraps the result (`:147`). The census puts return buses at position 15 (`census.rs:61`), so a 14-element Song gives `Absent`, anchored at `/song`.
+- **Old review item 6:** the disposition match is now exhaustive (`:131-133`), and the `PoolParent` message now says full Song admission belongs to its parent producer.

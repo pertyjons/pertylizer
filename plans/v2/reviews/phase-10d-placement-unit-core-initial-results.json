@@ -1,0 +1,99 @@
+{
+  "scope": "19-command core gate after reviewed placement-loop source payload repair",
+  "runner_pid": 2742773,
+  "TMPDIR": "/home/per/.cache/pertylizer-10d-core-tmp-29cl5zqo",
+  "commands": [
+    {
+      "index": 1,
+      "command": [
+        "python3",
+        "-B",
+        "scripts/check_v2_docs.py",
+        "--evidence"
+      ],
+      "started_at": "2026-11-09T05:22:53.424754+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/01.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:23:11.697843+00:00"
+    },
+    {
+      "index": 2,
+      "command": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "scripts/test_check_v2_docs.py"
+      ],
+      "started_at": "2026-11-09T05:23:11.697993+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/02.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:23:11.976355+00:00"
+    },
+    {
+      "index": 3,
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "started_at": "2026-11-09T05:23:11.976514+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/03.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:23:20.957325+00:00"
+    },
+    {
+      "index": 4,
+      "command": [
+        "cargo",
+        "build",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T05:23:20.957481+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/04.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:23:54.072809+00:00"
+    },
+    {
+      "index": 5,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets"
+      ],
+      "started_at": "2026-11-09T05:23:54.072968+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/05.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:24:04.425731+00:00"
+    },
+    {
+      "index": 6,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "pertylizer",
+        "--all-targets",
+        "--features",
+        "v2-lowering"
+      ],
+      "started_at": "2026-11-09T05:24:04.425911+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/06.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T05:24:09.016338+00:00"
+    },
+    {
+      "index": 7,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T05:24:09.016501+00:00",
+      "log": "/tmp/pertylizer-10d-placement-unit-core-gate/07.log",
+      "exit_code": 101,
+      "finished_at": "2026-11-09T05:28:11.766841+00:00"
+    }
+  ]
+}

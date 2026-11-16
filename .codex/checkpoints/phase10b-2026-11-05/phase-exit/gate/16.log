@@ -1,0 +1,8 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running tests/recording_exact.rs (target/debug/deps/recording_exact-58b59fc4c2bf85c6)
+
+running 1 test
+test exact_recorder_pairs_overlaps_maps_original_ticks_and_keeps_signed_native_errors ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

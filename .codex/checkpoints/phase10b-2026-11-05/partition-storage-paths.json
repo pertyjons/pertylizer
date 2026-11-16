@@ -1,0 +1,8 @@
+[
+  "crates/synth_engine_v2/src/host/mixed_targets.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/storage.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/partition_original.rs",
+  "crates/synth_engine_v2/src/host/mixed_targets/partition_storage_tests.rs",
+  "crates/synth_engine_v2/src/compile/storage.rs",
+  "crates/synth_engine_v2/src/identity.rs"
+]

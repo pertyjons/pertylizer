@@ -1,0 +1,10 @@
+{
+  "crates/synth_project_v2/src/authoring/operations.rs": "a41f5dc818f648cb60262d54b43e52d7e27e3cc14d6b9bf9c89a52760300f26a",
+  "crates/synth_project_v2/src/authoring/operations/audit.rs": "206fec0531a3d9d002392b0011ebb4d3e94fe393e044865f00e31a2f59fd4d11",
+  "crates/synth_project_v2/src/authoring/operations/edits/probes.rs": "7de4c6d04d252d408277224efa59ddace0b094a5659182e0bc7374076ae8afa9",
+  "crates/synth_project_v2/src/authoring/operations/factories.rs": "289421dfa74e04b5665bd457fef904a14352e5692a0409b0c3f0a9edace3559e",
+  "crates/synth_project_v2/src/authoring/operations/replacement.rs": "8f5cd58765fc4b9b8f154d41941c709c706dd07977fed242c324c0b108933aa4",
+  "crates/synth_project_v2/tests/support/operation_edit_cases.rs": "01f5b7d5b49dc9dc8a26116dd96362f1978fdd07b06c5c99fd110057c89bd27a",
+  "crates/synth_project_v2/tests/support/owned_patch_application.rs": "8b5492e00b24b5b414727acf11a59333e3f5e3e209492b145a88c359a7cfb0ea",
+  "plans/v2/phase-10b-completion-frame.md": "141ee977cb1c499886f54ad81a9448c615504c3d1d69166c737f99b59af794da"
+}

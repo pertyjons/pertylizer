@@ -120,11 +120,14 @@ impl<P, B: CaptureRuntimeBackend<P>> RecordingOwner<P, B> {
         let Some(input) = self.application.queued_runtime_input()? else {
             return Ok(None);
         };
-        let grant = self.backend.reserve_compilation(input)?;
+        let reservation = self.backend.reserve_compilation(input)?;
         let Some(ticket) = self.application.begin_compilation()? else {
             return Ok(None);
         };
-        let outcome = self.backend.compile_runtime(&ticket, grant);
+        let outcome = match reservation {
+            RuntimeReservation::Reserved(grant) => self.backend.compile_runtime(&ticket, grant),
+            RuntimeReservation::Refused(diagnostics) => Err(diagnostics),
+        };
         Ok(Some(self.application.finish_compilation(ticket, outcome)?))
     }
     pub fn prepare_runtime_activation(&mut self) -> Result<bool, RecordingError> {
@@ -135,9 +138,17 @@ impl<P, B: CaptureRuntimeBackend<P>> RecordingOwner<P, B> {
         let Some(input) = self.application.prepared_runtime_input()? else {
             return Ok(false);
         };
-        let grant = self.backend.reserve_activation(input, &current)?;
+        let reservation = self.backend.reserve_activation(input, &current)?;
         let Some(request) = self.application.take_activation()? else {
             return Ok(false);
+        };
+        let grant = match reservation {
+            RuntimeReservation::Reserved(grant) => grant,
+            RuntimeReservation::Refused(diagnostics) => {
+                let (_, token) = request.into_parts();
+                self.application.refuse_activation(token, diagnostics)?;
+                return Ok(false);
+            }
         };
         let current = self.application.read();
         match self.backend.prepare_runtime(request, grant, &current) {

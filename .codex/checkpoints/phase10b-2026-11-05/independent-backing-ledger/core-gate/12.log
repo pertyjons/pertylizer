@@ -1,0 +1,36 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+   Doc-tests synth_engine_v2
+
+running 1 test
+test crates/synth_engine_v2/src/lib.rs - (line 52) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 22 tests
+test crates/synth_engine_v2/src/recording/notes/projection.rs - recording::notes::projection::SimulatedNoteRecorder::project_notes (line 143) - compile fail ... ok
+test crates/synth_engine_v2/src/logical.rs - logical::LogicalNodeMap (line 81) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1537) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream::prepare_initial (line 4456) - compile fail ... ok
+test crates/synth_engine_v2/src/tempo/projection.rs - tempo::projection::CollapsedInterval (line 113) - compile fail ... ok
+test crates/synth_engine_v2/src/plan.rs - plan::ParameterRow (line 211) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1543) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1548) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream::prepare_initial (line 4464) - compile fail ... ok
+test crates/synth_engine_v2/src/recording/notes/projection.rs - recording::notes::projection::SimulatedNoteRecorder::project_notes (line 153) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedPrepared (line 1568) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1553) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3386) - compile fail ... ok
+test crates/synth_engine_v2/src/tempo/projection.rs - tempo::projection::ProjectedInterval (line 81) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedPrepared (line 1574) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedPrepared (line 1579) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed/transfer.rs - stream::mixed::transfer::MixedTransferControl (line 1678) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs - stream::mixed::transfer::bridge::MixedBridgeRetiredControl (line 1099) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs - stream::mixed::transfer::bridge::MixedBridgeControl (line 1741) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3381) - compile fail ... ok
+test crates/synth_engine_v2/src/logical/derived.rs - logical::derived::DerivedNodeIdentity (line 141) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3395) - compile fail ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+all doctests ran in 0.29s; merged doctests compilation took 0.22s

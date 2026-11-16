@@ -1,0 +1,43 @@
+[
+  {
+    "command": [
+      "cargo",
+      "fmt",
+      "--check"
+    ],
+    "exit": 0,
+    "seconds": 6.945727109909058,
+    "log": "00.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "clippy",
+      "--workspace",
+      "--all-targets"
+    ],
+    "exit": 0,
+    "seconds": 0.7312936782836914,
+    "log": "01.log"
+  },
+  {
+    "command": [
+      "cargo",
+      "test",
+      "--workspace"
+    ],
+    "exit": 101,
+    "seconds": 30.1151180267334,
+    "log": "02.log"
+  },
+  {
+    "command": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "exit": 0,
+    "seconds": 0.055663347244262695,
+    "log": "03.log"
+  }
+]

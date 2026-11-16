@@ -1,0 +1,82 @@
+AUTHOR FRAME — actual finite software PCM integration, not whole10B acceptance.
+Prior V2+V3 confirmation design selects unique report +charged immutable read views.
+No unsafe, persisted/wire meaning, manifest/shipping-edge or feature/build change.
+Host STILL tests/support. Production placement, note path, audio replace and explicit
+partial recovery remain required, not permanently refused out of requested scope.
+
+Implemented falsifiable scope:
+- NativeBackend.Context RecordingIntent<private NativePcmEvidence>; ArmInput finite
+  caller-owned PCM/rate/layout +explicit frame trims only. No plan/epoch/map/anchor/
+  view/raw source capability from caller. NotesUnavailable only denies while actual
+  note path remains unfinished. Input Stop explicitly interrupts/removes same raw.
+- prepare_arm first calls source_confirmation (own ledger +original work +saved
+  prepublication binding +qualified and no pending/physical transition), requires
+  actual Playing anchor and SAME compiled NativeProgram tempo map/source snapshot.
+  Maps canonical source selection through actual map.position_of +anchor.time_of,
+  validates future interval/geometry/finite samples/rate/coverage and pure Core
+  quote. No copies/clones/allocations before RecordingOwner reserves row.
+- PreparedArm stores original scalar Work/session/native binding/clock and private
+  source selection/request. Prepare+install is ONE EXCLUSIVE RecordingOwner.arm
+  call; coordinator cannot mutate between. At install rechecks current same work,
+  own ledger, original saved binding, exact clock, no packet/phase or attached raw.
+  Clones original active view/source and actual compiled map ONLY AFTER grant.
+- Raw construction via actual Core SessionControl.prepare_projected_pcm_capture
+  and SessionAudio.attach_pcm_capture. Validate prepared actual plan/epoch and seal
+  actual source_generation before registration. Source ID is not a slot index.
+- Two fixed registry slots in charged Self; backend NativeTakeId counter never
+  reuses/resets, distinct from row generation and actual Core source generation.
+  Every accepted source counted in every state, no hidden view/raw cache. Removed
+  unused family cold_pcm placeholder cells; family.has_retained_pcm reads actual
+  attachment. Scalar/read-only status and raw validation, not fake completion.
+- Prospective raw charge includes Core conservative construction, full input Vec
+  capacity (overlap), full source snapshot, independent read-view backing and arm
+  header. No all-remaining-budget grant. Entire backend fixed registry/header in
+  base; raw per-row charge held until disposal. Core custody separately enforces
+  actual shared bytes/results across prepared/attached/detached owners.
+- Cold collect always attempts terminal detach before any runtime release. Find
+  registered SAME source generation +empty destination, validate plan/epoch/
+  window/format, borrow destination BEFORE taking raw. Unknown/missing destination
+  leaves raw attached, faults/unqualifies host and blocks release. No raw loss.
+  Actual Core reset keeps old take attached to installed audio; cold registry move
+  preserves original binding/view/data. Runtime end may release P/Core with paid
+  detached source rows remaining. Any source slot blocks bind/reconstruction.
+- Private evidence constructor requires actual Complete descriptor chain, original
+  slot source generation/plan/epoch/window/format, original view/source revision,
+  own ledger and owner/session binding; uses RAW retained projection anchor/map,
+  not current active observation. Complete A1 row may project after A2/end with
+  original A1 view. No generic trait or equal revision is native certification.
+- CanonicalPcmStorageQuote composes existing PcmShape.byte_length and supported Arc
+  body; canonical pcm_lease_bounded preflights construction, validates samples,
+  checks Vec granted capacity before writes, and reuses SAME encoder. Original
+  from_pcm is unchanged in behavior/encoding. Full retained plus conservative
+  extra encoded population for Vec->Box, no allocator metadata/OS guarantee.
+- Common row/draft/evidence pins now use NEW retained_pin_bytes backed by complete
+  ProjectSnapshot.retained_storage_bytes. Existing pin_bytes stays LOGICAL encoded
+  admission in candidate/minimum checks; never silently relabel it physical.
+- Projection checks complete construction bound against reduced audio projection
+  grant BEFORE canonical copy, prices full snapshot/view/E/PCM, builds original
+  nominal endpoints +Core forward-frame residual convention (selected-position
+  minus observed-position; e.g start+1 ->-1). Box separately priced by common owner.
+- Final source reservation independently checks exact current quality and all
+  actual sources quiescent, returns exclusive &mut backend loan, no allocation/
+  mutation/owner drop; held through canonical publish. Raw slots disposed before
+  owner refunds row; exact software source cannot publish after terminal state.
+
+Witnesses: canonical quote exact/minus1 and real allocations/bits across shapes;
+actual managed PCM commit both mix policies, mono/stereo, callbacks1/17/64/256,
+44.1kHz120BPM interval16..32 with trims1: nominal369..734, residual-1/+1 and exact
+selected original bits; construction<=raw grant and final publish zero allocation;
+actual Stop, running reset and actual render fault preserve raw/quality; completed
+A1 survives same-revision A2/end then atomic commit and lost-ack replay; invalid
+input pre-source denial/no allocations/no role/row changes; two retained sources,
+full row refusal, runtime end permitted but close/new session denied until BOTH
+explicitly disposed; aggregate exact/minus1 before native copies; whole Drop at
+armed/active/complete/projected/committed stages. More native binding/ledger/
+transition negatives still required before full native-host qualification.
+
+Stopping rule: false claim, ownership/fee/authority hole or contradiction blocks
+scope acceptance; optional implementation detail does not. All10B streams/eight
+exits/final complete gate/review/evidence audit remain. Stop before10C-E.
+Review itself must not delegate. User forbids Gemini/agy (durable frame records
+this); use Claude when available, otherwise explicit fresh Codex family waiver
+under AGENTS, never call it different-family independence or use for main/release.

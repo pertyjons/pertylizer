@@ -1,0 +1,13 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 10.53s
+     Running tests/project_root_composition.rs (target/debug/build/synth_project_v2/478a99fa585d94ea/out/project_root_composition-478a99fa585d94ea)
+
+running 5 tests
+test complete_conversion::resource_review_mod_grid_compound_sampler_reference_has_complete_dispositions ... ok
+test complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions ... ok
+test complete_conversion::resource_review_metadata_omissions_keep_native_values_and_exact_child_originals ... ok
+test complete_conversion::resource_review_invalid_metadata_compounds_and_empty_tables_have_leaf_dispositions ... ok
+test complete_conversion::resource_review_invalid_root_and_grid_sampler_compounds_preserve_fallback_and_originals ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.36s
+

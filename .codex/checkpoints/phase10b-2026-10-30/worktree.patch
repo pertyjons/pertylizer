@@ -1,0 +1,2804 @@
+diff --git a/crates/pertylizer/examples/support/v2_plan_transfer.rs b/crates/pertylizer/examples/support/v2_plan_transfer.rs
+index 3ed55f1a..255d53fe 100644
+--- a/crates/pertylizer/examples/support/v2_plan_transfer.rs
++++ b/crates/pertylizer/examples/support/v2_plan_transfer.rs
+@@ -325,7 +325,7 @@ mod tests {
+         let plan = plan(0.25);
+         let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+         let (control, mut audio) =
+-            SessionControl::prepare(plan, stream, profile(), limits()).unwrap();
++            SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap();
+         audio
+             .render(AudioBlockMut::new(&mut [0.0; 64], 64, ChannelLayout::Mono).unwrap())
+             .unwrap();
+@@ -336,7 +336,7 @@ mod tests {
+         let plan = plan(0.5);
+         let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+         control
+-            .prepare_replacement(plan, stream, profile(), limits())
++            .prepare_replacement(plan.into(), stream, profile(), limits())
+             .unwrap()
+     }
+     fn no_allocations(f: impl FnOnce()) {
+diff --git a/crates/pertylizer/examples/v2_cpal_output.rs b/crates/pertylizer/examples/v2_cpal_output.rs
+index 5443c5c0..cfce6f16 100644
+--- a/crates/pertylizer/examples/v2_cpal_output.rs
++++ b/crates/pertylizer/examples/v2_cpal_output.rs
+@@ -325,7 +325,7 @@ mod linux {
+                 control_bytes: PreparedBytes::limit(16_384)
+                     .map_err(|error| HarnessError::Preparation(error.to_string()))?,
+             };
+-            let (control, audio) = SessionControl::prepare(plan, stream, profile, limits)
++            let (control, audio) = SessionControl::prepare(plan.into(), stream, profile, limits)
+                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
+             let (plans, plan_audio) = PlanControl::prepare(PreparedBytes::measured(8192))
+                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
+@@ -406,7 +406,7 @@ mod linux {
+                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
+             let candidate = self
+                 .control
+-                .prepare_replacement(plan, stream, self.profile, self.limits)
++                .prepare_replacement(plan.into(), stream, self.profile, self.limits)
+                 .map_err(|error| HarnessError::Preparation(error.to_string()))?;
+             self.plans
+                 .publish(&mut self.control, candidate)
+diff --git a/crates/pertylizer/src/lowering/live.rs b/crates/pertylizer/src/lowering/live.rs
+index 38aa4e17..5c43c619 100644
+--- a/crates/pertylizer/src/lowering/live.rs
++++ b/crates/pertylizer/src/lowering/live.rs
+@@ -226,7 +226,7 @@ pub(crate) fn prepare_unqualified(
+     };
+     let maximum = profile.capabilities().maximum_block_size().as_u64();
+     let end = PlanPosition::new(lowered.lowered_frames.as_u64());
+-    let (control, audio) = SessionControl::prepare(plan, stream, profile, limits)
++    let (control, audio) = SessionControl::prepare(plan.into(), stream, profile, limits)
+         .map_err(|error| preparation(&error))?;
+     let (commands, command_reader) = HeapRb::new(COMMAND_SLOTS).split();
+     let (completion_writer, completed) = HeapRb::new(COMMAND_SLOTS).split();
+@@ -358,7 +358,7 @@ impl SongPlayback {
+             .map_err(|error| SongEditError::Preparation(error.to_string()))?;
+         let mut packet = self
+             .control
+-            .prepare_compatible_replacement(plan, stream, profile, self.limits)
++            .prepare_compatible_replacement(plan.into(), stream, profile, self.limits)
+             .map_err(|error| match error {
+                 PlanReplacementError::Transport | PlanReplacementError::Full => SongEditError::Busy,
+                 PlanReplacementError::NoteObligations => {
+@@ -471,7 +471,7 @@ impl SongPlayback {
+         let mut packet = self
+             .control
+             .prepare_running_replacement(
+-                plan,
++                plan.into(),
+                 stream,
+                 RunningReplacementRequest {
+                     profile,
+diff --git a/crates/synth_engine_v2/src/host/session.rs b/crates/synth_engine_v2/src/host/session.rs
+index 7f2a9339..39f04e09 100644
+--- a/crates/synth_engine_v2/src/host/session.rs
++++ b/crates/synth_engine_v2/src/host/session.rs
+@@ -134,11 +134,10 @@ impl SessionRuntime {
+                 available: limits.command_bytes,
+             });
+         }
+-        let mut slots = Vec::new();
+-        slots
+-            .try_reserve_exact(count)
+-            .map_err(|_| SessionError::Allocation)?;
+-        slots.resize_with(count, || None);
++        let mut slots = crate::schedule::storage::reserve(count, "session command slots")?;
++        for _ in 0..count {
++            crate::schedule::storage::push(&mut slots, None, "session command slots")?;
++        }
+         let arbiter = PublicationArbiter::prepare(profile)?;
+         let play_cost = u32::try_from(control.plan().parameter_addresses().len())
+             .ok()
+diff --git a/crates/synth_engine_v2/src/host/session/transfer.rs b/crates/synth_engine_v2/src/host/session/transfer.rs
+index 3ce4c292..99a520fa 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer.rs
+@@ -8,6 +8,8 @@ pub use continuation::ContinuationLimits;
+ #[cfg(test)]
+ mod exact_tests;
+ pub mod replacement;
++mod storage;
++pub use storage::{SessionPreparationStorageError, SessionPreparationStorageQuote};
+ #[cfg(test)]
+ mod tests;
+ 
+@@ -152,8 +154,10 @@ impl SessionControl {
+     /// Prepare a fresh compiled-only session. `profile` must match the plan's
+     /// device geometry and publication limits. Exact software PCM has a separate
+     /// cold admission method; live ingress and note capture keep their own owners.
++    /// Both halves retain the supplied immutable plan. Its backing and every
++    /// independently owned view remain part of the caller's host entitlement.
+     pub fn prepare(
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: AdmittedCompiledStream,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+@@ -164,8 +168,9 @@ impl SessionControl {
+     /// Prepare the same owning session with the original exact note references.
+     /// Exact input supports ordered Play/Stop and reset replacement, but cannot
+     /// authorize keyed-program continuation.
++    /// The input plan is shared with the caller without copying its nested owners.
+     pub fn prepare_exact(
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: crate::schedule::exact::AdmittedExactCompiledStream,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+@@ -174,7 +179,7 @@ impl SessionControl {
+     }
+ 
+     fn prepare_pair(
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: SessionTimeline,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+@@ -213,17 +218,18 @@ impl SessionControl {
+             }
+             .into());
+         }
+-        let mut credits = Vec::new();
+-        credits
+-            .try_reserve_exact(count)
+-            .map_err(|_| SessionError::Allocation)?;
+-        credits.resize_with(count, || None);
++        let mut credits = crate::schedule::storage::reserve(count, "session command credits")
++            .map_err(SessionError::from)?;
++        for _ in 0..count {
++            crate::schedule::storage::push(&mut credits, None, "session command credits")
++                .map_err(SessionError::from)?;
++        }
+         let (generation, mut control, renderer) = if let Some(previous) = previous {
+-            let (control, renderer) = previous.control.replace_compiled(plan)?;
++            let (control, renderer) = previous.control.replace_compiled_shared(plan)?;
+             (previous.origin.generation, control, renderer)
+         } else {
+             let generation = super::super::issue_generation(&super::super::NEXT_GENERATION)?;
+-            let (control, renderer) = StreamControl::open(
++            let (control, renderer) = StreamControl::open_shared(
+                 plan,
+                 StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+             )?;
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs b/crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
+index 0486a1c6..a5529676 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
+@@ -37,7 +37,8 @@ fn exact(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
+ fn setup_exact() -> (SessionControl, SessionAudio) {
+     let (plan, _) = notes_plan();
+     let stream = exact(&plan);
+-    SessionControl::prepare_exact(plan, stream, profile(), limits()).unwrap()
++    SessionControl::prepare_exact(plan.into(), stream.try_copy().unwrap(), profile(), limits())
++        .unwrap()
+ }
+ fn render(audio: &mut SessionAudio, samples: &mut [f32]) {
+     let frames = samples.len();
+@@ -117,7 +118,7 @@ fn exact_running_reset_uses_actual_fade_acknowledgement_and_cold_collection() {
+     };
+     let at = audio.clock();
+     let candidate = control
+-        .prepare_running_exact_replacement(plan, stream, request, |_| Some(at))
++        .prepare_running_exact_replacement(plan.into(), stream, request, |_| Some(at))
+         .unwrap();
+     assert!(candidate.outcome().is_none());
+     assert!(control.has_replacements());
+@@ -164,7 +165,7 @@ fn exact_stopped_refusal_preserves_incumbent_and_replacement_credit() {
+     let stream = exact(&wrong);
+     assert!(
+         control
+-            .prepare_exact_replacement(plan, stream, profile(), limits())
++            .prepare_exact_replacement(plan.into(), stream, profile(), limits())
+             .is_err()
+     );
+     assert!(!control.has_replacements());
+@@ -185,7 +186,7 @@ fn exact_stopped_installation_returns_real_credit_and_plays_successor_references
+     let (plan, _) = notes_plan();
+     let stream = exact(&plan);
+     let candidate = control
+-        .prepare_exact_replacement(plan, stream, profile(), limits())
++        .prepare_exact_replacement(plan.into(), stream, profile(), limits())
+         .unwrap();
+     let mut returned = None;
+     assert_eq!(
+@@ -280,7 +281,7 @@ fn exact_running_continuation_requests_refuse_before_credit_or_incumbent_change(
+         let stream = exact(&plan);
+         let at = audio.clock();
+         let result = control.prepare_running_exact_replacement(
+-            plan,
++            plan.into(),
+             stream,
+             RunningReplacementRequest {
+                 profile: profile(),
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs b/crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
+index 14053907..bb0bac6a 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
+@@ -76,7 +76,8 @@ fn run(reader: Reader, partition: usize) -> Observed {
+         .expect("subscription");
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).expect("program");
+     let (mut control, mut audio) =
+-        SessionControl::prepare(plan, stream, profile, super::tests::limits()).expect("session");
++        SessionControl::prepare(plan.into(), stream, profile, super::tests::limits())
++            .expect("session");
+     audio
+         .enqueue(control.prepare_play(SampleTime::ZERO).expect("play"))
+         .expect("enqueue play");
+@@ -196,7 +197,7 @@ fn invalid_output_has_identical_terminal_faults_with_or_without_a_foreign_store(
+             .expect("subscription");
+         let stream = AdmittedCompiledStream::admit(&plan, &[]).expect("program");
+         let (_control, mut audio) =
+-            SessionControl::prepare(plan, stream, profile, super::tests::limits())
++            SessionControl::prepare(plan.into(), stream, profile, super::tests::limits())
+                 .expect("session");
+         let mut output = [9.0; 2];
+         let error = audio
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs b/crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
+index 1ade20f9..4ab597fa 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
+@@ -180,7 +180,7 @@ fn scheduled_fault_setup(end: u64) -> (SessionControl, SessionAudio) {
+     let slot = plan.parameter_addresses()[0].slot;
+     let excess = usize::try_from(plan.compiled_event_share().get() + 1).unwrap();
+     let (mut control, mut audio) = SessionControl::prepare(
+-        plan,
++        plan.into(),
+         stream,
+         super::super::tests::profile(),
+         super::super::tests::limits(),
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement.rs
+index 2bba4ebf..9046402c 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement.rs
+@@ -215,7 +215,7 @@ impl SessionControl {
+     /// preparation may borrow this control; the selected credit bounds that transient.
+     pub fn prepare_replacement(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: AdmittedCompiledStream,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+@@ -234,7 +234,7 @@ impl SessionControl {
+     /// The existing reset replacement remains available for unsupported graphs.
+     pub fn prepare_compatible_replacement(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: AdmittedCompiledStream,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+@@ -252,7 +252,7 @@ impl SessionControl {
+     /// The same replacement credits, acknowledgement and cold collection apply.
+     pub fn prepare_exact_replacement(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: crate::schedule::exact::AdmittedExactCompiledStream,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+@@ -268,7 +268,7 @@ impl SessionControl {
+ 
+     fn prepare_replacement_with_state(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: super::SessionTimeline,
+         profile: HostProfile,
+         limits: SessionTransferLimits,
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
+index 63079f77..1d8789b1 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
+@@ -1163,7 +1163,7 @@ fn a_fresh_global_onset_in_a_witness_is_refused_even_when_the_score_does_not_nam
+     );
+     let stream = AdmittedCompiledStream::admit(&next, &program(&next)).unwrap();
+     let result = control.prepare_running_replacement(
+-        next,
++        next.into(),
+         stream,
+         RunningReplacementRequest {
+             profile,
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
+index b7c36236..e58e4289 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
+@@ -592,7 +592,7 @@ fn start(
+ ) -> (SessionControl, SessionAudio) {
+     let stream = AdmittedCompiledStream::admit(&plan, events).unwrap();
+     let (mut control, mut audio) =
+-        SessionControl::prepare(plan, stream, profile, limits()).unwrap();
++        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
+     let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
+     play.prepare_continuation_witness(witness_limits()).unwrap();
+     audio.enqueue(play).unwrap();
+@@ -629,7 +629,7 @@ fn prepare_admitted(
+ ) -> Box<PreparedPlanReplacement> {
+     control
+         .prepare_running_replacement(
+-            plan,
++            plan.into(),
+             stream,
+             RunningReplacementRequest {
+                 profile,
+@@ -874,7 +874,7 @@ fn changed_notes_or_an_automated_trim_choose_reset_and_keep_the_old_pair_on_canc
+         let stream = AdmittedCompiledStream::admit(&next, &updated).unwrap();
+         let candidate = control
+             .prepare_running_replacement(
+-                next,
++                next.into(),
+                 stream,
+                 RunningReplacementRequest {
+                     profile,
+@@ -1013,7 +1013,7 @@ fn authoritative_minter_bindings_are_checked_before_publication() {
+         .continue_note_bindings(&forward);
+     let serial = control.publication_serial;
+     let result = control.prepare_running_replacement(
+-        next,
++        next.into(),
+         stream,
+         RunningReplacementRequest {
+             profile,
+@@ -1050,7 +1050,7 @@ fn failed_witness_capture_keeps_the_original_play_packet_usable() {
+         let plan = plan(profile, 0.8);
+         let stream = AdmittedCompiledStream::admit(&plan, &events(&plan)).unwrap();
+         let (mut control, mut audio) =
+-            SessionControl::prepare(plan, stream, profile, limits()).unwrap();
++            SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
+         let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
+         let mut limits = witness_limits();
+         if too_few_events {
+@@ -1210,7 +1210,8 @@ fn witness_limits_measure_stamped_steal_expansion_not_just_semantic_events() {
+         })
+         .collect();
+     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+-    let (mut control, _audio) = SessionControl::prepare(plan, stream, profile, limits()).unwrap();
++    let (mut control, _audio) =
++        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
+     let mut packet = control.prepare_play(SampleTime::ZERO).unwrap();
+     assert!(packet.entry.activation.as_ref().unwrap().events.len() > events.len());
+     let mut budget = witness_limits();
+@@ -1277,7 +1278,7 @@ fn a_foreign_slot_in_any_witness_payload_cannot_be_relabelled_by_index_alone() {
+         let next = plan(profile, 0.4);
+         let stream = AdmittedCompiledStream::admit(&next, &events(&next)).unwrap();
+         let result = control.prepare_running_replacement(
+-            next,
++            next.into(),
+             stream,
+             RunningReplacementRequest {
+                 profile,
+@@ -1312,7 +1313,7 @@ fn a_changed_transport_capacity_selects_a_fresh_owner() {
+     changed.session.commands = crate::host::session::SessionCommandCapacity::new(3).unwrap();
+     let candidate = control
+         .prepare_running_replacement(
+-            next,
++            next.into(),
+             stream,
+             RunningReplacementRequest {
+                 profile,
+@@ -1339,7 +1340,7 @@ fn optional_reset_witness_failure_is_reported_without_disabling_the_reset() {
+     budget.witness_bytes = PreparedBytes::limit(1).unwrap();
+     let candidate = control
+         .prepare_running_replacement(
+-            next,
++            next.into(),
+             stream,
+             RunningReplacementRequest {
+                 profile,
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
+index c451bf16..33d5a61e 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
+@@ -194,7 +194,7 @@ impl SessionControl {
+     /// must be collected/destroyed, never retimed in place.
+     pub fn prepare_running_replacement(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: AdmittedCompiledStream,
+         request: RunningReplacementRequest,
+         choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+@@ -212,7 +212,7 @@ impl SessionControl {
+     /// reference equivalence is not a keyed continuation proof.
+     pub fn prepare_running_exact_replacement(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: crate::schedule::exact::AdmittedExactCompiledStream,
+         request: RunningReplacementRequest,
+         choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+@@ -230,7 +230,7 @@ impl SessionControl {
+ 
+     fn prepare_running_timeline_replacement(
+         &mut self,
+-        plan: CompiledPlan,
++        plan: std::sync::Arc<CompiledPlan>,
+         stream: crate::host::session::SessionTimeline,
+         request: RunningReplacementRequest,
+         choose_boundary: impl FnOnce(StreamAnchor) -> Option<SampleTime>,
+@@ -367,7 +367,7 @@ impl SessionControl {
+ 
+ #[cfg(test)]
+ fn prepare_initial(
+-    plan: CompiledPlan,
++    plan: std::sync::Arc<CompiledPlan>,
+     stream: AdmittedCompiledStream,
+     profile: HostProfile,
+     limits: SessionTransferLimits,
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
+index 0e880af3..e59abfca 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
+@@ -87,7 +87,7 @@ fn plan(profile: HostProfile, source: f32, trim: f32, extra: bool) -> CompiledPl
+ fn start(plan: CompiledPlan, profile: HostProfile) -> (SessionControl, SessionAudio) {
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let (mut control, mut audio) =
+-        SessionControl::prepare(plan, stream, profile, limits()).unwrap();
++        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
+     let mut play = control.prepare_play(SampleTime::ZERO).unwrap();
+     play.prepare_continuation_witness(witness()).unwrap();
+     audio.enqueue(play).unwrap();
+@@ -189,7 +189,7 @@ fn run(
+         },
+     };
+     let mut candidate = control
+-        .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
++        .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
+         .unwrap();
+     assert_eq!(
+         candidate.kind(),
+@@ -240,7 +240,7 @@ fn run(
+     // An ordinary successor is the tap oracle. Its signal excludes the reset fade.
+     let stream = AdmittedCompiledStream::admit(&new, &[]).unwrap();
+     let (_reference_control, mut reference) = prepare_initial(
+-        new.clone(),
++        new.clone().into(),
+         stream,
+         profile,
+         limits(),
+@@ -409,7 +409,7 @@ fn a_refused_sound_install_never_changes_the_observation_store() {
+         mode: RunningEditMode::Reset,
+     };
+     let mut candidate = control
+-        .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
++        .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
+         .unwrap();
+     candidate
+         .attach_observation(config.prepare_handoff(&old, &new, BUDGET).into())
+@@ -489,7 +489,7 @@ fn interrupted_reset_and_continuation_end_the_installed_observation_generation()
+             },
+         };
+         let mut candidate = control
+-            .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
++            .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
+             .unwrap();
+         candidate
+             .attach_observation(config.prepare_handoff(&old, &new, BUDGET).into())
+@@ -576,7 +576,7 @@ fn a_lost_paired_store_or_bypassed_observed_render_reports_detachment() {
+                 },
+             };
+             let mut candidate = control
+-                .prepare_running_replacement(new.clone(), stream, request, |_| Some(at))
++                .prepare_running_replacement(new.clone().into(), stream, request, |_| Some(at))
+                 .unwrap();
+             candidate
+                 .attach_observation(config.prepare_handoff(&old, &new, BUDGET).into())
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
+index aedce43a..b9585453 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
+@@ -15,7 +15,8 @@ fn fresh_running_owner_is_adopted_without_advancing_dsp_or_clock() {
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let anchor = StreamAnchor::new(SampleTime::new(4096), PlanPosition::new(128));
+-    let (control, mut audio) = prepare_initial(plan, stream, profile(), limits(), anchor).unwrap();
++    let (control, mut audio) =
++        prepare_initial(plan.into(), stream, profile(), limits(), anchor).unwrap();
+     assert_eq!(
+         control.snapshot(),
+         SessionSnapshot {
+@@ -45,7 +46,8 @@ fn fresh_running_owner_is_adopted_without_advancing_dsp_or_clock() {
+ fn prepared_start_cuts_crossing_notes_and_plays_later_onsets() {
+     let (plan, stream) = notes_plan();
+     let anchor = StreamAnchor::new(SampleTime::new(4096), PlanPosition::new(64));
+-    let (_control, mut audio) = prepare_initial(plan, stream, profile(), limits(), anchor).unwrap();
++    let (_control, mut audio) =
++        prepare_initial(plan.into(), stream, profile(), limits(), anchor).unwrap();
+     let mut first = [9.0; 64];
+     audio
+         .render(AudioBlockMut::new(&mut first, 64, ChannelLayout::Mono).unwrap())
+@@ -125,7 +127,7 @@ fn candidate(
+     let plan = constant(crate::quantities::Amplitude::UNITY);
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     control
+-        .prepare_running_replacement(plan, stream, request(end), |_| Some(at))
++        .prepare_running_replacement(plan.into(), stream, request(end), |_| Some(at))
+         .unwrap()
+ }
+ fn begin(
+@@ -319,7 +321,7 @@ fn fresh_counters_accept_transport_and_the_next_native_replacement() {
+         let plan = constant(crate::quantities::Amplitude::new(0.25).unwrap());
+         let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+         let candidate = control
+-            .prepare_replacement(plan, stream, profile(), limits())
++            .prepare_replacement(plan.into(), stream, profile(), limits())
+             .unwrap();
+         let returned = audio.install_replacement(candidate).unwrap();
+         assert!(matches!(
+@@ -360,7 +362,7 @@ fn fresh_counters_accept_transport_and_the_next_native_replacement() {
+     let plan = constant(crate::quantities::Amplitude::new(0.5).unwrap());
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let candidate = control
+-        .prepare_replacement(plan, stream, profile(), limits())
++        .prepare_replacement(plan.into(), stream, profile(), limits())
+         .unwrap();
+     let returned = audio.install_replacement(candidate).unwrap();
+     assert!(matches!(
+@@ -397,7 +399,7 @@ fn ordinary_oscillator(profile: HostProfile, hz: f32) -> (SessionControl, Sessio
+     let plan = oscillator(profile, hz);
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let (mut control, mut audio) =
+-        SessionControl::prepare(plan, stream, profile, limits()).unwrap();
++        SessionControl::prepare(plan.into(), stream, profile, limits()).unwrap();
+     audio
+         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+         .unwrap();
+@@ -430,7 +432,7 @@ fn running_oscillators_match_independently_started_ordinary_players_at_four_rate
+             request.profile = profile;
+             let at = audio.clock();
+             let prepared = control
+-                .prepare_running_replacement(plan, stream, request, |_| Some(at))
++                .prepare_running_replacement(plan.into(), stream, request, |_| Some(at))
+                 .unwrap();
+             let mut candidate = begin(&mut audio, prepared);
+             let mut actual = Vec::new();
+@@ -496,7 +498,7 @@ fn maximum_timeline_late_publication_is_refused_once_and_returns_its_credit() {
+     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+     let at = audio.clock();
+     let prepared = control
+-        .prepare_running_replacement(plan, stream, request(None), |_| Some(at))
++        .prepare_running_replacement(plan.into(), stream, request(None), |_| Some(at))
+         .unwrap();
+     render(&mut audio, 64); // Concurrent audio can pass B even at the admitted cold limit.
+     let returned = begin(&mut audio, prepared);
+@@ -592,7 +594,7 @@ fn early_begin_keeps_the_candidate_ready_and_a_second_preparation_refuses() {
+     let plan = constant(crate::quantities::Amplitude::UNITY);
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_running_replacement(plan, stream, request(None), |_| Some(at)),
++        control.prepare_running_replacement(plan.into(), stream, request(None), |_| Some(at)),
+         Err(PlanReplacementError::RunningTransport)
+     ));
+     let fence = audio.publication_serial;
+@@ -612,7 +614,7 @@ fn a_post_fade_clock_failure_replaces_installed_with_interrupted_and_silences_th
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let at = SampleTime::new(u64::MAX - 127);
+     let (mut control, mut audio) = prepare_initial(
+-        plan,
++        plan.into(),
+         stream,
+         profile(),
+         limits(),
+@@ -646,7 +648,7 @@ fn a_timeline_over_the_cold_limit_refuses_before_reserving_a_credit() {
+     request.maximum_timeline_events = EventCount::limit(3).unwrap();
+     let serial = control.publication_serial;
+     assert!(matches!(
+-        control.prepare_running_replacement(plan, stream, request, |_| panic!(
++        control.prepare_running_replacement(plan.into(), stream, request, |_| panic!(
+             "admission must precede the boundary chooser"
+         )),
+         Err(PlanReplacementError::RunningTimeline { .. })
+@@ -675,10 +677,16 @@ fn cold_bootstrap_matches_normal_boundary_adoption_with_nonzero_position_automat
+     )];
+     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
+     let anchor = StreamAnchor::new(SampleTime::new(4096), PlanPosition::new(128));
+-    let (_, mut subject) =
+-        prepare_initial(plan.clone(), stream.clone(), profile(), limits(), anchor).unwrap();
++    let (_, mut subject) = prepare_initial(
++        plan.clone().into(),
++        stream.clone(),
++        profile(),
++        limits(),
++        anchor,
++    )
++    .unwrap();
+     let (mut control, mut reference) =
+-        SessionControl::prepare(plan, stream, profile(), limits()).unwrap();
++        SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap();
+     // Only seed the stopped position/clock. Normal rendering must perform its own
+     // boundary offer and scheduler adoption; the subject already adopted off-thread.
+     control.acknowledged = SessionSnapshot {
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
+index 848208f8..aa2dc45b 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
+@@ -107,7 +107,8 @@ fn warm(
+ ) -> (SessionControl, SessionAudio, Vec<f32>) {
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let (mut control, mut audio) =
+-        SessionControl::prepare(plan, stream, profile, super::super::tests::limits()).unwrap();
++        SessionControl::prepare(plan.into(), stream, profile, super::super::tests::limits())
++            .unwrap();
+     audio
+         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+         .unwrap();
+@@ -134,11 +135,11 @@ fn prepare(
+     let limits = super::super::tests::limits();
+     if compatible {
+         control
+-            .prepare_compatible_replacement(new, stream, profile, limits)
++            .prepare_compatible_replacement(new.into(), stream, profile, limits)
+             .unwrap()
+     } else {
+         control
+-            .prepare_replacement(new, stream, profile, limits)
++            .prepare_replacement(new.into(), stream, profile, limits)
+             .unwrap()
+     }
+ }
+@@ -346,7 +347,8 @@ fn migration_keeps_warm_history_and_reset_restarts_it_even_with_the_same_plan_id
+     );
+     let stream = AdmittedCompiledStream::admit(&old, &[]).unwrap();
+     let (mut fresh_control, mut fresh) =
+-        SessionControl::prepare(old, stream, profile, super::super::tests::limits()).unwrap();
++        SessionControl::prepare(old.into(), stream, profile, super::super::tests::limits())
++            .unwrap();
+     fresh
+         .enqueue(fresh_control.prepare_play(SampleTime::ZERO).unwrap())
+         .unwrap();
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs b/crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
+index 8dfeac29..770a5f0e 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
+@@ -13,7 +13,7 @@ fn candidate(control: &mut SessionControl) -> Box<PreparedPlanReplacement> {
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     control
+-        .prepare_replacement(plan, stream, profile(), limits())
++        .prepare_replacement(plan.into(), stream, profile(), limits())
+         .unwrap()
+ }
+ fn render(audio: &mut SessionAudio, frames: usize) -> Vec<f32> {
+@@ -104,7 +104,7 @@ fn credits_cover_unpublished_candidates_and_survive_multiple_uncollected_install
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_replacement(plan, stream, profile(), limits()),
++        control.prepare_replacement(plan.into(), stream, profile(), limits()),
+         Err(PlanReplacementError::Full)
+     ));
+     assert!(matches!(
+@@ -144,10 +144,10 @@ fn same_plan_clones_get_distinct_tables_and_publications_and_older_values_refuse
+     let a = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let b = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let older = control
+-        .prepare_replacement(plan.clone(), a, profile(), limits())
++        .prepare_replacement(plan.clone().into(), a, profile(), limits())
+         .unwrap();
+     let newer = control
+-        .prepare_replacement(plan, b, profile(), limits())
++        .prepare_replacement(plan.into(), b, profile(), limits())
+         .unwrap();
+     assert_eq!(older.plan_id(), newer.plan_id());
+     assert_ne!(older.id(), newer.id());
+@@ -180,7 +180,7 @@ fn failed_preparation_preserves_the_last_valid_candidate_and_available_credits()
+     let wrong_stream = AdmittedCompiledStream::admit(&unrelated, &[]).unwrap();
+     assert!(
+         control
+-            .prepare_replacement(plan, wrong_stream, profile(), limits())
++            .prepare_replacement(plan.into(), wrong_stream, profile(), limits())
+             .is_err()
+     );
+     assert_eq!(audio.plan_id(), old_plan);
+@@ -232,7 +232,7 @@ fn a_new_notes_plan_can_resume_after_a_long_stopped_clock() {
+     render(&mut audio, 512);
+     let (plan, stream) = notes_plan();
+     let packet = control
+-        .prepare_replacement(plan, stream, profile(), limits())
++        .prepare_replacement(plan.into(), stream, profile(), limits())
+         .unwrap();
+     let returned = install(&mut audio, packet);
+     collect_replacement(&mut control, returned);
+@@ -438,7 +438,7 @@ fn saturated_reclamation_across_threads_never_moves_destruction_onto_the_callbac
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_replacement(plan, stream, profile(), limits()),
++        control.prepare_replacement(plan.into(), stream, profile(), limits()),
+         Err(PlanReplacementError::Full)
+     ));
+     for packet in returned {
+@@ -570,7 +570,7 @@ fn geometry_exhaustion_closed_audio_and_changed_position_keep_identified_ownersh
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_replacement(plan, stream, other_profile, limits()),
++        control.prepare_replacement(plan.into(), stream, other_profile, limits()),
+         Err(PlanReplacementError::Geometry)
+     ));
+     assert!(!control.has_replacements());
+@@ -580,7 +580,7 @@ fn geometry_exhaustion_closed_audio_and_changed_position_keep_identified_ownersh
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_replacement(plan, stream, profile(), limits()),
++        control.prepare_replacement(plan.into(), stream, profile(), limits()),
+         Err(PlanReplacementError::IdentityExhausted)
+     ));
+     control.publication_serial = 0;
+@@ -657,7 +657,7 @@ fn an_uncollected_incoming_minter_cannot_be_skipped_by_a_later_candidate() {
+         )
+         .unwrap();
+         let mut first = control
+-            .prepare_replacement(plan, stream, profile(), limits())
++            .prepare_replacement(plan.into(), stream, profile(), limits())
+             .unwrap();
+         assert!(first.control.control.minter_mut().live() != 0);
+         let second = candidate(&mut control); // Original minter is still authoritative here.
+@@ -726,13 +726,14 @@ fn declared_external_producer_prevents_readmission_before_its_first_note() {
+         .into_plan()
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+-    let (mut control, _) = SessionControl::prepare(plan, stream, profile(), limits()).unwrap();
++    let (mut control, _) =
++        SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap();
+     let incoming = compile(&super::super::tests::graph(), &RenderConfig::new(profile()))
+         .into_plan()
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&incoming, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_replacement(incoming, stream, profile(), limits()),
++        control.prepare_replacement(incoming.into(), stream, profile(), limits()),
+         Err(PlanReplacementError::NoteObligations)
+     ));
+     assert!(!control.has_replacements());
+@@ -781,7 +782,7 @@ fn deleting_an_automation_lane_restores_the_new_base_on_resume() {
+     )
+     .unwrap();
+     let (mut control, mut audio) =
+-        SessionControl::prepare(old, stream, profile(), limits()).unwrap();
++        SessionControl::prepare(old.into(), stream, profile(), limits()).unwrap();
+     audio
+         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+         .unwrap();
+@@ -799,7 +800,7 @@ fn deleting_an_automation_lane_restores_the_new_base_on_resume() {
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&new, &[]).unwrap();
+     let packet = control
+-        .prepare_compatible_replacement(new, stream, profile(), limits())
++        .prepare_compatible_replacement(new.into(), stream, profile(), limits())
+         .unwrap();
+     assert!(packet.compatible_records().get() > 0);
+     let returned = install(&mut audio, packet);
+@@ -921,7 +922,7 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
+         "exercise the pitch/velocity destinations too"
+     );
+     let (mut control, mut audio) =
+-        SessionControl::prepare(old, stream, profile(), limits()).unwrap();
++        SessionControl::prepare(old.into(), stream, profile(), limits()).unwrap();
+     audio
+         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+         .unwrap();
+@@ -934,7 +935,7 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
+     collect_commands(&mut control, &mut audio);
+     let (new, stream) = make();
+     let packet = control
+-        .prepare_compatible_replacement(new, stream, profile(), limits())
++        .prepare_compatible_replacement(new.into(), stream, profile(), limits())
+         .unwrap();
+     assert_eq!(
+         packet.compatible_records().get(),
+diff --git a/crates/synth_engine_v2/src/host/session/transfer/tests.rs b/crates/synth_engine_v2/src/host/session/transfer/tests.rs
+index 8912d2d0..e238bea1 100644
+--- a/crates/synth_engine_v2/src/host/session/transfer/tests.rs
++++ b/crates/synth_engine_v2/src/host/session/transfer/tests.rs
+@@ -47,7 +47,7 @@ pub(super) fn setup() -> (SessionControl, SessionAudio) {
+         .into_plan()
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+-    SessionControl::prepare(plan, stream, profile(), limits()).unwrap()
++    SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap()
+ }
+ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
+     use crate::ir::{NoteProducerDeclaration, PlanDeclarations};
+@@ -124,7 +124,7 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
+ 
+ pub(super) fn setup_notes() -> (SessionControl, SessionAudio) {
+     let (plan, stream) = notes_plan();
+-    SessionControl::prepare(plan, stream, profile(), limits()).unwrap()
++    SessionControl::prepare(plan.into(), stream, profile(), limits()).unwrap()
+ }
+ 
+ fn render(audio: &mut SessionAudio, samples: &mut [f32], partition: usize) {
+@@ -421,7 +421,7 @@ fn control_byte_budget_profile_mismatch_and_identity_exhaustion_refuse() {
+     let mut small = limits();
+     small.control_bytes = PreparedBytes::limit(1).unwrap();
+     assert!(matches!(
+-        SessionControl::prepare(plan, stream, profile(), small),
++        SessionControl::prepare(plan.into(), stream, profile(), small),
+         Err(HostError::Session(SessionError::ByteBudget { .. }))
+     ));
+     let plan = compile(&graph(), &RenderConfig::new(profile()))
+@@ -435,7 +435,7 @@ fn control_byte_budget_profile_mismatch_and_identity_exhaustion_refuse() {
+     )
+     .unwrap();
+     assert!(matches!(
+-        SessionControl::prepare(plan, stream, other, limits()),
++        SessionControl::prepare(plan.into(), stream, other, limits()),
+         Err(HostError::Session(SessionError::TransferProfile))
+     ));
+     let (mut control, _) = setup();
+@@ -661,9 +661,9 @@ fn table_identity_rejects_a_packet_even_when_generation_epoch_and_plan_match() {
+     let first_stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let second_stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let (first, mut audio) =
+-        SessionControl::prepare(plan.clone(), first_stream, profile(), limits()).unwrap();
++        SessionControl::prepare(plan.clone().into(), first_stream, profile(), limits()).unwrap();
+     let (mut second, _other_audio) =
+-        SessionControl::prepare(plan, second_stream, profile(), limits()).unwrap();
++        SessionControl::prepare(plan.into(), second_stream, profile(), limits()).unwrap();
+     // Private seam models a repeated plan in the same connection and device epoch.
+     // Its activation still belongs to second.control, which must reclaim it.
+     second.origin.generation = first.origin.generation;
+diff --git a/crates/synth_engine_v2/src/host/session/types.rs b/crates/synth_engine_v2/src/host/session/types.rs
+index 34b34071..ae79de2e 100644
+--- a/crates/synth_engine_v2/src/host/session/types.rs
++++ b/crates/synth_engine_v2/src/host/session/types.rs
+@@ -99,6 +99,8 @@ pub struct SessionReceipt {
+ 
+ #[derive(Debug, Error)]
+ pub enum SessionError {
++    #[error(transparent)]
++    Storage(#[from] crate::schedule::ScheduleStorageError),
+     #[error("prepared plan replacements must be resolved before transport commands")]
+     ReplacementOutstanding,
+     #[error("session profile differs from the compiled plan geometry or publication limits")]
+diff --git a/crates/synth_engine_v2/src/profile.rs b/crates/synth_engine_v2/src/profile.rs
+index 891c62d5..cd5f67e8 100644
+--- a/crates/synth_engine_v2/src/profile.rs
++++ b/crates/synth_engine_v2/src/profile.rs
+@@ -61,6 +61,8 @@ fn nonzero(field: &'static str, value: u64) -> Result<(), ProfileError> {
+ /// *both* fields, because naming one leaves the reader guessing which to change.
+ #[derive(Debug, Clone, Copy, PartialEq, Error)]
+ pub enum ProfileError {
++    #[error("publication backing: {0}")]
++    PublicationStorage(#[from] crate::schedule::ScheduleStorageError),
+     /// The tracker includes captured notes as well as pre-capture held state.
+     #[error("max_tracked_input_notes {tracked} is below max_held_notes_per_take {held}")]
+     CaptureTrackerBelowHeld {
+diff --git a/crates/synth_engine_v2/src/publish.rs b/crates/synth_engine_v2/src/publish.rs
+index 328dfc79..8f2853e2 100644
+--- a/crates/synth_engine_v2/src/publish.rs
++++ b/crates/synth_engine_v2/src/publish.rs
+@@ -314,7 +314,41 @@ pub struct PublicationArbiter {
+     id: ArbiterId,
+ }
+ 
++// The same typed array shape drives pricing and actual checked construction.
++struct PublicationStorageShape {
++    events: crate::compile::storage::PreparationEntries,
++    quanta: crate::compile::storage::PreparationEntries,
++    ledger: crate::compile::storage::PreparationEntries,
++    backing: crate::quantities::PreparedBytes,
++}
++impl PublicationStorageShape {
++    fn for_window(profile: &HostProfile, max_quanta: QuantumCount)
++        -> Result<Self, crate::profile::ProfileError> {
++        use crate::{compile::storage::PreparationEntries, schedule::storage as arrays};
++        let extent = profile.limits().events().max_events_per_quantum().checked_over(max_quanta)
++            .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
++                total: "the sealed-batch extent for one callback" })?;
++        let events = extent.as_usize().ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
++            total: "the sealed-batch extent as an allocation" })?;
++        let quanta = max_quanta.as_usize().ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
++            total: "max_quanta_per_callback as an allocation" })?;
++        let ledger = quanta.checked_mul(ProducerClass::ALL.len())
++            .ok_or(crate::schedule::ScheduleStorageError::Layout)?;
++        let backing = arrays::add(arrays::bytes::<TimedEvent>(events)?,
++            arrays::add(arrays::bytes::<EventCount>(ledger)?, arrays::bytes::<EventCount>(quanta)?)?)?;
++        Ok(Self { events: PreparationEntries::new(events), quanta: PreparationEntries::new(quanta),
++            ledger: PreparationEntries::new(ledger), backing })
++    }
++}
++
+ impl PublicationArbiter {
++    /// Allocation-free array backing for the callback geometry. Inline owner and
++    /// allocator metadata are separate; no arbiter identity is issued here.
++    pub fn preparation_backing_bound(profile: &HostProfile)
++        -> Result<crate::quantities::PreparedBytes, crate::profile::ProfileError> {
++        Ok(PublicationStorageShape::for_window(profile,
++            profile.capabilities().max_quanta_per_callback()?)?.backing)
++    }
+     #[cfg(feature = "simulated-ingress")]
+     pub(crate) const fn session_share(&self) -> EventCount {
+         self.shares[ProducerClass::Session.index()]
+@@ -343,25 +377,7 @@ impl PublicationArbiter {
+     ) -> Result<Self, crate::profile::ProfileError> {
+         let max_events_per_quantum = profile.limits().events().max_events_per_quantum();
+ 
+-        // Clause 1's sealed-batch relation, and the reason `HostProfile::new` already
+-        // refuses an unnameable extent: by the time preparation runs, the product is known
+-        // to fit an `EventCount`, so this cannot be the allocation that surprises a caller.
+-        let extent = max_events_per_quantum
+-            .checked_over(max_quanta_per_callback)
+-            .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
+-                total: "the sealed-batch extent for one callback",
+-            })?;
+-        let capacity =
+-            extent
+-                .as_usize()
+-                .ok_or(crate::profile::ProfileError::EventTotalUnrepresentable {
+-                    total: "the sealed-batch extent as an allocation",
+-                })?;
+-        let quanta = max_quanta_per_callback.as_usize().ok_or(
+-            crate::profile::ProfileError::EventTotalUnrepresentable {
+-                total: "max_quanta_per_callback as an allocation",
+-            },
+-        )?;
++        let shape = PublicationStorageShape::for_window(profile, max_quanta_per_callback)?;
+ 
+         let mut shares = [EventCount::NONE; 6];
+         for class in ProducerClass::ALL {
+@@ -375,10 +391,10 @@ impl PublicationArbiter {
+ 
+         Ok(Self {
+             id,
+-            events: vec![fill_event(); capacity],
++            events: crate::schedule::storage::filled(shape.events.get(), fill_event(), "publication events")?,
+             len: 0,
+-            ledger: vec![EventCount::NONE; quanta.saturating_mul(ProducerClass::ALL.len())],
+-            totals: vec![EventCount::NONE; quanta],
++            ledger: crate::schedule::storage::filled(shape.ledger.get(), EventCount::NONE, "publication ledger")?,
++            totals: crate::schedule::storage::filled(shape.quanta.get(), EventCount::NONE, "publication totals")?,
+             high_water: [EventCount::NONE; 6],
+             high_water_external_total: EventCount::NONE,
+             start: SampleTime::ZERO,
+diff --git a/crates/synth_engine_v2/src/recording/pcm/tests.rs b/crates/synth_engine_v2/src/recording/pcm/tests.rs
+index da41dc26..47e114e8 100644
+--- a/crates/synth_engine_v2/src/recording/pcm/tests.rs
++++ b/crates/synth_engine_v2/src/recording/pcm/tests.rs
+@@ -44,7 +44,7 @@ pub(crate) fn setup() -> (SessionControl, SessionAudio) {
+         .unwrap();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     SessionControl::prepare(
+-        plan,
++        plan.into(),
+         stream,
+         profile,
+         SessionTransferLimits {
+diff --git a/crates/synth_engine_v2/src/render/migration/tests.rs b/crates/synth_engine_v2/src/render/migration/tests.rs
+index 352040d1..c0313b51 100644
+--- a/crates/synth_engine_v2/src/render/migration/tests.rs
++++ b/crates/synth_engine_v2/src/render/migration/tests.rs
+@@ -154,7 +154,8 @@ fn run(hz: f32, policy: Option<bool>, partition: &[usize]) -> Vec<u32> {
+         .unwrap()
+         .2;
+     let stream = AdmittedCompiledStream::admit(&old, &[]).unwrap();
+-    let (mut control, mut audio) = SessionControl::prepare(old, stream, profile, limits()).unwrap();
++    let (mut control, mut audio) =
++        SessionControl::prepare(old.into(), stream, profile, limits()).unwrap();
+     audio
+         .enqueue(control.prepare_play(SampleTime::ZERO).unwrap())
+         .unwrap();
+@@ -180,14 +181,14 @@ fn run(hz: f32, policy: Option<bool>, partition: &[usize]) -> Vec<u32> {
+         let stream = AdmittedCompiledStream::admit(&new, &[]).unwrap();
+         if compatible {
+             let packet = control
+-                .prepare_compatible_replacement(new, stream, profile, limits())
++                .prepare_compatible_replacement(new.into(), stream, profile, limits())
+                 .unwrap();
+             assert_eq!(packet.compatible_records(), RecordCount::measured(3));
+             assert!(packet.migration_bytes().get() > 0);
+             packet
+         } else {
+             control
+-                .prepare_replacement(new, stream, profile, limits())
++                .prepare_replacement(new.into(), stream, profile, limits())
+                 .unwrap()
+         }
+     });
+@@ -358,11 +359,11 @@ fn an_intervening_same_plan_publication_invalidates_a_migration_by_table_identit
+     let old = plan(false, 1_000.0, profile);
+     let stream = AdmittedCompiledStream::admit(&old, &[]).unwrap();
+     let (mut control, mut audio) =
+-        SessionControl::prepare(old.clone(), stream, profile, limits()).unwrap();
++        SessionControl::prepare(old.clone().into(), stream, profile, limits()).unwrap();
+     render(&mut audio, 64, &[64]);
+     let reset = control
+         .prepare_replacement(
+-            old.clone(),
++            old.clone().into(),
+             AdmittedCompiledStream::admit(&old, &[]).unwrap(),
+             profile,
+             limits(),
+@@ -370,7 +371,7 @@ fn an_intervening_same_plan_publication_invalidates_a_migration_by_table_identit
+         .unwrap();
+     let compatible = control
+         .prepare_compatible_replacement(
+-            old.clone(),
++            old.clone().into(),
+             AdmittedCompiledStream::admit(&old, &[]).unwrap(),
+             profile,
+             limits(),
+@@ -502,12 +503,12 @@ fn migration_budget_failure_spends_no_replacement_credit() {
+     let plan = plan(false, 1_000.0, profile);
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     let (mut control, _audio) =
+-        SessionControl::prepare(plan.clone(), stream, profile, limits()).unwrap();
++        SessionControl::prepare(plan.clone().into(), stream, profile, limits()).unwrap();
+     let mut tight = limits();
+     tight.control_bytes = control.control_bytes();
+     let stream = AdmittedCompiledStream::admit(&plan, &[]).unwrap();
+     assert!(matches!(
+-        control.prepare_compatible_replacement(plan, stream, profile, tight),
++        control.prepare_compatible_replacement(plan.into(), stream, profile, tight),
+         Err(
+             crate::host::session::transfer::replacement::PlanReplacementError::Migration(
+                 GlobalMigrationError::Bytes
+diff --git a/crates/synth_engine_v2/src/schedule.rs b/crates/synth_engine_v2/src/schedule.rs
+index 3d6049dd..a5616198 100644
+--- a/crates/synth_engine_v2/src/schedule.rs
++++ b/crates/synth_engine_v2/src/schedule.rs
+@@ -25,7 +25,7 @@
+ //! real-time purity test scans it alongside the renderer, the arbiter and node kernels.
+ 
+ #[path = "schedule/storage.rs"]
+-mod storage;
++pub(crate) mod storage;
+ pub use storage::{ScheduleEventCount, ScheduleStorageError, ScheduleStorageQuote};
+ 
+ use thiserror::Error;
+@@ -936,11 +936,12 @@ fn stamp_against_control(
+     let plan = std::sync::Arc::clone(control.plan_arc());
+     let mut minter = control.minter_mut().working_copy()?;
+     let stamped = stamp(&mut minter, &plan, epoch)?;
++    // Allocate the accumulated reservation set before committing either owner.
++    let outstanding = control.prepare_outstanding(&stamped.outstanding)?;
+     *control.minter_mut() = minter;
+-    let outstanding = stamped.outstanding;
+     // What this list left live, recorded where a replacement can reach it without borrowing
+     // the audio thread's schedule.
+-    control.add_outstanding(&outstanding);
++    control.install_outstanding(outstanding);
+     Ok((
+         stamped.events,
+         stamped.released_after_steal,
+@@ -1102,7 +1103,7 @@ impl<T: Copy> OpenNotes<T> {
+         }
+     }
+ 
+-    fn open_at_with<P: storage::BookStorage>(
++    pub(crate) fn open_at_with<P: storage::BookStorage>(
+         &mut self,
+         now: u64,
+         address: NoteAddress,
+diff --git a/crates/synth_engine_v2/src/schedule/exact.rs b/crates/synth_engine_v2/src/schedule/exact.rs
+index 42b84956..f5e10b77 100644
+--- a/crates/synth_engine_v2/src/schedule/exact.rs
++++ b/crates/synth_engine_v2/src/schedule/exact.rs
+@@ -706,6 +706,20 @@ impl AdmittedExactCompiledStream {
+         arrays::bytes::<ExactPlanEvent>(self.events.capacity())
+     }
+ 
++    /// Copy this already-admitted immutable stream under the caller's backing
++    /// entitlement. Plan, issuer and exact references remain unchanged.
++    pub fn try_copy(&self) -> Result<Self, ScheduleStorageError> {
++        let mut events = arrays::reserve(self.events.len(), "exact stream copy")?;
++        for event in &self.events {
++            arrays::push(&mut events, *event, "exact stream copy")?;
++        }
++        Ok(Self {
++            plan: self.plan,
++            issuer: self.issuer,
++            events,
++        })
++    }
++
+     /// Keep only the admitted prefix before an exclusive loop end.
+     ///
+     /// Every retained edge keeps its earlier on, issuer and complete address.
+@@ -751,6 +765,11 @@ impl StampSource for PlacedExactEvent {
+     }
+ }
+ 
++pub(crate) fn scheduler_placement_backing(count: ScheduleEventCount)
++    -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
++    arrays::bytes::<PlacedExactEvent>(count.get())
++}
++
+ impl CompiledEventScheduler {
+     /// Place an admitted exact stream at the transport's anchor and stamp it.
+     ///
+@@ -773,13 +792,17 @@ impl CompiledEventScheduler {
+         }
+ 
+         let anchor = control.anchor();
+-        let mut placed = Vec::with_capacity(stream.events().len());
++        let mut placed = arrays::reserve(stream.events().len(), "exact scheduler placement")?;
+         for (event_index, event) in stream.events().iter().copied().enumerate() {
+             let time = super::locate_admitted(anchor, event_index, event.position())?;
+-            placed.push(PlacedExactEvent {
+-                time,
+-                payload: event.payload(),
+-            });
++            arrays::push(
++                &mut placed,
++                PlacedExactEvent {
++                    time,
++                    payload: event.payload(),
++                },
++                "exact scheduler placement",
++            )?;
+         }
+ 
+         Self::from_stamping(control, |control| {
+diff --git a/crates/synth_engine_v2/src/schedule/exact/storage_tests.rs b/crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
+index 98e3884c..c24fa269 100644
+--- a/crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
++++ b/crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
+@@ -216,3 +216,39 @@ fn sorted_reference_insert_guards_and_overflow_quotes_refuse_without_mutating_co
+         Err(ScheduleStorageError::Layout)
+     );
+ }
++
++#[test]
++fn admitted_exact_copy_preserves_all_authority_and_refuses_allocation_without_mutation() {
++    let plan = fixture::plan(StealingPolicy::None, 2);
++    let mut issuer = ExactNoteIssuer::new().unwrap();
++    for pairs in [0, 1, 32] {
++        let input = events(&plan, &mut issuer, pairs);
++        let original = AdmittedExactCompiledStream::admit(&plan, &issuer, &input).unwrap();
++        let mut copy = None;
++        let allocations = crate::render_allocation::count_allocs(|| {
++            copy = Some(original.try_copy().unwrap());
++        });
++        assert_eq!(allocations, u64::from(pairs != 0));
++        let copy = copy.unwrap();
++        assert_eq!(copy, original);
++        assert_eq!(copy.plan(), plan.id());
++        assert_eq!(copy.issuer(), issuer.id());
++        assert_eq!(
++            copy.retained_backing_bytes(),
++            original.retained_backing_bytes()
++        );
++        if pairs != 0 {
++            assert_eq!(
++                crate::render_allocation::count_allocs(|| {
++                    assert!(matches!(
++                        arrays::faults::after(0, || original.try_copy()),
++                        Err(ScheduleStorageError::Allocation("exact stream copy"))
++                    ));
++                }),
++                0
++            );
++            assert_eq!(original.events(), input);
++            assert_eq!(original.issuer(), issuer.id());
++        }
++    }
++}
+diff --git a/crates/synth_engine_v2/src/schedule/storage.rs b/crates/synth_engine_v2/src/schedule/storage.rs
+index de6ddd35..4a6ff48d 100644
+--- a/crates/synth_engine_v2/src/schedule/storage.rs
++++ b/crates/synth_engine_v2/src/schedule/storage.rs
+@@ -110,13 +110,13 @@ impl ScheduleStorageQuote {
+         self.retained
+     }
+ }
+-pub(super) fn bytes<T>(n: usize) -> Result<PreparedBytes, ScheduleStorageError> {
++pub(crate) fn bytes<T>(n: usize) -> Result<PreparedBytes, ScheduleStorageError> {
+     let layout = Layout::array::<T>(n).map_err(|_| ScheduleStorageError::Layout)?;
+     u64::try_from(layout.size())
+         .map(PreparedBytes::measured)
+         .map_err(|_| ScheduleStorageError::Layout)
+ }
+-pub(super) fn add(
++pub(crate) fn add(
+     a: PreparedBytes,
+     b: PreparedBytes,
+ ) -> Result<PreparedBytes, ScheduleStorageError> {
+@@ -125,7 +125,7 @@ pub(super) fn add(
+         .map(PreparedBytes::measured)
+         .ok_or(ScheduleStorageError::Layout)
+ }
+-pub(super) fn reserve<T>(n: usize, name: &'static str) -> Result<Vec<T>, ScheduleStorageError> {
++pub(crate) fn reserve<T>(n: usize, name: &'static str) -> Result<Vec<T>, ScheduleStorageError> {
+     reserve_with(n, name, |v, count| v.try_reserve_exact(count))
+ }
+ fn reserve_with<T>(
+@@ -145,7 +145,7 @@ fn reserve_with<T>(
+     }
+     Ok(out)
+ }
+-pub(super) fn push<T>(
++pub(crate) fn push<T>(
+     out: &mut Vec<T>,
+     value: T,
+     name: &'static str,
+@@ -156,7 +156,13 @@ pub(super) fn push<T>(
+     out.push(value);
+     Ok(())
+ }
+-pub(super) trait BookStorage {
++pub(crate) fn filled<T: Copy>(count: usize, value: T, name: &'static str)
++    -> Result<Vec<T>, ScheduleStorageError> {
++    let mut out = reserve(count, name)?;
++    for _ in 0..count { push(&mut out, value, name)?; }
++    Ok(out)
++}
++pub(crate) trait BookStorage {
+     type Error;
+     fn insert<T>(out: &mut Vec<T>, value: T) -> Result<(), Self::Error>;
+ }
+@@ -168,7 +174,7 @@ impl BookStorage for Grow {
+         Ok(())
+     }
+ }
+-pub(super) struct Fixed;
++pub(crate) struct Fixed;
+ impl BookStorage for Fixed {
+     type Error = ScheduleStorageError;
+     fn insert<T>(out: &mut Vec<T>, value: T) -> Result<(), Self::Error> {
+@@ -179,15 +185,26 @@ pub(super) fn validation_book(
+     plan: &CompiledPlan,
+     count: ScheduleEventCount,
+ ) -> Result<OpenNotes<()>, ScheduleStorageError> {
+-    let quote = ScheduleStorageQuote::for_plan(plan, count)?;
+     let (_, capacity) = compiled_capacity(plan);
++    fixed_book(
++        count,
++        crate::quantities::HeldNoteCount::measured(capacity),
++        plan.stealing(),
++    )
++}
++pub(crate) fn fixed_book(
++    count: ScheduleEventCount,
++    capacity: crate::quantities::HeldNoteCount,
++    policy: crate::ir::StealingPolicy,
++) -> Result<OpenNotes<()>, ScheduleStorageError> {
++    let quote = ScheduleStorageQuote::for_producer(count, capacity, policy)?;
+     let entries = reserve(quote.input.get(), "validation open notes")?;
+     let stolen = reserve(quote.stolen.0, "validation stolen notes")?;
+     Ok(OpenNotes {
+         entries,
+         stolen,
+-        capacity,
+-        policy: plan.stealing(),
++        capacity: capacity.get(),
++        policy,
+     })
+ }
+ pub(super) struct CommitBuffers {
+@@ -297,7 +314,7 @@ pub(super) fn test_reservations() {
+     );
+ }
+ #[cfg(test)]
+-pub(super) mod faults {
++pub(crate) mod faults {
+     use std::cell::Cell;
+     thread_local! {static LEFT:Cell<Option<usize>>=const {Cell::new(None)};}
+     struct Reset(Option<usize>);
+@@ -316,7 +333,7 @@ pub(super) mod faults {
+             }
+         })
+     }
+-    pub(in crate::schedule) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
++    pub(crate) fn after<T>(n: usize, body: impl FnOnce() -> T) -> T {
+         let reset = Reset(LEFT.with(|v| v.replace(Some(n))));
+         let out = body();
+         drop(reset);
+diff --git a/crates/synth_engine_v2/src/stream.rs b/crates/synth_engine_v2/src/stream.rs
+index 8c50b371..e0b436a5 100644
+--- a/crates/synth_engine_v2/src/stream.rs
++++ b/crates/synth_engine_v2/src/stream.rs
+@@ -45,6 +45,8 @@
+ mod table_tests;
+ 
+ pub(crate) mod crossing;
++mod storage;
++pub use storage::TransportActivationStorageQuote;
+ mod live;
+ mod mixed;
+ #[cfg(feature = "mixed-transfer-rehearsal")]
+@@ -100,7 +102,7 @@ use thiserror::Error;
+ 
+ use crate::diagnostics::CompileError;
+ use crate::identity::{IdentityTable, NoteIdentity, ProducerId};
+-use crate::plan::{CompiledPlan, NodeSlot, PlanId};
++use crate::plan::{CompiledPlan, PlanId};
+ use crate::quantities::HeldNoteCount;
+ use crate::render::PreparedRenderer;
+ use crate::schedule::{AdmittedCompiledStream, NoteAddress, SchedulePrepareError, StampPayload};
+@@ -150,6 +152,8 @@ pub struct ActivationRequest {
+ /// copy is dropped and the authoritative table never saw a mint.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+ pub enum ActivationBuildError {
++    #[error(transparent)]
++    Storage(#[from] crate::schedule::ScheduleStorageError),
+     /// Cold identity-copy storage could not be reserved; no state was published.
+     #[error(transparent)]
+     IdentityStorage(#[from] crate::identity::IdentityStorageError),
+@@ -403,31 +407,33 @@ fn write_magnitudes(
+ /// ADR-0051 clause 3: a note edge and a `SetParameter` can address one physical
+ /// `(node, control)`. A plan currently lowers one target per physical pair; a
+ /// future aliasing node must define the last-write half before admission.
+-fn gate_rows(plan: &CompiledPlan) -> Vec<Vec<usize>> {
++fn gate_rows(
++    plan: &CompiledPlan,
++) -> Result<Vec<Vec<usize>>, crate::schedule::ScheduleStorageError> {
++    use crate::schedule::storage as arrays;
+     let targets = plan.parameter_targets();
+-    plan.note_targets()
+-        .iter()
+-        .enumerate()
+-        .map(|(index, note)| {
+-            let slot = crate::plan::NoteSlot::new(plan.id(), index);
+-            // Closing a note must also lower every declared trigger destination.
+-            let triggers: Vec<(NodeSlot, crate::node::kernels::ControlIndex)> = plan
+-                .note_magnitudes_of(slot)
+-                .iter()
+-                .filter(|magnitude| magnitude.magnitude == crate::node::NoteMagnitude::Trigger)
+-                .map(|magnitude| (magnitude.node, magnitude.control))
+-                .collect();
+-            targets
+-                .iter()
+-                .enumerate()
+-                .filter(|(_, target)| {
+-                    (target.node == note.node && target.control == note.control)
+-                        || triggers.contains(&(target.node, target.control))
++    let mut rows = arrays::reserve(plan.note_targets().len(), "note gate rows")?;
++    for (index, note) in plan.note_targets().iter().enumerate() {
++        let slot = crate::plan::NoteSlot::new(plan.id(), index);
++        let magnitudes = plan.note_magnitudes_of(slot);
++        let is_gate = |target: &crate::plan::ParameterTarget| {
++            (target.node == note.node && target.control == note.control)
++                || magnitudes.iter().any(|magnitude| {
++                    magnitude.magnitude == crate::node::NoteMagnitude::Trigger
++                        && magnitude.node == target.node
++                        && magnitude.control == target.control
+                 })
+-                .map(|(index, _)| index)
+-                .collect()
+-        })
+-        .collect()
++        };
++        let count = targets.iter().filter(|target| is_gate(target)).count();
++        let mut gates = arrays::reserve(count, "note gate destinations")?;
++        for (index, target) in targets.iter().enumerate() {
++            if is_gate(target) {
++                arrays::push(&mut gates, index, "note gate destinations")?;
++            }
++        }
++        arrays::push(&mut rows, gates, "note gate rows")?;
++    }
++    Ok(rows)
+ }
+ 
+ /// Rewrite a stamping error's event index from the suffix back to the admitted stream.
+@@ -611,6 +617,21 @@ impl StreamControl {
+         plan: CompiledPlan,
+         anchor: StreamAnchor,
+     ) -> Result<(Self, PreparedRenderer), CompileError> {
++        Self::check_compiled_source(&plan)?;
++        Self::open_authored(plan, anchor)
++    }
++
++    /// Open both halves over the caller's immutable admitted plan, without
++    /// copying its nested owners. The caller must retain/charge its own view.
++    pub fn open_shared(
++        plan: Arc<CompiledPlan>,
++        anchor: StreamAnchor,
++    ) -> Result<(Self, PreparedRenderer), CompileError> {
++        Self::check_compiled_source(&plan)?;
++        Self::open_shared_in_epoch(plan, anchor, issue_epoch()?)
++    }
++
++    fn check_compiled_source(plan: &CompiledPlan) -> Result<(), CompileError> {
+         if let Some(program) = plan
+             .prepared_scripts()
+             .iter()
+@@ -621,7 +642,7 @@ impl StreamControl {
+                 fault: crate::script::ScriptFault::NoteSourceRequired,
+             });
+         }
+-        Self::open_authored(plan, anchor)
++        Ok(())
+     }
+ 
+     /// Exclusive authored owner takes both fresh halves; no concurrent control interface.
+@@ -641,8 +662,26 @@ impl StreamControl {
+         // A plan with no note-on producers gets an empty partition, which is right: nothing
+         // can start a note, so nothing can name an occurrence.
+         let minter = IdentityTable::from_admitted_ranges(plan.note_producer_ranges())?;
+-        let id = minter.id();
+         let plan = Arc::new(plan);
++        Self::open_shared_with_minter(plan, anchor, epoch, minter)
++    }
++
++    fn open_shared_in_epoch(
++        plan: Arc<CompiledPlan>,
++        anchor: StreamAnchor,
++        epoch: StreamEpoch,
++    ) -> Result<(Self, PreparedRenderer), CompileError> {
++        let minter = IdentityTable::from_admitted_ranges(plan.note_producer_ranges())?;
++        Self::open_shared_with_minter(plan, anchor, epoch, minter)
++    }
++
++    fn open_shared_with_minter(
++        plan: Arc<CompiledPlan>,
++        anchor: StreamAnchor,
++        epoch: StreamEpoch,
++        minter: IdentityTable,
++    ) -> Result<(Self, PreparedRenderer), CompileError> {
++        let id = minter.id();
+         let renderer = PreparedRenderer::prepare(Arc::clone(&plan), anchor, epoch, id)?;
+         let control = Self {
+             epoch,
+@@ -662,21 +701,12 @@ impl StreamControl {
+ 
+     /// Only the opaque compiled-session replacement owns both returned halves.
+     #[cfg(feature = "simulated-ingress")]
+-    pub(crate) fn replace_compiled(
++    pub(crate) fn replace_compiled_shared(
+         &self,
+-        plan: CompiledPlan,
++        plan: Arc<CompiledPlan>,
+     ) -> Result<(Self, PreparedRenderer), CompileError> {
+-        if let Some(program) = plan
+-            .prepared_scripts()
+-            .iter()
+-            .find(|program| program.domain == crate::script::ScriptDomain::Note)
+-        {
+-            return Err(CompileError::Script {
+-                node: program.node,
+-                fault: crate::script::ScriptFault::NoteSourceRequired,
+-            });
+-        }
+-        Self::open_in_epoch(
++        Self::check_compiled_source(&plan)?;
++        Self::open_shared_in_epoch(
+             plan,
+             StreamAnchor::new(SampleTime::ZERO, crate::time::PlanPosition::ZERO),
+             self.epoch,
+@@ -863,6 +893,10 @@ impl StreamControl {
+ 
+         // The table as it will be **after** the activation: the schedule in force releases
+         // its reservations, because clause 5's boundary release ends its notes.
++        let quote = TransportActivationStorageQuote::for_plan(
++            &self.plan,
++            crate::schedule::ScheduleEventCount::new(events.len()),
++        )?;
+         let mut minter = self.minter.working_copy()?;
+         for identity in &self.outstanding {
+             // **The resolution is checked rather than discarded.** This set is what the
+@@ -928,37 +962,51 @@ impl StreamControl {
+         // at the anchor: the suffix begins with nothing sounding, so it must not see the
+         // history's notes as held, while a release in the suffix must still learn that its
+         // note-on lies before the anchor.
+-        let policy = self.plan.stealing();
+-        let mut before_anchor: crate::schedule::OpenNotes<()> =
+-            crate::schedule::OpenNotes::new(admitted_notes, policy);
+-        let mut in_suffix: crate::schedule::OpenNotes<()> =
+-            crate::schedule::OpenNotes::new(admitted_notes, policy);
++        let mut before_anchor = storage::book(&self.plan, events.len())?;
++        let mut in_suffix = storage::book(&self.plan, events.len())?;
+         let mut released_after_steal = 0_usize;
+         let mut omitted_expressions = 0_usize;
+-        let mut placed = Vec::with_capacity(events.len());
++        let mut placed = crate::schedule::storage::reserve(
++            quote.input_events().get(),
++            "activation source events",
++        )?;
+         // Where each placed event came from in the caller's admitted stream. The suffix drops
+         // history and crossing-note releases, so a stamping error's index would otherwise name
+         // a position in a list the caller has never seen — an independent review found it
+         // reporting the fourth event of a stream as its first.
+-        let mut sources = Vec::with_capacity(events.len());
++        let mut sources = crate::schedule::storage::reserve(
++            quote.input_events().get(),
++            "activation source events",
++        )?;
+         let mut omitted_releases = 0_usize;
+         // ADR-0051. The last write before the destination, per prepared target. Note edges
+         // write here too: a gate raised by automation and then dropped by a note-off before
+         // the destination must be restored **low**, and a history that saw only
+         // `SetParameter` would restore the raised value the note-off had undone.
+-        let mut values: Vec<Option<crate::quantities::ParameterValue>> =
+-            vec![None; self.plan.parameter_targets().len()];
++        let mut values: Vec<Option<crate::quantities::ParameterValue>> = storage::filled(
++            self.plan.parameter_targets().len(),
++            None,
++            "activation parameter history",
++        )?;
+         // Which prepared rows each note slot's gate is, resolved once by **physical**
+         // `(node, control)` rather than by slot. Two prepared parameters aliasing one gate
+         // would otherwise disagree — one forced low, a later one restoring what it read —
+         // and whichever published last would win.
+-        let mut controllers = vec![None; self.plan.parameter_targets().len()];
+-        let gate_rows = gate_rows(&self.plan);
++        let mut controllers = storage::filled(
++            self.plan.parameter_targets().len(),
++            None,
++            "activation parameter history",
++        )?;
++        let gate_rows = gate_rows(&self.plan)?;
+         // Note-ons still unpaired at the anchor, per note slot. Kept apart from
+         // `before_anchor`, which the suffix decrements as it omits crossing releases: reusing
+         // one counter for both erases the record that the note was open there, and the seek
+         // then re-opens a gate nothing will lower.
+-        let mut open_at_anchor = vec![0_u32; self.plan.note_targets().len()];
++        let mut open_at_anchor = storage::filled(
++            self.plan.note_targets().len(),
++            0_u32,
++            "activation open depths",
++        )?;
+ 
+         for (event_index, event) in events.iter().copied().enumerate() {
+             let time = match anchor.locate(event.position()) {
+@@ -1000,7 +1048,11 @@ impl StreamControl {
+                             if let Some(depth) = open_at_anchor.get_mut(slot.index()) {
+                                 *depth = depth.saturating_add(1);
+                             }
+-                            match before_anchor.open_at(event.position().as_u64(), note, ()) {
++                            match before_anchor.open_at_with::<crate::schedule::storage::Fixed>(
++                                event.position().as_u64(),
++                                note,
++                                (),
++                            )? {
+                                 crate::schedule::Opened::Admitted => {}
+                                 // The book's `Refused` is the minter's over-emission, which
+                                 // the history never reaches `stamp_into` to have reported —
+@@ -1093,7 +1145,11 @@ impl StreamControl {
+                     // The suffix's own steals are `stamp_into`'s to perform; the book here
+                     // only has to agree with it about which notes are open, which it does by
+                     // holding the same rule.
+-                    let _ = in_suffix.open_at(event.position().as_u64(), note, ());
++                    let _ = in_suffix.open_at_with::<crate::schedule::storage::Fixed>(
++                        event.position().as_u64(),
++                        note,
++                        (),
++                    )?;
+                 }
+                 StampPayload::NoteOff { note } => {
+                     let slot = note.slot;
+@@ -1132,8 +1188,16 @@ impl StreamControl {
+                                     event_index,
+                                     slot,
+                                 })?;
+-                        placed.push(crossing::ActivationEvent::crossing(time, restore));
+-                        sources.push(event_index);
++                        crate::schedule::storage::push(
++                            &mut placed,
++                            crossing::ActivationEvent::crossing(time, restore),
++                            "activation placed events",
++                        )?;
++                        crate::schedule::storage::push(
++                            &mut sources,
++                            event_index,
++                            "activation source indices",
++                        )?;
+                         continue;
+                     }
+                     // Neither side has a note-on for it. That is a malformed list rather
+@@ -1155,11 +1219,12 @@ impl StreamControl {
+                     }
+                 }
+             }
+-            placed.push(crossing::ActivationEvent::addressed(
+-                time,
+-                event.addressed(),
+-            ));
+-            sources.push(event_index);
++            crate::schedule::storage::push(
++                &mut placed,
++                crossing::ActivationEvent::addressed(time, event.addressed()),
++                "activation placed events",
++            )?;
++            crate::schedule::storage::push(&mut sources, event_index, "activation source indices")?;
+         }
+ 
+         // ADR-0046 clause 4, and **against what repeats** — which is neither the stream this
+@@ -1186,7 +1251,7 @@ impl StreamControl {
+         // a third, and it had no enforcement point — so a loop needing more identity than the
+         // producer holds could be recorded here and would over-emit at its first real wrap.
+         if let Some(interval) = request.loop_interval {
+-            let repeating = self.repeating_pass(events, interval);
++            let repeating = self.repeating_pass(events, interval)?;
+             crate::admit::admit_loop(
+                 &repeating.positions,
+                 interval.start(),
+@@ -1268,7 +1333,7 @@ impl StreamControl {
+                 return Err(ActivationBuildError::NoteContextHistory { slot: address.slot });
+             }
+         }
+-        let catch_up = self.catch_up(request.at, &values, &controllers);
++        let catch_up = self.catch_up(request.at, &values, &controllers)?;
+ 
+         let stamped = crate::schedule::commit(&mut minter, &self.plan, self.epoch, &placed)
+             .map_err(|error| ActivationBuildError::Stamp(rebase(error, &sources)))?;
+@@ -1278,7 +1343,8 @@ impl StreamControl {
+             stamped.events
+         };
+         let outstanding = stamped.outstanding;
+-        let ended = vec![None; self.index_space()];
++        let ended = storage::filled(self.index_space()?, None, "activation ended notes")?;
++        let producers = self.note_producers()?;
+ 
+         self.last_issued = sequence;
+         self.live_candidates = self.live_candidates.saturating_add(1);
+@@ -1297,7 +1363,7 @@ impl StreamControl {
+             expressions_after_steal: stamped.expressions_after_steal,
+             catch_up,
+             loop_interval: request.loop_interval,
+-            producers: self.note_producers(),
++            producers,
+             ended,
+             late: false,
+             effective: None,
+@@ -1436,13 +1502,13 @@ impl StreamControl {
+         at: SampleTime,
+         values: &[Option<crate::quantities::ParameterValue>],
+         controllers: &[Option<crate::quantities::ParameterValue>],
+-    ) -> Vec<crate::render::TimedEvent> {
++    ) -> Result<Vec<crate::render::TimedEvent>, crate::schedule::ScheduleStorageError> {
+         // One row per **addressable** parameter: a group's rows are its voice instances, and
+         // the renderer fans the restored write out over them (`P06-S001`), so the batch is
+         // the address count — the figure the catch-up share admits.
+         let targets = self.plan.parameter_targets();
+         let addresses = self.plan.parameter_addresses();
+-        let mut batch = Vec::with_capacity(addresses.len());
++        let mut batch = crate::schedule::storage::reserve(addresses.len(), "activation catch-up")?;
+         for address in addresses {
+             let index = address.slot.index();
+             let Some(target) = targets.get(index) else {
+@@ -1457,30 +1523,34 @@ impl StreamControl {
+             } else {
+                 values.get(index).copied().flatten().unwrap_or(target.base)
+             };
+-            batch.push(crate::render::TimedEvent::new(
+-                crate::render::EventEnvelope::new(
+-                    self.epoch,
+-                    at,
+-                    crate::time::TimeSource::Compiled,
+-                ),
+-                self.plan.resolve_controller(address.node).map_or(
+-                    crate::render::EventPayload::SetParameter {
+-                        slot: address.slot,
+-                        value,
+-                    },
+-                    |slot| {
+-                        crate::render::EventPayload::RestoreController(
+-                            crate::controller::ControllerRestore {
+-                                slot,
+-                                override_value: value,
+-                                controller: controllers.get(index).copied().flatten(),
+-                            },
+-                        )
+-                    },
++            crate::schedule::storage::push(
++                &mut batch,
++                crate::render::TimedEvent::new(
++                    crate::render::EventEnvelope::new(
++                        self.epoch,
++                        at,
++                        crate::time::TimeSource::Compiled,
++                    ),
++                    self.plan.resolve_controller(address.node).map_or(
++                        crate::render::EventPayload::SetParameter {
++                            slot: address.slot,
++                            value,
++                        },
++                        |slot| {
++                            crate::render::EventPayload::RestoreController(
++                                crate::controller::ControllerRestore {
++                                    slot,
++                                    override_value: value,
++                                    controller: controllers.get(index).copied().flatten(),
++                                },
++                            )
++                        },
++                    ),
+                 ),
+-            ));
++                "activation catch-up",
++            )?;
+         }
+-        batch
++        Ok(batch)
+     }
+ 
+     /// What a wrap replays: every event the loop interval contains, and how many notes it
+@@ -1527,8 +1597,14 @@ impl StreamControl {
+         &self,
+         events: &[E],
+         interval: LoopInterval,
+-    ) -> RepeatingPass {
+-        let mut positions = Vec::with_capacity(events.len());
++    ) -> Result<RepeatingPass, ActivationBuildError> {
++        let mut positions = crate::schedule::storage::reserve(
++            events
++                .len()
++                .checked_mul(3)
++                .ok_or(crate::schedule::ScheduleStorageError::Layout)?,
++            "loop admission positions",
++        )?;
+         // Open on edges by complete address, on each side of the loop's start. Two tables rather
+         // than one, because a release consults them in order and a shared counter could not
+         // say which side the note it pairs with is on.
+@@ -1537,20 +1613,12 @@ impl StreamControl {
+         // opened before the loop is there only so a release inside it can be told apart from
+         // an unmatched one, and never counts toward the producer's capacity. The outside
+         // book therefore has no capacity to fill and never steals.
+-        let admitted = self
+-            .plan
+-            .compiled_note_producer()
+-            .and_then(|producer| {
+-                self.plan
+-                    .note_producer_ranges()
+-                    .get(producer.as_u16() as usize)
+-                    .copied()
+-            })
+-            .map_or(0, crate::quantities::HeldNoteCount::get);
+-        let mut before: crate::schedule::OpenNotes<()> =
+-            crate::schedule::OpenNotes::new(u32::MAX, crate::ir::StealingPolicy::None);
+-        let mut inside: crate::schedule::OpenNotes<()> =
+-            crate::schedule::OpenNotes::new(admitted, self.plan.stealing());
++        let mut before = crate::schedule::storage::fixed_book(
++            crate::schedule::ScheduleEventCount::new(events.len()),
++            crate::quantities::HeldNoteCount::measured(u32::MAX),
++            crate::ir::StealingPolicy::None,
++        )?;
++        let mut inside = storage::book(&self.plan, events.len())?;
+         let mut live = 0_u32;
+         let mut peak = 0_u32;
+         for event in events.iter().copied() {
+@@ -1558,7 +1626,11 @@ impl StreamControl {
+             if position < interval.start() {
+                 match event.addressed() {
+                     StampPayload::NoteOn { note, .. } => {
+-                        let _ = before.open_at(position.as_u64(), note, ());
++                        let _ = before.open_at_with::<crate::schedule::storage::Fixed>(
++                            position.as_u64(),
++                            note,
++                            (),
++                        )?;
+                     }
+                     StampPayload::NoteOff { note } => {
+                         let _ = before.close_at(position.as_u64(), note);
+@@ -1577,8 +1649,16 @@ impl StreamControl {
+             match event.addressed() {
+                 StampPayload::NoteOn { note, .. } => {
+                     let NoteAddress { slot, key, .. } = note;
+-                    positions.push(position);
+-                    match inside.open_at(position.as_u64(), note, ()) {
++                    crate::schedule::storage::push(
++                        &mut positions,
++                        position,
++                        "loop admission positions",
++                    )?;
++                    match inside.open_at_with::<crate::schedule::storage::Fixed>(
++                        position.as_u64(),
++                        note,
++                        (),
++                    )? {
+                         // A steal ends one note as it starts another: the count is unmoved.
+                         // Its **expansion** is charged where it lands (ADR-0058 clause 7): a
+                         // retrigger is a release beside the note-on, and a fade-then-start
+@@ -1587,12 +1667,26 @@ impl StreamControl {
+                         // authored position charged.
+                         crate::schedule::Opened::Stole(victim) => {
+                             match inside.steal_shape(&victim, slot, key) {
+-                                crate::schedule::StealShape::Retrigger => positions.push(position),
++                                crate::schedule::StealShape::Retrigger => {
++                                    crate::schedule::storage::push(
++                                        &mut positions,
++                                        position,
++                                        "loop admission positions",
++                                    )?
++                                }
+                                 crate::schedule::StealShape::FadeThenStart(fade) => {
+                                     inside.delay_newest(fade);
+                                     if let Ok(starts) = position.checked_add(fade) {
+-                                        positions.push(starts);
+-                                        positions.push(starts);
++                                        crate::schedule::storage::push(
++                                            &mut positions,
++                                            starts,
++                                            "loop admission positions",
++                                        )?;
++                                        crate::schedule::storage::push(
++                                            &mut positions,
++                                            starts,
++                                            "loop admission positions",
++                                        )?;
+                                     }
+                                 }
+                             }
+@@ -1612,12 +1706,20 @@ impl StreamControl {
+                             live = live.saturating_sub(1);
+                             // Where the release lands, displaced with a delayed note.
+                             if let Ok(ends) = position.checked_add(note.delay) {
+-                                positions.push(ends);
++                                crate::schedule::storage::push(
++                                    &mut positions,
++                                    ends,
++                                    "loop admission positions",
++                                )?;
+                             }
+                         }
+                         crate::schedule::Closed::DroppedAfterSteal(()) => {}
+                         crate::schedule::Closed::Unmatched => {
+-                            positions.push(position);
++                            crate::schedule::storage::push(
++                                &mut positions,
++                                position,
++                                "loop admission positions",
++                            )?;
+                             let _ = before.close_at(position.as_u64(), note);
+                         }
+                     }
+@@ -1627,14 +1729,18 @@ impl StreamControl {
+                 | StampPayload::SetParameter { .. }
+                 | StampPayload::Bend { .. }
+                 | StampPayload::Expression { .. } => {
+-                    positions.push(position);
++                    crate::schedule::storage::push(
++                        &mut positions,
++                        position,
++                        "loop admission positions",
++                    )?;
+                 }
+             }
+         }
+-        RepeatingPass {
++        Ok(RepeatingPass {
+             positions,
+             peak: crate::quantities::HeldNoteCount::measured(peak),
+-        }
++        })
+     }
+ 
+     /// The producer whose schedule this activation replaces, which is the release's scope.
+@@ -1651,9 +1757,9 @@ impl StreamControl {
+     /// producers and still be admitted, because admission charges the identity **span**; an
+     /// earlier revision walked the declarations and skipped the empty ones inside the loop,
+     /// which left it `O(declarations)` while its comment claimed otherwise.
+-    fn note_producers(&self) -> Vec<ProducerId> {
++    fn note_producers(&self) -> Result<Vec<ProducerId>, crate::schedule::ScheduleStorageError> {
+         let Some(compiled) = self.plan.compiled_note_producer() else {
+-            return Vec::new();
++            return Ok(Vec::new());
+         };
+         let admits = self
+             .plan
+@@ -1661,16 +1767,27 @@ impl StreamControl {
+             .get(compiled.as_u16() as usize)
+             .copied()
+             .is_some_and(|range| range.get() > 0);
+-        if admits { vec![compiled] } else { Vec::new() }
++        let mut producers =
++            crate::schedule::storage::reserve(usize::from(admits), "activation producers")?;
++        if admits {
++            crate::schedule::storage::push(&mut producers, compiled, "activation producers")?;
++        }
++        Ok(producers)
+     }
+ 
+     /// How many identity indices the partition holds, which bounds one boundary release.
+-    fn index_space(&self) -> usize {
++    fn index_space(&self) -> Result<usize, crate::schedule::ScheduleStorageError> {
+         self.plan
+             .note_producer_ranges()
+             .iter()
+-            .map(|range| range.get() as usize)
+-            .sum()
++            .try_fold(0usize, |total, range| {
++                total
++                    .checked_add(
++                        usize::try_from(range.get())
++                            .map_err(|_| crate::schedule::ScheduleStorageError::Layout)?,
++                    )
++                    .ok_or(crate::schedule::ScheduleStorageError::Layout)
++            })
+     }
+ 
+     /// Whether this stream's one schedule has been prepared.
+@@ -1735,8 +1852,18 @@ impl StreamControl {
+     /// admitted to holding — an independent review found it. Promotion at collection is what
+     /// resets the set, and it may, because the candidate was stamped against a copy with
+     /// **all** of these already released.
+-    pub(crate) fn add_outstanding(&mut self, outstanding: &[NoteIdentity]) {
+-        self.outstanding.extend_from_slice(outstanding);
++    pub(crate) fn prepare_outstanding(&self, outstanding: &[NoteIdentity])
++        -> Result<Vec<NoteIdentity>, crate::schedule::ScheduleStorageError> {
++        let count = self.outstanding.len().checked_add(outstanding.len())
++            .ok_or(crate::schedule::ScheduleStorageError::Layout)?;
++        let mut combined = crate::schedule::storage::reserve(count, "control outstanding notes")?;
++        for note in self.outstanding.iter().chain(outstanding) {
++            crate::schedule::storage::push(&mut combined, *note, "control outstanding notes")?;
++        }
++        Ok(combined)
++    }
++    pub(crate) fn install_outstanding(&mut self, outstanding: Vec<NoteIdentity>) {
++        self.outstanding = outstanding;
+     }
+ }
+ 
+diff --git a/crates/synth_engine_v2/src/stream/crossing.rs b/crates/synth_engine_v2/src/stream/crossing.rs
+index d69fc290..dace4dba 100644
+--- a/crates/synth_engine_v2/src/stream/crossing.rs
++++ b/crates/synth_engine_v2/src/stream/crossing.rs
+@@ -36,16 +36,88 @@ impl StampSource for ActivationEvent {
+     }
+ }
+ pub(crate) mod hot;
++use crate::schedule::{ScheduleStorageError, storage as arrays};
+ use hot::{gate_at, reaches};
+ 
++pub(super) fn expanded_capacity(
++    plan: &CompiledPlan,
++    events: usize,
++) -> Result<usize, ScheduleStorageError> {
++    let groups =
++        plan.note_targets()
++            .iter()
++            .enumerate()
++            .try_fold(1usize, |maximum, (index, _)| {
++                let note = crate::plan::NoteSlot::new(plan.id(), index);
++                let groups = plan
++                    .note_magnitudes_of(note)
++                    .len()
++                    .checked_add(1)
++                    .ok_or(ScheduleStorageError::Layout)?;
++                Ok::<_, ScheduleStorageError>(maximum.max(groups))
++            })?;
++    let rows = plan
++        .parameter_targets()
++        .iter()
++        .try_fold(1usize, |maximum, target| {
++            Ok::<_, ScheduleStorageError>(
++                maximum.max(
++                    usize::try_from(target.instances.get())
++                        .map_err(|_| ScheduleStorageError::Layout)?,
++                ),
++            )
++        })?;
++    // One restore per unprotected nonempty row span, at most one span per
++    // instance. Every other event needs only one output record.
++    events
++        .checked_mul(groups)
++        .and_then(|n| n.checked_mul(rows))
++        .ok_or(ScheduleStorageError::Layout)
++}
++pub(super) fn expansion_backing(
++    plan: &CompiledPlan,
++    events: usize,
++) -> Result<crate::quantities::PreparedBytes, ScheduleStorageError> {
++    let output = expanded_capacity(plan, events)?;
++    let voices =
++        usize::try_from(plan.voice_instances().get()).map_err(|_| ScheduleStorageError::Layout)?;
++    let rows = plan
++        .parameter_targets()
++        .iter()
++        .try_fold(0usize, |maximum, target| {
++            Ok::<_, ScheduleStorageError>(
++                maximum.max(
++                    usize::try_from(target.instances.get())
++                        .map_err(|_| ScheduleStorageError::Layout)?,
++                ),
++            )
++        })?;
++    let mut bytes = arrays::bytes::<TimedEvent>(events)?;
++    for term in [
++        arrays::bytes::<TimedEvent>(output)?,
++        arrays::bytes::<PlanPosition>(output)?,
++        arrays::bytes::<
++            Option<(
++                crate::identity::NoteIdentity,
++                crate::plan::NoteSlot,
++                Option<SampleTime>,
++            )>,
++        >(voices)?,
++        arrays::bytes::<bool>(rows)?,
++    ] {
++        bytes = arrays::add(bytes, term)?;
++    }
++    Ok(bytes)
++}
++
+ pub(super) fn expand(
+     plan: &CompiledPlan,
+     events: Vec<TimedEvent>,
+ ) -> Result<Vec<TimedEvent>, super::ActivationBuildError> {
+     let count = usize::try_from(plan.voice_instances().get())
+         .map_err(|_| super::ActivationBuildError::CrossingGateLayout)?;
+-    let mut held = vec![None; count];
+-    let mut output = Vec::with_capacity(events.len());
++    let mut held = super::storage::filled(count, None, "crossing held notes")?;
++    let mut output = arrays::reserve(expanded_capacity(plan, events.len())?, "crossing events")?;
+     for event in events {
+         match event.payload() {
+             EventPayload::Note {
+@@ -93,22 +165,26 @@ pub(super) fn expand(
+                         .get(group.index())
+                         .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
+                     if target.instances.get() == 1 {
+-                        output.push(TimedEvent::new(
+-                            event.envelope(),
+-                            EventPayload::SetParameter {
+-                                slot: group,
+-                                value: ParameterValue::ZERO,
+-                            },
+-                        ));
++                        arrays::push(
++                            &mut output,
++                            TimedEvent::new(
++                                event.envelope(),
++                                EventPayload::SetParameter {
++                                    slot: group,
++                                    value: ParameterValue::ZERO,
++                                },
++                            ),
++                            "crossing events",
++                        )?;
+                         continue;
+                     }
+                     let count = target.instances.get();
+-                    let mut protected_rows = vec![
+-                        false;
+-                        usize::try_from(count).map_err(|_| {
+-                            super::ActivationBuildError::CrossingGateLayout
+-                        })?
+-                    ];
++                    let mut protected_rows = super::storage::filled(
++                        usize::try_from(count)
++                            .map_err(|_| super::ActivationBuildError::CrossingGateLayout)?,
++                        false,
++                        "crossing protected rows",
++                    )?;
+                     for (identity, slot, until) in held.iter().flatten() {
+                         if until.is_none_or(|end| end > event.envelope().time())
+                             && reaches(plan, *slot, group)
+@@ -142,24 +218,32 @@ pub(super) fn expand(
+                         let span =
+                             ParameterInstanceSpan::checked(first, end - first, target.instances)
+                                 .ok_or(super::ActivationBuildError::CrossingGateLayout)?;
+-                        output.push(TimedEvent::new(
+-                            event.envelope(),
+-                            EventPayload::ScopedRestore(ScopedParameterRestore::exclusive_gate(
+-                                group, span,
+-                            )),
+-                        ));
++                        arrays::push(
++                            &mut output,
++                            TimedEvent::new(
++                                event.envelope(),
++                                EventPayload::ScopedRestore(
++                                    ScopedParameterRestore::exclusive_gate(group, span),
++                                ),
++                            ),
++                            "crossing events",
++                        )?;
+                     }
+                 }
+                 continue;
+             }
+             _ => {}
+         }
+-        output.push(event);
++        arrays::push(&mut output, event, "crossing events")?;
++    }
++    let mut positions = arrays::reserve(output.len(), "crossing positions")?;
++    for event in &output {
++        arrays::push(
++            &mut positions,
++            PlanPosition::new(event.envelope().time().as_u64()),
++            "crossing positions",
++        )?;
+     }
+-    let positions: Vec<_> = output
+-        .iter()
+-        .map(|event| PlanPosition::new(event.envelope().time().as_u64()))
+-        .collect();
+     crate::admit::admit_linear(&positions, plan.compiled_event_share())
+         .map_err(|source| super::ActivationBuildError::CrossingGateShare { source })?;
+     Ok(output)
+diff --git a/crates/synth_engine_v2/src/stream/mixed.rs b/crates/synth_engine_v2/src/stream/mixed.rs
+index b1168b00..a73168b7 100644
+--- a/crates/synth_engine_v2/src/stream/mixed.rs
++++ b/crates/synth_engine_v2/src/stream/mixed.rs
+@@ -202,6 +202,8 @@ pub enum MixedInitialPrepareError {
+ /// A refusal while reconstructing only the bound compiled history before a seek.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+ pub enum MixedHistoryPrepareError {
++    #[error(transparent)]
++    Storage(#[from] crate::schedule::ScheduleStorageError),
+     /// No complete quantum boundary can follow the requested sample time.
+     #[error("no quantum boundary follows requested time {at}")]
+     BoundaryUnrepresentable { at: SampleTime },
+@@ -5149,7 +5151,7 @@ impl MixedStreamControl {
+         let capacity = self.compiled_span.len;
+         let mut book = OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
+         let mut values = vec![None; plan.parameter_targets().len()];
+-        let gates = super::gate_rows(plan);
++        let gates = super::gate_rows(plan)?;
+         for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
+             match event.payload() {
+                 StampPayload::NoteOn { note, velocity } => {
+diff --git a/crates/synth_engine_v2/src/stream/mixed/history_tests.rs b/crates/synth_engine_v2/src/stream/mixed/history_tests.rs
+index 873ec87c..de5e4e11 100644
+--- a/crates/synth_engine_v2/src/stream/mixed/history_tests.rs
++++ b/crates/synth_engine_v2/src/stream/mixed/history_tests.rs
+@@ -2631,7 +2631,7 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
+         let trigger = plan
+             .resolve_parameter(SOURCE, parameters::SAMPLER_TRIGGER)
+             .expect("sampler trigger");
+-        assert!(super::super::gate_rows(&plan)[note.index()].contains(&trigger.index()));
++        assert!(super::super::gate_rows(&plan).unwrap()[note.index()].contains(&trigger.index()));
+         let events = [
+             PlanEvent::new(
+                 PlanPosition::ZERO,
+diff --git a/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs b/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+index d3d690ae..6073f4d5 100644
+--- a/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
++++ b/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+@@ -54,8 +54,16 @@ pub enum RuntimeStorageHealth {
+ }
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ #[must_use]
++pub struct RuntimeDiagnosticLoanCount(usize);
++impl RuntimeDiagnosticLoanCount {
++    pub const fn get(self) -> usize { self.0 }
++}
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++#[must_use]
+ pub struct RuntimeStorageSnapshot {
+     pub charged: RuntimeBytes,
++    pub diagnostics: RuntimeBytes,
++    pub diagnostic_loans: RuntimeDiagnosticLoanCount,
+     pub pending: bool,
+     pub live: bool,
+     pub retiring: bool,
+@@ -67,6 +75,14 @@ impl RuntimeStorageSnapshot {
+             && !self.live
+             && !self.retiring
+             && self.charged.0 == 0
++            && self.diagnostic_loans.0 == 0
++            && matches!(self.health, RuntimeStorageHealth::Healthy)
++    }
++    /// Native/program ownership is gone. Diagnostic payloads may remain in
++    /// coordinator/read-only failure objects and stay explicitly charged.
++    pub const fn programs_released(self) -> bool {
++        !self.pending && !self.live && !self.retiring
++            && self.charged.0 == self.diagnostics.0
+             && matches!(self.health, RuntimeStorageHealth::Healthy)
+     }
+ }
+@@ -116,6 +132,8 @@ impl Slot {
+ struct State {
+     slots: [Slot; 3],
+     bytes: u64,
++    diagnostic_bytes: u64,
++    diagnostic_members: RuntimeDiagnosticLoanCount,
+     inconsistent: bool,
+ }
+ struct Shared {
+@@ -128,7 +146,8 @@ impl Shared {
+             .state
+             .lock()
+             .map_err(|_| RuntimeStorageError::Poisoned)?;
+-        if state.inconsistent {
++        if state.inconsistent
++            || ((state.diagnostic_members.0 == 0) != (state.diagnostic_bytes == 0)) {
+             Err(RuntimeStorageError::Inconsistent)
+         } else {
+             Ok(state)
+@@ -202,6 +221,8 @@ impl RuntimeStorage {
+                 state: Mutex::new(State {
+                     slots: [Slot::EMPTY; 3],
+                     bytes: 0,
++                    diagnostic_bytes: 0,
++                    diagnostic_members: RuntimeDiagnosticLoanCount(0),
+                     inconsistent: false,
+                 }),
+             }),
+@@ -258,10 +279,13 @@ impl RuntimeStorage {
+         let has = |stage| state.slots.iter().any(|s| s.stage == Some(stage));
+         RuntimeStorageSnapshot {
+             charged: RuntimeBytes(state.bytes),
++            diagnostics: RuntimeBytes(state.diagnostic_bytes),
++            diagnostic_loans: state.diagnostic_members,
+             pending: has(RuntimeProgramStage::Pending),
+             live: has(RuntimeProgramStage::Live),
+             retiring: has(RuntimeProgramStage::Retiring),
+-            health: if state.inconsistent {
++            health: if state.inconsistent
++                || ((state.diagnostic_members.0 == 0) != (state.diagnostic_bytes == 0)) {
+                 RuntimeStorageHealth::Inconsistent
+             } else if poisoned {
+                 RuntimeStorageHealth::Poisoned
+@@ -270,6 +294,26 @@ impl RuntimeStorage {
+             },
+         }
+     }
++    /// Cold diagnostic storage uses the same total byte limit without retaining
++    /// a program role. This low-level loan alone certifies no payload or source;
++    /// a trusted constructor must establish the complete backing before use.
++    pub fn reserve_diagnostic(
++        &self, payload: RuntimeBytes,
++    ) -> Result<RuntimeDiagnosticReservation, RuntimeStorageError> {
++        let bytes = payload.0.checked_add(header::<RuntimeDiagnosticReservation>()?)
++            .ok_or(RuntimeStorageError::Overflow)?;
++        let mut state = self.shared.lock()?;
++        let members = state.diagnostic_members.0.checked_add(1)
++            .ok_or(RuntimeStorageError::Overflow)?;
++        let diagnostic_bytes = state.diagnostic_bytes.checked_add(bytes)
++            .ok_or(RuntimeStorageError::Overflow)?;
++        let total = self.shared.add_bytes(&state, bytes)?;
++        state.diagnostic_members = RuntimeDiagnosticLoanCount(members);
++        state.diagnostic_bytes = diagnostic_bytes;
++        state.bytes = total;
++        drop(state);
++        Ok(RuntimeDiagnosticReservation { shared: Arc::clone(&self.shared), bytes })
++    }
+     /// Reserve the full inline wrapper header plus an independently justified
+     /// heap quote BEFORE constructing T's heap storage. Allocator bookkeeping is
+     /// excluded. A qualified private host keeps RetainedRuntimeProgram inline;
+@@ -492,5 +536,48 @@ impl RuntimeMemoryReservation {
+     }
+ }
+ 
++/// Cold byte-only entitlement for one diagnostic payload. It never owns or
++/// promotes a program slot. Owners must destroy their data before this value.
++#[must_use]
++pub struct RuntimeDiagnosticReservation {
++    shared: Arc<Shared>,
++    bytes: u64,
++}
++impl RuntimeDiagnosticReservation {
++    pub const fn charged_bytes(&self) -> RuntimeBytes { RuntimeBytes(self.bytes) }
++}
++impl std::fmt::Debug for RuntimeDiagnosticReservation {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("RuntimeDiagnosticReservation").field("bytes", &self.charged_bytes()).finish()
++    }
++}
++impl Drop for RuntimeDiagnosticReservation {
++    fn drop(&mut self) {
++        let mut state = match self.shared.state.lock() {
++            Ok(state) => state,
++            Err(error) => error.into_inner(),
++        };
++        let Some(members) = state.diagnostic_members.0.checked_sub(1) else {
++            state.inconsistent = true;
++            return;
++        };
++        let Some(diagnostic_bytes) = state.diagnostic_bytes.checked_sub(self.bytes) else {
++            state.inconsistent = true;
++            return;
++        };
++        let Some(total) = state.bytes.checked_sub(self.bytes) else {
++            state.inconsistent = true;
++            return;
++        };
++        if (members == 0) != (diagnostic_bytes == 0) {
++            state.inconsistent = true;
++            return;
++        }
++        state.diagnostic_members = RuntimeDiagnosticLoanCount(members);
++        state.diagnostic_bytes = diagnostic_bytes;
++        state.bytes = total;
++    }
++}
++
+ #[cfg(test)]
+ mod tests;
+diff --git a/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs b/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+index 371dab00..3bf04b3f 100644
+--- a/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
++++ b/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+@@ -15,6 +15,47 @@ fn payload_bytes<T>(heap: u64) -> u64 {
+ fn native_bytes(payload: u64) -> u64 {
+     u64::try_from(size_of::<RuntimeMemoryReservation>()).unwrap() + payload
+ }
++
++#[test]
++fn diagnostic_bytes_share_the_total_limit_without_holding_program_roles() {
++    let diagnostic = 64 + u64::try_from(size_of::<RuntimeDiagnosticReservation>()).unwrap();
++    let program = payload_bytes::<()>(0);
++    let s = storage(diagnostic + program, 1);
++    let loan = s.reserve_diagnostic(RuntimeBytes::new(64)).unwrap();
++    assert_eq!(loan.charged_bytes(), RuntimeBytes::new(diagnostic));
++    assert_eq!(s.snapshot().diagnostics, RuntimeBytes::new(diagnostic));
++    assert_eq!(s.snapshot().diagnostic_loans.get(), 1);
++    assert!(s.snapshot().programs_released());
++    assert!(!s.snapshot().is_empty());
++    let p = s.reserve_program::<()>(RuntimeBytes::new(0)).unwrap().retain(());
++    assert!(!s.snapshot().programs_released());
++    let before = s.snapshot();
++    assert!(matches!(s.reserve_diagnostic(RuntimeBytes::new(0)), Err(RuntimeStorageError::Bytes { .. })));
++    assert_eq!(s.snapshot(), before);
++    drop(p);
++    assert!(s.snapshot().programs_released());
++    let next = s.reserve_program::<()>(RuntimeBytes::new(0)).unwrap().retain(());
++    drop(loan);
++    assert_eq!(s.snapshot().diagnostic_loans.get(), 0);
++    assert_eq!(s.snapshot().diagnostics, RuntimeBytes::new(0));
++    assert_eq!(s.snapshot().charged, next.charged_bytes());
++    drop(next);
++    assert!(s.snapshot().is_empty());
++}
++
++#[test]
++fn diagnostic_overflow_refuses_without_ledger_mutation() {
++    let s = storage(u64::MAX, 3);
++    let before = s.snapshot();
++    assert!(matches!(s.reserve_diagnostic(RuntimeBytes::new(u64::MAX)), Err(RuntimeStorageError::Overflow)));
++    assert_eq!(s.snapshot(), before);
++    let loan = s.reserve_diagnostic(RuntimeBytes::new(1)).unwrap();
++    let before = s.snapshot();
++    assert!(matches!(s.reserve_program::<()>(RuntimeBytes::new(u64::MAX)), Err(RuntimeStorageError::Overflow)));
++    assert_eq!(s.snapshot(), before);
++    drop(loan);
++    assert!(s.snapshot().is_empty());
++}
+ #[test]
+ fn exact_header_quote_and_one_byte_short_refuse_before_builder() {
+     let required = payload_bytes::<Vec<u8>>(32);
+diff --git a/crates/synth_project_v2/tests/support/owned_patch.rs b/crates/synth_project_v2/tests/support/owned_patch.rs
+index 96d5ac07..e469f8e2 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch.rs
+@@ -71,6 +71,9 @@ pub use core_storage::NativeCoreStorageQuote;
+ #[path = "owned_patch_program_storage.rs"]
+ mod program_storage;
+ pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, ProgramStorageError};
++#[cfg(feature = "mixed-source-rehearsal")]
++#[path = "owned_patch_pcm.rs"]
++mod pcm;
+ #[cfg(test)]
+ #[path = "owned_patch_core_original.rs"]
+ mod core_original;
+@@ -392,7 +395,7 @@ fn performance_stages(policy: MixPolicy) -> &'static [PerformanceStage] {
+ #[derive(Debug)]
+ pub struct NativeProgram {
+     snapshot: ProjectSnapshot,
+-    plan: CompiledPlan,
++    plan: std::sync::Arc<CompiledPlan>,
+     #[cfg(feature = "mixed-source-rehearsal")]
+     target: NoteSlot,
+     notes: AdmittedProjectedNotes<NativeIntent>,
+@@ -583,7 +586,10 @@ impl NativeProgram {
+     pub fn lowered_edges(&self) -> &[synth_engine_v2::ir::IrEdge] {
+         &self.lowered_edges
+     }
+-    pub const fn plan(&self) -> &CompiledPlan {
++    pub fn plan(&self) -> &CompiledPlan {
++        &self.plan
++    }
++    pub(super) const fn shared_plan(&self) -> &std::sync::Arc<CompiledPlan> {
+         &self.plan
+     }
+     #[cfg(feature = "mixed-source-rehearsal")]
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_application.rs b/crates/synth_project_v2/tests/support/owned_patch_application.rs
+index 648eb496..3a16aed6 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_application.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_application.rs
+@@ -100,7 +100,7 @@ struct ExactDevelopmentHost {
+ impl ExactDevelopmentHost {
+     fn prepare(program: NativeProgram) -> Self {
+         let (mut control, mut audio) = SessionControl::prepare_exact(
+-            program.plan().clone(),
++            std::sync::Arc::clone(program.shared_plan()),
+             program.notes().stream().clone(),
+             profile(),
+             transfer_limits(),
+@@ -417,7 +417,7 @@ fn real_exact_session_replacement_acknowledges_only_after_fade_and_cold_collecti
+     let candidate = host
+         .control
+         .prepare_running_exact_replacement(
+-            program.plan().clone(),
++            std::sync::Arc::clone(program.shared_plan()),
+             program.notes().stream().clone(),
+             RunningReplacementRequest {
+                 profile: profile(),
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_cases.rs b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+index 469b63ba..a34f18a3 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_cases.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_cases.rs
+@@ -237,8 +237,8 @@ pub(crate) fn compile(snapshot: &ProjectSnapshot, policy: MixPolicy) -> owned_pa
+     program
+ }
+ pub(crate) fn render(program: &owned_patch::NativeProgram, frames: usize) -> Vec<f32> {
+-    let (mut control, mut renderer) = StreamControl::open(
+-        program.plan().clone(),
++    let (mut control, mut renderer) = StreamControl::open_shared(
++        std::sync::Arc::clone(program.shared_plan()),
+         StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+     )
+     .unwrap();
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_program_storage.rs b/crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
+index 2b25c53c..66c2b1ea 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
+@@ -2,8 +2,8 @@
+ //! additional grant from this same ledger before taking an activation request.
+ use super::*;
+ use synth_project_v2::authoring::recording::{
+-    RetainedRuntimeProgram, RuntimeBytes, RuntimeMemoryReservation, RuntimeStorage,
+-    RuntimeStorageError,
++    ProgramStorageReservation, RetainedRuntimeProgram, RuntimeBytes, RuntimeMemoryReservation,
++    RuntimeStorage, RuntimeStorageError,
+ };
+ 
+ #[derive(Debug, Error)]
+@@ -30,6 +30,18 @@ fn bytes<T>(count: SourceStorageEntries, name: &'static str) -> StorageResult<Ru
+         .map(RuntimeBytes::new)
+         .map_err(|_| source_storage::SourceStorageError::Layout(name).into())
+ }
++// Same supported-build Arc layout model as captured source storage. The inline
++// CompiledPlan moves to this body; its nested arrays/PCM are already composed.
++fn plan_header() -> StorageResult<RuntimeBytes> {
++    let layout = std::alloc::Layout::new::<[std::sync::atomic::AtomicUsize; 2]>()
++        .extend(std::alloc::Layout::new::<CompiledPlan>())
++        .map_err(|_| source_storage::SourceStorageError::Layout("shared plan header"))?
++        .0
++        .pad_to_align();
++    u64::try_from(layout.size())
++        .map(RuntimeBytes::new)
++        .map_err(|_| source_storage::SourceStorageError::Layout("shared plan header").into())
++}
+ type StorageResult<T> = std::result::Result<T, ProgramStorageError>;
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -37,6 +49,7 @@ type StorageResult<T> = std::result::Result<T, ProgramStorageError>;
+ pub struct NativeProgramStorageQuote {
+     construction: RuntimeBytes,
+     retained: RuntimeBytes,
++    plan_view: RuntimeBytes,
+ }
+ impl NativeProgramStorageQuote {
+     /// Borrowed, allocation-free price of the same exclusive compiler input.
+@@ -122,10 +135,14 @@ fn price(
+     // Two permanent pins: compiler output and management capture. The bank
+     // temporarily adds a third. Per-request context pins are in the source quote.
+     let retained = add(add(pin, pin)?, request_bytes)?;
+-    let construction = add(retained, pin)?;
++    let construction = add(
++        add(retained, pin)?,
++        bytes::<NativeCompilerGrant>(SourceStorageEntries::new(1), "compiler grant header")?,
++    )?;
+     let mut quote = NativeProgramStorageQuote {
+         construction,
+         retained,
++        plan_view: RuntimeBytes::new(0),
+     };
+     let (sources, graph, core) = match prefix(snapshot, requests, &limits, policy, ownership) {
+         Ok(quotes) => quotes,
+@@ -145,11 +162,13 @@ fn price(
+         &binding.instance.patch.graph.nodes,
+     )?;
+     let pcm = RuntimeBytes::new(bank.pcm_backing_bound().get());
++    quote.plan_view = add(add(RuntimeBytes::new(core.retained_backing_bound().get()), pcm)?, plan_header()?)?;
+     for term in [
+         sources.construction_backing_bound(),
+         graph.construction_backing_bound(),
+         RuntimeBytes::new(core.construction_backing_bound().get()),
+         RuntimeBytes::new(bank.construction_backing_bound().get()),
++        plan_header()?,
+         pcm,
+         pcm, // IR and compiled plan handles, independently charged.
+     ] {
+@@ -159,6 +178,7 @@ fn price(
+         sources.retained_backing_bound(),
+         graph.returned_backing_bound(),
+         RuntimeBytes::new(core.retained_backing_bound().get()),
++        plan_header()?,
+         pcm,
+     ] {
+         quote.retained = add(quote.retained, term)?;
+@@ -174,6 +194,91 @@ struct NativeCompilePayload {
+     outcome: Result<NativeProgram>,
+     capture: ProjectSnapshot,
+     requests: Vec<PlacementSourceRequest>,
++    quote: NativeProgramStorageQuote,
++}
++
++#[derive(Clone, Copy)]
++struct CompilerConfiguration {
++    host: HostProfile,
++    limits: NativeLimits,
++    policy: MixPolicy,
++    ownership: VoiceOwnership,
++}
++
++/// Cold input captured under the pending grant before a coordinator ticket.
++/// Every owned field is destroyed before the last field returns its credit.
++#[must_use]
++pub(super) struct NativeCompilerGrant {
++    capture: ProjectSnapshot,
++    requests: Vec<PlacementSourceRequest>,
++    failure: Option<Fault>,
++    configuration: CompilerConfiguration,
++    quote: NativeProgramStorageQuote,
++    reservation: ProgramStorageReservation<NativeCompilePayload>,
++}
++impl NativeCompilerGrant {
++    pub(super) fn reserve(
++        storage: &RuntimeStorage,
++        snapshot: &ProjectSnapshot,
++        requests: &[PlacementSourceRequest],
++        host: HostProfile,
++        limits: NativeLimits,
++        policy: MixPolicy,
++        ownership: VoiceOwnership,
++    ) -> StorageResult<Self> {
++        let priced = price(snapshot, requests, limits, policy, ownership)?;
++        let reservation = storage.reserve_program(priced.quote.construction)?;
++        // This is the first owned input copy. A failed copy is still a bounded
++        // compiler result, retained through the eventual managed result's Drop.
++        let mut selected = Vec::new();
++        let copied = (|| {
++            selected = source_storage::reserve(
++                SourceStorageEntries::new(requests.len()),
++                "managed requests",
++            )?;
++            for request in requests {
++                source_storage::push(&mut selected, *request, "managed requests")?;
++            }
++            Ok(())
++        })();
++        Ok(Self {
++            capture: snapshot.clone(),
++            requests: selected,
++            failure: copied.err().or(priced.refused),
++            configuration: CompilerConfiguration {
++                host,
++                limits,
++                policy,
++                ownership,
++            },
++            quote: priced.quote,
++            reservation,
++        })
++    }
++    pub(super) fn compile(mut self) -> ManagedNativeProgram {
++        // Keep the grant intact across every fallible compiler call. In
++        // particular, do not destructure it into locals with reversed Drop order.
++        let outcome = if let Some(failure) = self.failure.take() {
++            Err(failure)
++        } else {
++            let config = self.configuration;
++            sources::compile(
++                &self.capture,
++                &self.requests,
++                config.host,
++                config.limits,
++                config.policy,
++                config.ownership,
++            )
++        };
++        let payload = NativeCompilePayload {
++            outcome,
++            capture: self.capture,
++            requests: self.requests,
++            quote: self.quote,
++        };
++        ManagedNativeProgram(self.reservation.retain(payload))
++    }
+ }
+ /// Non-cloneable cold compiler owner. It is not an adoption or PCM certificate.
+ #[repr(transparent)]
+@@ -207,29 +312,10 @@ impl ManagedNativeProgram {
+         policy: MixPolicy,
+         ownership: VoiceOwnership,
+     ) -> StorageResult<Self> {
+-        let priced = price(snapshot, requests, limits, policy, ownership)?;
+-        let retained = storage.build_program(priced.quote.construction, |_| {
+-            let mut selected = Vec::new();
+-            let outcome = (|| {
+-                selected = source_storage::reserve(
+-                    SourceStorageEntries::new(requests.len()),
+-                    "managed requests",
+-                )?;
+-                for request in requests {
+-                    source_storage::push(&mut selected, *request, "managed requests")?;
+-                }
+-                if let Some(refused) = priced.refused {
+-                    return Err(refused);
+-                }
+-                sources::compile(snapshot, &selected, host, limits, policy, ownership)
+-            })();
+-            NativeCompilePayload {
+-                outcome,
+-                capture: snapshot.clone(),
+-                requests: selected,
+-            }
+-        })?;
+-        Ok(Self(retained))
++        Ok(NativeCompilerGrant::reserve(
++            storage, snapshot, requests, host, limits, policy, ownership,
++        )?
++        .compile())
+     }
+     pub fn charged_bytes(&self) -> RuntimeBytes {
+         self.0.charged_bytes()
+@@ -243,6 +329,9 @@ impl ManagedNativeProgram {
+     pub(super) fn requests(&self) -> &[PlacementSourceRequest] {
+         &self.0.payload().requests
+     }
++    pub(super) fn plan_view_backing_bound(&self) -> RuntimeBytes {
++        self.0.payload().quote.plan_view
++    }
+     pub(super) fn reserve_native(
+         &self,
+         bytes: RuntimeBytes,
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs b/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+index c89b3793..203a46c4 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+@@ -93,6 +93,7 @@ fn managed_program_price_is_pure_and_dominates_actual_compiler_peak_and_retentio
+                     <= quote.retained_backing_bound().as_u64()
+             );
+             let managed = managed.unwrap();
++            assert!(managed.plan_view_backing_bound().as_u64() >= plan_header().unwrap().as_u64());
+             assert_eq!(managed.charged_bytes(), quote.reservation_bytes().unwrap());
+             assert_eq!(managed.requests(), selected);
+             assert_eq!(managed.capture().revision(), snapshot.revision());
+@@ -367,3 +368,88 @@ fn managed_program_empty_duplicate_and_request_allocation_failures_keep_bounded_
+     });
+     assert_eq!(overflow.count_total, 0);
+ }
++
++#[test]
++fn managed_compiler_grant_owns_input_before_compilation_and_unused_drop_releases_pending() {
++    let (data, assets) = fixture();
++    let snapshot = capture(data, assets);
++    let mut selected = requests(&snapshot);
++    let expected = selected.clone();
++    let policy = MixPolicy::FloatHeadroom;
++    let quote =
++        NativeProgramStorageQuote::for_input(&snapshot, &selected, limits(), policy).unwrap();
++    let storage = ledger(quote.reservation_bytes().unwrap().as_u64(), 3);
++    let (grant, entries) = core_storage::hooks::with(None, false, || {
++        NativeCompilerGrant::reserve(
++            &storage,
++            &snapshot,
++            &selected,
++            profile(),
++            limits(),
++            policy,
++            VoiceOwnership::Exclusive,
++        )
++        .unwrap()
++    });
++    assert_eq!(entries, 0);
++    assert!(storage.snapshot().pending);
++    assert_eq!(
++        storage.snapshot().charged,
++        quote.reservation_bytes().unwrap()
++    );
++    selected.clear();
++    let (program, entries) = core_storage::hooks::with(None, false, || grant.compile());
++    assert_eq!(entries, 1);
++    assert_eq!(program.requests(), expected);
++    assert!(
++        render(program.outcome().as_ref().unwrap(), 512)
++            .iter()
++            .any(|s| *s != 0.0)
++    );
++    drop(program);
++    assert!(storage.snapshot().is_empty());
++    let info = allocation_counter::measure(|| {
++        let (grant, entries) = core_storage::hooks::with(None, false, || {
++            NativeCompilerGrant::reserve(
++                &storage,
++                &snapshot,
++                &expected,
++                profile(),
++                limits(),
++                policy,
++                VoiceOwnership::Exclusive,
++            )
++            .unwrap()
++        });
++        assert_eq!(entries, 0);
++        assert!(storage.snapshot().pending);
++        drop(grant);
++        assert!(storage.snapshot().is_empty());
++    });
++    assert_eq!(info.bytes_current, 0);
++    assert_eq!(info.count_current, 0);
++}
++
++#[test]
++fn managed_shared_plan_body_matches_the_supported_build_arc_layout() {
++    let (data, assets) = fixture();
++    let snapshot = capture(data, assets);
++    let program = compile(
++        &snapshot,
++        &requests(&snapshot),
++        profile(),
++        limits(),
++        MixPolicy::FloatHeadroom,
++    )
++    .unwrap();
++    let owned = program.plan().clone();
++    let mut shared = None;
++    let info = allocation_counter::measure(|| shared = Some(std::sync::Arc::new(owned)));
++    assert_eq!(info.count_total, 1);
++    assert_eq!(info.bytes_max, plan_header().unwrap().as_u64());
++    assert_eq!(
++        u64::try_from(info.bytes_current).unwrap(),
++        plan_header().unwrap().as_u64()
++    );
++    assert_eq!(shared.as_deref(), Some(program.plan()));
++}
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_sources.rs b/crates/synth_project_v2/tests/support/owned_patch_sources.rs
+index 0f3c3594..8ab4944e 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_sources.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_sources.rs
+@@ -322,7 +322,7 @@ pub(super) fn compile(
+     }
+     Ok(NativeProgram {
+         snapshot: snapshot.clone(),
+-        plan: graph.plan,
++        plan: std::sync::Arc::new(graph.plan),
+         #[cfg(feature = "mixed-source-rehearsal")]
+         target: graph.target,
+         notes,
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs b/crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs
+index 5c0577cd..f52c761b 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs
+@@ -141,7 +141,7 @@ pub(in super::super) fn compile_original_aux(
+     }
+     Ok(NativeProgram {
+         snapshot: snapshot.clone(),
+-        plan: graph.plan,
++        plan: std::sync::Arc::new(graph.plan),
+         #[cfg(feature = "mixed-source-rehearsal")]
+         target: graph.target,
+         notes,
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs b/crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
+index 6b792ce9..e23dfbbd 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
+@@ -141,7 +141,7 @@ pub(in super::super) fn compile_original_ir(
+     }
+     Ok(NativeProgram {
+         snapshot: snapshot.clone(),
+-        plan: graph.plan,
++        plan: std::sync::Arc::new(graph.plan),
+         #[cfg(feature = "mixed-source-rehearsal")]
+         target: graph.target,
+         notes,
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_sources_original.rs b/crates/synth_project_v2/tests/support/owned_patch_sources_original.rs
+index d7551ea4..814d4735 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_sources_original.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_sources_original.rs
+@@ -165,7 +165,7 @@ pub(crate) fn compile_original(
+     );
+     Ok(NativeProgram {
+         snapshot: snapshot.clone(),
+-        plan: graph.plan,
++        plan: std::sync::Arc::new(graph.plan),
+         #[cfg(feature = "mixed-source-rehearsal")]
+         target: graph.target,
+         notes,
+diff --git a/crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs b/crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs
+index 763f6ecb..13c1bca4 100644
+--- a/crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs
++++ b/crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs
+@@ -141,7 +141,7 @@ pub(in super::super) fn compile_original_sampler(
+     }
+     Ok(NativeProgram {
+         snapshot: snapshot.clone(),
+-        plan: graph.plan,
++        plan: std::sync::Arc::new(graph.plan),
+         #[cfg(feature = "mixed-source-rehearsal")]
+         target: graph.target,
+         notes,

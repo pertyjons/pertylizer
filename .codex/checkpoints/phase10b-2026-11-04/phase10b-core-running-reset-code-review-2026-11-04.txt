@@ -1,0 +1,38 @@
+I found one defect that blocks acceptance and three test-coverage gaps. The rest of the declared scope holds up on reading the code. I did not run any gate commands; this is a reading review only.
+
+## Defect
+
+**1. The preflight's comment says something false, and one fixed refusal can still happen after the full native build.**
+`preflight_running_exact_replacement` (`running.rs:247-250`) says the only failures left for actual preparation are "position-dependent history/crossing admission and allocator failure". That isn't true:
+- After `prepare_pair` has built the whole fresh pair, `prepare_running_timeline_replacement` still refuses at `running.rs:364` (`control.control.has_replacement_obligations()` → `NoteObligations`).
+- For a fresh `StreamControl`, that check (`stream.rs:720-735`) is true whenever the plan declares a non-compiled note producer with a nonzero range. That depends only on the plan, not on position.
+- The preflight never checks it. A managed caller can therefore pass preflight, take its coordinator activation token, run the full native build, and then get a refusal it could have known about up front. That is exactly what the play-cost test comment (`tests.rs`, "discover it before taking its coordinator activation token") says preflight is meant to prevent.
+
+Either the check belongs in preflight or the comment must list it as a remaining failure. Under the stopping rule, a false claim blocks acceptance.
+
+## Test-coverage gaps (do not block on their own)
+
+**2. PCM retention through the new fenced interrupt is untested.**
+- In `pcm_tests.rs`, the only interrupted case ends the reset through a render error (`render_running_replacement` with an oversized block), which goes through `interrupt_running`.
+- `quiescent_tests.rs` never attaches a capture.
+- So no test checks that a take stays with the installed owner, keeps its status, and keeps `retained == 1` after `interrupt_running_reset_after_quiescence` and then collection. Both paths do share `finish_interrupted_reset`, so the risk is low.
+
+**3. The refusal tests skip most of the identity checks.**
+- The "foreign" case (`quiescent_tests.rs:93-104`) is refused by its first check (`!self.running_transition`) and never reaches `fade_geometry`.
+- None of the outgoing-owner identity fields are tampered with: `old_plan`, `old.publication_serial`, `command_watermark`, old generation/epoch/table, `old.runtime.held`. Neither are `self.origin.plan` or `self.runtime.held`.
+- Packet and audio state is only checked once, after the whole sequence, not after each refusal. That is acceptable only because nothing is written until every check has passed.
+
+**4. The storage-quote test uses an empty plan.**
+`exact_reset_preflight_is_pure_and_its_quote_covers_actual_native_construction` uses a constant plan with no events and no note producers. So the identity, scheduler, NoteIdentity-index, placement and activation-population terms in the quote are all near zero. `notes_plan` only appears in the share-refusal test, which fails before the quote is computed. The underlying `SessionPreparationStorageQuote::for_exact` does get real exact-note coverage in `synth_project_v2/tests/support/owned_patch_pcm.rs`, but the running-reset wrapper itself is not tested with a real note plan.
+
+## Checked, no defect found
+- **New checks on the ordinary render path:** splitting `fade_position` into `fade_geometry` adds outgoing-table, origin-plan, serial and held checks. Each one is true for every legitimate begun reset. I traced this through `running_successor_ready` and the begin swap at `hot.rs:201-210`.
+- **Interrupt ordering:** all checks in `interrupt_running_reset_after_quiescence` come before any write. It doesn't allocate, free anything, or set a fault. Both owners stay held until collection, and `collect_replacement` accepts the `Interrupted` packet and promotes the fresh control as closed.
+- **Small changes in the render-error path:** `fault.get_or_insert` and the added `interrupt_pcm(Closed)` change nothing observable. `PcmStorage::interrupt` does nothing on a finished take, and begin has already interrupted the take with `Binding`.
+- **PCM across Ready, late refusal, cancel and install:** the take never moves into the packet's fresh owner. After collection the fresh control's custody is an `Arc` clone, so nothing is allocated and the custody isn't released early.
+- **Custody body bound:** it equals the old `size_of::<Self>() + 16` for this `Mutex`-only body, so PCM admission limits are unchanged.
+- **Command slots/credits:** `storage::reserve` and `push` keep exact capacity, and no consumer matches on the replaced `SessionError::Allocation`.
+
+**Not in scope:** an observed reset has no fenced interrupt. Its only way to end is through a render entry with a deliberately wrong-sized block. That is still reachable, and the doc limits the API to unobserved resets.
+
+REVIEW_EXIT_STATUS=0

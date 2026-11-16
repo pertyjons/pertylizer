@@ -1,0 +1,25 @@
+I found no defects in the focused reread, and the sole finding in `plans/v2/reviews/phase-10d-mod-parameters-review.txt` is closed. I only read code (no `.codex/`, no delegation, no fixes) and ran nothing, so whether the six tests pass is not checked.
+
+**The original finding is fixed.**
+- `convert_mod_grid_parameters` (`parameter_object.rs:134`) now takes the containing record. It reads it with a bounded record reader, using the new `ProjectRecordKind::ModModule` profile `[module_type, params, seed]` (`records.rs:70`). That order matches V1's `ModuleNode` fields (`synth_sequencer/src/mod_grid.rs:90`). A wrong shape or a missing record gives `Location`; exceeding the field limit gives `Record(Limit)`.
+- `module_type` is decoded as `synth_core::ModuleType`, the same type V1 uses, and must match the catalogue module. This check runs before the effect check, the `params` member limit and `NativeModuleValues::new`.
+- A missing `params` is accepted only when the checked record is a sequence and has no `params` element (`:179`). `convert_with_values` (`:313-338`) then checks again: the parent must be an array, and the expected position must equal the requested path under the right profile. That is `ModModule`/`params` for Mod Grid, and `Module`/`parameters` for Patch, global effects and Sampler. Defaults and the `Unqualified` anchor are then reported at the record itself, so no index-1 path is ever made up.
+- A missing named `params` member reports defaults at `/module/params`. That path is a real missing member of an object, so `missing_member` (`source.rs:155`) accepts it, and the anchor stays at `/module`.
+- A positional record that has `params` keeps `/module/1/...` paths.
+
+**The older paths have not regressed.**
+- Public `convert_parameters` still passes `positional_owner: None`, so `public_parameter_paths_reject_missing_positional_members_without_internal_record_binding` still has to fail with `Location` for all three paths.
+- The Patch, global-effect and Sampler routes keep their parameter lookup, `binds_node` check, `NodeField` destination and policies.
+- The earlier cleared areas (direct-f32 decoding, exact-ID lookup, the final `SnapshotField` destination, and the stale, wrong-role, wrong-source and budget poisoning) are not affected by this repair.
+
+**The sixth test covers what was claimed.**
+- `["lfo"]`, `["lfo",{}]` and `{"module_type":"lfo"}` are each decoded with the real `ModuleNode` decoder (empty params) in both 1.0 and 1.1.
+- Each one produces the same native definition as the defaults case.
+- Each one has a `SourceDefault` row at `/module`, `/module/1/rate` or `/module/params` respectively, and `["lfo"]` produces no `/module/1` row at all.
+- `["lfo",{"depth":0.375}]` gives an `Exact` row at `/module/1/depth`.
+- `[]`, `["filter"]` and `null` fail with `Location`.
+- A record-field limit of 1 fails with `Record(Limit)`.
+
+**Driver and allowlist.** `crate_boundary.rs` lists the six test names exactly as they appear in the file, expects "6 passed", and adds `tests/mod_grid_parameters.rs` to the dev-only allowlist in sorted position. The test needs that entry because it uses `synth_sequencer::ModuleNode`.
+
+**Constraints.** No report wire or schema change: only policy strings are new, and the destination is the existing `SnapshotField`. No persisted-format change, no `unsafe` code, and no new shipping dependency. Adding variants to `ProjectRecordKind` is an internal API change, which the standing approval covers. The work-record entry does not claim more than the code shows.

@@ -1,0 +1,40 @@
+I found one blocker. The rest of the scope holds up. Bash is disabled in this session, so nothing here was run; every finding comes from reading the code.
+
+## Blocker
+
+**1. Clippy will warn: test module comes before the main code** (`crates/synth_project_v2/src/assets/preparation.rs:240-274`)
+
+The `#[cfg(test)] mod tests` block sits at lines 240–274. Three ordinary functions come after it: `interpolate` (276), `prepare_derived_pcm` (298) and `prepare_linear` (309). Clippy's `items_after_test_module` check flags exactly this layout, and it is on by default.
+- `synth_project_v2/Cargo.toml` uses the workspace lints (`[lints] workspace = true`).
+- The root `Cargo.toml:174` sets `all = "warn"`, and nothing switches this check off.
+- So `cargo clippy -p synth_project_v2 --all-targets` will warn, and the gate requires zero warnings.
+
+**Fix:** move the three functions above the test module, or move the test module to the end of the file.
+
+## Checked and correct
+
+- **Source lease:** quotes are recomputed from the lease's own validated shape before any allocation. The image keeps the lease through an `Arc` clone, and nothing writes to the canonical bytes or the document. The test checks bytes, digest and `SemanticProjectDigest`.
+- **Region and cache key:** the key holds source ID, region and profile (rate plus algorithm). Interpolation reads stay inside the region. I worked through the stereo case `[1,3)` at 4→8 Hz and got `[0,10, 1,12, 2,14, 2,14]`, matching the test.
+- **Equal-digest check:** `can_reuse_for` does a full byte comparison through `CanonicalAssetLease::eq` whenever IDs match, and reports a collision when bytes differ.
+- **Geometry and phase:**
+  - Frame count is `ceil(count·target/source)` in `u128`, with checked conversion to `usize`.
+  - For the last output frame, `(target−1)·source < count·target`, so the left index is always inside the region. The `Geometry` error at line 368 cannot be hit by valid input.
+  - The 7 Hz case (6 frames, `8/7`, held `4.0`) and the 2 Hz case (`[0,4]`) both check out, and `8/7` has no double-rounding problem.
+- **Interpolation:**
+  - A zero remainder returns `left` with its exact bits, so the identity grid and the exact points of an upsampled grid keep their bits.
+  - Elsewhere the f64 result always lies between `left` and `right`, because rounding never pushes it past either end and the fraction stays below 1. So the cast to `f32` is always finite.
+  - The `Numeric` error branch therefore cannot be reached. That's harmless, not a defect.
+  - Rust doesn't silently fuse multiply-adds, so results are the same on every platform, which the cache key relies on.
+- **Budgets:**
+  - The storage limit is checked before the work limit, and both are checked before allocating.
+  - Storage counts the inline `DerivedPcm`, the full source lease (no credit for sharing) and the output buffer.
+  - Storage is re-priced from the buffer's actual capacity after `try_reserve_exact`, and the pushes never exceed the reserved length.
+  - If an error happens part-way, the partial output is dropped and never returned.
+
+## Optional details (not blockers)
+
+- **Refusal test is loose:** `tests/derived_pcm.rs:131` asserts only `is_err()`. If some other error happened before allocation, it would still pass as a budget refusal. Matching on `StorageLimit` and `WorkLimit` would pin it down.
+- **Core render test stops short:** it compares only `rendered[..frames]` and checks that something is non-zero. It never checks that playback stops after `frames`, i.e. that the end of the playback region is respected. It also hardcodes `region(0, 8)` instead of reading the fixture zone's authored region; they happen to match today.
+- **No `Hash` on the cache key:** `PcmPreparationKey` and `PcmPreparationProfile` don't derive `Hash`, which a future cache map will need.
+
+The plan frame at `plans/v2/phase-10d-work.md:6352-6372` matches the code. Its premise is also supported: Core has a `PreparationFault::SampleRateMismatch` (`synth_engine_v2/src/node.rs:1303`). I found no false claim or contradiction in it.

@@ -1,0 +1,43 @@
+I found one blocking defect, and it's in the test evidence rather than the conversion code. Tracing the code against the actual V1 decoder, every behavioural claim in scope holds. I didn't run any tests, as you asked.
+
+## Blocking
+
+**1. The numeric-reporting test passes no matter how volume and pan are reported** (`tests/project_track_controls.rs:252-258`).
+- `source_numeric_clamps_rounding_and_native_zero_are_reported_against_real_v1_values` only asserts that some row anywhere in the report has `SourceNumeric` or `SourceType`.
+- Every successful conversion always contains such rows:
+  - the mode row is always `SourceType` (`track_controls.rs:333`);
+  - a valid color row is always `SourceType` (`track_controls.rs:383-406`), and `numeric_track` always has a valid color.
+- So for the inputs `-2.0/2.0`, `1e38/-1e38`, `1e-9999` and `0.10000000000000001`, the test doesn't show that clamps or decimal rounding are reported at `/song/tracks/0/volume` or `/pan`.
+- Only the `-0.0` pan check and the `1e9999` `NativeDefault` check actually test reporting. Volume `-0.0` is never checked for its policy row.
+- The boundary driver registers this test as evidence, so its name currently claims more than it proves.
+- By tracing, the implementation itself does the right thing:
+  - `-2.0` gets `SourceType` with `v1_project_track_controls_v1`.
+  - `1e38` gets `SourceNumeric` plus `SourceType`.
+  - `1e-9999` gets `SourceNumeric` only.
+  - `0.10000000000000001` gets `SourceNumeric` only, with no `SourceType`.
+  - Volume `-0.0` gets `SourceType` with `native_zero_canonicalization_v1`.
+- **Fix:** assert these per path and per reason, and assert that `SourceType` is absent where it shouldn't appear.
+
+## Optional suggestions
+
+**2. Undeclared and ambiguous references produce identical rows.** Both map to `Omission::InvalidIdentity` (`track_controls.rs:463-465`). The new `phase-10d-work.md` text says these "must keep distinct report rows", and test 4's name says "have_distinct_rows", but cases 2 and 3 assert the same reason. The committed sidechain component (`sidechain.rs:231`) uses the same mapping, so this is consistent with what's already accepted. Still, either reword the plan and test name, or record where ambiguity is shown separately. I didn't confirm that the census reports the colliding declarations itself.
+
+**3. `apply_to` is never tested.** No test calls it, including its track-ID mismatch refusal; `Fixture::append` builds the track directly from `values()`. Also, test 1's `performance == original` assertion can't fail, because the converter only gets an immutable borrow of the instruments.
+
+**4. The "position used as identity" check is only tested on the native side.** Every multi-track test uses source IDs equal to their positions (`track(0)`, `track(1)`), and the reorder test only reverses the native track order. The code resolves by census key, so this is correct, but a source like `[track(5), track(2)]` would actually test it.
+
+**5. The recoverable mode error is checked before a fatal context error.** `InvalidMode` (`track_controls.rs:315-320`) is returned before `retained_instruments` validates the caller's instrument set (line 321). If every track has a bad mode, a bad instrument context goes undetected by this component. That doesn't change any output, since the omission is real, but doing the fatal checks first would be stricter.
+
+**6. Extra positional elements are reported as `UnknownField`.** This comes from the shared `ProjectSourceRecord`, which reports a 12th-and-later positional element as an additive unknown field, whereas V1's decoder rejects the whole positional record. It's acceptable as best-effort, but the category is a little misleading.
+
+## What I checked and found correct
+- **Fixture:** the extraction is byte-identical, and no uses of the removed imports remain. The seven registered test names in the boundary driver match the seven `#[test]` functions.
+- **V1 decoding:** V1 decodes `ProjectFile` and `Song` directly with no buffering, so the converter's `from_str::<f32>` matches V1 under every feature union. Volume and pan clamping, `-0.0` surviving the clamp, and native zero canonicalization all trace correctly. `parse_legacy_value` matches V1 for in-range values.
+- **Missing fields:**
+  - A missing `instrument` defaults to source ID 0 (`#[serde(default)]`).
+  - A missing `description` is a source default.
+  - Missing `name`, `volume`, `pan`, `mute` and `color` are required in V1, so each gets a native default.
+  - V1's `mode` field has no serde default, so a missing or invalid mode correctly returns `InvalidMode`.
+- **Instrument references:** an explicit null is `InvalidValue`; a reserved but not retained owner is `DependentOmission`, never a substitute.
+- **Final report checks:** the report rechecks that it's bound to the original source capture, the exact retained instrument set and roles, and the final values. Every failure goes through `report.reject` and poisons the report.
+- **Solo:** it's omitted as `SourceIgnored`, matching the ADR-0013 entry in the field register, and isn't turned into mute.

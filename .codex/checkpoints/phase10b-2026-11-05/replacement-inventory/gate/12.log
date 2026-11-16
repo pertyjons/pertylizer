@@ -1,0 +1,36 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.09s
+   Doc-tests synth_engine_v2
+
+running 1 test
+test crates/synth_engine_v2/src/lib.rs - (line 52) ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 22 tests
+test crates/synth_engine_v2/src/recording/notes/projection.rs - recording::notes::projection::SimulatedNoteRecorder::project_notes (line 143) - compile fail ... ok
+test crates/synth_engine_v2/src/logical.rs - logical::LogicalNodeMap (line 81) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1555) - compile fail ... ok
+test crates/synth_engine_v2/src/recording/notes/projection.rs - recording::notes::projection::SimulatedNoteRecorder::project_notes (line 153) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedPrepared (line 1570) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed/transfer.rs - stream::mixed::transfer::MixedTransferControl (line 1683) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1539) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs - stream::mixed::transfer::bridge::MixedBridgeRetiredControl (line 1099) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedPrepared (line 1581) - compile fail ... ok
+test crates/synth_engine_v2/src/plan.rs - plan::ParameterRow (line 211) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream::prepare_initial (line 4458) - compile fail ... ok
+test crates/synth_engine_v2/src/tempo/projection.rs - tempo::projection::ProjectedInterval (line 81) - compile fail ... ok
+test crates/synth_engine_v2/src/logical/derived.rs - logical::derived::DerivedNodeIdentity (line 141) - compile fail ... ok
+test crates/synth_engine_v2/src/tempo/projection.rs - tempo::projection::CollapsedInterval (line 113) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream::prepare_initial (line 4466) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs - stream::mixed::transfer::bridge::MixedBridgeControl (line 1741) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3383) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1550) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3388) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1545) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedPrepared (line 1576) - compile fail ... ok
+test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3397) - compile fail ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+all doctests ran in 0.34s; merged doctests compilation took 0.27s

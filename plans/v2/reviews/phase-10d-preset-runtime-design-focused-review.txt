@@ -1,0 +1,31 @@
+I found three blocking holes and one false inference. The other repairs hold up against the code. I only read files; I ran nothing and changed nothing.
+
+## Blocking holes
+
+**1. The pinned disposition list can't be pinned as written. Every compiled case emits a disposition the repair doesn't cover.**
+`owned_patch_sources.rs:275-351` pushes `Disposition::V1InertPlacementGain(placed.id)` once per request on every path, including the single-placement path at line 230. That `PlacementId` is the harness's own placement. It is not in `plan.mappings()`.
+
+The repair names the supported kinds as whole-performance/note-resource qualifiers, inert nodes, Matrix containers and dormant effect fields. It defines normalization only for node identities, "back through the actual mapping", and makes "any unsupported new disposition" a hard failure. Taken literally, every compiled case hard-fails. The alternative is that the implementer invents an unreviewed rule for identities the harness or destination owns. `NativeNoteScopeTiming { note, .. }` (harness `NoteId`) and `StaticMasterModGrid` (destination graph/node) have the same gap if they ever appear. This is an internal contradiction, not a missing detail.
+
+**2. One graph predicate is misstated, so the independent check would confirm a different property.**
+The method admits a "non-mono output port" refusal. The compiler's actual check is `output.port.as_str() != "out"` → `unsupported(graph.id, "output port")` (`owned_patch.rs:1145-1146`). That is a port-label check, not mono-ness.
+
+The method requires "checking that exact property", so a mono-ness check would confirm the wrong thing. It could pass on a refusal the compiler made for a different reason, or fail on a valid one.
+
+**3. The collision exercise can't fail under the wrong membership rule, and its stated fact is unverified.**
+- **It can't fail.** The master graph can only produce the refusals `"effect graph topology"` and `"effect order"` (`owned_patch_effects.rs:179,190`). Neither is on the field whitelist. So "the destination master graph never classifies as an exclusion" also holds if membership is wrongly tested against `plan.closure()`. The exercise therefore doesn't falsify closure-versus-mapping membership. To do that, the colliding destination entity must be able to produce a whitelisted refusal. Master-effect nodes can: `"delay mode"` and `"tempo_sync"` are definition-only and owned by the node.
+- **The fact is unverified.** The method doesn't say which constructor builds the fresh root. The two in-tree root constructors (`saved_legacy_project/open.rs:249-254`, `copy/independent.rs:165-170`) allocate from one global counter (`authoring.rs:117-128`): bus = 1, master graph = **2**, tuning = 3, keyboard mapping = 4. If the root comes from either, no cold destination `GraphId(4)` exists. The exercise needs to assert that the same-kind (kind, ordinal) collision actually exists, rather than assume it.
+
+## False inference
+
+"Ordinal beyond the cold high-water mark; consequently disjoint from … harness identities" doesn't follow. The harness allocates its track, pattern, clip, placement and note after the import, so those ordinals are also above the cold mark. Disjointness actually comes from allocation order: the book only increases, and the harness allocates after the import. The method should state that order, or test disjointness from the harness identities directly.
+
+Today nothing exploits this, because the harness allocates no Node or Graph kinds and identities keep their kind. It is still a false claim in the frame.
+
+## Checked and not blocking
+
+- **Field whitelist mechanism.** Labels on whitelisted node kinds come only from definition-only checks. Shared labels are separated by node kind (`waveform` for Oscillator and LFO, `tempo_sync` for LFO and Delay). The "reads the copied definition alone" rule correctly excludes node-owned labels that depend on context: `"sample map"`, `"empty runtime map"`, `"prepared kind"`, `"duplicate executable identity"`, `"execution address"` and `"direct LFO cable"`.
+- **Target predicates.** For "multiple playable targets" and "missing authored playable target", recomputing the connected component independently is sufficient. `modulation::routes` only adds LFO sources to `active` (`owned_patch_modulation.rs:156`), so it can't change the envelope or sampler count.
+- **Typed equality guard.** `InstrumentInstance` contains `patch.graph` and `channel.inserts`/`insert_order`, so comparing the whole instrument covers every input of a whitelisted refusal. The accessors exist: `PreparedPackageImport::candidate()` (`package.rs:231`) and `NativeProgram::snapshot()` (`owned_patch.rs:671`). Destination master effects aren't mapped, so refusals there are hard failures.
+- **First-refusal wording.** It now matches the compiler's behavior of stopping at the first refusal.
+- **Positive control.** The repairs don't affect it. The control necessarily uses resource bindings that the corpus doesn't need. That hides nothing, because import errors are hard failures.

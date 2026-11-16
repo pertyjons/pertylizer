@@ -1,0 +1,35 @@
+I found no blocking defect in the target qualifier code. There are two documentation/test gaps and one unreported behavior difference you should decide on. I only read code; I didn't run anything.
+
+## Findings
+
+**1. Effect-chain targets were never applied in V1 but are kept as live targets in V2 (moderate; record it or decide).**
+- **V1 behavior:** V1 applies Mod Grid module offsets only to voice graphs. `synth_engine.rs:2661-2678` loops over `voices_mut()` and calls `voice.apply_mod_offset_addr`, which only touches `voice.graph` (`voice.rs:986`). Nothing applies an offset to an instrument's effect chain.
+- **Why it matters here:** `AudioScript` is not in `is_voice_module` (`synth_core/src/params/mod.rs:278-337`), so it lives in the effect chain. A V1 target on an AudioScript, or on any other effect-chain module, therefore did nothing.
+- **V2 behavior:** `targets.rs:242-248` accepts bindings in `native.channel.inserts` and emits a live absolute target: a Script selector for an AudioScript, a Native selector for other effects. The test fixture's `asc-11` case exercises exactly this, and the checkpoint advertises "Control and Audio Script alike".
+- **What's reported:** only the generic `…_activation_not_qualified` and `…_dispatch_not_qualified` capabilities. No note in the plan says these targets had no V1 effect.
+- **Why it matters:** the 2026-10-26 approval requires conversion differences to be reported. You need to either name this difference specifically (for example, a capability on effect-chain owners) or record that the generic dispatch capability is the intended disclosure.
+
+**2. The checkpoint claims an owner-change control that the test doesn't do (low).**
+- The plan says the mutations "change a Script selector to another known local ID or change its instrument owner".
+- The `change_selector == false` branch at `project_mod_external_targets.rs:367-368` only appends `!` to `instruments[1].name`. That gets caught by the whole-instrument equality check in `reporting.rs:23`, but the target's owner is never changed.
+- So the frame's falsifier "a report accepting changed concrete target owners" has no direct test. The important case is moving a kept target to a different Script node that happens to have the same owner-local `ScriptParameterId`, since those IDs only mean something together with their owner.
+- The code would still refuse it, because `reporting.rs:161` compares whole graphs. Fix the claim, or add the control.
+
+**3. The tests don't check repeated requests, the activation capability or the malformed-array omission (low).**
+- The checkpoint says "Every omitted request still has its own source omission". The test (`:298-304`) only checks that each capability appears at least once.
+- Not asserted:
+  - Each repeated request (nodes 6/11, 8/12, 9/13) keeps its own Omitted row at its own `…/Target/target` path. This is the "do not disappear" half of the frame.
+  - `v1_mod_grid_script_parameter_target_activation_not_qualified` is present for the kept Script targets, including the inactive `Dormant` one.
+  - Malformed node 10 gets its InvalidValue omission at `/song/mod_graphs/0/nodes/10/Target/target`. Only the absence of UnknownField is checked.
+- The code paths do look right: `targets.rs:504`, `targets.rs:479-486`, and `config.rs:347-353`.
+
+## Checked with no defect found
+- **Exact Script IDs:** a Script target uses the bound node's concrete definition (`script.parameters()`, which is the retained history) and carries that node's local ID. This works when the address prefix differs, because `GraphBindings` keys on the parsed source ID, the same way V1 does with `ModuleId` parsing. No ID is allocated, guessed from position, or turned into a Native selector.
+- **Unknown names:** an unknown Script name is omitted as InvalidIdentity with the unreserved-name capability. An unknown name on other module types keeps its existing Native meaning.
+- **Sampler and Matrix:** `sample_select` and Matrix `slot_N_source`/`slot_N_dest` are omitted as SourceIgnored with named capabilities. The legacy and native key spellings match (`slot_N_dest` is in the catalogue). Reports below version 4 are refused.
+- **Repeated requests:** capabilities are anchored on the instrument's Patch scope, so repeats give the same coordinate and are deduplicated (`report.rs:1056-1068`). They don't poison the report.
+- **Malformed arrays:** the tag's shape is checked before `state.unknown`. A positional variant body only reports positions that actually exist.
+- **Changed candidates and budgets:** changed final owners, selectors, instruments or tracks fail with `Destination`. Budget and version errors go through `report.reject`, so completion is poisoned.
+- **Matrix regression:** none found from this change; I didn't reopen the hosted Matrix scope.
+- **Test registration:** the `project_root_composition` names and the count of 4 match the binary (one root test plus three external-target tests).
+- **Serialized meaning:** no new selector kind or format change; only the existing `ParameterSelector::{Native, Script}` variants are emitted.

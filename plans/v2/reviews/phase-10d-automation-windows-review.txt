@@ -1,0 +1,52 @@
+I found one defect: a test assertion that, by my reading, will fail. The production change itself looks correct. I didn't run anything or check the hashes in `-source.sha256`, so everything below comes from reading the code. The frozen tree's `occurrences.rs` and `arrangement/fields.rs` match the patch line for line; I read the other five paths only in the patch.
+
+## Defect
+
+**1. The updated standalone join test checks the wrong report path for a missing `start` (`tests/support/project_automation_join.rs:242`).**
+- **What the test asserts:** record 3 is the object `{"pattern_id":4,"track_id":1}`, and the test expects a `Normalized { NativeDefault }` row at `/song/arrangement/3`.
+- **Where the row actually goes:** for an object record with no `start`, `metadata::field_path` returns `record.path().member("start")` (`metadata.rs:271`). The report keeps that path as given; `capture.coordinate` accepts a missing member of an object (`capture.rs:195-201`, `:262`). So the join's start row lands at `/song/arrangement/3/start`. Only a positional record falls back to the bare record path.
+- **Nothing else can match:** the only join row at `/song/arrangement/3` is the occurrence row, which carries `SourceType` because this occurrence isn't generated (`occurrences.rs:287-291`). I found no other `NativeDefault` row at that path; I didn't read the patterns trace this test also emits, but expect none there.
+- **Expected:** the test fails, or at best passes for the wrong reason. The fix is `/song/arrangement/3/start`.
+- **Why it blocks:** the gate fails as written, and if something else satisfies the assertion, the missing-start control isn't testing what it says. The production code is fine. Your message doesn't claim this test passed.
+
+## Checked and found correct
+
+- **Arrangement is equivalent to before.**
+  - The shared helper decodes `start` and `length_override` exactly as the old inline code did, and the old `valid_start` check equals `decoded_start().is_some()`.
+  - The overflow check still runs before any row is written, and on overflow it returns early with the same record-level `InvalidTopology`.
+  - The `RejectedValue` rows, reasons and policy names are unchanged.
+- **The join's results for valid input are unchanged.**
+  - For a missing `length_override`, the old code decoded `Some(None)` and the new code decodes `None`. The value is the same (no override), and the reason is still `SourceDefault` because the match checks the field before the decoded value.
+  - A valid `start` still gets origin `Source`, an exact action and policy `v1_automation_occurrence_start_v1`.
+  - An explicit `null` length is still exact.
+- **Invalid values are reported correctly.**
+  - A present but invalid start (`"bad"`, `null`, or a compound value) gets `RejectedSource`. In a complete-project report that adds `InvalidValue` on the leaf, plus `DependentOmission` on the children of a compound value (`report.rs:921-946`).
+  - The `NativeDefault` reason and the `native_automation_occurrence_start_zero_v1` policy match the arrangement's handling of the same leaf.
+  - An invalid length gets `RejectedSource` with `NativeAbsence`, mirroring `native_arrangement_invalid_length_absence_v1`.
+  - A missing field keeps a `DefaultAnchor` origin, so no source transfer is invented.
+- **Overflow:** a start of `u64::MAX` with the pattern's natural length is still refused on both sides. The fixed Global lane then still gets the generated zero-length occurrence.
+- **The full-project test is a strong control.** It compares the whole native document against the explicitly repaired source, checks start, length and loop mode for all three extracted occurrences, and rejects any whole-record omission. The positional field order it uses matches `records.rs:93-99`.
+
+## Test gaps (non-blocking)
+
+- **Nothing tests the join's new report origins in a complete-project report.**
+  - The arrangement already writes `InvalidValue` on the same leaves, and in a partial report `RejectedSource` behaves the same as `Source`.
+  - So reverting the join to `TransferOrigin::field` would, I expect, leave every control green.
+  - None of the controls check the two new policy names or the `InvalidValue` rows.
+- **Your before-fix failure ran an earlier version of the test.** It has a `missing_start` label and fails at line 37; the current file has neither. I expect the current test also fails without the fix, but that run didn't prove it.
+- **Combinations with no control:**
+  - an invalid start together with an invalid length;
+  - an explicit `"length_override": null` in object form in a complete project (only the positional `null` and the partial join test cover it);
+  - a start of `u64::MAX` with an invalid length. That case refuses with `InvalidTopology`, and the arrangement's early return means no `InvalidValue` row on the length leaf. That behaviour predates this change.
+
+## Observations (not defects)
+
+- **Partial reports lose the explicit invalid-value row.** The join used to write a record-level `Omitted { InvalidValue }` even in partial reports; now a rejected leaf gets only a `Normalized` row. This matches the arrangement and the loop-mode handling, and you declared the change. But the frame says each rejected value "retains its explicit invalid-value loss" without limiting that to complete-project reports, so the frame's wording should say so.
+- **Retained repaired occurrences now use up IDs and limits.**
+  - Placement IDs are allocated in source order, so in a file with an invalid clock, the valid occurrences after it get different fresh IDs than before.
+  - The repaired occurrences also count toward `limits.placements`. A file near the limit now fails with an explicit `Limit` error where it used to convert with omissions.
+  - Neither affects sources V1 accepts.
+
+## Scope
+
+This covers only the seven-path window repair. I didn't open `.codex`, didn't inspect other worktree changes, and ran no gates. It doesn't establish full source-law or Phase 10D completion, and it doesn't approve the pending production app, archive or native format3 decisions.

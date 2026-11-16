@@ -1,0 +1,30 @@
+**Verdict: accepted for implementation, with no blocking defects.** I did the read myself without delegating. I didn't edit any files or open `.codex`, and I didn't re-review the converter, atomic-write or dependency scopes. The revised ordering closes all five blocking findings and the three clarifications without relaxing any normative contract. Three gaps remain, but each can be filled and none is a contradiction, an unfillable hole, or an ordinary failure after successful retirement.
+
+## How each finding is closed
+
+- **B1, native read outside file authority.** Step 3 now reads under the held file authority from before the read until publication or refusal. That matches the `load_project` contract (`save/types.rs:339-345`). Replacement checks destinations with `own = Some(index)`, the same path `prepare_registration(…, Some(index))` takes (`save/lifecycle.rs:171-172`). Recovery-slot paths are recovery files, not the original project paths (`types.rs:76`), so reverting a document's own path is not falsely refused.
+- **B2, wrong custody unit and fakeable witness.** The guard now takes the whole `RecordingOwner` and backend, and refusal hands them back. The only route to the incumbent's coordinator is the shared reference at `runtime.rs:20-22`, so the coordinator's own `observe_session_ended` can't be reached. Managed `RecordingOwner::observe_session_ended` is gated by `runtime_end_ready` (`runtime.rs:76-86`); in the fixture that requires ending, a confirmed close and released resources (`owned_patch_runtime.rs:437-439`). The `Closed` witness uses the full `can_close`, including `runtime_release_ready` (`owner.rs:537-560`). Non-managed backends are refused before retirement.
+- **B3, capture custody.** The check now runs before retirement, and the guard exposes no arm or input path. Retirement can't create capture rows: arming is the only way to create them (`owner.rs:290-327`).
+- **B4, successor binding after retirement.** This is feasible against the real code:
+  - A fresh coordinator starts at session 1 with Plan work queued and no runtime claims (`compilation.rs:485-511`, `209-214`), so `RecordingOwner::new`'s idle check passes (`owner.rs:120`).
+  - A fresh `NativeBackend` passes `preflight_runtime_bind` (`owned_patch_runtime.rs:394-416`).
+  - `Arc::new(())` gives the successor a distinct capability root (`owner.rs:188`, `562`).
+- **B5, compilation timing.** `compile_runtime` on the bound successor works before retirement. `reserve_compilation` checks the successor's own owner and session (`owned_patch_runtime.rs:466-477`). `reserve_activation` and initial `prepare_runtime` only build a backend-local `NativeSession` pair; nothing is physically published until something renders that backend (`555-640`). So the fixture needs no allocation/publication split, and the conditional split rule in step 8 is harmless.
+- **Clarifications.**
+  - The recheck now happens under custody (step 4).
+  - Namespace exclusion now matches PID-INV-006 (`spec-project-stable-identity.md:81-85`), and the job carries provenance.
+  - There is one registry, and minting happens after the checks, which matches its never-released contract (`revision.rs:158-159`).
+
+**After retirement.** The only actions left are the swap and cleanup receipts. Retirement progress itself is allowed to fail: request-end or close failure is a failed host transition, which APP-INV-005 lets keep the old document with its interruption reported (`spec-application-operations.md:102-103`). The abort path retains or closes the staged successor through its own native lifecycle. Whether a never-rendered initial session can be cancelled through `close()`/`collect` is exactly the conformance control the frame already defers. It isn't claimed, and if it fails, retaining custody remains an available outcome.
+
+## Gaps to state in the frame or its conformance controls
+
+1. **The two backends need separate runtime-storage ledgers.** In the fixture, every release check reads the whole shared ledger: `released()` uses `storage.snapshot().programs_released()` (`owned_patch_runtime.rs:204-215`; `runtime_storage.rs:112-122`). If the successor shares the incumbent's ledger:
+   - its `preflight_runtime_bind` always refuses, because the incumbent's program is live; or
+   - if that preflight were bypassed, the successor's pending or backing charges would keep the incumbent from ever passing `runtime_end_ready`/`runtime_release_ready`.
+
+   With the current preflight the first outcome happens first, so this is safe but makes replacement impossible. The frame should say that the "overlapping preparation budget" is a combined quote enforced above two separate ledgers, or else make the release witness specific to each owner.
+2. **The SaveHost replacement adapter needs two named changes.** `PreparedSaveReplacement` currently owns the successor `ApplicationService` (`lifecycle.rs:60`, `97`), but `RecordingOwner::new` takes it by value. The registration `SessionState` therefore has to be split from custody of the application. Separately, `commit` re-runs `check_preflight_source`, which can fail with `ReplacementChanged`, `RuntimeStillActive`, `ExpiredSession` or an error from `history_state()?` (`lifecycle.rs:71-82`, `104-120`). Step 10 requires a new commit that does no recheck and cannot fail. The frame implies both changes but names only the runtime-adapter split.
+3. **Step 5's wording about activation tokens is ambiguous.** It could be read as requiring the incumbent's in-flight activation to be resolved before retirement. That would need render progress the guard doesn't offer. In practice the managed end path resolves it (`owned_patch_runtime.rs:496-531`, `803-851`). The frame should say "fenced against new starts and resolved through managed retirement" rather than "resolved before".
+
+This verdict accepts the design ordering only. Backend conformance, runtime activation, recovery ordering, platform crash durability and the full Phase 10D exit are still open, and the pending shipping-dependency approval is unchanged.

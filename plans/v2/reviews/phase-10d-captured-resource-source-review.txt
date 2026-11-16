@@ -1,0 +1,74 @@
+## Result
+
+No reproducible falsifier hit in the four inspected routes. I found one reporting asymmetry that needs your decision (S1) and three observations. Nothing was run or edited; every conclusion is from static reading.
+
+## Finding needing a decision
+
+### S1. Captured standalone Sampler nodes lose the named V1 playback-difference capabilities
+
+- **Where:** `StandaloneSamplerNodeTrace::emit_captured_report` (`sampler/standalone.rs:41-138`) emits reference rows, omissions and the scalar trace, and nothing else.
+- **What is missing:** the five Sampler capabilities exist only in the project emitter (`sampler/nodes.rs:541-615`): `v1_sampler_execution`, `v1_sampler_reverse_end`, `v1_sampler_loop_advance`, `v1_sampler_metadata_root_repair`, `v1_sampler_parameter_repair`. A grep finds no other emitter.
+- **What the standalone node does get:** the generic `v1_execution` row from the scalar trace (`parameter_object.rs:1011-1017`). Execution is therefore not falsely qualified, which is why I do not count this as a strict falsifier hit.
+- **Counterexample:** a standalone Patch with a Sampler whose `parameters` set play mode to loop with forward direction and `sample_select: {"sample_id": 1}`, with a valid `samples/1.wav` in the export.
+  - Captured report: play mode and direction rows are Exact, plus `v1_execution`.
+  - The same module in a project also gets `v1_sampler_loop_advance`, per `playback_differences` (`saved_parameters/sampler.rs:37-53`).
+  - Max start offset with reverse direction likewise loses `v1_sampler_reverse_end`.
+- **Decision for you:** either the generic row is declared to subsume these for standalone packages, or the captured emitter should add them. The root and parameter repairs are still visible elsewhere (library root rows, `InvalidValue` omissions, `route: native_default`), so the playback differences are the real gap.
+
+## Observations (not defects under the stated falsifiers)
+
+- **The captured report does not itself prove resource closure.**
+  - The library emitter checks only that each package sample equals an expected library sample (`sample_library/reporting.rs:162-172`).
+  - A Final reference validates only its own map (`report/captured.rs:550-563`).
+  - Nothing requires every package sample or map to be reached from a Final reference; an extra one would get `DecodedSample` and Exact metadata rows and finish.
+  - This is unreachable today: both producers build sampling through `project_resources`, which keeps final-node maps only (`standalone/projection.rs:52-93`), and the builder is `pub(crate)`.
+  - I did not check whether package validation independently rejects unreferenced resources.
+- **Owner-omission reason differs between routes.** For an `Omitted` resolution the captured route reports `InvalidAsset` on the module (`sampler/standalone.rs:61-68`); the project route reports `DependentOmission` (`sampler/nodes.rs:501-505`). The captured fallback arm is `_`, so any non-Undeclared cause becomes `InvalidAsset`. I did not enumerate what makes the library resolve to `Omitted`.
+- **Invalid scalar `sample_select` in a standalone source gets no `InvalidValue` row.** The extra omission is added only when the raw value is a compound (`sampler/standalone.rs:98-122`). A value such as `null` would be carried only by the reference row with `route: native_default` and the original shown as present. The original is not lost. I did not confirm that `null` fails the decoder.
+
+## Checked and found sound
+
+- **Coverage state** (`report/captured.rs:120-222`):
+  - Unqualified, Creation and LibraryAnchor rows grant no coverage.
+  - A container row covers only itself.
+  - Subtree coverage is limited to the export `project.json` root and an unused metadata record.
+  - The parent walk reaches the root pointer correctly.
+  - Blobs need a root row.
+- **Unused evidence** (`report/captured.rs:339-417`, `:565-580`):
+  - The sample must come from the trace's decode census.
+  - The metadata record's id must equal the proof's source id.
+  - The row is refused if the sample identity is in the package.
+- **Reference evidence** (`report/captured.rs:295-338`, `:526-564`):
+  - Object-route rows land on the `sample_id` leaf.
+  - Final requires a Mapped outcome whose map equals the bound node's map and is verified in the package.
+  - Owner-omitted requires the node ordinal to be absent.
+- **Mod Grid resources** (`mod_grids/config.rs:217-237`, `mod_grids.rs:499`, `:605-610`, `mod_grids/reporting.rs:222-226`):
+  - Every Sampler trace, retained or omitted, is drained into the graph's parameter list and emitted.
+  - An omitted node is expanded from its body path, and the node record has no leaves outside the single tag body.
+- **`parameter_object.rs:938-1060`:**
+  - Invalid-source defaults are value changes with no before value.
+  - Creation defaults are Creation-origin and grant no coverage.
+  - The empty-map rows are project-only.
+  - The V1 shape probe matches the untagged `ParamValue` variants.
+
+## Inspected versus uninspected
+
+| Area | Coverage | Outcome |
+|---|---|---|
+| `report/captured.rs` (all) | Full static read | No defect; closure observation |
+| `standalone/captured.rs` (preset and template producers) | Full static read | No defect; stages and origins consistent |
+| `mod_grids/reporting.rs` plus resource custody in `config.rs:151-300` and `mod_grids.rs:360-650` | Full static read | No defect |
+| `parameter_object.rs:560-1060` | Full static read | No defect |
+| `sampler/standalone.rs` captured emitter | Full static read | S1; reason and scalar observations |
+| `sampler/nodes.rs` (replay and project emitter) | Full static read, as the comparison baseline | D2 not re-reported |
+| `sample_library/reporting.rs` captured emitter | Full static read | No new defect; D1 not re-reported |
+| `report.rs:560-1875`, `report/sources.rs`, `report/sample_decode.rs` | Full static read | No defect |
+| `sampler.rs`, `sampler/reference.rs`, `standalone/projection.rs`, `graph_parts/reporting.rs`, `graph_parts/standalone.rs` | Full static read | No defect |
+| V1 Sampler `set_param` / `load_sample_data`, `ParamValue::to_param`, offline hydration helper | Partial read | Consistent with the prior review |
+| V1 standalone patch-load hydration (whether loading a `.patch` loads sample data) | Not established | The standalone reference policy is unverified against V1 on this point |
+| Package validation of unreferenced samples or maps | Not inspected | — |
+| Causes of the library's `Omitted` resolution; `parameters.rs` decoders | Not inspected | — |
+| `report/project.rs`, `report/sampler_resource.rs`, `sample_library/metadata.rs` | Not re-read | Prior review covered them |
+| Standalone metadata, settings, groups, outputs and interfaces emitters | Not inspected | Outside the bounded scope |
+
+This read does not establish source-law completeness or phase exit.

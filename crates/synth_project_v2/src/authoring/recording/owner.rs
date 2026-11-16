@@ -10,6 +10,8 @@ use crate::authoring::{
     revision::ExpectedRevision,
 };
 use std::sync::Arc;
+pub(in crate::authoring::recording) mod project;
+pub use project::*;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
@@ -108,6 +110,16 @@ pub enum RecordingClose<P, B: CaptureBackend> {
         backend: B,
     },
     Retained(RecordingOwner<P, B>),
+}
+pub(in crate::authoring) enum RecordingRelease<P, B: CaptureBackend> {
+    Closed {
+        application: ApplicationService<P>,
+        backend: B,
+    },
+    Retained {
+        owner: RecordingOwner<P, B>,
+        reason: RecordingError,
+    },
 }
 impl<P, B: CaptureBackend> RecordingOwner<P, B> {
     /// Failure returns both owners; it cannot silently destroy existing custody.
@@ -547,15 +559,58 @@ impl<P, B: CaptureBackend> RecordingOwner<P, B> {
             Ok(())
         }
     }
+    /// Fence capture custody before a managed project-lifetime replacement.
+    /// Runtime claims themselves are resolved by managed retirement afterwards.
+    pub(in crate::authoring) fn preflight_replacement_capture(&self) -> Result<(), RecordingError> {
+        if !self.backend.managed_runtime() {
+            return Err(RecordingError::Intent(
+                "project replacement requires a managed runtime",
+            ));
+        }
+        if self.slots.iter().any(|slot| slot.row.is_some())
+            || self.backend.retained_count().get() != 0
+            || self.backend.has_active_capture()
+        {
+            return Err(RecordingError::Unresolved);
+        }
+        Ok(())
+    }
+    pub(in crate::authoring) fn preflight_replacement_successor(
+        &self,
+    ) -> Result<(), RecordingError> {
+        self.preflight_replacement_capture()?;
+        if self.backend.runtime_ending() {
+            return Err(RecordingError::Intent(
+                "successor runtime is already ending",
+            ));
+        }
+        Ok(self
+            .backend
+            .preflight_project_successor(&self.application.read())?)
+    }
     /// Supported close returns the unresolved owner rather than dropping custody.
     pub fn close(self) -> RecordingClose<P, B> {
-        if self.can_close().is_err() {
-            RecordingClose::Retained(self)
-        } else {
-            RecordingClose::Closed {
+        match self.release_with_reason() {
+            RecordingRelease::Closed {
+                application,
+                backend,
+            } => RecordingClose::Closed {
+                application,
+                backend,
+            },
+            RecordingRelease::Retained { owner, .. } => RecordingClose::Retained(owner),
+        }
+    }
+    pub(in crate::authoring) fn release_with_reason(self) -> RecordingRelease<P, B> {
+        match self.can_close() {
+            Ok(()) => RecordingRelease::Closed {
                 application: self.application,
                 backend: self.backend,
-            }
+            },
+            Err(reason) => RecordingRelease::Retained {
+                owner: self,
+                reason,
+            },
         }
     }
     fn slot_index(&self, capture: &CaptureCapability) -> Result<usize, RecordingError> {

@@ -1,0 +1,14 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 16.74s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-fceff1415655097b)
+
+running 6 tests
+test ingress::storage_tests::static_ingress_shapes_reject_layout_overflow_without_any_allocation_or_identity ... ok
+test ingress::storage_tests::exhausted_issuer_runs_only_after_buffers_and_frees_them_all ... ok
+test ingress::storage_tests::actual_capacity_fee_tracks_each_buffer_even_when_its_logical_length_is_unchanged ... ok
+test ingress::storage_tests::quoted_ingress_matches_frozen_initial_state_and_physical_five_buffer_storage ... ok
+test ingress::storage_tests::unchanged_semantic_checks_precede_storage_and_identity_and_match_original_first_errors ... ok
+test ingress::storage_tests::every_ingress_allocation_refusal_consumes_no_id_and_preserves_live_control_renderer ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1521 filtered out; finished in 0.03s
+

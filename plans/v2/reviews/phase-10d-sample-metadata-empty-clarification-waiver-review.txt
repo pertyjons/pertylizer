@@ -1,0 +1,7 @@
+No concrete blocking defect found within R1 and the explicit documentation decision. R1 is resolved by clarification consistent with the supplied code and documented observation semantics.
+
+`EmptySourceContainer` checks the raw empty container and emits no native destination or V1-acceptance assertion. Its `v1_empty_metadata_pool_v1` policy identifies the interpreted schema field. Consequently, `/0` in `[[],5]` can truthfully receive this observation while the enclosing table remains V1-rejected and retains its unqualified `v1_metadata_table_repair` warning. This does not redefine a native transfer or exempt salvaged native mappings from `SourceRepair`.
+
+The added regression covers `[[],5]` for both captured producers, excludes Exact, Normalized and Omitted at `/0`, and requires the root repair warning. The supplied log reports both captured resource-review tests passing. The narrowed R2 reproduction claim makes no captured-path before-run claim.
+
+Limitations: static review of supplied material only; no tools, execution, edits or delegation. Historical serialized contracts and broader qualification were not independently verified. This is the approved fresh same-family review under the stated waiver, not a different-family review.

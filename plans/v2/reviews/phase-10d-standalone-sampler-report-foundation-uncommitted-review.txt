@@ -1,0 +1,33 @@
+I found no blocking defects in this scope. I read the code, both design reviews and the repaired contract with Read, Grep and Glob only. I made no edits, delegated nothing and ran no build or test.
+
+## Blocking
+None. I found no false claim, internal contradiction or contract hole that an implementer could not fill.
+
+## Contract checks (`phase-10d-standalone-sampler-report-work.md`)
+Each point the focused reread raised is now covered:
+- **Metadata identity and dependency failures** are named subtree issuers (lines 128-129). Lines 133-135 bind MissingAsset/DependentOmission evidence to the record's source ID and its resolution. InvalidIdentity binds the census's rejected record, not a constructor anchor.
+- **Known ignored compound fields** are named: `scripts` on non-script modules and metadata `sample_rate`/`channels`/`frame_count` (lines 137-140). A bare SourceIgnored reason grants no subtree credit.
+- **Per-leaf fallback** is the only alternative to a new issuer, and it stays within the admitted indexes and report budgets (lines 141-143).
+- **Unused metadata records** must get their own typed exclusion, and their targeted apply/default rows are suppressed (lines 64-67, 73-74). The metadata.json root omission is ruled out (line 75).
+- **Retained WAV blobs**: a checked DecodedSample covers the actual blob root (line 115).
+- **Absent metadata vs. a missing leaf** are now kept apart. A retained sample with no record is valid and gets anchor-only constructor diagnostics. Anchors cannot hide an existing leaf (lines 163-167).
+- **Constructor rows at the record coordinate** stay anchor-only (lines 76-77). This matches `apply`'s Description/Origin rows at the record path (`metadata.rs:594-606`).
+
+I also traced the metadata salvage paths: compound `name`/`root_note`, `crop.start`, extra positional elements, an empty `[]` crop, and roots of `{}`, `[]`, `null` or a scalar. Each one reaches a named issuer, the leaf's own row or the empty-container observation.
+
+## Foundation checks
+- **`JsonIndex::leaf_locations`** (`source.rs:274-290`):
+  - It borrows existing spans and does not allocate (cloning a `Range` is not a heap allocation), reparse, or convert numbers. `1e1000` keeps its raw text.
+  - serde's raw values exclude surrounding whitespace, so the `{`/`[` prefix test is sound.
+  - Empty containers (including ones that contain only whitespace), string values like `"{}"` and escaped keys are classified correctly.
+- **`CapturedMember::json_leaf_locations`** covers both the Primary (project or standalone) and the indexed metadata member. Blob and directory members yield nothing, including `opaque.json`, which `capture_payload` stores as a Blob (`capture.rs:549`).
+- **`source_records`** is filled only for a staged seed whose source ID has a selected census row. The value is the census record path, not `JsonPointer::root()`, and its coordinate comes from the trace's own capture `Arc`.
+  - The tests cover duplicate records (`/samples/1`), a positional record (`/0/0`), a foreign capture with equal bytes, `samples: null`/`[]`, a missing metadata member and the constructor-only second sample.
+  - The duplicate-insert error cannot be reached with batch-allocated IDs, and `SamplingData::new` would reject a duplicate anyway.
+- **No change to report output:** `emit_checked` never reads `source_records`, so the rows and their order are unchanged. The `.candidate()?` change follows the prior scope's `Result` signature (`report.rs:686`).
+
+## Not blocking
+1. **Line 71 promises more than the trace stores.** It says "the real record coordinate for each selected source ID". `source_records` holds only staged (decoded) samples, keyed by native `SampleId`. A selected record whose resource is undeclared or omitted keeps its coordinate only in an `Omitted` TraceRow with `target: None` and no source ID. Lines 133-135 need that binding, so either keep the source ID on those rows later or narrow line 71 to staged samples.
+2. **`leaf_locations` skips a path if the span lookup ever fails** (`source.rs:277`). The `Indexer::walk` check makes this unreachable today. Because this list defines what must be covered, yielding the path in that case would be the safer default.
+3. **Leaf order is by pointer string, not document order** (`/a/10` comes before `/a/2`). Nothing claims otherwise, but a future ledger must not assume array order.
+4. **Optional test gaps:** there is no positional duplicate-record case and no salvaged (`Rejected` metadata) record case.

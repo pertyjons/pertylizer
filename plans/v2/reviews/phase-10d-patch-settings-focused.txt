@@ -1,0 +1,27 @@
+I found no defects in the repaired code. There are two low-severity gaps in the test evidence, and both are in the repaired code path. I read only the review file, `patch_settings.rs` (source and tests), the report builder's row order, the V1 oracle's order checks and the latest work-log paragraph. I did not open `.codex/`, delegate, run anything or edit anything.
+
+## Findings
+
+**T1 (low): no test covers the case where requests are dropped but nothing is appended.** The flag is set for dropped requests at `src/conversion/project/patch_settings.rs:175`.
+- **Falsifier:** delete line 175. A list that drops entries but still mentions every retained effect then gets an Exact parent row instead of SourceSetter, and every test still passes:
+  - Test 1 (`tests/patch_settings.rs:136-201`) only checks SourceSetter with appended effects, so line 185 alone keeps it passing.
+  - The alias/duplicate test (`tests/patch_settings.rs:204-236`) has exactly this case: drops at indices 2–8, and both retained effects (chr-3, chr-1) are listed, so nothing is appended. But it checks only the omitted rows. It checks neither the parent `/effect_chain_order` row nor the Exact rows at indices 0 and 1.
+- The work log says SourceSetter follows from "dropped requests or appended unmentioned nodes". Only the second half has a test.
+
+**T2 (low): no test checks the default reasons on the parent order row.** The repair changed the match at `patch_settings.rs:188-192`, but `tests/patch_settings.rs:295-308` checks only the first report entry (preview) and that there are 2 entries.
+- **Falsifier:** let `completed_or_dropped` win over `order_default`, for example `if completed_or_dropped { SourceSetter } else if let Some(r) = order_default { … } else { Exact }`. All six default cases use `normal_modules()`, so three effects are always appended. Their order row would become SourceSetter instead of SourceDefault/NativeDefault, and nothing would fail.
+- The V1 oracle (`best_effort_project.rs:901`) compares order values only, not dispositions.
+- So the claim that "missing/malformed lists retain SourceDefault/NativeDefault" holds when reading the code, but no test enforces it. Adding a check on the second entry's reason in that loop would cover it: SourceDefault for missing, `{}` and `[]`; NativeDefault for `null`, `false` and `{"effect_chain_order":{}}`.
+
+## Confirmed sound (no defect)
+
+- **Native order and values:** the code that pushes, removes duplicates and appends is unchanged. The repair changes only the disposition values (`:163-167`, `:175`, `:185`, `:188-192`).
+- **Complete-permutation invariants:** the effect set must exactly match the captured declaration order (`:126-129`). A request that resolves to a retained node outside that set gives `Context` (`:157-158`). `seen` stops duplicates, and appending from the source order guarantees every effect appears exactly once.
+- **Default precedence in code:** `order_default` takes priority: SourceDefault when settings or their members are missing, NativeDefault when settings are malformed or the order value is not an array, and `None` only when the value is a real array (`:401-430`).
+- **Tests that do hold:**
+  - A retained entry is Exact (`:196-200`).
+  - A partial list gives SourceSetter as the last row. That check is valid because `ConversionReport::entries` returns rows in the order they were recorded (`report.rs:604-608`).
+  - Identity, swapped and alias permutations (`chr-03`, `chr-+1`) produce four order rows, all Exact (`:318-347`).
+  - An empty list with no effects gives Exact (`:310-317`).
+- **Binding, apply and report checks, and failure poisoning:** unchanged (`:112-129`, `:235-241`, `:243-266`). Test 6 still covers all four rejection cases.
+- **Work log:** the latest paragraph says invalid and undeclared references share InvalidIdentity in the existing closed enum and adds no wire tag. That matches `:142-146` and `:418-420`.

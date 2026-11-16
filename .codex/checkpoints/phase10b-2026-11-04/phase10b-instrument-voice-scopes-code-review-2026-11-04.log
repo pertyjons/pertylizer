@@ -1,0 +1,24 @@
+I found no blocking defects in the declared scope. As instructed, I didn't run builds or tests, so everything below comes from reading the code.
+
+## What I checked and found sound
+
+- **Voice classification.** Outside test-only code, nothing still uses `== ExecutionScope::Voice`, `!= ...Voice` or `matches!(.., Voice)`. Every remaining exact comparison sits in a `*_original.rs` file, and each of those modules is `#[cfg(test)]` (for example `compile.rs:17-21`, `ir.rs:18-27`, `latency.rs:408`, `script.rs:1289`). Nothing in `pertylizer` or `synth_project_v2` production code classifies voice scope.
+- **Exact scope keys.** Note islands use exact equality (`ir/resources.rs:229`), and so do tuning lookup (`ir.rs:1863`, `resources.rs:305`, `note_binding.rs:259`), the duplicate-tuning check (`ir.rs:2732`) and the continuation comparisons (`continuation/voice.rs:117`, `structural.rs:91,145`). So the new scope never falls back to a `Voice` tuning, and two instruments never share an island.
+- **Direct cross-scope reads.**
+  - Cables are refused for every domain in the edge loop (`validate.rs:532`), after the domain check and before the modulation checks.
+  - Modulation is refused through `scope_read_allowed` (`validate.rs:740`).
+  - Script `Signal`, `AudioSignal` and `Parameter` reads are refused in `validate_bindings` (`script.rs:1580`), which `validate.rs:465` always runs before `prepare`. That means the `per_voice` path at `script.rs:1373` is never reached for a cross-scope read.
+  - The voice-to-outer sum insertion (`resources.rs:399`, `compile.rs:2039`) can no longer receive a voice-to-voice cable.
+- **Pricing.** `ExecutionScope` grows: the new identity is 24 bytes and has a one-value niche, so the enum likely goes from about 8 to about 32 bytes. Every price that includes it is computed from the type's size, though: `validate/storage.rs:70-72`, `resources.rs:68`, `plan.rs:1413,1421`, and the `StateRow` tuples. The quotes therefore track the larger enum automatically, and the frozen originals use the same sizes.
+- **Real-time path.** `scope_of` is a binary search with no allocation. No real-time render structure holds an `ExecutionScope`; only the cold continuation and migration tables do.
+- **Observation attach narrowing.** Its one in-scope consumer (`live_observation.rs:113`) is updated. The `attach_observation` called at `pertylizer/src/lowering/mixed/mod.rs:1282` is the separate one on `MixedContinuationPacket` (`stream/mixed/transfer/continuation.rs:684`), which keeps its tuple return, so it's correctly unchanged. The refusal returns the original owner by value, and the test checks it allocates nothing.
+
+## Findings (none blocking)
+
+1. **The Script-read refusal has no test.** The scope claims distinct-voice Script reads are refused, and the code is at `script.rs:1580-1585`. But no test builds a Script in one voice scope that reads a `Signal`, `AudioSignal` or `Parameter` from another; `InstrumentVoice` appears in no Script test. The new tests at `note_magnitudes.rs:1268` only cover cables and modulation.
+2. **A public error variant is now unused.** Nothing constructs `PlanReplacementError::Observation(ObservationHandoffError)` (`replacement.rs:118-119`) any more, now that `attach_observation` returns `ObservationAttachmentError`. Because the enum is public, no lint flags it.
+   - Related, outside the declared scope: the comment at `replacement.rs:127-128` ("Observation admission can return this error on RT"), in the unrelated `SessionPreparationStorageError` conversion, is now out of date.
+3. **The new modulation error message misleads for sibling voice scopes.** `ModulationScopeCrossing` now says "these scopes require a reduction, and none exists" (`diagnostics.rs:708-710`). For two different instruments' voice scopes, a reduction moves a value into a shared outer scope, never into the other instrument's voice scope. The doc text below the edited first line still describes only the inner-to-outer rule.
+4. **Style nit.** The fields of `VoiceScopeCableCrossing` (`diagnostics.rs:95-101`) have no doc comments, unlike its neighbours (for example `ModulationScopeCrossing` at 712-723). There's no `missing_docs` lint, so this doesn't fail a gate.
+
+REVIEW_EXIT_STATUS=0

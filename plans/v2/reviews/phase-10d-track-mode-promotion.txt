@@ -1,0 +1,20 @@
+Phase 10D track-mode report repair promotion
+Status: Four reviewed paths promoted after targeted and corpus regressions.
+Current frozen source: phase-10d-track-mode-source.sha256
+Exact delta: phase-10d-track-mode-repair.patch
+First review: phase-10d-track-mode-review.txt (test assertion repaired)
+Focused reread: phase-10d-track-mode-focused-review.txt (no blocking defect)
+
+42 complete controls, 7 track controls, 11 track-set controls, 26 root-composition
+controls, 6 actual corpus controls and 9 builtin controls passed. Model all-target
+Clippy and formatting pass. The corpus covers all 28 frozen source projects;
+builtins cover the declared 68-patch/12-template registries and native probes.
+Actual logs are named in phase-10d-track-mode-tests.txt.
+
+Isolated bytes matched frozen review hashes. Recomputed main-to-isolated delta
+matched the reviewed patch exactly. Three existing files were backed up; the new
+module was absent. Four copied paths match frozen hashes afterward. No unrelated
+path, native schema/format, shipping dependency, stage or commit was changed.
+The earlier 19-command core receipt EXCLUDES this repair. Current core delivery
+verification remains due; no whole gate, source-law universal or 10D exit follows.
+Backup: /home/per/.cache/pertylizer-10d-track-mode-promotion-m9_72ml5

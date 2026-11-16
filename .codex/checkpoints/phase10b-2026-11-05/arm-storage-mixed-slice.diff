@@ -1,0 +1,133 @@
+--- pre-slice/mixed
++++ current/mixed
+@@ -647,10 +647,8 @@
+ /// Why the private one-shot audio owner could not be armed off-thread.
+ #[derive(Debug, Clone, Copy, PartialEq, Error)]
+ pub(crate) enum MixedOneShotArmError {
+-    #[cfg(any(
+-        all(test, feature = "simulated-ingress"),
+-        feature = "mixed-transfer-rehearsal"
+-    ))]
++    #[error(transparent)]
++    Compilation(#[from] CompileError),
+     #[error(transparent)]
+     Preparation(#[from] crate::compile::storage::PreparationStorageError),
+     /// The candidate belongs to another bound plan, stream or table.
+@@ -4619,6 +4617,25 @@
+                 }));
+             }
+         };
++        let storage_quote = match MixedArmStorageQuote::for_prepared_with_tables(
++            &self,
++            &candidate,
++            profile,
++            #[cfg(any(
++                all(test, feature = "simulated-ingress"),
++                feature = "mixed-transfer-rehearsal"
++            ))]
++            bend_tables,
++        ) {
++            Ok(quote) => quote,
++            Err(error) => {
++                return Err(Box::new(MixedOneShotArmRefusal {
++                    reason: error.into(),
++                    owner: self,
++                    candidate,
++                }));
++            }
++        };
+         let arbiter = match prepare_one_shot_arbiter(
+             &control.plan,
+             &control.partition,
+@@ -4799,10 +4816,7 @@
+         // A host-owned transfer's arm requires host queues with the same protected place
+         // when it carries Panic, as the two-source bridge's does; the single-source
+         // rehearsal carries none. The journal is sized for the protected place either way.
+-        #[cfg(any(
+-            all(test, feature = "simulated-ingress"),
+-            feature = "mixed-transfer-rehearsal"
+-        ))]
++        #[cfg(all(test, feature = "simulated-ingress"))]
+         let ring_places = ingress_capacity.as_usize() + 1;
+         #[cfg(all(test, feature = "simulated-ingress"))]
+         let (ingress_command_writer, ingress_command_reader) =
+@@ -4858,19 +4872,6 @@
+         ))]
+         let bend_tables =
+             bend_tables.unwrap_or_else(|| MixedBendTables::for_capacity(ingress_capacity));
+-        // Each quantum drains at most one full queue. A Panic parked until a later
+-        // quantum of one callback lets the commands behind it drain in that same
+-        // callback, so the faulted-callback journal covers one queue per quantum.
+-        #[cfg(all(test, feature = "simulated-ingress"))]
+-        let inflight_journal = test_ingress.queue_capacity().saturating_mul(
+-            profile
+-                .capabilities()
+-                .max_quanta_per_callback()
+-                .ok()
+-                .and_then(|quanta| usize::try_from(quanta.get()).ok())
+-                .unwrap_or(usize::MAX)
+-                .saturating_add(1),
+-        );
+         #[cfg(any(
+             all(test, feature = "simulated-ingress"),
+             feature = "mixed-transfer-rehearsal"
+@@ -4892,6 +4893,16 @@
+                     }));
+                 }
+             };
++        let local_buffers = match storage_quote.local.prepare() {
++            Ok(buffers) => buffers,
++            Err(error) => {
++                return Err(Box::new(MixedOneShotArmRefusal {
++                    reason: error.into(),
++                    owner: self,
++                    candidate,
++                }));
++            }
++        };
+         let late_at_arm = candidate.anchor.time() < arm_clock;
+         let effective_anchor = StreamAnchor::new(effective, candidate.anchor.position());
+         let capsule = match candidate.into_audio_capsule() {
+@@ -4919,7 +4930,7 @@
+         // that list and mints its occurrences itself.
+         drop(outstanding);
+         // Arm's storage preflight already proved this width for the boundary release.
+-        let stop_ended = vec![None; audio.compiled_ended.len()];
++        let stop_ended = local_buffers.stop;
+         #[cfg(any(
+             all(test, feature = "simulated-ingress"),
+             feature = "mixed-transfer-rehearsal"
+@@ -4947,7 +4958,7 @@
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+                 ))]
+-                ingress_journal: VecDeque::with_capacity(ring_places),
++                ingress_journal: local_buffers.journal,
+                 #[cfg(any(
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+@@ -5002,7 +5013,7 @@
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+                 ))]
+-                bend_scopes: vec![None; bend_tables.control.as_usize()],
++                bend_scopes: local_buffers.bends,
+                 #[cfg(any(
+                     all(test, feature = "simulated-ingress"),
+                     feature = "mixed-transfer-rehearsal"
+@@ -5093,7 +5104,7 @@
+                 ))]
+                 parked_panic: None,
+                 #[cfg(all(test, feature = "simulated-ingress"))]
+-                test_ingress_inflight: vec![None; inflight_journal],
++                test_ingress_inflight: local_buffers.inflight,
+                 #[cfg(all(test, feature = "simulated-ingress"))]
+                 test_ingress_inflight_len: 0,
+                 #[cfg(all(test, feature = "simulated-ingress"))]
+@@ -6131,3 +6142,6 @@
+ mod history_storage_original;
+ #[cfg(test)]
+ mod history_storage_tests;
++
++mod arm_storage;
++pub use arm_storage::MixedArmStorageQuote;

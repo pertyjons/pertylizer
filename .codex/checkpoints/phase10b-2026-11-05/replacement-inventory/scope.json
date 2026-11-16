@@ -1,0 +1,10 @@
+[
+  "crates/synth_project_v2/src/authoring/operations.rs",
+  "crates/synth_project_v2/src/authoring/operations/audit.rs",
+  "crates/synth_project_v2/src/authoring/operations/edits/probes.rs",
+  "crates/synth_project_v2/src/authoring/operations/factories.rs",
+  "crates/synth_project_v2/src/authoring/operations/replacement.rs",
+  "crates/synth_project_v2/tests/support/operation_edit_cases.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_application.rs",
+  "plans/v2/phase-10b-completion-frame.md"
+]

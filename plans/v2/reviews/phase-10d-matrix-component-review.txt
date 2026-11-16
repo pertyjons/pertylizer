@@ -1,0 +1,47 @@
+I found three defects that block acceptance and two contract gaps. I read the code and documents only. I did not run any gate or test, did not open `.codex`, and changed nothing.
+
+## Blocking
+
+**1. The work log makes false claims about the Matrix stage** (`plans/v2/phase-10d-work.md`, last two paragraphs of the diff)
+- It says native child IDs, complete binding, slot projection and candidate-bound reports "still remain due before activating the graph route". It also counts "seventeen graph" tests and says native Matrix publication is not claimed.
+- The code says otherwise:
+  - `graph_parts.rs` now stages `ModMatrix` through `MatrixNodeTrace::stage` and binds it in `finish_script_bindings`.
+  - `matrix/nodes.rs` allocates child node and state IDs and projects the slots.
+  - `matrix/nodes/reporting.rs` emits candidate-bound reports.
+  - The feature-union driver in `crate_boundary.rs` requires 20 `graph_parts` tests, three of them Matrix tests.
+- No log entry records the Matrix native staging, binding or reporting work, although it is in the declared review scope.
+- An earlier paragraph says Script, AudioScript and ModMatrix stay fatal `PendingKind` and "a dedicated regression distinguishes those cases". That regression now only checks `Sampler` (`graph_parts.rs` tests, `known_source_only_kind_...`).
+
+**2. Matrix reference omissions use the wrong `Omission` reasons** (`matrix/nodes.rs:299-309`, `matrix/nodes/reporting.rs:228-236`)
+- `resolve` folds `Omitted`, `Undeclared` and `InvalidAddress` into one `MissingOwner`, which is reported as `Omission::DependentOmission`.
+  - An undeclared target such as `osc-99` has no omitted owner, so "dependent omission" is a false statement about it.
+  - The Script producer keeps these three cases apart (`OmittedOwner`, `UndeclaredOwner`, `InvalidAddress`).
+- `OtherGraph`, `NormalizedParameterSource` and `NonScalarDestination` are all reported as `Omission::UnsupportedKind`.
+  - In these cases the owner is a retained module of a supported kind.
+  - Everywhere else in the converter, `unsupported_kind` means the source kind has no native representation. Report consumers would count these supported modules as unsupported kinds, which changes what an existing report value means.
+- The frame's named "Kinetic special vel/acc outputs" category has no Matrix equivalent. Kinetic slot sources fall into the generic `missing_reference_owner`.
+
+**3. The new frame contradicts the code on `scripts` keys** (`plans/v2/phase-10d-project-converter-work.md:103`)
+- The frame says scripts on kinds that do not consume them "are reported as source-ignored".
+- `graph_parts.rs` records `Omission::UnsupportedKind` at `<module>/scripts` for those kinds.
+
+## Contract gaps
+
+**4. Matrix child node identity is never reported.**
+- Root nodes get an entity destination row through `graph_parts/reporting.rs` (`Destination::Node`).
+- A Matrix-owned child gets a fresh `NodeId`, and that `NodeId` is never mapped from its source slot. The child's state ID is reported (at `/mod_matrix/slots/N/script/definition/state`), and the child is used as an `Unqualified` owner.
+- `ReportBuilder::finish` does not check identity coverage, so this gap passes silently. The review scope explicitly asks for complete parent and child identity reporting.
+
+**5. The new curve and range data is captured but never checked against what the Script bindings claim.**
+- The frame (lines 136–142) says a parameter binding's normalization metadata "must come from checked source range/curve knowledge and match the selected native authoring representation".
+- Catalogue v2 adds `response_curve()` and `advertised_range()`, but no production code reads them. Only `legacy_catalogue.rs` uses them, and only to compare against the oracle.
+- `scripts/nodes.rs:320-324` emits `Base` + `NormalizedDescriptor` for every qualified static read. That includes renamed fields such as MSEG `segments` → `active_count` and SignalMonitor `time` → `time_scale`.
+- Nothing compares V1's range or curve with a native descriptor, and nothing in the `synth_project_v2` or `synth_engine_v2` sources references `ResponseCurve`.
+- Either the frame's "must match" requirement is not enforced, or the work log should state that this is still due rather than implying qualification.
+
+## Checked and found consistent
+- The 26 catalogue kinds cover all 25 native `NodeDefinition` variants. Control and Audio Script share one variant, so the `UnsupportedKind` fallback for the remaining kinds is justified.
+- Script, AudioScript and ModMatrix are all voice modules, so updating only voice nodes in `finish_script_bindings` is safe.
+- The raw census matches V1's `positional_instances`, upgrade suffixes and the `parse_mod_slot_key` u8 law.
+- The report builder's Script map includes Matrix children.
+- The `synth_engine` dev-dependency is free of system libraries, and the guard test checks that it stays out of the normal and build closure.

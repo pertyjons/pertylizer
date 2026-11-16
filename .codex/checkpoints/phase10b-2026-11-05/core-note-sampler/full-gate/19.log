@@ -1,0 +1,39 @@
+    Checking slab v0.4.12
+   Compiling syn v2.0.119
+   Compiling rustix v1.1.4
+   Compiling getrandom v0.3.4
+    Checking hashbrown v0.17.1
+    Checking indexmap v2.14.0
+    Checking tempfile v3.27.0
+    Checking zip v8.6.0
+   Compiling strum_macros v0.28.0
+   Compiling futures-macro v0.3.33
+   Compiling tokio-macros v2.7.1
+   Compiling tracing-attributes v0.1.31
+    Checking tokio v1.53.1
+    Checking futures-util v0.3.33
+    Checking tracing v0.1.44
+    Checking axum-core v0.5.6
+    Checking tracing-subscriber v0.3.23
+    Checking strum v0.28.0
+    Checking synth_core v0.1.0 (/home/per/github/pertylizer/crates/synth_core)
+    Checking hyper v1.11.0
+    Checking tokio-stream v0.1.19
+    Checking futures-executor v0.3.33
+    Checking tokio-util v0.7.19
+    Checking tower v0.5.3
+    Checking sse-stream v0.2.5
+    Checking futures v0.3.33
+    Checking rmcp v3.1.2
+    Checking hyper-util v0.1.20
+    Checking axum v0.8.9
+    Checking synth_sampler v0.1.0 (/home/per/github/pertylizer/crates/synth_sampler)
+    Checking synth_dsp v0.1.0 (/home/per/github/pertylizer/crates/synth_dsp)
+    Checking synth_script v0.1.0 (/home/per/github/pertylizer/crates/synth_script)
+    Checking synth_sequencer v0.1.0 (/home/per/github/pertylizer/crates/synth_sequencer)
+    Checking synth_modules v0.1.0 (/home/per/github/pertylizer/crates/synth_modules)
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Checking synth_engine v0.1.0 (/home/per/github/pertylizer/crates/synth_engine)
+    Checking synth_mcp v0.1.0 (/home/per/github/pertylizer/crates/synth_mcp)
+    Checking pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 25.96s

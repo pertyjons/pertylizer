@@ -1,0 +1,21 @@
+I found no blocking defects in the declared seam. There are two low-severity findings. I only read the code; I didn't run any gates or tests, so I'm not claiming they pass.
+
+**What checks out**
+- **All consumers are updated.** There are three `SaveBackend` implementations, and all three now return `LoadedProject`:
+  - `save/tests.rs` (`MemoryBackend`)
+  - `pertylizer/tests/support/canonical_save.rs`
+  - the untracked `tests/support/owned_patch_runtime_replacement_tests.rs`
+
+  All `open_saved` and `open_recovered` callers pass a registry and limits. Nothing in `crates/pertylizer/src` uses `SaveHost` or `SaveBackend`.
+- **The backend can't mint a token.** `LoadedProject` wraps the validated `InitialDocument` in a `pub(super)` field. `open_loaded` (`lifecycle.rs:264-273`) is the only place that turns it into an owner, through the supplied registry's `open_prepared`.
+- **Failure order matches the frame.** In both open paths, backend failures (`Err(SaveError::Backend)`) happen before minting. Admission, capture and registration failures happen after minting and keep the token. In every failure case the application is dropped without a session being installed (`recovery.rs:211-236`).
+- **No freshness check is lost.** Removing `loaded_application` from these two paths is safe, because `open_prepared` always builds revision 0 with empty history.
+- **No `From` conflicts.** The new `SaveError::Open` and `SaveError::Application` variants don't clash with any existing `From` impl.
+- **Tests match the new controls.** `native_and_recovery_loads_share_retained_instance_capacity_without_reusing_closed_tokens` and `failed_decode_consumes_no_instance_and_failed_application_admission_retains_minted_token` assert the registry count, the error shape (`Open(Mint(Capacity))`, `Application(InitialDocumentLimit)`) and that no session is installed. That matches the `phase-10d-work.md` entry.
+- **Nothing changes on disk.** No persisted format, dependency edge or `unsafe` code is touched.
+
+**Low-severity findings**
+
+1. **A code comment claims more than the code enforces** (`save/lifecycle.rs:262-263`). The doc comment on `open_loaded` says the root "supplies the same retained mint for initial, native, imported and recovered opens." Only native and recovered opens go through it. `register_new` (`lifecycle.rs:229`) and `prepare_replace_new` (`lifecycle.rs:506`, via `create() -> ApplicationCore` and `loaded_application`) still accept a core minted from any registry. `phase-10d-work.md:5687-5688` correctly says those constructors "still accept a Core and must not be mistaken for that product root," so the comment contradicts the work log. It should say native and recovered opens only, or say the other paths are outstanding.
+
+2. **The "failed decode" test doesn't test a decode failure** (`save/tests.rs`, `failed_decode_consumes_no_instance…`). It opens `path("invalid")`, which was never seeded, so `MemoryBackend::decode` fails at the missing-file lookup. Malformed content and `LoadedProject::new`/`InitialDocument::prepare` refusals are never reached. The "no mint" result still holds, because the backend has no registry access, but the work log's "decode failure (no mint)" wording describes more than this test covers.

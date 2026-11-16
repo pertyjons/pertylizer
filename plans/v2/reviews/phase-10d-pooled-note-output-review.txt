@@ -1,0 +1,27 @@
+I found no defects in this last check. I didn't run any tests or edit anything.
+
+**Code (`crates/synth_project_v2/src/conversion/project/patterns/pooled.rs:218-260`)**
+
+- **The value-only kinds match the native rule.** The three kinds treated as value-only (`NoteLfo`, `NoteSteps`, `NoteEnvelope`) are the same three that `value_output()` lists at `src/note_grid.rs:385-389`. `StepLfo` is stored as `NoteSteps` (`pooled/config.rs:14`). `Processor` nodes are stored with rack kinds, so they never match the value-only list.
+- **Every node omission counts as repaired topology.** A node is only omitted in `build` when it has no key or no config (`pooled.rs:177-181`). The possible reasons are:
+  - `InvalidIdentity` (`source.rs:184-188`);
+  - `InvalidTopology` or `UnsupportedKind` (`source.rs:71-128`);
+  - the rack stage's own `InvalidTopology` or `UnsupportedKind` (`racks.rs:90,137-143`).
+
+  All of these are in the `repaired_topology` set. So a lost stream-capable node can never reach the `SourceType` branch with `repaired_topology` false.
+- **The reported trigger is fixed.** In `{"x":{"ProbabilityGate":{}},"0":{"NoteLfo":{}}}`, the gate has no key but a valid stream-capable config, so it now counts as lost stream topology. The output gets `NativeDefault`. The oversized-key case and the gate-only empty graph behave the same way.
+- **Unknown kinds count as possibly stream-capable.** This covers unknown tags, several tags in one node, and non-object tags. In each case the config is missing, so the node is treated as possibly stream-capable.
+- **A known value-only node still gets the ordinary rule.** In `{"x":{"NoteLfo":{}},"0":{"StepLfo":{}}}`, the omitted node keeps its `NoteLfo` config. The output gets `SourceType` with `v1_note_grid_drawn_spine_terminal_v1`.
+- **The earlier value-only control is unchanged.** In the two-`NoteLfo` graph where only a value edge is omitted, both nodes are kept and nothing is counted as lost. It still gets `SourceType`.
+
+**Tests (`tests/project_note_graphs.rs:436-459`)**
+
+All four new cases check the output node (Source), the reason and policy together, and the `/note_graphs/0/output` destination:
+- an invalid key on a `ProbabilityGate`, with a `NoteLfo` kept;
+- an oversized key on a `ProbabilityGate` alone;
+- an unknown node type (`Future`), with a `NoteLfo` kept;
+- an omitted `NoteLfo` with a `StepLfo` kept (the only case expected to give `SourceType`).
+
+They separate the two outcomes, and they fail if the old rule that only looked at kept nodes comes back.
+
+**One non-blocking note.** A known value-only tag with a payload that can't be read, such as `{"NoteLfo":5}`, has no config. It is therefore treated as unknown capability and gets `NativeDefault`, even though V1's terminal rule would also have chosen Source. This matches the stated contract ("capability is unknown"), and it errs toward reporting a repair rather than claiming V1 behaviour. It is not a false claim, so I'm not counting it as a defect.

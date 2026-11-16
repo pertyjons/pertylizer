@@ -1,0 +1,41 @@
+I found three remaining holes in V4: two blocking and one wording defect. The other repairs check out against the code. I did the reread myself with read-only tools and no delegation, and wrote no design text or code. No Phase 10B acceptance or Core Partial status follows from this.
+
+## Blocking
+
+**1. V4 doesn't say what happens when a replacement reaches Installed and then faults before cold collection, or when a confirmation comes back Unqualified.**
+- **The fault case can happen.** `render_running_inner` sets the Installed outcome when the fade finishes (`running/hot.rs:457-465`). A tail error in the same call is turned into Interrupted (`:368-370`). A render fault in a later callback, though, goes through ordinary `render_owned_observed` and sets `audio.fault` (`transfer/hot.rs:142-145`). The packet still says Installed, and collection still returns Installed (`replacement.rs:417-450`).
+- **No rule covers it.** V4 §A gives the "Applied plus render fault becomes RefusedAfterAdoption" rule only for an initial activation. For a replacement in this state, it doesn't say whether collection returns RefusedAfterAdoption with the replacement's buffer, or Applied followed by Unavailable.
+- **If it returns Applied, no buffer exists to carry the error.** The backend must decide whether to keep or drop the buffer when it returns Applied (`owned_patch_runtime.rs:491-495`). Qualification only happens later, in `runtime_confirmed` (`runtime.rs:179-183`, `owned_patch_runtime.rs:533-545`). V4 keeps the buffer only "after a healthy successful activation", which isn't known at that point.
+- **The same gap hits any Unqualified confirmation.** That includes a seal mismatch while audio keeps rendering. The coordinator then sets `audible` to the new work, the buffer has been dropped, and a later render fault has nowhere to put its text. The choice is unbooked failure text or a false audible claim that is never cleared. Either one violates §A.
+
+**2. The new `native_runtime_released` predicate no longer requires the fatal buffer, the stored notice or an unreported fault to be resolved.**
+- The current `released()` requires `activation_diagnostics.is_none()` (`owned_patch_runtime.rs:127-132`). V4 §B's replacement list leaves that term out.
+- V4 §B relies on `programs_released`, which allows outstanding diagnostic loans (`runtime_storage.rs:85-91`). A kept fatal buffer is exactly such a loan.
+- So `runtime_end_ready` can be true while a recorded fault has not yet been reported. `RecordingOwner::collect_runtime` then calls `observe_session_ended` in the same call (`runtime.rs:203-215`).
+- After that, §A's "do not emit another event after status.ended" means the fault can never be observed. That contradicts §A's own rule that end processing must observe pending faults before discarding the buffer.
+- `preflight_runtime_bind` uses the same predicate, so the old loan can also survive into the next bind. Nothing in the predicate enforces the order §A states.
+
+## Defect
+
+**3. "Every error from the actual native render entry" also covers `NativeRenderError::Inactive`.**
+- `render_runtime` returns `Err(Inactive)` when no session exists or while ending or ended (`owned_patch_runtime.rs:441-454`). That includes the normal case of a bound backend being rendered before its first Play.
+- Read literally, §A would permanently fault an idle, healthy family on its first audio callback.
+- The current code faults only on a session render error. The rule needs to be limited to errors from an actual session or transition render.
+
+## Checked with no defect found
+- **Render faults block admission.** The ordinary render fault now sets `status.fault`, and `runtime_admission_ready` blocks compile, `request_runtime_plan` and activation. The oversized-block test checks silence, no allocation and that prepared work is preserved (`owned_patch_runtime_tests.rs:785-798`). Arm blocking has to sit in the concrete host's `prepare_arm`, because `RecordingOwner::arm` doesn't call `runtime_admission_ready`. V4 assigns it there.
+- **Faulted begin and Unavailable.**
+  - Begin refuses with `Unavailable` on a faulted or closed owner (`running/hot.rs:60-61`).
+  - `ConfirmedActivation` has private owner, session and work fields, and can't be cloned (`compilation.rs:373-398`). Moving it into the event is the only way to deliver it, so the sequence-and-revision staleness check can be written.
+  - The diagnostic buffer quote already includes the shared `RuntimeFailure` Arc (`diagnostics.rs:59-76`).
+  - `ScheduledRenderError` is `Copy`, so storing the first error on the real-time path needs no allocation.
+- **An unapplied Play can be cancelled.** `runtime.close` marks retained commands Cancelled (`session.rs:104-113`), so it reaches a cold collection.
+- **The packet's PCM stays empty (§C).**
+  - The fresh pair is built with `pcm: None` (`transfer.rs:300`), and `PreparedPlanReplacement.audio` is private (`replacement.rs:154`).
+  - A Refused or not-yet-due begin returns before either swap (`running/hot.rs:188-199`).
+  - On success the order is interrupt, swap audio, then swap `pcm` (`:207-210`).
+  - Running collection swaps only the control before dropping the packet (`replacement.rs:439-443`).
+  - `take_pcm_capture` and `pcm_capture` are public, `binding()` is `pub(crate)`, and `plan_id`, `window`, `format` and `status` are public.
+- **Backend slots and arm order.** `RecordingOwner::arm` checks the charge before `backend.arm` and stores the row only after it succeeds (`owner.rs:243-301`). `prepare_arm` takes `&self`, so the actual Core preparation correctly has to happen inside `arm`. `attach_pcm_capture` refuses with `Retained` while the old take is still attached (`transfer/pcm.rs:90-91`), so detaching it promptly after Installed is required, and the inherited take is already terminal at that point.
+- **Statuses (§D).** There are exactly four statuses. `interrupt` changes only Armed and Capturing (`recording/pcm/hot.rs:12-18`), so Closed on removal leaves a terminal status alone. Core prepare refuses while a replacement exists (`transfer/pcm.rs:56`), which matches "prepared before Ready".
+- **Release gates (§B).** `begin_session` calls `can_close` (`runtime.rs:88-91`). `can_close` requires no rows, a zero retained count and no active capture (`owner.rs:512-524`). The data-only store therefore can't reopen a family, and the predicate split is otherwise consistent.

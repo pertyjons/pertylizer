@@ -1,0 +1,31 @@
+I found two report-accuracy defects. I found nothing wrong with V1 key order, alias restoration, unknown and additive fields, default coverage, or binding and failure poisoning.
+
+I only read the code and ran nothing (I had read and search tools only), so I am not confirming the claimed `7 passed` results.
+
+## Defects
+
+**1. When a later key overwrites an invalid leaf, the report never states the default that was used. (medium)**
+`parameter_object.rs:310-321` writes a `NativeDefault` row (`frozen_constructor_native_defaults_v1`) for each restored field, plus a key-order row if the final value differs. The report builder fills each row's `native_json` from the *final* node (`report.rs:693-719`), not from the restored value.
+- Take `{"LIMIT":null,"limit":false}` on StereoOutput. `LIMIT` sorts first, is invalid, and is restored to `true`. Then `limit` writes `false`.
+- The `/LIMIT` row then reads: native default, value `false`. That wrongly says the constructor default is `false`.
+- The key-order row has no evidence for booleans or choices, because the before/after text only becomes evidence if it parses as `f32` (`:276-280`). So the actual replacement, `true`, appears nowhere.
+
+ADR-0102 requires that an invalid leaf "report the original value and replacement", and it lists an inaccurate report as a blocking falsifier. Numeric fields are only covered because the key-order row's evidence happens to carry the default. No test covers a non-numeric invalid leaf that a later key overwrites.
+
+**2. Overwrites from V1 key order are labelled as setter-law normalizations. (low)**
+`overwrite()` (`:281-288`) and the matching check for applied fields (`:422-429`) record a later key replacing a value as `Normalization::SourceSetter`. No setter law is involved; only the policy string (`v1_parameter_key_order_v1`) tells them apart. Anyone filtering by `reason` counts these rows as V1 clamps. The ADR asks for typed dispositions, and the reason enum is the typed part. Because changing the report's wire format is not authorized, this needs either an explicit documented decision to reuse `SourceSetter` or a classification that does not depend on the policy string.
+
+## Checked and found correct
+- **Key order:** keys are decoded into a `BTreeMap<String, &RawValue>`, which matches V1's `ModuleState.parameters` (a `BTreeMap` with `#[serde(default)]`) and its load loop in `session.rs:1197`. Duplicate keys are already refused when the source is indexed (`source.rs:226`).
+- **Invalid leaves and aliases:**
+  - Invalid leaves restore every alias target from the constructor-native defaults, never from an earlier edit.
+  - A template's placeholder value is only rejected by `encoded` when it is non-finite, and catalogue templates come from JSON, so they are always finite.
+  - Native fields come only from the constructor, so there are no native-only fields that would need extra default rows.
+- **Default coverage and paths:**
+  - A missing `parameters` object, `{}`, and a wrong-shaped object get the right policies and paths.
+  - Missing-member rows satisfy `missing_member`.
+  - MSEG `same_kind` matches per slot, so default rows point at the right slot keys.
+- **Unknown and additive fields:** unknown keys and extra fields inside sample-id objects keep their escaped paths, and the original values are read back from the source.
+- **Binding:** the trace is bound to the same source object (pointer equality), the same catalogue revision (which ties in the version), and the same graph node by value. Each node gets exactly one deduplicated `v1_execution` unqualified row.
+- **Failure handling:** every error after a row has been written goes through `reject`, so `finish` fails. A conversion error drops the half-built node.
+- No change to the native persisted format or the report wire format, no `unsafe`, and no V1 execution dependency.

@@ -1,0 +1,55 @@
+I found one defect that needs a focused reread and two low-severity ones. The focused reread of finding 1 accepts its repairs. I executed nothing, delegated nothing, and did not open `.codex` or the Mod Grid changes.
+
+## Focused reread of prior finding 1: accepted, nothing left over
+
+- **Private fields:** `SourceAutomationPoint`, `SourceAutomationLane` and `PreparedAutomationPoints` now have private fields with read-only accessors (`automation_source.rs:68-101`, `automation_points.rs:43-58`). `into_parts` is `pub(crate)`.
+- **Field limit:** each lane carries the budget's `limits.fields` (`automation_source.rs:178`). `prepare_automation_points` takes no `fields` argument and re-captures curves through `lane.field_limit()`, the same bound the earlier check used, so that re-capture cannot newly fail. The pattern stage's `target()` and `inline_rows` use that same inherited bound.
+- **Budget binding:** the foreign-document check runs before capture. The source Arc is bound only after a successful capture, and a failed capture charges nothing (`:124-135`).
+- **Scalar lanes:** `prepare_automation_points` returns `Context` for a scalar lane (`automation_points.rs:102`).
+- **Public outer array variants:** `SourceAutomationArray` still has public variant fields, but forging one bypasses nothing:
+  - The only public consumer takes a `&SourceAutomationLane`, which has private fields and is not `Clone`.
+  - Inner point arrays are reachable only through a shared reference.
+  - The pattern stage's raw map is built and consumed internally (`patterns/automation.rs:66-94`, `:184`).
+
+## Findings
+
+**1. Medium (needs focused reread): automation lane IDs are now allocated before the pooled Note Grid limits are checked.**
+- **Order:** in `prepare_project_patterns`, `automation::prepare` runs at `patterns.rs:517-518` and calls `allocation.allocate()` for every retained lane (`patterns/automation.rs:224`). `prepare_project_note_graphs` runs after it (`patterns.rs:519`). Its check of every raw graph declaration (`pooled.rs:106`, `source::preflight`) can still return `GraphLimit`, and its pool-default and reserved-ordinal steps can also fail.
+- **Effect:** a project with even one retained automation lane and an over-limit Note Grid pool now refuses after the original batch has advanced. Before this change, that refusal preceded every allocation in this stage.
+- **Why no test catches it:** `project_note_bindings::raw_graph_rack_and_automation_limits_refuse_before_allocation` asserts the snapshot is unchanged, but its `GraphLimit` case has no automation lane.
+- **Fix needed:** run every raw check (pooled source check included) before the first allocation, plus a control that pairs a host lane with a graph-limit refusal.
+
+This touches admission and identity, hence the focused reread.
+
+**2. Low–medium: two execution capabilities the design names are missing from inline lanes.**
+- **The rule:** the accepted frame (`phase-10d-work.md:5013-5016`) says execution stays unqualified for **descriptor denormalization** and **before/after endpoint handling**, among others.
+- **What inline lanes get:** `inline_rows` (`patterns/automation.rs:329-336`) adds curve evaluation, placement window, host preview gates and writer priority/dedup only. Values are reported Exact or with source normalization, and the target as SourceType.
+- **Why it matters:** V1 turns lane values into different meanings per parameter (`sequencer_engine.rs:1009-1016`):
+  - Volume is a raw `Some(value)`.
+  - Pan goes through `to_bipolar()`.
+  - Mute uses a `>= 0.5` threshold.
+  - Pitch goes through `track_pitch_semitones`.
+- **Endpoints:** endpoint hold (`value_at` keeps the first and last values outside the point range) has no named capability.
+
+Without these, the report implies value semantics carry over that nobody has qualified. The fix is mechanical: add the named capabilities, or explicitly fold endpoint hold into curve evaluation and document it. No focused reread is needed unless the repair instead claims the semantics are equivalent.
+
+**3. Low (test gap): no control checks how host targets are classified or where their rows land.**
+`invalid_automation_lanes_are_omitted_without_fabricated_point_defaults` covers only `false` and `{}`. The inline test asserts a single report row (curve strength). None of these is pinned:
+- An explicit `"track": null` (host) versus a present `track` (fixed), including the positional body `[null,"Volume"]`, under V1's `#[serde(default)] track: Option<TrackId>`.
+- An invalid `param`; a two-member tag (InvalidValue) versus an unknown-only tag (UnsupportedKind).
+- Unknown fields on the lane and on the `Track` body becoming UnknownField rows on an inline lane.
+- Index shift: an omitted or extracted lane before a unique host lane, so `/song/patterns/0/automation/1/…` must report to `/patterns/0/automation/0/…` for id, target, points, at, value and curve.
+
+The design's falsifiers ask for all targets, including prefix and type mismatch. No focused reread needed.
+
+## Checked and found correct
+- **Raw limits:** raw automation limits are charged across every record-shaped pattern entry, including invalid or colliding IDs and invalid lengths, before draft filtering and before any automation allocation. One budget is used per stage.
+- **Inline vs. extracted:** a host lane is unique if no other host lane in the pattern has the same `RelativeTarget`. Every member of a duplicate group, and every fixed lane, goes into a plan.
+  - Plans have private fields, the original source Arc, a batch identity (`Arc::ptr_eq`), the native `PatternId` and length, and a fresh lane ID.
+  - Points are prepared before allocation.
+- **Native shape:** `validate_lanes` (unique targets, strictly increasing times) matches this split. Lane order does not need to be canonical, and point tails are kept.
+- **Report paths:** final destinations use the sorted draft index shared with pattern construction and the native lane position. They match the serde shapes: `ClipLane{id,target,points}`, `ClipPoint{at,value,curve}`, and snake_case `exponential` for the strength.
+- **Final witness:** the trace compares the whole of `native.patterns` and rejects completion while plans are pending, before any row is emitted. The rejection goes through `report.reject` (poisoning).
+- **Container defaults:** Missing and Invalid containers get NativeDefault, with an InvalidValue omission at the path for Invalid. This matches V1's required `Pattern.automation` with no `serde(default)` and the positional index 5.
+- **Target mirror:** the target classes match V1 `AutomationTarget`, `TrackParam` and the declared `MOD_TARGET_KIND` / `MOD_TRACK_TARGET` field orders.
+- **Boundary list:** all thirteen `project_patterns` names exist and match.

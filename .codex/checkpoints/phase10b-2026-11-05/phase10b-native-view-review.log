@@ -1,0 +1,24 @@
+I found no blocking defects in the three declared paths. I read the code and traced the new bounds back to the engine; I didn't compile or run anything.
+
+**What I checked against the frame's falsifiers**
+
+- **No late credit or allocation after compile.** `NativeCompilerGrant::run` (`owned_patch_program_storage.rs:355-375`) calls `check_views` only after `sources::compile` succeeds, while the original Pending reservation is still held.
+  - `check_views` only does arithmetic over the two read-only backing getters. It doesn't allocate or grow the reservation.
+  - When the check fails, the program is dropped by `?` inside `run`, so the underpriced artifact is never retained as a success.
+  - `compile`, `compile_runtime` and `compile_checked` all go through `run`.
+- **Ordinary refusals are unchanged.** If the prefix fails, `price` returns `plan_view`/`input_view` = 0 but sets `failure`. `run` then returns that failure before compiling, so the zero bounds are never checked. Compiler failures are still returned before `check_views`.
+- **The input bound is sound.**
+  - The compiler collects its inputs into `source_storage::reserve(source_quote.input_entries())` using fixed-capacity pushes (`owned_patch_sources.rs:209,306`), and `input_entries` equals `limits.source.material`.
+  - `admit_projected_notes` emits `2 × positive intervals` events (`notes.rs:224-226`), and exact admission keeps exactly `events.len()` (`exact.rs:690`).
+  - So the actual capacity is at most `2 × min(material, projection inputs) × size_of::<ExactPlanEvent>()`, as long as `project_intervals` keeps the number of results within `limits.projection.inputs`. I relied on that rather than reading it. The same law gives `ProjectedNoteStorageQuote::for_capacity_with_producers`.
+- **No double charge.** That same event array already sits inside `sources.retained_backing_bound()`, via `notes.retained_additional_backing_bound()` and the inner exact-admission retained events. `input_view` is not added to the construction or retained totals, so it isn't charged twice.
+- **The plan bound is unchanged.** It is still `core.retained + pcm + Arc body`. The check compares it with `CompiledPlan::retained_view_backing_bytes`, which includes the Arc body and every nested or shared payload in full.
+- **The new error conversions don't relabel existing errors.** I added up `Fault`'s new `From` impls for `PreparationStorageError` and `ScheduleStorageError`. Before this change no direct conversions existed, so no older `?` site can now be silently reported as `PlanViewBacking`/`InputViewBacking`. The `try_copy()?` sites in `owned_patch_runtime_family.rs` and `owned_patch_pcm.rs` return `NativePreparationError`, not `Fault`.
+- **The four new tests test what the frame says they do.**
+  - The threshold test checks one byte below, exactly at, and one byte above the actual size, with zero allocations.
+  - The underquote test shows the charged amount is the same before and after, Pending stays held, net heap is zero, and the ledger ends empty.
+  - The runtime test checks the `CompilationFailed` code with the exact message, that nothing is prepared or audible, that one diagnostic loan stays held while the program slot is free, and that a real retry then succeeds.
+  - The exact-budget test produces 512 frames of non-zero audio, bit-identical to the reference, with no added charge.
+  - All corruption is limited to the private quote fields. The construction reservation itself is never reduced.
+
+**One non-blocking observation, outside what the frame claims:** nothing downstream reads `input_view` yet. The activation and running preparation in `owned_patch_pcm.rs:66` and `owned_patch_runtime_family.rs:98` price the copied stream from the actual stream through Core quotes. So `input_view` only takes effect at compile time. That matches the frame's "managed Native component entitlement reconciliation only" scope and isn't a defect.

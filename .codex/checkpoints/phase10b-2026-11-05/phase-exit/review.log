@@ -1,0 +1,94 @@
+# REV-P10B independent exit audit
+
+**Verdict: no functional blocker found.** The 14 Work bullets in master-plan §10B (you said 13; I assessed all 14) and all eight exits are backed by source and executed tests. REV-P10B can be accepted once the draft is updated. That update must include corrections A–C below as well as the status changes. Corrections D–E are recommended but don't block. None of them needs a code change or a new Rust gate run.
+
+I did this read myself, delegated nothing and modified nothing.
+
+## Gate receipt
+
+`phase-10b-exit-quality-results.json` lists 32 commands plus `git diff --check`. That matches CLAUDE.md's complete gate. Every entry exits 0 and the before/after scope hashes match. A search for `^warning|^error` in `phase-exit/gate/*.log` finds nothing. The witness counts match the receipt: Native `sampler_runtime_bridge` 209/0/0, `recording_exact` 1, generic `tests/jobs.rs` 10.
+
+## Exits
+
+| Exit | Result | What I checked |
+|---|---|---|
+| 1 Representative edits through operations | Pass | `operations.rs:124`; closed `ProjectOperation` vocabulary (`operations.rs:213`) |
+| 2 Direct/MCP/CLI-import/test equivalence | Pass | `application_operation_adapters.rs:669`: real `synth_mcp` DTOs and `ProjectFile` give equal effect, IDs, impact, diagnostics and document. A stale replay gives the same diagnostics on all three paths |
+| 3 Failed compile keeps previous audio | Pass | `owned_patch_runtime_tests.rs:247`: bit-exact comparison against an independent running reference before and after two failed compiles. `audible` and `audible_sequence` are unchanged; `editing` advances |
+| 4 No hidden drops | Pass | Atomic `AtomicEdit`; `OperationEffect::Partial` is never produced; adapters refuse with a path |
+| 5 No engine command types | Pass | Normal deps are only `synth_core`/`synth_script` (`Cargo.toml:17-27`); boundary tests check this |
+| 6 Recording uses the hand-edit rules | Pass | `recording/commit.rs:65,171` uses the same `application.prepare/reserve`. History grows by exactly one (`capture_tests.rs:205`); stale/replay tests in `recording.rs` |
+| 7 Jobs pinned, cancellable, never relabelled | Pass | `owned_patch_jobs.rs:860` (paused real render, edit, cancel, no PCM), `:734`, `:1036`, `:1212`. The registry, not the worker, sets `InputIdentity` (`jobs.rs:533`) |
+| 8 Symbolic imports nothing from MCP/GUI/engine | Pass | `symbolic.rs` imports only domain/application types, and the manifest prevents more |
+
+The Work bullets also pass. Notes on the less obvious ones:
+- **Result shape** follows APP-INV-003 (`operations.rs:299-391`).
+- **Partial bulk:** there is none. That is allowed: APP-INV-007 makes it optional and the master plan says "permit … only when".
+- **Coordinator states:** editing, queued, compiling, prepared, installing, audible and `last_failure` (`compilation.rs:245-263`).
+- **Narrow V1 adapter** with refusals.
+- **`ApplicationRead`:** snapshot plus runtime observation.
+- **Symbolic jobs:** symbolic analysis is synchronous, so no job is needed.
+
+I checked the draft's qualification limits against source and they are accurate: logical budgets, rate check before `HostProfile` (`owned_patch_jobs.rs:49-70,329-330`), refusal of a mismatched sampler rate before admission, and conversion that decodes canonical `SourceBytesV1` without publishing an edit.
+
+## Must fix before acceptance (wording only, no code)
+
+**A. A false absolute sentence about mutation paths.** Draft lines 40–41 say "none can opt out or make an invisible canonical mutation". That is not true as written:
+- `DocumentRevisionOwner::prepare/commit` are public (`revision.rs:361,439`). They publish revisions with no OperationId, no history unit and no fresh-ID admission. `revision.rs:278-280` itself calls this a privileged primitive.
+- They are used across crates, including the 10B coexistence witness (`application_v2_coexistence.rs:378-393`).
+
+I don't count this as a functional blocker. `ApplicationCore::new` takes the owner and gives no way to get it back. ADR-0035/APP design says frontends never hold the privileged owner. Fix the sentence like this:
+- Limit the claim to commits made through an `ApplicationCore`-owned lifetime.
+- Name the public model-layer primitive.
+- State that it is used by 10A model tests and negative fixtures.
+- State that the single-boundary guarantee depends on hosts never giving frontends that owner.
+
+If you read work item 1 ("the only mutation boundary") as something the type system must enforce, this becomes a code blocker instead. The repair would be to make the primitive crate-private and migrate its test users.
+
+**B. Say plainly that the Native runtime and jobs are development-host code.** The Native backend, project→Core assembly, render/export/analysis workers and WAV conversion all live in `synth_project_v2/tests/support`, behind the dev-only `mixed-source-rehearsal` feature:
+- `owned_patch_jobs.rs:1`
+- `owned_patch.rs:1807`
+- `Cargo.toml:11-12,35`
+
+The jobs design allows this (§ownership), and so does the 10A precedent. The draft never says it, though. It should also record two related facts:
+- The `pertylizer::application_v2` placement proposal was never approved or applied.
+- No product runtime or job API is claimed.
+
+**C. Record what happens to the JOB witnesses with no consumer yet.** `spec-long-running-jobs.md:319-326` lists these as required witnesses, and none is exercised:
+- capture of a legacy V1 closure, including mutating or dropping the live sample bank after admission;
+- a genuine CLI RenderReceipt v1 and its companion failures;
+- GUI/CLI/MCP job adapters (JOB-INV-021);
+- adapting GUI `ExportProgress` (JOB-INV-011);
+- the optional whole-process abandonment action.
+
+`admit_legacy` (`jobs.rs:428-437`) is generic and has no real host. JOB `:337` gates "Phase 10B complete" on qualifying "the accepted lifecycle and actual host adapters". I read "host adapters" as the host worker families, per the jobs design ("Real render/export/analysis/conversion workers belong in host adapters"). Those exist, so the gate is met.
+
+The draft must state that reading, and say that each of the items above stays unclaimed and blocks its first real consumer. The existing records already name those owners:
+- ADR-0028:209 says acceptance does not migrate callers.
+- P04-R004 says the obligation blocks the first real consumer.
+- The capabilities inventory (`capabilities.md:2066-2068`) assigns the adapters to 11 and 10D.
+
+This is the disposition of obligations the existing records already assign, not new 10B work.
+
+**Plus the stale status text:** the receipt "pending" at line 91, the source revision at line 10, "Candidate" → Pass at lines 80–87, the Outcome section, and the receipt's `status` field.
+
+## Recommended, not blocking
+
+- **D.** The ADR-0026 row (line 36) should name the in-scope 10B direct-NoteSampler/Reverse amendment. Its witnesses are in `src/tests/sampler/note_sampler.rs` and its reread is `core-note-sampler/adr-final-review.log`.
+- **E.** Map the APP conformance obligation names (`spec-application-operations.md:191-195`) to the tests that actually cover them. Coverage exists under other names (for example `operation_edit_cases.rs:82` and `operations.rs:506`).
+
+Optional heap/RSS, device and injection matrices are not exit requirements.
+
+## Verification for the update
+
+If the update contains only A–C plus status, and D–E if you take them, it narrows claims and doesn't change this conclusion. Author self-audit plus the fast documentation gate is enough:
+```bash
+python3 -B scripts/check_v2_docs.py
+python3 -B -m unittest scripts/test_check_v2_docs.py
+git diff --check
+```
+Two cases need more:
+- Any new claim beyond these dispositions needs a focused independent reread.
+- If you fix A in code, that needs the core gate plus a focused reread.
+
+Phase 10C–E stays inactive.

@@ -26,6 +26,7 @@ use crate::{
     graph::GraphDefinition,
     identity::{ChannelId, InstrumentId, PatchId},
 };
+pub(crate) use groups::SourceGroupId;
 pub use source::{SavedLegacyInstrument, SavedLegacyInstruments};
 use std::cmp::Ordering;
 use synth_core::InstrumentId as LegacyId;

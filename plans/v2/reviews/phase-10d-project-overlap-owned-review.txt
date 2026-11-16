@@ -1,0 +1,51 @@
+I found no blocking defects. The former ownership gap is closed, and two new contract holes need repair before the actual adapter consumes this constructor. Like the earlier read, this was static only: I ran no tests or gates, and none are assumed to pass.
+
+## The five original findings
+
+1. **Ownership gap: closed.** `build_project_successor` takes the application, backend and limits by value and passes those same values to `RecordingOwner::new`. `new` fails before `bind_runtime`, so every `Unbuilt` path really is unbound. Ledger identity is rechecked after binding, and the post-bind refusal returns the actual bound owner as `Bound`. The quote now passes through the real `new` registry check.
+2. **Equal recording ceilings: closed.** The incumbent uses 16 MB through `owner_from_backend`, the successor 18 MB, and the ledgers are 500 MB and 600 MB. Dropping any one of the four terms, or counting either recording ceiling twice, now fails either the one-below control or the exact-sum control.
+3. **Missing refusal controls: mostly closed.** Defects 4 and 5 below cover what remains.
+4. **Weak audio check: closed.** The test now compares the exact `old_audible` value and renders non-zero PCM.
+5. **Unit type: closed.** `ProjectOverlapBytes` is a dedicated type.
+
+## Defects
+
+### 1. The preparation does not seal the incumbent half of the quote (contract hole)
+`owner/project.rs:8-12`, `:75-106`
+
+- The quote depends on four incumbent-side facts: its recording ceiling, its ledger identity and ceiling, and its empty capture custody.
+- `PreparedProjectRecording` only stores the numbers `budget` and `quoted`. It records nothing about which incumbent it was quoted against.
+- Once the `&self` borrow ends, the caller can pair the prepared successor with a different incumbent that has a larger ledger or recording ceiling. No later step can detect that, because nothing identifies the quoted incumbent.
+- So the doc's claim "the sealed result cannot swap those owners after the quote" is true only for the successor. To recheck at handoff, the type needs to keep the incumbent's ledger identity (for example a `RuntimeStorage` clone checked with `shares_ledger`) and its recording ceiling. Adding this later means changing this type, so the adapter can't fill the gap on its own side.
+- The capture fence itself is re-run at consumption: `managed.rs:254` calls `preflight_replacement_capture`.
+
+### 2. `abort` is the only exit, so the seal does not reach the managed transition (claim overstated, low)
+`owner/project.rs:23-27`, `managed.rs:241-255`
+
+- `prepare_managed_replacement` accepts a plain `RecordingOwner`. The only way to get one from a preparation is `abort()`, which hands back an owner with no restrictions.
+- From there, the owner can render or be passed in as the successor with no overlap proof. The managed path does still run the backend's never-rendered preflight.
+- So these claims do not hold yet:
+  - "no mutable owner/backend borrow or render route" (`phase-10d-work.md:5880-5881`)
+  - the doc's framing of `abort` as "cancellation/closure" only
+- Either state that `abort` gives up the admission and is the interim handoff, or record that a consuming handoff is required before the adapter lands. This is within the declared prerequisite scope, but the current text claims more than the code delivers.
+
+### 3. Ledger health is not rechecked after binding (low)
+`owner/project.rs:134-147`
+
+- After `new`, only `shares_ledger` is checked. Health is checked only before binding, in `check_project_ledgers`.
+- A bind that poisons or corrupts the admitted ledger, without swapping it, therefore returns a `PreparedProjectRecording`.
+- Rechecking `snapshot().health` alongside the identity check would close the same trusted-adapter gap that the swap check closes.
+
+### 4. The never-rendered successor preflight has no control through the constructor (control gap)
+`owner/project.rs:148-150`
+
+- The native fixture never makes `preflight_project_successor` fail at that point, and no `NativeFailureControl` variant does.
+- No test covers a backend that opts into `project_runtime_storage` but keeps the default refusing `preflight_project_successor`.
+- So deleting lines 148-150 would leave every overlap test green. The claim "the qualified never-rendered successor preflight must pass" (`phase-10d-work.md:5884-5885`) has nothing that can falsify it. The only `Bound` control is the ledger swap.
+
+### 5. Capture-custody refusal does not isolate its three conditions (control gap, low)
+`owned_patch_runtime_capture_tests.rs:223-260`
+
+- The armed-PCM control trips two conditions at once: an occupied slot row and `has_active_capture()`.
+- Deleting either condition alone leaves it refused through the other. No control reaches `retained_count() != 0` on its own.
+- The original finding 3 named all three (rows, retained sources, active capture). Only the combined fence is proven.

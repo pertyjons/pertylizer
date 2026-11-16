@@ -1,0 +1,31 @@
+I found no blocking issue in this refinement. I only read code and ran nothing, so nothing here says a test passes.
+
+## Correction to the previous finding
+
+The prior review said an array-form root could reach the transport converter. That was wrong.
+- `SourceDocument::decode` (`source.rs:117-131`) always calls `dispatch_envelope` and returns `Err(Version)` unless the result is `LegacyProject`. `decode_bytes` goes through the same path.
+- `dispatch_envelope` (`format.rs:188`) first parses the text strictly as a JSON object (`BTreeMap<String, &RawValue>`), so an array root fails there.
+- `SourceDocument`'s fields are private, so no public path builds one around an array root.
+
+So the old bug at the root could not actually happen. The new guard is defensive only, and it is correct.
+
+## Root guard (`song_transport.rs:222-242`)
+
+- **Record only when present:** `state.record` runs only when `root.field("song")?` returns `Some`.
+- **Parent can't be reused as the child:** a field path in `capture` is always built with `path.member(...)` from the record's own path (`records.rs:337-344`). So `field.path()` is always a strict child and can never equal the root.
+- **Default anchor:**
+  - When `song` is absent, the anchor is `root.path().member("song")`, which is `/song`.
+  - When `song` is present but `null` or `false`, the capture fails with `Shape`, which maps to "no record", and the anchor is the field's own path, also `/song`.
+  - Both match the test's single `/song` anchor.
+- **No change from before for real inputs:** the root is always an object, so `song_path` is still `/song`. `root.field` still propagates `Field`/`Context` errors, and the root capture still propagates its own errors with `?`.
+
+## Test
+
+- **Array roots:** `missing_or_unreadable_song_defaults_each_destination_at_the_real_parent` (`project_transport.rs:544-556`) checks that the public decoder rejects `[]` and a five-element array root. It only checks `is_err()`, not the exact error variant. That doesn't block acceptance.
+- **Parent defaults:** the three object-root cases still assert exactly six `NativeDefault` rows at `/song`, all under policy `v1_invalid_song_native_transport_defaults_v1`, with six distinct destinations. That matches `parent_defaults` (`scalars.rs:203-239`).
+- **`[[99]]` short meter:** line 616 now checks the row at `/song/time_signature_changes/0`, with destination `/transport/meter_changes/0/meter` and policy `v1_song_meter_native_default_v1`. That matches `scalars.rs:57-63`.
+- **13-element Song:** line 656 asserts a `NativeDefault` row at `/song` for `/transport/default_meter`. That matches `meter()`, which anchors at the parent when a positional field is missing.
+
+## Unchanged
+
+How source rows are recorded, how report rows are emitted (`emit_checked` checks the version, then the source binding, then the final values), and the default values (120 BPM, 4/4, 64 rows, 240 ticks per row) are the same as in the previous review.

@@ -1,0 +1,112 @@
+--- .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_program_storage.rs.before
++++ crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
+@@ -118,21 +118,37 @@
+     refused: Option<Fault>,
+ }
+ 
+-// Keep the compiler's allocation-free prefix in its original order. In
+-// particular, do not run source preparation or settings validation here.
++enum CompilerStorage {
++    Single(
++        SourceAssemblyStorageQuote,
++        NativeGraphArrayStorageQuote,
++        NativeCoreStorageQuote,
++    ),
++    Project(SourceAssemblyStorageQuote, project_graph::ProjectGraphQuote),
++}
++
++// Preserve the single-instrument allocation-free prefix order. The project
++// branch adds borrowed aggregate pricing, never source preparation or settings
++// execution. Both pricing and compilation use the same typed binding selection.
+ fn prefix(
+     snapshot: &ProjectSnapshot,
+     requests: &[PlacementSourceRequest],
+     limits: &NativeLimits,
+     policy: MixPolicy,
+     ownership: VoiceOwnership,
+-) -> Result<(
+-    SourceAssemblyStorageQuote,
+-    NativeGraphArrayStorageQuote,
+-    NativeCoreStorageQuote,
+-)> {
+-    let binding = binding(snapshot, requests, limits)?;
++) -> Result<CompilerStorage> {
++    let bindings = compiler_bindings(snapshot, requests, limits)?;
+     let timing = TimingSiteStorageQuote::for_requests(snapshot, requests, limits)?;
++    let binding = match bindings {
++        CompilerBindings::Single(binding) => binding,
++        CompilerBindings::Project(input) => {
++            let graph =
++                project_graph::ProjectGraphQuote::for_compiler(input, limits, policy, ownership)?;
++            let sources =
++                SourceAssemblyStorageQuote::for_project(snapshot, requests, limits, timing, graph)?;
++            return Ok(CompilerStorage::Project(sources, graph));
++        }
++    };
+     let sources = SourceAssemblyStorageQuote::for_binding(
+         snapshot, &binding, requests, limits, timing, ownership,
+     )?;
+@@ -140,7 +156,7 @@
+     let _ = GraphAuxiliaryStorageQuote::for_binding(snapshot, &binding)?;
+     let graph = NativeGraphArrayStorageQuote::for_binding(snapshot, &binding, policy, ownership)?;
+     let core = NativeCoreStorageQuote::for_binding(snapshot, &binding, graph, ownership)?;
+-    Ok((sources, graph, core))
++    Ok(CompilerStorage::Single(sources, graph, core))
+ }
+ fn price(
+     snapshot: &ProjectSnapshot,
+@@ -173,7 +189,53 @@
+         input_view: RuntimeBytes::new(0),
+     };
+     let (sources, graph, core) = match prefix(snapshot, requests, &limits, policy, ownership) {
+-        Ok(quotes) => quotes,
++        Ok(CompilerStorage::Single(sources, graph, core)) => (sources, graph, core),
++        Ok(CompilerStorage::Project(sources, graph)) => {
++            let edges = sources
++                .input_entries()
++                .get()
++                .min(limits.projection.inputs.get())
++                .checked_mul(2)
++                .ok_or(source_storage::SourceStorageError::Layout(
++                    "native exact input edges",
++                ))?;
++            quote.input_view = bytes::<synth_engine_v2::schedule::exact::ExactPlanEvent>(
++                SourceStorageEntries::new(edges),
++                "native exact input view",
++            )?;
++            quote.plan_view = add(
++                add(
++                    RuntimeBytes::new(graph.core.retained_backing_bound().get()),
++                    graph.pcm,
++                )?,
++                plan_header()?,
++            )?;
++            // The legacy base already includes a temporary bank pin. The complete
++            // project quote includes its own full pin too; retaining both is a
++            // conservative sum, with no sharing discount or late credit.
++            for term in [
++                sources.construction_backing_bound(),
++                graph.construction,
++                plan_header()?,
++                bytes::<GraphProduct<sources::InstrumentTargets>>(
++                    SourceStorageEntries::new(1),
++                    "project source graph header",
++                )?,
++            ] {
++                quote.construction = add(quote.construction, term)?;
++            }
++            for term in [
++                sources.retained_backing_bound(),
++                graph.retained,
++                plan_header()?,
++            ] {
++                quote.retained = add(quote.retained, term)?;
++            }
++            return Ok(Priced {
++                quote,
++                refused: None,
++            });
++        }
+         Err(refused) => {
+             return Ok(Priced {
+                 quote,

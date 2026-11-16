@@ -1,0 +1,7 @@
+[
+  "crates/synth_engine_v2/src/compile/storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/occurrence.rs",
+  "crates/synth_engine_v2/src/stream/mixed/occurrence/storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/occurrence/storage_tests.rs"
+]

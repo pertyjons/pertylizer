@@ -1,0 +1,80 @@
+I've finished the review. I didn't edit anything or delegate any part of it.
+
+# Review: Phase 10D recovery publication proposal (proposed native format 3)
+
+**Verdict:** the publication token does close the A/B/A case it targets. Four blockers remain:
+- two contract holes (slot vs. line, and live heads);
+- one uncertain-durability gap;
+- one pair of false or contradictory claims.
+
+I'd hold off on approval until they're repaired.
+
+## What holds
+
+- **A/B/A, same path.** The two executions now differ:
+  - Crash before Save A: the file still holds token tA, which matches the sidecar's base, so B is offered.
+  - Crash after the durable Save: the file holds tA′, the tokens differ, and B becomes detached.
+  - Crash after the rename but before the directory sync: whichever file survives a power loss is classified correctly.
+  
+  This works by demoting B to "detached", not by deleting it, so no capture is lost.
+- **B2 (Save depended on the cache): closed.** Manual Save never reads or writes the cache.
+- **B3 (Save As target): closed by the fence.** The fresh token at the target fences H_T. A crash before the rename leaves H_T correctly eligible.
+- **B4 (aliases): closed for symlinks and renames.** The token check works without comparing alias paths. The hard-link split is described accurately.
+- **B5 order races, orphan races and B7 recreation:** a held kernel lock, persistent generations and distinct stale outcomes address the counterexamples the first review gave. Rust 1.98 already has `File::lock`, so no new dependency edge is needed.
+- **PID-INV-002 and P10C-R003:** the token is not an ID log, high-water mark or ordering counter. A retired record is a tombstone, not a capture checkpoint.
+
+## Blockers
+
+**1. The proposal never says whether recovery is keyed by path ("slot") or by line, and B1/B3 depend on it.**
+- Today's seam derives one slot per path, with a single shared untitled slot (`SaveBackend::recovery_slot(original)`, `types.rs:383`; the test adapters hash the path).
+- The proposal uses both "slot-local order / slot generation" and "line … own persistent association generation". It never replaces the path-derived seam.
+- **Counterexample:**
+  1. P1 opens /t (tT0), autosaves H_T and crashes.
+  2. P2 does Save As to /t, writing tT, so H_T is now detached.
+  3. P2 then autosaves into `recovery_slot(/t)`, which is the slot holding H_T.
+  
+  P2 must either overwrite H_T and collect its archive, or refuse:
+  - Overwriting deletes a foreign head. That breaks the proposal's own "do not delete its assets" rule and its stopping rule.
+  - Refusing disables autosave for /t indefinitely. Detached heads are only reachable "through explicit recovery inspection", and corrupt sidecars can never be retired.
+- **Discard close:** the B1 sub-point is still open. Today a Discard close retires a discovered, never-offered inherited head (`lifecycle.rs:319-336`). The proposal only says what manual Save may not overwrite. It doesn't say whether Discard close may still retire another line's head.
+- **Pending offers:** it doesn't say whether detached captures go through the single `offered_recovery()`. If they do, every crash-after-save leaves a pending offer, and autosave refuses while any offer is pending (`publication.rs:226`).
+
+**2. A live process's head is indistinguishable from a crashed one's.**
+- The lock is held only for the length of one operation, and the sidecar records no liveness.
+- **Counterexample:**
+  1. P1 has /a (tA) open and has autosaved B, with base tA.
+  2. P2 starts. Discovery sees that B's base matches /a and offers B as a normal recovery.
+  3. In P2, the user chooses Discard. Conditional retirement succeeds, because B is the exact observed head, and B's archive is collected.
+  4. P1 crashes before its next successful autosave. B's edits are gone.
+- If P2 opens B instead, P2's autosaves supersede P1's line. P1's next autosave then gets a stale outcome, and P1 is left without recovery coverage.
+- This violates the proposal's stopping rule ("deletion of a newer/foreign head"). "Two concurrently live processes" appears in the controls, but no mechanism backs it.
+
+**3. Uncertain durability is lost across a process boundary (B6 survives).**
+- The protection "until a new complete write … confirms a selected head" exists only in memory.
+- **Counterexample:**
+  1. P1 publishes sidecar S over B. The post-rename sidecar or directory fsync fails, and P1 exits or crashes.
+  2. P2 starts. "A fresh process validates its actual selected sidecar and complete archive closure" — but it reads S from the page cache.
+  3. P2 collects B's archive, and that unlink is synced.
+  4. The power fails. On disk, the old sidecar still names B, B's archive is gone, and S was never durable.
+- This is exactly the "cache reread proves durability" step the proposal itself forbids. It hits the stopping rule "loss of a capture that either uncertain head may reference".
+
+**4. One false claim and one unacknowledged contradiction in the "exact delta".**
+- **(a) False claim: "A manually restored older copy is an external conflict."** The mechanism can't detect a restore.
+  - **Counterexample:** open /a (tA), autosave B, Save writes tA′ durably, then cleanup fails or the process crashes. The user restores /a from a backup, a VCS checkout or cloud-sync history, which brings back bytes carrying tA. B's base matches again, so B is offered as a normal newer-than-file recovery, even though the user explicitly saved over it.
+  - This is the A/B/A ambiguity coming back through a byte copy. The sentence needs narrowing.
+- **(b) Contradiction:** the delta says the ZIP entry rules are unchanged. But FORMAT-INV-001 defines semantic determinism as "identical decoded content". CLAUDE.md also requires deterministic persisted output. A random field in `project.json` breaks both for every save of the same revision.
+  - Excluding the token from the semantic digest doesn't amend either text. The determinism rule in FORMAT-INV-001 must be part of the declared delta.
+
+## Not blocking (decide or clarify)
+
+- **Autosave base after an uncertain save.** After `ReplacedWithoutDurability`, the proposal doesn't say which token the next autosave records as its base: the last confirmed tA or the attempted tX. Either choice only demotes the head to detached in one of the two outcomes, so nothing is lost. Say which.
+- **Duplicate offers after a crash.** "Source cleanup failure … must be reported" only covers live failures. A crash after an untitled→named or named→named Save As leaves a duplicate normal offer with no report. This is the first review's O1 and isn't a stopping-rule violation.
+- **Detached captures pile up.** A crash after your own save can't be told apart from an external replacement. Every such crash therefore leaves a permanent "conflicting" capture with its full asset closure. This is a retention and UX cost (the first review's O5).
+- **New Save failure mode.** Entropy failure now refuses manual Save. This follows the PID-INV-006 precedent, but it's a new manual-Save failure and should be named as such.
+- **Lock contention.** One global lock is held across multi-GB archive writes, and an unavailable lock is refused. Under normal concurrency, other processes' cleanup, discovery and autosave will be refused.
+- **External cache deletion mid-operation.** The lock-holder ends up locking a deleted inode while a new process creates a fresh lock file, so there's no exclusion. Qualification should re-check the lock file's identity and the cache generation before publishing.
+- **Untrusted original paths at discovery.** Discovery opens the original path named in an untrusted sidecar. Qualification should cover non-regular files, such as a FIFO that blocks at startup.
+- **Seam details.**
+  - `LoadedProject`/`load_project` must carry the token.
+  - `retire_recovery`'s "absent is success" contract (`types.rs:391`) must be replaced, as the proposal already requires.
+  - It needs to say whether Save As moves the source line to the target or starts a new line.

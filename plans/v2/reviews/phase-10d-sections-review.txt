@@ -1,0 +1,33 @@
+I found one blocking defect, two lower-severity defects and three test gaps. The source files changed while I was reviewing (`fields.rs` gained an `id` snapshot row and the entity row changed from Normalized to Exact). Every finding below is against the latest version I read. I did not run anything.
+
+## Blocking
+
+**1. Test 1 contradicts the current code and should fail.**
+- `sections.rs:68-73` now emits the id row as `ReportAction::Exact { destination: ReportDestination::entity(id) }`.
+- `fields.rs:113-119` adds a separate `SourceType` row to `/transport/sections/{i}/id`.
+- `tests/project_sections.rs:101-109` still requires a row at the id path that is `Normalized { reason: SourceType, destination: Entity(_) }`. The code no longer produces that row: the entity row is Exact, and the only `SourceType` row targets a snapshot field. The `any(..)` should be false in all four version/shape cases.
+- Line 110, which checks the new snapshot row, is fine. Lines 101-109 must be removed or changed to expect Exact. Until then, `crate_boundary.rs:2122` pins "7 passed" against a test that should fail.
+
+## Non-blocking defects
+
+**2. Bad values are reported as `InvalidTopology`.** At `sections.rs:207-210`, every unique owner that fails `draft()` is omitted as `InvalidTopology`. That includes an unknown kind (`"future"`), a negative or non-integer start, and a non-u32 length. These are invalid values, not topology. `Omission::InvalidValue` exists, and siblings use it for unreadable scalars (`track_controls.rs:328`, `global_effects/source.rs:205`). Zero length and an overflowing end are fair to call topology. A bad kind, start or length value should be `InvalidValue`. The plan says "invalid required kind/temporal topology", so it is ambiguous here; at least the kind case is misclassified.
+
+**3. A partly invalid color is labelled `SourceType` as a whole.** When `color` is an object or sequence, the whole-field row at `fields.rs:75-81` is always `SourceType`, even if every channel is invalid and the result is entirely the palette. The per-channel `NativeDefault` rows do reveal the repairs, so nothing is hidden. But the parent row claims a type conversion of a value that was not used. Consider `NativeDefault` (or a repair reason) on the parent when no channel was read.
+
+## Test gaps (code looks correct)
+
+- **No section-record limit test.** Test 5 only exceeds the limit on the color sub-record (`a` has exactly 6 fields at limit 6). No test shows a section record with too many fields failing with `Record(Limit)`, and none puts that oversized record on an ambiguous or invalid owner. Yet "raw section … limits before filtering" is a stated plan rule.
+- **Weak pins in test 5 and test 3.** The stale-authority case in test 5 (`project_sections.rs:340-343`) asserts only `is_err()`, so an unrelated failure would also pass. It should pin `Reservation(AllocationContext)` or whatever error `candidate_snapshot` actually returns. Test 3 (`:221-236`) checks only that rows 2–5 are not `InvalidIdentity`; it never pins their actual reason.
+- **Uncovered plan falsifiers and anchor cases.**
+  - *ID resurrection:* no case puts an omitted owner's reserved `SectionId` (e.g. the zero-length id 3 in test 3) into the final sections. Case 11 uses a freshly allocated id instead.
+  - *Positional Song anchor:* there is no section test where the Song itself is positional. A short positional Song without index 8 should anchor `SourceDefault` at `/song`; a positional Song with a present `/song/8` pool is also untested.
+
+## Checked, no defect
+- **Identity and collisions:** ids come from the census and the original batch. Colliding ids are all omitted with no winner, and section ids cannot collide with other owner kinds.
+- **Limits and preflight:** every section and color record is bounded before owners are filtered. The batch and allocation check runs even for an empty pool.
+- **Field mapping:** field order matches V1 `ArrangementSection` and `SectionColor`. The palette matches `SectionKind::default_color` for all nine kinds. Missing color is `NativeDefault`, since V1 has no serde default for it.
+- **Length and overflow:** a V1 length is read as u32 and zero is omitted rather than clamped. An overflowing end is omitted, consistent with `validate_structure`.
+- **Ordering:** the stable start sort matches `Transport::canonicalize`, and report destinations use the post-sort index.
+- **Empty pools:** they keep the census distinction (Present → Exact, Absent → `SourceDefault`, null or invalid → `NativeDefault`, missing or null Song → `NativeDefault` at `/song`, since V1 `Project.song` is required).
+- **Report poisoning:** a changed final candidate, a foreign source, a v3 report or an exhausted budget each poison the report through `reject`.
+- **Boundary pin:** the `crate_boundary.rs` consumer list keeps sorted order.

@@ -1,0 +1,44 @@
+I found three defects that block this scope and two non-blocking record/evidence problems. I reviewed it read-only: no files changed, nothing delegated, `.codex` not accessed. I don't infer any gate success.
+
+## Blocking
+
+**1. A successor whose runtime end was already requested passes the admission check** (`managed.rs:270-282`)
+- The check refuses `is_ended()`, `compiling`, `audible`, and anything that is neither "installing the current revision" nor a "current failure".
+- It never checks whether the successor backend is already ending.
+- If the caller ran `request_runtime_end()` on the successor before preparing, the coordinator still shows `installing == Some(revision)` and `is_ended() == false`. That successor counts as "current prepared admission" and gets committed, even though its next collection ends the session instead of making it audible.
+- The editing-only path has the same gap.
+- This contradicts the work record's claim that the successor "must already have current native admission pending". It's fillable: `preflight_replacement_capture` (or a successor-specific preflight) can refuse when `self.backend.runtime_ending()` is true.
+
+**2. A successor that has already rendered still passes the admission check** (`managed.rs:270-282`)
+- The check reads only the coordinator observation. `render_runtime` changes no application state; only `collect_runtime` confirms adoption.
+- So a successor rendered before preparation but not yet collected still shows `installing == Some(revision)` and `audible == None`. It is accepted as "pending" admission while it has already produced audio alongside the live incumbent.
+- The guard correctly can't render the successor. But nothing refuses one that was rendered *before* it was handed in, and the doc on `prepare_managed_replacement` doesn't state "never rendered" as a caller precondition.
+- The design requires this (`phase-10d-protected-open-work.md:109-110`, `:158-159`: "no new render before commit"). The tests only use never-rendered successors, so nothing would catch it.
+- Fix either by adding a backend predicate (adopted / rendered since bind) to the preflight, or by documenting it as an explicit trusted precondition on the method.
+
+**3. The "No allocation" claim on `ReadyManagedReplacement::commit` depends on the backend** (`managed.rs:223-224`)
+- The host side is allocation-free: the cleanup `Vec` capacity is reserved for `recovery.len()` at preparation, and the session-ID clone is only an `Arc` clone.
+- But under `Discard`, with a current retiring row and no pending offer, `finish_close` calls `SaveBackend::retire_recovery` inside `commit`. That trait method (`types.rs:376-377`) carries no allocation contract.
+- The fixture's `FileBackend` returns a zero-sized error and doesn't allocate, so the measured zero allocations, and the work record's "allocation-free commit including cleanup failure", prove this only for that fixture.
+- The design allows cleanup I/O as a receipt (`:136-137`) but also says not to allocate after retirement.
+- Fix by scoping the claim to exclude backend cleanup I/O, or by adding a no-allocation requirement to `retire_recovery` for this call path.
+
+## Non-blocking
+
+**4. The work record is stale.** The final managed section of `plans/v2/phase-10d-work.md` says the feature run covers "the three named controls". Five exist: four in `owned_patch_runtime_replacement_tests.rs` plus `managed_replacement_refuses_actual_active_capture…`. The record never mentions the editing-only successor control or the active-capture refusal control.
+
+**5. The "stale" refusal controls test a foreign instance, not a stale one** (`replacement_tests.rs:374-379`)
+- Mode 0 takes its expected revision from a different `service()` instance, and mode 1 does the same for history. Both `ExpectedRevision` and `HistoryStateId` include the instance, so these refuse because the instance differs.
+- No control edits the incumbent after the intent is captured, so a stale ordinal within the same instance is never exercised.
+- The code path (`managed.rs:258-262`) is correct by inspection. Only the evidence label overstates what's covered.
+
+## Checked, no defect
+- **Revision, history, session and lifetime checks:** session lookup, the incumbent application lifetime check, queue-empty and Clean-requires-clean checks, and the untitled-ownership check (excluding the replaced slot) are present.
+- **Successor freshness:** revision 0 with empty history is required, and `AlreadyRegistered` is checked.
+- **Recorder/backend custody:** the guard owns both owners and exposes no edit, arm, input, save, restart or successor render.
+- **Capture fencing:** both owners are fenced before retirement, and the guard cannot arm, so the incumbent's capture state can't change during it.
+- **Release proof:** `try_finish` requires the coordinator's own `is_ended()` (only reachable through `observe_session_ended` during collection), then `can_close`, which includes `runtime_release_ready`, no claims and empty capture custody.
+- **Retention:** owners come back on every refusal, on `abort`, and on a `Retained` close (now with its reason).
+- **Commit:** a straight state swap with no lookup, mint or recheck; the old session ID then reports `ExpiredSession`.
+- **Old `close()`:** its behaviour is unchanged through `release_with_reason`.
+- **`lifecycle.rs`:** the change is visibility-only, so the existing `PreparedSaveClose` / `PreparedSaveReplacement` semantics are unchanged.

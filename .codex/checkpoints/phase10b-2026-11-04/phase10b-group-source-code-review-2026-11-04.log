@@ -1,0 +1,30 @@
+I found no blocking defects in this 11-file slice. The four falsifiers are each covered by a real witness, the split quote does not undercharge, and denied offers leave the source unchanged. Two low-severity issues are below. I only read the code: I ran no tests, and I did not check the files against `source-hashes-group-source-lifecycle.txt`.
+
+## Defects
+
+**1. A foreign-plan target is counted as an identity denial on the mixed path, and the new test locks that in (low).**
+- **Ordinary path:** `offer_note_on` refuses a slot from another plan with `IngressRefused::ForeignSlot` and does not touch `dropped_identity` (`ingress/group_tests.rs:146-161`).
+- **Mixed path:** `offer_mixed_note_on` (`ingress/offers.rs:67-100`) has no plan check of its own. The refusal only happens because `GroupPolicy::range` filters on `note.plan()` (`identity/groups/hot.rs:16`). The resulting `GroupTarget` error then falls into the catch-all `Err(_)` arm, so it becomes `Dropped { resource: Identity }` and adds to `dropped_identity`.
+- **The test:** `split_born_mixed_source_missing_grant_and_foreign_target_preserve_acceptance_budget` (`stream/mixed/group_tests.rs:213-251`) expects exactly that, including `dropped_identity() == 2`.
+
+So the same structural input is a counted identity exhaustion on one source and an uncounted foreign-slot refusal on the other. The frame says "only actual counted Identity denial changes". A foreign plan is not an identity shortage, and the counter now overstates exhaustion.
+
+**2. Shape refusals in the split quote report as storage capacity errors (low; currently unreachable).**
+- `IdentitySplitStorageQuote::with_policy` (`identity/storage.rs:103-112`) reports a wrong producer count or a zero share as `IdentityStorageError::Capacity`.
+- `MixedStreamControl::open` now runs the quote before `split_fresh_two` (`stream/mixed.rs:4186-4195`). A bad partition would therefore surface as `Compile(Identity(Storage(Capacity)))` instead of the previous `MixedStreamOpenError::Partition`.
+- This cannot happen today, because `MixedTargetAdmission` already refuses anything other than two non-zero ranges (`host/mixed_targets.rs:392-395`). It would only appear if that guard changes.
+
+## Checked against the falsifiers, no defect
+- **Split quote:**
+  - It allocates nothing and uses checked layouts and arithmetic.
+  - The first minter is charged the original full slot capacity, the second its suffix copy, plus one full policy view each.
+  - The construction peak is original slots and ranges, plus the suffix, plus three policy views. That matches `split_fresh_two`, where the original's range array and policy view live until the function returns.
+  - The tests in `groups/tests.rs:399-453` confirm the full-capacity and per-view charges against measured bytes.
+  - `check_retained` runs before either minter is exposed, and every error path returns the original binding.
+- **Grouped minting:** both `IdentityTable` and `RangeMinter` check the group range against the owned span before touching any slot, and allocate nothing. Erosion and exhaustion map to group errors without falling back to another group's indices.
+- **Ordinary ingress:** room, hold and identity checks all happen before the mint. `queue_state` captures entries, pending, holds and `last_accepted`, and a later offer at time 0 shows the denied stamp did not move the fence.
+- **Stealing with groups:** this would bypass group capacity in `steal`, but validation refuses it up front (`ir/voice_groups.rs:253`).
+- **Activation:** all new fallible allocations (gate rows, books, catch-up, ended notes, producers, outstanding) happen before `last_issued`, `live_candidates` or the minter are changed. The withdraw and adopt paths keep the policy tied to the original `PlanId`.
+- **Loop:** combined output is compared with the A-only plus B-only sum at all five partitions, with no allocation or free during render, and at least 7 wraps.
+
+The items the frame lists as still open (full mixed command lifecycle, reset/seek fee populations, native qualification) are outside this review and are not being claimed complete.

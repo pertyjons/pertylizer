@@ -1,0 +1,42 @@
+**Review: standalone body admission (uncommitted)**
+
+I found no blocking defects. I read the code only. I had no shell, so I did not compile, test or run any gate, and I made no changes.
+
+### Blockers
+None.
+
+**Checked against your falsifiers. Each one holds:**
+- **Unresolved, wrong-owner or wrong-role refs:**
+  - Every content, context and layout reference goes through `DocumentWalk::validate`. That covers Mod Matrix addresses, edge and output endpoints, layout nodes, group members and exposed ports, insert order, `sampler.map`, the instrument's tuning, and the inherited tuning.
+  - External sidechains fail with `sidechain.channel` or `sidechain.bus`. A sidechain on the instrument's own channel resolves and is admitted, which matches project policy (`routing.rs:93`).
+- **Script scopes and roots:** `validate_script_bindings` runs on the patch graph, the channel inserts graph and the template graph, including Mod Matrix child scripts.
+  - Signal, audio and native-parameter targets must be root nodes in the same graph (`root_node`).
+  - Script parameter targets resolve only to a script node or Mod Matrix child script in that graph (`find_script`).
+  - So a patch-graph script bound to an inserts-graph node is refused even inside one instrument preset.
+- **Parameter selectors:** these run after the census, which already requires each address to be a DSP node owned by the same graph (`mod_matrix.rs:231`). The per-graph lookup is therefore equivalent to the old search across all graphs.
+- **Project refactor:** `InstrumentInstance::walk`, `validate_script_bindings` and `validate_parameter_selectors` are verbatim moves. The capture, node, slot and source-before-destination order is unchanged, and so are the error fields. Valid project behaviour and first-error precedence are preserved.
+- **Exact closure:**
+  - The map, sample and tuning sets come from content and context references captured before resource rows add their own. Zone→sample references are added afterwards, so unused rows can't select themselves.
+  - Samples are expanded only from maps already proven exact.
+  - Assets are checked for presence and encoding (`get`) and frame bounds (`validate_source`). Extra assets are rejected by id.
+  - `CanonicalAssets` bytes can only enter through a verifying `insert`.
+- **Context:** this matches the spec (`phase-10d-standalone-package-work.md:46-54`). Inherited tuning and glide must be present exactly in the instrument-default cases, and must be absent for bare patches and templates. A missing context is allowed.
+- **Template shape and order:**
+  - The layout must be scoped to the template's graph, with exactly one group whose members are all the graph's nodes. Duplicates are caught by `validate_graph_layouts`.
+  - Because every edge endpoint must be a graph node, edges stay internal to the group.
+  - The Patch role refuses an order; Channel, Master and Return require a full, duplicate-free permutation of the nodes.
+- **Capability:**
+  - `ValidatedPreset` and `ValidatedTemplate` have private fields and expose only read accessors.
+  - They don't implement `Deserialize`, `Serialize` or `Clone`, and the `compile_fail` doctests pin the missing `Deserialize`.
+  - No fake project, master bus or `OpenInstance` is created, and nothing reaches a destination project.
+- **Canonical ordering:** these bodies get the same sorting the project applies to the same entities.
+
+### Optional details
+1. **Missing test controls.** The code handles each of these, but nothing pins them, and the spec lists them as required controls (`:208-212`):
+   - Unknown fields rejected on `PresetCandidate`, `TemplateCandidate`, `PackageResources`, `SourceContextCandidate` and `TemplateMetadata`. Only the positional form and `origin` extras are tested.
+   - Missing versus `null` for each `required_option` field (`source_context`, `inherited_*`, `author_text`, `description`, `category`, `color`).
+   - A preset script binding from the patch graph to an inserts node, and a preset with a wrong `insert_order`.
+   - A bare-patch layout with instrument scope or naming an undeclared graph.
+   - A template exposed port on a non-member node, and an asset with the right id but the wrong encoding (only an empty asset store is tested).
+2. **Diagnostic missing the owner.** The spec asks for external refs to "refuse by named field and owner" (`:118`). The sidechain error names the field and the missing target, but not the instrument that owns the sidechain. That's harmless while a preset holds exactly one instrument.
+3. **Stale plan docs.** `phase-10d-standalone-package-work.md:3-4` and `:216-217` still say contextual validation and exact closure "must still be built". `phase-10d-work.md` has no entry for this slice, and grep found no mention of it anywhere in `plans/v2` outside `reviews/`. Update them when you commit, if that isn't already planned.

@@ -1,0 +1,45 @@
+I found one remaining defect, in the evidence rather than the code: the census logic is correct, but the real-V1 truncation control doesn't check what the plan says it checks. Under the stopping rule, a false claim blocks acceptance. I read the files only; I ran no tests or Clippy and did not open `.codex`.
+
+## Defect: the truncation control never checks which classification each pool gets
+
+`best_effort_project.rs:286-313` (`truncated_song_pools`) reads each pool's classification from the census, then only checks that the lookup matches it. It never computes the expected classification from the truncation length and pool position. So it can't catch:
+
+- **A present pool reported as absent.** At length 9, `/song/8` (sections) is present, but if the census said `Absent` and the lookup returned `AbsentPool`, the `Absent` branch would pass. That is the "discarded observable declaration" failure this repair is meant to rule out.
+- **A required pool reported as optional-absent.** At lengths 3 and 5, `/song/3` (patterns) and `/song/5` (tracks) are missing. If the census returned `Absent` for them, the test would still pass. That is exactly the bug the previous focused read blocked.
+- **A present pool reported as required-missing.** That would also pass through the `MissingRequired` branch.
+
+This makes a sentence in `phase-10d-work.md` (final paragraph) untrue: "It checks that present declarations survive even when V1 refuses the parent." It also means an earlier low item is still only partly fixed: `MissingRequired` at `/song/3` or `/song/5` in a non-empty short Song is still not pinned against real V1.
+
+The model tests catch some of these cases:
+- `song:[]` for the required pools (`project_census.rs:490-494`).
+- The full 22-element Song with nulls reports every pool `Present` (`project_census.rs:420-431`).
+
+Neither covers a non-empty short Song at the position boundaries.
+
+`census.rs:345-350` does classify these cases correctly; the gap is only in what the test asserts. It would close if the test derived the expected classification itself: `Present` when `index < length`, otherwise `MissingRequired` for patterns and tracks and `Absent` for the other four pools, and checked it before the lookup.
+
+## Checked, no defect
+
+- **Absence handling** (`census.rs:315-319, 345-350`):
+  - Optional absence gives `AbsentPool` whether the Song is an object or a positional array.
+  - `Undeclared` only comes from a `Present` pool (an array that was actually there and scanned).
+  - Required absence, `Invalid`, `MissingParent` and `InvalidParent` give `UnavailablePool`.
+  - The two kinds of Song are treated the same way.
+  - Pool scanning, the identity map and collision marking are unchanged, so no observable declaration is dropped.
+- **Scope statement:** the module docs (`census.rs:3-4`) and the `AbsentPool` comment (`census.rs:239-240`) state that the census does not validate the whole Song and that defaulting belongs to owner construction.
+- **First earlier low item:**
+  - The positive control on `normalized` is now there (`best_effort_project.rs:238`).
+  - Missing-field causes are checked by the message text "missing field `<field>`".
+  - Real V1's refusal ("invalid length") below 14 and acceptance at 14 and above are asserted for both 1.0 and 1.1.
+- **Second earlier low item:**
+  - Section `Absent` is now asserted.
+  - All four optional pools resolve to `AbsentPool` in both the object Song and `song:[]`.
+  - All four resolve to `Undeclared` when present but empty (`project_census.rs:530-562`).
+- **Driver:** the ten test names and the `10 passed` line still match `project_census.rs`.
+- **Include pin:** unchanged.
+- **Shared array reader:** `source/arrays.rs` is the same as before, so graph and Matrix limit and syntax-error behaviour are unchanged.
+- **Regressions:** none found in positional paths, identity-leaf paths, ambiguity, the source-context check or limits.
+
+## Not a defect, but still due
+
+The plan's final paragraph says "Updated checks and a focused reread remain due." You report that the default checks pass. The feature-combination (JSON) driver run still needs a full run before the pre-commit gate counts.

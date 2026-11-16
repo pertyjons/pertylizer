@@ -1,0 +1,89 @@
+NEXT IMPLEMENTATION FRAME — no native capture or phase qualification yet.
+V2+V3 confirmation design remains authoritative. Foundation implemented; code
+review currently running. Actual capture is still CLOSED/uninhabited.
+
+Verified API facts:
+- SessionAudio.state() yields PlaybackState::Playing(actual StreamAnchor), clock()
+  is actual next nominal quantum. Never manufacture anchor from caller's ticks.
+- Actual current NativeProgram.notes().projection().tempo_map() is immutable
+  compiler map, and NativeProgram.snapshot() is its original canonical source.
+  TempoMap.position_of(MusicalTick) and anchor.time_of(PlanPosition) can derive
+  requested source-selection endpoints, refusing unrepresentable/past/collapsed
+  windows. Never rebuild a map from current editing document or frontend DTO.
+- Core SessionControl.prepare_projected_pcm_capture copies finite software source
+  and stores its own immutable map; prepare requires no outstanding replacement.
+  SessionAudio.attach_pcm_capture checks private actual binding/source-start.
+- PreparedPcmCapture currently exposes plan_id/window/format/status, descriptors,
+  complete projection and qualified/tentative samples. Source generation is only
+  visible through descriptors after publication. A supported read-only actual
+  source_generation getter is needed to seal a registry entry at initial attach;
+  use the existing ConnectionGeneration type, never an index or new fake source.
+- Core running begin interrupts old capture then swaps it BACK onto installed
+  audio owner. Old take remains directly visible in SessionAudio even after new
+  plan adoption; packet collection never owns/drops it. Complete status survives.
+  Core close also interrupts rather than implicitly dropping actual raw owner.
+- NativeFamilyOwners.release_runtime already refuses any attached PCM. Existing
+  cold_pcm cells are not source registration; current backend count0/false stubs
+  must be replaced, not relied upon for bind/reconstruction.
+
+Selected actual implementation direction:
+1. Introduce backend take identity distinct from vector position/recording row
+   generation and Core source generation, monotonically issued without reuse.
+   Bounded source registry counts every accepted take across active/terminal/
+   detached/projected/committed-not-disposed states. All backend view holders
+   enumerated, no hidden row cache. Refused arm registers nothing.
+2. Shared RecordingIntent<private NativePcmEvidence> for notes+audio under one
+   owner. Software PCM ArmInput is caller-owned finite typed format/samples;
+   caller supplies no native plan/epoch/anchor/confirmation/map/source identity.
+   Prepare computes pure Core quote and complete prospective row backing before
+   any source/map/PCM construction. It may move caller input without copying.
+   All new copies/view pins after actual RecordingOwner row admission. Prepared
+   arm private fields freeze exact source selection, original work/native binding
+   and actual clock; arm rechecks active original view/facts/pair and no transition.
+   The same exclusive RecordingOwner.arm call permits no canonical/runtime change
+   between prepare and install; no caller can retain or retarget PreparedArm.
+3. Charge the Core PcmCaptureStorageQuote construction bound plus actual registry
+   wrappers, original source/snapshot/read-view pins and map/source temporaries.
+   Never reserve all remaining bytes. Backend fixed registry capacity/header
+   priced in base; dynamic raw/projection backing charged per prospective row.
+   Independent P/PCM/SNAPSHOT full-view prices remain, no Arc sharing discount.
+4. On successful actual attachment, slot stores original ConfirmationView clone
+   and saved plan/epoch/window/format, actual Core source identity, original source
+   snapshot/map association. Never use current active view to construct old data.
+   On late fault/reset/end cold collection detaches actual terminal raw into its
+   already registered slot by actual source identity BEFORE Core release. Locate
+   a matching empty destination before taking raw; any invariant failure retains
+   raw/owners and blocks closure, not drops source silently.
+5. Private evidence constructor validates complete actual descriptor chain, raw
+   source generation/plan/epoch/window/format and original slot work/view plus
+   own backend ledger. It copies canonical PCM only within explicit reduced
+   RecordingProjection::audio_limits, constructs exact signed endpoint mapping
+   through the retained Core projection, uses ORIGINAL source snapshot/selection,
+   and accounts full common minimum+extra fields. No same-revision A2 substitution.
+6. Serial actual source cut is a borrowed backend reservation held through publish;
+   no allocation, no active source, exact quality recheck and finite actual source
+   quiescence. Whole data remains until explicit row disposal; runtime end may
+   release P/Core while rows/source pins remain. All source slots block bind/new
+   owner, even terminal metadata/projected/committed. External metadata-only views
+   may outlive owner paid and harmless, per V3.
+
+Required witnesses (actual managed owner, not a synthetic pass): software source
+PCM/format/channel/bits plus signed original-map endpoints, both mix policies,
+callback partitions/carry, original source snapshot after edits, stale/foreign/
+wrong-ledger/view/plan/epoch negatives, Ready/Fading/Installed-before-collect arm
+refusals, A2-qualified fresh arm and A1 replay refusal, every slot status at
+reconstruction, complete and interrupted raw across replacement/end, old row
+commit under correct concurrency, aggregate row/custody/byte denial without loss,
+source fence final-cut behavior, lost-ack retry identity and explicit disposal.
+
+REMAINING REQUIRED, not silently refused out of phase:
+- Real note source/capture path with actual session/epoch/map and mixed ownership.
+- Audio replace semantics and explicit partial recovery. Current Application
+  validate_recovery says unimplemented; current Core projection() requires
+  Complete. Partial recovery needs its own falsifiable checked retained-prefix/
+  original-map design and independent consultation if asymmetry persists; cannot
+  declare all recording done while it remains absent. Tentative failed quantum
+  must never become ordinary finalized PCM implicitly.
+- Production integration placement specific shipping-edge approval proposal,
+  concrete jobs/adapters/V1/symbolic, full gate/review/eight exit audit remain.
+Finish ALL10B, then stop BEFORE10C-E. No implementation delegation.

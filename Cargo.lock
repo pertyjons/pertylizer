@@ -3584,6 +3584,7 @@ dependencies = [
  "rayon",
  "ringbuf",
  "rustix 1.1.4",
+ "same-file",
  "schemars",
  "serde",
  "serde_json",
@@ -4994,6 +4995,8 @@ name = "synth_project_v2"
 version = "0.1.0"
 dependencies = [
  "allocation-counter",
+ "crc32fast",
+ "flate2",
  "getrandom 0.3.4",
  "hound",
  "libm",
@@ -5003,11 +5006,13 @@ dependencies = [
  "serde_path_to_error",
  "sha2",
  "synth_core",
+ "synth_engine",
  "synth_engine_v2",
  "synth_modules",
  "synth_script",
  "synth_sequencer",
  "thiserror 2.0.19",
+ "zip",
 ]
 
 [[package]]

@@ -1,0 +1,24 @@
+I found three defects in the repair. All three are in `crates/synth_project_v2/tests/parameter_objects.rs`. They only show up in the rejecting profiles: the four driver combinations that include `serde_json/arbitrary_precision`, where V1's untagged decoder rejects every JSON number. In those profiles the trace records a wire recovery, `build_report` switches to V4, and the emitter writes a `SourceRepair` row first for each field (`parameter_object.rs:565-575`). Several existing assertions still expect the old row shape. The helper's V4 choice is correct; these assertions just don't account for it.
+
+1. **`numeric_type_setter_and_canonicalization_rows_bind_final_values`, lines 425-432.** `{"feedback":2}` is a number, so it gets a repair. The test still requires the policies to be exactly `["v1_parameter_type_v1", "frozen_v1_setter_laws_v1"]`. In a rejecting profile they are `["v1_patch_wire_rejection_native_authored_recovery_v1", "v1_parameter_type_v1", "frozen_v1_setter_laws_v1"]`. Lines 452-473 handle `-0.0` and `0.1` with `v1_accepts`, but `feedback` was left out.
+
+2. **Same test, lines 439-448.** `{"time_scale":20}` requires an `Exact` row on `time_scale`. When the value is rejected, the `SourceRepair` row sets `normalized = true`, so no `Exact` row is written (`parameter_object.rs:659`). The `any(Exact)` assertion then fails.
+
+3. **`decoded_v1_key_order_and_shadowed_values_are_reported`, lines 363-388.** `{"TIME":0.75,"time_left":0.2}` sends the `TIME` alias to both `time_left` and `time_right`. In a rejecting profile the rows for `/module/parameters/TIME` are:
+   - `SourceRepair` for `time_left`
+   - `source_key_order` for `time_left`
+   - `SourceRepair` for `time_right`
+
+   So `alias_rows.len() == 2` fails at line 375, because there are 3. The `find` on `time_left` returns the repair row first, so `reason == "source_key_order"` fails at line 380. `right["action"]["kind"] == "exact"` fails at line 387, because that row is `normalized`. This alias case is not gated on `v1_accepts`, unlike the loop above it at lines 334-343.
+
+Everything else in this repair checks out:
+- **Version guard.** `record_checked` rejects `SourceRepair` below V4 (`report.rs:960-971`). `record_inner` sets `failed`, and `emit_report` calls `reject`. The new test's explicit `Version` error and poisoned `finish` (lines 744-753) are therefore correct.
+- **Coordinate check.** The V4 coordinate check (`sources.rs:35-121`) accepts every row these traces produce.
+- **Field names.** The V4 export keeps `source_path` and the destination `field` names, so the JSON-based assertions still match.
+- **V2 fixture.** The pinned V2 fixture test has no numeric input, so it stays V2.
+- **Test pin.** The 11-test pin still matches.
+- **App oracle.** The test at `native_project_parameters.rs:13957-14040` binds the same primary `Arc` (`capture.primary().clone()`) to the builder, so `binds_source` passes. It keeps the policy and no-`Exact` assertions for both lookups.
+
+One observation that doesn't fail anything today: `source_wire_recoveries()` (`parameter_object.rs:374-381`) also counts an `Applied` event that ends as `IgnoredForeignSampleIdentity`, which writes no `SourceRepair` row. That happens with the `sample_id` value in `unknown_and_additive_values_keep_escaped_locations_and_lexemes` under a rejecting profile. The helper then picks V4 when it didn't need to, which is harmless. But the doc comment saying "Report emission marks SourceRepair" isn't true for that event.
+
+I didn't run any commands. These findings come from reading the code, plus the earlier review's reading that `arbitrary_precision` makes untagged number decoding fail.

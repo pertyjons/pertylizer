@@ -1,0 +1,30 @@
+I found no blocking defect. None of the five clarifications reopens the orphan-loss counterexample that was already closed. Under the cooperating-writer rule (`:206-207`, `:216-219`), nothing can be deleted until a fresh durable republication succeeds (`:193-196`, `:224-225`). An absent, corrupt or newer-layout sidecar can never authorize deletion (`:197-201`, `:229-230`). So the S1→B / S2→C power-loss sequence still fails at every cut.
+
+The remaining defects are wording gaps an implementer can fill:
+
+1. **The archive-copy rule only triggers on offline claims, but a claim can move into a session.**
+   - `:193-196` says every collection path needs a fresh durable republication "as specified below". But the specification below covers only offline claims: "before any collection for a claimed offline line" (`:215`) and "whenever an offline line is claimed for collection" (`:219-222`).
+   - Recovery open moves the offline claim into a new session (`:165-166`). That session's selected head was written by another process and is known only from a cache read. Read literally, retention under the session claim then needs only a sidecar republication (`:211-213`), not the fresh archive copy.
+   - This stays safe under the cooperating-writer rule, so the counterexample doesn't come back. It is still narrower than the conservative rule the text sets out ("cache rereads do not establish durability", `:219`).
+   - Fix: trigger the copy for any selected head this process didn't write, whichever claim it holds.
+
+2. **"Its own identified line directory" (`:202`) doesn't say how the line is identified.** The sidecar's location is never specified. A line can be identified by where the sidecar sits or by the line identity written inside it.
+   - Archives are tied to lines by location, "independently of the selected sidecar" (`:191-192`). The cross-line rule closes the gap only if the sidecar is bound the same way.
+   - Without that, a sidecar stored for L2 but recording L1 points into L1's directory without being corrupt by `:202`. L1's collection could then delete an archive it names.
+   - Fix: a sidecar whose recorded line identity differs from the line its location gives is corrupt. `:141` already treats sidecar content as untrusted, so this is one clause.
+
+3. **"No cross-line archive sharing is admitted by this codec" (`:203-204`) protects this version only.**
+   - Tying archives to lines by location is safe only if every writer keeps one line's files in one directory, including future versions.
+   - A newer layout with shared archives would look absent or unsupported here, so that line is left alone (`:197-201`). But this version, collecting L2, would delete an L2-directory archive that a newer L1 head names. That hits the stopping rule's "deletion of a newer/foreign head" (`:236`).
+   - Fix: make one-line-per-directory a rule for the whole cache layout. Any layout that breaks it must change a cache generation or layout version that older readers refuse (`:156-160`).
+
+4. **The absence quarantine also applies to a live owner's own staging files.**
+   - `:193` covers staging files, and `:198-201` forbids automatic collection without a selected association. A session whose first archive write or sync failed can't clean up its own staging file, even though it knows it never renamed a sidecar.
+   - This is safe but causes leaks (it adds to cost 5 in the final review).
+   - "Quarantined for explicit inspection" also never says whether explicit inspection may delete, or which locks that would need. I assume the line claim and the operation lock.
+
+5. **The copy-and-republish step doesn't say what happens to head order (`:220-223`).** The republished association changes location but keeps the capture identity and digest. The text doesn't say whether the line's increasing head order stays the same or advances. Stale-capability checks use head order and digest (`:157-158`). This is harmless under the exclusive claim, but it should be stated.
+
+I checked that the single line identity/generation wording (`:81-82`, `:86-87`, `:185`) is consistent and closes the final review's "Validated" sub-gap. "Session or offline claim" (`:194`) matches `:162-165` and closes final-review defect 3. The rewrite text now gives one rule (new location, unchanged identity and digest) and one trigger, which addresses final-review defect 4 except for the scope gap in item 1.
+
+I didn't edit or delegate anything, and this read doesn't mean the design is implemented or approved.

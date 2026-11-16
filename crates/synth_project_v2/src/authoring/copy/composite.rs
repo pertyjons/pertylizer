@@ -74,7 +74,7 @@ impl DocumentRevisionOwner {
     }
 }
 fn check_master_selection(plan: &CopyContext, policy: MasterBusCopy) -> Result<(), CopyModelError> {
-    let id = plan.source.document().data().master.id;
+    let id = plan.source.project()?.data().master.id;
     match (policy, plan.closure.contains(id)) {
         (MasterBusCopy::KeepDestination, true) => {
             Err(CopyModelError::MasterReplacementRequired(id))
@@ -141,7 +141,7 @@ pub(super) fn materialize(
     candidate.transport = plan.copy_transport(bindings, policies.clock)?;
     for source in plan
         .source
-        .document()
+        .project()?
         .data()
         .instruments
         .iter()
@@ -153,7 +153,7 @@ pub(super) fn materialize(
     }
     for source in plan
         .source
-        .document()
+        .project()?
         .data()
         .returns
         .iter()
@@ -169,7 +169,7 @@ pub(super) fn materialize(
         candidate.returns.push(bus);
     }
     if policies.master == MasterBusCopy::ReplaceSelectedSource {
-        let source = plan.source.document().data().master.id;
+        let source = plan.source.project()?.data().master.id;
         let CopiedBus::Master {
             bus,
             layouts: _associated_layout_delta,
@@ -210,7 +210,7 @@ fn root_intent(
         returns: _,
         automation: _,
         editor: _,
-    } = plan.source.document().data();
+    } = plan.source.project()?.data();
     let ProjectMetadata {
         name: _,
         description: _,
@@ -242,12 +242,27 @@ pub(super) fn check_identity_delta(
     document: &crate::document::ProjectDocument,
     removed: &BTreeSet<EntityIdentity>,
 ) -> Result<(), CopyModelError> {
+    check_identity_delta_with_creations(plan, before, document, removed, &BTreeSet::new())
+}
+
+/// Only operation-owned typed creation records may supply extra destination IDs.
+pub(super) fn check_identity_delta_with_creations(
+    plan: &CopyContext,
+    before: &IdentityTable,
+    document: &crate::document::ProjectDocument,
+    removed: &BTreeSet<EntityIdentity>,
+    created: &BTreeSet<EntityIdentity>,
+) -> Result<(), CopyModelError> {
     let after = document
         .identity_table()
         .map_err(|e| CopyModelError::CopyCensus(Box::new(e)))?;
     let before: BTreeSet<_> = before.identities().collect();
     let after: BTreeSet<_> = after.identities().collect();
-    let expected: BTreeSet<_> = plan.mappings().map(|(_, d)| d).collect();
+    let expected: BTreeSet<_> = plan
+        .mappings()
+        .map(|(_, d)| d)
+        .chain(created.iter().copied())
+        .collect();
     let added: BTreeSet<_> = after.difference(&before).copied().collect();
     if let Some(missing) = expected.difference(&added).next() {
         return Err(CopyModelError::MissingCopiedEntity(*missing));

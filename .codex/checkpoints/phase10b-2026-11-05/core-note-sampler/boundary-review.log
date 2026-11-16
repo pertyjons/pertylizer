@@ -1,0 +1,22 @@
+I found no defects in the allowlist change in `crates/synth_engine_v2/tests/crate_boundary.rs`. I only read files; I didn't run the test.
+
+**The list matches what is actually there.**
+- A search of `crates/synth_project_v2` finds exactly 45 files that contain the string `synth_engine_v2`. One is `Cargo.toml`; the other 44 are `.rs` files.
+- Those 44 `.rs` files are the same set as the 44 entries in the edited list (`crate_boundary.rs:437-480`). Nothing is missing and nothing extra, which matches the failure you saw: 44 actual against 32 expected.
+- No file under `tests/fixtures/` contains the string, so the folder scan (`rust_sources`, `:1032`) adds nothing outside the list.
+- The 12 new entries are in the right sorted position. I checked each neighbouring pair (for example, `.` sorts before `_`, and `program` before `project`). The order is consistent with the `sort()` the test applies before comparing.
+
+**All 12 new files are test-only.**
+- Every one is under `tests/support/`. None is under `src/`, so no production model source becomes permitted.
+- They are only reached through `tests/sampler_runtime_bridge.rs:349`, which pulls in `support/owned_patch.rs`. That file pulls in:
+  - `project_graph` (`:52`)
+  - `program_storage` (`:73`)
+  - `pcm` (`:79-81`), which is behind `cfg(feature = "mixed-source-rehearsal")`. The `runtime*` files hang off `pcm`.
+  - The `*_tests.rs` files sit behind `#[cfg(test)]`.
+- The only places in `src/` that include `tests/support` files point to `note_rack_fixture.rs`, `native_configurations.rs`, `sample_map_fixture.rs` and `owned_patch_matrix_contract.rs`. None of those is one of the 12 new files.
+
+**No dependency edge or production code is opened up.**
+- `synth_engine_v2` is still declared exactly once in `synth_project_v2/Cargo.toml`, at line 35 under `[dev-dependencies]`.
+- `mixed-source-rehearsal` is still mentioned exactly once in that file.
+- The checks on the manifest line, the count of mentions, which section the declaration sits in, `ringbuf`, and the resolved list of dependents (`:367-376`) are all unchanged.
+- The test's doc comments and failure message state no file count, so nothing in them is now out of date.

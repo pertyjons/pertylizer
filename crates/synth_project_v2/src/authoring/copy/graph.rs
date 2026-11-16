@@ -47,10 +47,7 @@ impl CopyContext {
         self.census.require(graph)?;
         let capture = self
             .source
-            .document()
-            .data()
-            .dsp_graph_captures()
-            .find(|capture| capture.graph.id == graph)
+            .dsp_graph(graph)
             .ok_or(CopyReferenceError::NotDspGraph(graph))?;
         let graph = rewrite_graph(self, capture.graph, bindings)?;
         let order = capture
@@ -96,37 +93,50 @@ fn rewrite_graph(
     } = source;
     Ok(GraphDefinition {
         id: owned(plan, *id)?,
-        nodes: nodes
-            .iter()
-            .map(|source| {
-                let GraphNode {
-                    id,
-                    description,
-                    definition,
-                } = source;
-                Ok(GraphNode {
-                    id: owned(plan, *id)?,
-                    description: description.clone(),
-                    definition: node_definition(plan, definition, bindings)?,
-                })
-            })
-            .collect::<Result<Vec<_>, CopyReferenceError>>()?,
-        edges: edges
-            .iter()
-            .map(|source| {
-                let GraphEdge { id, from, to } = source;
-                Ok(GraphEdge {
-                    id: owned(plan, *id)?,
-                    from: endpoint(plan, from)?,
-                    to: endpoint(plan, to)?,
-                })
-            })
-            .collect::<Result<Vec<_>, CopyReferenceError>>()?,
+        nodes: rewrite_nodes(plan, nodes, bindings)?,
+        edges: rewrite_edges(plan, edges)?,
         output: output
             .as_ref()
             .map(|output| endpoint(plan, output))
             .transpose()?,
     })
+}
+pub(super) fn rewrite_nodes(
+    plan: &CopyContext,
+    nodes: &[GraphNode],
+    bindings: &CopyReferenceBindings<'_>,
+) -> Result<Vec<GraphNode>, CopyReferenceError> {
+    nodes
+        .iter()
+        .map(|source| {
+            let GraphNode {
+                id,
+                description,
+                definition,
+            } = source;
+            Ok(GraphNode {
+                id: owned(plan, *id)?,
+                description: description.clone(),
+                definition: node_definition(plan, definition, bindings)?,
+            })
+        })
+        .collect::<Result<Vec<_>, CopyReferenceError>>()
+}
+pub(super) fn rewrite_edges(
+    plan: &CopyContext,
+    edges: &[GraphEdge],
+) -> Result<Vec<GraphEdge>, CopyReferenceError> {
+    edges
+        .iter()
+        .map(|source| {
+            let GraphEdge { id, from, to } = source;
+            Ok(GraphEdge {
+                id: owned(plan, *id)?,
+                from: endpoint(plan, from)?,
+                to: endpoint(plan, to)?,
+            })
+        })
+        .collect::<Result<Vec<_>, CopyReferenceError>>()
 }
 pub(super) fn node_definition(
     plan: &CopyContext,

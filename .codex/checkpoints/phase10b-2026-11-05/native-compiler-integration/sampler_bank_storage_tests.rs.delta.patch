@@ -1,0 +1,23 @@
+--- .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_bank_storage_tests.rs.before
++++ crates/synth_project_v2/tests/support/sampler_bank_storage_tests.rs
+@@ -195,14 +195,16 @@
+             let _a = bank.prepare(&first, tuning, host()).unwrap();
+             let _b = old.prepare(&first, tuning, host()).unwrap();
+         }
+-        let mut bad = if warm { second.clone() } else { first.clone() };
+-        bad.direction = synth_core::params::PlayDirection::Reverse;
++        let bad = if warm { second.clone() } else { first.clone() };
++        let mut bad_tuning = serde_json::to_value(tuning).unwrap();
++        bad_tuning["scale"]["period"]["numerator"] = serde_json::json!(16);
++        let bad_tuning = serde_json::from_value(bad_tuning).unwrap();
+         let before = bank.storage_backing_bytes().unwrap();
+         let mut error = None;
+         let info = allocation_counter::measure(|| {
+-            error = Some(bank.prepare(&bad, tuning, host()).unwrap_err())
++            error = Some(bank.prepare(&bad, &bad_tuning, host()).unwrap_err())
+         });
+-        let expected = old.prepare(&bad, tuning, host()).unwrap_err();
++        let expected = old.prepare(&bad, &bad_tuning, host()).unwrap_err();
+         assert_eq!(error.unwrap().to_string(), expected.to_string());
+         assert_eq!(info.bytes_current, 0);
+         assert_eq!(bank.storage_backing_bytes().unwrap(), before);

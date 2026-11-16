@@ -1,0 +1,26 @@
+I found no blocking defects in the four-file delta. The code is correct on source identity, destination validation, report failure poisoning, limits and color parity. The real gaps are in test coverage, plus two small leftovers. I only read the code (my tools here are Read/Grep/Glob), so I did not compile or run the tests and can't confirm they pass.
+
+## Defects
+
+**1. Test adequacy: the main standalone test checks less than its name claims** (`crates/synth_project_v2/tests/standalone_conversion_report.rs:766-799`)
+- **`assert!(text.contains("/tags/1"))` always passes.** The assertion just before it already requires the string `/content/instrument/patch/metadata/tags/1`, which contains `/tags/1`. So the omitted `false` tag at source `/tags/1` is never actually checked.
+- **The source-to-destination mapping isn't checked.** Source `/tags/2` should land at destination `tags/1` once the invalid row is skipped. Substring matching on the whole report text can't tell this apart from source `/tags/1` landing at `tags/1`.
+- **No repair actions or reasons are checked.** The test name says "repairs", but nothing checks that `description: 23` becomes `NativeAbsence`, that the color is `SourceType`, or that `false` is `Omitted{InvalidValue}`.
+- **The color value is never checked.** The input `" #12aBcD80 "` exercises whitespace trimming, mixed case and an alpha byte of `0x80`, but there is no assertion on `converted.metadata().color`. Nothing here proves the extracted `parse_color` matches the old parser.
+- **Absent fields are never tested against a package target.** Every metadata member is present, so no `SourceDefault` row is recorded. For package targets, `record_checked` takes a different branch (`report.rs:1150-1155`, `missing_member` plus `validate_json_presence`) than for project targets. A real standalone patch that omits `description`, `notes`, `author`, `color` or `tags` goes through that branch untested.
+- **The field-count limit (`SourceRecordError::Limit`) at the standalone root is not tested.** Only the tag limit is.
+
+**2. Leftover unused `_owner` parameter** (`patch_metadata.rs:311-317`)
+`pub(super) fn color(record, _owner, transfers)` ignores the owner and just calls `color_fields`. It exists only so the callers at `groups.rs:403` and `instrument_controls.rs:446` keep compiling, and they still pass an owner as if it mattered. CLAUDE.md's standing approval says to make clean breaks without compatibility shims. The cleaner fix is to drop the parameter and update those two callers.
+
+**3. Outdated module doc** (`patch_metadata.rs:1`)
+It still says "Instrument-owned patch metadata from a unique, live source-owner reservation". The module now also converts standalone patch roots that have no owner.
+
+## Checked and correct
+- **Source identity:** `convert_standalone_patch_metadata` accepts only a standalone patch source. `emit_checked` returns `ReportError::Source` unless the report is bound to the exact same source document (`Arc::ptr_eq`). The test covers both a wrong source kind and a different source document of the right kind.
+- **Destination validation:** the converted metadata must equal the complete actual preset metadata. `standalone_patch_metadata` only accepts an instrument preset with no `source_context`, which matches `matches_source`. Paths come from the package-relative prefix `/content/instrument/patch/metadata`, and nothing leaks under `/instruments/`.
+- **Report failure poisoning:** every failure goes through `report.reject`, which sets `failed`, and `finish` then refuses. The test confirms `finish()` errors after both kinds of rejection.
+- **Limits:** fields and tags are bounded the same way as the project path, through `ProjectSourceRecord::capture`, `author`, and `bounded_array`.
+- **Color parser parity:** the logic is byte-for-byte unchanged. It still matches V1's `parse_hex_rgba` (trim, strip `#`, ASCII hex only, 6 or 8 digits, alpha defaults to `FF`). Project error wording is unchanged, and the project conversion path calls the same function as before.
+- **Project path:** apart from moving the parsed fields into a `PatchMetadataFields` struct, the report output is the same: same prefix, policy ID, row order and destination check.
+- **Native serialized contracts:** no persisted, wire or serde-bearing type changed. The new public items (`StandalonePatchRequired`, `StandalonePatchMetadata`, `convert_standalone_patch_metadata`) are code API only, which the standing approval covers.

@@ -1,0 +1,15 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 01s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-c58ad961aff8d038)
+
+running 7 tests
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_keeps_valid_unrenderable_successor_editable_and_silent ... ok
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_abort_keeps_old_audio_and_retains_never_rendered_successor_for_real_cancel ... ok
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_overlap_refuses_unqualified_or_observer_backends_and_retains_bad_bind_custody ... ok
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_overlap_admits_owned_successor_with_distinct_full_ceilings_before_binding ... ok
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_ends_actual_old_family_before_allocation_free_commit_and_new_activation ... ok
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_refuses_ending_or_already_rendered_successors_before_old_retirement ... ok
+test owned_patch::pcm::runtime::tests::replacement::managed_replacement_stale_dirty_and_unprepared_refusals_return_both_runtime_owners ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 258 filtered out; finished in 0.01s
+

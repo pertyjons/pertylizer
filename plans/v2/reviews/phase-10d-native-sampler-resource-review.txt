@@ -1,0 +1,51 @@
+No acceptance yet. I found two blocking defects, one blocking contradiction between documents, and several optional observations. I only read code: I ran no commands, hashed nothing and converted no project.
+
+## Blocking
+
+### B1. The 28 "editing-only" empty maps are classified by content alone, and one is the resource of a real Sampler node
+- The probe decides "excluded" only from `map.zones().is_empty()` (`native_sampler_map_runtime_probe.rs:107-116`). It never looks at which `SamplerDefinition` nodes point at a map.
+- Yet `tests.txt:18-19` calls all 28 "editing-only unassigned maps", and the method note does the same (lines 24, 49-50).
+- `assets/examples/projects/all-modules-reference.ptz:877-891` has a V1 `sampler` module (`sam-1`) in the "All Modules" patch with `sample_id: 0`.
+- The converter maps `SourceSampleId(0)` to the unassigned map (`conversion/sampler.rs:260-280`). The node then takes `resource.map()` (`sampler/nodes.rs:374-377, 402-409`). Graph omission happens only on `InvalidTopology` (`graph_parts.rs:652-660`).
+- So map `10` in that project is almost certainly the bound resource of a declared bundled sampler node, not a placeholder. The Core bridge refuses it (`sampler_core_bridge.rs:272-274`), and the inventory records that refusal as an exclusion.
+- **Falsifier:** the converted `all-modules-reference` document contains a `NodeDefinition::Sampler` whose `map` is the excluded map `10`. Any future sampler node bound to an empty map would also be hidden the same way.
+
+### B2. The wrong-PCM check has no proof it ever ran
+- The identity check is conditional: `if rate(host) == shape.rate().as_device_rate()` (`probe.rs:79-87`).
+- Nothing counts, asserts or records how many zone/host pairs took that branch. The results JSON only carries `prepared_zones`/`prepared_samples`.
+- No artifact I inspected pins the Echoing sample rates. The WAVs in the zip are compressed, and `echoing.json` has no rates.
+- If none of the nine samples is at 44.1 or 48 kHz, the claim in `tests.txt:20-21` and method lines 55-57 holds only vacuously.
+- In that case wrong-source detection falls back to a frame-count comparison (`probe.rs:77`), which uses the same geometry function as the bank. Two Echoing samples with the same rate and length could not be told apart.
+- **Falsifier:** make the bank lease a different Echoing asset of the same shape. The test still passes if no source rate equals a host rate.
+
+### B3. The declared documents contradict each other
+- The method note says "Status: … isolated implementation in progress" (line 3) and "affected Clippy checks … are still pending" (lines 58-60).
+- `tests.txt:6-10, 26-29, 36-42` reports both Clippy runs finished clean and the full pipeline re-run.
+
+## Confirmed true
+- 28 cases, 37 maps, 9 zones, 28 empty maps, 9 samples. That gives 18 compiled and 56 excluded map/rate outcomes, and the results JSON matches.
+- Missing, extra or duplicate cases, maps, zones and hosts are refused:
+  - names are unique (`probe.rs:216-221`);
+  - lengths and order are zipped against the expected data (`best_effort_corpus.rs:384-389, 412-422`);
+  - an "excluded" or "compiled" outcome is only accepted if the map really is empty or non-empty (`best_effort_corpus.rs:390-403`).
+- Assets are fresh: they cross the process boundary as JSON and go through `from_claimed_bytes`.
+- The envelope re-encodes byte-for-byte, and the semantic digest matches before and after compilation and against the App's document.
+- A missing probe output fails the test, because the read unwraps and the output path is in a fresh tempdir.
+- The 68/12 registries really are enumerated. Only `ModuleType::Sampler` carries a `SampleId`, and `Patch`/`GroupTemplate` modules are flat. Programmatic sampler resources currently missed: none.
+- The only changes to `sampler_runtime_bridge.rs` are the two module declarations (lines 477-480).
+
+## Optional observations
+- No test checks the stored `results.json`. The probe writes its output to a tempdir that is deleted afterwards, and `tests.txt` leaves out the `native_sampler_inventory_json=` stdout line, so the file's origin can't be traced from these artifacts.
+- The asset-bytes-unchanged check (`probe.rs:190-198`) compares a snapshot built from `assets.clone()` with itself. The claim is true, but only because the data is immutable; the check can't fail.
+- The App's "expected" values come from the same converted document it sends to the probe. The link back to the source corpus is the sha-pinned inputs plus aggregate totals; per-project shape and zone→asset IDs are neither pinned nor recorded.
+- The census skips the bundled `assets/examples/patches/*.json` (four files, currently no sampler), so a sampler added there would go uncounted.
+- The test starts a nested Cargo build into a separate target directory whenever `cargo test --workspace` runs, causing package-cache lock waits.
+- `native_sampler_probe_input` reads the files again after the census has hashed them (`best_effort_corpus.rs:329`), without re-hashing.
+
+## Not inspected
+- The four frozen sha256 values (I couldn't hash without running commands).
+- The actual Echoing sample rates and channel counts.
+- Whether `results.json` matches a real run.
+- The contents of `project-conversion-corpus.json`.
+- Native validation in `format.rs`, `sampler_bank_storage.rs`, and the internals of `PreparedSample` and `CanonicalAssets` clone sharing.
+- The bodies of the individual group template constructors.

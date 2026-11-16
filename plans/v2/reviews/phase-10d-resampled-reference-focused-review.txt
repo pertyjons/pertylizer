@@ -1,0 +1,48 @@
+**No blocking defect remains.** The earlier blocker, a missing control for an over-long image, is fixed.
+
+I checked by reading, without running anything:
+- **Reference function unchanged:** in the frozen `native_sampler_pcm_reference.rs`, `rounding_cell_contains` and `matches_linear_source` (`:4-85`) are identical to the `-initial.patch` versions. Only the test module changed.
+- **Probe hook matches the patch:** the frozen `native_sampler_map_runtime_probe.rs:1-110` matches the current patch hunks.
+
+## The blocker: the over-long control
+
+Source is stereo `[(0,10),(1,11)]` at 1 Hz, target 2 Hz. Walking the `extended` image:
+
+| Step | Frame, remainder | Check | Observed | Result |
+|---|---|---|---|---|
+| 1 | 0, r=0 | grid bits | `0.0`, `10.0` | match |
+| 2 | 0, r=1 | weighted value | `0.5`, `10.5` | exactly in the rounding cell |
+| 3 | 1, r=0 | grid bits (right read clamped to frame 1) | `1.0`, `11.0` | match |
+| 4 | 1, r=1 | identical bits | `1.0`, `11.0` | match |
+
+The walk then ends at frame 2 with all 8 correct scalars consumed. Only the final `actual.next().is_none()` (`:84`) sees the extra `[1.0, 11.0]` and returns false. If that guard were changed to `true`, this call would return true and `assert!(!…extended)` at `:160` would fail. So it is a real falsifier for that line, not an earlier failure like the old `[0.0; 10]` control. The too-short (`image[..6]`) and channel-swap controls are still there.
+
+## Fifth control (optional coverage)
+
+**Middle sample.** The source is `[-146, 1+2⁻²³]` at 146 → 147 Hz, giving an expected length of ⌈2·147/146⌉ = 3. The middle sample has remainder 146:
+- The f64 weighted value is computed exactly as 146·2⁻²³, then divided by 147 with one rounding. The exact value is 16663085 + 41/147 ≈ 16663085.279 units of 2⁻⁴⁷.
+- `0x33fe422c` is 16663084 units, so its cell is [16663083.5, 16663084.5]. The reference is about 0.779 units above that cell, so the zero-envelope check rejects it. E = 16·2⁻⁵²·146 = 73 units, so the positive needs E and passes with it.
+- `0x33fe432c` is 16663340 units, so the lower edge minus E is 16663266.5, which is above the reference. That makes it fail.
+- In both calls, index 0 (`-146` grid bits) passes and index 2 matches the clamped right value. Index 1 is the only point that decides the result.
+
+These two cases bracket the multiplier: below about 0.17, the positive fails; at about 55.7 or above, the negative fails. Between those values, neither control changes, which is consistent with the disclaimer you stated. Production does interpolate in f64 (`preparation.rs:258-259`), and my error bound makes being one unit below the correctly rounded value plausible. I did not recompute the observed bits exactly.
+
+**Extremes.** For `MAX`, `up` is infinite, so `next` uses the outer branch (`:16-20`). For `-MAX`, `down` is infinite, so `previous` uses the outer branch (`:11-15`). Both positives with reference = extreme pass. 2·`f32::MAX` ≈ 6.8e38 is finite in f64, so the early non-finite rejection at `:5` is passed. The two negatives fail at the cell bound, which makes them real falsifiers against an unbounded or mis-signed outer half-cell. One non-blocking gap: a zero-width outer half-cell (`next = value`) would still pass all four calls, because the positives sit exactly on the extreme.
+
+## Count receipt
+
+`phase-10d-resampled-reference-results.json` has:
+- **28 cases:** 18 under `assets/examples/projects/` and 10 under `corpus/v2-reference/projects/`.
+- **18 compiled outcomes:** all in `echoing.ptz.zip`, maps 613–629 (odd numbers), one zone each, at both hosts.
+- **Exact/resampled split:** 9 `resampled` (all `mono44100`) and 9 `exact` (all `mono48000`). Every source asset is 48000 Hz.
+
+Grep totals agree (28 + 18 + 9 + 9 = 64). This is an explicit count you can audit in the artifact.
+
+## Not inspected
+
+- SHA-256 values (not computed); no test or pipeline results; no claim about the corrected five-control or full runs.
+- The exact production bits for the fifth control's middle sample.
+- The JSON equality with `phase-10d-native-sampler-resource-results.json`, and the author's postprocessing.
+- The method and design documents (I relied on the earlier review's description of the count requirement).
+- `phase-10d-resampled-reference-focused-review.txt`.
+- The rest of the probe file beyond `:110`, `sampler_core_bridge`, `native_sampler_protocol`, and `native_project_parameters`.

@@ -84,9 +84,7 @@ pub(super) fn copied_source(
 ) -> Result<&InstrumentInstance, CopyModelError> {
     let _qualification = plan.qualify_owned(id)?;
     plan.source
-        .document()
-        .data()
-        .instruments
+        .instruments()
         .iter()
         .find(|source| source.id == id)
         .ok_or(CopyModelError::MissingInstrument(id))
@@ -114,10 +112,7 @@ impl CopyContext {
         let graphs = [patch.graph.id, channel.inserts.id];
         let layouts = self
             .source
-            .document()
-            .data()
-            .editor
-            .layouts
+            .layouts()
             .iter()
             .filter(|layout| match layout.scope {
                 crate::editor::EditorLayoutScope::Graph { graph } => graphs.contains(&graph),
@@ -176,10 +171,11 @@ fn copy_performance(
     } = performance;
     let mut copied = performance.clone();
     copied.tuning = bindings.tuning(source)?;
+    copied.glide_override = bindings.glide(source)?;
     copied.sidechain = bindings.sidechain(source)?;
     Ok(copied)
 }
-fn copy_patch(
+pub(super) fn copy_patch(
     plan: &CopyContext,
     source: &PatchDefinition,
     bindings: &CopyModelBindings<'_>,

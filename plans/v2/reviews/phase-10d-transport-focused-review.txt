@@ -1,0 +1,34 @@
+I found one blocking defect, in the short-positional-record handling next to the ramp repair. The rest of the repair checks out. I only read the code and ran nothing, so this doesn't claim any test passes.
+
+## Blocking
+
+**1. When a positional (array-form) parent is too short to contain the field, the meter and row-grid readers read the parent itself as the missing record.**
+- **Where:** `scalars.rs:52-53` (`meter`) and `scalars.rs:156-158` (`row_grid`) use `field_path`. For an array record whose field is absent, `field_path` returns the parent record's own path (`metadata.rs:210`). That path exists, so `state.record` succeeds instead of returning `None`.
+- **Short meter-change row:** `time_signature_changes: [[4]]`. `changes.rs:171` calls `meter` on `/song/11/0`, and that row is then read as the time signature.
+  - The numerator comes from `/song/11/0/0`, which is the tick. The native meter becomes 4/4.
+  - The report records the tick as an **Exact** transfer to `/transport/meter_changes/0/meter/numerator`.
+  - That is a false equivalence claim and a value taken from the wrong field.
+- **Short positional Song, 13 or fewer elements:** `default_time_signature` (index 13) is missing, so `/song` itself is read as a `TimeSignature`.
+  - `/song/0` and `/song/1` are reported as the numerator and denominator.
+  - `state.unknown` reports `/song/2…` as `Omitted { UnknownField }`, so Song members such as the patterns and tracks are reported as omitted unknown fields.
+- **Short positional Song, exactly 14 elements:** `row_resolution` (index 14) is missing, so `/song` is read as a `RowResolution`.
+  - It reports `NativeDefault` at `/song/0` and `/song/1` with the same spurious omissions. The `missing` flag computed at line 157 is ignored, so the `SourceDefault` that every other absent `row_resolution` gets is never reported.
+- **Side effect on limits:** a large Song read under the 2-field TimeSignature or RowResolution kind is counted against the field limit. A tight limit can therefore refuse a conversion that should not be refused.
+- **Contrast:** the repaired ramp path (`changes.rs:117`) and `tempo` (`scalars.rs:23`) look the field up with `record.field(key)` and fall back only for anchoring. The meter and row-grid readers have no such check. No test covers a short positional Song or meter row; the new test only covers the short tempo row `[0,120]`.
+- **Expected:** call `state.record` only when `record.field(key)?` is `Some`. A missing field should take the same path as a missing object member: `NativeDefault` for the meter, and `SourceDefault` for the row grid anchored at the record.
+
+## Confirmed, no defect
+
+- **Source and capture binding:** `emit_checked` checks the version first, then `Arc::ptr_eq` on the source, then compares all final values. Every failure goes through `reject`. Recording `/song` when it is absent is valid, because `capture.coordinate` accepts a missing field under an object parent (`capture.rs:163-168`).
+- **Absence vs null:**
+  - A missing `/song` gives `Missing` and a `null` or `false` one gives `Shape`. Both map to `parent_defaults`.
+  - Only `Shape` and `Missing` are turned into "no record". `Limit`, `Context` and `Json` still propagate, both for the Song and for nested records, so record-limit errors are not hidden.
+  - A positional project root can't reach this producer, because format dispatch only reads a JSON object (`format.rs:188`).
+- **Parent defaults:** there are six `NativeDefault` rows at `/song` with one policy and six distinct destinations. The values match the native defaults (120 BPM, 4/4, 64×240, no loop), and no child records are invented.
+- **Poisoning test:**
+  - The unmodified baseline emits successfully.
+  - All 16 cases fail and are then refused by `finish()`.
+  - Each mutation stays valid under `validate_structure`, which only checks strict ordering, so `f.native()` won't panic for an unrelated reason.
+  - Gaps 2 and 3 from the earlier review are closed: the loop tests now have Exact `start`, `end` and `enabled` rows for both enabled states. The mutations now cover `default_meter`, the change `at` and `shape`, the meter-change meter and `at`, the loop end and enabled flag, and `ticks_per_row`.
+- **Midpoint check:** V1's 180 BPM at tick 480 is checked at runtime. The test pins the native segment as `LinearPeriod` from 120 to 240 and requires the ramp to be reported as `Unqualified`. It makes no false claim that the two midpoints are equal.
+- **Allowlist entry:** the 10 test names in `crate_boundary.rs:2111-2124` match the 10 test functions exactly, and `tests/project_transport.rs` is still on the `synth_sequencer` consumer list.

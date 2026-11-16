@@ -1,0 +1,43 @@
+I found no blockers. T1, S1 and S2 are repaired, and none of the three still blocks acceptance. I read the files myself, didn't open `.codex/`, and didn't run tests or change anything, so all results below come from reading the code.
+
+## T1: track reorder evidence holds
+- `tests/project_track_controls.rs:337-361` reverses the tracks for source IDs 5 and 2, then requires an `Exact` row:
+  - from `/song/tracks/0/volume` to `/tracks/1/instrument/mix/volume`, with `native_json() == "0.75"`;
+  - from `/song/tracks/1/volume` to `/tracks/0/instrument/mix/volume`, with `native_json() == "0.25"`.
+- `native_json` is the captured snapshot value (`report.rs:483`). If the code used the source position as the destination, the values would swap and the test would fail.
+- `track_controls.rs:119-123` finds the destination index by ID, so automation tracks can't shift it.
+
+## S1: automation tracks are no longer send owners
+- **Preparation:** `source_owners` (`sends.rs:164-239`) rejects duplicate track IDs before any role check. It skips non-instrument tracks unless their ID is one of the reserved source track IDs. That set is built before retained owners are removed, so it covers every reserved source track, including ones that weren't kept.
+- **Apply and report:** `matches` (`sends.rs:102-133`) applies the same rules. It counts only instrument tracks and returns against `owners.len()`, and it checks duplicates across all native tracks.
+- **Report coordinates:** `reporting.rs:25-33` builds prefixes only for instrument tracks.
+- **Reservations:** only `Unique` entries get a reserved ID (`reservations.rs:216`), so the reserved source track set covers every reservable track ID.
+- **The control** (`project_sends.rs:705-779`) covers what you listed:
+  - a freshly allocated automation track inserted both before and after preparation;
+  - the automation track unchanged after `apply_to`;
+  - the shifted destination `/tracks/1/instrument/sends/0/level`;
+  - refusal when the reserved but unkept source track 9 is reused as the automation ID. Preparation returns `Context`, apply returns `Context` with no change, and the report returns `Destination` and then can't finish.
+- This matches plan lines 216-220: derived `AutomationTrack`s use new IDs, never source track IDs.
+
+## S2: target categories
+- **InvalidValue:** a missing, null, unparsable or out-of-range target fails to parse as `LegacyReturnKey` and gives `InvalidValue` (`source.rs:213-215, 243`). V1's `ReturnBusId(pub u16)` agrees: 65536 is out of range.
+- **InvalidIdentity:** collisions, undeclared targets and ambiguous targets give `InvalidIdentity`. A declared bus that wasn't kept gives `DependentOmission`.
+- **Test 2** pins:
+  - every one of those categories (indices 0-11), including null, missing, `"bad"` and 65536;
+  - no rows of any kind under colliding rows 0 and 2;
+  - the post-filter mapping from `sends/1/level` to native `sends/0/level`, and from `sends/3/level` to native `sends/1/level`.
+- **Default flags:** the source default rows for missing flags are pinned for both object records and short positional records, at the right paths. The positional song index 15 and return index 8 are correct, and the destinations account for the reversed bus order.
+- **Limit, capture and number controls:**
+  - The field-limit refusal is sound: the track record has 11 fields and the wide send row has 13, against a limit of 12.
+  - The foreign-capture case (case 4) is present.
+  - `assert_level_rows` now fails on any row at the level path that isn't `Normalized`. I traced the goldens for `-0.0`, `0.1`, `1e38`, ±2, a bad type and `1e9999` against `level()`, and all are correct.
+- **Work log:** the "distinct omissions" claim is gone. The log records that the first core run was stopped and that it doesn't count as a pass. It makes no delivery, whole-project or 10D exit claim.
+
+## Optional suggestions
+1. **Missing `return_busses` list:** when the whole list is absent, the code reports `DependentOmission` (`source.rs:66-67`). V1 defaults that list to empty (`song.rs:397`), so the target was never declared, and `InvalidIdentity` would match the plan wording better. This is the same convention as `track_controls.rs:466` and `sidechain.rs:234`, it's unchanged code and it isn't tested, so it doesn't block. Either note the convention or align it across all three.
+2. **No duplicate-ID control:** nothing tests duplicate track IDs during send preparation, such as an automation track reusing a kept instrument track's ID, or two identical instrument IDs. The log says duplicates are rejected; the code does this, but no test checks it.
+3. **Test 2's omission checks:** for indices 4-11 they use `any` plus a discriminant match, without the "no child rows" check used for 0 and 2. If those rows started emitting extra rows, the test wouldn't notice. The post-filter destinations are also pinned only for `level`, not for `target`, `enabled` or `pre_fader`.
+4. **Stale work-log claims:** "Eight send controls pass…" and "All 67 selected … controls pass" describe the code before these repairs. The final paragraph says updated checks are still due, but labelling those two claims as pre-repair would avoid confusion.
+5. **Level default:** `serde_json::from_str("0.0")?` at `source.rs:80` could be the `UnitValue::MIN` constant that the test already compares against. This is cosmetic only.
+
+The remaining blocker for delivery is the core Rust gate, which still has to pass.

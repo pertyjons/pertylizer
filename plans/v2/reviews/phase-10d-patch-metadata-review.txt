@@ -1,0 +1,37 @@
+I found no blocking defect in the declared scope. There are two findings: one test-evidence gap and one minor report-coverage gap. I only read the code and ran nothing. That includes the five tests, the actual V1 control and the gates.
+
+### Finding 1 — Patch-specific report dispositions are never checked (test evidence, medium)
+
+The phase-10d-work.md falsifier says every supported leaf needs its correct native value **and source disposition**. The patch-specific branches that set dispositions have no test that checks their output:
+
+- `optional_text`, invalid value → `NativeAbsence` (`patch_metadata.rs:226`)
+- `color`, valid → `SourceType`; invalid → `NativeAbsence` (`patch_metadata.rs:250-251`)
+- `tags`, present but not an array (null, string, object) → `NativeDefault` (`patch_metadata.rs:269`). No test input reaches this branch: `tags` is always absent, `[]`, or an array.
+- `version`, invalid → `NativeDefault`, through the shared `text`
+
+**How to see it:** change line 226 to `Err(_) => (None, None)`. Description `5` and color `"bad"` would then be reported as `Exact` with native `null`. The report builder allows that, because it only refuses `Exact`-to-`null` for `ScriptParameter` destinations (`report.rs:1084-1105`). All five tests would still pass:
+- `malformed_leaves_…` only checks the omitted tag rows and the unknown credit field.
+- `missing_null_and_invalid_optional_fields_have_distinct_report_dispositions` has no invalid optional field in any of its three inputs, despite its name. It only checks the version entry and entry 2.
+- The actual V1 control in `best_effort_project.rs:477-516` compares values only.
+
+The same mutation on the tags branch (`NativeDefault` → `None`) also goes undetected.
+
+### Finding 2 — An all-invalid tag array leaves native `/tags` with no report row (low)
+
+**Example:** `"tags":[false]` gives native `tags: []` and only an `Omitted{InvalidValue}` row for `/…/patch/tags/0`. No row targets `/instruments/i/patch/metadata/tags`. By contrast, `[]`, `null` and absent tags each get a row for `/tags`. A consumer that indexes the report by native destination can't explain an empty native `tags` in this one case. The builder doesn't check coverage, so nothing catches it. This only blocks acceptance if the report contract requires every native destination to have a row; otherwise treat it as an inconsistency to settle.
+
+### Checked and found sound
+- **Owner and source authority:** the live reservation is checked first, so sibling batches fail with `BatchContext` and stale ones with `StaleBatch`. The source path comes from the same census `Unique` result, and a mismatch is reported as `Invariant`. The source is the census's own `Arc`.
+- **Required patch:** a missing patch gives `MissingPatch`; a scalar or `null` patch gives `Record(Shape)`. Both are errors, never an empty patch. V1 `InstrumentState.patch` really is required (`patch.rs:876`).
+- **Paths:** the patch field order matches V1 `Patch` (`patch.rs:72-106`), which has no container serde attributes. Missing object fields use their real member path; missing positional fields use the patch record's path; tag rows use the real array index.
+- **Defaults versus explicit null**, against V1's actual serde attributes:
+  - version: missing → `SourceDefault` "1.0"; null or invalid → `NativeDefault` "1.0"
+  - name: missing or invalid → `NativeDefault` ""
+  - description, notes, color, author: null → `Exact`
+  - tags: missing → `SourceDefault`; null → `NativeDefault` (V1 rejects null for a `Vec`)
+  - credit leaves: missing → `SourceDefault`; null → `NativeDefault`
+- **Color rule:** `saved_metadata::color` matches `parse_hex_rgba`: trim, strip every leading `#`, check all ASCII hex, require length 6 or 8, alpha defaults to FF.
+- **Tags:** order, duplicates and empty strings are kept. The limit counts every row before filtering, and an invalid row doesn't hide valid neighbours. The native index is the number of tags kept so far.
+- **Final identity binding:** the instrument index comes from the candidate's own instrument ID, then the patch ID and the full `PatchMetadata` must match. Every failure path goes through `report.reject` or the builder's own failed flag, so a late failure poisons the report.
+- **Shared extraction:** project metadata destinations (`/metadata/...`) and the Song/credit missing, invalid and null rules agree with V1 `Song` (`name` and `author` required, `description` defaulted) and `Author` (all fields defaulted).
+- **Registration:** the five patch-metadata and six project-metadata test names in `crate_boundary.rs` match their test files, and the sole includer of `best_effort_project.rs` is pinned.

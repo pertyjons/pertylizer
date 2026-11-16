@@ -1,0 +1,25 @@
+**No blocking defects found.** I read the new `instrument_set.rs` along with the code it calls in `sidechain.rs`, `instruments.rs`, `census.rs`, `reservations.rs` and `report.rs`, the shared test fixture, the four new tests, and the test-runner registration in `crate_boundary.rs`. I checked them against CLAUDE.md, the accepted converter plan and the new text in `phase-10d-work.md`. I ran no tests, as asked.
+
+### Blocking defects
+
+None. No false claims, contradictions or contract holes in this scope:
+
+- **All unique owners are prepared, then sidechains bind against the finished set.** Every unique entry is prepared in source order with one batch. Sidechains are resolved only after all instruments are built (`instrument_set.rs:194-210`), so a reference to a later instrument is not treated as missing. If the lists ever got out of step, `apply_to` would catch it with an owner-role check.
+- **Collisions and broken rows.** The census marks every row with a colliding ID as ambiguous (`census.rs:279-288`). The set omits each one at its row path, keeps unrelated instruments, and sidechains pointing at those IDs get no replacement target.
+- **Missing or invalid pool.** A missing or non-array instruments pool returns `Pool` before any preparation, so no empty pool is invented. The instrument pool is always marked required (`census.rs:45-46`), so a missing pool also fails.
+- **Report checks.** The aggregate report first checks the report version, the source, the catalogue revision and the exact set of instrument IDs, including for an empty set. Only then does it record anything. Each sidechain receipt separately rechecks all of each owner's IDs.
+- **Late failure.** A child failure returns an error and drops the batch. Nothing is committed to the central allocation authority, and the test confirms this with a snapshot.
+- **Unchanged validation.** `check_allocation` is a faithful extraction: same checks, same order, and the census lookup still comes first. `pub(super)` makes it visible to the new sibling module.
+- **Test registration.** The file has 15 `#[test]` functions. The four new names and the 11 → 15 count match `crate_boundary.rs:2276-2281`.
+
+### Optional suggestions (non-blocking)
+
+1. **The sidechain pass does roughly n² work.** For each kept instrument, `convert_instrument_sidechain` calls `source_context` (`sidechain.rs:272-332`). That walks every census entry, resolves each one (taking an allocation snapshot each time) and re-reads each source record. Each result also stores its own copy of the full retained map. Total cost is therefore about n² lookups and record reads, plus n² stored entries.
+   - The census limit still bounds this, so it is not a correctness problem.
+   - The doc comment's "Limits remain per-owner" wording describes the per-owner limits, but the overall cost is not charged against any limit.
+   - Fix: compute the source context and retained map once per set and pass them to each per-owner conversion.
+2. **Some test assertions are weaker than their names suggest:**
+   - In `instrument_set_report_refuses_removed_owners…`, the non-empty "removed" case would still fail without the new aggregate check, because the child traces also reject a missing instrument. Only the empty "added" case shows that the new check matters.
+   - In `instrument_set_omits_all_colliding…`, `text.contains("invalid_identity")` would also pass from instrument 10's sidechain omission alone. Checking for an `invalid_identity` omission at `/instruments/0` and `/instruments/1` specifically would prove that both colliding rows are omitted.
+   - The `MissingRequired` pool case (no `instruments` key) is never run, because the fixture always writes that key. Only invalid pools (`null`, `{}`) are tested.
+3. **Doc wording.** `PreparedInstrumentSet` is documented as "Private candidate parts", but it is a public struct with public fields, re-exported through `pub use instrument_set::*`. Saying "unpublished" or "intermediate" would avoid suggesting that Rust visibility is restricted.

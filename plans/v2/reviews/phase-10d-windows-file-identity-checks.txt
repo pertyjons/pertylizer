@@ -1,0 +1,41 @@
+Windows file identity implementation checks
+
+User approval: Windows-only normal same-file 1.0.6 edge.
+No locked package version was changed by this edge.
+
+$ cargo tree --locked -p pertylizer --target x86_64-pc-windows-msvc --edges normal,build --invert same-file --prefix none --format '{p} features=[{f}]'
+Exit status: 0
+same-file v1.0.6 features=[]
+pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer) features=[default,gui-egui,mcp,osc]
+
+$ cargo tree --locked -p pertylizer --target x86_64-unknown-linux-gnu --edges normal,build --invert same-file --prefix none --format '{p} features=[{f}]'
+Exit status: 0
+warning: nothing to print.
+
+To find dependencies that require specific target platforms, try to use option `--target all` first, and then narrow your search scope accordingly.
+
+$ cargo check --locked -p pertylizer --target x86_64-pc-windows-msvc --no-default-features --lib
+Exit status: 0
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1.13s
+
+$ cargo test -p synth_engine_v2 --test crate_boundary application_file_identity_dependency_is_only_a_windows_normal_edge
+Exit status: 0
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.98s
+     Running tests/crate_boundary.rs (target/debug/deps/crate_boundary-c4df6535a7302083)
+
+running 1 test
+test application_file_identity_dependency_is_only_a_windows_normal_edge ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+
+
+The Windows --no-default-features --tests cross-check exited 101 in
+aws-lc-sys C compilation on the Linux host. It did not validate the Windows
+tests. Representative diagnostic:
+warning: aws-lc-sys@0.43.0: /home/per/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/aws-lc-sys-0.43.0/aws-lc/crypto/asn1/../internal.h:552:3: error: unknown type name 'pthread_rwlock_t'; did you mean 'pthread_cond_t'?
+
+No Windows executable was run. Windows runtime identity tests and
+parent-directory durability remain unqualified. Library cross-compilation
+is not runtime evidence. The full Linux gate is recorded separately.

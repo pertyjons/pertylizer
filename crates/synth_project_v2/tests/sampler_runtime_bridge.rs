@@ -10,10 +10,13 @@ mod sampler_core_bridge;
 use synth_core::MidiNote;
 use synth_engine_v2::{
     compile::{RenderConfig, compile},
+    diagnostics::{CompileError as CoreCompileError, PreparationFault as CorePreparationFault},
+    ir::NodeId as CoreNodeId,
     profile::HostProfile,
     publish::PublicationArbiter,
     quantities::{ChannelLayout, KeyIdentity, NoteVelocity, PreparedBytes, SampleRate},
     render::AudioBlockMut,
+    sample::PlayDirection as CoreDirection,
     schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent},
     stream::StreamControl,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
@@ -58,6 +61,19 @@ fn settings(original: SampleZoneSettings, key: u8, start: u64) -> SampleZoneSett
     .unwrap()
 }
 fn render(snapshot: &ProjectSnapshot, keys: &[u8]) -> Vec<f32> {
+    render_timed(
+        snapshot,
+        keys,
+        FrameCount::new(8),
+        FrameCount::new(3 * u64::from(QUANTUM_FRAMES)),
+    )
+}
+fn render_timed(
+    snapshot: &ProjectSnapshot,
+    keys: &[u8],
+    hold: FrameCount,
+    frames: FrameCount,
+) -> Vec<f32> {
     let data = snapshot.document().data();
     let (ir, host) = sampler_core_bridge::lower(
         snapshot,
@@ -92,7 +108,7 @@ fn render(snapshot: &ProjectSnapshot, keys: &[u8]) -> Vec<f32> {
                     },
                 ),
                 PlanEvent::new(
-                    PlanPosition::new(at + 8),
+                    PlanPosition::new(at + hold.as_u64()),
                     CompiledPayload::NoteOff {
                         slot,
                         key: KeyIdentity::new(*key).unwrap(),
@@ -109,18 +125,21 @@ fn render(snapshot: &ProjectSnapshot, keys: &[u8]) -> Vec<f32> {
     .unwrap();
     let mut scheduler = CompiledEventScheduler::prepare(&mut control, &stream).unwrap();
     let mut arbiter = PublicationArbiter::prepare(&host).unwrap();
-    let mut samples = vec![0.0; 3 * QUANTUM_FRAMES as usize];
-    let block = AudioBlockMut::new(
-        &mut samples,
-        3 * QUANTUM_FRAMES as usize,
-        ChannelLayout::Mono,
-    )
-    .unwrap();
-    scheduler
-        .render(&mut renderer, &mut arbiter, block)
-        .unwrap();
+    let frames = frames.as_usize().unwrap();
+    let mut samples = vec![0.0; frames];
+    let maximum = host.capabilities().maximum_block_size().as_usize().unwrap();
+    for chunk in samples.chunks_mut(maximum) {
+        let frames = chunk.len();
+        let block = AudioBlockMut::new(chunk, frames, ChannelLayout::Mono).unwrap();
+        scheduler
+            .render(&mut renderer, &mut arbiter, block)
+            .unwrap();
+    }
     samples.split_off(QUANTUM_FRAMES as usize)
 }
+
+#[path = "support/sampler_playback_profiles.rs"]
+mod sampler_playback_profiles;
 #[test]
 fn the_same_captured_map_grows_one_to_two_zones_and_renders_both_without_new_player_types() {
     let (mut data, assets) = sample_map_fixture::fixture();
@@ -237,7 +256,7 @@ fn bridge_refuses_before_decode_when_pcm_budget_or_supported_cents_fail() {
 }
 
 #[test]
-fn captured_pcm_bank_reuses_unique_audio_and_refuses_foreign_source_rates() {
+fn captured_pcm_bank_reuses_unique_audio_and_refuses_an_additional_profile_over_budget() {
     let (data, assets) = sample_map_fixture::fixture();
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
     let owner = registry
@@ -258,17 +277,17 @@ fn captured_pcm_bank_reuses_unique_audio_and_refuses_foreign_source_rates() {
         first.map.zones()[0].sample(),
         second.map.zones()[0].sample()
     );
-    let wrong = HostProfile::harness(
+    let additional_profile = HostProfile::harness(
         SampleRate::new(48_000.0).unwrap(),
         FrameCount::new(256),
         ChannelLayout::Mono,
     )
     .unwrap();
     assert!(
-        bank.prepare(node(&snapshot), tuning, wrong)
+        bank.prepare(node(&snapshot), tuning, additional_profile)
             .unwrap_err()
             .to_string()
-            .contains("source rate mismatch")
+            .contains("PCM decode budget")
     );
     assert_eq!(bank.samples().len(), 1);
     assert_eq!(bank.used(), PreparedBytes::measured(32));
@@ -352,3 +371,116 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
 mod owned_patch;
 #[path = "support/owned_patch_cases.rs"]
 mod owned_patch_cases;
+
+#[path = "support/native_package_runtime_protocol.rs"]
+mod runtime_protocol;
+#[path = "support/standalone_runtime_probe.rs"]
+mod standalone_runtime_probe;
+
+#[path = "support/native_template_runtime_controls.rs"]
+mod native_template_runtime_controls;
+#[path = "support/native_template_runtime_host.rs"]
+mod native_template_runtime_host;
+#[path = "support/standalone_template_runtime_probe.rs"]
+mod standalone_template_runtime_probe;
+#[path = "support/native_template_runtime_protocol.rs"]
+mod template_runtime_protocol;
+
+#[path = "support/captured_standalone_runtime.rs"]
+mod captured_standalone_runtime;
+
+#[test]
+fn all_shared_builtin_tunings_survive_native_codec_and_reach_actual_core_playback() {
+    use synth_core::tuning::TuningPreset;
+    use synth_engine_v2::ir::ExecutionScope;
+    use synth_project_v2::{
+        format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
+        tuning::TuningDefinition,
+    };
+    let mut observations = Vec::new();
+    assert_eq!(TuningPreset::ALL.len(), 5);
+    for preset in TuningPreset::ALL {
+        let (mut data, assets) = sample_map_fixture::fixture();
+        let original = &data.tunings[0];
+        let tuning =
+            TuningDefinition::from_builtin(preset, original.id(), original.mapping().id()).unwrap();
+        data.tunings[0] = tuning.clone();
+        let document = data.validate(&assets).unwrap();
+        let before = SemanticProjectDigest::of(&document).unwrap();
+        let encoded = encode_envelope(
+            &document,
+            &assets,
+            synth_project_v2::format::PublicationId::from([7; 32]),
+            FormatReadLimits::DEFAULT,
+        )
+        .unwrap();
+        let reopened = DecodedEnvelope::decode(&encoded, FormatReadLimits::DEFAULT)
+            .unwrap()
+            .validate(&assets)
+            .unwrap();
+        assert_eq!(reopened, document);
+        assert_eq!(SemanticProjectDigest::of(&reopened).unwrap(), before);
+        assert_eq!(&reopened.data().tunings[0], &tuning);
+        let asset_ids: Vec<_> = assets.iter().map(|asset| asset.id()).collect();
+        let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
+        let owner = registry
+            .open_with(reopened.candidate(), assets, |bytes| {
+                bytes.fill(234);
+                Ok(())
+            })
+            .unwrap();
+        let snapshot = owner.snapshot();
+        let (ir, _) = sampler_core_bridge::lower(
+            &snapshot,
+            node(&snapshot),
+            &tuning,
+            host(),
+            PreparedBytes::measured(32),
+        )
+        .unwrap();
+        let core_tuning = ir.tuning_of(ExecutionScope::Voice).unwrap();
+        for raw in 0..=127_u8 {
+            assert_eq!(
+                core_tuning
+                    .frequency_of(KeyIdentity::new(raw).unwrap())
+                    .as_f32(),
+                tuning.frequency_at(MidiNote::new(raw)).unwrap().as_f32()
+            );
+        }
+        let audio = render(&snapshot, &[60]);
+        assert!(audio.iter().all(|sample| sample.is_finite()));
+        assert!(audio.iter().any(|sample| sample.abs() > 0.000001));
+        assert_eq!(
+            SemanticProjectDigest::of(snapshot.document()).unwrap(),
+            before
+        );
+        assert_eq!(
+            snapshot
+                .assets()
+                .iter()
+                .map(|asset| asset.id())
+                .collect::<Vec<_>>(),
+            asset_ids
+        );
+        observations.push((preset, audio));
+    }
+    for (index, (left_name, left)) in observations.iter().enumerate() {
+        for (right_name, right) in observations.iter().skip(index + 1) {
+            assert_eq!(left.len(), right.len());
+            let difference = left
+                .iter()
+                .zip(right)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0_f32, f32::max);
+            assert!(
+                difference > 0.000001,
+                "{left_name:?} and {right_name:?} must affect the non-reference note differently"
+            );
+        }
+    }
+}
+
+#[path = "support/native_sampler_map_runtime_probe.rs"]
+mod native_sampler_probe;
+#[path = "support/native_sampler_map_runtime_protocol.rs"]
+mod native_sampler_protocol;

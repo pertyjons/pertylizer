@@ -1,0 +1,89 @@
+{
+  "scope": "Plan-bound disjoint producer/group identity ranges and retained policy primitive; public grouped compilation remains fenced. No complete source/host/native/10B claim.",
+  "checks": [
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "log": "/tmp/phase10b-group-minters-lib.log",
+      "exit": 0,
+      "result": {
+        "passed": 1462,
+        "ignored": 2,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "log": "/tmp/phase10b-group-minters-clippy.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "log": "/tmp/phase10b-group-minters-application-clippy.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "log": "/tmp/phase10b-group-minters-project-clippy.log",
+      "exit": 0
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test admission --test note_magnitudes --test scripts --test mixed_transfer_rehearsal --test mixed_source_bridge",
+      "log": "/tmp/phase10b-group-minters-integration.log",
+      "exit": 0,
+      "result": {
+        "passed": 203,
+        "ignored": 2,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo +1.98.0 test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib identity::groups::tests",
+      "log": "/tmp/phase10b-group-minters-msrv.log",
+      "exit": 0,
+      "result": {
+        "passed": 7,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "log": "/tmp/phase10b-group-minters-doc.log",
+      "exit": 0,
+      "result": {
+        "passed": 23,
+        "failed": 0
+      }
+    },
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "log": "/tmp/phase10b-group-minters-evidence.log",
+      "exit": 0
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "log": "/tmp/phase10b-group-minters-python.log",
+      "exit": 0,
+      "result": {
+        "passed": 52,
+        "failed": 0
+      }
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge captures::",
+      "log": "/tmp/phase10b-group-minters-pcm-regression.log",
+      "exit": 101,
+      "result": {
+        "passed": 9,
+        "failed": 1,
+        "cause": "Existing canonical native binding rejects instrument2 after capture/commit. This intended-success test is NOT ignored or changed to expected refusal."
+      }
+    }
+  ],
+  "review": {
+    "reader": "fresh different-family Claude CLI, no delegation/MCP or writes",
+    "exit": 0,
+    "log": ".codex/checkpoints/phase10b-2026-11-04/phase10b-group-minter-slice-code-review-2026-11-04.log",
+    "findings": "No blocking defects in24file slice. Optional resilience/layout/diagnostic details deferred to avoid broad restarts. Scope limits: grouped stealing still refused; split view fees/accessors, OpenNotes and full native IR input pricing remain mandatory before enabling."
+  },
+  "next": "Source book/admission, ingress rollback and mixed complete fees/origin coverage, then remove fence only when qualified; one complete native graph/stream/master and true recorded asset audible success."
+}

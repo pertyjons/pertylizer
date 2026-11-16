@@ -1,0 +1,23 @@
+**No blocking defect.** The declared delta matches the current file, and the exception covers conformance testing only.
+
+**The delta matches its description**
+- Before (`/tmp/pertylizer-10d-resource-boundary-before.rs:434-508`) and after (`crates/synth_engine_v2/tests/crate_boundary.rs:434-513`) differ only by the two hunks in the patch:
+  - The list entry at line 443, placed in correct sorted order between `exact_recording_backend.rs` and `owned_patch.rs`.
+  - The caller pin at lines 503-506.
+- The manifest checks at lines 386-421 are unchanged: the dev-section pin for the declaration and `ringbuf`, the exact `synth_engine_v2` count of 3, and `mixed-source-rehearsal` appearing exactly once and enabled by no default feature. The scan's literal limits and its stated non-coverage (lines 521-532, 1082-1085) are also unchanged.
+
+**The exception is genuinely conformance-only**
+- `tests/support/native_sampler_map_runtime_probe.rs` is under `tests/support/`. That directory has no `main.rs`, and `crates/synth_project_v2/Cargo.toml` declares no `[[test]]` or `autotests` override, so Cargo never builds the file as its own target.
+- Its only Sound Core use is at lines 8-14: `compile`, `RenderConfig`, `HostProfile`, `ChannelLayout`, `PreparedBytes`, `SampleRate`, `PreparedSample` and `FrameCount`.
+- It reaches that crate only through the dev edge at `Cargo.toml:35`. No normal or build dependency gains access.
+- An `rg` over the repository found exactly one `#[path]` that names the file: `tests/sampler_runtime_bridge.rs:477`. It is line-leading, so the new pin (`[sampler_runtime_bridge.rs]`) matches this include and nothing else. The caller is already on the conformance list at line 440.
+- The probe's `super::` imports (`owned_patch_cases`, `sampler_core_bridge`, `native_sampler_protocol`) all go through the same caller. The first two are already registered conformance sources.
+- **The sibling protocol file is not a hole.** `tests/support/native_sampler_map_runtime_protocol.rs` is also included from `crates/pertylizer/tests/support/best_effort_corpus.rs:282`. However, it does not spell `synth_engine_v2`, and that cross-crate include does not pull in the probe. The pertylizer side only runs the probe as a subprocess, by test name plus `PERTYLIZER_NATIVE_SAMPLER_MAP_PROBE_*` environment variables (lines 568-579). That is not a source or dependency edge.
+
+**Non-blocking**
+- The probe's ignored entry point reads and writes files at paths taken from environment variables. That is acceptable for a conformance harness and falls under the already-reviewed resource scope, so I did not reopen it.
+
+**Not inspected**
+- **The rest of `crate_boundary.rs`:** I compared only the hunk regions (before 434-508, after 434-513) and relied on the patch being exact, not a full-file diff. I did not re-check the other 20 boundary controls.
+- **Running checks:** I ran nothing, so I make no claim about the targeted boundary control or the formatting check that are still running.
+- **Item-graph reachability:** re-exports, `cfg_attr`, and implicit module lookup are outside the literal scan by design, and I made no claim about them.

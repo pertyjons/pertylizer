@@ -1,0 +1,30 @@
+[
+  {
+    "command": [
+      "cargo",
+      "fmt",
+      "--check"
+    ],
+    "exit": 0,
+    "seconds": 6.602635860443115
+  },
+  {
+    "command": [
+      "cargo",
+      "build",
+      "--workspace"
+    ],
+    "exit": 0,
+    "seconds": 84.6505811214447
+  },
+  {
+    "command": [
+      "cargo",
+      "clippy",
+      "--workspace",
+      "--all-targets"
+    ],
+    "exit": 101,
+    "seconds": 21.01257586479187
+  }
+]

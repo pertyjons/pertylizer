@@ -1,0 +1,18 @@
+I found no blocking defects and no false factual claims in `plans/v2/phase-10d-script-slot-aliases.md`. I checked it against `crates/pertylizer/src/session.rs`, `script_module.rs`, `audio_script.rs`, `synth_core/src/script/knobs.rs` and `synth_engine/src/shared_state.rs`, and against the existing converter code.
+
+**Factual claims (all verified)**
+- **Slot keys:** `parse_mod_slot_key` (`session.rs:140`) accepts any key that Rust's `u8` parse reads as 1, so `"01"`, `"+1"` and `"001"` all reach slot 0. Script and AudioScript only drop keys that parse to other slots (`session.rs:1242`).
+- **Load order:** `ModuleState.scripts` is a `BTreeMap<String, String>` (`patch.rs:158`). `apply_patch` installs the entries in sorted byte order (`session.rs:1219`), and the converter's `Fields` map uses the same order.
+- **Failed compiles leave no trace:** `set_mod_script` returns from the compile step before it registers a descriptor or sends a command (`session.rs:1043`). The previously installed program stays in place.
+- **Saved values are applied last:** for script modules, saved parameters are applied after the script loop, and the lookup uses the descriptor of the last successful install (`session.rs:1273`).
+- **Knob remap:** `ScriptParams::remap` (`knobs.rs:57`) keeps a surviving knob's value even when its declared default changes. A knob that is removed and later reintroduced gets the default from the program that reintroduced it. AudioScript and the shared snapshot that save reads (`shared_state.rs:643`) do the same remap, and the engine applies it to the template graph and to every voice.
+- **Foreign SampleId:** a SampleId value becomes `Param::sample_select`. `ScriptModule::set_param` ignores it, and so does the snapshot mirror, because the parameter kinds don't match. So it writes nothing.
+- **Real loader for projects:** GUI and headless project loads both go through `apply_project` → `install_instrument` → `apply_patch`. The different loop in `patch_bridge::load_patch` only handles standalone patch files.
+
+**Are the omission and default policies coherent?** Yes.
+- **Source choice:** "last successfully compiled entry" is exactly the program V1 ends up with, because compile success depends only on the text and the compile options, which are the same ones `values.rs` uses. Every failed entry, whether before or after the selected one, keeps its text in the report as an invalid-program omission. Replaced successful entries are reported as source-shadowed, which fits: they were installed, and their surviving knob values are carried forward.
+- **No successful entry:** V1 has no program and no knobs, so all saved keys are rejected. The proposal keeps the text without inventing a program, and `values.rs` builds the knob descriptor only from a compiled program. All saved values therefore become inactive history, which matches V1.
+- **Reservations:** names declared in failed programs get reserved but are never active, so they create no stale identity.
+- **Invalid or non-finite saved values after a carried value:** under the "already declared native sparse default policy" (`values.rs:177`, `stored.remove`), such a value removes the stored entry. That includes a carried surviving value, so the knob falls back to the selected program's declared default. The result is determinate, and the falsifier only compares values "before saved requests". V1's own behaviour here is to either reject the file or store the non-finite value, so there is nothing to match. When implementing this, the report must not still describe that carried value as present in the native file.
+
+I did not edit any files and did not read `.codex`.

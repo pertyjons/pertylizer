@@ -1,0 +1,16 @@
+{
+  "time": 1793862638.436939,
+  "session": 39565,
+  "pid": 1418409,
+  "exit_file_exists": false,
+  "output_bytes": 0,
+  "proc_status": [
+    "Name:\tclaude",
+    "Umask:\t0022",
+    "State:\tS (sleeping)",
+    "Tgid:\t1418409",
+    "Ngid:\t0",
+    "Pid:\t1418409"
+  ],
+  "proc_io": "rchar: 126743503\nwchar: 6378346\nsyscr: 31355\nsyscw: 5709\nread_bytes: 11804672\nwrite_bytes: 5144576\ncancelled_write_bytes: 0\n"
+}

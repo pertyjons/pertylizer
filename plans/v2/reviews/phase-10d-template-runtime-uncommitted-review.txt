@@ -1,0 +1,25 @@
+I found one defect. Everything else in the declared scope checks out against the code and the two design reviews. I read the files and did not run anything, edit anything or hand the review to anyone else.
+
+## Defect
+
+**1. The code never checks host bindings against the node kind or port, although the method says it must.**
+
+- **Where:** `plans/v2/phase-10d-template-runtime-method.md:15-17` says every source binding "must be checked against the actual package digest, node kind and port". The resolver `map_endpoint` (`standalone_template_runtime_probe.rs:198-213`) only checks that the node ID exists in the package before remapping it. It never checks the node's kind or that the port exists. As far as I can tell, document validation doesn't check output ports against node kinds either.
+- **Consequence:** compilation stops at the first refusal, so the `patch_output` binding is never evaluated for Basic Synth Voice, Dual Oscillator Voice, FM Pair and Subtractive 101. They all stop at Oscillator 4 `unison_phase_random`. The method table says those outputs are "Amplifier 6", "Amplifier 8", "Oscillator 6" and "Amplifier 6", but nothing tests those claims. The receipt pins these bindings as reviewed host policy, and a wrong binding there would still pass.
+- **What the digest pin does and doesn't cover:** it freezes which node is bound, but nothing compares the table's stated kind with the actual node.
+- **Current table:** a static reading of `group_templates/*.rs`, assuming IDs are allocated in module order from 4, matches every row. So no binding is wrong today; the gap is that the stated check is missing.
+- **Fix:** either add a kind and port assertion for each binding against the package body before insertion, or narrow the method's claim to what is actually checked.
+
+## Checked, no defect found
+
+- **Package and insertion:** each case is decoded from the application's bytes, and the bytes are byte-identical after the run.
+- **Identity and baseline:** copy mappings must have the same kind and an ordinal above the high-water mark. The patch and channel graphs are excluded from the copied set. The insertion baseline is taken from the prepared candidate and compared after host wiring, after the note is attached, in the compiled snapshot and in both counterfactual snapshots.
+- **Edge refusal:** it requires both endpoints to be copied, Envelope `out` to Filter `cutoff_cv`, the exact field `target port/domain`, and the original EdgeId and endpoints in the receipt.
+- **Two-Envelope graph refusal:** the owner must be the destination patch, no active host Envelope is allowed, and at least two copied source Envelopes must be active. The Dual Envelope host graph is just the Sampler and two Amplifiers.
+- **Host Matrix:** the probe checks the single modulation record (mapped source LFO, host Filter `FILTER_CUTOFF`, Matrix owner, slot 0, depth 12) and that the Matrix is not in the copy mappings. The zero-amount counterfactual changes only that slot, which is asserted through the committed data. The difference threshold applies to both LFO cases and to the LFO control.
+- **Fresh host:** 12-TET root with 120 BPM (`fresh.rs:106`), seed 42 and unity master. The fixture's tuning and glide follow the destination. Control asset leases are inserted and checked exactly.
+- **Transport:** `TemplateRuntimeOutcome` and `TemplateInfluence` are externally tagged, so no internally tagged enum sits above `BipolarAmount`. Unknown fields are denied everywhere. The rejection test's `"slot_amount":0.25` token really appears in the compact inventory.
+- **Pinned scope:** only peaks and the observed differences are zeroed. The other fields, including digests, hosts, depth, frame counts and sorted dispositions, are compared.
+- **Inventory vs method:** the inventory matches the method's stated results (9 refusals, AM inert 4 and 5, 1+4 LFO nodes, 8,128 frames, the two difference values).
+- **Preset route:** the 68-case parent and probe still use `--exact` filters. `positive_control_package` delegates unchanged to `positive_control_package_from`.
+- **`crate_boundary.rs` pins:** they match the actual `#[path]` callers. `standalone_template_runtime_probe.rs` is the only new template helper that names Sound Core or `synth_modules`.

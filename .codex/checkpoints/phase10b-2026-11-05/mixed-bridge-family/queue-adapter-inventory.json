@@ -1,0 +1,26 @@
+{
+  "observed_unix_time": 1793862386.0057921,
+  "queue_impls": [
+    "crates/synth_project_v2/tests/support/owned_patch_mixed.rs:81:impl<T> MixedTransferQueue<T> for Queue<T> {",
+    "crates/synth_engine_v2/tests/mixed_transfer_rehearsal.rs:95:impl<T> MixedTransferQueue<T> for HostQueue<T> {",
+    "crates/synth_engine_v2/tests/mixed_transfer_rehearsal.rs:181:impl<T> MixedTransferQueue<T> for Tap<T> {",
+    "crates/synth_engine_v2/tests/mixed_source_bridge.rs:252:impl<T> MixedTransferQueue<T> for HostQueue<T> {",
+    "crates/synth_engine_v2/src/stream/mixed/transfer_tests.rs:47:impl<T> MixedTransferQueue<T> for Ring<T> {",
+    "crates/synth_engine_v2/src/stream/mixed/arm_storage/tests.rs:328:    impl<T> MixedTransferQueue<T> for Queue<T> {",
+    "crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests.rs:41:impl<T> MixedTransferQueue<T> for Ring<T> {",
+    "crates/synth_engine_v2/src/stream/mixed/reset/transfer_tests.rs:71:impl<T> MixedTransferQueue<T> for Ring<T> {",
+    "crates/pertylizer/src/lowering/mixed/queue.rs:6:impl<T> MixedTransferQueue<T> for Ring<T> {"
+  ],
+  "hashes": {
+    "crates/synth_project_v2/tests/support/owned_patch_mixed.rs": "191f42c82351816a4683e0342e625edc40c2622ca88ec0a0115e67de4de2d2c4",
+    "crates/synth_engine_v2/tests/mixed_transfer_rehearsal.rs": "4062015f8d3481d08a3a4d05245d22c54e969bddaa760431527b4265438f01db",
+    "crates/synth_engine_v2/tests/mixed_source_bridge.rs": "c7f98e0747be907766543c96741aa509019617a1ce6aab7f992558ee78b004c9",
+    "crates/synth_engine_v2/src/stream/mixed/transfer_tests.rs": "8e1a9bdab07372a14197462d22a2879f1348c00d421b9594f8d7fe7598aea08d",
+    "crates/synth_engine_v2/src/stream/mixed/arm_storage/tests.rs": "17821f5a2cb810a0eee1be176cc69cfcaf9d7e800aa4cdf4d5636be0b2252300",
+    "crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests.rs": "b8acc94d4391c87ac729db093bc285ff08eb1ed3fd0c5dee7f63c236e9dbb2e5",
+    "crates/synth_engine_v2/src/stream/mixed/reset/transfer_tests.rs": "a38a52f42750d2e5b9e38ef827d01c6f197902db57b19222f54f63012bbf89f6",
+    "crates/pertylizer/src/lowering/mixed/queue.rs": "95f6731d9285ce9d0e8f2e15c8cc4d8e7caee655f276585637116e18e5bf5dd9"
+  },
+  "no_new_production_dependencies": true,
+  "new_budget_capability_implemented": false
+}

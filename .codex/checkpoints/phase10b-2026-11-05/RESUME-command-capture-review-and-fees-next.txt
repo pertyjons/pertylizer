@@ -1,0 +1,130 @@
+FINAL CURRENT STATE 2026-11-05: PROGRESS. All current tests/gates/reviews
+terminal0; NO live reader/build/session to wait for. No commit/merge/push/release.
+Original rejected proof was repaired, focused accepted; actualappconsumer now uses
+ownedstamp factory andpassed independentseamreview +402tests/Clippy/MSRV.
+ALL10B goal ACTIVE, before10C-E. Publicgroupcompilefence remains; requiredtrue
+nativePCMtwoinstrumentpositive stillpreviouslyRED/no nativecompilerchange.
+Next concretework is bounded mixedtarget/source binding/owner fee populations
+below, then Nativewholeprojectintegration; do NOT substitute thisproof forfullgoal.
+Finalsourcehashes/logs/results saved. FullNative/backend/commit/projection/loan/
+productionplacement andall8exits stillrequired. Read below and priorcheckpoint.
+
+LATEST2026-11-05: ALL10Bactive, stopbefore10C-E. This turn concreteprogress:
+3actual softwarebridge/callback/rawcapture/lost-ack/reset witnesses +small
+PRODUCTION raw-owned epoch stamp API. No commit/stage/merge/push/release,
+manifest/shipping/persisted/wire/unsafe change orimplementationdelegation/Gemini.
+
+FIRST this, command-capture-repair-frame.txt and owned-stamp-consumer-frame.txt,
+exact6file paths command-capture-consumer-paths.json and FINALhashes
+source-hashes-command-capture-final.txt plus command-capture-current-results.json. Originalframe2files/oldhashes historical
+REJECTED proof, notqualified. Previous checkpoint at
+../phase10b-2026-11-04/RESUME-group-source-lifecycle-split-fees-next.txt preserves
+allfullgoal/actualPCMmanagedlifecycle/designV3/minters/quotes/remainingobligations.
+Previousgoalturn PROGRESS, not blocked. Userauthorized cargo clean completedprior
+turn183GiB; source/logs preserved, don'tredo finishedchecks becauseartifactsgone.
+
+CURRENT CODE/PROOF:
+New privateunitmodule transfer/bridge_tests/group_tests.rs includedexplicitpath
+fromexistingbridge_tests.rs. Actual private realgrouped fixture STILL firstasserts
+public compile VoiceGroupExecutionUnavailable thenreal lowerer. P0A1+B1 andP1A1+B1,
+2liveholds, selectedliveA. Actualbound MixedTargetAdmission+JoinedStream+
+arm_software_bridge with realSoftwareInputPair generations and actualhostRing
+command/result ports. Host serials comeexistingSourcefixture; nohardware/concurrent
+source/rawInputCaptureAudio claim. Rawowner actual serialSimulatedNoteRecorder.
+1 ActualHeapRb<SourceHandoff>6samekeypackets100..105, samepacket rawpublishfirst
+thenstage/pump/render/collect. ON100yes,ON101GroupIdentityno despiteBunused/2slots,
+OFF102first,ON103yesSAMEphysicalindex/newNoteIdentity,OFF104refusedtombstone,
+OFF105next. 0RTrender/rawpublishalloc/free,nonzerooutput,exactreports+1IdDrop0HoldDrop,
+allholds/liveidentitiesreleased. RawretainsALL6/3distinctPerformedIDs/FIFOlinks/
+nominaltimes+actualreportsinclrefusal. Stop+fencecannotsealuntilreportsresolved.
+2 Sameactualcallback, cache0or1realreport, actualjoinoriginalports accounts6/5
+UncollectedIDs exactlyonce. GENERIC rawclose afterjoin preservesrawComplete/
+allrecords+anyknownreport, marksremainingunknown. IMPORTANTno dataflow fromjoin
+intoGenericclose; this isNOTtypedjoinedrecovery/perpacketjoin-reconciliationAPI.
+That originalphrase wasoverbroad; Nativefinalsource-loan/ledgergatingstillrequired.
+3 RealrunningResetB448 oldacceptedON100+refusedON101 to freshrealgroupedplan/new
+PlanId/newSoundEpoch overSAMEsources. NewON540stagedwhileSealed, pumpwaits; real
+wrapperFading opens, OBSERVE oldplan+oldepoch BEFOREcommit (afterreceipt), then
+newplan+newepoch AFTERcommit. Oldoff560/561+newoff580 CREATED/PUBLISHED AFTERcommit.
+New production recorder.software_stamp derivesRAWepoch fromOWNexistingownerfield
+(noextra cache/body/fees), testhostrecordhelper nowhasNOepocharg. Actualpublish
+usingnewSoundEpoch explicitlyrefusesForeignEpoch withunchangedsourceSequence;
+properownerepochstamp works. All6rawrecordsretainoldRawEpoch acrossnewSoundEpoch.
+Initialreports matchedbypacketIDs, acceptedIdentity observedinactualOccurrence
+Soundingstate; exactoldhandleexpectedend assertedinrealreceipt+retiredclass.
+OnlynewON/newOFFforward; oldOFFs exactResetSplits. Oldowner unavailablewhilefading,
+actualcoldtake/joinclassifiesoldaccepted+refused, newbridgeendsclean. Rawstop+fence
+beforefuturemetadataresolution; run2variants retainingEXACTLY1actualnewreport OR
+1actualResetSplit, resultstillrefuses, onlylastresolutionsealsComplete.
+
+PRODUCTION METHOD: SimulatedNoteRecorder.software_stamp(nominal,origin), inexisting
+mixedfeatureimpl, refusesnonsoftwareowner Provenance, readonlyexistingepoch.
+Publish stillenforcesmode/sourceepoch/etc. NewunitprovesSoftwarevsFixtureprovenance,
+0alloc, unchangedsourceSequence; MSRVexecuted. Nolayout/fee/serializationchange.
+Identity/table.rs onlytestintrospection: oldCompiledpristinegetter delegates its
+oldbodytoRangeMinter helper; cfgtest+mixedLivegetterusesSAMEbody. ActualRigchecks
+bothactualspans2, bothpristine(0mint/live/retired,allFreegen0),actualpolicyPlanId,
+actualLiveA1/LiveB1/CompiledA1 grants,AdistinctB. Noone-index/no-policycounterexample.
+
+REVIEWS/FINAL CHECKS ALL TERMINAL; NO LIVE PROCESS:
+InitialClaude review session49399 process0 but4blocking+2minor rejected original
+proof. Read/reportedbefore repairs. Focusedreader session20591 terminal0 accepted
+all6repairs, no blockers, two optionalnotes. Wording corrected: compiledA positive
+PLANgrant andfreshcompiledspan observed, NOTdirectcompiledpolicyidentity. This
+wasnotneededforliveproducerfalsifier; prior compiledminter tests coverthatseparately.
+APIpublicsurface note resolved by REALappconsumer: pertylizer/src/lowering/mixed/
+recording.rs now obtainsstampfromself.recorder.software_stamp(at,origin) aftersame
+service(at), passes tosamepublish; dropsunusedCaptureStampimport. No fields/fees/
+feature/manifest/contracts changed. Parentcachedself.epochstillforarm/fence,
+immutablefromsameconstructorarg asrawowner. Actualseam independentreview session
+21212 terminal0 NOdefects, accepts pubAPIjustification andcorrectedwording; optional
+futurecache-driftnote isnotcurrentdefect, leftalone perstoppingrule.
+3reviewlogs copiedadjacent. Allnotes/findings reported beforeaction.
+
+Allcurrentterminal0:
+repairedbridge3(reset2variants)+stamp1; fullCoremixedlib1490pass/2oldignored;
+2mixedintegrations134pass/2oldignored; CoremixedClippy0warnings; Rust1.98bridge3+
+stamp1; featurelessgroup38; evidence0;Python52;fmt/diff/finalhash0.
+Actualheadlessapp v2-mixed-app: alltargetsClippy0warnings, lowering402pass/3oldignored,
+Rust1.98 check0. Core5codefiles unchanged duringappconsumeradd/focusedreview.
+Scope6finalhashes source-hashes-command-capture-final.txt; fullchangedRustsnapshot
+source-hashes-command-capture-final-all-rust.txt. Logs/resultsadjacent.
+No complete/core precommit repositorygate, no commit, no Native/project/whole10B
+acceptance. Sourcepublicgroupfence MUSTremain untilfullfees/sourcequalification.
+
+NEXT actualauthorizedwork:
+1 Allreaders/gates above completed. No pendingprocess. Preserve acceptedproof;
+retainNative/project/physical/unprovenloans exclusions, don't rerun oldchecks
+withoutnewchange/failure/concern.
+2 Finish fullmixedsource/binding/owner/header/packet/ingress/observation/old+newview
+fee populations BEFORE ticket/publicgroupenable. Concrete nextgap inspected:
+host/mixed_targets.rs build_partition uses BTreeMap/BTreeSet and growingVecs for
+roles/nodes/rows/restorationgroups, lacksbeforeallocationquote. Plan ownsflat
+MixedInstancePartition metadata9Vecs. BindingoriginalpartitionArc clonedinto
+renderer+control+audio:3retainedindependentfullviews. ControllersArc clonedcontrol+
+audio:2fullviews. MixedStreamControl.open has actual2-source minterquote fromprior
+turn, but planviews/fullpartition/controllers/tokens/ended etc still need complete
+purequotes and actualretainedaccessors beforeNativeledger. Replaceunboundedcold
+scratch/growth with checkedfixedcapacityarrays+purebounds ifneeded; preserveexact
+sourceadmission/diagnosticorder/instancepartition semantics andtestagainstfrozen
+parent. No arbitrary stdcollectiongrowthformula asportablequote. Hostqueues are
+opaquegenerictraits: theiractualimplementations/parents mustquoteownringbacking,
+can'tinferbytesfromcapacityalone. Profiles/renderer/publication separatequotes.
+3 OnlyafterfullCore source/lifecycle/fees+independentreview removepublicgroup
+compilefence. Preserve explicitunsupportedgroupstealing/continuation. Do NOT
+remove/conditionalize fence justto getrequirednativepositivegreen beforequalification.
+4 NativeONEwholeprojectgraph/plan/mergedexactstream/owningsession/reset/retirement,
+postsumMasterONCE, allinstruments/placements/stableIDs/tunings/sharedvalidsamplebank,
+allIR/source/nativeconstruction+retentionfees beforeticket. Requiredtrue recorded
+PCMassetpositive STILLpreviousRED at Track24secondinstrumentdevbindingrefusal;
+notrerun/changedthisturn. Pairedactualsignalvszerocontrol+lateroriginalprobeBOTH
+mustpass, noignore/expectedrefusal/filter/mute/independentlymasteredsumworkaround.
+Emptyproject/firstrecordingfromempty alsomustbeactualsilence/change, notoldmusic.
+5 ALL8master10Bexits, fulloperations/adapters/V1projection/immutablerevisionreads+
+telemetry, actualNativeNotes/projection/recovery+PCMrecovery/arbitraryreplaceoverdub,
+concretepinnedjobs+symbolicdomain+PRODUCTIONplacement(currentcompiler/backenddevonly),
+finalcompleterepo/MSRVgate+independentcode/evidencereviews+requirementaudit.
+Productionmanifest/shippingedgeproposal stillcandidate/unapproved; prepareconcrete
+reviewablecode BEFORE requiredspecificedgeapprovalquestion. PlentyCore/devwork
+remainsauthorized. No10Chistory/dirty/save,10Dcodec,10Eprotocolmigration. Recording
+recoverywithin10Bstillrequired. GoalACTIVE; no genuineblock, no goalstatusupdate.

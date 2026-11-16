@@ -1,0 +1,106 @@
+AUTHOR FRAME V2 — replaces the first sharing frame, whose five holes were reported.
+No sharing implementation, native capture, production placement or phase exit is
+accepted. The problem remains: active fatal reporting and retained recording
+evidence need the same historical acknowledgement facts concurrently.
+
+1. Keep the unique report capability, separate read observations.
+ConfirmedActivation remains private-fielded, non-Clone, uniquely owned and the
+payload of RuntimeCollection::Unavailable. Rows NEVER own that type. No Arc is
+put around the report capability, so a row cannot report unavailability and no
+new constructor/conversion from a view back to ConfirmedActivation exists.
+
+Add ActiveConfirmation (also non-Clone): the original ConfirmedActivation plus
+one ConfirmationView over immutable shared observation facts. Its constructor
+CONSUMES the original notice, copies only its read facts (owner/session/full Work)
+into a shared observation once, and retains the unique notice. Only actual
+NativeBackend runtime_confirmed may create its certified active carrier, AFTER
+real receipt/plan/epoch/private-P-seal qualification. ActiveConfirmation::into_notice
+consumes that carrier, returns the same original report capability and drops the
+active read view. Unavailable therefore empties the backend active slot exactly
+once by type and code, without waiting for rows. Unqualified still returns the
+unique notice/diagnostic synchronously; no read body is constructed for it.
+
+ConfirmationView wraps a private Arc of READ FACTS, not a report/native-source
+capability. It exposes owner/session/sequence/revision/matches/same_observation
+(Arc pointer equality), and Clone may retain that SAME immutable body. It has no
+public arbitrary-facts constructor. RecordedPcmEvidence::confirmation changes to
+return &ConfirmationView; AudioArmContext's existing read comparisons keep their
+meaning. Ordinary synthetic/legacy fixtures use an explicitly UNBOOKED carrier
+constructor from a real coordinator notice, just as RuntimeDiagnostics::new is
+unbooked. That supplies no native-source certification. All local fixtures change.
+
+2. The shared read body owns its own byte loan through the LAST reader.
+Add a distinct RuntimeConfirmationReservation / confirmation-byte/member bucket
+to the existing SAME RuntimeStorage pool (not a program slot or misnamed diagnostic
+loan). The native activation's ConfirmationGrant includes a reserved read-body
+grant AND its existing fatal diagnostic buffer BEFORE taking the token. On real
+qualification, the loan MOVES INTO the Arc read body and remains there until its
+last view drops, after the facts/owner identity. Pure price composes supported
+Arc header + actual read-body/loan header + independent owner-identity body;
+carrier/view wrapper headers are separately priced. Constructor verifies grant
+amount and same ledger; native evidence refuses an unbooked/wrong-ledger view.
+Failure before body construction refunds unused grant; no allocator/OS guarantee.
+
+This uses the already accepted RuntimeFailure shared-body lifetime pattern.
+Every independent PROGRAM/PCM/SNAPSHOT view still pays its full existing price;
+there is no sharing discount there. The one immutable read observation has one
+non-duplicable data loan which follows all its read-only clones. This explicitly
+replaces V1's insufficient outside-only body fees. Caller clones can outlive the
+backend: they remain charged automatically and cannot report or arm a source.
+No Arc field is publicly exposed. No clone/allocation/final drop occurs on the
+native RT path. Drop ordering keeps data/owner identities before their loan.
+
+programs_released allows both diagnostic and confirmation-only loans, is_empty
+does not. Native runtime can end with paid historical read observations alive;
+those observations hold no Core, P, raw take or source fence. Their charge stays
+visible until the final reader. This is different from a retained recording row.
+
+3. Common projection floor + exact original row provenance.
+OwnedAudioProjection::minimum_retained_bytes additionally includes the full
+shared-confirmation backing bound for ONE view, beyond source pin/PCM/sizeof<E>.
+This conservative logical per-projection fee remains separate from the physical
+shared-body loan, so underdeclaring a view cannot pass the common floor. Update
+synthetic evidence_bytes to compose that helper, not only Arc<()> identity size.
+Test refusal when exactly that view fee is omitted; no all-remaining-budget loan.
+
+At successful actual native arm, the registered source slot stores the ORIGINAL
+ConfirmationView, owner/session/sequence/revision, actual prepared plan/epoch,
+window/format and immutable source snapshot/map association. The slot is minted
+only after real Core preparation/attachment, under the prospective row grant.
+Native evidence construction MUST take the slot's stored view (not current active
+status), require same_observation with the arm-time view, require matching complete
+owner/session/sequence/revision, AND match actual PreparedPcmCapture.plan_id,
+window.epoch, window/format and registered source identity. It never substitutes
+a same-revision later recompilation. A2 at the same revision but a new sequence/
+plan/epoch must fail if used for a row armed under A1; raw row remains retained.
+Generic trait implementation/revision equality is NOT native certification.
+
+4. Registration/rebind invariant names every backend holder.
+Every accepted source has exactly one bounded registered slot, keyed by backend
+take identity (not vector position or canonical row generation). The slot owns
+its source view and raw attachment/retention association regardless of status:
+armed, capturing, terminal-but-attached, detached, projected or committed-but-not-
+disposed. There is no separate hidden backend row-view cache. retained_count
+counts ALL such slots, not only cold raw cells; has_active_capture reads actual
+source activity. Source disposal drops data/view before refund/row removal.
+Every backend-held view is either the active carrier, an in-progress confirmation
+grant (unresolved gate), or one of those counted slots/projections. No other cache.
+
+preflight_runtime_bind and reconstruction inspect actual slot count/activity and
+all unresolved confirmation/native states before any reset. Any registered slot,
+including metadata-only/terminal/projected/committed, blocks bind/new owner even
+after native runtime end. Ordinary EXTERNAL read-only metadata views need not block
+bind once all native/recording owners are gone: they stay charged, expose no report
+capability and cannot restore source authority. Beginning a new session still
+goes through RecordingOwner.can_close plus native bind preflight. Old view/session
+checks remain exact; old read metadata is never a source registration.
+
+Falsifiers: view -> report conversion or another unique notice minted; source
+certification from a read clone alone; current-view substitution for original row;
+same-revision A2 accepted for A1 data; last-reader refund too early; wrong/unbooked
+native body accepted; underdeclared projection accepted; hidden view/raw holder
+survives bind reset; RT ownership/refcount/loan change; raw data lost at runtime end.
+Tests must cover active-slot empty after report, report while row/view held, final
+reader after owner drop, stale/foreign/old-session facts, exact view-fee omission,
+all registered slot statuses at reconstruction, and actual source/epoch/capture
+provenance. Actual capture implementation and ALL remaining 10B stay required.

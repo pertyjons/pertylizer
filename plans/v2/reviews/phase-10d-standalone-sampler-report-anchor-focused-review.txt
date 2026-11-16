@@ -1,0 +1,37 @@
+I found no unresolved defect in A, B or C; all three repairs hold. This was a read-only reread with no shell, so I didn't run any tests or gates, and I compared `matrix/nodes/reporting.rs` against the HEAD text you supplied rather than through `git diff`.
+
+## A. Missing positional Sampler parameters: holds
+- **The rejection needs a present object and an immediate child.** In `sampler/standalone.rs:98-122`, a default-route value is rejected only if all three hold:
+  - `parameters` is present and starts with `{`;
+  - the event's pointer parent is exactly that `parameters` path;
+  - the value at the event coordinate starts with `{` or `[`.
+- **The fallback anchor no longer qualifies.** When the parameters element is missing, `sampler/nodes.rs:388-393` still anchors the default event at the module record, but `value(&parameters)` is `None`, so nothing is rejected. The earlier falsifier `["sam-1","sampler",[0,0],""]` now produces no omission rows under the module.
+- **The other paths stay correct:**
+  - An object with no `sample_select` points at a missing value, so nothing is rejected.
+  - A non-object pool fails the parent check; it gets only its own single `InvalidValue` row (lines 77-90).
+  - A compound value under an object pool (positional `/N/4` included) is still rejected through the parent check.
+  - Default routes come only from a decode failure or from no events (`reference.rs:33-46`, `nodes.rs:351-359`), and the decode-failure path has no additive fields, so it can't overlap the `UnknownField` rows.
+- **Controls:**
+  - `captured/tests.rs:385-406` confirms the original report has no omission under `/modules/1/`. Dropping any of `/modules/1/0`, `/1/1` or `/1/2/0` then gives `ReportError::Coverage`, so the missing anchor can't cover the real fields.
+  - Control case 19 checks the end-to-end Patch and template paths for the same thing.
+
+## B. Matrix with non-object parameters: holds
+- **One emitter.** `graph_parts/reporting.rs:185-189` now skips every `ModuleParameters::Matrix`. The loss comes only from `MatrixNodeTrace` (`matrix/nodes/reporting.rs:213-232`), through `record_interpreted`.
+- **The skip loses nothing.** `MatrixObjectDisposition::Invalid` means exactly "present but not an object" (`matrix/values.rs:195-199`), which is the graph's old condition. A missing pool is `Missing`, so `graph_field_anchor` never falls back to the module record here, and A's problem can't happen.
+- **Plain profile unchanged.** Without a captured pair, `record_interpreted` just calls `record(path, action)` (`report.rs:799-812`), which is what the HEAD text does.
+- **Control.** Case 20 asserts exactly one omission each at `/modules/2/parameters` and `/modules/2/parameters/0/bad`.
+
+## C. All-invalid tags array: holds
+- **The element census disposes each element once.** In `metadata.rs:309-327`, each bad element gets one `InvalidValue` row, which `record_interpreted` expands to that element's leaves.
+- **No second loss row for arrays.** `rejected_compound` (`report.rs:850-857`) returns early for any `/tags` array, so it adds nothing more.
+- **The other tag shapes:**
+  - Non-array tags still get their single `/tags` loss row (controls 0, 8 and 9).
+  - An empty array never reaches `rejected_compound`, because it keeps normalization `None` (control 6).
+  - A mixed array returns before the `NativeDefault` path.
+  - Both the Patch and template callers pass `/tags` as the destination.
+- **Controls.** Cases 21 and 22 assert exactly one omission at `/tags/0` and at `/tags/0/a`.
+
+## Plan consistency
+The focused-reread paragraph in `phase-10d-standalone-sampler-report-work.md:315-328` matches the code. The positional fault control drops only three of the five real leaves, which is enough to prove the coverage refusal. That isn't a defect.
+
+Repository gates, the builtin corpus checks and Phase 10D acceptance are still unclaimed.

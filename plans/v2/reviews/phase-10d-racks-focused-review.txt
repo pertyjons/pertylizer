@@ -1,0 +1,45 @@
+I found one blocking regression and one low-severity defect. Repairs 1, 4 and 5 hold. Repairs 2 and 3 pick the right native structure, but the new report rows from repair 3 are refused by the existing report validator. I only read code; I ran no tests or gates.
+
+## Defects
+
+**1. Blocking: the new missing-link rows are refused, so any rack with an omitted stage after position 0 fails its report**
+
+- **Where:** `racks.rs:341-352` (`missing_link`), checked against `report.rs:1074-1083`.
+- **What happens:** `missing_link` records a `Normalized { reason: NativeAbsence }` row whose destination is `/note_graphs/{i}/edges`. The validator requires every `NativeAbsence` row to resolve to `null`. `edges` is a plain `Vec<NoteGridEdge>` (`note_grid.rs:481`), so it always resolves to an array such as `[]` or `[{…}]`. `record()` returns `ReportError::Field`, `emit_report` rejects the builder, and `finish()` fails.
+- **Trigger:** any rack where a stage after position 0 follows an omitted stage, or is itself omitted. Examples:
+  - `[{"Humanize":{}},{"Future":{}}]`
+  - `[{"Future":{}},{"Chord":{}}]`
+  - `[{"Future":{}},{"Future":{}}]`
+  - the existing `[Humanize, Future, Chord, Arpeggiator]`
+
+  Only `[{"Future":{}}]` avoids the problem.
+- **Consequences:**
+  - `unsupported_stages_and_incident_adjacencies_are_omitted_without_a_bridge` should panic in `emit(...).unwrap()`, both in its main case and in three of its four loop cases. The `project_racks` line in `crate_boundary.rs` that expects 8 passing tests will therefore also fail.
+  - This contradicts "no report wire/schema change": the current validator does not accept this use of `NativeAbsence`.
+  - The prefix, trailing and all-stage omission scenarios that repair 2 adds can't produce a finished report.
+- **Fix direction:** keep a separate disposition at the stage coordinate, but use a reason the current validator accepts for a non-null destination. One option is a named `NativeDefault` or `SourceType` policy on `/edges`. The other is to change the validator, which is a report-contract change that needs approval.
+
+**2. Low: one policy ID covers a V1 default, a V1 null and a native repair**
+
+- **Where:** `patterns.rs:487-498`.
+- **What happens:** when the pattern has a rack, the `note_graph` row has three reasons:
+  - missing → `SourceDefault`
+  - `null` → `SourceType`
+  - any other invalid value (`"bad"`, `-1`, `4294967296`) → `SourceRepair`
+
+  All three use the policy `v1_pattern_source_absence_then_retired_rack_v1`. V1 has no source-absence rule for an invalid value; its decoder rejects the field.
+- **Inconsistency with existing practice:** the arrangement and track producers give the repair case its own native-named policy (`arrangement/reporting.rs:52-61` uses `native_empty_arrangement_then_derived_placements_v1`). ADR-0102 also requires a named source or native policy for each default.
+- **Trigger:** `"processors":[{"Chord":{}}],"note_graph":"bad"` produces a `SourceRepair` row whose policy claims a V1 source-absence rule.
+
+## Repairs confirmed
+- **Repair 1:** the classifications are right: missing is `SourceDefault`, matching the no-rack `absent_block` path, and `null` is `SourceType`.
+- **Repair 2:** `output` now becomes `Source` whenever the last stage is omitted, and the `NativeDefault` row on `/output` has a non-null destination, so the validator accepts it. A middle omission still doesn't bridge. These checks don't apply to emission, which defect 1 blocks.
+- **Repair 3:** the always-true `!nodes.is_empty()` guard is gone. The `stage.source != source.member("0")` test correctly detects "the previous stage was omitted", and the two paths match.
+- **Repair 4:** `preflight_relations` runs before `racks::prepare`. It checks pattern `note_graph`, non-empty `automation`, and `note_graph` on each unique note. Nothing in `pattern()` or `note()` can return `RelationsPending` after allocation; the later checks there can no longer fire. The test compares the batch snapshot on all three refusals.
+- **Repair 5:** `SourceVariant` behaves like serde_json's externally tagged unit variants:
+  - it accepts a string, or a single-entry map whose value is `null`;
+  - it rejects an empty map, a second key, or a value that isn't `null`;
+  - a wrong value is rejected at its first token, so oversized content is never read in full.
+
+  `payload_preflight` checks the field-count limit on `direction`, `mode` and `velocity` before any filtering, and array values have their extra entries counted as unknown fields rather than refused. The positional test checks the map form against the actual V1 `NoteProcessor` decoder.
+- **Test driver:** the eight `project_racks` names pinned in `crate_boundary.rs` match the eight tests in the file.

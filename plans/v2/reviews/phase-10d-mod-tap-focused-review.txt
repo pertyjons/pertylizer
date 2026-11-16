@@ -1,0 +1,39 @@
+I found no defects in this scope. All five findings in `phase-10d-mod-tap-review.txt` are repaired, and every point you asked me to check holds. I ran nothing, so this is from reading the code, tests and records. I didn't open `.codex/` or `scripts.rs`.
+
+**Unbound track taps are kept.** In `taps.rs:36-69`, a track the converter keeps (an `InstrumentTrack`) that has no instrument, or whose instrument isn't in the candidate, still becomes a `TrackSourceChannel` at `PreFader`. It gets the SourceType `v1_mod_grid_prefader_tap_intent_v1` row, an extra `native_mod_grid_tap_unbound_source_channel` diagnostic, and the shared delay/follower/mute/click diagnostic.
+- Native validation only requires the target to be an instrument track (`document.rs:853-859`), and V1 reads 0.0 when the instrument is missing. Keeping the tap is therefore the behaviour ADR-0102 asks for.
+- Omission happens only in `targets::track`:
+  - undeclared, ambiguous or absent-pool tracks → InvalidIdentity
+  - unavailable pool, or a reserved track that was later dropped → DependentOmission
+  - missing or undecodable source → InvalidValue
+- Case 5 in `project_mod_grids.rs:790-811` (fixture track has `instrument: None`) keeps the node and both cables and has no node omission. Cases 3, 4 and 6 cover undeclared, dropped and ambiguous tracks. The shadowed later writer stays omitted in every omission case.
+- The diagnostic stays accurate when the report is written, because `reporting.rs:21-31` checks that the captured instrument tracks and instruments are unchanged.
+
+**Array sources no longer get fake UnknownField rows.** UnknownField rows are now reported only when the source is an object (`taps.rs:26-30`). An array still gets its size limit checked during preflight (`source.rs:171-175`), but that check emits no rows. Case 8 asserts there are no UnknownField rows under `/source/`, and case 7 still reports the unknown object member.
+
+**The ledger and the typed witness match the code.**
+- The `AudioTap.source` row is now a `field_address` at `/audio_tap/source/point/owner/bus`. Its witness, `mod.audio_tap.master`, is parsed into the real `ModGridConfig` type, written back out, and the address is checked against the result.
+- Both positions are listed as unqualified targets (`track_tap_position`, `master_tap_position`). Their wording names SourceType and the policy, and makes no claim about execution.
+- The Python checker and its unit test are consistent with this: `master_tap_position` is in its list of unqualified targets, and a test rejects reverting the row to the old `legacy_master_tap` gap. Neither file appears in the git status you pasted, so check that they are included when you commit.
+
+**The positive Track tap uses the non-first track.**
+- In the shared source fixture, track 1 uses instrument 9 and track 2 uses instrument 7, and the tap targets track 2.
+- The composition test runs both 1.0 and 1.1 and asserts that `nodes[9]` taps `tracks[1]` (`project_root_composition.rs:453-455`). A converter that bound to the first track would fail this.
+- The app oracle confirms with the actual V1 decoder that the tapped track is bound to instrument 7.
+
+**All four mutations are rejected, in both versions.** Each one changes the candidate after preparation, validates it, and then requires the Mod Grid trace's report emission to fail and the report to stay unfinishable.
+
+| Mutation | What catches it |
+|---|---|
+| Tapped track's instrument changed | instrument-track comparison |
+| Tapped instrument's contents changed (name) | instrument comparison |
+| Master `BusId` swapped with a return bus | `master.id` check |
+| Tap's track reference changed | `Projection` graph equality |
+
+None of the other trace checks would catch these changes, so each control really tests its own check.
+
+**The work record matches the code.** The revised frame and the repair paragraph describe what the code does. The earlier "initial implementation" paragraph still says a tap needs an actual retained instrument, but that is the dated history that the repair paragraph explicitly replaces.
+
+These are minor, not defects:
+- Case 5 doesn't directly assert the SourceType row or the native track reference value. Both are implied, because the fixture has only one track and native validation requires an instrument track.
+- The mutation runs emit only the Mod Grid trace and don't check the error kind. Each mutation is caught only by its intended check, so a Mod Grid-only baseline run isn't needed.

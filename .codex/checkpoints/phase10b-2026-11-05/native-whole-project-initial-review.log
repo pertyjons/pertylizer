@@ -1,0 +1,41 @@
+I found no assembly bug in the code itself. The problem is the tests: they can't catch the failures the frame lists, so I wouldn't accept the routing, scope and sample-relocation claims as verified yet. I reviewed the three declared paths only, and `owned_patch.rs` only against the pre-edit snapshot. I had no shell tool, so I ran no tests, clippy or gates.
+
+## Blocking: the tests can't falsify the frame's own claims
+
+**B1. The raw project graph is never checked by the engine.** `prepare` builds the graph and only calls `quote.core.check_graph(&ir)`. That checks entry counts against the quote; it does not check graph semantics (see the doc comment at `native.rs:141-142`). No test sends `raw.ir` through `synth_engine_v2::validate::validate` or `compile_core`. So none of these is tested:
+- the engine's voice-group declaration checks (`voice_groups.rs:146-256`: missing group, maximum mismatch, producer capacity);
+- the rule against cables between different voice scopes;
+- one channel strip per channel tag, and a single `Output`.
+
+`compile_with_preparation` runs validation, latency analysis and the resource preflight before it reaches the `VoiceGroupExecutionUnavailable` fence (`compile.rs:304-368`). A test that expects exactly that error would close this gap without weakening the fence.
+
+Related: `prepare` calls the engine quote's `check_graph` directly. That bypasses the test-only cross-check in `NativeCoreStorageQuote::check_graph` (`owned_patch_core_storage.rs:82-92`), so the whole-project Core quote is never compared with `CompilationStorageQuote::for_graph` for the actual merged graph.
+
+**B2. The fixture can't detect cross-instrument misbinding.**
+- **Sampler-to-map links are never checked.** `whole_project_distinct_pcm_is_relocated_and_each_zone_keeps_its_resource` inspects `raw.ir.maps()` by position only. It never reads a Sampler node's `map` field. If `map_base` were dropped (`owned_patch_project_graph.rs:653-657`) and both samplers pointed at map 0, every test would still pass.
+- **Tuning and mix values are identical across instruments.** `second_instrument` clones instrument 0, including its tuning selection, track mix, channel mix and sampler parameters. Registering instrument 0's tuning under both scopes, or swapping track or channel values, would go unnoticed. `assert_whole_project` only checks that a tuning exists for each scope.
+- **Sum wiring is checked by count only.** The test asserts 2 edges into the sum and 1 out. It doesn't check that the inputs are each instrument's channel output or that the output goes to the first master node.
+- **Several paths are never exercised:**
+  - modulation relocation (the fixture has none, and `assert!(raw.modulations.is_empty())` pins that);
+  - the `V1Saturation` policy, with its extra master limiter and per-channel limiter;
+  - non-empty channel inserts or master effects. `second_instrument` doesn't reallocate insert node IDs, so this fixture only works with empty inserts.
+- **The storage test is loose.** The construction bound includes the full unrun Core construction plus four times the PCM total, and the retained bound includes Core's retained figure. A missing raw-assembly term would still pass the `<=` checks.
+
+## Non-blocking
+
+1. **Error order changed in the single-instrument wrapper.** Core compilation now runs after the lowered-node, edge, modulation, matrix and disposition copies and the `modulation record count` check. Before, it ran ahead of them. On valid input those steps can only fail on allocation or capacity, so ordinary refusals are unchanged. Under allocation failure, though, a storage `Fault` now wins over a Core `CompileError`. Peak memory is also ordered differently (Core runs while the metadata arrays are live). The composed `price()` is a sum, so it still covers that. The gate result and single Core entry count are preserved.
+2. **Later instruments' master copies are dropped without a check.** Every global-scope node, edge and binding from instruments after the first is discarded (`owned_patch_project_graph.rs:637`, `:691-695`, `:720-736`), on the assumption that each copy matches the first instrument's master chain and master input. That holds today because the master comes only from snapshot data, but nothing checks it. The `if let Some(..) = remap.get(..)` filter also applies to the first instrument, which would turn a future relocation bug into silent loss of an authored or derived binding instead of a refusal.
+3. **Structural problems are reported as arithmetic overflow.** Several of them use `Fault::Overflow`: "multiple instrument outputs", "missing instrument output", "missing project master input", "conflicting project node identities", "project sample reference", "duplicate part node address" and "project modulation metadata". They should get their own error variants. None is reachable from the current lowerer's output.
+4. **Two inaccurate messages.**
+   - The test message "authored sampler maps remain distinct" is wrong for `grouped()`: both instruments' samplers point at the same authored map, and the two graph maps are per-instrument copies of it.
+   - The comment "This quote reserves Core as well" describes a price; nothing is reserved.
+
+## Checked and found sound (by reading only)
+- Instruments are iterated by canonical ID with deduplication; the reorder test is a real falsifier for identity order.
+- Each graph node gets a unique address; logical and derived identities are carried over, duplicates refuse, and there is exactly one master-input sum.
+- Voice scopes become per-instrument; channel tags are compile-time grouping keys, not persistent identities, so using instrument order for them is acceptable.
+- Sample-map zones are copied field by field, which covers every `SampleZone` field and the selection policy. PCM is deduplicated by bit-exact content.
+- The PCM upper bound is checked without allocation before anything is decoded.
+- Declarations keep the single path's settings (no voice stealing, default compensation).
+- The wrapper still compiles exactly once and resolves its gate.
+- Nothing is wired to `NativeProgram`. No new shipping dependency, manifest, persisted format, `unsafe` code or request filtering was introduced, and nothing claims the full PCM positive or all of Phase 10B.

@@ -259,6 +259,29 @@ fn second_instrument(data: &mut ProjectCandidate) {
     data.allocation = batch.candidate_snapshot(&authority).unwrap();
 }
 
+#[test]
+fn differing_rate_material_upper_bound_refuses_before_any_allocation() {
+    let snapshot = grouped();
+    let selected = requests(&snapshot);
+    let mut limits = limits();
+    limits.pcm_profile = synth_project_v2::assets::PcmPreparationProfile::linear_clamped_v1(
+        synth_core::audio::DeviceSampleRate::DVD_QUALITY,
+    )
+    .unwrap();
+    let input = ProjectBindings::prepare(&snapshot, &selected, &limits).unwrap();
+    // Two authored one-zone instruments, each with 4096 mono source frames:
+    // ceil(4096 * 48000 / 44100) = 4459 output frames, four bytes per scalar.
+    let required = 2 * 4459 * 4;
+    let measured = allocation_counter::measure(|| {
+        assert!(
+            matches!(check_pcm_upper_bound(input, PreparedBytes::measured(required - 1), limits.pcm_profile), Err(Fault::ProjectPcmUpperBound { required: actual, limit }) if actual.get() == required && limit.get() == required - 1)
+        );
+        check_pcm_upper_bound(input, PreparedBytes::measured(required), limits.pcm_profile)
+            .unwrap();
+    });
+    assert_eq!(measured.count_total, 0);
+}
+
 fn grouped() -> ProjectSnapshot {
     let (mut data, assets) = fixture();
     second_instrument(&mut data);
@@ -476,7 +499,7 @@ fn whole_project_pcm_material_limit_is_checked_without_allocating_and_deduplicat
     );
     limits.pcm = PreparedBytes::measured(16_384);
     let measured = allocation_counter::measure(|| {
-        check_pcm_upper_bound(input, limits.pcm).unwrap();
+        check_pcm_upper_bound(input, limits.pcm, limits.pcm_profile).unwrap();
     });
     assert_eq!(measured.count_total, 0);
     let raw = prepare(
@@ -735,69 +758,84 @@ fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_comp
     let snapshot = grouped();
     let selected = requests(&snapshot);
     let before = serde_json::to_string(snapshot.document()).unwrap();
-    for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
-        let mut quoted = None;
-        let measured = allocation_counter::measure(|| {
-            quoted = Some(
-                NativeProgramStorageQuote::for_input(&snapshot, &selected, limits(), policy)
-                    .unwrap(),
-            );
-        });
-        assert_eq!(measured.count_total, 0);
-        let quote = quoted.unwrap();
-        let required = quote.reservation_bytes().unwrap();
-        let storage = RuntimeStorage::new(RuntimeStorageLimits {
-            bytes: RuntimeBytes::new(required.as_u64() - 1),
-            programs: RuntimeProgramLimit::try_new(3).unwrap(),
-        });
-        let (refused, entries) = core_storage::hooks::with(None, false, || {
-            ManagedNativeProgram::compile(
-                &storage,
-                &snapshot,
-                &selected,
-                profile(),
-                limits(),
-                policy,
+    for rate in [44_100, 48_000, 96_000] {
+        let target = HostProfile::harness(
+            synth_engine_v2::quantities::SampleRate::new(
+                synth_core::audio::DeviceSampleRate::new(rate).as_f32(),
             )
-        });
-        assert!(matches!(refused, Err(ProgramStorageError::Reservation(_))));
-        assert_eq!(entries, 0);
-        assert!(storage.snapshot().is_empty());
-        let storage = RuntimeStorage::new(RuntimeStorageLimits {
-            bytes: required,
-            programs: RuntimeProgramLimit::try_new(3).unwrap(),
-        });
-        let mut result = None;
-        let measured = allocation_counter::measure(|| {
-            result = Some(core_storage::hooks::with(None, false, || {
+            .unwrap(),
+            synth_engine_v2::time::FrameCount::new(256),
+            synth_engine_v2::quantities::ChannelLayout::Stereo,
+        )
+        .unwrap()
+        .with_sampler_selection(profile().limits().sampler_selection().unwrap());
+        let mut rate_limits = limits();
+        rate_limits.pcm = PreparedBytes::measured(128_000);
+        rate_limits.pcm_profile = sampler_core_bridge::preparation_profile(target).unwrap();
+        for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
+            let mut quoted = None;
+            let measured = allocation_counter::measure(|| {
+                quoted = Some(
+                    NativeProgramStorageQuote::for_input(&snapshot, &selected, rate_limits, policy)
+                        .unwrap(),
+                );
+            });
+            assert_eq!(measured.count_total, 0);
+            let quote = quoted.unwrap();
+            let required = quote.reservation_bytes().unwrap();
+            let storage = RuntimeStorage::new(RuntimeStorageLimits {
+                bytes: RuntimeBytes::new(required.as_u64() - 1),
+                programs: RuntimeProgramLimit::try_new(3).unwrap(),
+            });
+            let (refused, entries) = core_storage::hooks::with(None, false, || {
                 ManagedNativeProgram::compile(
                     &storage,
                     &snapshot,
                     &selected,
-                    profile(),
-                    limits(),
+                    target,
+                    rate_limits,
                     policy,
                 )
-            }));
-        });
-        let (managed, entries) = result.unwrap();
-        let managed = managed.unwrap();
-        assert_eq!(
-            entries, 1,
-            "there must be one whole-project Core invocation"
-        );
-        assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
-        assert!(
-            u64::try_from(measured.bytes_current).unwrap()
-                <= quote.retained_backing_bound().as_u64()
-        );
-        assert_eq!(managed.charged_bytes(), required);
-        assert_eq!(managed.requests(), selected);
-        assert_eq!(managed.capture().revision(), snapshot.revision());
-        // This is a price/custody/entry-count witness. It makes no assertion that
-        // a grouped render plan is admitted while the public Core fence remains.
-        drop(managed);
-        assert!(storage.snapshot().is_empty());
+            });
+            assert!(matches!(refused, Err(ProgramStorageError::Reservation(_))));
+            assert_eq!(entries, 0);
+            assert!(storage.snapshot().is_empty());
+            let storage = RuntimeStorage::new(RuntimeStorageLimits {
+                bytes: required,
+                programs: RuntimeProgramLimit::try_new(3).unwrap(),
+            });
+            let mut result = None;
+            let measured = allocation_counter::measure(|| {
+                result = Some(core_storage::hooks::with(None, false, || {
+                    ManagedNativeProgram::compile(
+                        &storage,
+                        &snapshot,
+                        &selected,
+                        target,
+                        rate_limits,
+                        policy,
+                    )
+                }));
+            });
+            let (managed, entries) = result.unwrap();
+            let managed = managed.unwrap();
+            assert_eq!(
+                entries, 1,
+                "there must be one whole-project Core invocation"
+            );
+            assert!(measured.bytes_max <= quote.construction_backing_bound().as_u64());
+            assert!(
+                u64::try_from(measured.bytes_current).unwrap()
+                    <= quote.retained_backing_bound().as_u64()
+            );
+            assert_eq!(managed.charged_bytes(), required);
+            assert_eq!(managed.requests(), selected);
+            assert_eq!(managed.capture().revision(), snapshot.revision());
+            // This is a price/custody/entry-count witness. It makes no assertion that
+            // a grouped render plan is admitted while the public Core fence remains.
+            drop(managed);
+            assert!(storage.snapshot().is_empty());
+        }
     }
     assert_eq!(serde_json::to_string(snapshot.document()).unwrap(), before);
 }

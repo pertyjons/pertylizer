@@ -1,0 +1,22 @@
+Phase 10D return-owner/unknown-field report repair and operation registration
+Status: Five reviewed paths promoted; subsequent full 19-command core passed.
+Frozen input: phase-10d-owner-loss-source.sha256
+Exact delta: phase-10d-owner-loss-repair.patch
+Production review: phase-10d-owner-loss-review.txt (no blocking defect)
+Registration review: phase-10d-owner-loss-inventory-review.txt (no blocking defect)
+
+Isolated checks: 44 complete controls, 27 component controls and six actual
+corpus controls passed. After correcting the exact operation registry, the full
+Model run passed 1923 tests across 106 result suites with five ignored and no
+failures; Clippy and formatting pass. The registry adds only track_set:1,
+return_set:1 and instruments:1->2 for already reviewed operations.
+
+Five input hashes were checked; recomputed main-to-isolated delta matched the
+reviewed patch exactly. Four existing files were backed up and the new module
+was absent. Five copied paths match frozen hashes afterward. No unrelated Rust,
+manifest, dependency, native schema or format changed. No staging/commit/merge
+or push occurred. The old 19-command passing receipt excludes these repairs;
+the later main attempt was stopped after its separately verified inventory
+failure. The subsequent complete core run passed; see phase-10d-owner-loss-core-result.txt.
+The isolated enum repair and full 32-command gate are excluded; original 10D remains.
+Backup: /home/per/.cache/pertylizer-10d-owner-loss-promotion-61leripe

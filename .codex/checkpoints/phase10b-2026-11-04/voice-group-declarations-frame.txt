@@ -1,0 +1,29 @@
+AUTHOR FRAME — accepted multi-instrument V3 design, first group-policy implementation slice.
+Exact scope voice-group-declarations-review.diff; source hashes adjacent. No
+whole10B, native multi-instrument, group execution or source-minter acceptance.
+VoiceGroup/Grant private positive constructors, flat typed producer/group IDs,
+pure validation of coverage/uniqueness/unknown references/declared max/groupsums/
+producer exact capacities, no scratch allocation or mutation. Core ProducerId is
+an execution address, logical InstrumentIdentity is stable and namespace scoped.
+Every group max checked BOTH profile min/max via resource row: stable smallest
+violating logical instrument contributes its actual count, else maximum group;
+scalar legacy empty declarations preserve behavior. Zero group cannot exist;
+legacy report zero-as-empty convention remains. New IrObject::Instrument is
+structured full identity, no serialized/wire meaning. Declaration array capacity
+quote checks both actual layouts; headers/input ledger still enclosing caller
+responsibility, no claim quote reserves budget. Actual capacity allocation test
+measures constructed retained arrays, constructor/validation allocation tests.
+Valid group declarations deliberately refuse VoiceGroupExecutionUnavailable
+AFTER structural and early resource checks, BEFORE sampler allocations/plan ID.
+No grouped plan is executable until compiled/keyed/exact/live sources all enforce
+static per-group producer grants before mint, and actual plan metadata fees are
+retained. Remove this temporary fence only in that implementation. Do not turn
+the missing native two-instrument positive test into expected refusal or ignore.
+Canonical native compiler is unchanged; actual PCM test still intended success.
+Required falsifiers: A8/B2 profile min4 must refuse B; declaration reordering
+cannot change selected offending identity; exact4..8 row fits yet execution stays
+fenced; overmax9 refuses real A; zero, duplicate/missing/foreign policy/grant,
+wrong total or excess combined producer claim refuses before source admission;
+compiled+live6+2 share A8, neither gets independent A8 authority. Source actual
+minter/book behavior and full native composition remain mandatory future work.
+No unsafe, persisted/wire change, manifest or production dependency edge.

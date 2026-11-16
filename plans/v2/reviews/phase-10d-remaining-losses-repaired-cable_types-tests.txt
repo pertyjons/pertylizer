@@ -1,0 +1,12 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 5 tests
+test conversion::project::complete::tests::source_law_cable_types::partial_v4_keeps_the_existing_cable_report_without_the_new_project_warning ... ok
+test conversion::project::complete::tests::source_law_cable_types::qualified_cable_keeps_first_writer_and_source_cycle_history ... ok
+test conversion::project::complete::tests::source_law_cable_types::incompatible_hosted_cable_has_its_exact_warning_and_retains_authored_endpoints ... ok
+test conversion::project::complete::tests::source_law_cable_types::v1_unhostable_modules_never_claim_a_hosted_type_rejection ... ok
+test conversion::project::complete::tests::source_law_cable_types::compatible_hosted_and_cheap_source_cables_have_no_false_type_warning ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 419 filtered out; finished in 0.04s
+

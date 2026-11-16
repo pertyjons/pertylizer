@@ -1,0 +1,11 @@
+[
+  "crates/synth_engine_v2/src/schedule.rs",
+  "crates/synth_engine_v2/src/stream.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/initial_storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/history_tests.rs",
+  "crates/synth_engine_v2/src/stream/mixed/history_storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/history_storage_original.rs",
+  "crates/synth_engine_v2/src/stream/mixed/history_storage_tests.rs",
+  "crates/synth_engine_v2/src/schedule/storage.rs"
+]

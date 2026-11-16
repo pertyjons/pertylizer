@@ -1,0 +1,21 @@
+I found no blocking defects in the four repaired clauses. Both earlier blockers are closed, and implementing the automation join may go ahead. Full Phase 10D is still not complete.
+
+**Blocker 1: a decreasing points list dropped the whole lane (`phase-10d-work.md:4986-4997`). Closed.**
+- The InvalidTopology omission now applies to the points list only. The list gets a declared native empty-points default, and the valid target and lane are kept.
+- Native code allows an empty points list. Both `validate_points` (`automation.rs:141-146`) and the clip lane check (`timeline.rs:266-277`) only reject neighbouring points whose times don't increase, so an empty list passes. That makes the target something native can store, and keeping it satisfies `phase-10d-project-converter-work.md:229-230` ("may not discard target … values that the native model can hold").
+- It also satisfies ADR-0102's invalid-value rule: use a declared native default first, then report the original and the replacement. It matches the empty default that the earlier review already accepted for a malformed container.
+- The falsifier at `:5038-5039` now agrees with the rule: `[10, 5, 10]` keeps its target and gets an explicitly emptied list.
+
+**Blocker 2: a fixed occurrence on a host ID that is duplicated in V1 (`:4940-4947`). Closed.**
+- V1 reads placements from `song.arrangement()` and only needs `song.track(id)` to return something (`sequencer_engine.rs:788-800`, `song.rs:1269-1271`, which is a first-match `iter().find`). A fixed lane resolves without using the host track (`:898-903`).
+- Because placements are separate from tracks, a duplicated track ID doesn't multiply occurrences. Copying each source placement once therefore keeps the multiplicity correct.
+- The derived occurrence references no native host. Allowing it whenever any matching V1 host exists is correct.
+- Host-relative lanes still need a uniquely resolved native host. That part was accepted earlier and I did not reopen it.
+
+**Check order (`:4987-4988`). Holds.** The order is now explicit: drop invalid times first, then check all remaining points in source order for a decrease, and only then look at repeated ticks. The reading where `[10, 5, 10]` turns into `[5]` is no longer possible.
+
+**Unit curve with a non-null payload (`:4982-4984`). Holds.** A recognized unit tag such as `{"Step": 5}` keeps its kind, and the bad payload is reported at its own location. This is a narrower rule that takes priority over the general "unrecognized or malformed shape defaults to Linear" rule. It is consistent with how an Exponential curve with a bad strength is handled, and native `AutomationCurve` (`automation.rs:42-47`) can store all four kinds. A shape that isn't a single recognized member still falls back to Linear.
+
+**Not blocking:** the status note at `:5063` says the second finding was about "unambiguous native host identity". The finding was actually about a host ID that is duplicated in V1. The rule at `:4940-4943` is stated correctly, so only the summary is slightly off.
+
+I changed no files, ran no commands, delegated nothing and did not look at `.codex`.

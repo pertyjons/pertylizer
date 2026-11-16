@@ -38,7 +38,7 @@ accepted exit review. `NOW.md` owns task activity within an active phase.
 | [10A](master-plan.md#phase-10a-canonical-project-model-and-stable-identity) | Canonical project model and stable identity | Complete | 0B |
 | [10B](master-plan.md#phase-10b-application-operations-and-transactions) | Application operations and transactions | Complete | 10A |
 | [10C](master-plan.md#phase-10c-history-dirty-state-save-and-recovery) | History, dirty state, save, and recovery | Complete | 10B |
-| [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Not started | 10A–10C |
+| [10D](master-plan.md#phase-10d-project-format-v2-assets-and-conversion) | Versioned project format, assets, and conversion | Active | 10A–10C |
 | [10E](master-plan.md#phase-10e-mcp-cli-import-and-service-migration) | MCP, CLI, import, service, and public-facade migration | Not started | 10A–10D |
 | [11](master-plan.md#phase-11-gui-and-workflow-migration) | GUI and workflow migration | Not started | 9A, 10E |
 | [12](master-plan.md#phase-12-default-cutover-and-v1-retirement) | Default cutover and V1 retirement | Not started | 9, 11 |
@@ -168,7 +168,11 @@ adapted. The shape of the correction is in
 Exit: [`REV-P05`](reviews/phase-05-exit-review.md) is accepted on `1b1252f4`. The phase
 exits with two named residuals. `P05-R002` is the observation bullet's semantic-digest
 clause, owned by Phase 10D, which defines that digest and must hold it independent of every
-observation field before using it. `P05-R001`: no declared `Smoothing` policy is anything but
+observation field before using it. The [digest guard](phase-10d-work.md#observation-independent-semantic-digest)
+subsequently discharged P05-R002 on 2026-11-06, after the complete gate and independent
+review. Initial digest round-trip tests missed the required ordering and are not
+retroactive proof; the rule remains binding for further digest use and the explicit
+10E/11 first-consumer lifecycle gates. `P05-R001`: no declared `Smoothing` policy is anything but
 `None`, which is V1 parity for the one quantum-rate control V2 has, and the parameter that
 first receives V1's per-block-ramped amplifier level — or the V2 amplitude's first dynamic
 write — decides its policy against an A/B. Owed onward, not residuals: `HOST-INV-023`'s live

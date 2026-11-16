@@ -1,0 +1,40 @@
+I did this reread myself. I made no edits and ran no tests, builds, MCP calls or delegation.
+
+**Status:** repair 1 is real code: `committed_pcm_window` and the positive test exist in the uncommitted worktree, and the test stays red at the existing refusal. Repair 2 is only planned. No `VoiceGroup` or `IrObject::Instrument` exists anywhere in `crates/`.
+
+## Repair 1: paired signal vs zero-PCM witness
+
+**The V1 blocker is fixed.** The two runs use the same fixture, the same reset, commit and recompile steps, and the same 20×256-frame window. Only the captured PCM differs, and nothing in `synth_project_v2` treats silent takes specially, so the all-zero run takes the same path. The test requires the control to be silent and the signal run to differ from it. That makes these faults fail:
+- **Wrong target:** the recorded notes would play the original sampler, so the control would not be silent.
+- **Wrong or colliding map:** every asset except the take is the same in both runs. Reading any other asset either makes the control audible or makes the two outputs identical.
+- **Silent inserted sampler:** the outputs would be identical, so the difference check fails.
+- **Original onset or tail in the window:** the control would not be silent.
+
+Any difference between the runs can only come from the committed PCM.
+
+**Remaining blocker: the test only checks that the original instrument is still in the document, not that it is compiled.** By design the original is silent in the window, because the reset cuts its crossing note and it has no later onset. So nothing after the commit shows that the original instrument is in the compiled plan. Two repairs the design forbids would turn the test green:
+- dropping the original placement in `refresh_requests` (`owned_patch_runtime.rs:290-316`) so `binding()` sees one instrument;
+- muting the original channel.
+
+Two claims are therefore false as written:
+- design lines 7-10, which say the test "stays RED until solved with BOTH original and recorded instruments" and that a filtered request list is not acceptable;
+- the test comment at `owned_patch_runtime_capture_tests.rs:751-753`, which says both projects keep the "crossing note, real reset".
+
+The compiled program already exposes its per-request contexts (`program.contexts()`, used at `owned_patch_cases.rs:277`). I am not prescribing a fix.
+
+## Repair 2: per-group minimum/maximum check in the resource row
+
+**The A=8/B=2, minimum 4 masking is fixed.** I checked the existing APIs:
+- `fits_within(Voices, VoiceRange)` (`report.rs:635-637`) already compares both ends of the range.
+- `first_refusal` (`compile.rs:486-528`) refuses on `Fit::Exceeds` and names `row.contributor()` as the responsible object.
+- `LogicalInstrumentIdentity` derives `Ord`, `Copy` and `Hash` (`logical/derived.rs:24`), so it supports a stable "smallest identity" pick and can live in `IrObject`, which derives `Copy, Eq, Hash` and has no serde.
+
+So B is picked, the row reports 2 against 4..max, admission refuses, and the instrument is named. If every group fits, the maximum is reported, and the declared maximum is checked for consistency. That gives no false fit.
+
+**Remaining blocker (narrow):** the design says "a violating minimum/maximum makes the row refuse", which isn't true for a zero-voice group. The existing check lets a count of 0 pass (`declared.get() == 0 ||`, `report.rs:636`). A named group declaring zero voices is below every profile minimum, since the profile requires a nonzero minimum (`profile.rs:495-498`). The design's per-group check would pick it as the offender and report `Voices(0)`, but the unchanged comparison returns `Fit::Within`. The row would then show the offender as fitting, and admission would pass.
+
+Item 6 rejects zero *grants*, not a zero group maximum. Canonical projects can't reach this, because `VoiceLimit` is a positive count (`values.rs:326`). The Core `VoiceGroup` declaration is a separate API that can, and the design doesn't say which rule handles the zero case.
+
+Not blocking: the frozen oracle `report_original.rs:179-187`, which `report_tests.rs:215` compares against, will need updating for grouped IR. That is implementation detail.
+
+REVIEW_EXIT_STATUS=0

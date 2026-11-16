@@ -1,0 +1,18 @@
+Exploratory observation, NOT family qualification or a normative evidence conclusion.
+Reproduction: queue-layout-probe.rs; exact successful rustc arguments in the final entry of queue-layout-probe-native-build-attempts.json. Build uses existing compatible workspace dependency artifacts. First attempts exposed a Rust1.98 versus1.99 artifact mismatch; selecting compatible existing artifacts resolved it without cargo clean. No manifest/source dependency change, unsafe code, or allocator change was introduced.
+
+20 observations =5payload types x4positive capacities (1,3,17,257). Payloads: u8,u64,256-aligned payload, ACTUAL public MixedTransferCommand(size80) and MixedTransferResult(size192). All checks exit0. See queue-layout-probe.log.
+
+In this supported local build each empty HeapRb::new allocates exactly one element array of Layout::array<T>(places). split adds exactly one allocation: Arc body512bytes with SharedRb size384/align128; naive two-usize + body would be400 and UNDERPRICE by112. Correct checked Layout header.extend(body).pad_to_align matches512. Both creation and split maxima match these separate allocations; together they coexist. Dropping producer frees neither body nor data. Dropping final consumer frees both array and512byte block; zero new allocations on each drop. These are observed physical bytes, not per-view alias-adjusted fees. Every retained view still needs its full body+array quote by the established fee law.
+
+This is local-target/compiler/locked-ringbuf evidence only. Concrete factory implementation must retain overflow/zero-capacity validation, use checked Layout, inspect actual independent capacities before accepting/splitting, and have maintained tests under appropriate gates and independent review. It does not establish all lifecycle fees, ledger attachment, real-time behavior, platform portability, or actual grouped PCM acceptance.
+
+rustc 1.99.1 (58cf8f9c3 2026-10-13)
+binary: rustc
+commit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67
+commit-date: 2026-10-13
+host: x86_64-unknown-linux-gnu
+release: 1.99.1
+LLVM version: 23.1.1
+
+Probe SHA256: 535089f81e072135993733fce73dde6a8d4387dcd273c137da7fa922c6171408

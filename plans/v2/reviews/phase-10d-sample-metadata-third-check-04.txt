@@ -1,0 +1,22 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.53s
+     Running tests/sample_library.rs (target/debug/build/synth_project_v2/d4149065bd4d9aee/out/sample_library-d4149065bd4d9aee)
+
+running 14 tests
+test aliases_are_all_omitted_without_decode_or_allocation ... ok
+test oversized_garbage_and_valid_entity_overflow_abort_the_stage ... ok
+test padded_pcm24_and_multichannel_storage_use_physical_container_width ... ok
+test nonfinite_decode_consumes_grant_but_header_rejections_do_not ... ok
+test unsupported_container_width_and_entity_limit_precede_decode_work ... ok
+test truncated_huge_data_does_not_consume_pcm_grant_in_either_order ... ok
+test unreferenced_waves_allocate_in_numeric_order_and_equal_pcm_keeps_entities ... ok
+test rejected_v1_table_salvages_selected_leaves_and_shadowed_rows_have_no_projection ... ok
+test valid_table_ignores_shape_and_bounds_regions_preserving_crossfade ... ok
+test integer_field_types_and_empty_region_fallback_do_not_invent_coordinates ... ok
+test missing_metadata_uses_constructor_trace_and_changed_candidate_poisoning_is_atomic ... ok
+test metadata_record_provenance_never_promotes_constructor_anchors_to_source_owners ... ok
+test malformed_containers_missing_assets_and_exact_row_limit_remain_explicit ... ok
+test metadata_struct_sequences_preserve_values_and_positional_source_coordinates ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+

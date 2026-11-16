@@ -1,0 +1,11 @@
+    Blocking waiting for file lock on build directory
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1m 02s
+     Running tests/standalone_sampler_nodes.rs (target/debug/build/synth_project_v2/869eed8ba82dcd8d/out/standalone_sampler_nodes-869eed8ba82dcd8d)
+
+running 2 tests
+test captured_report_controls::resource_review_captured_empty_metadata_has_only_empty_container_evidence ... ok
+test captured_report_controls::resource_review_captured_regions_distinguish_type_rejection_from_native_absence ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 0.08s
+

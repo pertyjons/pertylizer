@@ -1,0 +1,45 @@
+I found three defects in the declared scope and two lower-severity issues. Diagnostic construction and byte-loan lifetime, the compiler/owner/session/sequence seals, and the source storage quotes look correct. I only read the code; I did not run any gate commands.
+
+### 1. High: every Expand-mode activation reserves and keeps worst-case crossing memory
+`crates/synth_engine_v2/src/stream/crossing.rs` (`expand`, `expanded_capacity`)
+
+`expand` now allocates `stamped_len × max_groups × max_instances` `TimedEvent`s up front, and the returned activation keeps that capacity as `TransportActivation.events`. The multiplier applies to every stamped event. Only `ScopedRestore` events that carry a crossing note can actually expand; all others write exactly one record.
+
+Expand mode is used by the ordinary `plan_activation` and `plan_exact_activation`, which includes the live `prepare_play` path in `pertylizer/src/lowering/live.rs`. For example, a 16-voice target with 3 note magnitudes (64×) makes the retained buffer about 64 times larger than the old `Vec::with_capacity(events.len())`.
+
+Two consequences:
+- **Real allocations, not just charges:** activations that are valid can now fail with `ScheduleStorageError::Allocation`, or tie up large amounts of memory while candidates are alive.
+- **The session quote multiplies it again:** `SessionPreparationStorageQuote::for_exact` charges `activation × (commands + 1)`.
+
+A tighter bound is `events + crossing_events × (groups × spans − 1)`, or the output could be trimmed after expansion.
+
+Related, lower severity: `plan_addressed_activation` computes the full `TransportActivationStorageQuote::for_plan`, including the expansion layout, even in Logical mode (`plan_activation_for_loop`). A Logical activation can therefore be refused with `Layout` overflow for an expansion it never performs.
+
+### 2. Medium: the native host compiles new revisions with the request list from construction
+`owned_patch_runtime.rs:38,61,274`
+
+`NativeBackend::selected` is captured once in `NativeBackend::new`, from the initial snapshot. `reserve_compilation` passes that fixed list to `NativeCompilerGrant::reserve_runtime` for every later queued snapshot. `binding()` only checks the requests it is given; it does not check that they cover the snapshot's placements.
+
+So after an edit that adds a pattern placement, the program is compiled without it. It is still sealed with the new revision (`seal`, `capture`). If Play is applied, the coordinator marks that revision audible even though it is missing authored content: the program claims a revision it does not represent. Removing a placement only produces a compile failure, but adding one is silent.
+
+### 3. Medium: an unapplied Play outside ending wedges the host
+`owned_patch_runtime.rs:405-416`
+
+When the Play receipt is not `Applied`, `collect_runtime` returns `RefusedBeforeAdoption` but keeps `self.session`. That session holds the refused `ManagedNativeProgram` (still in the Pending storage role) and its supplemental native lease. Only the `status.ending` branch ever clears it, and no `status.fault` is set.
+
+After that:
+- `reserve_activation` refuses with the misleading message "native running replacement integration is incomplete".
+- Every `reserve_compilation` fails with `RoleBusy(Pending)`.
+- `runtime_admission_ready` still reports ready.
+
+The coordinator has accepted the refusal and is free to retry, but the backend keeps the refused owners charged indefinitely. Either drop the session (it is unpublished and cold) or set a fault.
+
+### 4. Low: a confirmation can re-qualify a session that is ending
+`owned_patch_runtime.rs:444-468`
+
+`request_runtime_end` sets `qualified = false`. If a Play that was already `Applied` is collected afterwards, `runtime_confirmed` sets `status.qualified = true` and returns `Qualified` without checking `status.ending`, `status.ended` or `status.fault`. The session being closed is then reported as qualified.
+
+### 5. Low: the counter-exhaustion failure bypasses diagnostic accounting
+`compilation.rs:548-558`
+
+The counter-exhaustion path builds `RuntimeDiagnostics { reservation: None, .. }` with a `vec!` and an infallible `Arc::new` inside `record_failure`. Under a managed backend, this failure payload is allocated outside the `RuntimeStorage` limit that all other managed failures now go through. More generally, the coordinator does not require managed hosts to return charged diagnostics: `RuntimeDiagnostics::new` is always accepted.

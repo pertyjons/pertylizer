@@ -1,0 +1,24 @@
+**Result: no blocking defect.** The three new entries match the real whole-value discards, and the inventory counts and paths are accurate.
+
+**Inventory accuracy** (test at `crates/synth_project_v2/src/conversion/report/project/tests.rs:375-451`)
+- In the frozen `src`, excluding `tests.rs` files, both method names appear on 44 lines across 28 files. That matches the 28 expected entries exactly, with the same paths and counts.
+- No line contains more than one match. The two names can't overlap as substrings (`omit_at_` vs `omit_in`), so the test's per-match count equals the line count I checked.
+- `instruments.rs` = 2: the existing line 132 (`OmittedInstrumentTrace`, `InvalidTopology`) plus the new line 223.
+- `return_set.rs` = 1 (line 73) and `track_set.rs` = 1 (line 99).
+
+**The new entries are real whole-value discards**
+- **`return_set.rs:73`** emits `self.omitted`. That list only gets entries where the pool disposition isn't `Unique` (lines 103-112): invalid owners become `InvalidTopology`, everything else `InvalidIdentity`. A discarded entry never gets a `ReturnBus` or controls, so the whole bus is lost. This matches the patch hunk (it replaces `report.record(path, ReportAction::Omitted{..})`) and the accepted owner-loss review.
+- **`track_set.rs:99`** emits `self.omitted`. That list only gets non-`Unique` entries (lines 134-144) or tracks rejected with `ProjectTrackControlsError::InvalidMode` (lines 166-168); both `continue` with no native track. This matches the hunk in `phase-10d-track-mode-repair.patch` (lines 36-39). The missing inventory entry for this callsite is consistent with the earlier failed unit run.
+- **`instruments.rs:223`** iterates `self.unknown`. The collector at lines 390-394 is only `record.unknown_fields().chain(patch_record.unknown_fields())`, so it covers unknown instrument and patch fields that are never converted, reported as `UnknownField`. This matches the owner-loss patch hunk.
+
+**Nothing broader is admitted**
+- The operation itself (`report.rs:907-947`) is still `pub(crate)` with no new wrapper or alias. Outside a project report it falls back to `record_interpreted`. Inside one it records the anchor and marks every leaf under it as `DependentOmission`.
+- No new blanket call is registered.
+- Both the return and track traces keep their existing checks before the omission loop: report version below 4 is refused, plus source binding and native destination/order checks.
+- The `OmittedInstrumentTrace` reserved-identity guard at lines 122-131 is unchanged.
+
+**Not inspected**
+- I didn't verify the SHA-256 hashes against the frozen tree, because commands weren't allowed. I also didn't diff against the `-pre-inventory` snapshot.
+- I didn't re-review the accepted callers' implementations or controls (`source_law_owner_losses.rs`, `source_law_track_mode.rs`, `track_controls.rs`), or the other 25 entries that were already in the inventory.
+- I can't confirm any test, Clippy or fmt result. Nothing was run here, and the in-progress run's results are unknown.
+- The existing scanner limitation is out of scope: it's lexical, it skips every file named `tests.rs`, and it only scans `src`.

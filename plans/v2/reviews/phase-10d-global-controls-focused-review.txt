@@ -1,0 +1,30 @@
+I found no remaining blocking defects in the repaired global scalar path. I only read the code and tests; I ran nothing (no shell this session), so the passing default build is your claim, and the combined-JSON runs are still pending, as the work log says.
+
+**Overflow uses the real decoder and the real setter.**
+- V1 loads a project with a direct `serde_json::from_str::<ProjectFile>` (`pertylizer/src/project.rs:133,261`). `Gain` and `Seconds` are `#[serde(transparent)]` f32 with no buffering, so the converter's `from_str::<f32>(raw)` (`global_controls.rs:94`) decodes exactly what V1 would. The test's `from_str::<Gain>`/`<Seconds>` is a valid stand-in for V1.
+- The closures at `:279-284` match V1's setters exactly: `clamp(0.0, 2.0)` in `handle_set_master_volume` and `clamp(0.0, 5.0)` in `handle_set_glide_time` (`synth_engine.rs:2746-2762`).
+
+**No infinite value can reach native data.**
+- The typed path drops non-finite values (`:96`).
+- The authored path fails through `parse_scalar`/`parse_legacy_scalar`.
+- The only route for an infinite source is `setter(±inf)`, which gives a finite 0, 2 or 5. That result is checked again by the `LinearGain`/`GlideTime` deserializer. `decimal_changed` returns early for non-finite input, and rows carry no numeric payload.
+
+**Results for ±1e39 when V1 accepts the overflow:**
+
+| Input | Native volume | Native glide | Rows |
+|---|---|---|---|
+| `1e39` | 2.0 | 5.0 | `SourceNumeric` (`1e39`→inf), then `SourceSetter` |
+| `-1e39` | 0.0 | 0.0 | `SourceNumeric`, then `SourceSetter` |
+
+- In both cases `setter(source) == native`, so no ceiling `Unqualified` row appears.
+- The test reads every row at the path and panics on anything that isn't `Normalized`, so it also proves there is no stray `Exact` or `Unqualified` row.
+
+**When V1 rejects the overflow (`float_roundtrip`):** there is no source value, so the result is a single explicit `NativeDefault` with 0.8 and 0. That is correct, because V1 refuses the whole file in that case. `false`, `"bad"` and `1e9999` follow the same `NativeDefault` path.
+
+**The two-stage negative controls are correct:**
+- **`-1e-9999`:** decodes to -0.0, and `parse_scalar` rejects it as non-zero underflow. The typed path then accepts it and makes it canonical 0.0. Rows: `SourceNumeric` (`v1_project_global_controls_v1`), then `SourceType` (`native_zero_canonicalization_v1`). There is no `Unqualified` row, because `-0.0 == 0.0` in the setter comparison.
+- **`-0.10000000000000001`:** decodes to -0.1f32. Both the authored and typed paths fail the `>= 0` check, so the setter gives 0.0. Rows: `SourceNumeric`, then `SourceSetter`, both under the v1 policy, with native `0.0` asserted on each row.
+
+**An edge case is handled correctly.** Near f32::MAX, the non-roundtrip f64-then-cast decoder and `str::parse::<f32>` can disagree. The converter still follows V1: if V1 sees inf, the setter runs. If V1 sees a finite MAX, the typed path keeps it with `SourceNumeric` and a ceiling `Unqualified` row.
+
+**One minor wording issue (not blocking):** `phase-10d-work.md:2988` says "The earlier five-test results are pre-repair snapshots". The work log never records any five-test result for the scalar producer, so the sentence points to results a reader can't find. Either say where those results are recorded or delete the sentence.

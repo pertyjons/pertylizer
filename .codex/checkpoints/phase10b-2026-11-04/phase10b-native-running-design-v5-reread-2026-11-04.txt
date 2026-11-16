@@ -1,0 +1,46 @@
+I did the reread myself with read-only tools and no subagents. **V5 closes all three V4 findings when checked against the actual code. I found no remaining blocking defect.** Three minor wording defects remain, none blocking under the stopping rule. This grants no implementation or Phase 10B acceptance.
+
+## How the three V4 findings are closed
+
+**1. Installed, then a fault in a later callback before collection.** Closed by V5 §2.
+- After a fault, the core's ordinary render keeps returning the same stored error on every callback and does not advance (`transfer/hot.rs:117-121`). So "keep the first fault" holds, and the fault is in backend status before any cold collection.
+- The core's `collect_replacement` settles an Installed or Interrupted packet without looking at audio health (`replacement.rs:434-467`). So "settle ownership by the real receipt first, then return RefusedAfterAdoption" can be built.
+- `reject_adopted_activation` clears `audible` whichever work it names (`compilation.rs:762-764`). Retiring the old notice and buffer cold afterwards is therefore truthful.
+- Read with V4's unconditional "on a later render fault, cold collect … moves that buffer/notice into Unavailable", a fault before B while a replacement is still Ready is also covered. The core keeps that packet Ready because the faulted clock never reaches B (`running/hot.rs:188-193`). Unavailable clears the old audible label, and the token later reaches cancellation at end.
+
+**2. Same-call clearing on Unqualified.** Closed.
+- `ConfirmedActivation` has private fields, compares owners by pointer and cannot be cloned (`compilation.rs:82-86`, `373-398`). Returning the same notice is the only way to get it back, so it cannot be forged.
+- `confirm_bound_activation` sets `audible` to exactly `token.work` (`compilation.rs:731-751`). The observer's current-work check therefore always matches in the same call.
+- `ApplicationService::read()` is pull-based, with no push or `ArcSwap` (`application.rs:83-86`), and `collect_runtime` holds `&mut self`. No caller can see the label between confirmation and clearing.
+- Keeping the buffer through confirmation removes the `drop(diagnostics)` at `owned_patch_runtime.rs:491-495`.
+
+**3. Report-state ordering at release.** Closed by V5 §4.
+- The fault-report terms are in the predicate that `runtime_end_ready`, `preflight_runtime_bind` and `can_close` → `runtime_release_ready` all share (`owner.rs:515`).
+- `collect_runtime` handles the activation outcome before its end check (`runtime.rs:177-216`). The public `observe_session_ended` goes through the same `runtime_end_ready` (`runtime.rs:76-82`).
+- An unreported fault therefore cannot be skipped by ending in the same call.
+
+**Inactive (V4 finding 3)** is closed by V5 §1. It matches the current code's split between the session-render error and the silent `Inactive` (`owned_patch_runtime.rs:441-454`).
+
+## Remaining defects (minor, not blocking)
+
+**A. The rule for marking a fault "reported" does not name which events count.**
+- §4 says "Mark a fault reported only on that emitted real event".
+- But the Unqualified path is not a `RuntimeCollection` event. It is a `runtime_confirmed` return value handled inside RecordingOwner.
+- Read strictly, after Unqualified the notice and buffer are used up while the fault still counts as unreported. Release would then be blocked forever with no way left to report.
+- §4's last sentence suggests the returned notice counts as the report. The rule should still say so explicitly: Unavailable, RefusedAfterAdoption and the Unqualified return each mark the fault reported when the backend emits them.
+- Separately, for an Unqualified **replacement**, nothing says what happens to the old active notice and buffer. Both obvious choices settle cleanly: discard them cold, or deliver them later where they are ignored as stale. One should be named.
+
+**B. Unqualified during a requested end now counts as a persistent fault.**
+- This case is easy to reach: the first Play is applied by a render, then end is requested before collection.
+- Collection returns Applied. `runtime_confirmed` then returns Unqualified only because `ending` is set (`owned_patch_runtime.rs:533-534`).
+- V5 §3 makes every Unqualified set a persistent backend fault. That contradicts V4 §A, which excludes intentional ending from faults.
+- Effect: a normal stop leaves fault telemetry plus a recorded failure in `last_failure` until the next `begin_session`.
+- Clearing `audible` in that case is right. Calling it a fault is not, unless the frame says this is intended.
+
+**C. The observer's handling of `wanted` differs from the existing post-adoption rule.**
+- The unchanged V4 observer rule clears `wanted` only if it names the failed work.
+- `reject_adopted_activation` also drops a newer `wanted` whose impact is below Plan (`compilation.rs:765-772`), because it raises the required impact to Plan.
+- So on the Unqualified path, the coordinator can hold a `wanted` with Controls impact under a Plan requirement. That breaks the invariant `observe_committed` and `request` maintain (`compilation.rs:529-531`, `569`).
+- It does no harm here: every managed P is a full plan, and the fault blocks admission for the rest of the session. The frame should either justify the difference or match the existing rule.
+
+REVIEW_EXIT_STATUS=0

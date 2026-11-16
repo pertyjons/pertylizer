@@ -1,0 +1,35 @@
+I reread all five repairs myself, without delegating, and ran no gate commands. Repairs 1, 3, 4 and 5 hold. Repair 2 still leaves one defect, and repair 1 leaves a low-severity pricing issue.
+
+## Remaining defects
+
+### 1. Medium: the native host still compiles only the first pass of a repeating placement (finding 2 not fully closed)
+`crates/synth_project_v2/tests/support/owned_patch_runtime.rs:139-165`
+
+`refresh_requests` now rebuilds the request list from each queued snapshot, and it refuses automation placements and anything over capacity. But it creates exactly one request per pattern placement, always with `PlacementPass::new(0)`, and never looks at `loop_mode`.
+
+- A Repeat placement does have later passes: `note_placement_clock.rs:151` treats pass > 0 as unoccupied only for `LoopMode::Clip`.
+- So a Repeat placement whose `length_override` spans more than one period compiles without passes 1..n.
+- Nothing downstream catches this. `binding()` (`owned_patch.rs:754`) doesn't check pass coverage. `prepare_placement_source` only refuses a pass that ends after `stop`.
+- The program is still sealed with the queued revision. After Play, the coordinator marks a revision audible that the program doesn't fully represent. This is the same silent-omission problem as the original finding, now reachable through `PlaceClip { loop_mode: Repeat, .. }` or any loop-mode edit.
+- The new test can't detect it: `queued_revision_adds_all_new_placements_to_the_actual_native_program` compares against `owned_patch_cases::requests()`, which uses the same pass-0-only rule, and it copies the fixture's loop mode.
+
+The fix is either to emit every occupied pass up to `source_stop`, or to refuse `LoopMode::Repeat` explicitly, the same way automation is refused.
+
+### 2. Low: the session quote still charges worst-case crossing expansion for every command slot
+`crates/synth_engine_v2/src/host/session/transfer/storage.rs:47,98-107`, `crates/synth_engine_v2/src/stream/storage.rs:35,55`
+
+The actual allocation is fixed: `expand` now sizes its buffer from the real crossing restores, and the test confirms capacity equals length. Pricing is unchanged, though:
+- `TransportActivationStorageQuote::for_plan` still charges `stamped × max_groups × max_instances` `TimedEvent`s as retained.
+- `SessionPreparationStorageQuote::for_exact` multiplies that by `commands + 1`.
+
+The quote is conservative, so it is not a correctness hole. But a native session with ordinary geometry can still be refused with `RuntimeStorageError::Bytes` for memory it will never allocate. If that is intended, it should be recorded as such. It doesn't block on its own.
+
+## Repairs that hold
+- **Repair 1 (allocation and Logical mode):** the per-event capacity in `crossing.rs:120-147` covers the actual output: one record for a single-instance group, at most one span per instance otherwise, and none when a group has no gate. Logical mode skips both `expanded_capacity` and `expansion_backing`.
+- **Repair 3 (unapplied Play):** the session is dropped at collection with the token and charged diagnostic returned. `NativeSession`'s field order destroys the program before its supplemental lease, and `reserve_activation` keeps this the only session.
+- **Repair 4 (confirmation):** `runtime_confirmed` now requires not ending, not ended and no fault. A matched confirmation during ending is Unqualified without setting a fault, which the test confirms.
+- **Repair 5 (counter exhaustion):** `request` stores an inline `RuntimeSchedulingFailure`, `record_failure` is not on that path, and the failure is cleared on a successful enqueue or `begin_session`. There is no other `CounterExhausted` diagnostic text anywhere.
+- **Native diagnostic paths:** compile refusal, seal refusal, activation refusal, cancelled Play and failed promotion all go through `RuntimeDiagnosticBuffer::finish`. `reserve_compilation` and `reserve_activation` return `BackendError` without putting anything into the coordinator, and the successful compile path drops its unused buffer. I found no uncharged diagnostic on the private native paths.
+
+## Pre-existing, outside these repairs
+`RecordingOwner::take_activation`, `confirm_activation`, `refuse_activation` and `reject_adopted_activation` (`recording/runtime.rs:35-58`) don't reject managed backends, unlike `begin_compilation` and `finish_compilation`. A caller can take a managed host's prepared program and confirm it, making the revision audible without the native host ever installing it. The caller can also refuse it with uncharged `RuntimeDiagnostics::new`. That file isn't in this diff, so I'm noting it rather than counting it against the repairs.

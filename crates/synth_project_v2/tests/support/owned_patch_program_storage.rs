@@ -250,6 +250,7 @@ fn price(
     let bank = sampler_core_bridge::SamplerProgramStorageQuote::for_nodes(
         snapshot,
         &binding.instance.patch.graph.nodes,
+        limits.pcm_profile,
     )?;
     let pcm = RuntimeBytes::new(bank.pcm_backing_bound().get());
     // The projected-note builder emits at most two exact edges per input,
@@ -345,6 +346,12 @@ impl NativeCompilerGrant {
         policy: MixPolicy,
         ownership: VoiceOwnership,
     ) -> StorageResult<Self> {
+        if sampler_core_bridge::preparation_profile(host)? != limits.pcm_profile {
+            return Err(sampler_core_bridge::BridgeError::Unsupported(
+                "compiler PCM profile mismatch",
+            )
+            .into());
+        }
         let priced = price(snapshot, requests, limits, policy, ownership)?;
         let reservation = storage.reserve_program(priced.quote.construction)?;
         // This is the first owned input copy. A failed copy is still a bounded

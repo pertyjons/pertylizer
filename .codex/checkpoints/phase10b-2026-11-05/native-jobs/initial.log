@@ -1,0 +1,50 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+warning: unused import: `time::FrameCount`
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:251:9
+    |
+251 |         time::FrameCount,
+    |         ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error[E0277]: `(PreparedSessionCommand, SessionTransferError)` doesn't implement `std::fmt::Display`
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:176:5
+    |
+176 | /     audio.enqueue(control.prepare_play(SampleTime::ZERO).map_err(preparation)?)
+177 | |         .map_err(preparation)?;
+    | |_____________________________^ the trait `std::fmt::Display` is not implemented for `(PreparedSessionCommand, SessionTransferError)`
+    |
+note: required by a bound in `preparation`
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:87:28
+    |
+ 87 | fn preparation(error: impl std::fmt::Display) -> JobError {
+    |                            ^^^^^^^^^^^^^^^^^ required by this bound in `preparation`
+
+error[E0277]: `(PreparedSessionCommand, SessionTransferError)` doesn't implement `std::fmt::Display`
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:177:18
+    |
+177 |         .map_err(preparation)?;
+    |                  ^^^^^^^^^^^ the trait `std::fmt::Display` is not implemented for `(PreparedSessionCommand, SessionTransferError)`
+    |
+note: required by a bound in `preparation`
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:87:28
+    |
+ 87 | fn preparation(error: impl std::fmt::Display) -> JobError {
+    |                            ^^^^^^^^^^^^^^^^^ required by this bound in `preparation`
+
+error[E0599]: no associated function or constant named `SILENT` found for struct `synth_core::Gain` in the current scope
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:331:86
+    |
+331 |                 value: ParameterBaseValue::AmplifierLevel(LinearGain::try_from(Gain::SILENT).unwrap()),
+    |                                                                                      ^^^^^^ associated function or constant not found in `synth_core::Gain`
+    |
+help: there is an associated constant `SIZE` with a similar name
+    |
+331 -                 value: ParameterBaseValue::AmplifierLevel(LinearGain::try_from(Gain::SILENT).unwrap()),
+331 +                 value: ParameterBaseValue::AmplifierLevel(LinearGain::try_from(Gain::SIZE).unwrap()),
+    |
+
+Some errors have detailed explanations: E0277, E0599.
+For more information about an error, try `rustc --explain E0277`.
+error: `synth_project_v2` (test "sampler_runtime_bridge") generated 1 warning
+error: warnings are denied by `build.warnings` configuration

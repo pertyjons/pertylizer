@@ -1,0 +1,31 @@
+I found no blocking defects in the declared scope. There are two minor findings: one is a documentation gap, the other is a test that doesn't prove one of its own claims. I made no code changes and delegated nothing. Phase acceptance is not implied.
+
+**Scope read:** `review-frame.txt`, `design-frame-v3.txt`, `author-consumer-audit.txt`, `author-delta.patch`, and the final versions of all 13 files in `paths.json`, including the new `index_tests.rs`. I also read the consumers relevant to the fees: `stream/mixed/storage.rs` and its tests, `schedule/exact/notes_storage.rs`, `identity/table.rs` construction, and the `as_u32` definitions.
+
+**What I checked and found correct:**
+- **Hot lookup** (`groups/hot.rs`): it validates the target and plan first (`GroupTarget`), then bounds the producer column before multiplying, then does checked arithmetic and one `Vec::get`. The column guard stops an out-of-range column from reading the next row; the `[2, u16::MAX]` test cases would catch its removal for every row except the last. Error priority matches the old `range`. It never touches the `Arc` refcount on the audio path.
+- **Constructor** (`groups.rs`): starts are assigned before the dense table is filled. `binary_search` runs on sorted, deduplicated `(producer, instrument)` keys. The sorting scratch is dropped before `Arc::new`.
+- **Construction peak:** max(T+G+L, T+L+body), where T, G and L are the target, grant-scratch and dense-lookup arrays. Both are at most retained + G, which is the construction quote.
+- **Retained getter:** it reads both actual capacities. The test with spare targets and the one with spare dense cells each fail one of the two wrong formulas.
+- **Fee assignment matches what is actually built:**
+  - Session transfer: one fresh-table construction plus one retained working copy.
+  - Activation: retained only.
+  - Exact `for_plan`: base from `for_producers` plus the policy's construction fee.
+  - Split: policy construction plus two retained aliases.
+  - Mixed open: goes through `IdentitySplitStorageQuote::for_plan`.
+  - Renderer registry: unchanged.
+- **Fault coverage:** the five reserve points (targets, grants, lookup, producer spans, slots) match the `0..5` loop.
+- **Other changes:** every `as_u32` in the crate is a const field read, so the allowlist addition is safe. The `get_or_insert` rewrite is behaviourally identical. `.range(` is now forbidden, and `.note_range(` doesn't match it.
+
+**Minor findings (non-blocking):**
+
+1. **The "explicitly unqualified/fenced" claim for pre-plan quotes isn't written anywhere in the code.**
+   - `ExactAdmissionStorageQuote::for_producers` (`schedule/exact/storage.rs:44`) is documented only as "Layout only: caller supplies … policy". There, "policy" means the stealing policy, and nothing says grouped-policy backing is excluded.
+   - `ProjectedNoteStorageQuote::for_capacity_with_producers` (`notes_storage.rs:45`, outside `paths.json`) claims "the same producer metadata as exact admission". That is false for a grouped plan, because exact `for_plan` adds policy construction.
+   - Today this is latent behind the `VoiceGroupExecutionUnavailable` fence. The only "explicit" fence is that compile error, not anything at these quote sites.
+2. **The fault loop doesn't prove there are only five reserve points.** It never asserts that `faults::after(5, …)` succeeds. The success at `tests.rs:323` runs without fault injection, so a sixth reserve point would go unnoticed. The claim "all five actual local reserve points" therefore can't fail on the "all".
+
+**Evidence check:**
+- `current-results.json` matches the stated numbers (core lib 1402/0/1, purity 15). The workspace run, mixed lib (1552/0/2), MSRV and evidence all exited 0.
+- `gate/04.log` (`sampler_runtime_bridge`) exits 101 with one failure: `committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan`. Its panic message contains the voice-grant fence text, which matches the declared "whole recorded PCM positive remains red".
+- `extra_gate` and the independent-review entries are still recorded as `live`. These logs are not a complete repository-gate pass.

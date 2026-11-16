@@ -1,0 +1,49 @@
+**Verdict:** Both blocking items from the previous review are fixed. I found nothing new that blocks acceptance. Two test controls are still missing, and the work log's contract wording is out of date. I only read files, since I had no shell, so I ran no tests. The log reports 7 track-set tests passing; I couldn't confirm that, though the file does contain 7.
+
+## Prior finding 1 (cross-kind reservation reuse): fixed
+
+- **Every reserved ID is now covered.** `reservations.rs:138-183` goes through every pool and collects the IDs of every owner that has a unique identity. That covers the five instrument roles, both return-bus roles, and one ID each for track, pattern, section, note graph and mod graph. This is exactly what `allocate` hands out at `:85-101`, and `reserve_project_owners` (`:263-276`) reserves only for those same owners.
+- **Pools that weren't read can't slip through.** A pool that isn't present gets no entries at all (`census.rs:356-358`), so its owners can't be skipped or mistaken for unique ones.
+- **The check now uses the full set.** `track_set.rs:77` rejects an automation track whose ID matches any reserved ID of any kind. This is necessary because native validation only rejects two entities with the same number when both are still in the document (`identity_table.rs:157`).
+- **The authority is checked when the set is built.** `prepare_project_tracks` builds the set at `:121` after `check_allocation`, and `reserved_ordinals` repeats that check itself.
+- **The new test counts correctly.** `automation_cannot_reuse_any_omitted_owner_ordinal_across_all_reserved_kinds` expects 12 IDs: 5 instrument, 1 omitted track, 1 pattern, 1 section, 1 note graph, 1 mod graph and 2 return-bus. It leaves out the live track 2, whose reuse native validation would already reject as a duplicate. `f.native()` unwraps validation, so every case really is a natively valid document.
+
+## Prior finding 2 (missing falsifiers): fixed
+
+`final_track_set_values_instrument_roles_source_and_budget_falsifiers_poison_completion` covers every case the previous review listed:
+
+| Case | What it changes | Where it is rejected |
+|---|---|---|
+| 0 | removes a track | `:87` |
+| 1 | brings back an omitted reservation as an instrument track | `:87` |
+| 2 | changes a retained instrument's role after preparation | `:57-64` |
+| 3 | changes a value | `track_controls.rs:126` |
+| 4 | uses a foreign source | `:53` |
+| 5 | exhausts the budget | the omission plus control rows go over one entry |
+| tail | brings back an instrument when the track pool is empty | `:57` |
+
+Cases 0-5 require `emit_report` itself to fail, which is stronger than only `finish` failing.
+
+## Remaining defects (not blocking)
+
+1. **The new falsifier tests have no passing baseline in their own setup.**
+   - Neither new test includes a case where the unchanged setup emits and finishes successfully.
+   - The cross-kind test (`project_track_set.rs:236-309`) differs from the only passing reuse control (`:184-219`). It adds a source instrument that is never installed, which gives track 2 a `DependentOmission` row, and it adds pattern, section, note-graph and mod-graph pools.
+   - It also asserts through `emit()`, which reports an error from either `emit_report` or `finish`.
+   - The falsifier test (`:311-361`) installs an instrument and also has an invalid-mode track; no passing test combines those two.
+   - If either baseline failed for an unrelated reason, every case would still pass. Each loop needs one case with no change, or with a freshly allocated automation ID, that is expected to succeed. In the cross-kind loop, the error should also be required from `emit_report` itself.
+
+2. **The work log still states the narrower contract.**
+   - `plans/v2/phase-10d-work.md:3021-3022` still says automation "cannot reuse any reserved source track ID".
+   - `:3041` says "It protects every reserved source-track ID".
+   - The repair note at `:3050` gives the broader contract, but the scope and falsifier text above it was never updated.
+   - Both places should say "any reserved source owner ordinal of any kind, including omitted owners".
+
+## Gaps the previous review marked optional (unchanged)
+
+- The empty-pool preflight test still changes only the channel role (`:168`).
+- No test covers a stale authority (`AllocationContext`) on an empty track pool.
+
+## Note (also present in the accepted precedent)
+
+`TrackSetTrace` remembers its source and the IDs it reserved, but not which reservation batch it came from. Suppose two reservations were made over the same source. A trace from one could then be emitted against a document built from the other, and the other's omitted IDs would go unprotected. That only gets through when no tracks and no instruments are retained, because otherwise the retained-set check fails. `global_effects.rs:237-283` has the same shape, so this repair doesn't make it worse.

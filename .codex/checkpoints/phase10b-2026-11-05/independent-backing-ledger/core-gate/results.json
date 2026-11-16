@@ -1,0 +1,107 @@
+[
+  {
+    "command": "python3 -B scripts/check_v2_docs.py --evidence",
+    "exit": 0,
+    "seconds": 16.36
+  },
+  {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit": 0,
+    "seconds": 0.26
+  },
+  {
+    "command": "cargo fmt --check",
+    "exit": 0,
+    "seconds": 6.99
+  },
+  {
+    "command": "cargo build --workspace",
+    "exit": 0,
+    "seconds": 23.52
+  },
+  {
+    "command": "cargo clippy --workspace --all-targets",
+    "exit": 0,
+    "seconds": 12.97
+  },
+  {
+    "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+    "exit": 0,
+    "seconds": 6.39
+  },
+  {
+    "command": "cargo test --workspace",
+    "exit": 0,
+    "seconds": 121.53
+  },
+  {
+    "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+    "exit": 0,
+    "seconds": 10.32
+  },
+  {
+    "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+    "exit": 0,
+    "seconds": 11.82
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+    "exit": 0,
+    "seconds": 3.36
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+    "exit": 0,
+    "seconds": 26.35
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+    "exit": 0,
+    "seconds": 24.11
+  },
+  {
+    "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+    "exit": 0,
+    "seconds": 1.27
+  },
+  {
+    "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+    "exit": 0,
+    "seconds": 8.42
+  },
+  {
+    "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 12.77
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+    "exit": 101,
+    "seconds": 49.17
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+    "exit": 0,
+    "seconds": 3.88
+  },
+  {
+    "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+    "exit": 0,
+    "seconds": 0.16
+  },
+  {
+    "command": "cargo doc --workspace --no-deps",
+    "exit": 0,
+    "seconds": 4.98
+  },
+  {
+    "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+    "exit": 0,
+    "seconds": 9.2
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0,
+    "seconds": 0.08
+  }
+]

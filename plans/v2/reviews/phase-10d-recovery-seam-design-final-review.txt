@@ -1,0 +1,34 @@
+**Verdict:** A, C, D and E close their holes as stated. B does not: two points block, and both are one-sentence decisions rather than redesigns. Nothing was run, edited or delegated.
+
+## Blocking
+
+**B1. The union capability's exact-pair rule does not bind the paths B leaves unnamed.**
+- B names explicit discard and post-durable-manual cleanup as resolvers. Resolution 3's later autosave still stands and, as written, "inspects its current selected metadata" and publishes over it.
+- That is the generic any-head permission B denies. An autosave that publishes over a head outside the pair, followed by collection, deletes a closure B says must be quarantined.
+- Close retirement and D's queued retry are also not named as resolvers. If they are excluded, a closed uncertain line can only ever be abandoned; if included, the rule must say so.
+
+**B2. A quarantined offer has no disposition.**
+- B says "only a confirmed fresh retirement resolves the pending offer", and a different, missing or corrupt head is "stale/quarantined".
+- Read together, a line that goes stale or corrupt while offered stays pending with no exit: discard returns stale again and acceptance fails the same head check.
+- A pending offer refuses every session's autosave (`publication.rs:230`) and any further offer (`recovery.rs:147`). That contradicts the proposal's "detached/corrupt lines … do not block new-line autosaves".
+- The same "only" also contradicts A, where acceptance and the explicit unsaved-recovery action resolve an offer.
+
+## Needs a recorded statement, does not block
+
+- **A, policy refusal disposition:** a sidecar original inside the reserved root can pass the publication match and then fail the policy. That case is neither a mismatch nor Owned, so its disposition is unnamed. Every plausible fill is non-reconnecting, so no authority hole.
+- **A, check order:** "reread, then check policy" reads a cache archive without its locks before the policy rejects it, against "does not read cache contents". It is read-only and ends Detached either way.
+- **A and E, acceptance reread:** E's nonblocking open is scoped to discovery. A's reread opens the same sidecar-named path later, so a FIFO swapped in after discovery is the same race. E should say it covers the reread.
+- **D, "abandoned" on a manual Save receipt:** D defines abandonment as releasing the line claim. A still-registered session cannot release its claim under the proposal's lifetime rule, so the term needs a separate meaning for Save.
+- **D, managed commit:** if the queue is full at a managed replacement, abandonment means unlocking and closing the claim inside a commit that "never does backend I/O". State whether capacity is reserved at prepare or the claim leaves in the receipt.
+- **E, dependency edge:** `pertylizer` has no shipping `libc` or `rustix` edge; `rustix` is a Linux dev-dependency only. Without new approval, the nonblocking open needs a hard-coded per-target flag through std's `custom_flags`, or recovery is unavailable on every platform. E is self-consistent on this, but the consequence should be accepted knowingly.
+- **C, unclassified failures:** a non-Busy failure before the directory exists (for example a full disk at `mkdir`) is neither retriable nor quarantining as written. It leaves nothing persistent, so either fill is safe.
+
+## Closed
+
+- **A:** binding the reserved-root policy to every path assignment and write destination, enforced under Disabled, closes the unchecked-sidecar-text falsifier.
+- **B, remainder:** a fresh retired sidecar with order above both members, no retirement by reread, and a new union on repeated failure are consistent with the proposal's durability rules.
+- **C:** a pre-minted identity with lazy allocation and no automatic retry after a partial directory removes the per-tick catalogue growth.
+- **D:** abandonment with a receipt is observationally a process exit, which the proposal already accepts.
+- **Closing paragraph:** the explicit-unlock claim matches the draft (`native_recovery.rs:95-105`), and the pending-offer gate does not reach manual Save.
+
+B1 and B2 change a safety boundary, so their repair needs a focused reread. The draft store was read for context only and is not assessed against B or C.

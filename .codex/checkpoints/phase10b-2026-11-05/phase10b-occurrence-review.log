@@ -1,0 +1,22 @@
+I found no blocking defects in the occurrence-storage scope. I read the code only; I have no shell here, so I did not build it or run any tests or gates.
+
+**What I checked, in the five paths plus the slice diffs and pre-edit backup:**
+
+- **Six arrays and the pure shape quote.** `for_shape` sizes the six arrays from typed counts (width, pedal count, bend count) using `Layout` and checked addition. The array element types match the actual struct fields. It builds nothing and allocates nothing, and an oversized shape is refused as a `Layout` error.
+- **Fees and reconciliation.** `reserve_with` refuses any capacity other than exactly the requested count, and `push` refuses to grow past it. After construction, `prepare` compares the actual capacity of all six arrays with the quote before returning. The three getters measure actual capacities, so the stated fees hold.
+- **Constructor equivalence.** The three `prepare_original` bodies match the pre-edit backup byte for byte. The new constructor sets the same fill values, starting generation (`LiveOccurrenceGeneration::FIRST`), zeroed counters and test-only `redundant` field. The call site still passes the same three shapes, in the same order, as the old constructors. No other occurrence method changed, and nothing still calls the removed `prepare` names.
+- **Arm refusal and ownership.** The component is built after every earlier arm check and before `into_audio_capsule` and the take-apart of `self`. On failure, the original owner and candidate go back unchanged in the refusal.
+- **Partial cleanup and retry.** If any array fails, the `?` inside the tuple drops the arrays already built before the error returns. The refusal `Box` is allocated only after that, and the real-arm test re-arms the same owner and candidate successfully.
+- **Feature gating.**
+  - The `occurrence` module, the call site and the new `Preparation` error variant share one gate: tests with `simulated-ingress`, or `mixed-transfer-rehearsal`. That second feature turns on `simulated-ingress`, so every build that has the error variant also has the module.
+  - The tests depend only on `cfg(test)` helpers.
+  - No dead code appears in non-test rehearsal builds.
+  - Featureless builds compile none of this.
+- **Real-time safety.** Only off-thread arm code changed; the audio path gains no allocation.
+
+**Non-blocking test observations:**
+
+1. The real-arm fee test in `storage_tests.rs` (lines 172–186) builds its comparison quote from the arrays' own lengths. It does not check them against the arm's inputs (occurrence width, ingress capacity, audio bend count). The equivalence test does cover the argument mapping and the call site is unchanged, so this does not block.
+2. The equivalence test uses only shapes where every array is non-empty or all are empty. A shape like "width > 0, pedals = 0" is not exercised. The claims don't depend on it.
+
+Still open, as you asked me not to infer acceptance of them: the earlier arm allocations and temporary IDs consumed before a component refusal, the whole-arm budget, and the Native family budget. The full mixed, default, featureless, MSRV and evidence checks also still need to be run.

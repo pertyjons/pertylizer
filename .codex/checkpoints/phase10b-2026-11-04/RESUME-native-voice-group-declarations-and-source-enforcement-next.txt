@@ -1,0 +1,122 @@
+LATEST 2026-11-04 — goal ALL10B ACTIVE; stop BEFORE10C-E. This goal turn made
+progress: real group constructors/validation/profile refusal/quote,6tests +source
+minter investigation, prior core review findings repaired and verification.
+No commit/merge/push/release/manifest/dependency/persisted/wire/unsafe changes.
+Preserve all prior WIP. User forbids Gemini/agy; no implementation delegation.
+
+FIRST read this, voice-group-declarations-frame.txt, current-results JSON, exact
+voice-group-declarations-review.diff +source hashes. Previous checkpoint
+RESUME-native-instrument-voice-scopes-and-design-v3.txt preserves full earlier
+native/capture/goal context. Accepted architecture V3 remains authoritative.
+
+CURRENT CORE GROUP SLICE:
+New ir/voice_groups.rs +tests.rs. VoiceGroup and VoiceGroupGrant have private
+fields and positive fallible constructors; no Default/unchecked construction.
+Full LogicalInstrumentIdentity (namespace+ordinal), existing typed ProducerId
+transient address, VoiceCount and HeldNoteCount throughout. Flat vectors added to
+PlanDeclarations, empty legacy default preserves actual old behavior. Public
+IrObject::Instrument enables truthful responsible-object report.
+Pure noalloc validation called at validate() start: duplicate/missing/foreign
+scope/group/grant, playable targets outside named group, exact largest group vs
+scalar declaration, sum producer shares<=groupmax, sum grants==each producer's
+identity capacity, checked subtraction and producer-index overflow, grouped
+stealing refused until qualified. Legacy no-group named scopes stay execution
+scope-only, never claim canonical instrument voice policy.
+VoicesPerInstrument resource row selects smallest stable violating group actual
+count, else maximum group/tie by identity. A8/B2 with min4 refuses B despite A8;
+unchanged zero-as-empty row cannot mask an impossible zero private group.
+VoiceGroupStorageQuote checks capacity array layouts, not a ledger reservation;
+headers and actual caller input buffers remain enclosing responsibility. Actual
+allocation counter verifies constructed/retained two arrays for4shapes, overflow
+refuses before allocation. Private positive constructor and malformed validation
+allocation tests included. Compiled6+live2 shares A8, B2 lives in remaining live2;
+combined claims9>A8 refuse, no each-producer-fullcap fiction.
+
+IMPORTANT TEMPORARY EXECUTION FENCE:
+compile() refuses valid nonempty group declarations with
+VoiceGroupExecutionUnavailable AFTER structural/early resource checks and BEFORE
+sampler allocations/plan ID issuance. This is an IMPLEMENTATION STAGING FENCE,
+not a final feature or acceptance criterion. Do not enable grouped execution or
+remove it until actual compiled/keyed/exact/live/authored/looped sources all
+respect sealed grants before mint, and retained plan/source metadata fully priced.
+Canonical native binding still rejects instrument2. No native production pathway
+or group minter policy enabled by this turn. Keep actual positive test red, do not
+turn refusal into success, filter original, mute it or ignore test.
+
+INDEPENDENT REVIEW PENDING — COLLECT FIRST, DO NOT DUPLICATE:
+Fresh Claude read-only CLI, exact guarded status+staged+unstaged pipeline,
+Read/Grep/Glob, no Bash/slash/MCP/subagents. Declared7file group-only scope:
+voice-group-declarations-review.diff /baselineJSON /source-hashes.
+exec87893, PID588644 last confirmed live at3m38s, ep_poll, rchar233775781.
+/tmp/phase10b-voice-group-declarations-code-review-2026-11-04.log.
+Poll SAME handle/PID/rchar/output/elapsed; silence/lowCPU isn't a hang. Read/report
+findings before repair, focused reread for admission/identity/evidence boundary
+repairs. No source edits while it reads.
+
+PRIOR VOICE-SCOPE CODE REVIEW TERMINAL0:
+/tmp/phase10b-instrument-voice-scopes-code-review-2026-11-04.log copied adjacent.
+No blocking findings.4nits reported BEFORE repairs this turn:
+1 Added actual Script Signal/AudioSignal/Parameter peer-read tests: both named
+  directions and anonymous<->named refuse source+span; same scope and Global
+  parent legal. scripts integration14pass. No gating weakened.
+2 Removed unused PlanReplacementError::Observation and stale RT-return comment;
+  exhaustive code/docs rg has no references. Actual narrower attachment error
+  preserves owner/noalloc from prior scope. Local consumer compiled.
+3 Sibling modulation error no longer promises an unbuilt reduction; docs include
+  sibling isolation and shared parent broadcast.
+4 Added docs for VoiceScopeCableCrossing fields.
+No broad review restart for these optional repairs. Entire new metadata slice is
+under its own bounded review above. Old scope hashes are historical because new
+IrObject and declaration headers changed current Core sizes.
+
+CURRENT CHECKS TERMINAL OUTCOMES in voice-group-declarations-current-results.json:
+Core mixed Clippy0; pertylizer v2-lowering alltargets Clippy0; Core lib1452pass,
+2existingignored; integration203pass (admission30,mixed120+2ignored,bridge14,
+note_magnitudes25,scripts14); MSRV1.98 group6pass; docs23; evidence0; Python52.
+Actual PCM subset9pass/1FAIL, original compile instrument2 diagnostic Track24.
+Current positive fixture is valid, same-key initial activation/capture/commit
+runs, then intended second-instrument refusal. Paired zero-control and future
+original probe remain FUTURE observables until compilation genuinely fixed.
+No final complete repo gate or whole-phase review/audit. All8 master exits and
+actual notes/recovery/replace/adapters/V1/jobs/symbolic/production remain required.
+Latest full changed Rust hashes: source-hashes-voice-groups-current-all-rust.txt.
+
+NEXT SOURCE ENFORCEMENT INVESTIGATION (actual APIs inspected, NOT new approved
+architectural constraint; follow accepted V3 no-shared-lock static partition):
+ALL real minter paths already take NoteSlot at mint_keyed, so target is known
+before any identity mutation. Primary implementations identity/hot.rs:16
+RangeMinter::mint_keyed and:185 IdentityTable::mint_keyed. CompiledRangeMinter /
+LiveRangeMinter delegate; IdentityTable::mint also delegates with LOWEST key.
+Actual source callers: schedule.rs:1587 (generic keyed/exact minter trait),
+ingress/offers.rs:92,:504,:614, authored/hot.rs:132, looping/hot.rs:257,
+stream/mixed/hot.rs:334. Existing Slot::Live stores note+key+generation+sequence;
+static plan-sealed slot->group and producer->grant metadata can check current
+own producer's live slots BEFORE minted/live/generation changes, without a lock
+or a separate shared mutable quota counter. No new authority from cloned views.
+IdentityTable::from_admitted_ranges currently knows ONLY ranges (table.rs:123);
+new grouped setup must carry actual plan/slot/group metadata before table ID,
+priced all copies (including split Compiled/Live RangeMinters). Legacy raw-range
+setup must not let an actual grouped plan bypass its policy. Inspect source
+origin/publication registration, table split/rebuild/copy and continuation mapping
+before choosing exact implementation. Compatible continuation renumbers NoteSlot
+and PlanId; don't leave old target maps or drop owner metadata in RT. Existing
+native host uses actual whole reset, but do not silently change generic contract.
+OpenNotes still independently validates whole artifacts/overlap. Refused grouped
+onset must leave source book and minter unchanged; checking only publication
+AFTER mint would violate the design. Full loop/seek/release/steal/reset/end and
+source book/preparation quoters remain mandatory. No grouped stealing enabled
+until victim selection restricted by actual group/producer partition.
+
+AFTER ACTUAL CORE SOURCE POLICY:
+Retain/copy and price plan group/grant/NoteSlot mapping metadata with same original
+ledger. Then bounded ONE combined native GraphIr with ALL selected instruments,
+stable InstrumentId->actual NoteSlot, original per-scope tunings, shared valid
+sample/map bank, deterministic per-channel sum/master chain ONCE. Full source/
+IR/Core/program/resource quote before token, actual managed activation/fade/
+retirement/PCM custody. Make required recorded-asset success test pass with both
+recorded-only zero comparison and future original audible probe. Do not settle
+for scope-only policy labels or separately mastered output sums.
+
+Production placement proposal remains candidate-only; no manifest changes or
+shipping approval yet. Prepare concrete reviewable result before specific
+approval question per AGENTS; useful existing Core/dev work continues. No10C-E.

@@ -1,0 +1,671 @@
+{
+  "scope": "Bounded exact V1 source capture and complete supplied inventory; immutable report V3 source/member provenance, logical Script values, prepared decoded-WAV/Sample/PCM evidence, intended bijective resource mapping, candidate/source/disposition guards, exact wire/budgets and independent native/source lifetime. Not complete sample/Script conversion, production archive/recovery, whole-project import/publication or Phase 10D exit.",
+  "status": "Passed",
+  "completed_utc": "2026-11-06T23:01:38.078726+00:00",
+  "base_commit": "bfcad6f2e9cc07b45475ff77becb636432dee88b",
+  "gate": "All 32 complete repository commands plus standalone serialization consumer tests, then final formatting/package Clippy and all nine decoded-sample controls under all eight JSON feature unions after a test-only parser-version assertion repair. Workspace controls include all 40 targeted source/report/parameter tests under all eight unions.",
+  "source_sha256": {
+    "crates/synth_engine_v2/tests/crate_boundary.rs": "f5f4790914a6472460ba82abc4b1929fadf99d4943eaa487076b709cde5cfa63",
+    "crates/synth_project_v2/src/conversion/source.rs": "c73811056266d49e3f14c39d6893f7289c333d8ab304e5119e86ce6b3c0ced59",
+    "crates/synth_project_v2/src/conversion/source/capture.rs": "47654868c1d270279ab380248781534d954d07a1713ff9c8f7e0a621394b0132",
+    "crates/synth_project_v2/src/conversion/report.rs": "af2918e3940fb93c3e0906577392e196f430bc61bb83389d9c93b97792ed35df",
+    "crates/synth_project_v2/src/conversion/report/sources.rs": "2bdcde1b2411140ed1ed5e605024f962bec762e7c60a5d4dc2d7336a7103304a",
+    "crates/synth_project_v2/src/conversion/report/scripts.rs": "059268f9fcdf6969b2ca52e0775db4637a099e1382d84ab1e49d207da7aa642f",
+    "crates/synth_project_v2/tests/source_capture.rs": "1c8a531fe056d3ed443874f268a485e2d8f56236d82d7c8d6bfed6ec26dc87d9",
+    "crates/synth_project_v2/tests/conversion_report.rs": "65df9b9a91c6ece51abefff7a7733bf7225492400cacf7bbeee1efe7f0ba7382",
+    "crates/synth_project_v2/tests/conversion_report_v3.rs": "241d69189a36b57a995f16f0af92dcb27d091967c423c293864245b5d2f2dbf5",
+    "crates/synth_project_v2/tests/fixtures/v1_report_export_v3.json": "60958b0657430ab1fcf96237999a95c94cbf194b82e1964f9c622b1e482d9950",
+    "crates/synth_project_v2/src/conversion/report/sample_decode.rs": "1cb194d37bcbdf98f23892dc8f06b68d9aebcdd0a152382026b1b92f93343ed6",
+    "crates/synth_project_v2/tests/decoded_sample_report.rs": "a130a77c679a2765bff6cfcb520d4698010ce533ea1aa1276ef2cfedcd1d8ac0"
+  },
+  "checks": [
+    {
+      "command": "python3 -B scripts/check_v2_docs.py --evidence",
+      "exit_code": 0,
+      "seconds": 16.979570865631104,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/01.log",
+      "log_sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd",
+      "tail": [
+        "Core V2 documentation and evidence checks passed."
+      ]
+    },
+    {
+      "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "exit_code": 0,
+      "seconds": 0.26145148277282715,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/02.log",
+      "log_sha256": "f57d601556df7fc4cc2e4ed76ca001dfda748cb44543f1df71ae7a9937c85a20",
+      "tail": [
+        "....................................................",
+        "----------------------------------------------------------------------",
+        "Ran 52 tests in 0.151s",
+        "",
+        "OK"
+      ]
+    },
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 7.252190113067627,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/03.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tail": []
+    },
+    {
+      "command": "cargo build --workspace",
+      "exit_code": 0,
+      "seconds": 29.980005502700806,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/04.log",
+      "log_sha256": "60b9aca7382e730f93a705d1ff18767c106da946f1c507c2d25d5b96c2ad0f9f",
+      "tail": [
+        "   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 29.93s"
+      ]
+    },
+    {
+      "command": "cargo clippy --workspace --all-targets",
+      "exit_code": 0,
+      "seconds": 8.513344049453735,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/05.log",
+      "log_sha256": "f0ba602bcdd8a4bdecb092caa16d989c4c587a86fc533810861dbbe722a5635c",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)",
+        "    Checking pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 8.32s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 5.169801950454712,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/06.log",
+      "log_sha256": "09b0fa9449ad9cbea13754a1d6594fa86f4bd1f344f835df10d7fea8ab90431f",
+      "tail": [
+        "    Checking pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 5.02s"
+      ]
+    },
+    {
+      "command": "cargo test --workspace",
+      "exit_code": 0,
+      "seconds": 649.8071043491364,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/07.log",
+      "log_sha256": "10059cf19602bec238c05c268403009c4be766b4f1ccd207e12e9e5c97199c0a",
+      "tail": [
+        "running 0 tests",
+        "",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        "",
+        "   Doc-tests synth_sequencer",
+        "",
+        "running 0 tests",
+        "",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::",
+      "exit_code": 0,
+      "seconds": 2.893866539001465,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/08.log",
+      "log_sha256": "251917d059ad04e4eaf11719658c24749e79cb2496c280918469568247959529",
+      "tail": [
+        "",
+        "running 5 tests",
+        "test audio::backends::retirement::tests::failed_registration_returns_cold_destruction_without_consuming_a_reservation ... ok",
+        "test audio::backends::retirement::tests::delayed_closures_hold_the_fixed_admission_bound ... ok",
+        "test audio::backends::retirement::tests::completion_waits_for_the_destructor_and_stalled_work_cannot_spawn_workers ... ok",
+        "test audio::backends::retirement::tests::an_unwinding_destructor_is_failed_and_the_same_worker_continues ... ok",
+        "test audio::backends::retirement::tests::terminal_guard_never_destroys_a_processor_in_either_parent_drop_order ... ok",
+        "",
+        "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 802 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 3.5208919048309326,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/09.log",
+      "log_sha256": "00e16b665c45d494c0c404ce9a28c55a176b14753fbedbcb74019de9e311f726",
+      "tail": [
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 3.48s",
+        "     Running unittests src/lib.rs (target/debug/deps/pertylizer-8c86571d246e6e3f)",
+        "",
+        "running 3 tests",
+        "test gui::egui_backend::v2_flow::revision_tests::command_published_instrument_edits_change_the_playback_revision ... ok",
+        "test gui::egui_backend::v2_flow::publication_tests::private_publisher_lifecycle_controls_run_in_the_required_v2_flow_gate ... ok",
+        "test gui::egui_backend::v2_flow::publication_tests::the_gui_view_publishes_only_callback_confirmed_plans_and_never_queued_or_muted_plans ... ok",
+        "",
+        "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1005 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal",
+      "exit_code": 0,
+      "seconds": 0.09190678596496582,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/10.log",
+      "log_sha256": "f570d6176b24373aa00bdd487f9662fe935b2a42a1e8bea4f5f22e5ecac2fddb",
+      "tail": [
+        "test joined_teardown_reports_a_live_note_until_its_future_key_up_is_published ... ok",
+        "test a_beyond_horizon_tombstone_key_up_is_counted_once_and_silences_audio ... ok",
+        "test the_audio_half_and_its_wrapper_render_on_another_thread ... ok",
+        "test a_join_with_a_foreign_wrapper_returns_everything_undrained ... ok",
+        "test arm_refuses_undersized_or_occupied_queues_and_returns_both_unchanged ... ok",
+        "test a_foreign_control_wrapper_or_handle_faults_before_time_or_queue_checks ... ok",
+        "test foreign_and_reordered_packets_fault_the_receiving_half_without_mutation ... ok",
+        "",
+        "test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge",
+      "exit_code": 0,
+      "seconds": 25.63447070121765,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/11.log",
+      "log_sha256": "a956f9433c0641e1baeefa7840747894d562ad3627b4bfc440c0b5370d733599",
+      "tail": [
+        "test saved_project_host::frozen_reference_profiles_open_sound_and_raw_controls_before_collection ... ok",
+        "test saved_project_host::autonomous_prefix::rolling_refill::four_rolling_windows_match_serial_at_all_rates_layouts_and_partitions ... ok",
+        "test saved_project_host::autonomous_prefix::continuous_saved_host::control_stall_exhausts_publication_without_another_audio_permit_or_final_render ... ok",
+        "test saved_project_host::sustained_host::sustained_saved_graph_and_two_real_sources_complete_fixed_callbacks_at_all_four_rates ... ok",
+        "test saved_project_host::sustained_host::capacity_collection::mono::mono_reference_runs_all_functional_controls_and_the_complete_script_without_collection ... ok",
+        "test saved_project_host::saved_project_timeline_and_two_source_capture_agree_in_four_partitions ... ok",
+        "test saved_project_host::autonomous_prefix::continuous_saved_host::independent_cadence_matches_serial_at_four_rates_both_layouts_with_reset_and_backpressure ... ok",
+        "",
+        "test result: ok. 120 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 25.49s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib",
+      "exit_code": 0,
+      "seconds": 7.652921438217163,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/12.log",
+      "log_sha256": "3d2d8c3b04bf52a9c52e1e8f170b5665f112c743cbcaf597ccc9db7c0ce589dd",
+      "tail": [
+        "test render::storage::tests::every_renderer_reservation_rank_refuses_with_role_cleans_up_and_preserves_old_sound ... ok",
+        "test stream::mixed::transfer::continuation::tests::mixed_fixed_continuation_keeps_handles_warm_history_and_future_ingress_at_four_rates ... ok",
+        "test stream::mixed::occurrence::storage_tests::real_mixed_arm_returns_unchanged_owner_and_candidate_on_each_component_failure ... ok",
+        "test stream::mixed::transfer::continuation::tests::structural_tests::structural_continuation_keeps_held_and_future_live_notes_across_reindexing_at_four_rates ... ok",
+        "test host::session::transfer::replacement::stopped_observation_tests::stopped_reset_and_migration_handoff_are_passive_across_rates_partitions_and_ring_pressure ... ok",
+        "test host::session::transfer::replacement::continuation::tests::relocation_tests::repeated_relocations_preserve_the_actual_registry_during_an_in_progress_steal ... ok",
+        "test stream::mixed::transfer::tests::endurance_tests::repeated_live_identity_and_credit_reuse_recovers_from_overload_with_partition_invariant_audio ... ok",
+        "",
+        "test result: ok. 1553 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 7.48s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc",
+      "exit_code": 0,
+      "seconds": 1.4704229831695557,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/13.log",
+      "log_sha256": "c4d96a718878dd6c4d70fca0dd8401b29e9029bf5b043c1fca77c271ab3cf968",
+      "tail": [
+        "test crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs - stream::mixed::transfer::bridge::MixedBridgeRetiredControl (line 1099) - compile fail ... ok",
+        "test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1545) - compile fail ... ok",
+        "test crates/synth_engine_v2/src/tempo/projection.rs - tempo::projection::CollapsedInterval (line 113) - compile fail ... ok",
+        "test crates/synth_engine_v2/src/plan.rs - plan::ParameterRow (line 211) - compile fail ... ok",
+        "test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedStreamControl (line 3383) - compile fail ... ok",
+        "test crates/synth_engine_v2/src/stream/mixed.rs - stream::mixed::MixedJoinedStream (line 1550) - compile fail ... ok",
+        "",
+        "test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+        "",
+        "all doctests ran in 0.33s; merged doctests compilation took 0.26s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal",
+      "exit_code": 0,
+      "seconds": 0.31149911880493164,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/14.log",
+      "log_sha256": "0a9943e75a5bde06d8e1b0e51a1b418b6a4e3a62d9c29cd825d83e74d8772235",
+      "tail": [
+        "    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.24s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 8.218517303466797,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/15.log",
+      "log_sha256": "29f7555f984fa31a1fd5f7fe3e32d8bad970b3e76aba2163d40cdf0ecf7a6f17",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 8.12s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge",
+      "exit_code": 0,
+      "seconds": 50.26078772544861,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/16.log",
+      "log_sha256": "50626fa3398c248af15405a20d7b6ac02b9a65a4588688e149f34e8267be7487",
+      "tail": [
+        "test owned_patch_cases::note_corpus::saved_resources::saved_tick_overflow_counts_v1_drop_but_native_source_survives_until_atomic_admission ... ok",
+        "test owned_patch_cases::note_corpus::saved_rate_probability_and_stream_compositions_reach_owned_audio ... ok",
+        "test owned_patch_cases::note_corpus::saved_passes::saved_repeat_random_profiles_separate_draw_policy_from_pass_identity ... ok",
+        "test owned_patch_cases::note_corpus::all_twelve_saved_kinds_in_pattern_context_reach_actual_owned_audio ... ok",
+        "test owned_patch_cases::note_corpus::all_twelve_saved_kinds_in_note_context_reach_actual_owned_audio ... ok",
+        "test owned_patch_cases::note_corpus::saved_passes::saved_repeat_processors_reset_local_phase_and_partial_pass_windows ... ok",
+        "test owned_patch_cases::note_corpus::saved_resources::saved_maximum_delay_fields_expand_every_configured_repeat ... ok",
+        "",
+        "test result: ok. 211 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact",
+      "exit_code": 0,
+      "seconds": 1.1898038387298584,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/17.log",
+      "log_sha256": "635116aff9e6bc373ed6cb413c4090d08bff1e47f5b6bf3235d6ca2fc35ad468",
+      "tail": [
+        "   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Finished `test` profile [optimized + debuginfo] target(s) in 1.16s",
+        "     Running tests/recording_exact.rs (target/debug/deps/recording_exact-58b59fc4c2bf85c6)",
+        "",
+        "running 1 test",
+        "test exact_recorder_pairs_overlaps_maps_original_ticks_and_keeps_signed_native_errors ... ok",
+        "",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure",
+      "exit_code": 0,
+      "seconds": 0.1398313045501709,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/18.log",
+      "log_sha256": "0949c9c9ec74e4c88613dc19e7c5624df904eefdde66a8afe4ed47fa64947733",
+      "tail": [
+        "    Finished `release` profile [optimized] target(s) in 0.10s",
+        "     Running unittests src/lib.rs (target/release/deps/synth_engine-74640fbfe7b9b5fa)",
+        "",
+        "running 1 test",
+        "test synth_engine::rt_alloc_guard::resource_limit_probe_oversized_callback_exposes_build_mode_failure ... ok",
+        "",
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 216 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo doc --workspace --no-deps",
+      "exit_code": 0,
+      "seconds": 25.48510503768921,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/19.log",
+      "log_sha256": "c5e1c5cef59b0e04bde815bd9f5230a622af71bb21ffe1983dd3ec81676f72a8",
+      "tail": [
+        " Documenting synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        " Documenting synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 25.44s",
+        "   Generated /home/per/github/pertylizer/target/doc/pertylizer/index.html and 18 other files"
+      ]
+    },
+    {
+      "command": "cargo check --workspace --all-targets --no-default-features",
+      "exit_code": 0,
+      "seconds": 5.933242082595825,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/20.log",
+      "log_sha256": "00c66fb00e86321a7bb91635b10a880654621ee64bfa747e0a75ac29e1570394",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)",
+        "    Checking pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 5.69s"
+      ]
+    },
+    {
+      "command": "cargo check --workspace --all-targets --all-features",
+      "exit_code": 0,
+      "seconds": 6.5528318881988525,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/21.log",
+      "log_sha256": "585c1c32baa85f0abf4066320178dc5f263e0a630ee4ce345ef126415c3f56e3",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)",
+        "    Checking pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 6.36s"
+      ]
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-lowering",
+      "exit_code": 0,
+      "seconds": 0.12001657485961914,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/22.log",
+      "log_sha256": "20b8fc4714452ef4c6a0c4252fafc06a2457eec2059ee690ee124f7c904511cc",
+      "tail": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.09s"
+      ]
+    },
+    {
+      "command": "cargo check -p pertylizer --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 0.1804659366607666,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/23.log",
+      "log_sha256": "0479d168475e67870feac175170ec7a3e3c5b1c736ea389dedf9ce99d05efccc",
+      "tail": [
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.15s"
+      ]
+    },
+    {
+      "command": "cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app",
+      "exit_code": 0,
+      "seconds": 3.5817437171936035,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/24.log",
+      "log_sha256": "d6c79e53611e01b8228d3fba9771bcadaa00b13b62177abce5e9eec5679aad79",
+      "tail": [
+        "    Checking pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 3.39s"
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::",
+      "exit_code": 0,
+      "seconds": 31.905741691589355,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/25.log",
+      "log_sha256": "13706400017dd824e462d25e406cdcc0c9b007a6e085fcd90912b08fa8648943",
+      "tail": [
+        "test lowering::render::evd_0026::mono_saved_lowering_keeps_the_stereo_graph_and_marks_the_explicit_terminal_fold ... ok",
+        "test lowering::render::evd_0026::the_transcription_matches_lowering_and_idle_live_audio_at_every_candidate_rate ... ok",
+        "test lowering::tests::app::mixed_load::combined_mixed_application_replay_preserves_samples_raw_input_and_bounded_owners ... ok",
+        "test lowering::tests::app::mixed_pcm::rates::extreme_nominal_pairs_run_on_independently_owned_input_and_output_threads ... ok",
+        "test lowering::tests::app::mixed_pcm::recovery::pcm_recovers_fresh_monitoring_after_output_overrun_and_input_starvation ... ok",
+        "test lowering::tests::app::mixed_pcm::rates::fixed_input_chunks_at_two_phases_do_not_drop_or_starve_after_warmup ... ok",
+        "test lowering::tests::app::mixed_pcm::threaded::independent_pcm_threads_bound_drift_and_preserve_the_original_take_prefix ... ok",
+        "",
+        "test result: ok. 406 passed; 0 failed; 3 ignored; 0 measured; 540 filtered out; finished in 29.19s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::",
+      "exit_code": 0,
+      "seconds": 4.115416526794434,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/26.log",
+      "log_sha256": "c43dfb183e174b61a4c27e9f583913704b9694ce17ea813f4f2933c1a10a93ef",
+      "tail": [
+        "running 6 tests",
+        "test gui::egui_backend::v2_flow::native_input::tests::duplicate_labels_select_actual_handles_and_refresh_invalidates_them ... ok",
+        "test gui::egui_backend::v2_flow::native_input::tests::refused_entry_restores_midi_and_never_installs_after_a_failed_v1_stop ... ok",
+        "test gui::egui_backend::v2_flow::revision_tests::command_published_instrument_edits_change_the_playback_revision ... ok",
+        "test gui::egui_backend::v2_flow::publication_tests::private_publisher_lifecycle_controls_run_in_the_required_v2_flow_gate ... ok",
+        "test gui::egui_backend::v2_flow::publication_tests::the_gui_view_publishes_only_callback_confirmed_plans_and_never_queued_or_muted_plans ... ok",
+        "test gui::egui_backend::v2_flow::publication_tests::mixed_gui_and_mcp_share_actual_callback_confirmations_across_a_plan_edit ... ok",
+        "",
+        "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1147 filtered out; finished in 0.01s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --workspace",
+      "exit_code": 0,
+      "seconds": 5.177649021148682,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/27.log",
+      "log_sha256": "038edeb6c4addd0814e410f0ddf98833c4160bd851d12ca0686f46d5b0b9523e",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 5.12s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "exit_code": 0,
+      "seconds": 6.798067569732666,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/28.log",
+      "log_sha256": "a29c7e3bbe5d2976dd439991eb58acc85cb448751884abc786eb2047a5ba33ae",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 6.74s"
+      ]
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 5.291749954223633,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/29.log",
+      "log_sha256": "ad176ad29bf2571ba3b8aaeabc5c6da321f423d389f0eef3bddbdf8c2cfca84a",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking project_serialization_probe v0.0.0 (/home/per/github/pertylizer/crates/synth_project_v2/tests/fixtures/serialization_probe)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.24s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "seconds": 5.4211320877075195,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/30.log",
+      "log_sha256": "0aaa1a60f4f8e383bfd8e12d6753c0aab84a8e577642a15e56ba9a2b0da7065b",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking project_serialization_probe v0.0.0 (/home/per/github/pertylizer/crates/synth_project_v2/tests/fixtures/serialization_probe)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.40s"
+      ]
+    },
+    {
+      "command": "cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings",
+      "exit_code": 0,
+      "seconds": 4.877633333206177,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/31.log",
+      "log_sha256": "515b97b5d5fcbf4cac55143a42b8fa8ceac9f928bd3d8c44f1a9d2665eb59dbe",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking sample_map_editor_probe v0.0.0 (/home/per/github/pertylizer/crates/synth_project_v2/tests/fixtures/sample_map_editor_probe)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.84s"
+      ]
+    },
+    {
+      "command": "cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets",
+      "exit_code": 0,
+      "seconds": 4.439570426940918,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/32.log",
+      "log_sha256": "7ba8bfd3996de394b82e958d736d3865235f52f476d6b436e5d3cfcc52801d41",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Checking sample_map_editor_probe v0.0.0 (/home/per/github/pertylizer/crates/synth_project_v2/tests/fixtures/sample_map_editor_probe)",
+        "    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.42s"
+      ]
+    },
+    {
+      "command": "cargo test --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml",
+      "exit_code": 0,
+      "seconds": 16.516849517822266,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-final-gate/33.log",
+      "log_sha256": "55c3eb5f88c8325a1d5a90181dc641c8fcfa630d0a516114ddf8292be1cfde12",
+      "tail": [
+        "test strict_json::every_populated_object_refuses_positional_sequences_including_named_payloads ... ok",
+        "",
+        "test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.63s",
+        "",
+        "   Doc-tests project_serialization_probe",
+        "",
+        "running 0 tests",
+        "",
+        "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    }
+  ],
+  "affected_test_only_rechecks": [
+    {
+      "command": "cargo fmt --check",
+      "exit_code": 0,
+      "seconds": 7.289914846420288,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/01.log",
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tail": []
+    },
+    {
+      "command": "cargo clippy -p synth_project_v2 --all-targets",
+      "exit_code": 0,
+      "seconds": 0.3606243133544922,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/02.log",
+      "log_sha256": "12fb69b91ebbb6d1cbd72a153c729de18af8e83ee88d1999a8d971b26aaf4779",
+      "tail": [
+        "    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)",
+        "    Finished `dev` profile [optimized + debuginfo] target(s) in 0.26s"
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe",
+      "exit_code": 0,
+      "seconds": 0.1421067714691162,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/03.log",
+      "log_sha256": "3032ca46cfa1d6d41d93643a4cb54df816307b5071bf06410aee1f59938615ce",
+      "tail": [
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/float_roundtrip",
+      "exit_code": 0,
+      "seconds": 0.13855862617492676,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/04.log",
+      "log_sha256": "944462ce2bf2df305e43c413fd925049d635f34124002b10257fb6f981e1a199",
+      "tail": [
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/arbitrary_precision",
+      "exit_code": 0,
+      "seconds": 0.13924622535705566,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/05.log",
+      "log_sha256": "61762ebd45f86341bd404ec18c4a903dcea2fbf3e6363fd24ca612f45c1db6b6",
+      "tail": [
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/arbitrary_precision,serde_json/float_roundtrip",
+      "exit_code": 0,
+      "seconds": 0.14009714126586914,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/06.log",
+      "log_sha256": "33702c58d77d3e5cb49142a098d54d0c34d301d1c86cb45202dce41d9af68050",
+      "tail": [
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/preserve_order",
+      "exit_code": 0,
+      "seconds": 0.13975024223327637,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/07.log",
+      "log_sha256": "33bbcda2322d248a4c241fe9582df1a1aa6312d5d123add7abf36f19f745eb66",
+      "tail": [
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/preserve_order,serde_json/float_roundtrip",
+      "exit_code": 0,
+      "seconds": 0.14081096649169922,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/08.log",
+      "log_sha256": "db0525b08ebc6f2fa417f18664a6a8e9878ef639aede81e44c97c5f36768696f",
+      "tail": [
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/preserve_order,serde_json/arbitrary_precision",
+      "exit_code": 0,
+      "seconds": 0.14119911193847656,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/09.log",
+      "log_sha256": "941ee8c4e49301c091d0cba3f3029f522683b5852295e3915c98776e3fed341e",
+      "tail": [
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    },
+    {
+      "command": "cargo test -p synth_project_v2 --test decoded_sample_report --target-dir target/project-tuning-feature-probe --features serde_json/preserve_order,serde_json/arbitrary_precision,serde_json/float_roundtrip",
+      "exit_code": 0,
+      "seconds": 0.13721394538879395,
+      "log": "/tmp/pertylizer-10d-report-v3-decoded-rechecks/10.log",
+      "log_sha256": "29f2351c5812021007eaf884742b87188fb1b2f326f5314adcb349074dba7cb7",
+      "tail": [
+        "test old_profiles_reject_mapping_and_prepared_decode_emission ... ok",
+        "test unreferenced_metadata_free_wave_has_a_checked_pcm_witness_without_native_pins ... ok",
+        "test missing_pairs_conflicting_disclaimers_and_whole_blob_omissions_refuse ... ok",
+        "test native_source_origin_and_retained_original_bytes_are_checked ... ok",
+        "test equal_pcm_sources_keep_distinct_sample_entities_and_clones_cannot_retarget ... ok",
+        "test byte_key_capture_namespace_and_sample_membership_mismatches_refuse ... ok",
+        "test decoded_native_and_wire_budgets_are_exact_and_maps_bind_only_once ... ok",
+        "",
+        "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+        ""
+      ]
+    }
+  ],
+  "test_only_repair": "The independent extension read found no blocking defect. Its optional multi-hound note tightened the test to require exactly one hound package as well as version 3.5.1. Only decoded_sample_report.rs changed after the complete gate began; production and contract code stayed fixed. Its nine controls reran under every feature union, plus formatting and all-target package Clippy. No focused reread was required for this test-only repair.",
+  "initial_candidate": "Initial report and decoded-sample design consultations rejected contract gaps; focused design rereads and implementation reads accepted repaired frames/code. The earlier passing 33-command pre-extension prototype run does not qualify the extension and is not used as this receipt's gate."
+}

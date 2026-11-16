@@ -1,0 +1,41 @@
+I found one remaining defect and two small test gaps. All four findings from the earlier review are repaired. This was a read-only review: I made no edits, delegated nothing, and ran no gates or tests.
+
+## Remaining defect
+
+**1. Preflight still misses a refusal that depends only on the plan, so its comment is still incomplete.**
+
+- After preflight passes, `prepare_running_timeline_replacement` calls `prepare_pair`, which calls `StreamControl::open_shared` (`stream.rs:626-632`).
+- `open_shared` runs `check_compiled_source` (`stream.rs:634-646`). That check refuses any plan containing a Note-domain script with `CompileError::Script { fault: NoteSourceRequired }`.
+- This refusal depends only on the plan, not on position. By the time it fires, a connection generation and epoch have already been used, and the command credits have already been allocated.
+- Preflight never makes this check: `check_running_input`, `check_profile`, `play_cost` and `RunningExactResetStorageQuote::for_input` → `SessionPreparationStorageQuote::for_exact` → `RendererStorageQuote::for_plan` do not include it. The comment at `running.rs:251-253` doesn't list it either.
+- It is the same kind of problem as the earlier blocking finding. It only matters if a compiled plan can contain a Note script without declaring a non-compiled producer range; if it does declare one, the new `has_external_note_ranges` check refuses first. In the compile-time validation I read (`validate.rs:423-462`, `ir.rs:2571-2580`), nothing prevents such a plan: a Note script with no authored source just gets zero work instances. I did not prove it end to end with a compiled plan.
+- **Fix:** make `check_compiled_source` `pub(crate)` and call it in `preflight_running_exact_replacement`, with a refusal test that checks for zero allocations. If such plans really cannot be compiled, a comment saying so with a pointer to the rule would also close it.
+
+## Test gaps (not blocking)
+
+**2. The crossing-note audio check can't detect one wrong outcome.**
+- In `exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio` (`running/tests.rs:274-283`), the test renders the 64-frame fade plus 64 more frames, which stops just before the boundary note's NoteOff at `position + 128`.
+- Two outcomes would both produce 1.0 throughout:
+  - the correct one, where the crossing note is cut and the boundary note plays;
+  - a wrong one, where the crossing note is kept and the boundary note is dropped.
+- Rendering past `position + 128` would separate them: the output should be 0.0 only if the crossing note was cut. The case where both notes sound (2.0) is already caught.
+
+**3. A few identity fields are still never tampered with.**
+- `quiescent_tests.rs` now covers origin, old plan, old serial, watermark, held, `faded` geometry, outgoing table, observation outcome and a genuinely begun foreign transition.
+- Still untested: `candidate.plan` (the `self.origin.plan != candidate.plan` check) and the old owner's generation, epoch and table (`hot.rs:443-445`).
+- Each tampered case is causal, because the untampered packet is later accepted by `fade_geometry` through the `fade(…, 64)` call. So the risk here is low.
+
+## Checked, no defect found
+
+- **Shared external-range check:** `has_external_note_ranges` (`stream.rs:731-743`) is plan-only and has the same feature gate as its callers. It now runs in `check_running_input` before any credit, generation or allocation. The check after building the pair (`running.rs:367`) can no longer fire for a fresh control, so it's redundant but harmless. On the keyed `ContinueOrReset` path, the only change is which error comes first.
+- **Preflight comment:** it now names native identity exhaustion (generation, epoch, identity stamping), and lateness on delivery is covered by its "actual delivery may also arrive too late" line. Otherwise it is accurate, apart from defect 1.
+- **Storage quote:**
+  - It counts the exact-stream copy (and the measured closure includes `try_copy`).
+  - It covers the scratch plus `RunningReset` box, the `PreparedPlanReplacement` header, the full custody view, and the session, identity, scheduler and activation populations.
+  - The test now uses a real note plan under both voice policies.
+- **Fenced interrupt (`hot.rs:285-303`):** every check comes before any write, and it never allocates, frees or sets a fault. An observed begin always leaves the outcome as something other than `NotAttached`, so the unobserved-only restriction holds. `collect_replacement` promotes the result as closed.
+- **PCM:** all four statuses are tested against all three endings (installed, render error, fenced interrupt). After collection the take stays with the installed owner with its binding, status and sample bits unchanged, `retained` is 1, and it drops to 0 once the take is detached and dropped.
+- **Error conversion (`replacement.rs:121-134`):** every cause maps to its own variant without loss (Session/Compile/Profile go through `HostError`, Layout goes to `Storage`, Identity goes to `IdentityStorage`), with no boxing and no new large variant.
+- **Shared fixture:** there is one `pub(crate) mod storage_fixture` under `#[cfg(test)]` in `schedule.rs`. Both integration tests include it through `#[path]` with `use synth_engine_v2 as engine`, and both use `plan` and `event`, so there is no dead-code warning.
+
+REVIEW_EXIT_STATUS=0

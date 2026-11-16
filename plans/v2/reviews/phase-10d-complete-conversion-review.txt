@@ -1,0 +1,44 @@
+I found two blocking defects, one contradiction that I'd treat as blocking, and a few smaller issues. I only read the code: I had no shell, so nothing was compiled or run.
+
+## Blocking
+
+**1. The `project_root_composition` test target includes a file that doesn't compile, and the control list doesn't name its test.**
+- `tests/project_root_composition.rs:8-9` includes `support/project_complete_corpus.rs` (`mod complete_corpus`). That file isn't in your declared file list, but it is in the target.
+- At `project_complete_corpus.rs:36` it calls `complete_conversion::limits()`. That function is private (`project_complete_conversion.rs:13`, a plain `fn limits()`). `complete_corpus` is a sibling module, not a child, so this is a privacy error (E0603) and the whole target fails to build.
+- If that is fixed, the target has 22 tests. The `project_root_composition` entry in `crate_boundary.rs` still names 21 and expects `21 passed`, and it doesn't name `complete_corpus::bundled_plain_projects_convert_and_round_trip_with_verified_mandatory_reports`. So the driver would fail.
+
+**2. Unknown fields inside the Song record are reported by no producer.**
+- `root_fields::prepare` captures the Song record (`root_fields.rs:79-87`) but only reports the six `next_*_id` counters. It never emits `song.unknown_fields()`.
+- None of the other producers that capture the Song record reports its unknown members either: `song_transport.rs:232`, `metadata.rs:98`, `pool_defaults.rs:144` and `arrangement.rs:144`. The transport controls deliberately refuse Song-member UnknownField rows, so this ownership was left for the root stage.
+- Result: `"song":{…,"extra":1}` disappears with no row, while the same thing at the project root is reported (`/extra~1control`). This is a mandatory-reporting hole against the frame's rule that no field disappears unexplained.
+
+## Contradiction
+
+**3. `file_type` and `version` are reported as `Omitted { SourceIgnored }`** (`root_fields.rs:58-67`).
+- The approved V4 definition of `source_ignored` (`phase-10d-sample-library-work.md:170`) means fields the qualified source loader does not consume.
+- The frame says discriminators are "consumed explicitly". In fact `version` selects the `LegacyProjectVersion` catalogue profile, and the envelope reader requires `file_type`.
+- So the row claims these fields are ignored when they are actually consumed. The counters are different: the frame explicitly says they are reported as ignored, so that row is consistent.
+
+## Smaller defects (not blocking)
+
+**4. A fallback repair is claimed when no fallback happened** (`root_fields.rs:152-164, 175-187`).
+- When the requested ID is undeclared and the instrument pool is present but empty, `repaired` is still set. The same happens when the first row has no recoverable key.
+- The report then records `SourceRepair` / `v1_project_focus_first_source_fallback_v1` with a null destination. But for `instruments: []`, V1's `resolved_active_instrument` legitimately returns `None`, so nothing was repaired.
+
+**5. One policy ID covers three different rules.** `v1_project_saved_focus_resolution_v1` is used for the ID remap (`SourceType`), the missing-field default (`NativeDefault`) and invalid/omitted absence (`NativeAbsence`). Earlier reviews in this branch required a separate policy per rule.
+
+## Evidence gaps against the frame's own required controls
+
+- `saved_focus_uses_real_zero_and_source_first_fallback_without_native_promotion` only runs the fixture's version 1.1, although the frame requires both source versions. It also checks no report rows, so the "replacement disposition" and the omission/repair rows above are never asserted.
+- `complete_conversion_focus_policy_matches_actual_v1_source_identity_and_order` only exercises V1; it never runs the converter. It and the converter test use different mode numberings:
+  - V1 mode 1 corresponds to converter mode 0, and V1 mode 2 to converter mode 1.
+  - V1 mode 0 (focus 9) and V1 mode 3 (empty instruments) have no converter counterpart with an asserted result.
+  
+  So the "matches" in the test name isn't established by any single control.
+
+## Checked and found no defect
+
+- Prepare/validate isolation: the authority is committed only after the report finishes and is verified, no partial product escapes, and the error chain is kept.
+- One original allocation batch is threaded through every stage.
+- Saved focus is resolved through the source census before native filtering: real 0 is honoured, there is no promotion past an omitted or colliding first owner, and focus is set before the automation digest freezes the candidate.
+- Root unknown-field rows, the generated-default rows (seed/tuning/automation/master IDs), and the `project.rs` registration.

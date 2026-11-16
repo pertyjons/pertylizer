@@ -1,0 +1,7555 @@
+{
+  "build_snapshot_hashes": {
+    "Cargo.lock": "dca41baf20dafdc81b17ce26e5281a68a917d88381757224f62498609b5a5e33",
+    "Cargo.toml": "27155c67a3235341bbeb58292c5e5059e26b583c2a3e1bb160ebe04ea3996343"
+  },
+  "format_version": 2,
+  "modules": [
+    {
+      "constructor": [
+        {
+          "Amplifier": {
+            "Level": 1.0
+          }
+        },
+        {
+          "Amplifier": {
+            "Pan": 0.0
+          }
+        },
+        {
+          "Amplifier": {
+            "CvBipolar": false
+          }
+        }
+      ],
+      "kind": "amplifier",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "Amplifier": {
+              "Level": 1.0
+            }
+          },
+          "type_id": "level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Pan",
+          "response_curve": "Linear",
+          "template": {
+            "Amplifier": {
+              "Pan": 0.0
+            }
+          },
+          "type_id": "pan"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "CV Bipolar",
+          "response_curve": "Linear",
+          "template": {
+            "Amplifier": {
+              "CvBipolar": false
+            }
+          },
+          "type_id": "cv_bipolar"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "pan_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "amplifier"
+    },
+    {
+      "constructor": [
+        {
+          "Amplifier": {
+            "Level": 1.0
+          }
+        }
+      ],
+      "kind": "audio_input",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "Amplifier": {
+              "Level": 1.0
+            }
+          },
+          "type_id": "level"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "audio_input"
+    },
+    {
+      "constructor": [
+        {
+          "Chorus": {
+            "Rate": 0.5
+          }
+        },
+        {
+          "Chorus": {
+            "Depth": 0.5
+          }
+        },
+        {
+          "Chorus": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Chorus": {
+            "Voices": 2
+          }
+        }
+      ],
+      "kind": "chorus",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1084227584,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Linear",
+          "template": {
+            "Chorus": {
+              "Rate": 0.5
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "Chorus": {
+              "Depth": 0.5
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Chorus": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1082130432,
+            1073741824
+          ],
+          "choices": [],
+          "name": "Voices",
+          "response_curve": "Linear",
+          "template": {
+            "Chorus": {
+              "Voices": 2
+            }
+          },
+          "type_id": "voices"
+        }
+      ],
+      "ports": [],
+      "type_id": "chorus"
+    },
+    {
+      "constructor": [
+        {
+          "Compressor": {
+            "Threshold": -20.0
+          }
+        },
+        {
+          "Compressor": {
+            "Ratio": 4.0
+          }
+        },
+        {
+          "Compressor": {
+            "Attack": 10.0
+          }
+        },
+        {
+          "Compressor": {
+            "Release": 100.0
+          }
+        },
+        {
+          "Compressor": {
+            "Makeup": 0.0
+          }
+        },
+        {
+          "Compressor": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Compressor": {
+            "SidechainEnabled": false
+          }
+        },
+        {
+          "Compressor": {
+            "SidechainFilter": 80.0
+          }
+        }
+      ],
+      "kind": "compressor",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            3262119936,
+            0,
+            3248488448
+          ],
+          "choices": [],
+          "name": "Threshold",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "Threshold": -20.0
+            }
+          },
+          "type_id": "threshold"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1101004800,
+            1082130432
+          ],
+          "choices": [],
+          "name": "Ratio",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "Ratio": 4.0
+            }
+          },
+          "type_id": "ratio"
+        },
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1120403456,
+            1092616192
+          ],
+          "choices": [],
+          "name": "Attack",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "Attack": 10.0
+            }
+          },
+          "type_id": "attack"
+        },
+        {
+          "advertised_range_bits": [
+            1092616192,
+            1148846080,
+            1120403456
+          ],
+          "choices": [],
+          "name": "Release",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "Release": 100.0
+            }
+          },
+          "type_id": "release"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1103101952,
+            0
+          ],
+          "choices": [],
+          "name": "Makeup",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "Makeup": 0.0
+            }
+          },
+          "type_id": "makeup"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Sidechain",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "SidechainEnabled": false
+            }
+          },
+          "type_id": "sidechain"
+        },
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1140457472,
+            1117782016
+          ],
+          "choices": [],
+          "name": "SC Filter",
+          "response_curve": "Linear",
+          "template": {
+            "Compressor": {
+              "SidechainFilter": 80.0
+            }
+          },
+          "type_id": "sc_filter"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "compressor"
+    },
+    {
+      "constructor": [
+        {
+          "Delay": {
+            "Mode": "Mono"
+          }
+        },
+        {
+          "Delay": {
+            "TimeLeft": 0.375
+          }
+        },
+        {
+          "Delay": {
+            "TimeRight": 0.5
+          }
+        },
+        {
+          "Delay": {
+            "Feedback": 0.4000000059604645
+          }
+        },
+        {
+          "Delay": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Delay": {
+            "Damping": 0.39393940567970276
+          }
+        },
+        {
+          "Delay": {
+            "TempoSync": false
+          }
+        },
+        {
+          "Delay": {
+            "SyncDivision": 1.0
+          }
+        }
+      ],
+      "kind": "delay",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [
+            "mono",
+            "stereo",
+            "ping_pong"
+          ],
+          "name": "Mode",
+          "response_curve": "Linear",
+          "template": {
+            "Delay": {
+              "Mode": "Mono"
+            }
+          },
+          "type_id": "mode"
+        },
+        {
+          "advertised_range_bits": [
+            981668463,
+            1073741824,
+            1052770304
+          ],
+          "choices": [],
+          "name": "Time",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Delay": {
+              "Time": 0.375
+            }
+          },
+          "type_id": "time"
+        },
+        {
+          "advertised_range_bits": [
+            981668463,
+            1073741824,
+            1052770304
+          ],
+          "choices": [],
+          "name": "Time L",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Delay": {
+              "TimeLeft": 0.375
+            }
+          },
+          "type_id": "time_left"
+        },
+        {
+          "advertised_range_bits": [
+            981668463,
+            1073741824,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Time R",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Delay": {
+              "TimeRight": 0.5
+            }
+          },
+          "type_id": "time_right"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1064514355,
+            1053609165
+          ],
+          "choices": [],
+          "name": "Feedback",
+          "response_curve": "Linear",
+          "template": {
+            "Delay": {
+              "Feedback": 0.4000000059604645
+            }
+          },
+          "type_id": "feedback"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Delay": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1053609165
+          ],
+          "choices": [],
+          "name": "Tone",
+          "response_curve": "Linear",
+          "template": {
+            "Delay": {
+              "Damping": 0.4000000059604645
+            }
+          },
+          "type_id": "tone"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Tempo Sync",
+          "response_curve": "Linear",
+          "template": {
+            "Delay": {
+              "TempoSync": false
+            }
+          },
+          "type_id": "tempo_sync"
+        },
+        {
+          "advertised_range_bits": [
+            1040187392,
+            1082130432,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Division",
+          "response_curve": "Linear",
+          "template": {
+            "Delay": {
+              "SyncDivision": 1.0
+            }
+          },
+          "type_id": "sync_division"
+        }
+      ],
+      "ports": [],
+      "type_id": "delay"
+    },
+    {
+      "constructor": [
+        {
+          "Distortion": {
+            "Mode": "SoftClip"
+          }
+        },
+        {
+          "Distortion": {
+            "Drive": 0.5
+          }
+        },
+        {
+          "Distortion": {
+            "Tone": 0.800000011920929
+          }
+        },
+        {
+          "Distortion": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Distortion": {
+            "BitDepth": 8.0
+          }
+        }
+      ],
+      "kind": "distortion",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            0
+          ],
+          "choices": [
+            "soft_clip",
+            "hard_clip",
+            "tube",
+            "foldback",
+            "bitcrush",
+            "variable_clip"
+          ],
+          "name": "Type",
+          "response_curve": "Linear",
+          "template": {
+            "Distortion": {
+              "Mode": "SoftClip"
+            }
+          },
+          "type_id": "type"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Drive",
+          "response_curve": "Linear",
+          "template": {
+            "Distortion": {
+              "Drive": 0.5
+            }
+          },
+          "type_id": "drive"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Tone",
+          "response_curve": "Linear",
+          "template": {
+            "Distortion": {
+              "Tone": 0.800000011920929
+            }
+          },
+          "type_id": "tone"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Distortion": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1098907648,
+            1090519040
+          ],
+          "choices": [],
+          "name": "Bit Depth",
+          "response_curve": "Linear",
+          "template": {
+            "Distortion": {
+              "BitDepth": 8.0
+            }
+          },
+          "type_id": "bit_depth"
+        }
+      ],
+      "ports": [],
+      "type_id": "distortion"
+    },
+    {
+      "constructor": [
+        {
+          "Envelope": {
+            "Attack": 0.009999999776482582
+          }
+        },
+        {
+          "Envelope": {
+            "Decay": 0.10000000149011612
+          }
+        },
+        {
+          "Envelope": {
+            "Sustain": 0.699999988079071
+          }
+        },
+        {
+          "Envelope": {
+            "Release": 0.30000001192092896
+          }
+        },
+        {
+          "Envelope": {
+            "TimeScale": 1.0
+          }
+        },
+        {
+          "Envelope": {
+            "VelocitySensitivity": 1.0
+          }
+        },
+        {
+          "Envelope": {
+            "AttackCurve": 0.0
+          }
+        },
+        {
+          "Envelope": {
+            "DecayCurve": 0.0
+          }
+        },
+        {
+          "Envelope": {
+            "ReleaseCurve": 0.0
+          }
+        }
+      ],
+      "kind": "envelope",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1092616192,
+            1008981770
+          ],
+          "choices": [],
+          "name": "Attack",
+          "response_curve": "Exponential",
+          "template": {
+            "Envelope": {
+              "Attack": 0.009999999776482582
+            }
+          },
+          "type_id": "attack"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1092616192,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Decay",
+          "response_curve": "Exponential",
+          "template": {
+            "Envelope": {
+              "Decay": 0.10000000149011612
+            }
+          },
+          "type_id": "decay"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Sustain",
+          "response_curve": "Linear",
+          "template": {
+            "Envelope": {
+              "Sustain": 0.699999988079071
+            }
+          },
+          "type_id": "sustain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1092616192,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Release",
+          "response_curve": "Exponential",
+          "template": {
+            "Envelope": {
+              "Release": 0.30000001192092896
+            }
+          },
+          "type_id": "release"
+        },
+        {
+          "advertised_range_bits": [
+            1008981770,
+            1092616192,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Time Scale",
+          "response_curve": "Linear",
+          "template": {
+            "Envelope": {
+              "TimeScale": 1.0
+            }
+          },
+          "type_id": "time_scale"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Vel Sens",
+          "response_curve": "Linear",
+          "template": {
+            "Envelope": {
+              "VelocitySensitivity": 1.0
+            }
+          },
+          "type_id": "vel_sens"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Atk Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Envelope": {
+              "AttackCurve": 0.0
+            }
+          },
+          "type_id": "atk_curve"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Dec Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Envelope": {
+              "DecayCurve": 0.0
+            }
+          },
+          "type_id": "dec_curve"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Rel Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Envelope": {
+              "ReleaseCurve": 0.0
+            }
+          },
+          "type_id": "rel_curve"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "gate",
+          "port_type": "Gate",
+          "value_domain": "Gate"
+        },
+        {
+          "direction": "Input",
+          "name": "velocity",
+          "port_type": "Control",
+          "value_domain": "Unipolar"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Control",
+          "value_domain": "Unipolar"
+        }
+      ],
+      "type_id": "envelope"
+    },
+    {
+      "constructor": [
+        {
+          "Eq": {
+            "LowFreq": 200.0
+          }
+        },
+        {
+          "Eq": {
+            "LowGain": 0.0
+          }
+        },
+        {
+          "Eq": {
+            "MidFreq": 1000.0
+          }
+        },
+        {
+          "Eq": {
+            "MidGain": 0.0
+          }
+        },
+        {
+          "Eq": {
+            "MidQ": 1.0
+          }
+        },
+        {
+          "Eq": {
+            "HighFreq": 4000.0
+          }
+        },
+        {
+          "Eq": {
+            "HighGain": 0.0
+          }
+        },
+        {
+          "Eq": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "eq",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1140457472,
+            1128792064
+          ],
+          "choices": [],
+          "name": "Low Freq",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "LowFreq": 200.0
+            }
+          },
+          "type_id": "low_freq"
+        },
+        {
+          "advertised_range_bits": [
+            3242196992,
+            1094713344,
+            0
+          ],
+          "choices": [],
+          "name": "Low Gain",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "LowGain": 0.0
+            }
+          },
+          "type_id": "low_gain"
+        },
+        {
+          "advertised_range_bits": [
+            1128792064,
+            1167867904,
+            1148846080
+          ],
+          "choices": [],
+          "name": "Mid Freq",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "MidFreq": 1000.0
+            }
+          },
+          "type_id": "mid_freq"
+        },
+        {
+          "advertised_range_bits": [
+            3242196992,
+            1094713344,
+            0
+          ],
+          "choices": [],
+          "name": "Mid Gain",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "MidGain": 0.0
+            }
+          },
+          "type_id": "mid_gain"
+        },
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1092616192,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mid Q",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "MidQ": 1.0
+            }
+          },
+          "type_id": "mid_q"
+        },
+        {
+          "advertised_range_bits": [
+            1148846080,
+            1182400512,
+            1165623296
+          ],
+          "choices": [],
+          "name": "High Freq",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "HighFreq": 4000.0
+            }
+          },
+          "type_id": "high_freq"
+        },
+        {
+          "advertised_range_bits": [
+            3242196992,
+            1094713344,
+            0
+          ],
+          "choices": [],
+          "name": "High Gain",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "HighGain": 0.0
+            }
+          },
+          "type_id": "high_gain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Eq": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "eq"
+    },
+    {
+      "constructor": [
+        {
+          "Filter": {
+            "Model": "Standard"
+          }
+        },
+        {
+          "Filter": {
+            "Morph": 0.0
+          }
+        },
+        {
+          "Filter": {
+            "Mode": "Lowpass"
+          }
+        },
+        {
+          "Filter": {
+            "Cutoff": 1000.0
+          }
+        },
+        {
+          "Filter": {
+            "Resonance": 0.0
+          }
+        },
+        {
+          "Filter": {
+            "KeyTracking": 0.0
+          }
+        },
+        {
+          "Filter": {
+            "Drive": 1.0
+          }
+        },
+        {
+          "Filter": {
+            "CutoffMod": 1.0
+          }
+        },
+        {
+          "Filter": {
+            "EnvAmount": 0.25
+          }
+        }
+      ],
+      "kind": "filter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1082130432,
+            0
+          ],
+          "choices": [
+            "standard",
+            "fluid",
+            "screamer",
+            "acid",
+            "karlsen"
+          ],
+          "name": "Model",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Model": "Standard"
+            }
+          },
+          "type_id": "model"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Morph",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Morph": 0.0
+            }
+          },
+          "type_id": "morph"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1086324736,
+            0
+          ],
+          "choices": [
+            "lowpass",
+            "highpass",
+            "bandpass",
+            "notch",
+            "peak",
+            "low_shelf",
+            "high_shelf"
+          ],
+          "name": "Type",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Mode": "Lowpass"
+            }
+          },
+          "type_id": "type"
+        },
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1184645120,
+            1148846080
+          ],
+          "choices": [],
+          "name": "Cutoff",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Filter": {
+              "Cutoff": 1000.0
+            }
+          },
+          "type_id": "cutoff"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Resonance",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Resonance": 0.0
+            }
+          },
+          "type_id": "resonance"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Key Track",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "KeyTracking": 0.0
+            }
+          },
+          "type_id": "key_track"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "CV Amt",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "CutoffMod": 1.0
+            }
+          },
+          "type_id": "cv_amt"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            1048576000
+          ],
+          "choices": [],
+          "name": "Env Amt",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "EnvAmount": 0.25
+            }
+          },
+          "type_id": "env_amt"
+        },
+        {
+          "advertised_range_bits": [
+            1056964608,
+            1082130432,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Drive",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Drive": 1.0
+            }
+          },
+          "type_id": "drive"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "cutoff_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "res_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "filter"
+    },
+    {
+      "constructor": [
+        {
+          "Lfo": {
+            "Waveform": "Sine"
+          }
+        },
+        {
+          "Lfo": {
+            "Rate": 1.0
+          }
+        },
+        {
+          "Lfo": {
+            "Depth": 1.0
+          }
+        },
+        {
+          "Lfo": {
+            "Phase": 0.0
+          }
+        },
+        {
+          "Lfo": {
+            "TempoSync": false
+          }
+        },
+        {
+          "Lfo": {
+            "SyncDivision": 1.0
+          }
+        },
+        {
+          "Lfo": {
+            "Retrigger": false
+          }
+        }
+      ],
+      "kind": "lfo",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            0
+          ],
+          "choices": [
+            "sine",
+            "triangle",
+            "sawtooth",
+            "square",
+            "sample_and_hold",
+            "smooth_random"
+          ],
+          "name": "Waveform",
+          "response_curve": "Linear",
+          "template": {
+            "Lfo": {
+              "Waveform": "Sine"
+            }
+          },
+          "type_id": "waveform"
+        },
+        {
+          "advertised_range_bits": [
+            1008981770,
+            1112014848,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Lfo": {
+              "Rate": 1.0
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "Lfo": {
+              "Depth": 1.0
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Phase",
+          "response_curve": "Linear",
+          "template": {
+            "Lfo": {
+              "Phase": 0.0
+            }
+          },
+          "type_id": "phase"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Tempo Sync",
+          "response_curve": "Linear",
+          "template": {
+            "Lfo": {
+              "TempoSync": false
+            }
+          },
+          "type_id": "tempo_sync"
+        },
+        {
+          "advertised_range_bits": [
+            1040187392,
+            1082130432,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Division",
+          "response_curve": "Linear",
+          "template": {
+            "Lfo": {
+              "SyncDivision": 1.0
+            }
+          },
+          "type_id": "sync_division"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Retrigger",
+          "response_curve": "Linear",
+          "template": {
+            "Lfo": {
+              "Retrigger": false
+            }
+          },
+          "type_id": "retrigger"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "retrigger",
+          "port_type": "Gate",
+          "value_domain": "Gate"
+        },
+        {
+          "direction": "Input",
+          "name": "rate_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Control",
+          "value_domain": "Bipolar"
+        }
+      ],
+      "type_id": "lfo"
+    },
+    {
+      "constructor": [
+        {
+          "Limiter": {
+            "Ceiling": -0.30000001192092896
+          }
+        },
+        {
+          "Limiter": {
+            "LookAhead": 3.0
+          }
+        },
+        {
+          "Limiter": {
+            "Release": 100.0
+          }
+        },
+        {
+          "Limiter": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "limiter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            3242196992,
+            0,
+            3197737370
+          ],
+          "choices": [],
+          "name": "Ceiling",
+          "response_curve": "Linear",
+          "template": {
+            "Limiter": {
+              "Ceiling": -0.30000001192092896
+            }
+          },
+          "type_id": "ceiling"
+        },
+        {
+          "advertised_range_bits": [
+            1056964608,
+            1084227584,
+            1077936128
+          ],
+          "choices": [],
+          "name": "Look-Ahead",
+          "response_curve": "Linear",
+          "template": {
+            "Limiter": {
+              "LookAhead": 3.0
+            }
+          },
+          "type_id": "look_ahead"
+        },
+        {
+          "advertised_range_bits": [
+            1092616192,
+            1140457472,
+            1120403456
+          ],
+          "choices": [],
+          "name": "Release",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Limiter": {
+              "Release": 100.0
+            }
+          },
+          "type_id": "release"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Limiter": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "limiter"
+    },
+    {
+      "constructor": [
+        {
+          "Mixer": {
+            "Master": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input1": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input2": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input3": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input4": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input5": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input6": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input7": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Input8": 1.0
+          }
+        },
+        {
+          "Mixer": {
+            "Mute": false
+          }
+        },
+        {
+          "Mixer": {
+            "Limit": false
+          }
+        }
+      ],
+      "kind": "mixer",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Master",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Master": 1.0
+            }
+          },
+          "type_id": "master"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 1",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input1": 1.0
+            }
+          },
+          "type_id": "input_1"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 2",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input2": 1.0
+            }
+          },
+          "type_id": "input_2"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 3",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input3": 1.0
+            }
+          },
+          "type_id": "input_3"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 4",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input4": 1.0
+            }
+          },
+          "type_id": "input_4"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 5",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input5": 1.0
+            }
+          },
+          "type_id": "input_5"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 6",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input6": 1.0
+            }
+          },
+          "type_id": "input_6"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 7",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input7": 1.0
+            }
+          },
+          "type_id": "input_7"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Input 8",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Input8": 1.0
+            }
+          },
+          "type_id": "input_8"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Mute",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Mute": false
+            }
+          },
+          "type_id": "mute"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Limit",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Limit": false
+            }
+          },
+          "type_id": "limit"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in1",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in2",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in3",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in4",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in5",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in6",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in7",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in8",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "mixer"
+    },
+    {
+      "constructor": [
+        {
+          "Mseg": {
+            "SegmentCount": 4
+          }
+        },
+        {
+          "Mseg": {
+            "SustainSegment": 2
+          }
+        },
+        {
+          "Mseg": {
+            "LoopStart": 0
+          }
+        },
+        {
+          "Mseg": {
+            "LoopEnd": 1
+          }
+        },
+        {
+          "Mseg": {
+            "LoopEnabled": false
+          }
+        },
+        {
+          "Mseg": {
+            "TimeScale": 1.0
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              0,
+              0.009999999776482582
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              0,
+              1.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              0,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              1,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              1,
+              0.699999988079071
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              1,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              2,
+              0.5
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              2,
+              0.699999988079071
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              2,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              3,
+              0.30000001192092896
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              3,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              3,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              4,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              4,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              4,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              5,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              5,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              5,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              6,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              6,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              6,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              7,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              7,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              7,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              8,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              8,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              8,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              9,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              9,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              9,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              10,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              10,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              10,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              11,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              11,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              11,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              12,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              12,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              12,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              13,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              13,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              13,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              14,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              14,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              14,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentTime": [
+              15,
+              0.10000000149011612
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentLevel": [
+              15,
+              0.0
+            ]
+          }
+        },
+        {
+          "Mseg": {
+            "SegmentCurve": [
+              15,
+              0.0
+            ]
+          }
+        }
+      ],
+      "kind": "mseg",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1098907648,
+            1082130432
+          ],
+          "choices": [],
+          "name": "Segments",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCount": 4
+            }
+          },
+          "type_id": "segments"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            1073741824
+          ],
+          "choices": [],
+          "name": "Sustain Seg",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SustainSegment": 2
+            }
+          },
+          "type_id": "sustain_seg"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Loop",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "LoopEnabled": false
+            }
+          },
+          "type_id": "loop"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [],
+          "name": "Loop Start",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "LoopStart": 0
+            }
+          },
+          "type_id": "loop_start"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Loop End",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "LoopEnd": 1
+            }
+          },
+          "type_id": "loop_end"
+        },
+        {
+          "advertised_range_bits": [
+            1008981770,
+            1092616192,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Time Scale",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "TimeScale": 1.0
+            }
+          },
+          "type_id": "time_scale"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 0 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                0,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg0_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 0 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                0,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg0_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 0 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                0,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg0_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 1 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                1,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg1_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 1 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                1,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg1_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 1 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                1,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg1_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 2 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                2,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg2_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 2 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                2,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg2_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 2 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                2,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg2_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 3 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                3,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg3_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 3 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                3,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg3_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 3 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                3,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg3_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 4 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                4,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg4_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 4 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                4,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg4_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 4 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                4,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg4_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 5 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                5,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg5_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 5 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                5,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg5_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 5 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                5,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg5_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 6 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                6,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg6_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 6 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                6,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg6_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 6 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                6,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg6_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 7 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                7,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg7_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 7 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                7,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg7_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 7 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                7,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg7_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 8 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                8,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg8_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 8 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                8,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg8_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 8 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                8,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg8_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 9 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                9,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg9_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 9 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                9,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg9_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 9 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                9,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg9_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 10 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                10,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg10_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 10 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                10,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg10_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 10 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                10,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg10_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 11 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                11,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg11_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 11 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                11,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg11_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 11 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                11,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg11_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 12 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                12,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg12_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 12 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                12,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg12_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 12 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                12,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg12_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 13 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                13,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg13_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 13 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                13,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg13_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 13 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                13,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg13_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 14 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                14,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg14_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 14 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                14,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg14_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 14 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                14,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg14_curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1114636288,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Seg 15 Time",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentTime": [
+                15,
+                0.10000000149011612
+              ]
+            }
+          },
+          "type_id": "seg15_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 15 Level",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentLevel": [
+                15,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg15_level"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Seg 15 Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Mseg": {
+              "SegmentCurve": [
+                15,
+                0.0
+              ]
+            }
+          },
+          "type_id": "seg15_curve"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "gate",
+          "port_type": "Gate",
+          "value_domain": "Gate"
+        },
+        {
+          "direction": "Input",
+          "name": "trigger",
+          "port_type": "Gate",
+          "value_domain": "Gate"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Control",
+          "value_domain": "Unipolar"
+        }
+      ],
+      "type_id": "mseg"
+    },
+    {
+      "constructor": [
+        {
+          "Noise": {
+            "Type": "White"
+          }
+        },
+        {
+          "Noise": {
+            "Level": 0.800000011920929
+          }
+        }
+      ],
+      "kind": "noise",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1086324736,
+            0
+          ],
+          "choices": [
+            "white",
+            "pink",
+            "brown",
+            "blue",
+            "violet",
+            "lfsr",
+            "chip"
+          ],
+          "name": "Type",
+          "response_curve": "Linear",
+          "template": {
+            "Noise": {
+              "Type": "White"
+            }
+          },
+          "type_id": "type"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "Noise": {
+              "Level": 0.800000011920929
+            }
+          },
+          "type_id": "level"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "level_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "noise"
+    },
+    {
+      "constructor": [
+        {
+          "Oscillator": {
+            "Waveform": "Sawtooth"
+          }
+        },
+        {
+          "Oscillator": {
+            "Frequency": 440.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Detune": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Octave": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "PulseWidth": 0.5
+          }
+        },
+        {
+          "Oscillator": {
+            "Level": 1.0
+          }
+        },
+        {
+          "Oscillator": {
+            "Phase": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "FmMode": "Exponential"
+          }
+        },
+        {
+          "Oscillator": {
+            "FmAmount": 1.0
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonVoices": 1
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonDetune": 10.0
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonSpread": 0.5
+          }
+        },
+        {
+          "Oscillator": {
+            "UnisonPhaseRandom": 1.0
+          }
+        },
+        {
+          "Oscillator": {
+            "CrossModAmount": 0.0
+          }
+        },
+        {
+          "Oscillator": {
+            "AntiAlias": "PolyBlep"
+          }
+        },
+        {
+          "Oscillator": {
+            "GlideTime": 0.0
+          }
+        }
+      ],
+      "kind": "oscillator",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            1073741824
+          ],
+          "choices": [
+            "sine",
+            "triangle",
+            "sawtooth",
+            "square",
+            "pulse",
+            "dsf_saw"
+          ],
+          "name": "Waveform",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "Waveform": "Sawtooth"
+            }
+          },
+          "type_id": "waveform"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1184645120,
+            1138491392
+          ],
+          "choices": [],
+          "name": "Frequency",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Oscillator": {
+              "Frequency": 440.0
+            }
+          },
+          "type_id": "frequency"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [],
+          "name": "Glide",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "GlideTime": 0.0
+            }
+          },
+          "type_id": "glide_time"
+        },
+        {
+          "advertised_range_bits": [
+            3267887104,
+            1120403456,
+            0
+          ],
+          "choices": [],
+          "name": "Detune",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "Detune": 0.0
+            }
+          },
+          "type_id": "detune"
+        },
+        {
+          "advertised_range_bits": [
+            3250585600,
+            1103101952,
+            0
+          ],
+          "choices": [],
+          "name": "Octave",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "Octave": 0.0
+            }
+          },
+          "type_id": "octave"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Phase",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "Phase": 0.0
+            }
+          },
+          "type_id": "phase"
+        },
+        {
+          "advertised_range_bits": [
+            1008981770,
+            1065185444,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Pulse Width",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "PulseWidth": 0.5
+            }
+          },
+          "type_id": "pulse_width"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "Level": 1.0
+            }
+          },
+          "type_id": "level"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [
+            "exponential",
+            "linear"
+          ],
+          "name": "FM Mode",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "FmMode": "Exponential"
+            }
+          },
+          "type_id": "fm_mode"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "FM Amt",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "FmAmount": 1.0
+            }
+          },
+          "type_id": "fm_amt"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1088421888,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Unison",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "UnisonVoices": 1
+            }
+          },
+          "type_id": "unison"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1120403456,
+            1092616192
+          ],
+          "choices": [],
+          "name": "Uni Detune",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "UnisonDetune": 10.0
+            }
+          },
+          "type_id": "uni_detune"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Uni Spread",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "UnisonSpread": 0.5
+            }
+          },
+          "type_id": "uni_spread"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Uni Phase",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "UnisonPhaseRandom": 1.0
+            }
+          },
+          "type_id": "uni_phase"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "X-Mod",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "CrossModAmount": 0.0
+            }
+          },
+          "type_id": "x_mod"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [
+            "polyblep",
+            "minblep",
+            "raw"
+          ],
+          "name": "Anti-Alias",
+          "response_curve": "Linear",
+          "template": {
+            "Oscillator": {
+              "AntiAlias": "PolyBlep"
+            }
+          },
+          "type_id": "anti_alias"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "fm",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "pm",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "pwm",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "cross_mod",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "sync",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "phase",
+          "port_type": "Audio",
+          "value_domain": "Unipolar"
+        }
+      ],
+      "type_id": "oscillator"
+    },
+    {
+      "constructor": [
+        {
+          "Reverb": {
+            "RoomSize": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "Decay": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "PreDelay": 0.0
+          }
+        },
+        {
+          "Reverb": {
+            "Damping": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "Diffusion": 0.5
+          }
+        },
+        {
+          "Reverb": {
+            "LowCut": 80.0
+          }
+        },
+        {
+          "Reverb": {
+            "Width": 1.0
+          }
+        },
+        {
+          "Reverb": {
+            "Mix": 0.30000001192092896
+          }
+        }
+      ],
+      "kind": "reverb",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Room Size",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "RoomSize": 0.5
+            }
+          },
+          "type_id": "room_size"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Decay",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "Decay": 0.5
+            }
+          },
+          "type_id": "decay"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Damping",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "Damping": 0.5
+            }
+          },
+          "type_id": "damping"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Diffusion",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "Diffusion": 0.5
+            }
+          },
+          "type_id": "diffusion"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1056964608,
+            0
+          ],
+          "choices": [],
+          "name": "Pre-Delay",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "PreDelay": 0.0
+            }
+          },
+          "type_id": "pre_delay"
+        },
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1140457472,
+            1117782016
+          ],
+          "choices": [],
+          "name": "Low Cut",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "LowCut": 80.0
+            }
+          },
+          "type_id": "low_cut"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Width",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "Width": 1.0
+            }
+          },
+          "type_id": "width"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Reverb": {
+              "Mix": 0.30000001192092896
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "reverb"
+    },
+    {
+      "constructor": [
+        {
+          "Mixer": {
+            "Master": 0.800000011920929
+          }
+        },
+        {
+          "Mixer": {
+            "Mute": false
+          }
+        },
+        {
+          "Mixer": {
+            "Limit": true
+          }
+        },
+        {
+          "Mixer": {
+            "Dither": false
+          }
+        },
+        {
+          "Amplifier": {
+            "Pan": 0.0
+          }
+        }
+      ],
+      "kind": "stereo_output",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Master",
+          "response_curve": "Squared",
+          "template": {
+            "Mixer": {
+              "Master": 0.800000011920929
+            }
+          },
+          "type_id": "master"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Pan",
+          "response_curve": "Linear",
+          "template": {
+            "Amplifier": {
+              "Pan": 0.0
+            }
+          },
+          "type_id": "pan"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Limit",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Limit": true
+            }
+          },
+          "type_id": "limit"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Mute",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Mute": false
+            }
+          },
+          "type_id": "mute"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Dither",
+          "response_curve": "Linear",
+          "template": {
+            "Mixer": {
+              "Dither": false
+            }
+          },
+          "type_id": "dither"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "stereo_output"
+    },
+    {
+      "constructor": [
+        {
+          "WavetableOsc": {
+            "Table": "Basic"
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Position": 0.0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Detune": 0.0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Octave": 0
+          }
+        },
+        {
+          "WavetableOsc": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "WavetableOsc": {
+            "GlideTime": 0.0
+          }
+        }
+      ],
+      "kind": "wavetable_osc",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            0
+          ],
+          "choices": [
+            "basic",
+            "harmonics",
+            "pwm",
+            "formant",
+            "digital",
+            "warm"
+          ],
+          "name": "Table",
+          "response_curve": "Linear",
+          "template": {
+            "WavetableOsc": {
+              "Table": "Basic"
+            }
+          },
+          "type_id": "table"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Position",
+          "response_curve": "Linear",
+          "template": {
+            "WavetableOsc": {
+              "Position": 0.0
+            }
+          },
+          "type_id": "position"
+        },
+        {
+          "advertised_range_bits": [
+            3267887104,
+            1120403456,
+            0
+          ],
+          "choices": [],
+          "name": "Detune",
+          "response_curve": "Linear",
+          "template": {
+            "WavetableOsc": {
+              "Detune": 0.0
+            }
+          },
+          "type_id": "detune"
+        },
+        {
+          "advertised_range_bits": [
+            3221225472,
+            1073741824,
+            0
+          ],
+          "choices": [],
+          "name": "Octave",
+          "response_curve": "Linear",
+          "template": {
+            "WavetableOsc": {
+              "Octave": 0
+            }
+          },
+          "type_id": "octave"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "WavetableOsc": {
+              "Level": 0.800000011920929
+            }
+          },
+          "type_id": "level"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [],
+          "name": "Glide",
+          "response_curve": "Linear",
+          "template": {
+            "WavetableOsc": {
+              "GlideTime": 0.0
+            }
+          },
+          "type_id": "glide_time"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "fm",
+          "port_type": "Control",
+          "value_domain": "Octaves"
+        },
+        {
+          "direction": "Input",
+          "name": "pos_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "wavetable_osc"
+    },
+    {
+      "constructor": [
+        {
+          "Sampler": {
+            "SampleSelect": 0
+          }
+        },
+        {
+          "Sampler": {
+            "PitchTracking": true
+          }
+        },
+        {
+          "Sampler": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "Sampler": {
+            "PlayMode": "Sustain"
+          }
+        },
+        {
+          "Sampler": {
+            "Direction": "Forward"
+          }
+        },
+        {
+          "Sampler": {
+            "VelocitySensitivity": 1.0
+          }
+        },
+        {
+          "Sampler": {
+            "FineTune": 0.0
+          }
+        },
+        {
+          "Sampler": {
+            "StartOffset": 0.0
+          }
+        }
+      ],
+      "kind": "sampler",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "Level": 0.800000011920929
+            }
+          },
+          "type_id": "level"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Pitch Track",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "PitchTracking": true
+            }
+          },
+          "type_id": "pitch_tracking"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Vel Sens",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "VelocitySensitivity": 1.0
+            }
+          },
+          "type_id": "velocity_sensitivity"
+        },
+        {
+          "advertised_range_bits": [
+            3267887104,
+            1120403456,
+            0
+          ],
+          "choices": [],
+          "name": "Fine Tune",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "FineTune": 0.0
+            }
+          },
+          "type_id": "fine_tune"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Start",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "StartOffset": 0.0
+            }
+          },
+          "type_id": "start_offset"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Sample",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "SampleSelect": 0
+            }
+          },
+          "type_id": "sample_select"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            1065353216
+          ],
+          "choices": [
+            "one_shot",
+            "sustain",
+            "loop"
+          ],
+          "name": "Play Mode",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "PlayMode": "Sustain"
+            }
+          },
+          "type_id": "play_mode"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [
+            "forward",
+            "reverse",
+            "ping_pong"
+          ],
+          "name": "Direction",
+          "response_curve": "Linear",
+          "template": {
+            "Sampler": {
+              "Direction": "Forward"
+            }
+          },
+          "type_id": "direction"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "pitch_cv",
+          "port_type": "Control",
+          "value_domain": "Octaves"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "sampler"
+    },
+    {
+      "constructor": [],
+      "kind": "script",
+      "parameters": [],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in1",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "in2",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "in3",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Input",
+          "name": "in4",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out1",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out2",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out3",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out4",
+          "port_type": "Control",
+          "value_domain": "Control"
+        }
+      ],
+      "type_id": "script"
+    },
+    {
+      "constructor": [],
+      "kind": "audio_script",
+      "parameters": [],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "audio_script"
+    },
+    {
+      "constructor": [
+        {
+          "ModMatrix": {
+            "GridSize": "Grid2x2"
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              0,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              0,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              0,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              0,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              1,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              1,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              1,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              1,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              2,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              2,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              2,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              2,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              3,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              3,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              3,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              3,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              4,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              4,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              4,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              4,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              5,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              5,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              5,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              5,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              6,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              6,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              6,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              6,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              7,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              7,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              7,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              7,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              8,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              8,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              8,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              8,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              9,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              9,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              9,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              9,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              10,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              10,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              10,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              10,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              11,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              11,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              11,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              11,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              12,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              12,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              12,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              12,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              13,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              13,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              13,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              13,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              14,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              14,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              14,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              14,
+              true
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotSource": [
+              15,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotDestination": [
+              15,
+              null
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotAmount": [
+              15,
+              0.0
+            ]
+          }
+        },
+        {
+          "ModMatrix": {
+            "SlotEnabled": [
+              15,
+              true
+            ]
+          }
+        }
+      ],
+      "kind": "mod_matrix",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1077936128,
+            1065353216
+          ],
+          "choices": [
+            "1x1",
+            "2x2",
+            "3x3",
+            "4x4"
+          ],
+          "name": "Grid Size",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "GridSize": "Grid2x2"
+            }
+          },
+          "type_id": "grid_size"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 1 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                0,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_1_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 1 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                0,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_1_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 1 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                0,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_1_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 1 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                0,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_1_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 2 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                1,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_2_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 2 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                1,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_2_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 2 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                1,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_2_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 2 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                1,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_2_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 3 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                2,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_3_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 3 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                2,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_3_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 3 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                2,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_3_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 3 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                2,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_3_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 4 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                3,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_4_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 4 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                3,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_4_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 4 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                3,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_4_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 4 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                3,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_4_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 5 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                4,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_5_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 5 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                4,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_5_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 5 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                4,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_5_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 5 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                4,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_5_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 6 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                5,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_6_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 6 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                5,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_6_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 6 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                5,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_6_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 6 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                5,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_6_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 7 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                6,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_7_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 7 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                6,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_7_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 7 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                6,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_7_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 7 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                6,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_7_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 8 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                7,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_8_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 8 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                7,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_8_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 8 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                7,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_8_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 8 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                7,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_8_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 9 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                8,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_9_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 9 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                8,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_9_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 9 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                8,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_9_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 9 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                8,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_9_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 10 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                9,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_10_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 10 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                9,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_10_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 10 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                9,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_10_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 10 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                9,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_10_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 11 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                10,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_11_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 11 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                10,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_11_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 11 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                10,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_11_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 11 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                10,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_11_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 12 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                11,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_12_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 12 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                11,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_12_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 12 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                11,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_12_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 12 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                11,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_12_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 13 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                12,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_13_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 13 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                12,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_13_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 13 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                12,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_13_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 13 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                12,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_13_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 14 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                13,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_14_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 14 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                13,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_14_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 14 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                13,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_14_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 14 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                13,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_14_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 15 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                14,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_15_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 15 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                14,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_15_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 15 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                14,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_15_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 15 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                14,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_15_enabled"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1097859072,
+            0
+          ],
+          "choices": [
+            "none",
+            "lfo1",
+            "lfo2",
+            "env1",
+            "env2",
+            "velocity",
+            "note",
+            "aftertouch",
+            "mod_wheel",
+            "pitch_bend",
+            "poly_aftertouch",
+            "kinetic_pos",
+            "kinetic_vel",
+            "kinetic_acc",
+            "efl1",
+            "efl2"
+          ],
+          "name": "Slot 16 Source",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotSource": [
+                15,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_16_source"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1099956224,
+            0
+          ],
+          "choices": [
+            "none",
+            "osc1_pitch",
+            "osc1_level",
+            "flt1_cutoff",
+            "flt1_reso",
+            "amp1_level",
+            "amp1_pan",
+            "lfo1_rate",
+            "lfo1_depth",
+            "osc2_pitch",
+            "osc2_level",
+            "flt2_cutoff",
+            "flt2_reso",
+            "amp2_level",
+            "amp2_pan",
+            "lfo2_rate",
+            "lfo2_depth",
+            "osc3_pitch",
+            "osc3_level"
+          ],
+          "name": "Slot 16 Dest",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotDestination": [
+                15,
+                null
+              ]
+            }
+          },
+          "type_id": "slot_16_dest"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Slot 16 Amount",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotAmount": [
+                15,
+                0.0
+              ]
+            }
+          },
+          "type_id": "slot_16_amount"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Slot 16 Enabled",
+          "response_curve": "Linear",
+          "template": {
+            "ModMatrix": {
+              "SlotEnabled": [
+                15,
+                true
+              ]
+            }
+          },
+          "type_id": "slot_16_enabled"
+        }
+      ],
+      "ports": [],
+      "type_id": "mod_matrix"
+    },
+    {
+      "constructor": [
+        {
+          "LevelMeter": {
+            "PeakHold": 1.0
+          }
+        }
+      ],
+      "kind": "level_meter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1084227584,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Hold",
+          "response_curve": "Linear",
+          "template": {
+            "LevelMeter": {
+              "PeakHold": 1.0
+            }
+          },
+          "type_id": "hold"
+        }
+      ],
+      "ports": [],
+      "type_id": "level_meter"
+    },
+    {
+      "constructor": [
+        {
+          "Oscilloscope": {
+            "Time": 0.009999999776482582
+          }
+        },
+        {
+          "Oscilloscope": {
+            "Gain": 1.0
+          }
+        },
+        {
+          "Oscilloscope": {
+            "Trigger": 0.5
+          }
+        },
+        {
+          "Oscilloscope": {
+            "Frozen": false
+          }
+        }
+      ],
+      "kind": "oscilloscope",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            981668463,
+            1036831949,
+            1008981770
+          ],
+          "choices": [],
+          "name": "Time",
+          "response_curve": "Linear",
+          "template": {
+            "Oscilloscope": {
+              "Time": 0.009999999776482582
+            }
+          },
+          "type_id": "time"
+        },
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1092616192,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Gain",
+          "response_curve": "Linear",
+          "template": {
+            "Oscilloscope": {
+              "Gain": 1.0
+            }
+          },
+          "type_id": "gain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Trig",
+          "response_curve": "Linear",
+          "template": {
+            "Oscilloscope": {
+              "Trigger": 0.5
+            }
+          },
+          "type_id": "trig"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Freeze",
+          "response_curve": "Linear",
+          "template": {
+            "Oscilloscope": {
+              "Frozen": false
+            }
+          },
+          "type_id": "freeze"
+        }
+      ],
+      "ports": [],
+      "type_id": "oscilloscope"
+    },
+    {
+      "constructor": [
+        {
+          "SignalMonitor": {
+            "Time": 0.009999999776482582
+          }
+        },
+        {
+          "SignalMonitor": {
+            "Gain": 1.0
+          }
+        },
+        {
+          "SignalMonitor": {
+            "Trigger": 0.5
+          }
+        },
+        {
+          "SignalMonitor": {
+            "Frozen": false
+          }
+        }
+      ],
+      "kind": "signal_monitor",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            981668463,
+            1036831949,
+            1008981770
+          ],
+          "choices": [],
+          "name": "Time",
+          "response_curve": "Linear",
+          "template": {
+            "SignalMonitor": {
+              "Time": 0.009999999776482582
+            }
+          },
+          "type_id": "time"
+        },
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1092616192,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Gain",
+          "response_curve": "Linear",
+          "template": {
+            "SignalMonitor": {
+              "Gain": 1.0
+            }
+          },
+          "type_id": "gain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Trig",
+          "response_curve": "Linear",
+          "template": {
+            "SignalMonitor": {
+              "Trigger": 0.5
+            }
+          },
+          "type_id": "trig"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Freeze",
+          "response_curve": "Linear",
+          "template": {
+            "SignalMonitor": {
+              "Frozen": false
+            }
+          },
+          "type_id": "freeze"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "signal_monitor"
+    },
+    {
+      "constructor": [
+        {
+          "SpectrumAnalyzer": {
+            "Gain": 1.0
+          }
+        }
+      ],
+      "kind": "spectrum_analyzer",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1092616192,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Gain",
+          "response_curve": "Linear",
+          "template": {
+            "SpectrumAnalyzer": {
+              "Gain": 1.0
+            }
+          },
+          "type_id": "gain"
+        }
+      ],
+      "ports": [],
+      "type_id": "spectrum_analyzer"
+    }
+  ],
+  "source_hashes": {
+    "crates/pertylizer/src/bundle.rs": "4fa66eea1fff8733c6771dbb94e55783b76e725a274d7ea805199c8bda0c8294",
+    "crates/pertylizer/src/gui/patch_bridge.rs": "866647600b1928e1da3b0d19c210be4f957b159430b0b38bf477e6f8afa588e0",
+    "crates/pertylizer/src/module_factory.rs": "5d844dab6c9fe14ab765025557efb70a373d9bb222fea81b3d3046c786ea9cf3",
+    "crates/pertylizer/src/patch.rs": "31d29aa20809620f8d657fdf7e2242b128fe8d6b8fba8fd0f50d8b3e884fb108",
+    "crates/pertylizer/src/project_apply.rs": "34cd1290e5a874c4e0916890f5ed193df441683cd8aa86d38784dbe9a9305a91",
+    "crates/pertylizer/src/session.rs": "ba131ea4eafbd7300c275ff35014619ea9a2a23e2ef9dc4ee187825518ea3231",
+    "crates/synth_core/Cargo.toml": "9b36a2f137414fe9ec065640786d9af9fc51f7b71bed5e0aa4dee11f63bb1613",
+    "crates/synth_core/src/audio/mod.rs": "6c1afa6dafe61d8382f9ec1dda921341c0e7c2e866c11acedbc4b5010a6db511",
+    "crates/synth_core/src/audio/traits.rs": "b2b009eac617fda2929a1f1261296609738b85fd3d0ab2d75291be839df67865",
+    "crates/synth_core/src/audio/types.rs": "f77c9328970cad34612253354f0c4ae92c0dd5cd70bd9055d78974e52eb59ae2",
+    "crates/synth_core/src/display.rs": "41b057ad36a9e1a027e9f1f1e2e15e9a40a4944841ff5576cb3ef3fa62bd8750",
+    "crates/synth_core/src/hash.rs": "aacee1ebaaa8228a3e73963861c7d83b2499b97b79dd920e2de132a2d1ee6de5",
+    "crates/synth_core/src/lib.rs": "3d89f41ece977e65ecfaa7efb4f92b5049d86b3cd44c06a22b982f28569ea326",
+    "crates/synth_core/src/module_traits.rs": "3f8f49cc837f1926ce4c7785f60e176ff6dffcb311c527863b6fdf80a90a2bc9",
+    "crates/synth_core/src/params/additive.rs": "7f0daf769d170fffcd6e3e3e44a08722de331b972fb82a80d3617b9ea2decacc",
+    "crates/synth_core/src/params/am_formant.rs": "30827dd1cb7427c3e67a42da1427f3920ffc8924ddbf43245b76fea9b52a9781",
+    "crates/synth_core/src/params/beat_detector.rs": "ebabe137428dbc731f4c90a0519974a5a3ac33435c6230fd16d8443e1ef146ed",
+    "crates/synth_core/src/params/chaotic_osc.rs": "90cbb21de0550a7634fc3351971114d3de606ba63f2cf28de8d75c6f09518f39",
+    "crates/synth_core/src/params/convolver.rs": "396498cb94637ec081fd1b5822d0893101d40b9622638777d5a1ae94fd27f2c1",
+    "crates/synth_core/src/params/drift_generator.rs": "27e2847dbaaf1796778c8024cced03223a742e52877dc2d9a00a3d0274759805",
+    "crates/synth_core/src/params/effects.rs": "42a2b26b2f823d676e738b66114a0ae1fa1469e0e43f53fc1c84878752533b67",
+    "crates/synth_core/src/params/envelope_follower.rs": "3f28e04b6adb8f0d310749f7bf702dedca4c67a6fbb178259b38eff06765b789",
+    "crates/synth_core/src/params/envelopes.rs": "7f7863ab3ca99859e0a4bc6197dab15486327e38ad838b6b26bc657ad37b7095",
+    "crates/synth_core/src/params/filters.rs": "31b60b5cedb2a00febf326cbd7faf92e24ad3455b241ebe505ff21e1af90b018",
+    "crates/synth_core/src/params/fof.rs": "c160e764034f0ed64d1a85fa4c0ed1c2b257d23db2074df28364d88cf3564788",
+    "crates/synth_core/src/params/fooglers.rs": "62f4eb6e6ce87e53b685d11ed678e88bd387ffc9d09d2a62e66347141df7f369",
+    "crates/synth_core/src/params/formant_filter.rs": "d9650849cd0287a0a71d83f780096c8d25ea32ab7f2bcacd6e1632a833e2293f",
+    "crates/synth_core/src/params/fractal_osc.rs": "430f246a3b7f27209982e2a4446210c65f901f7a6377873abfa2da4ff8fba554",
+    "crates/synth_core/src/params/frequency_shifter.rs": "ec51c5b301c039ae8bcfa4005f706167476c229bc8c58ea6541829daa7596ee3",
+    "crates/synth_core/src/params/generative.rs": "87b8686b70e3f2bad06b49819191c181a40e39cc747e1c566431010660193ee3",
+    "crates/synth_core/src/params/granular.rs": "aa66ed90d1bb656260521b2cd7bc7cff1098c77166e3df004715d8e350ba62a4",
+    "crates/synth_core/src/params/kind_impls.rs": "fa830ff92a5ffa694c2ef38d3bb352b4a6d25a8f58268cc4ca5c1759d845c804",
+    "crates/synth_core/src/params/kinetic.rs": "c0f5bdaba7c3f4c114646313e27e21f2f49bb37743fa8c4cd51b0a085dccb156",
+    "crates/synth_core/src/params/la_synth.rs": "614f6e731884e479941f9517fe42844fee3b7a61a257b9ba00212713ede40a86",
+    "crates/synth_core/src/params/lfo.rs": "870e20918b7a3c961d9c32d09d7855bf3f1da8bf61b5f34c5ca3d095c0d701fa",
+    "crates/synth_core/src/params/mod.rs": "198edec083bfb3d85a42dfa2d0af09d3402fa64fa9ffbacde14998c031a8eac1",
+    "crates/synth_core/src/params/mod_matrix.rs": "099d62377289a7416ba0fe16fd04e58c6e4569a1394ac444154fe83a62604e9b",
+    "crates/synth_core/src/params/modules.rs": "842fdf18f1f9905cd08621145af27017c17028914438e394b4974dab049c6321",
+    "crates/synth_core/src/params/mseg.rs": "59350056a01b849983363028a9fa2375c25b22ae37d0cac3ee15933b18645a88",
+    "crates/synth_core/src/params/noise.rs": "9a6c2a79b2aa1390802bff56472f0fc15f84361c7ca298f463ece8be2383ba4c",
+    "crates/synth_core/src/params/oscillators.rs": "0ab422c15733ced8f424a07b455de2c7935f759c3b9db6509532502601d691a5",
+    "crates/synth_core/src/params/padsynth.rs": "419d9f7c80b9cb5277a0844f3131063c651f944048389f5971aba14e2e627dfc",
+    "crates/synth_core/src/params/phase_vocoder.rs": "da5e742a0d50d4105c765fdc86b5b7335fbc3ddcb9a5432b846f58f5a00e0ae4",
+    "crates/synth_core/src/params/physical.rs": "1234538fbd80292e846afb94cc2f3d891a094cc7a83bc84c3b408eb83da3a40d",
+    "crates/synth_core/src/params/pitch_tracker.rs": "83af861d478460fdd3e57d616ea09bf0e48f83df447a8706dd4097597ebbc6b6",
+    "crates/synth_core/src/params/ring_mod.rs": "9ab2ad0f338359fd17e77a09b6387d4b9380dd894fa35e4d3c2eee753805cab9",
+    "crates/synth_core/src/params/sampler.rs": "8e319dd78a4be3f5158cfdc608a046a3bb55e8f2541999a5e3b7c6b18e1a8399",
+    "crates/synth_core/src/params/scalar_impls.rs": "5cc8564da1f1877d890b130dee45539a6c9a3495c7befbcddb6a1a684bc9616f",
+    "crates/synth_core/src/params/script.rs": "9c295310cad9bd5f9a3ff2ec06f666dc02c69997ead6aa4d0e3d60e24e63755a",
+    "crates/synth_core/src/params/sid_oscillator.rs": "2c86d0ea5d687d7521037251db2f2e1fa3e9bcab3e038ccb433d6803a47e1567",
+    "crates/synth_core/src/params/signal_monitor.rs": "43a46b954164504fabec60dd3e00060ca9067b156a09c81f682f435ab27be4dd",
+    "crates/synth_core/src/params/spectrum_analyzer.rs": "1f570db75246381eb38b9b87cfe9f74456dbc47a2262cee11b07a73be1d555e4",
+    "crates/synth_core/src/params/sub_osc.rs": "6ba65f00f04691f8d726d344d9bb503e39eefa6db6f3c6bf201c43916e0f75cf",
+    "crates/synth_core/src/params/vector_mixer.rs": "5928a03fe345b51759ea87ac4ee7b4351b47a4d647be9db2bcaf3469d5699014",
+    "crates/synth_core/src/params/vocal_tract.rs": "8a8f623a43e9d27653176f404179340dfcabcec29dff8445b812c18154458a67",
+    "crates/synth_core/src/params/voice_synth.rs": "b73b88926dd49b3437cf3777c9e5dd2b0e182519c675d522cf34f770d7c31f0d",
+    "crates/synth_core/src/params/waveshaper.rs": "3defcc170a02b6c4a191f82c8a93338e422bc6d9d9e7710667179a8f076331ad",
+    "crates/synth_core/src/params/wavetable.rs": "8d16fb8afcd313ecefd58e96bdaba0d58e541438c62e69cb16e086179563055e",
+    "crates/synth_core/src/render.rs": "bfc9a117c6a320d1fe4c7805b18199c0f69c9ff31c172011b18dcd224775a97a",
+    "crates/synth_core/src/script/bound.rs": "0535e74e2127191b09a7928842bbd346960ae287ca7aab42b71cb271e538a647",
+    "crates/synth_core/src/script/bytecode.rs": "0ab6e196a554ace8d9d31ed8e34c53ce66e3f4c90d64ea4326f6e8a342dfb88d",
+    "crates/synth_core/src/script/eval.rs": "e1246d65dfb5da07e574e9a093faebd17dc2420d7cd5cec7fb94d55f868d7116",
+    "crates/synth_core/src/script/host.rs": "6dde1d2b25e4029e9df98608480fa639e7f0877848cb069ce740e3e521bdab8c",
+    "crates/synth_core/src/script/knobs.rs": "0d78c7cd2a39d35a3bfba39da4bb6c7aa3b62d2789c9b10bf8cbcdffc3d7af05",
+    "crates/synth_core/src/script/mod.rs": "0e729066b55c0422bfcdcb58361b7cdf7670e31165388eade2e37059d81b7bbf",
+    "crates/synth_core/src/script/storage.rs": "7fdb5bbe23b04781626a4703f64c3459b1c06dfbe4926224a52b00da63e5116f",
+    "crates/synth_core/src/suggest.rs": "045b415623a44a79b9d7e6e58c9eeb1cac6161e8d0e5e44c7143e4679049755d",
+    "crates/synth_core/src/tuning.rs": "50179df371792c89d82d5485b27a525f22b44ab218eececbce2ec50e45a87835",
+    "crates/synth_core/src/types/amplitude.rs": "8b54273df5c67cad732a9f943b41fcaf75db2a7857813adc0dd369f2c101c1c3",
+    "crates/synth_core/src/types/audio.rs": "7425fd89df1c7bb5bded26e4b049a8c673d519f658df7f89a289b300dbd7557d",
+    "crates/synth_core/src/types/denormal.rs": "108af7da0d8baa8a435243c78cdf3a2a4e15d62a8ac63a5523d8514129d41380",
+    "crates/synth_core/src/types/frequency.rs": "bb363935ed3ecb1b38a608a880c54f2418af5f417d923fc739cd46c52f9f8952",
+    "crates/synth_core/src/types/geometry.rs": "b6aa211cb61d76da67e037e0727e8322f9373fe976f43578aa47b0039b717615",
+    "crates/synth_core/src/types/identifiers.rs": "3338cde6d6a09b449c7cbf1e85f5f2180a10859345142c72d2cb5efb14bc4a87",
+    "crates/synth_core/src/types/interned.rs": "2b65ba29d078490bea7530bb21938822de4833eb73fff37c6bced6953acb01c2",
+    "crates/synth_core/src/types/macros.rs": "8516a122be384e41e4b7e4414210efebea68a4d7847eacb832ff86d353001980",
+    "crates/synth_core/src/types/mod.rs": "be84da329928028622ce06b081e3c858f3656492bf077fb8a01727bbb25c04d6",
+    "crates/synth_core/src/types/module_params.rs": "78efa236b15a87cd026c64fd512ae1ec0c0ac5cf58db49915dccd5d46dbf7db3",
+    "crates/synth_core/src/types/normalized.rs": "78ec839b582669928b51605a2b5a30d1f3f7ae2a36c906efdb423ce31ecf6719",
+    "crates/synth_core/src/types/pitch.rs": "8c13634db28048ee6265fbf63ad3e2b50f9360e86f872d7b9eabeeb0784cca65",
+    "crates/synth_core/src/types/range.rs": "f9d77dc21ce80f1705da29356b42e9e0601d0051e66a5d653bfdbc162e76948c",
+    "crates/synth_core/src/types/revision.rs": "bd1661d5bd29cbff6085ea9c92f5510ba53fb27fd53ae4e8a5dbe4f0502092dd",
+    "crates/synth_core/src/types/samples.rs": "0d2aed62809dfa768f2abbeb66f9d411e60b741c86972a1b28320e1f73a25b68",
+    "crates/synth_core/src/types/state.rs": "7b01f6e8b87701376559517c3e312dad43cfa01a036deb5d26c74283440045f8",
+    "crates/synth_core/src/types/time.rs": "c00f72dca7be50e4742ee4d71f5f3bfb0acd3ee54bc38a61f18f8465b1e2a4ca",
+    "crates/synth_dsp/Cargo.toml": "010069febc20e033d8e559192e267a68c65edafe96a002d0c25f5941ad80f425",
+    "crates/synth_dsp/src/delay.rs": "c04234e50e048eb062ae63d1213b12f7c81cd0ead90e5082cd20181940aab8a5",
+    "crates/synth_dsp/src/fdn.rs": "b6c5b744492e7f9858282180931817f26959a3ac4be06e51203643e7f4c0d375",
+    "crates/synth_dsp/src/filters.rs": "89a25f279f4a1278826db01527f59ecfb637fe3bb05f65cc6cdeef66dbe6a21a",
+    "crates/synth_dsp/src/glide.rs": "3eb35c778f8b52ecf01eb0aee948a9db32f806f9791beec951b4c411d8bcfa09",
+    "crates/synth_dsp/src/lib.rs": "e650eedab1799b00d1d8ba78e3dcfbd8464a635cd54d9380b8e2c192867b2206",
+    "crates/synth_dsp/src/oscillators.rs": "38907a6df0065152a2c4653f0e81ebe0677f475223bfac5c6df5c5aa1ab8e827",
+    "crates/synth_dsp/src/oversampling.rs": "10912d0478b2d5daff3c713c01cabaa59ad92c933518f522e90322470e673ceb",
+    "crates/synth_dsp/src/spectral.rs": "70cbb7447b8b7135c69431e1e8a3cecd9776819bc0dc2c42d416c09b20aaa5d6",
+    "crates/synth_dsp/src/waveguide.rs": "a951da8b1cc0ce2b3737cc06dad455e35dd22d49c52ed575b69da867617f53dd",
+    "crates/synth_engine/src/commands.rs": "081eeee505255b9875581b078fbd06447aa0bb29ef4f13687c150151a2dde336",
+    "crates/synth_engine/src/effect_chain.rs": "283e4a6096ed1abfe1fc3172ebddd4977a5745e9d4add26a583f78a0755b9008",
+    "crates/synth_engine/src/graph.rs": "7d8e1cf68df93a9d89b519349979393197151572b5bf040a239d8522542f6f47",
+    "crates/synth_engine/src/instrument.rs": "5872922f2bd19c21a15e1055652620d30f24e9376cdc5cdb9de56aece79eeed4",
+    "crates/synth_engine/src/synth_engine.rs": "fb9cd75481f1a7bd6739a3aaaa24c1798fa09f12e9f49919e803c7768057d535",
+    "crates/synth_engine/src/visualizers/level_meter.rs": "0a985636c9b099fd3899445c8aef413d8eff59ee9b3c0570e2b22cd41a4ae5a9",
+    "crates/synth_engine/src/visualizers/mod.rs": "6afc4639778a3914db6fbdc542e4ead6a69c9c81c2197a22a39920b16126cf1d",
+    "crates/synth_engine/src/visualizers/oscilloscope.rs": "f0cac8dafda6d23958c451e7b13ba94fec2d53ba7ecde520d121b7ac58d4bb85",
+    "crates/synth_engine/src/visualizers/spectrum_analyzer.rs": "820dec5473c3587d029c82abb2ec54725d86ca38efd3fcaaa01bd20bdb2a0ce6",
+    "crates/synth_engine/src/voice.rs": "59c672d3d31712cc501c6b4b194f4d25a050760ffcd455e42765b4ea9efe2009",
+    "crates/synth_modules/Cargo.toml": "1562a163a74c0aa5d1d4d2ed342ae237a1c68b18f98811a05d821c7bfd1b0b3f",
+    "crates/synth_modules/src/additive_osc.rs": "1e38231b456c23a9a644a1ed4acc831489c0a35fadc739524f4753e18cdc32fe",
+    "crates/synth_modules/src/am_formant.rs": "5ee6b9e5bb4317f20ac0b0a87942d260a01c2f6f4b19b54403a5c7526a8b47f5",
+    "crates/synth_modules/src/amplifier.rs": "b1095ae72235faf65221a5ce1f0207cf752eb3cf938ecfae8adc1b9d6681722a",
+    "crates/synth_modules/src/audio_input.rs": "52e1ee2e2dc318be910c124ee254749c10ac3df021efe0a60a89b0656ae16ebb",
+    "crates/synth_modules/src/audio_script.rs": "e2acfeef8d5c1f34e9449b904fda4309946d0f61b84bba9b9f211abaf48f7a17",
+    "crates/synth_modules/src/beat_detector.rs": "f527f14cb93aa21a586e38705037769e0c6e93dd64599297a082d0b7acc2f24f",
+    "crates/synth_modules/src/body_resonance.rs": "24d05d3b4f0c5fe22a210ef0a597101ed768b9b4da9234f61666fd82b21c8bfd",
+    "crates/synth_modules/src/chaotic_osc.rs": "46a3823dbef2029039a292726f38a63d2f5246c5ec3bbc0c2a6d8b27b56ae552",
+    "crates/synth_modules/src/drift_generator.rs": "83858984d1aee1b3341c9f186696426bad990b3a64344591b21c6bce09237862",
+    "crates/synth_modules/src/effects/bbd_delay.rs": "608dabb27ae4ff78536f6ff1f5c27cc4445850c22d1ee33ab50cb2cb39c6fcb8",
+    "crates/synth_modules/src/effects/chorus.rs": "0935ab640a4da69b784255344de69682700b0052e02a84a12fc719cbdadca838",
+    "crates/synth_modules/src/effects/compressor.rs": "4ba2a558a2aa122be364ebb95201a07e10e8e1a9d1e4638266f0399d85f1b079",
+    "crates/synth_modules/src/effects/convolver.rs": "13ffc29ecbae14882bf728ea4c68607140c1a392304831dad9245aa04533112b",
+    "crates/synth_modules/src/effects/crossover.rs": "3e9384301921a0a2e3c2232d2df6ce5e7339181338139f551efad05a4ab3c571",
+    "crates/synth_modules/src/effects/delay.rs": "68ddcf09eca9c6f7789cb6e9e4392678e4dee6a2f26b9d7cb1129bd77d6e6f1a",
+    "crates/synth_modules/src/effects/distortion.rs": "e345cf6828d3ababf5693ebc0062c5e7f1ef01823f92159cf31a9642ffa35b19",
+    "crates/synth_modules/src/effects/ensemble_chorus.rs": "e7e75aba9ac634af67725b16bf62c2f232fb19853e1469a4ff22bbc3c4359714",
+    "crates/synth_modules/src/effects/eq.rs": "d5564d9e298e27b609378df6bde9df089d542ea25798978f0578c5fc1c3f74e6",
+    "crates/synth_modules/src/effects/flanger.rs": "b484a6dc97ba86a78af1d0b6c730430297bb0b448b25d6866f905d7d1f1b6247",
+    "crates/synth_modules/src/effects/frequency_shifter.rs": "699c34256f872ad6b627fb3d6137fc35b7f9fb8e146395fb6b9ba704925788a5",
+    "crates/synth_modules/src/effects/granular_fx.rs": "67f85fe2ad945e763fb0bd8a90dbd63142c8d2cc1de9a42e8c4f2d47241d82ce",
+    "crates/synth_modules/src/effects/limiter.rs": "e58b500ff468c130e8c2333950184e93a6d6dc20cec9789391d75ed41895f9fb",
+    "crates/synth_modules/src/effects/mid_side.rs": "58e6145bc36e4fa902c494d7fdd0225a697a8c582acef7e1369e88b38f89b0bb",
+    "crates/synth_modules/src/effects/mod.rs": "141fdd5a3eac50fa69c7f7b7fa52b55113e197ff444796924bab763f0e238fbf",
+    "crates/synth_modules/src/effects/modal_resonator.rs": "9eb4635c2feddb98900afb33f68735d2cc2cf72c8d0d2bc701f557717a2a9c1d",
+    "crates/synth_modules/src/effects/phase_vocoder.rs": "d7bb537f9c4f5c0bc464d78dc0839d88142ca246eeedf9b9aacaf5b0d5c0b5b0",
+    "crates/synth_modules/src/effects/phaser.rs": "ea3fccc6fef6b8116322a88f7daafcc7831062515650ee4b459936abafa33050",
+    "crates/synth_modules/src/effects/reverb.rs": "60d26b08a2049d65ba7ba6a8b8f300c687410d8ef096fedcaa4a6621369140f6",
+    "crates/synth_modules/src/effects/reverse_gate_reverb.rs": "70643ff3addb1a66f384ca922391b9a007d50d081310abb9a852de1af6933cfd",
+    "crates/synth_modules/src/effects/shimmer_reverb.rs": "899925e5e563afab831687398166813de5b664a4f862d8e669b0d9e8f3a49c4f",
+    "crates/synth_modules/src/effects/spectral_blur.rs": "a2bf7513600b7ddc967bce3f0e57c13817e6feb57673290e4599099976a8512f",
+    "crates/synth_modules/src/effects/tilt_eq.rs": "74160b3210dbda22f986fded3f6ba7518c3bf7e2052516f8ada9c6df37e004dc",
+    "crates/synth_modules/src/effects/transient_shaper.rs": "be295bf083d871187045b597fd159b35d2f7e078bf7bdcda1513ed1b90e0bd4a",
+    "crates/synth_modules/src/effects/univibe.rs": "2a5fbb89218c6ddf1b0d748093fa5c01c3010912e3ad87f4d0db02dbd1c6b143",
+    "crates/synth_modules/src/effects/vocoder.rs": "01cae4117f24e6f1a08336fdb0f8d1537b8c08b6ae138777eb93464ed5b4f535",
+    "crates/synth_modules/src/effects/waveshaper.rs": "fee35c2e1534b9782d2a5de4b6d504a29b8e2c42c7b6900aa701830f93b543bf",
+    "crates/synth_modules/src/envelope.rs": "eb43aefb33e4d54fc5cb2d198c7a2972a8e1af5983cad2bc244a4592d0edb084",
+    "crates/synth_modules/src/envelope_follower.rs": "fff4dee923a49adb78c4fc49e94aa1d45f2cbdd61cabd992cff6b403af7ad4bc",
+    "crates/synth_modules/src/euclidean.rs": "90e8c98991873b7bba49120b2157407881ecc78b54b55b6c86930684672265f2",
+    "crates/synth_modules/src/filter.rs": "d08f11e58e3a3709a28eb540f516602e0460f33c5b8e1a8782b7d568582336f9",
+    "crates/synth_modules/src/fof.rs": "b55aaa9b54f4a16170d879fb927d682b8a0b4c17c28dd9a3fdd9706002dea2e8",
+    "crates/synth_modules/src/fooglers.rs": "0c4e78c77cce22fc2ca4f1ccbc7cd18e52b2f6dbe5c3959f6832938d5c499302",
+    "crates/synth_modules/src/formant_filter.rs": "df908cc5801ced8697117d87ea6273385a1cf59eb67b68ccafa4777d7c82406c",
+    "crates/synth_modules/src/formant_tables.rs": "d68b2cb530272d33d87ae32e59987502a96d77a69f5ac3711b3fc82bd9b3e6ff",
+    "crates/synth_modules/src/fractal_osc.rs": "9c2f7bb2426dc5acfaf886eeaed7ade2a6f6163598b44ca47d48e6f206a2a152",
+    "crates/synth_modules/src/granular_osc.rs": "04b0816a382ed5beedb6fb232c94af791a503a2307f104e196bb9945e9305a0e",
+    "crates/synth_modules/src/keyboard_panner.rs": "83b632a2a479cb8c1cdf31757901ae44d9a7424cc1e1699897fe565d02860742",
+    "crates/synth_modules/src/kinetic_modulator.rs": "77700d617c0c5c84969250441b867319fe2f64462390c58b5460bf727340a2b0",
+    "crates/synth_modules/src/la_synth.rs": "5f04a040dc693b09f8dab7f90b50bfca953dbcc97fd55d7ecf548c33e4b651a5",
+    "crates/synth_modules/src/lfo.rs": "631aab0898f56ea4c0d86ed1daa658604fb745b60d351012d518f3ed27cba3bc",
+    "crates/synth_modules/src/lib.rs": "5339b5825cf387c6adb04530463d2369032b775c376873f1e2ee06e121557287",
+    "crates/synth_modules/src/math.rs": "71d56b9fdcd53b01c50dd272d6628fcd5bd0942598220dab5e2c524e0391e465",
+    "crates/synth_modules/src/math_oscillator.rs": "1da1bff2e402e93d6ff56367979bfd975f40dbddaa575cbc86cc2c160d50341a",
+    "crates/synth_modules/src/mechanical_noise.rs": "37f1bc8503eb90d027dc8e14ff831cbff12a27301cd999dac09e80acfc00d953",
+    "crates/synth_modules/src/mod_matrix.rs": "9bfc27b8c446e39b35fca2a0ee0669767a6e7e69ab20c5b311d6b41c1b323afb",
+    "crates/synth_modules/src/mseg.rs": "88c35a8e19b0512bbf0b66e15c456e55c9ca9b2a0057be8f8ff28b11ccf3d084",
+    "crates/synth_modules/src/noise.rs": "1f4d195dbac2c58917d0e62b6dabbb45b3b2b23266956a716ad1d052975c08af",
+    "crates/synth_modules/src/osc_glide.rs": "58ee8ca8815ef8488e43817f37d592cff0cd05791dd32d66bccd5ce8ac0fefc7",
+    "crates/synth_modules/src/oscillator.rs": "df17e6e262107fea566d12120cf6009a29d9e124e020c8eb3d9e15e07ef5b471",
+    "crates/synth_modules/src/output.rs": "849e5ad66a92d67bcc2b4fd55ea68d615c159957e6289a471408b9f28a83babe",
+    "crates/synth_modules/src/padsynth.rs": "4c0874de14f0b6b7ff2a641840665cc7db374d22c07fe86b2371a55c1cf50f43",
+    "crates/synth_modules/src/pitch_tracker.rs": "b201f900026107a96dcc42d6176dec2f2679f7650e136776c5ee46c5bae16ae2",
+    "crates/synth_modules/src/random_gates.rs": "ed1833ae337e679be30c22c400643e936a5a21f6a7c4551c81d84d8bf9c9d72c",
+    "crates/synth_modules/src/ring_mod.rs": "f47aea97989b154a28359b9b59a1e9102804e966905402d17709b46313b3b734",
+    "crates/synth_modules/src/sampler.rs": "ca355c719158bfe4f108b458fb298fa3014bd90bd759567a5fb157a6b5bc872d",
+    "crates/synth_modules/src/script_module.rs": "bb7f84d11d6c39658b2a0ba7cb2cb69edfd1b7df524730b8f5070614b89ee6d6",
+    "crates/synth_modules/src/sid_oscillator.rs": "cf8ace2065fcf0c1556b972bb49233dffade30196ebbddda5ff1023f2b38eb28",
+    "crates/synth_modules/src/signal_monitor.rs": "236baebb258a67e284af6e70b421060a9739b2845a69c353665accade0c88491",
+    "crates/synth_modules/src/spatial_panner/early_reflections.rs": "beba1da867e6ae1506a378a9cd8af6be2d76fd62767293b6fbf2a2520746c416",
+    "crates/synth_modules/src/spatial_panner/mod.rs": "1f8a9b619a3fe5973afbbe9567b13dbc7a6e667788cf0dede2b475d8a82943ad",
+    "crates/synth_modules/src/spatial_panner/spatializer.rs": "88baa1da11d9c1ef81483e2e17d5683635d65f4db881164895e36693406b1a02",
+    "crates/synth_modules/src/sub_osc.rs": "34483a97a8d7bc6bc5e93095dad20340ef4cf38cb5429e8a041c09a63d086839",
+    "crates/synth_modules/src/turing_machine.rs": "f78a96e02ba04de0209317e2f7711d1ab1182aef8bef8cd728c454667b345281",
+    "crates/synth_modules/src/vector_mixer.rs": "576353a6cf40ae19627b0df974ac5e39df23912d3ae442bb78d934704b5dee5e",
+    "crates/synth_modules/src/vocal_tract.rs": "d992b901592b4748343eecd9cbd4bb7edced74e04187c6e0941dc346e86665eb",
+    "crates/synth_modules/src/voice_common.rs": "3c8a9f695a814f51d4b5014ff5e11912fc0976b6b0b01763cccc8103157e93de",
+    "crates/synth_modules/src/voice_pitch_harness.rs": "10053d293d9d8c611354a6c23987f588ef35add59cb83956ff1a491c07daefff",
+    "crates/synth_modules/src/voice_synth.rs": "c38036d098d2931ed7c9deaa557edb7c5ce7e92171b534d7149c98c672669df5",
+    "crates/synth_modules/src/wavetable_data.rs": "12bfe4e69a751610c0a9dc5dbd4507cf7226bc5d85891247799177ee84b89517",
+    "crates/synth_modules/src/wavetable_osc.rs": "4e79f6c4bdeaf1094b333a4c4e2bbf63ead510d5436a154774b8e68c4388ca7b",
+    "crates/synth_modules/tests/math_tests.rs": "743c8c5ac9c1dd8342f1d0e3f493c1e60e7aa1e4450c46d8c183aa0bbdf599bb",
+    "crates/synth_sampler/Cargo.toml": "2defff9fa5d8c5bb7260b247262e27c9fff6d95399689836715a52dd5a502d40",
+    "crates/synth_sampler/src/error.rs": "e6360b786819aca55a48b382c0d94ccfb20df939ecd721c07dabffba478696be",
+    "crates/synth_sampler/src/lib.rs": "aa0ca017713b29ba9070fea7ae614f1b4a60fbfaef71489c4bc595eac2d5d926",
+    "crates/synth_sampler/src/library.rs": "82468f66c9edecafb62ef5db7aed466bf82f778319c8523801001ef7ed325f2d",
+    "crates/synth_sampler/src/playback.rs": "c63e2dac8d61935019f28407b6458117977af62a151aa32870d3dc0226f08dbf",
+    "crates/synth_sampler/src/sample.rs": "eb9755a845179fdb744f39e1ea1af9fb02353c7df5a864e6e91cc1d67f2c9e31",
+    "crates/synth_sampler/src/types.rs": "69e89d1666ccc9e14e3436a2c8799c40dfdf3dad40e55f4d4070ec7be09809d4",
+    "crates/synth_sampler/src/wav.rs": "b68b03f4184b981f5c8b668aaf01d39445637001c0b4ff5af7cad401ed2546d8",
+    "crates/synth_script/Cargo.toml": "b885f3c4d61c4684f1b6d6744f7f66aa33a3d362d4513c50f5f89b0aee44b030",
+    "crates/synth_script/benches/yams_audio.rs": "83960959af6cd65803a3559366e34dc9dd55e6ecaf35a71afc2d5e65f3135673",
+    "crates/synth_script/examples/demo.rs": "efead854f6ecd173f5892928f36fbfcec86670be817cb769c76aa28142930a8d",
+    "crates/synth_script/src/ast.rs": "39fa53c620762970d636af58e08c1abe62a87b6578be6e24c88ac6f2846dd0c1",
+    "crates/synth_script/src/compile.rs": "06388eea4156fce1ac321e6dc33fb013e643438ae8430bd9a0f00b3a738243dd",
+    "crates/synth_script/src/compiler_original.rs": "a336cb107ab66074531119a877c46e66d8754da11db42b2e17ee3c0aa2a53c11",
+    "crates/synth_script/src/compiler_storage.rs": "bae14a5ffaa2dd7db7ea64e532c16948f61ed688c54362372385c5dea5914249",
+    "crates/synth_script/src/compiler_storage_tests.rs": "ec84cbe0cdf788f35ac5ad8400ba5eb388646b972fa715f9b70e265c6d998d40",
+    "crates/synth_script/src/diag.rs": "6a6b3ef18c0173810c5865a198cc04e7faad62ae234bd573ffc2c9cd23103afe",
+    "crates/synth_script/src/fmt.rs": "bc78ee04931967715027fac12ecd6a14f97a4e8ff92524eda819669e2dbec375",
+    "crates/synth_script/src/lexer.rs": "9750d85a2cacebe4b80a81dd987a4df06781846147570995a4deea5d686193c1",
+    "crates/synth_script/src/lexer_original.rs": "75f2e627af1f2db3412dc5a40765463b9693782e9be48445823f048daaa1a548",
+    "crates/synth_script/src/lexer_storage_tests.rs": "059b156a3ef42919f66362ff06327093313eb8816698661defeb6477827559e7",
+    "crates/synth_script/src/lib.rs": "556f9c64a897c58f1d96d73842f482dcc5f707f0a53eeb80885ac2bbe5987b6c",
+    "crates/synth_script/src/parser.rs": "d2cf376cbb5390f808c5f224e84c146af093a1cd837649a78f3e683cd2f870fc",
+    "crates/synth_script/src/parser_original.rs": "0b58fd7222fdbf05986543d4dea7be3bc96b22f524f3be2c4d41f3585c94802e",
+    "crates/synth_script/src/parser_storage.rs": "c28ba01687a191126a2657465e17eb198c4dcf3bd0f3f4676625a85bdb03835b",
+    "crates/synth_script/src/parser_storage_tests.rs": "fb96cc97552a129cd7d81fb48839aefb68e551ff9195b0f48eb3da91f667ec51",
+    "crates/synth_script/src/portable_storage.rs": "e6d84431e93322a21ac7f5e4b4b9b8dee17f279e9d83b8cd259cceac903a395c",
+    "crates/synth_script/src/span.rs": "cf636a3918afd7c7c99cdda0d541db28d11985ba86567ba874c7c287c143a585",
+    "crates/synth_script/src/symbols.rs": "235498597ea74487c80f2772bef8066c9cc730d6d4850568f17a7bc6bc0f7320",
+    "crates/synth_script/tests/portable_note.rs": "3d10c94948564ecb33d42f2febe8dc5f3d9e87afc25dfb3713e86991d7867f06"
+  },
+  "source_revision": "0230ddbe547b3b5e371447051205eaa7ae6ab48887938b42a9b28aab866c4f7c",
+  "source_versions": [
+    "1.0",
+    "1.1"
+  ]
+}

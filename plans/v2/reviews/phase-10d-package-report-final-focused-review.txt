@@ -1,0 +1,26 @@
+I read the code and tests myself. Both the remaining finding and the test gap are resolved, and I found no new defects. I made no edits, ran no gates and delegated nothing.
+
+## Remaining finding: repeated `Unqualified` from another source path
+**Resolved.**
+
+- **What the project path does.** A project V5 report with a capture always gets a coordinate from `record` (`report.rs:1042-1047`). A repeat is then checked with `same_coordinate`, which compares the capture, the member and the pointer (`sources.rs:95-99`).
+- **What a standalone report does.** A standalone report never has a capture. `record_at` refuses without one (`report.rs:1061-1062`), so every standalone row has no coordinate. The new branch at `report.rs:1181-1188` compares the first stored `JsonPointer` with the repeat's path and refuses with `Source` if they differ. A standalone source is a single document, so comparing pointers checks the same thing as the V5 coordinate comparison.
+- **Insertion order is correct.** The path is stored at `report.rs:1283-1286`. That only runs after the presence check, the `require(id)` check for entity owners, the entry limit, and the encoded-byte total, which is computed before any state changes. A rejected row therefore stores nothing.
+- **The first path is always there.** For package targets, every insert into `unqualified` also stores a path, so the `.ok_or(Source)` at line 1185 can never fire. It is a safe fallback.
+- **Failure poisons the report.** The refusal goes through `record_inner`, which sets `failed`, so `finish()` returns `Failed`.
+- **Other behaviour is unchanged.**
+  - Project V1/V2 reports have no capture, so they never reach the new branch. They still accept a repeat from any path, as before.
+  - Captured project V3–V5 reports still take the `capability_sources` branch, which is unchanged.
+
+## Test gap: ignored/shadowed loop
+**Resolved.** At `standalone_conversion_report.rs:541-573`, each case now builds both a standalone report and a project V5 report and records the same `Omitted` action through both. The test checks that both accept or refuse the action, and that `finish()` gives the same result for both.
+
+## New repeated-`Unqualified` test
+`standalone_conversion_report.rs:576-615` is a real check: it fails if the new branch is removed.
+
+- **Same path.** The first row uses `JsonPointer::root().member("name")` and the repeat uses the parsed `/name`. Both builders allow only one entry, so the repeat would fail with `Budget` if it were not a no-op. Getting exactly one entry from each report shows the repeat is idempotent.
+- **Different path.** `/value` exists in both source documents, so the refusal must come from the path comparison, not from the presence check. Both reports must refuse with `Source` and then return `Failed` from `finish()`. Without the fix, the standalone report would accept the repeat and the test would fail.
+
+## Optional, not blocking
+- The refusal cases in the ignored/shadowed loop only check `is_ok() == false`. They don't check that the error is `Source`, as the Normalized loop does at line 534. Both sides take the same `validate_json_presence` path, so this doesn't affect the parity claim.
+- The repeat test only uses `ReportOwner::Document`. The key logic doesn't depend on the owner type.

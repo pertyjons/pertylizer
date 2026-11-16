@@ -1,0 +1,34 @@
+I found no blocking defect against the frame or ADR-0102, but there are two contract issues and some test gaps. I reviewed by reading the code only; I did not run the tests or the gate.
+
+**What I checked and found correct:**
+- Numeric interpretation (`InterpretedParameter::scalar`) still runs first.
+- The raw scalar uses the same unit as each native field: every `native_parameter_assignment` arm serializes the typed value directly, so nothing is converted between units.
+- A fractional value is never rounded into an integer field. A whole-number scalar is written as integer text; a fractional one stays a float and is refused. Huge whole numbers and negative values on unsigned fields are refused as domain errors under every JSON feature combination.
+- Raw values are preserved before the V1 type clamps (TimeScale 20, Chorus voices 200). Otherwise the full V1 type-and-setter law runs (feedback 2 becomes 0.95, not the type-only 1). Any further refusal falls back to the constructor default.
+- Delay's `Time` alias and MSEG's slot clamp send the same raw scalar and source text to each target. Any error still poisons the whole candidate.
+- The typed `apply` path behaves as before: same refusals, values and `canonicalized` comparison, and its origin can only be `SourceSetter`.
+- All choice parameters in the catalogue have string native fields, and bundled V1 files store choices as strings. So treating numeric input on a choice field as a type conversion is correct.
+
+**Medium**
+
+1. **The selected-field record is ambiguous when the raw scalar wins.** In `native_values.rs:240` and `:292–301`, `requested` and `target_request` hold the value after the V1 type constructor ran. When the raw scalar is chosen, the record for TimeScale `"20"` reads: origin `AuthoredRequest`, `target_request` 10, `native_json` 20, `canonicalized` false. Under the previously qualified meaning ("`AuthoredRequest` = `target_request` was kept"), that is contradictory. The `canonicalized` flag is now computed against the raw scalar, but no field stores that scalar; only the source text (`source_json`) is kept. The same origin and flag therefore mean different things depending on which entry point produced them. A report producer can only resolve this by re-reading the `InterpretedParameter`. If it uses the record alone, it will report a wrong authored value.
+
+**Low**
+
+2. **Unknown choices and type conversions are indistinguishable in the field record** (`native_values.rs:352–360`). Both get `ValueRefusalReason::SourceRepresentation`, whose message is "source representation requires V1 type interpretation". That message is wrong for `"\"unknown\""` on a string field, where the representation already matches. The frame asks for both to be explicit, but they cannot be told apart from the field alone.
+
+3. **Negative zero gets different dispositions depending on field type** (`native_values.rs:342–349`):
+   - Float field: `-0.0` becomes `AuthoredRequest` with `canonicalized` set.
+   - Integer field (e.g. MSEG loop_start, octave): `-0.0` or `-0` gets a `NativeDomain` refusal ("input violates the native field domain"), then `SourceType`. The integer domain does contain 0, so that diagnostic is misleading. No test covers the integer case.
+
+4. **`apply_interpreted` does not check that the input belongs to this module.** `InterpretedParameter` doesn't record which catalogue entry, module or version decoded it. An input decoded for a different module or catalogue version is accepted whenever the `Param` kind matches. Examples: Amplifier Level fed to AudioInput, Mixer Master fed to StereoOutput, or a 1.0 choice list applied to a 1.1 mapper. Only kind mismatches are caught, by the existing `ParameterError::Unknown` poisoning.
+
+5. **The source text is lost for an ignored foreign sample identity** (`native_values.rs:200–202`). `{"sample_id":…}` on any key, including additive fields, returns `IgnoredForeignSampleIdentity(Param)` without the source text. This conflicts with the frame's falsifier "original source text disappears", even though no field is selected.
+
+6. **Test gaps in `native_source_values.rs`:**
+   - Only the first test reads values back from the finished node. Tests 2–5 rely on `native_json` and `finish().is_ok()`, but the frame asks for direct field reads under every JSON feature combination.
+   - The interpreted path has no test for the Delay `time` alias (both channels), the MSEG slot clamp, the `NativeDefault` fallback (raw and setter both refused), poisoning, or integer negative zero.
+   - The overflow case (`1e40`) doesn't pin `native_json`.
+   - The `AuthoredRequest` rows in `source_representations_and_unknown_choices_are_explicit` don't assert that refusals are empty.
+
+The feature-control entry in `crate_boundary.rs` matches the five test names and the `5 passed; 0 failed; 0 ignored` summary.

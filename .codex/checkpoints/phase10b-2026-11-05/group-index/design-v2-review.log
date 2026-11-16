@@ -1,0 +1,42 @@
+I found three problems that block implementation as the method is written. The revision does fix the three structural defects from the first review. The new holes are in how fees are assigned to existing consumers and in two of the stated falsifiers. I read the frame, the earlier review, `identity/{groups.rs, groups/hot.rs, hot.rs, table.rs, storage.rs}`, every quote consumer, the working-copy and stamping paths, and the parts of `render_loop_purity.rs` that matter here.
+
+## Blocking
+
+**1. The two fee-assignment rules contradict each other at three existing sites.**
+The frame says to use "retained for views/postchecks, construction for preallocation pre-grants". It also says a working copy or split of an existing policy pays "only the retained fee". Some pre-grants pay for a working copy, so both rules apply to them and give different answers:
+- **`transfer/storage.rs:83–84`**: these are two identical `identity.table_backing_bound()` terms in the construction sum.
+  - Line 83 pays for a fresh table: `open_shared` → `from_admitted_plan` (`transfer.rs:244`, `stream.rs:703`), so it needs the scratch.
+  - Line 84 pays for `stamp_against_control`'s working copy (`schedule.rs:965`), so it must not include the scratch.
+- **`stream/storage.rs:59`**: the activation quote's retained term pays for `self.minter.working_copy()` (`stream.rs:936`). Its construction figure is built on top of that retained figure. Transfer then multiplies both by `count + 1` populations (`transfer/storage.rs:97–106`).
+
+If the general rule wins, the scratch is charged `count + 2` extra times, which is your own "scratch charged again at Arc clone" falsifier. If line 83 is switched to the retained figure, your "constructors priced only retained" falsifier fires. The frame never says which term pays for a `GroupPolicy::prepare` call. Those sites need to be named.
+
+For comparison, `exact/storage.rs:41` today adds the group quote's retained view to construction, but it pays for a fresh build (`exact.rs:676`). That site does need the construction figure.
+
+**2. The spare-capacity test, as written, can be passed by the defect it is meant to catch.**
+The test only requires that the actual getter come out "larger than the pure shape quote". Suppose the fixture gives `targets` spare capacity. Then the rejected formula (`targets.capacity × producers`) also comes out larger than the shape quote, and the test passes. A getter that reads `targets.len()` passes whenever only `dense` has spare capacity.
+
+Catching defect 3 needs each array perturbed on its own (spare `dense` with exact `targets`, and the reverse), with an exact expected value each time. This is feasible: `groups/tests.rs` is a child module, so it can build a `GroupPolicy` with private fields directly, bypassing the exact-capacity check in `reserve_with` (`storage.rs:184`).
+
+**3. No planned control detects the "search hidden by names / refactored for loop" falsifier.**
+The scan's bare-name allowlists accept these calls on any receiver across the whole region:
+- `binary_search` (`:1068`) and `binary_search_by_key` (`:1060`)
+- `iter` (`:723`), `contains` (`:728`), `any` (`:672`), `all` (`:875`) and `position` (`:1141`)
+
+`for` is treated as syntax (`:654`). The only search prohibitions are the literal strings `.find(` and `.iter().position(`, plus the planned `.range(`. Only `BTreeMap` is banned (`:335`); `BTreeSet` is not.
+
+So a `for` loop, `.iter().any(..)` or `binary_search_by_key` written into `groups/hot.rs` passes every scan. The claim "mutation control must catch tree.range/search" is true only for the literal `.range(` and `.find(` forms. Either narrow the claim or name an observable that would detect the other forms.
+
+## Not blocking
+
+- **Pre-plan quotes price no policy at all.** `ExactAdmissionStorageQuote::for_producers` (`exact/storage.rs:45`) and `ProjectedNoteStorageQuote::for_capacity_with_producers` (`notes_storage.rs:46`, used by `synth_project_v2/tests/support/owned_patch_source_storage.rs:163`) also have no target count to price the dense table with. An audit that searches for `for_plan`, `for_shape` and the getters won't find them. The group fence keeps them ungrouped, so they should be recorded as fenced and unpriced, not as audited.
+- **The worktree is currently in the weakened state.** `render_loop_purity.rs:637–638` already has the `pub(in crate::identity)` prefixes, so bare `range` and `exhausted` are accepted region-wide until the rename lands. After the rename, no region file defines `range` (`script.rs:254` is outside the region), and no region file contains `.range(` today, so the new prohibition won't fail on existing code.
+- **`IdentityProducerCount` can't be constructed from `groups.rs`.** Its field is private to `identity::storage` (`storage.rs:25`). Its `.get()` in the hot path passes through the std `get` allowlist entry, the same name-collision residual as `SampleFrame.as_u32`.
+
+## Checked and consistent
+
+- **Defect 1 (unused retained grants):** the retained fields all have real readers. `targets` is read by the `GroupTarget` check and supplies the instrument in `GroupNotGranted`, `GroupCapacity` and `GroupRangeEroded` (`groups/hot.rs:15–51`). The dense table is read by the lookup and the width by the column check. `sort_unstable_by_key` sorts in place. The scratch is dropped before `Arc::new` and before the table's slots are allocated (`table.rs:135–136`), so retained plus scratch bounds the peak.
+- **Fault count:** the stated five reserve points match: targets, grants scratch, dense, producer spans and slots (`groups.rs:69,76`; `table.rs:21,181`).
+- **Split algebra:** its only consumer is `MixedStreamStorageQuote` (`mixed/storage.rs:49,66`). `working_copy_backing_bound` (`table.rs:234`) and `stamp_into_storage_bound` (`schedule.rs:1404`) already charge actual retained capacity and no scratch.
+
+I could only read files, so I couldn't run the purity tests to confirm the claimed 13 pass / 2 fail. Nothing here touches the public group fence.

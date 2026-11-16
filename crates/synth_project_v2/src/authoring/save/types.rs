@@ -30,6 +30,22 @@ count!(SaveSessionCount);
 count!(SaveQueueCount);
 count!(RecoverySlotCount);
 
+/// Identity reserved at session admission, before any recovery filesystem work.
+/// It grants neither a line lock nor authority over an existing persistent head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub struct RecoveryLineSeed(crate::format::PublicationId);
+impl RecoveryLineSeed {
+    pub fn generate() -> Result<Self, crate::format::PublicationError> {
+        crate::format::PublicationId::generate().map(Self)
+    }
+}
+impl std::fmt::Display for RecoveryLineSeed {
+    fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(output)
+    }
+}
+
 /// An admitted absolute output path; alias checks never retarget this path.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
@@ -72,12 +88,6 @@ impl RecoverySlot {
     }
     pub fn as_path(&self) -> &Path {
         self.0.as_path()
-    }
-    pub(super) fn project_path(&self) -> &SavePath {
-        &self.0
-    }
-    pub(super) fn storage(&self) -> Result<SnapshotStorageBytes, SnapshotStorageError> {
-        self.0.storage()
     }
 }
 
@@ -132,6 +142,13 @@ pub struct RecoveryId {
     pub(super) root: Arc<()>,
     pub(super) incarnation: RecoveryIncarnation,
 }
+#[derive(Debug)]
+#[must_use]
+pub enum RecoveryDiscovery {
+    Exhausted,
+    Offer(RecoveryId),
+    Inspection(RecoveryId),
+}
 impl PartialEq for RecoveryId {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.root, &other.root) && self.incarnation == other.incarnation
@@ -160,7 +177,9 @@ impl SaveIntent {
 pub struct SaveLimits {
     pub sessions: SaveSessionCount,
     pub queued_per_session: SaveQueueCount,
+    /// Session-owned lines and pending cleanup; inspection cannot consume these slots.
     pub recovery_slots: RecoverySlotCount,
+    pub recovery_inspections: RecoverySlotCount,
     /// Retained host registry, path and capture backing; no sharing credit.
     pub storage: SnapshotStorageBytes,
     pub capture_storage: SnapshotStorageBytes,
@@ -173,6 +192,15 @@ pub enum DirtyState {
     Clean,
     Dirty,
 }
+/// Whether the historical marker still describes the active file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavedMarkerValidity {
+    NoMarker,
+    Current,
+    /// The active destination was replaced without confirmed durability.
+    /// Undo cannot make this historical marker authoritative again.
+    Invalidated,
+}
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct SaveObservation {
@@ -180,8 +208,16 @@ pub struct SaveObservation {
     pub observed_state: HistoryStateId,
     pub saved_revision: Option<ProjectRevision>,
     pub saved_state: Option<HistoryStateId>,
+    pub saved_marker_validity: SavedMarkerValidity,
+    /// Current manual-file witness, absent for unversioned development backends.
+    pub saved_publication: Option<crate::format::PublicationId>,
+    /// Last confirmed manual publication observed by this session. Retained after
+    /// uncertain replacement solely to classify recovery; it grants no clean marker.
+    pub recovery_base_publication: Option<crate::format::PublicationId>,
     pub dirty: DirtyState,
     pub recovery_blocked_by_offer: bool,
+    /// Automatic line allocation stopped after a reported failure; explicit retry is required.
+    pub recovery_allocation_failed: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloseDisposition {
@@ -194,6 +230,19 @@ pub enum SavePublicationKind {
     ExportCopy,
     Autosave,
 }
+/// The filesystem cut and its durability are separate observable facts.
+#[derive(Debug)]
+#[must_use]
+pub enum ProjectWriteOutcome<E> {
+    /// The backend's required replacement and durability steps completed.
+    /// Concrete codec/platform qualification remains the backend's obligation.
+    Durable {
+        publication: Option<crate::format::PublicationId>,
+    },
+    /// Replacement completed. The destination contains the captured bytes,
+    /// but a later durability step failed; the saved marker must not advance.
+    ReplacedWithoutDurability(E),
+}
 #[derive(Debug)]
 #[must_use]
 pub enum RecoveryCleanup<E> {
@@ -201,6 +250,23 @@ pub enum RecoveryCleanup<E> {
     Deferred(RecoveryId),
     Superseded(RecoveryId),
     Failed { id: RecoveryId, error: E },
+}
+/// Explicit release of in-process custody, not successful on-disk deletion.
+/// The caller must surface that the retained capture may appear on a later scan.
+#[derive(Debug)]
+#[must_use]
+pub struct RecoveryAbandonment {
+    pub recovery: RecoveryId,
+    /// A live session remains manually writable; autosave needs explicit retry.
+    pub session: Option<SaveSessionId>,
+}
+/// A failed disk allocation may have left files at this reserved identity.
+/// Releasing the reservation does not delete or adopt those files.
+#[derive(Debug)]
+#[must_use]
+pub struct RecoveryAllocationAbandonment {
+    pub session: SaveSessionId,
+    pub seed: RecoveryLineSeed,
 }
 #[derive(Debug)]
 #[must_use]
@@ -210,6 +276,8 @@ pub struct SavePublication<E> {
     pub history_state: HistoryStateId,
     pub kind: SavePublicationKind,
     pub destination: Option<SavePath>,
+    /// Manual/export witness; autosave never grants manual-file authority.
+    pub publication: Option<crate::format::PublicationId>,
     pub cleanup: Vec<RecoveryCleanup<E>>,
 }
 #[derive(Debug)]
@@ -217,6 +285,9 @@ pub struct SavePublication<E> {
 pub struct SaveSessionClosure<E: std::error::Error + 'static> {
     pub session: SaveSessionId,
     pub cleanup: Vec<RecoveryCleanup<E>>,
+    /// Failed allocation may have left a directory without a claimed head.
+    /// Close releases that reservation explicitly through this receipt.
+    pub abandoned_allocation: Option<RecoveryAllocationAbandonment>,
     /// Failure to discover/inherit old untracked cleanup never reverses close.
     pub warning: Option<SaveError<E>>,
 }
@@ -236,8 +307,16 @@ pub struct SaveRecoveryOpen<P, E> {
 
 #[derive(Debug, thiserror::Error)]
 pub enum SaveError<E: std::error::Error + 'static> {
+    #[error("cannot reserve recovery line identity: {0}")]
+    RecoveryIdentity(#[from] crate::format::PublicationError),
     #[error("save backend failed: {0}")]
     Backend(E),
+    #[error("project replaced at {destination:?}, but durability failed: {source}")]
+    ReplacedWithoutDurability {
+        destination: SavePath,
+        #[source]
+        source: E,
+    },
     #[error(transparent)]
     Capture(#[from] CaptureError),
     #[error(transparent)]
@@ -246,8 +325,16 @@ pub enum SaveError<E: std::error::Error + 'static> {
     Storage(#[from] SnapshotStorageError),
     #[error(transparent)]
     Allocation(#[from] TryReserveError),
+    #[error(transparent)]
+    Open(#[from] crate::authoring::revision::RevisionError),
+    #[error(transparent)]
+    Application(#[from] crate::authoring::operations::OperationAdmissionError),
     #[error("save host retained storage or registry capacity is exhausted")]
     Capacity,
+    #[error("native recovery is unavailable for this file host")]
+    RecoveryUnavailable,
+    #[error("the session has no failed, unclaimed recovery allocation to abandon")]
+    NoFailedRecoveryAllocation,
     #[error("save identity counter is exhausted")]
     CounterExhausted,
     #[error("save capability belongs to a different host")]
@@ -278,6 +365,24 @@ pub enum SaveError<E: std::error::Error + 'static> {
     RecoveryAlias,
     #[error("an unanswered previous-session recovery offer blocks this write")]
     RecoveryOfferPending,
+    #[error("recovery capture requires explicit inspection: {source}")]
+    RecoveryInspection {
+        id: RecoveryId,
+        #[source]
+        source: E,
+    },
+    #[error("recovery head replacement has uncertain durability: {source}")]
+    RecoveryUncertain {
+        #[source]
+        source: E,
+        superseded: Option<RecoveryId>,
+    },
+    #[error("recovery head is durable but cleanup remains incomplete: {source}")]
+    RecoveryCleanupPending {
+        #[source]
+        source: E,
+        superseded: Option<RecoveryId>,
+    },
     #[error("recovery incarnation is absent or superseded")]
     ExpiredRecovery,
     #[error("loaded Core must start at a fresh open revision without undo history")]
@@ -294,56 +399,173 @@ pub struct SaveFailure<E: std::error::Error + 'static> {
     pub cause: SaveError<E>,
 }
 
-/// Cold trusted codec/filesystem adapter. Errors from writes MUST mean the
-/// previous destination is untouched; no work may continue after returning.
-/// The adapter owns bounded encoding buffers, error text and durable asset leases
-/// for ALL persisted recovery data, outside the host's retained-backing grant.
-/// Successful recovery persistence transfers durable asset ownership to that
-/// backend; a cleanly closed session need not retain an in-memory snapshot.
-/// Every recovery method validates that its slot belongs to this backend cache;
-/// no method may load, overwrite or delete an arbitrary project path.
-pub trait SaveBackend {
+/// Validated document and retained assets decoded under file authority. This
+/// contains no application, open-instance token, history or runtime ownership.
+#[derive(Debug)]
+#[must_use]
+pub struct LoadedProject(
+    pub(super) crate::authoring::revision::InitialDocument,
+    Option<crate::format::PublicationId>,
+);
+impl LoadedProject {
+    /// Metadata supplied by the trusted decoder, outside authored state.
+    #[must_use = "the returned value carries the publication metadata"]
+    pub fn with_publication(mut self, publication: crate::format::PublicationId) -> Self {
+        self.1 = Some(publication);
+        self
+    }
+    pub const fn publication(&self) -> Option<crate::format::PublicationId> {
+        self.1
+    }
+
+    pub fn document(&self) -> &crate::document::ProjectDocument {
+        self.0.document()
+    }
+    pub fn assets(&self) -> &crate::assets::CanonicalAssets {
+        self.0.assets()
+    }
+    pub fn new(
+        candidate: crate::document::ProjectCandidate,
+        assets: crate::assets::CanonicalAssets,
+    ) -> Result<Self, crate::authoring::revision::RevisionError> {
+        crate::authoring::revision::InitialDocument::prepare(candidate, assets)
+            .map(|document| Self(document, None))
+    }
+}
+
+/// Fixed recovery capability captured when a file host is constructed.
+/// Disabled hosts never access recovery storage and reject autosave admission.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryPolicy {
+    Disabled,
+    #[default]
+    Enabled,
+}
+
+/// A backend-issued line and its exact observed head. Neither may be derived
+/// from a frontend's original project path. The backend owns durable assets and
+/// lifetime exclusion inside these capabilities, outside the manual capture grant.
+#[must_use]
+pub struct BackendRecoveryOffer<L, H> {
+    pub line: L,
+    pub head: H,
+    pub kind: RecoveryOfferKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryOfferKind {
+    Ordinary,
+    Inspection,
+}
+
+#[must_use]
+pub enum RecoveryMutation<H, E> {
+    Durable(H),
+    /// The new head is durable, but obsolete-file cleanup remains incomplete.
+    /// Keep this exact capability for retry; a fresh observation grants nothing.
+    CleanupPending {
+        head: H,
+        error: E,
+    },
+    /// The capability binds every possible selected head of this attempted cut.
+    /// A retry must validate that exact set and freshly publish before collection.
+    Uncertain {
+        head: H,
+        error: E,
+    },
+}
+
+#[must_use]
+pub enum RecoveryConnection {
+    Untitled,
+    /// Granted only after acceptance-time original publication and destination
+    /// policy checks. A recovery capture's own publication is never used here.
+    Manual {
+        path: SavePath,
+        publication: crate::format::PublicationId,
+    },
+}
+#[must_use]
+pub enum RecoveryRead<E> {
+    Ready {
+        project: Box<LoadedProject>,
+        connection: RecoveryConnection,
+    },
+    /// Move this capability out of the ordinary offer gate. Preserve the line
+    /// for explicit inspection; do not infer discard or overwrite authority.
+    Inspection(E),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecoveryOpenMode {
+    Reconnect,
+    Unsaved,
+}
+
+pub type BackendRecoveryDiscovery<B> = Result<
+    Option<
+        BackendRecoveryOffer<<B as SaveBackend>::RecoveryLine, <B as SaveBackend>::RecoveryHead>,
+    >,
+    <B as SaveBackend>::Error,
+>;
+
+/// Cold trusted filesystem authority. Manual Err means no replacement; a
+/// post-replacement failure returns ProjectWriteOutcome instead. Recovery has
+/// its own explicit uncertain outcome and does not inherit that assertion.
+/// Recovery capabilities own their backend storage and lifetime locks. All
+/// mutations validate the exact observed head or uncertainty set under those
+/// locks. The model never discovers or retires a line by original path.
+pub trait SaveBackend: Sized {
     type Error: std::error::Error + 'static;
-    /// Select only a validated, backend-owned prior recovery offer. Never accept
-    /// a frontend-supplied arbitrary path as a recovery deletion capability.
-    fn offered_recovery(&mut self) -> Result<Option<RecoverySlot>, Self::Error>;
-    /// Read and decode the exact path synchronously into a fresh validated Core.
-    /// The host alone invokes this behind its file authority; callers cannot
-    /// supply a pre-read Application as a supposedly loaded clean document.
-    fn load_project(
-        &mut self,
-        path: &SavePath,
-    ) -> Result<crate::authoring::operations::ApplicationCore, Self::Error>;
+    type RecoveryLine;
+    type RecoveryHead;
+    fn recovery_policy(&self) -> RecoveryPolicy {
+        RecoveryPolicy::Enabled
+    }
+    /// This policy applies even when recovery operations are disabled. It must
+    /// reject reserved cache destinations without reading heads or taking locks.
+    fn admit_project_path(&mut self, path: &SavePath) -> Result<(), Self::Error>;
+    fn offered_recovery(&mut self) -> BackendRecoveryDiscovery<Self>;
+    fn load_project(&mut self, path: &SavePath) -> Result<LoadedProject, Self::Error>;
     fn load_recovery(
         &mut self,
-        slot: &RecoverySlot,
-    ) -> Result<
-        (
-            crate::authoring::operations::ApplicationCore,
-            Option<SavePath>,
-        ),
-        Self::Error,
-    >;
+        line: &Self::RecoveryLine,
+        head: &Self::RecoveryHead,
+        mode: RecoveryOpenMode,
+    ) -> Result<RecoveryRead<Self::Error>, Self::Error>;
     fn normalize_destination(
         &mut self,
         capture: &CanonicalCapture,
         requested: &SavePath,
     ) -> Result<SavePath, Self::Error>;
-    /// Fresh alias comparison, including hard links and prospective resolved parents.
     fn same_destination(&mut self, left: &SavePath, right: &SavePath) -> Result<bool, Self::Error>;
     fn write_project(
         &mut self,
         destination: &SavePath,
         capture: &CanonicalCapture,
-    ) -> Result<(), Self::Error>;
-    fn recovery_slot(&mut self, original: Option<&SavePath>) -> Result<RecoverySlot, Self::Error>;
-    fn recovery_exists(&mut self, slot: &RecoverySlot) -> Result<bool, Self::Error>;
+    ) -> Result<ProjectWriteOutcome<Self::Error>, Self::Error>;
+    /// Allocates a fresh independent line, never an inherited path-wide slot.
+    /// Partial allocation failures must not create a new line on every timer tick.
+    /// Only a refusal known to have created no persistent entry may retry automatically.
+    fn recovery_allocation_retryable(&self, _error: &Self::Error) -> bool {
+        false
+    }
+    /// Materialize the session's pre-minted identity. An existing directory is
+    /// never adopted as a successful new allocation, including after failure.
+    fn new_recovery_line(
+        &mut self,
+        seed: RecoveryLineSeed,
+    ) -> Result<Self::RecoveryLine, Self::Error>;
     fn write_recovery(
         &mut self,
-        slot: &RecoverySlot,
+        line: &Self::RecoveryLine,
+        head: Option<&Self::RecoveryHead>,
         original: Option<&SavePath>,
+        base: Option<crate::format::PublicationId>,
         capture: &CanonicalCapture,
-    ) -> Result<(), Self::Error>;
-    /// Removal is idempotent; an already absent slot is success.
-    fn retire_recovery(&mut self, slot: &RecoverySlot) -> Result<(), Self::Error>;
+    ) -> Result<RecoveryMutation<Self::RecoveryHead, Self::Error>, Self::Error>;
+    fn retire_recovery(
+        &mut self,
+        line: &Self::RecoveryLine,
+        head: &Self::RecoveryHead,
+    ) -> Result<RecoveryMutation<Self::RecoveryHead, Self::Error>, Self::Error>;
 }

@@ -1,0 +1,32 @@
+**No defects found in this repair scope.** All four findings are closed, and I found no regression from the Matrix repairs in `targets.rs`.
+
+**1. Census no longer depends on the native catalogue.**
+- `SourceHostCensus::capture` (`mod_grids/matrices.rs:30-41`) now filters only on `is_voice_module()`.
+- That set is exactly what V1 hosts: the 47 kinds in `is_voice_module` (`synth_core/src/params/mod.rs:279-342`) are the same 47 that `create_voice_module` returns `Some` for (`module_factory.rs:17-248`). `build_instance` hosts exactly those (`mod_grid_build.rs:99-117`).
+- Instance numbers are counted per kind, in numeric key order. The order comes from the preflight sort (`source.rs:292`).
+- Nodes the census declares but native drops come back as `Omitted`, which becomes `DependentOmission` (`reporting.rs:256`). Kinetic `vel`/`acc` take the `UnsupportedKineticOutput` branch (`nodes.rs:406-413`) and become `UnsupportedKind` (`reporting.rs:261`). Kinetic position maps to `kin-1/out` (`mod_matrix.rs:716`), so it correctly stays a dependent omission.
+- The new control (`project_mod_matrix_controls.rs:174-229`) covers both EnvelopeFollower instances and all three Kinetic outputs, in both source versions. It also asserts that the undeclared-owner capability is absent.
+
+**2. The cross-grid control can now fail.**
+- The foreign grid (id 1, so distinct from graph 0) is inserted at index 0, ahead of the Matrix grid.
+- The Matrix asks for `Lfo(0)`, which is `lfo-1`, the address the foreign grid's only LFO actually has. Both local LFOs are removed.
+- Both grids get owners, because the fixture's census reserves every mod graph. The foreign grid's connections are empty because the clone is taken after `source()` clears them.
+- If bindings were shared across grids, the slot would resolve as `Retained` in another graph and report `v1_matrix_cross_graph_reference`. The assertion for `v1_matrix_undeclared_reference_owner` would then fail.
+
+**3. Hosted scope is now checked even when no endpoint is read.**
+- `bind_mod_grid` (`nodes.rs:287-310`) derives the grid scope from the Matrix's own record path, three `parent()` steps up from `…/nodes/<key>/Module`. That is the same `record.path()` the census binds at `mod_grids.rs:502`.
+- Before any slot is read, `binds` checks three things: the source `Arc` is the same document, the scope matches, and the graph ID matches. `ReferenceBindings::ModGrid` then passes that derived scope into `resolve`, so the old non-blocking note (comparing a value with itself) no longer applies on the hosted path.
+- `hosted_binding_checks_module_scope_capture_and_graph_even_without_endpoint_reads` (`role_tests.rs:144-201`) uses a Matrix with no parameters. It has a passing baseline and changes scope, capture and graph one at a time.
+- Root `Patch` resolution is unchanged.
+
+**4. The app oracle calls the real production code.**
+- It calls `pertylizer::mod_grid_build::build_mod_grid_runtime` (public, `lib.rs:37`) and reads the real `ModGridInstance.node_modules` and `dsp` getters (both public, `synth_engine/src/mod_grid.rs:172,181`). The copied loop is gone.
+- The fixture has Target nodes, so `build_instance` returns an instance. If it didn't, `first().unwrap()` would fail loudly rather than pass silently.
+- Keys 9 and 16 come out as instances 1 and 2, the case that text-order sorting would get wrong.
+- `crate_boundary` runs this oracle by its exact name.
+
+**Counts.** The `project_mod_grids` list names 27 tests, matching 14 + 9 + 4 `#[test]` items. The summary string is `27 passed`.
+
+**One non-blocking note.** The cross-grid control never asserts that the foreign grid's LFO was actually kept in the native output. The setup does guarantee it (owners are reserved and there are no dangling connections), so this doesn't block acceptance. An explicit presence check would protect the control if the fixture changes later.
+
+This covers only the Matrix repair scope. External target qualification in `targets.rs` is not accepted by this reread, and the original Phase 10D remains incomplete. I only read files: I ran nothing, delegated nothing, and did not open `.codex/`.

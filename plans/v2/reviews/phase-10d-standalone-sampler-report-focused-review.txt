@@ -1,0 +1,47 @@
+Four of the five original findings are fixed. The fifth (duplicate rows) is fixed for the Sampler, but the same problem still exists in two other paths. I also found one new blocking defect. I only read code and ran nothing; I had no shell, so I couldn't diff against `HEAD`.
+
+## Original findings
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Ambient-origin subtree credit | **Resolved.** `State::accept` (`report/captured.rs:120-149`) now gives subtree credit only to `ExportProject` and `Unused { metadata: true }`. Origins only exclude Creation/LibraryAnchor rows. The forgery control at `captured/tests.rs:208-233` checks the exact case. |
+| 2 | Unused-record binding | **Resolved.** `CapturedEvidence::unused` (`captured.rs:339-374`) takes the proof and record from the library census by native ID. `validate_unused_record` checks that the record's `id` (or positional `0`) equals `proof.source_sample()`. `validate` also checks the namespace and that the sample isn't in the package. |
+| 3 | Duplicate Sampler rows | **Resolved for the Sampler only.** The graph skips `StandaloneSampler` (`graph_parts/reporting.rs:178`), and the Sampler's default-route check excludes the parameters coordinate. Defects B and C below are the same problem in other paths. |
+| 4 | Scalar tags | **Resolved.** `rejected_compound` now records the loss for any non-array `/tags` on both Patch and template. Controls 8 and 9 assert it. |
+| 5 | Rejected compound module, group, settings and interface values | **Resolved.** I checked description, position, collapsed, name/color/label, the groups/members/ports lists and settings. Each loss row is issued only at a present field. |
+
+## New defects
+
+**A. Blocking: a missing parameters element on a positional Sampler is reported as loss of the whole retained module.**
+- **Where:** `sampler/standalone.rs:98-116`, fed by `sampler/nodes.rs:388-393`.
+- **Cause:** when a positional module record has no parameters element, `graph_field_anchor` returns the module record itself (`/modules/N`). The default `SourceDefault` event is anchored there. The default-route check skips only the parameters coordinate. The record starts with `[`, so `record_at_interpreted` writes an `InvalidValue` omission for every leaf of the retained module.
+- **Falsifier:** module `["sam-1","sampler",[0,0],""]` (`parameters` would be index 4).
+  - The report then has `omitted/invalid_value` rows at `/modules/0/0`, `/0/1`, `/0/2/0`, `/0/2/1` and `/0/3`.
+  - Those leaves also have their real Exact/Normalized rows, so the report contradicts itself.
+  - Those false rows also give direct coverage, so dropping the graph's real id/type/position rows would still let `finish()` complete.
+- **Fix:** guard this the way the library guards `anchor_only`, for example by requiring the event coordinate to be the actual `sample_select` value under the present parameters.
+
+**B. A ModMatrix with non-object parameters gets duplicate identical rows** (finding 3's problem, still present here).
+- **Where:** `graph_parts/reporting.rs:185-196` emits `InvalidValue` at a non-object `parameters` for every non-Sampler module. `matrix/nodes/reporting.rs:213-233` emits the same row again when the disposition is `MatrixObjectDisposition::Invalid`.
+- **Falsifier:** `{"id":"mmx-1","type":"mod_matrix","parameters":[{"bad":1}]}` gives two identical rows at `/modules/N/parameters` and two at `/modules/N/parameters/0/bad`.
+
+**C. An all-invalid tags array gets duplicate identical rows.**
+- **Where:** `metadata.rs:309-327` records each bad element in `omitted` and then sets `/tags` to NativeDefault. `rejected_compound` (`report.rs:857-869`) expands `/tags` to every leaf. The `omitted` loop then emits each element again (`patch_metadata.rs:119-121`, `template_metadata.rs:89-91`).
+- **Falsifier:** `"tags":[1]` gives `/tags/0 omitted/invalid_value` twice. `"tags":[{"a":1}]` gives `/tags/0/a` twice.
+- Control case 0 counts only the `/tags` row, so it doesn't catch this.
+
+## Test gaps
+
+No control covers a positional module without `parameters`, a ModMatrix with non-object `parameters`, or an all-invalid tags array. The dependency source-ID controls (`sample_library/reporting.rs:400-466`) and the changed-package control (`captured/tests.rs:270-324`) are present.
+
+## Checked with no defect found
+
+- **Bounded fallback:** `record_at_interpreted` expands only `Omitted` actions. Each emitted row goes through normal validation and the entry/byte budgets.
+- **Descendant lookup:** `leaf_descendants` uses a trailing-`/` prefix with a contiguous `starts_with` take over the BTree, so it respects component and `~1` escape boundaries.
+- **Library anchors:** missing positional metadata fields are `anchor_only`, and the compound `InvalidValue` expansion there is limited to present non-anchor rows.
+- **Settings, groups, scripts:** loss rows are issued only at present invalid fields.
+- **Old profiles:** captured-only rows, `rejected_compound` and the graph's parameters check are all gated on a captured builder. Without one, `record_interpreted` and `record_at_interpreted` fall back to plain `record`/`record_at`.
+
+Not established:
+- I couldn't confirm whether the ungated Matrix invalid-object row (`matrix/nodes/reporting.rs:213`) and the `is_unhosted()` branch at `parameter_object.rs:756` existed before this change, so I haven't confirmed that old project-report bytes are unchanged there.
+- The Matrix reference-diagnostic fallback to the module path (`matrix/nodes/reporting.rs:251-254`) would expand into the same false omissions as defect A if it can be reached. I couldn't find an input that reaches it, so I haven't listed it as a defect.

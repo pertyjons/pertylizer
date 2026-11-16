@@ -1,0 +1,26 @@
+I found one blocking hole and no false factual claims. I read the code only and ran nothing.
+
+## Blocking
+
+**1. Nothing ties the node IDs and the map IDs to the same allocation batch.**
+The returned definition combines IDs from two sources:
+- the node and graph IDs come from `ParameterTarget`, which the kernel never checks;
+- the map IDs come from the batch that `prepare_sampler_resources` used (`SamplerMapBindings.batch` and `.namespace`).
+
+In the project path, the kernel doesn't check this either. The callers do, before they call it: `instruments.rs:274-278`, `instrument_set.rs:130-135` and `mod_grids.rs:297-300` all run `binds_allocation` and the related namespace and capture checks. The report adds a namespace check at `nodes.rs:429`.
+
+This standalone stage has neither of those. There is no package-building caller yet, and no report join. The test list says "the same live allocation batch", but the contract never requires that, and no falsifier would catch a different batch. So a trace could pass the source check, the export check and the catalogue check while its definition refers to map IDs from another batch or namespace. The trace would then show a pair and bindings that don't belong together, and nothing would refuse it. Someone implementing this can't tell whether the standalone entry point must take and check the live `AllocationBatch`, or whether that check is deliberately left to the future package step. The frame has to say which.
+
+## Checked and consistent with the code
+
+- **Keeping the two captures separate.** The current kernel requires them to be the same object (`nodes.rs:233`). It also issues every coordinate under `SourceMemberName::primary()`, which is `"project"`, but a standalone primary is named `"source"` (`capture.rs:100,189`). So the kernel cannot be reused unchanged. Your falsifier "source coordinates issued by the export or vice versa" covers exactly this split.
+- **Export binding.** `SamplerMapBindings::resolve` and `LibraryWaveBindings::resolve` both require the exact capture object, so binding to the re-admitted export object (not the original export) can be enforced. `from_library_export` keeps the original member ordinals by re-admitting members in ordinal order.
+- **Catalogue version.** `decode_standalone` fixes the version at `V1_1` (`source.rs:190`). The library metadata depends only on `catalogue.source_revision()`, not on the export's project version. So "the source catalogue version comes from the standalone current-V1 module profile; the export's actual project version remains separate" is accurate.
+- **The Root parameter rules apply to both source kinds.** The shared standalone graph code reads modules as `ProjectRecordKind::Module` with the `Patch` lookup (`graph_parts.rs:775-781`). That includes GroupTemplate, through `convert_unhosted_graph`. Your claims about assignment order, repairing an invalid selection to zero, omitting unknown keys, returning `None` for an unavailable final selection, and exact u64 object IDs all match `nodes.rs:285-363` and `reference.rs:47-76`.
+- **No hydration request.** The project hydration request exists only in the RootPatch profile and only for the exact `sample_select` key (`nodes.rs:266-284`). The design forbids it for standalone input, consistently.
+- **Isolating the project evidence.** The report output only knows two scopes, `RootPatch` and `ModGrid`, each mapped to its own policy (`sampler_resource.rs:143-146`). Rejecting a standalone scope before `SamplerResourceEvidence::capture` is the right place for the guard. The existing standalone package report also refuses resource evidence (`report.rs:877-878, 1087-1093`), so "existing report guards are unchanged" is true.
+- **Interim map IDs.** `prepare_sampler_resources` creates a map for every retained sample in the export, plus the unassigned constructor map, and keeps them all even when a reference is superseded or a node is omitted (`sampler.rs:186-188`). The frame's statements that these are not final package members, and that unused resources must not be carried over silently, describe this correctly.
+
+## Ambiguous wording (not blocking)
+
+"Do not expose a project trace or a project report emitter" doesn't explicitly cover handing out `ParameterTrace` by value. Its public `emit_report` checks only the catalogue, the source document object and the node binding. `ReportBuilder::new_standalone` accepts that same standalone source document, so a Sampler node's scalar trace could be emitted into the old standalone package report. Your sentence "An old scalar/report API cannot certify complete resource conversion merely because a scalar trace is available" already states the intent. Read it as "read-only access by reference only" and this is resolved.

@@ -1,0 +1,33 @@
+I found two classification defects in the new join contract and one weak test. Everything else in the declared scope held up against the falsifiers, including the comparison with actual V1 source.
+
+## Defects
+
+**1. A reference into an absent optional `note_graphs` pool is reported as `DependentOmission` (medium)**
+- **Where:** `patterns/bindings.rs:41-47`. `AbsentPool` maps to `Missing(DependentOmission)`, while `Undeclared` in a present pool maps to `Missing(InvalidIdentity)`.
+- **Why it's wrong:** V1 declares the pool with `#[serde(default, skip_serializing_if = "Vec::is_empty")]` (`synth_sequencer/src/song.rs:406`). An absent pool and `[]` are therefore the same V1 state, and V1 itself writes the absent form for an empty pool. Yet the same dangling reference gets two different omission reasons. `DependentOmission` also claims that native omitted a declared target, which never happened here.
+- **Arrangement precedent doesn't apply:** that policy only had required pools, where `AbsentPool` cannot occur.
+- **Test impact:** both note and pattern references are affected. `actual_note_scope_ornament_controls_…` asserts `DependentOmission` for its "missing" case only because `Song::new` omits the empty pool. In `genuinely_missing_pattern_graphs_…`, the `None` and `[]` pool cases are V1-identical but now report different reasons.
+
+**2. An unreadable pool is treated as a genuinely missing graph and activates the dormant rack (medium)**
+- **Where:** `UnavailablePool` (pool present but not an array: `"bad"`, `null`, an object) falls into `Resolution::Missing`. With a rack present, `pattern_binding` binds the rack under `native_missing_note_graph_then_retired_rack_v1` (`bindings.rs:121-139`). The test pins the `"bad"` case as activating.
+- **Why it's wrong:** an unreadable pool is not evidence that the graph is absent. The referenced declaration may sit inside the unreadable pool, for example in an object-shaped pool. Every such file is also rejected by V1's decoder, so no V1 behavior supports activation.
+- **Conflicts with the stated rule:** only genuinely source-missing references may activate a rack, and declared-but-omitted ones must not. The unreadable-pool case uses the same `DependentOmission` reason as a declared-omitted graph, which never activates. So the report cannot tell activation from suppression by its omission reason.
+- **Lesser, related case:** the census gives pool entries with an invalid or missing `id` no key (`census.rs:378-386`). A reference can then resolve as `Undeclared` and activate the rack even though such an entry might be the one it names.
+
+**3. The limits test overclaims what it shows (low)**
+`pooled_and_rack_limits_precede_parent_filtering_and_automation_refusal_allocates_nothing` (`project_note_bindings.rs:305-323`), which the boundary driver names as evidence:
+- The graph-limit case asserts only `is_err()`, so any error (e.g. `Context`) passes. It does not pin `ProjectPatternsError::GraphLimit`.
+- The filtered parent (a pattern with `"length":"bad"`) cannot affect the song-level `note_graphs` pool. "Precede parent filtering" is therefore not actually tested.
+- No rack limit is tested, despite the test's name.
+
+The automation half is sound: `preflight_relations` runs before any pooled or rack allocation, and the batch snapshot comparison checks this.
+
+## Checked and found consistent (no defect)
+- **V1 precedence:**
+  - A resolvable graph wins even when it is empty, and the rack stays dormant (`sequencer_engine.rs:861`; the actual freeze oracle gives 1 note).
+  - A dangling id falls back to the rack, because migration skips `note_graph.is_some()` (`song.rs:851`).
+  - With ambiguous ids, V1 takes the first match (`song.rs:624`), so suppressing the rack agrees with V1.
+  - A cyclic graph still binds in V1 and plays as pass-through, which matches native omission plus a dormant rack.
+- **Graph plus ornament:** both are preserved, using SourceType (not Exact) and the `v1_note_graph_ornament_pipeline_not_qualified` capability. This matches V1, where the note-scope graph is seeded through the ornament path (`note_processor.rs:1764`).
+- **Sealing:** the pattern trace checks namespace, source, `patterns`/`note_lanes` equality and the V4 report version. The pooled trace checks reserved ordinals, each graph and layout, and position-derived coordinates. The rack trace checks presence and equality of its graph and layout. The empty-pool-plus-derived-graphs projection uses its own repair policy.
+- **Boundary driver:** the named test lists match the test files (6 binding, 10 note-graph, 8 rack, 9 pattern, 9 arrangement). `project_root_composition` and its source fixture don't use the legacy oracle.

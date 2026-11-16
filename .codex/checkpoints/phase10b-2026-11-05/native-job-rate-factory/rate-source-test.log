@@ -1,0 +1,9 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+error[E0425]: cannot find value `expected` in this scope
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:721:53
+    |
+721 | ...   assert!(matches!(admit(&mut jobs, &service, expected, unmatched_source), Err(JobError::Preparation(reason)) if reason.contain...
+    |                                                   ^^^^^^^^ not found in this scope
+
+For more information about this error, try `rustc --explain E0425`.
+error: could not compile `synth_project_v2` (test "sampler_runtime_bridge") due to 1 previous error

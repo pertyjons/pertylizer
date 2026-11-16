@@ -1,0 +1,18 @@
+I found no defects in the corrected statements. One adjacent document still makes the old false claim.
+
+**Checked and accurate:**
+
+- **Root scope.** In V1, `Patch.modules` is a `Vec<ModuleState>` (`crates/pertylizer/src/patch.rs:97`). Sample loading at project load, `push_loaded_sample_data`, only goes through `project.instruments[*].patch.modules` and filters for `ModuleType::Sampler` (`crates/pertylizer/src/project_apply.rs:1091-1093`). The offline-render path, `load_sample_data_for_samplers`, also takes only instrument module snapshots. So "root instrument Patch.modules Samplers" is a real scope of its own.
+- **A Mod Grid Sampler exists, and the three claims about it hold.**
+  - **It exists:** `create_voice_module` builds `ModuleType::Sampler` (`module_factory.rs:167`), and `build_instance` hosts it.
+  - **Exact case-sensitive lookup:** it uses `p.type_id == *type_id`, matching on type ID only with no display-name fallback (`mod_grid_build.rs:119`).
+  - **f32-only values:** `ModuleNode.params` is a `BTreeMap<String, f32>` (`synth_sequencer/src/mod_grid.rs:97`), applied with `with_f32`.
+  - **No project hydration:** neither loading path reaches Mod Grid nodes.
+
+  The existing fixture `tests/support/mod_grid_sampler_import.rs` exercises this real path, so calling it a separate required consumer is correct.
+- **Mod Matrix children are Control Scripts, not Samplers.**
+  - **V1:** `ModuleState.scripts` is a `BTreeMap<String, String>` of per-slot YAMS source (`patch.rs:157-158`), and `synth_modules::ModMatrix` holds `[ModRouting; 16]` plus a `ScriptHost`. There is no module child.
+  - **Native:** `ModMatrixSlot.script` is `Option<ControlScriptNode>`, and `ControlScriptNode::new` rejects any definition outside the Control domain (`synth_project_v2/src/mod_matrix.rs:142-144`). No native or V1 path nests a Sampler inside a Matrix.
+- **NOW.md:81-89** says "the Mod Grid Sampler profile" remains due, and no longer mentions a Matrix Sampler. That is consistent with the corrected work file.
+
+**Outside the requested scope: the old claim survives elsewhere.** `plans/v2/phase-10d-project-converter-work.md:89-91` still says "Mod Grid and nested Matrix Samplers retain their distinct source profiles" and asks to qualify "nested-owner behavior". That is the same nonexistent profile the correction removed. The corrected `phase-10d-sampler-work.md:14` hands Matrix slot scripts to "the remaining project converter", which is this document, so the two now contradict each other. I didn't review the rest of that file; I'm flagging only this sentence because it undoes the correction under review.

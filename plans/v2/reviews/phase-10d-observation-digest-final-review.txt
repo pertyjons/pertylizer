@@ -1,0 +1,13 @@
+I found no defects. I only read the documents and code; I didn't run any gate or test.
+
+**The three repairs:**
+
+- **NOW.md P05-R002 (`plans/v2/NOW.md:125`):** the "before the digest is used" condition is back and now covers round-trip, migration/conversion and production checks. The row says plainly that the earlier round-trip tests came before the guard and missed the ordering, and that their receipts don't discharge the residual. The digest isn't used in production yet: the only non-test code is its definition at `format.rs:378-387`. So the production part of the condition is still a real forward block, not something already missed.
+- **Missed ordering in master-plan.md and phase-10d-work.md:** both say "missed the required ordering". Neither gives the earlier tests credit after the fact: "do not discharge" in master-plan.md, and "or become migration evidence retroactively" in phase-10d-work.md. Master-plan.md's "failed closed" claim is now limited to the time of Phase 5 acceptance, so it no longer says the residual still meets PROCESS.md's conditions after the miss. The three documents describe the earlier tests consistently, and the anchor link resolves to the new heading.
+- **FFT frames:** both the 10E bullet and the Phase 11 bullet now name all six items in ADR-0027 clause 2: buffers, FFT frames, peaks, freeze snapshots, subscribers and connections. The 10E bullet's "or editor metadata" matches the ADR's ban on `EditorMetadata` fields.
+
+**The original invariant is intact.** ADR-0027 clause 3 says opening, saturating or closing a subscription changes no audio sample, no semantic project digest and no plan. Every successor statement still requires all of those: the NOW.md pull-forward rule, the 10E and Phase 11 gates, and the Part III classification tests. The persisted-analyzer-edit exception is kept, and no lifecycle case is dropped.
+
+**No conclusion or contract hole.** Phase-10d-work.md presents acceptance only as proposed and keeps P05-R002 open until the strengthened test, the complete gate and the focused independent read pass. The GUI/OSC obligations are tied to named first-consumer gates, and nothing claims GUI or OSC is implemented.
+
+`ROADMAP.md:169-171` is unchanged and still states the forward rule ("before using it") without mentioning the miss. It doesn't claim the rule was met, so it isn't a contradiction.

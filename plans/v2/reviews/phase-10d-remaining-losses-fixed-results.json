@@ -1,0 +1,39 @@
+{
+  "scope": "eleven-path review repair before final test-only target-domain strengthening; no promotion or phase exit claimed",
+  "model": {
+    "passed": 1967,
+    "ignored": 5,
+    "suites": 106
+  },
+  "foreign_controls": 12,
+  "cable_controls": 5,
+  "corpus_controls": 6,
+  "corpus_projects": 28,
+  "native_inventory_equal_discriminator_checkpoint": true,
+  "logs": {
+    "model": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fixed-model.log",
+      "sha256": "284cc83c3190f1baa2206cfa05d20b5f40ba81b1c0194a95ba42ef3f5583b970"
+    },
+    "clippy": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fixed-clippy.log",
+      "sha256": "09d82e703534dabd96610ea85e36244aacfec045225467b8c1846ab012235fa1"
+    },
+    "mixed-clippy": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fixed-mixed-clippy.log",
+      "sha256": "04612df1914b1a00523db9b19bc677078e5e8d1e248fa0fa0eb23175bb5e99d8"
+    },
+    "fmt": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fixed-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "corpus": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fixed-corpus.log",
+      "sha256": "b6cce0f4ec53a61bc4344e05f12eb4031b277aabcf0909a6939885053517009a"
+    },
+    "source-oracle": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fixed-source-oracle.log",
+      "sha256": "86900585afbd11e52a0fe6981e97b16f79eb5845e0c359522755f6d2c3e088b0"
+    }
+  }
+}

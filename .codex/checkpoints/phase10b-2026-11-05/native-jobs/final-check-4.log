@@ -1,0 +1,11 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 12.47s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-5d383e6c46ad3be8)
+
+running 3 tests
+test authoring::jobs::tests::cancellation_after_worker_outcome_is_fixed_is_too_late_before_join ... ok
+test authoring::jobs::tests::failed_spawn_retains_terminal_result_and_releases_worker_permit_for_healthy_retry ... ok
+test authoring::jobs::tests::only_actual_join_publishes_terminal_including_late_host_destructor_panic ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 188 filtered out; finished in 0.00s
+

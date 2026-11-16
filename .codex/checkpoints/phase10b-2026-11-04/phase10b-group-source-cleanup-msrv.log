@@ -1,0 +1,55 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 19.53s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-20383ec2b08b31b7)
+
+running 47 tests
+test compile::input_work::tests::known_aligned_targets_keep_distinct_segments_and_reset_only_the_selected_group ... ok
+test identity::groups::tests::legacy_split_quote_matches_actual_backing_and_bad_shapes_refuse_before_allocating ... ok
+test identity::groups::tests::construction_quote_covers_actual_policy_allocation_and_working_view ... ok
+test identity::groups::tests::group_rebuild_requires_a_plan_and_preserves_the_original_owner ... ok
+test host::session::transfer::replacement::continuation::tests::a_voice_parameter_row_cannot_be_relabelled_as_a_group_slot ... ok
+test identity::groups::tests::group_preparation_and_split_failures_release_new_backing_and_return_original_owners ... ok
+test identity::groups::tests::actual_compiler_targets_and_grants_enforce_group_shares_before_mint ... ok
+test identity::groups::tests::foreign_targets_and_eroded_group_ranges_do_not_change_the_book_or_borrow_idle_indices ... ok
+test identity::groups::tests::mass_release_keeps_other_producers_live_and_preserves_group_partitions ... ok
+test identity::groups::tests::grouped_continuation_refusals_keep_the_original_identity_owner ... ok
+test identity::groups::tests::source_fixture_variants_build_and_price_the_actual_plan_bound_table ... ok
+test identity::groups::tests::split_quote_counts_full_capacity_and_every_policy_alias_without_allocating ... ok
+test identity::groups::tests::split_sources_keep_original_policy_and_cannot_spend_each_others_groups ... ok
+test ir::voice_groups::tests::declaration_quote_covers_actual_reserved_array_construction_and_retention ... ok
+test ir::voice_groups::tests::compiled_and_live_grants_partition_one_group_instead_of_each_claiming_its_maximum ... ok
+test ir::voice_groups::tests::fenced_group_compilation_preserves_actual_structural_warnings ... ok
+test ir::voice_groups::tests::exact_group_range_fits_but_source_enforcement_is_not_claimed_before_it_exists ... ok
+test ir::voice_groups::tests::malformed_groups_and_producer_partitions_never_validate ... ok
+test ir::voice_groups::tests::profile_minimum_is_checked_for_each_group_and_refusal_names_the_real_instrument ... ok
+test ir::voice_groups::tests::multiple_offenders_and_valid_ties_select_stable_identity_in_both_declaration_orders ... ok
+test ir::voice_groups::tests::zero_group_and_grant_refuse_before_allocating_or_entering_an_ir ... ok
+test profile::tests::a_zero_capacity_is_refused_by_the_group_constructor_and_named_by_field ... ok
+test ir::voice_groups::tests::real_compilation_checks_malformed_groups_and_grants_without_any_groups ... ok
+test schedule::groups::tests::grouped_public_stamp_rolls_back_a_partial_mint_against_preexisting_holds ... ok
+test schedule::groups::tests::group_check_is_read_only_and_requires_the_actual_producers_grant ... ok
+test schedule::groups::tests::grouped_stamp_copy_and_schedule_allocation_faults_leave_original_unchanged ... ok
+test schedule::groups::tests::grouped_lifetimes_reject_orphans_and_preserve_order_check_priority ... ok
+test schedule::groups::tests::complete_structural_and_pairing_checks_precede_group_capacity_faults ... ok
+test schedule::groups::tests::grouped_stamp_pure_bound_includes_the_complete_transaction_candidate ... ok
+test ingress::group_tests::registered_live_missing_grant_and_foreign_target_never_spend_source_storage ... ok
+test schedule::groups::tests::grouped_stamp_refuses_an_unbound_or_foreign_table_before_copying ... ok
+test ingress::group_tests::registered_live_group_erosion_cannot_borrow_a_fresh_other_group_index ... ok
+test ingress::group_tests::registered_live_group_overclaim_preserves_other_group_room_and_release_reservations ... ok
+test schedule::groups::tests::keyed_admission_and_stamping_refuse_shared_group_overclaim_despite_idle_other_group ... ok
+test schedule::groups::tests::keyed_and_exact_admission_apply_the_same_group_limit ... ok
+test stream::mixed::group_tests::actual_mixed_tokenizer_enforces_group_shares_without_minting_or_lending ... ok
+test schedule::groups::tests::keyed_admission_quote_covers_actual_peak_and_each_allocation_refusal_frees_scratch ... ok
+test stream::mixed::group_tests::mixed_tokenizer_keeps_later_structural_fault_ahead_of_earlier_group_overclaim ... ok
+test stream::group_tests::grouped_activation_adoption_retains_original_plan_policy_and_reusable_source ... ok
+test stream::mixed::group_tests::split_born_mixed_source_group_denial_keeps_holds_bend_credits_and_other_group_room ... ok
+test stream::mixed::group_tests::split_born_mixed_source_missing_grant_and_foreign_target_preserve_acceptance_budget ... ok
+test stream::group_tests::grouped_activation_history_candidates_keep_original_identity_owner_through_withdrawal ... ok
+test stream::mixed::history_tests::private_one_shot_arm_groups_suffix_density_after_effective_shift ... ok
+test stream::mixed::occurrence::tests::sustain::a_live_hold_entitlement_beyond_one_lift_group_refuses_arm ... ok
+test render::mixed_restoration_tests::exclusive_gate_spans_recheck_group_bounds_and_never_enter_a_mixed_partition ... ok
+test stream::group_tests::grouped_loop_releases_and_wraps_both_instruments_without_lending_or_muting_a_group ... ok
+test stream::mixed::transfer::continuation::tests::structural_tests::redirected_note_or_group_bindings_refuse_at_the_boundary_without_mutation ... ok
+
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 0.02s
+

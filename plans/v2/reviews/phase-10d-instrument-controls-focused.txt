@@ -1,0 +1,30 @@
+I found no defects in the repair. I read the code and didn't run any tests or gate commands.
+
+**What I checked against your claims:**
+
+- **Policy selection** (`instrument_controls.rs:167-183`, `:316-323`): the native-zero marker is set only when the source and final bit patterns differ and both values equal zero. That happens only when V1's decoder produced `-0.0` and native returned `+0.0`, never the reverse:
+  - V1 can't be the cause. `f32::clamp` keeps `-0.0` for Pan and Unit, Gain and Cents don't change the value, and the Transpose setter only runs on nonfinite values.
+  - Values that V1's own clamp turns into zero still get `frozen_v1_instrument_controls_v1`. For example, `unison_spread: -2.0` becomes `+0.0` via `clamp`, but its source value isn't zero.
+  - The marker is keyed by `(source path, native field)` and matched only on the `SourceType` row. The `SourceNumeric` row from an underflow like `-1e-50` keeps its own reason, and no other `SourceType` row can share that key.
+- **Matches `parameter_object.rs`**: it uses the same reason (`SourceType`), the same existing policy string and `evidence: None` (`parameter_object.rs:505-513`). The policy string is free-form, with no registry or version gate it could conflict with.
+- **Native values unchanged:**
+  - `UnitValue` returns `MIN` for a decimal-zero lexeme, and `checked_bipolar` turns zero into `+0.0`, exactly as before.
+  - `Transpose` and `AuthoredCents` are declared with `canonical_zero = false` (`values.rs:135-136`), so `-0.0` survives and the rows stay Exact.
+  - `decimal_changed("-0.0", -0.0)` is false, so plain `-0.0` gets no `SourceNumeric` row, as the test expects.
+- **Deterministic and wire-compatible**: the marker list is private, filled in reader order and checked with `any()`. No new reason, policy or report field was added, and nothing is persisted.
+- **Tests** (`tests/instrument_controls.rs:209-237, 274-288`):
+  - All five fields that native canonicalizes are covered with `-0.0`, plus `pan: -1e-50`.
+  - Each case checks the exact list of reasons, the original lexeme, the native JSON and the `SourceType` policy.
+  - Non-zero clamps like `-2.0` and `2.0` are pinned to the V1 policy.
+  - Detune and transpose `-0.0` must come out as `[Exact]` with native `-0.0`.
+- **Combined JSON features** (`preserve_order`, `float_roundtrip` and `arbitrary_precision` together): the expectations hold either way.
+  - If a feature makes the f32 decode of `-1e-50` fail, the test falls back to `[NativeDefault]` with `0.0`. That has no `SourceType` row, so the policy check doesn't apply.
+  - Pan's native parse refuses `1e-50` regardless of feature, because it narrows to zero, so `NativeDefault` is the right result.
+  - `-0.0` decodes and serializes the same way under every feature.
+  - The driver entry in `crate_boundary.rs` still has the same six test names and the count of 6.
+- **Work log** (`phase-10d-work.md`, last paragraph): accurate.
+  - The attribution, the retained V1 policy and the unchanged values and tags all match the code.
+  - "Negative underflow" is tested on `pan` only. The log doesn't claim more than that.
+  - The log correctly says updated checks are still due, so it makes no false claim that this repair has passed.
+
+The targeted tests (default and combined features) and the gate commands from the log are still needed before this can be accepted.

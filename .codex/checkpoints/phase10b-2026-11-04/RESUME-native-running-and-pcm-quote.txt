@@ -1,0 +1,62 @@
+LATEST CHECKPOINT 2026-11-04. Goal ACTIVE: finish ALL 10B then stop before 10C-E.
+Read older RESUME-native-reset-and-unavailability.txt for original context, but
+native-running-reset-implementation-policy.txt and current source supersede it.
+
+CURRENT IMPLEMENTED:
+- NativeFamilyOwners in tests/support/owned_patch_runtime_family.rs now actually
+  performs managed exact running resets (Core packet prepare/begin/fade/collect),
+  retains both P/native grants through actual adoption/retirement, seals incoming
+  binding before begin, checks both control/audio epoch, safely handles Ready
+  cancel, Fading fenced interrupt, Installed receipt, actual render faults and
+  real double-promotion NotPending. Zero-frame callbacks preserve carry/clock.
+- Actual independent Core bit-exact comparison under policies/carry/partitions,
+  actual post-token compiled-event-share refusal preserving old sound,
+  pre-token byte-short denial/retry, lifecycle/whole Drop/role failure witnesses.
+- Core PcmCaptureStorageQuote pure shared layout/preparation quote implemented in
+  recording/pcm/storage.rs and storage/tests.rs, no source authority. Includes
+  source/captured/descriptors/projection/custody/inline and conservative transient
+  construction backing. Independent source/descriptor variation, exact/minus1,
+  aggregate refusal and no-mutation tests.
+
+TERMINAL CHECKS OBSERVED in preceding turn (not whole final gate):
+- Core mixed library 1444 passed, 2 ignored; Core mixed all-target Clippy clean.
+- Stable +MSRV 1.98 five mixed project targets: 177+13+14+24+172=400 passed each.
+- MSRV Core PCM subset15 passed. Latest stable PCM15 +Core mixed Clippy clean.
+- Latest native subset28 passed +mixed project Clippy clean.
+- Core docs --evidence +52 Python unit tests +fmt +diff clean.
+- No final complete gate/phase acceptance, commit, merge, push or release.
+
+REVIEW LOGS COPIED alongside checkpoint:
+- native-running-integration-review: zero-frame defect +binding/witness issues;
+  reported and repaired. integration-reread no blockers, three low findings
+  control epoch/precise compiled-event error/carry57 asserted; all repaired.
+- native-running-epoch-reread terminal0 NO DEFECTS (optional replacement-arm
+  negative remains nonblocking). native-unavailability-silence-reread terminal0
+  no blockers. native-pcm-quote-review terminal0 no blockers; test gaps repaired
+  with affected checks and author self-audit (formulas/code unchanged).
+- native-capture-confirmation-design-review FIRST FRAME had FIVE HOLES, reported
+  before revision. Do NOT implement first Arc-of-report-capability proposal.
+
+CURRENT NEXT DESIGN:
+native-capture-confirmation-sharing-design-v2.txt keeps original nonClone unique
+ConfirmedActivation; ActiveConfirmation owns it + separate shared ConfirmationView
+READ FACTS with dedicated SAME ledger confirmation loan inside Arc until LAST view.
+Common audio projection floor pays independent full view backing; native row stores
+ORIGINAL arm observation identity/facts and actual plan/epoch/source; all source
+slots counted through every state, no hidden cache/rebind bypass.
+Fresh focused Claude reread was launched in preceding turn; actual PID350516
+confirmed live now with rchar progress. Log:
+/tmp/phase10b-native-capture-confirmation-design-v2-reread-2026-11-04.log
+wrapper PID350515 writes REVIEW_EXIT_STATUS. Original exec session lost to tool
+output truncation; poll same PID/log, no duplicate just because empty output.
+Read/report findings BEFORE repair. Capture/sharing implementation remains pending.
+
+REMAINING WHOLE GOAL:
+NativeBackend take is still uninhabited; actual capture/source/map/slots,
+notes/audio replace/recovery, concrete revision-pinned jobs, operation/adapters/
+V1/symbolic streams, production placement reviewable approval proposal, all8
+master-plan exits, final complete gate +independent review/evidence audit required.
+Current host lives tests/support only and cannot satisfy production integration.
+No unsafe, manifest/shipping dependency or persisted/wire break without specific
+approval. No implementation delegation; direct fresh Claude read-only reviewer
+required by AGENTS. Swedish conversation; repo artifacts English.

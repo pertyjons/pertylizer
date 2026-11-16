@@ -1,0 +1,17 @@
+[
+  "crates/synth_project_v2/tests/support/owned_patch.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_project_graph.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_source_storage.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_sources.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_program_storage.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_core_storage.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_mixed.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_sources_original.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs",
+  "crates/synth_project_v2/tests/support/sampler_core_bridge.rs",
+  "crates/synth_project_v2/tests/sampler_runtime_bridge.rs",
+  "crates/synth_project_v2/tests/support/sampler_bank_storage_tests.rs"
+]

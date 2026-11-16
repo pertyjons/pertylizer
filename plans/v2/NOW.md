@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-11-06
+Last updated: 2026-11-16
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -17,6 +17,156 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [REV-P07](reviews/phase-07-exit-review.md) with its section in the
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
+
+## Phase 10D — paused before native-format app integration
+
+On 2026-11-13 the maintainer explicitly required a stop before integrating the
+native format into the application, and has not decided whether to proceed with
+that integration. Do not wire native open/save into the GUI, enable shipping
+recovery, or treat an ordinary continuation as that separate integration decision.
+The ordinary GUI remains V1 and the native file backend remains recovery-disabled.
+Earlier format and dependency approvals do not override this stop boundary.
+
+On 2026-11-16 the maintainer requested committing the complete existing
+checkpoint and squash-merging the branch to `main`. This delivery instruction
+does not resume native-format app integration or accept the Phase 10D exit.
+The [checkpoint review dispositions](reviews/phase-10d-checkpoint-merge-dispositions.txt)
+record the admission repair, focused independent rereads and separately approved
+headless dependency correction.
+
+The [stop checkpoint](phase-10d-recovery-work.md#stop-before-native-format-app-integration--2026-11-13)
+records the main-tree continuation and twelve unpromoted isolated paths. Their
+[patch](reviews/phase-10d-pre-app-integration-checkpoint.patch) passes applicability
+checking against the preserved main worktree. Its
+[receipt](reviews/phase-10d-pre-app-integration-checkpoint.json) records source hashes,
+scoped verification and explicit review waivers. The repaired complete gate was
+intentionally interrupted during workspace tests; its first six commands passed.
+That interrupted run is not a complete gate pass. No staging, commit, merge or
+push occurred at the 2026-11-13 stop checkpoint.
+
+The [continuation](phase-10d-recovery-work.md#continuation-after-the-2026-11-13-pause)
+and [provenance refresh](phase-10d-work.md#recovery-continuation-provenance-refresh--2026-11-13)
+remain component records. All earlier milestone receipts apply to their recorded
+snapshots, not the whole current worktree. Phase 10D remains incomplete.
+
+On 2026-11-11 the maintainer explicitly approved all three requests:
+[application-to-model dependency](phase-10d-application-model-dependency-proposal.md),
+[archive dependencies](phase-10d-archive-dependency-proposal.md), and
+[native version 3 recovery publication](phase-10d-recovery-publication-proposal.md).
+This includes explicit native version 2 rejection without conversion. Earlier
+pending-approval entries are historical; implementation, qualification and phase
+exit remain due.
+
+The maintainer activated full 10D implementation on 2026-11-06. The
+[work sequence and falsifiers](phase-10d-work.md) retain the entire master gate.
+The initial envelope/digest and manual-write outcome slice is qualified in the
+[work record](phase-10d-work.md#initial-slice-review-record).
+[Bounded decoded-member admission](phase-10d-work.md#bounded-member-admission) is
+also qualified. The
+[native archive development host](phase-10d-work.md#native-archive-development-host)
+passed its development slice gate and independent reviews. Its codec and 25
+current controls are now promoted to `synth_project_v2::archive` in the worktree;
+the [promotion receipt](reviews/phase-10d-production-archive-quality-result.txt)
+records independent review repairs and all 32 complete-gate commands passing.
+The [tagged tuning reader](phase-10d-work.md#tagged-tuning-numeric-reader) also
+round-trips native documents under all eight JSON feature unions, preserving the
+previous accepted numeric meanings and emitted shape.
+
+The [frozen V1 constructor and descriptor catalogue](phase-10d-work.md#frozen-v1-constructor-and-descriptor-catalogue)
+now covers all 26 source kinds represented by native nodes, checked against
+actual V1 development controls. The original eighteen reference-free kinds and
+the later Script/Matrix/observation component below have separate qualification
+evidence.
+The explicit-value and effective-state
+[component](phase-10d-work.md#v1-explicit-parameter-interpretation-and-effective-setter-state)
+is also qualified against actual V1 controls and all eight JSON feature unions.
+The bounded source and immutable
+[report framework](phase-10d-work.md#bounded-source-locations-and-immutable-conversion-diagnostics)
+is qualified with explicit versioned export, candidate binding and all eight JSON
+feature unions. The
+[typed native selector](phase-10d-work.md#reference-free-native-value-selection)
+is also qualified for eighteen kinds. The
+[source-scalar bridge](phase-10d-work.md#source-scalar-before-v1-type-construction)
+now preserves native-representable values before V1 type clamping/wrapping and
+qualifies request/selection capture, provenance and source-law fallback. The
+[complete parameter-object producer](phase-10d-work.md#complete-reference-free-parameter-objects-and-report-production)
+now handles malformed leaves, defaults and ordered alias writes for the eighteen
+reference-free kinds. Its independent semantic reviews, complete gate and final
+coverage reruns pass. The additional report version 2 preserves intermediate
+replacements while version 1 remains unchanged. The
+[scoped module and connection pools](phase-10d-work.md#reference-free-module-and-connection-pools)
+now qualify headers, canonical-address ambiguity, voice/effect ownership,
+stale-prefix identities, typed reference dispositions and complete pool reports
+for the eighteen reference-free kinds. The repaired independent read and fresh
+complete gate pass. Later scalar/resource components below extend this initial
+eighteen-kind pool. Owner metadata/groups, graph outputs, effect order and the
+complete project converter/report remain due.
+
+The [multi-member source/report component](phase-10d-work.md#supporting-source-capture-and-report-version-3--active)
+now qualifies exact bounded source capture, V3 inventory/source coordinates,
+logical Script parameter values and the decoded-WAV/Sample/PCM witness, including
+metadata-free unreferenced assets. Scoped independent reads find no blocking
+defect; the fresh complete gate and affected test-only feature rechecks pass in
+the [quality receipt](reviews/phase-10d-report-v3-quality-results.json).
+Report V1/V2 and native format 2 retain their meanings. This framework checkpoint
+does not itself qualify sample/Script conversion; the components below add their
+qualified consumers. Full project conversion and the original phase exit remain
+due, and no component activates native recovery.
+
+The [sample-library converter](phase-10d-sample-library-work.md) now qualifies
+complete WAV census, physical admission/work limits, per-leaf metadata repair
+including source struct sequences, and immutable final-candidate report traces.
+Thirteen library and four V4 controls pass under all eight JSON feature unions;
+seven actual V1/application controls cover both source versions and all nine
+Echoing WAVs. The repaired independent read and all 33 repository/consumer checks
+pass in the [quality receipt](reviews/phase-10d-sample-library-quality-results.json),
+with final affected checks after test-only source-sequence hardening. Whole-project
+conversion/publication and the original phase exit remain due.
+
+The [root Sampler converter](phase-10d-sampler-work.md) now qualifies derived
+resource maps, scalar/reference histories, per-node hydration/root differences and
+report V5. Fifteen model controls pass under all eight JSON feature unions;
+six actual V1/application controls retain all nine Echoing root Samplers and their
+exact sample bindings. The repaired [focused independent read](reviews/phase-10d-sampler-focused-review.txt)
+and all 33 repository/consumer checks pass in the
+[quality receipt](reviews/phase-10d-sampler-quality-results.json). The
+[scope read](reviews/phase-10d-sampler-scope-review.txt) confirms the remaining real
+Mod Grid Sampler profile; Matrix children are Control Scripts. Whole-project
+conversion/publication and the original phase exit remain due.
+
+The [Script, Matrix and observation component](phase-10d-work.md#qualified-script-matrix-and-observation-component)
+now qualifies root Script/AudioScript aliases and values, native Matrix slots and
+owned Control Script identities, complete graph binding and candidate-bound
+reports. All 33 repository/consumer checks pass in the
+[quality receipt](reviews/phase-10d-matrix-quality-results.json), including all
+eight JSON feature combinations and 29 actual V1/application source controls.
+The independent reads are repaired; the final historical status repair uses
+PROCESS author audit. Parameter references retain an explicit descriptor-
+normalization limitation; native range/curve equivalence and production lowering
+are not qualified. The whole-project converter and protected Application handoff
+remain due.
+
+The [native V3 publication slice](phase-10d-v3-publication-work.md) now
+implements required file publication identities, explicit native V2 refusal and
+manual saved-witness custody. Targeted checks, independent Claude
+review and the [complete V3 gate](reviews/phase-10d-v3-publication-quality-result.txt)
+pass. Recovery
+storage, Windows durable writes and GUI ownership integration remain unqualified.
+
+The maintainer-requested [module readiness and comparison selection](inventories/module-readiness.md)
+now separates all 75 current V1 module types into conversion/model and scoped
+execution readiness. It selects initial visual/synthesis/sampler inputs and
+names parameter, return-routing and effect gaps before audible comparison.
+Independent review and targeted checks pass. This preparation does not activate
+Phase 11 or qualify a pert-ui/native product handler.
+
+The earlier work sequence called for whole-project owner census, instrument/
+track/song/graph/automation transfer, protected fresh-document opening,
+application file authority, V3 recovery publication, standalone conversion and
+the complete format corpus. These are historical planning items, not permission
+to resume integration. The 2026-11-13 stop at the top of this file governs the
+current checkpoint; remaining integration requires a separate maintainer decision.
+10E and Phase 11 remain unactivated. No native recovery support is qualified yet.
 
 ## Phase 10C — complete
 
@@ -39,8 +189,8 @@ checks pass. No product GUI/MCP or native durable recovery delivery is claimed.
 Every later expansion inherits its obligation before the first consumer, even if
 the phase label puts it later. The actual master/downstream work and exit gates
 carry these obligations. [PID-INV-002](specs/spec-project-stable-identity.md#phase-10c-scope-clarification)
-retains persisted-file scope with no ID log or hidden checkpoint. 10D is the next
-planned phase and remains not started; this exit does not activate 10D/10E/11.
+retains persisted-file scope with no ID log or hidden checkpoint. Later phase
+activation is recorded above, independently of this accepted exit.
 
 ## Phase 10B — complete
 
@@ -58,7 +208,7 @@ CLI companions, frontend job migration and optional abandonment. Prior component
 coordination is [archived](archive/phase-10b/coordination-history.md).
 
 All 10B work is complete. Its former stop before 10C is superseded by the
-maintainer's activation above; 10D and 10E remain not started.
+maintainer's activation above; later phase activity is recorded above.
 
 ## Phase 10A — complete
 
@@ -103,7 +253,7 @@ read for an unevidenced observation bullet, and the ninth slice is what evidence
 
 | ID | Residual | Pull-forward rule |
 |---|---|---|
-| P05-R002 | The exit gate's observation bullet claimed that observation changes no semantic project digest, and that digest is defined only in Phase 10D; the clause is carried, not claimed. ADR-0027 clause 2 already keeps every observation field out of the serialized project. | Phase 10D, when it defines the semantic project digest: its digest test holds that opening, closing or saturating an observation changes no digest, before the digest is used for round-trip or migration checks. Fails closed: no digest exists to misreport |
+| P05-R002 | **Closed:** the [structural/schema and real subscription lifecycle digest guard](phase-10d-work.md#observation-independent-semantic-digest) passes the complete gate and independent review. Initial round-trip tests preceded this guard and missed the required ordering; their receipts are not retroactive proof. | The guard is required before further round-trip, migration/conversion or production digest use. Before enabling consumers, 10E facade/OSC and Phase 11 GUI gates hold opening, consumption, saturation and closure to unchanged project bytes/digest/revision, plan and audio absent an explicit authored edit; runtime fields stay outside authoring. |
 | P05-R001 | The smoothing policy of a lowered level, owned by the first lowering that maps V1's *amplifier* level onto a V2 parameter, or first writes a V2 amplitude dynamically. **Half decided by `P08-S001`**: the mix channel's fader is the first dynamic write to a V2 amplitude and declares `Smoothing::None`, because V1 applies the instrument fader as one gain per block in `mix_channel_busses` and never ramps it (`SOUND-INV-031`). The amplifier-level half still binds the first slice that maps V1's amplifier level. | Every declared `Smoothing` is `None`, so a write is a step. That is V1 parity for the one quantum-rate control V2 has: the lowerer maps V1's *oscillator* level onto the V2 amplitude as a static base (`lowering/graph.rs`), and V1's oscillator applies that level unsmoothed (`synth_modules/src/oscillator.rs`, `effective_level`). The control V1 does de-zipper — a linear ramp per block landing exactly on the target — is its *amplifier* level (`synth_modules/src/amplifier.rs`), which the lowerer refuses unless unity because V2's amplifier has no level of its own. The decision the user took on 2026-09-05 is therefore: no declared policy changes now; the parameter that first receives V1's amplifier level, or the first dynamic write to a V2 amplitude, decides its `Smoothing` against V1's per-block ramp with an A/B to measure. Fails closed: nothing is silently ramped. The mechanism is built and mutation-verified (`P05-S007b`), so the decision is a one-line declaration change. An independent read corrected this row's first form, which named the oscillator's own lowering as the trigger — a point already passed |
 
 ## Phase 6 — closed

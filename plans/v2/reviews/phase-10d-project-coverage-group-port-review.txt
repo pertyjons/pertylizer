@@ -1,0 +1,51 @@
+I found one blocking defect. The production change itself looks correct, but the application test you named will now fail against it because the test wasn't updated. I didn't run anything.
+
+## Blocking defect
+
+**The new descendant rows break `every_programmatic_group_converts_with_members_and_explicit_port_dispositions` and its oracle.**
+
+- **Cause:** in complete-project mode, `emit_group_rows` (`groups/reporting.rs:130-133`) now calls `omit_interpreted_value`. That records the port root and then adds a `DependentOmission` row for every leaf under it (`report.rs:927-944`).
+- **What changes:** a V1 exposed port is a 3-leaf object (`label`, `module_id`, `port`; `crates/pertylizer/src/patch.rs:219-225`). So each omitted port in "Chorus + Reverb", "Delay + Reverb" and "Distortion + EQ" now produces 4 report rows instead of 1.
+- **Where the test breaks:**
+  - `crates/pertylizer/tests/native_builtin_projects.rs:377-394` keeps every `Omitted` row whose path contains `/groups/0/exposed_` and asserts the reason is `InvalidTopology` (line 383-386). The new `.../exposed_inputs/0/label` (`DependentOmission`) row fails that assertion. Even without the assertion, the set comparison with `expected_losses` (root paths only) at line 394 would fail.
+  - `crates/pertylizer/tests/support/native_builtin_oracle.rs:176-191` (`check_group_ports`) treats every `{prefix}{index}/module_id` row as a retained port and panics "unmapped port node" when it is not `Exact`. The omitted ports' `module_id` children now match that pattern.
+- **Falsifier:** run that test. I expect a panic labelled with the first of those three templates at `native_builtin_projects.rs:383`, assuming `validate()` now passes as the repair intends.
+- **What a repair must keep:** these files are unchanged from the baseline. The test should still pin exactly the omitted roots with `InvalidTopology`. It should accept only `DependentOmission` children under those roots, and keep requiring `Exact` rows for retained ports. The test also needs updating to keep checking actual retained members and labels; the current Model results don't cover this.
+
+## Scope item 1: `emit_group_rows` and its row producers — no defect
+
+- **Every omitted root is a full discard.** I checked each producer:
+  - `groups.rs`: lines 231, 242, 416, 567, 588, 600, 651, 696 and 713.
+  - `references.rs`: lines 44, 53, 61, 86, 98, 108, 114, 122, 131, 152, 156, 180, 209 and 218.
+  - Each one either skips the whole entry before any row for its children is pushed, or replaces a malformed field with a reported default and no child survives. No kept child is marked lost by the expansion. The one dual-row case (a malformed whole list, e.g. `groups` given as an object or `null`) pairs the omission with a default-value mapping row on the same root, never on a child.
+- **Group and port records may also be arrays.** `ProjectSourceRecord::capture` reads them by position (`records.rs:555-583`), so a group `position` written as an array is covered field by field rather than leaving uncovered leaves.
+- **Non-project reports are unchanged.** In non-project mode, `omit_interpreted_value` reduces to `record_interpreted(Omitted)` (`report.rs:912-913`), the same call as before. Captured mode keeps its existing expansion with the original reason (`report.rs:882-902`). The rows skipped in generic mode are unchanged. Only the private complete-project builder expands, and mapped rows never cover children.
+- **Destination and default handling are not weakened.** Target resolution, `Unqualified` handling, the policy check and the guard that returns `Err(Destination)` on unexpected rows are all unchanged.
+- **`groups/unhosted.rs` is unaffected.** It only runs for standalone `GroupTemplate` sources, never in complete-project mode.
+
+## Scope item 2: inventories — the counts are correct
+
+- **Whole-value operation inventory:** `conversion/project/groups/reporting.rs` = 1. This matches line 131; the file has no `omit_at_` call.
+- **Dispatch-input inventory:**
+  - `groups/reporting.rs` = 2 (`Disposition::Omitted(` at lines 130 and 164).
+  - `groups.rs` = 17 (7 `omitted(` + 5 `Row::omitted(` + 4 `Row::captured_omission(` + 1 `Disposition::Omitted(`).
+  - `groups/references.rs` = 25 (11 + 11 + 3).
+  - `unhosted.rs` has none.
+  - These are lexical change detectors, not proofs.
+
+## Scope item 3: the new test — meaningful
+
+- **Both rejections are checked.** `complete/tests.rs:1917-1972` covers the ordinary patch module and the effect-chain module (`effect_chain.rs:204,207` call the shared `description`/`position` functions).
+- **Each assertion depends on the actual row.** For scalar values, the only `InvalidValue` row at `description` or `position/x` comes from the direct `project_omission` rows (`graph_parts.rs:1096`, `1196`). Expansion rows use `DependentOmission`, and the mapping rows are `Normalized`. So the assertion fails if either rejection row disappears.
+- **The y check proves the module was kept.** If the module were dropped as a whole, there would be no `"20.0"` native row for y and the omission rows would be `DependentOmission`.
+
+## Non-blocking notes
+
+- The group producers don't emit the complete-project-only `InvalidValue` omission for scalar rejections (e.g. `name: 5`, `collapsed: 5`, a group axis `false`, `label: 5`), unless the value is an object or array. `graph_parts` and the shared metadata transfer path (`metadata.rs:67`) do emit it. Coverage is still met by the default-value rows, so nothing is falsely claimed. This predates the change; aligning it is optional.
+- The effect-chain fixture sets `description` and `position` in its JSON literal and then sets them again at lines 1937-1938. Harmless.
+
+## Not inspected
+
+- Graph-parts production code beyond `description` and `position`.
+- `tests/instrument_groups.rs` beyond confirming it has no `Omitted` assertions, and the captured standalone report controls.
+- No test or gate results.

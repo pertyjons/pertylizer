@@ -1,0 +1,32 @@
+I found two blocking holes. Everything else I checked either matches the code or is implementation detail the implementer can fill.
+
+## Blocking holes
+
+**1. The kept positive witness can't tell which instrument made the sound.**
+- **Where:** `owned_patch_runtime_capture_tests.rs:719-730`. The test passes if any master-output sample has `abs() > 1e-6` over 20×256 frames.
+- **Why it worked until now:** the original instrument never compiled, so any sound had to be the recorded sampler.
+- **What changes:** under the combined plan, the original instrument becomes audible in this test for the first time. Two things then keep the test honest:
+  - the whole-plan reset cuts the original's crossing note (the same reset contract witnessed at `owned_patch_application.rs:474-488`);
+  - the fixture has no later onset from the original instrument in the window.
+
+  The second property is stated only in a comment (`:721-722`); the test never checks it.
+- **Failure path:** the sampler path stays silent (wrong `NoteSlot`, wrong map index, missing group grant, or a refused onset). Meanwhile any onset or tail from the original instrument inside the window makes `heard == true`, and the witness goes green while the recorded asset is never heard.
+- **What the design lacks:** it lists "no old onset fake" as a falsifier but names no observable that pins the sound to the new asset or excludes the original instrument. As written, keeping the test unchanged doesn't falsify the claim.
+
+**2. Reporting `voices_per_instrument` as the largest group can't enforce the profile's per-instrument range.**
+- **Where:** `compile.rs:848-856`. This row compares one `VoiceCount` against `VoiceRange(minimum_voices_per_instrument, maximum_voices_per_instrument)` and names `IrObject::Plan` as the responsible object. The profile describes the minimum as "Fewest voices an instrument may declare." (`profile.rs:529`), and the minimum can be set above 1 (`profile.rs:512`).
+- **Problem:** design item 6 fixes the report as the largest authored group. That one value checks the maximum for every group, but the minimum only for the largest group.
+- **Failure path:** profile minimum 4, instrument A authors 8, instrument B authors 2. The report says 8, admission passes, and B runs below the profile's minimum. Nothing refuses it, and no diagnostic names B.
+- **Why the design must settle it:** item 6 explicitly specifies the reporting rule, and nothing else in the plan checks each group against the range or names the responsible group. So this is a design contradiction, not something the implementer can quietly fix.
+
+## Claims I checked that hold
+- **Tuning per scope:** `tuning_of(scope)` matches scopes exactly (`ir.rs:1848`). Note islands only join nodes with equal scopes (`resource_original.rs:101`). Magnitude binding looks up tuning per island and scope (`note_binding.rs:259`). So distinct `InstrumentVoice` scopes do keep the tunings apart.
+- **Replica pricing:** the classifier, `is_voice()`, already exists (`ir.rs:166`). Voice instances = sum of producer `simultaneous_notes` (`ir.rs:2136-2148`). Every-group-over-the-whole-pool is exactly what the V1 lowerer does (`lowering/graph.rs:432-436`).
+- **Merged stream:** exact pairing uses slot + key + reference (`schedule.rs:1007`). Projected notes carry a target per input (`exact/notes.rs:270`).
+- **Master sum:** the `MasterInputSum` role exists. Note that native lowering today chains the channel straight into the master stages under `ChannelTag::new(0)` (`owned_patch.rs:1210, 1444-1484`).
+- **Witness path:** the witness runs compiled-only (`VoiceOwnership::Exclusive`, `owned_patch_runtime_tests.rs:202`). It doesn't depend on the single-live-slot `MixedTargetAdmission` (`mixed_targets.rs:394, 548`), which item 9 already gates.
+- **Group caps without locks:** none of the minters knows about groups (`identity/hot.rs:15-75`). Live ingress, authored sources and the hot loop mint without going through `OpenNotes`. The design's "existing book enforces the grant" is therefore new per-group counting, not an existing check, and item 7 already makes grouped live wait for it. This is consistent, not a hole.
+
+I didn't run any builds, tests, MCP or subagents, and I changed no files.
+
+REVIEW_EXIT_STATUS=0

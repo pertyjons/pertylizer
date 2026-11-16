@@ -1,10 +1,17 @@
 //! Memory-only Project I/O asset verification, outside ProjectDocument.
 //!
-//! All bytes are canonical authored assets, never prepared DSP buffers. External
+//! Canonical assets contain authored source bytes. Preparation exposes separate,
+//! nonserialized DSP images; those are never canonical asset encodings. External
 //! readers must enforce trusted streaming/read/allocation budgets before owning
-//! these bytes. This module does not read files, extract archives or relink paths.
+//! source bytes. This module does not read files, extract archives or relink paths.
 
 mod pcm_storage;
+mod preparation;
+pub use preparation::{
+    DerivedPcm, DerivedPcmFrame, DerivedPcmRegion, PcmPreparationAlgorithm, PcmPreparationError,
+    PcmPreparationGeometry, PcmPreparationKey, PcmPreparationLimits, PcmPreparationProfile,
+    PcmPreparationQuote, PcmPreparationWork, prepare_derived_pcm,
+};
 #[path = "snapshot_storage/assets.rs"]
 mod snapshot_backing;
 pub use pcm_storage::CanonicalPcmStorageQuote;
@@ -229,7 +236,7 @@ impl PcmShape {
         self.frames
     }
 
-    fn byte_length(self) -> Result<u64, AssetError> {
+    pub(crate) fn byte_length(self) -> Result<u64, AssetError> {
         self.frames
             .as_u64()
             .checked_mul(u64::from(self.channels.as_u32()))
@@ -368,7 +375,7 @@ impl CanonicalAsset {
     }
 }
 
-fn validate_pcm(bytes: &[u8]) -> Result<PcmShape, AssetError> {
+pub(crate) fn pcm_header_shape(bytes: &[u8]) -> Result<PcmShape, AssetError> {
     let header = bytes.get(..24).ok_or(AssetError::InvalidHeader)?;
     if header.get(..8) != Some(b"PTYPCM2\0") {
         return Err(AssetError::InvalidHeader);
@@ -391,11 +398,15 @@ fn validate_pcm(bytes: &[u8]) -> Result<PcmShape, AssetError> {
             .and_then(|b| b.try_into().ok())
             .ok_or(AssetError::InvalidHeader)?,
     );
-    let shape = PcmShape::new(
+    Ok(PcmShape::new(
         SourceSampleRate::try_from(DeviceSampleRate::new(rate))?,
         SourceChannelCount::try_from(channels)?,
         SourceFrameCount::try_from(frames)?,
-    );
+    ))
+}
+
+fn validate_pcm(bytes: &[u8]) -> Result<PcmShape, AssetError> {
+    let shape = pcm_header_shape(bytes)?;
     let expected = shape.byte_length()?;
     let actual = u64::try_from(bytes.len()).map_err(|_| AssetError::LengthOverflow)?;
     if actual != expected {

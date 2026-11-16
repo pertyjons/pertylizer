@@ -13734,3 +13734,651 @@ mod saved_mod_pool {
 mod application_operation_adapters;
 #[path = "support/application_v2_coexistence.rs"]
 mod application_v2_coexistence;
+
+#[test]
+fn frozen_converter_interpretation_matches_actual_param_value_and_effective_setters() {
+    use synth_project_v2::{
+        conversion::{
+            catalogue::Catalogue,
+            parameters::{InterpretedParameter, ModuleValues},
+        },
+        format::LegacyProjectVersion,
+    };
+    let catalogue = Catalogue::builtin().unwrap();
+    for kind in KINDS {
+        let frozen = catalogue.module(LegacyProjectVersion::V1_1, kind).unwrap();
+        let (mut host, descriptor) = Host::new(kind);
+        let mut values = ModuleValues::new(frozen);
+        for parameter in &descriptor.parameters {
+            let frozen_parameter = frozen
+                .parameter(&parameter.type_id, LegacyParameterLookup::GlobalEffect)
+                .unwrap();
+            let mut sources: Vec<String> = [
+                "true",
+                "false",
+                "0",
+                "-0",
+                "-0.0",
+                "0.1",
+                "0.10000000000000002",
+                "0.99999999999999999",
+                "16777217",
+                "2147483647",
+                "2147483648",
+                "-2147483649",
+                "1e-100",
+                "-1e-100",
+                "3.4028235e38",
+                "-3.4028235e38",
+                "\"unknown_choice\"",
+                "1e100",
+                "-1e100",
+                "3.4028236e38",
+                "{\"sample_id\":18446744073709551615}",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+            for choice in parameter.choices.as_deref().unwrap_or_default() {
+                sources.push(serde_json::to_string(&choice.id).unwrap());
+            }
+            for source in sources {
+                let actual: ParamValue = serde_json::from_str(&source).unwrap();
+                let interpreted = InterpretedParameter::decode(frozen_parameter, &source).unwrap();
+                assert_eq!(interpreted.source(), source);
+                if let Some(scalar) = interpreted.scalar() {
+                    assert_eq!(
+                        scalar.to_bits(),
+                        actual.to_f32(parameter).to_bits(),
+                        "{kind:?} {} {source}",
+                        parameter.type_id
+                    );
+                } else {
+                    assert!(matches!(
+                        actual,
+                        ParamValue::SampleId {
+                            sample_id: u64::MAX
+                        }
+                    ));
+                    assert_eq!(
+                        serde_json::to_value(interpreted.requested()).unwrap(),
+                        serde_json::to_value(actual.to_param(parameter)).unwrap()
+                    );
+                }
+                let request = actual.to_param(parameter);
+                assert!(request.same_kind(interpreted.requested()));
+                assert_eq!(
+                    request.as_f32().to_bits(),
+                    interpreted.requested().as_f32().to_bits()
+                );
+                host.set(request);
+                let before = serde_json::to_string(values.values()).unwrap();
+                let actual_nonfinite = values.values().iter().any(|parameter| {
+                    let value = match &host {
+                        Host::Module(value) => value.get_param(parameter),
+                        Host::Effect(value) => value.get_param(parameter),
+                    }
+                    .unwrap();
+                    !value.is_finite()
+                });
+                let applied = values.apply(*interpreted.requested());
+                if actual_nonfinite {
+                    assert!(matches!(
+                        applied,
+                        Err(synth_project_v2::conversion::parameters::ParameterError::Nonfinite)
+                    ));
+                    assert_eq!(serde_json::to_string(values.values()).unwrap(), before);
+                    host = Host::new(kind).0;
+                    values = ModuleValues::new(frozen);
+                    continue;
+                }
+                let snapshot = host.snapshot(kind);
+                let applied = applied.unwrap();
+                if let Some(effective) = applied.effective() {
+                    let getter = match &host {
+                        Host::Module(value) => value.get_param(&parameter.id),
+                        Host::Effect(value) => value.get_param(&parameter.id),
+                    }
+                    .unwrap();
+                    assert_eq!(effective.as_f32().to_bits(), getter.to_bits());
+                    assert_eq!(
+                        applied.setter_changed_value(),
+                        applied.requested().as_f32().to_bits() != getter.to_bits()
+                    );
+                } else {
+                    assert_eq!(applied.disposition(), synth_project_v2::conversion::parameters::ParameterDisposition::IgnoredForeignSampleIdentity);
+                    assert!(applied.changes().is_empty());
+                    assert_eq!(serde_json::to_string(values.values()).unwrap(), before);
+                }
+                let unknown = match &actual {
+                    ParamValue::Choice(id) => !parameter
+                        .choices
+                        .as_deref()
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|choice| choice.id == *id),
+                    _ => false,
+                };
+                assert_eq!(interpreted.unknown_choice_fell_back_to_zero(), unknown);
+                if let Some(scalar) = interpreted.scalar() {
+                    assert_eq!(
+                        interpreted.parameter_type_changed_value(),
+                        scalar.to_bits() != applied.requested().as_f32().to_bits()
+                    );
+                }
+                assert_eq!(snapshot.len(), values.values().len());
+                for expected in snapshot {
+                    let observed = values
+                        .values()
+                        .iter()
+                        .find(|p| p.same_kind(&expected))
+                        .unwrap();
+                    assert_eq!(
+                        observed.as_f32().to_bits(),
+                        expected.as_f32().to_bits(),
+                        "{kind:?} {} {source}: {expected:?} != {observed:?}",
+                        parameter.type_id
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[path = "support/best_effort_graph_parts.rs"]
+mod best_effort_graph_parts;
+
+#[path = "support/best_effort_sample_library.rs"]
+mod best_effort_sample_library;
+
+#[path = "support/best_effort_sampler.rs"]
+mod best_effort_sampler;
+
+#[path = "support/best_effort_matrix.rs"]
+mod best_effort_matrix;
+
+#[path = "support/best_effort_corpus.rs"]
+mod best_effort_corpus;
+
+#[path = "support/best_effort_project.rs"]
+mod best_effort_project;
+
+#[test]
+fn ignored_global_param_value_shape_admission_uses_the_actual_v1_untagged_decoder() {
+    use std::sync::Arc;
+    use synth_project_v2::{
+        conversion::{
+            catalogue::Catalogue,
+            parameter_object::{ParameterTarget, convert_parameters},
+            report::Omission,
+            source::*,
+        },
+        format::{FormatReadLimits, LegacyProjectVersion},
+        identity::GraphId,
+        json::CanonicalJsonDepth,
+    };
+    assert!(serde_json::from_str::<ParamValue>("[5]").is_err());
+    for raw in [
+        "[5]",
+        r#"{"sample_id":5,"x":1}"#,
+        "1e40",
+        "0.875",
+        "null",
+        "true",
+        r#""choice""#,
+        r#"{"sample_id":5}"#,
+        "[5,6]",
+    ] {
+        let accepted = serde_json::from_str::<ParamValue>(raw).is_ok();
+        let source=Arc::new(SourceDocument::decode(Arc::from(format!(r#"{{"file_type":"project","version":"1.1","module":{{"parameters":{{"future":{raw}}}}}}}"#)),SourceLimits{envelope:FormatReadLimits::DEFAULT,values:JsonValueCount::new(1000),pointer_bytes:JsonPointerBytes::new(10000)}).unwrap());
+        let catalogue = Catalogue::builtin().unwrap();
+        let converted = convert_parameters(
+            source,
+            JsonPointer::parse("/module/parameters".into()).unwrap(),
+            ParameterTarget {
+                graph: GraphId::try_from(90).unwrap(),
+                node: owner(),
+            },
+            catalogue
+                .module(LegacyProjectVersion::V1_1, ModuleType::Delay)
+                .unwrap(),
+            LegacyParameterLookup::GlobalEffect,
+        )
+        .unwrap();
+        let (_, trace) = converted.into_parts();
+        let rows: Vec<_> = trace.omitted_global_values().collect();
+        assert_eq!(rows.len(), 1);
+        let matches_source = match rows[0].1 {
+            Omission::SourceIgnored => accepted,
+            Omission::InvalidValue => !accepted,
+            _ => false,
+        };
+        assert!(matches_source, "{raw}: V1 accepted={accepted}");
+        if raw == "0.875" {
+            for lookup in [
+                LegacyParameterLookup::GlobalEffect,
+                LegacyParameterLookup::Patch,
+            ] {
+                let capture = Arc::new(SourceCapture::plain(br#"{"file_type":"project","version":"1.1","module":{"parameters":{"time_left":0.875}}}"#, CaptureLimits {
+                    members: SourceMemberCount::new(1), names: SourceNameBytes::new(100), payload: SourcePayloadBytes::new(1_000_000),
+                    values: JsonValueCount::new(1000), pointers: JsonPointerBytes::new(10000), depth: CanonicalJsonDepth::MAX, primary: FormatReadLimits::DEFAULT,
+                }).unwrap());
+                let active = capture.primary().clone();
+                let (mut candidate, assets) = canonical_fixture::fixture();
+                let authority = synth_project_v2::authoring::AllocationAuthority::open(
+                    candidate.allocation.clone(),
+                );
+                let mut batch = authority.begin();
+                let node = batch.allocate().unwrap();
+                let converted = convert_parameters(
+                    active.clone(),
+                    JsonPointer::parse("/module/parameters".into()).unwrap(),
+                    ParameterTarget {
+                        graph: candidate.master.effects.id,
+                        node,
+                    },
+                    catalogue
+                        .module(LegacyProjectVersion::V1_1, ModuleType::Delay)
+                        .unwrap(),
+                    lookup,
+                )
+                .unwrap();
+                let (definition, trace) = converted.into_parts();
+                assert_eq!(
+                    serde_json::to_value(&definition).unwrap()["delay"]["time_left"],
+                    0.875
+                );
+                assert_eq!(
+                    trace.source_wire_recoveries().count(),
+                    usize::from(!accepted)
+                );
+                candidate
+                    .master
+                    .effects
+                    .nodes
+                    .push(synth_project_v2::graph::GraphNode {
+                        id: node,
+                        description: "Wire admission control".into(),
+                        definition,
+                    });
+                candidate.master.effect_order.push(node);
+                candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
+                let native = candidate.validate(&assets).unwrap();
+                use synth_project_v2::conversion::report::*;
+                let mut builder = ReportBuilder::new_v4(
+                    capture,
+                    &native,
+                    &catalogue,
+                    ReportLimits {
+                        entries: ReportEntries::new(1000),
+                        encoded_bytes: ReportBytes::new(1_000_000),
+                        native_capture_bytes: ReportBytes::new(5_000_000),
+                        native_index_values: JsonValueCount::new(100_000),
+                        native_index_pointer_bytes: JsonPointerBytes::new(5_000_000),
+                    },
+                )
+                .unwrap();
+                trace.emit_report(&mut builder).unwrap();
+                let report = builder.finish().unwrap();
+                let rows: Vec<_> = report
+                    .entries()
+                    .filter(|row| row.path().as_str() == "/module/parameters/time_left")
+                    .collect();
+                let policy = if lookup == LegacyParameterLookup::GlobalEffect {
+                    "v1_global_wire_rejection_native_authored_recovery_v1"
+                } else {
+                    "v1_patch_wire_rejection_native_authored_recovery_v1"
+                };
+                assert_eq!(rows.iter().filter(|row| matches!(row.action(), ReportAction::Normalized {reason: Normalization::SourceRepair, policy: actual, ..} if actual.as_str() == policy)).count(), usize::from(!accepted));
+                if !accepted {
+                    assert!(
+                        !rows
+                            .iter()
+                            .any(|row| matches!(row.action(), ReportAction::Exact { .. }))
+                    );
+                }
+            }
+        }
+        println!("ignored global {raw}: V1 accepted={accepted}");
+    }
+}
+
+#[path = "../../synth_project_v2/tests/support/root_composition_source.rs"]
+mod root_composition_source;
+#[test]
+fn complete_conversion_focus_policy_matches_actual_v1_source_identity_and_order() {
+    for version in ["1.0", "1.1"] {
+        for mode in 0..4 {
+            let (source, expected) = root_composition_source::focus_case(version, mode);
+            let actual: pertylizer::project::ProjectFile =
+                serde_json::from_str(&source.to_string()).unwrap();
+            assert_eq!(
+                actual
+                    .resolved_active_instrument()
+                    .map(synth_core::InstrumentId::as_u64),
+                expected
+            );
+        }
+    }
+}
+#[test]
+fn root_composition_source_fixture_is_admitted_by_the_actual_v1_project_decoder() {
+    for version in ["1.0", "1.1"] {
+        let mut source = root_composition_source::project();
+        source["version"] = serde_json::json!(version);
+        let actual: pertylizer::project::ProjectFile =
+            serde_json::from_str(&source.to_string()).unwrap();
+        assert_eq!(actual.instruments.len(), 2);
+        assert_eq!(actual.active_instrument_id, 9);
+        assert_eq!(actual.song.tracks().count(), 2);
+        assert_eq!(actual.song.return_busses().len(), 2);
+        assert_eq!(actual.song.patterns().count(), 1);
+        assert_eq!(actual.song.arrangement().len(), 2);
+        assert_eq!(actual.song.mod_graph_pool().len(), 1);
+        let grid = &actual.song.mod_graph_pool()[0];
+        assert!(matches!(
+            grid.node(synth_sequencer::ModNodeId::new(10)),
+            Some(synth_sequencer::ModNodeConfig::AudioTap(
+                synth_sequencer::mod_grid::AudioTapNode {
+                    source: synth_sequencer::AudioTapSource::Master,
+                }
+            ))
+        ));
+        let Some(synth_sequencer::ModNodeConfig::AudioTap(
+            synth_sequencer::mod_grid::AudioTapNode {
+                source: synth_sequencer::AudioTapSource::Track(track),
+            },
+        )) = grid.node(synth_sequencer::ModNodeId::new(11))
+        else {
+            panic!("track tap")
+        };
+        assert_eq!(
+            actual
+                .song
+                .tracks()
+                .find(|value| value.id == *track)
+                .unwrap()
+                .instrument,
+            synth_core::InstrumentId::new(7)
+        );
+        let Some(synth_sequencer::ModNodeConfig::Module(script)) =
+            grid.node(synth_sequencer::ModNodeId::new(12))
+        else {
+            panic!("fresh Script host")
+        };
+        assert_eq!(script.module_type, synth_core::ModuleType::Script);
+        assert_eq!(script.params.get("Amount"), Some(&0.75));
+        assert_eq!(script.seed, Some(u64::MAX));
+        let Some(synth_sequencer::ModNodeConfig::Module(sampler)) =
+            grid.node(synth_sequencer::ModNodeId::new(13))
+        else {
+            panic!("Sampler host")
+        };
+        assert_eq!(sampler.module_type, synth_core::ModuleType::Sampler);
+        assert_eq!(sampler.params.get("sample_select"), Some(&0.0));
+        assert_eq!(sampler.seed, Some(u64::MAX));
+        let Some(synth_sequencer::ModNodeConfig::Module(matrix)) =
+            grid.node(synth_sequencer::ModNodeId::new(14))
+        else {
+            panic!("Matrix host")
+        };
+        assert_eq!(matrix.module_type, synth_core::ModuleType::ModMatrix);
+        assert_eq!(
+            matrix.params.get("slot_1_source"),
+            Some(&(f32::from(u16::try_from(synth_core::ModSource::Lfo(1).index()).unwrap())))
+        );
+        assert_eq!(matrix.params.get("slot_1_amount"), Some(&-0.375));
+
+        let runtime = pertylizer::mod_grid_build::build_mod_grid_runtime(&actual.song);
+        let instance = runtime.instances.first().unwrap();
+        let ids: std::collections::BTreeMap<_, _> = instance.node_modules.iter().copied().collect();
+        assert_eq!(ids[&synth_sequencer::ModNodeId::new(9)].instance, 1);
+        assert_eq!(ids[&synth_sequencer::ModNodeId::new(16)].instance, 2);
+        let matrix = instance
+            .dsp
+            .get_module(ids[&synth_sequencer::ModNodeId::new(14)])
+            .unwrap();
+        let slot = &matrix.mod_routings().unwrap()[0];
+        assert_eq!(
+            slot.source,
+            Some(synth_core::SrcAddr::module(
+                synth_core::ModuleType::Lfo,
+                2,
+                "out"
+            ))
+        );
+        assert_eq!(
+            slot.destination,
+            Some(synth_core::DestAddr::new(
+                synth_core::ModuleType::Filter,
+                1,
+                "cutoff"
+            ))
+        );
+        assert!(matrix.scripts().unwrap().iter().all(Option::is_none));
+        assert_eq!(
+            serde_json::to_value(&actual.song.mod_graph_pool()[0].assigned_tracks).unwrap(),
+            serde_json::json!([1, 1, 999])
+        );
+    }
+}
+
+#[path = "../../synth_project_v2/tests/support/mod_grid_unhosted_source.rs"]
+mod mod_grid_unhosted_source;
+#[test]
+fn unhosted_mod_grid_fixture_matches_production_factory_refusal_and_standalone_setter_laws() {
+    for kind in ModuleType::all() {
+        assert_eq!(
+            module_factory::create_voice_module(kind).is_some(),
+            kind.is_voice_module(),
+            "{kind:?}"
+        );
+    }
+    for version in ["1.0", "1.1"] {
+        let mut source = root_composition_source::project();
+        source["version"] = json!(version);
+        for (key, value) in mod_grid_unhosted_source::fields().as_object().unwrap() {
+            source["song"]["mod_graphs"][0][key] = value.clone();
+        }
+        let actual: pertylizer::project::ProjectFile =
+            serde_json::from_str(&source.to_string()).unwrap();
+        let runtime = pertylizer::mod_grid_build::build_mod_grid_runtime(&actual.song);
+        assert_eq!(runtime.instances.len(), 1);
+        let instance = &runtime.instances[0];
+        let hosted: std::collections::BTreeMap<_, _> =
+            instance.node_modules.iter().copied().collect();
+        for key in [2, 3, 4, 5] {
+            assert!(!hosted.contains_key(&synth_sequencer::ModNodeId::new(key)));
+        }
+        for key in [7, 8, 10] {
+            assert!(hosted.contains_key(&synth_sequencer::ModNodeId::new(key)));
+        }
+        assert_eq!(instance.targets.len(), 2);
+        assert!(
+            instance
+                .targets
+                .iter()
+                .all(|target| target.source.is_none())
+        );
+        for kind in [
+            ModuleType::Chorus,
+            ModuleType::Delay,
+            ModuleType::LevelMeter,
+            ModuleType::Compressor,
+        ] {
+            assert!(module_factory::create_voice_module(kind).is_none());
+        }
+        let (mut chorus, descriptor) = module_factory::create_effect(ModuleType::Chorus).unwrap();
+        let synth_sequencer::ModNodeConfig::Module(saved) = actual.song.mod_graph_pool()[0]
+            .node(synth_sequencer::ModNodeId::new(2))
+            .unwrap()
+        else {
+            panic!("module")
+        };
+        for (key, value) in &saved.params {
+            if let Some(parameter) = descriptor
+                .parameters
+                .iter()
+                .find(|parameter| parameter.type_id == *key)
+            {
+                chorus.set_param(parameter.id.with_f32(*value));
+            }
+        }
+        for (key, expected) in [("rate", 0.1), ("voices", 4.0), ("mix", 0.375)] {
+            let parameter = descriptor
+                .parameters
+                .iter()
+                .find(|parameter| parameter.type_id == key)
+                .unwrap();
+            assert_eq!(chorus.get_param(&parameter.id), Some(expected));
+        }
+    }
+}
+
+#[test]
+fn automation_source_loader_keeps_duplicate_ticks_and_applies_normalized_value_decode() {
+    use synth_project_v2::{
+        conversion::{project::*, source::*},
+        format::FormatReadLimits,
+    };
+    for version in ["1.0", "1.1"] {
+        let mut source = root_composition_source::project();
+        source["version"] = json!(version);
+        source["song"]["patterns"][0]["automation"] = json!([{
+            "target":{"Track":{"param":"Volume"}},
+            "points":[
+                {"tick":0,"value":-2.0,"curve":"Linear"},
+                {"tick":10,"value":0.25,"curve":{"Step":null}},
+                {"tick":10,"value":0.75,"curve":"Linear"},
+                {"tick":20,"value":2.0,"curve":{"Exponential":127}}
+            ]
+        }]);
+        let text = source.to_string();
+        let actual: pertylizer::project::ProjectFile = serde_json::from_str(&text).unwrap();
+        let pattern = actual
+            .song
+            .pattern(synth_sequencer::PatternId::new(4))
+            .unwrap();
+        let lane = &pattern.automation[0];
+        assert_eq!(
+            lane.points()
+                .iter()
+                .map(|point| point.tick.0)
+                .collect::<Vec<_>>(),
+            [0, 10, 10, 20]
+        );
+        assert_eq!(lane.points()[0].value.as_f32(), 0.0);
+        assert_eq!(lane.points()[3].value.as_f32(), 1.0);
+        assert_eq!(
+            lane.value_at(synth_sequencer::PatternTick(10))
+                .unwrap()
+                .as_f32(),
+            0.75
+        );
+        assert_eq!(
+            lane.value_at(synth_sequencer::PatternTick(99))
+                .unwrap()
+                .as_f32(),
+            1.0
+        );
+        let document = std::sync::Arc::new(
+            SourceDocument::decode(
+                text.into(),
+                SourceLimits {
+                    envelope: FormatReadLimits::DEFAULT,
+                    values: JsonValueCount::new(100_000),
+                    pointer_bytes: JsonPointerBytes::new(5_000_000),
+                },
+            )
+            .unwrap(),
+        );
+        let fields = SourceRecordFieldCount::new(100);
+        let record = ProjectSourceRecord::capture(
+            document,
+            JsonPointer::parse("/song/patterns/0".into()).unwrap(),
+            ProjectRecordKind::Pattern,
+            fields,
+        )
+        .unwrap();
+        let mut budget = SourceAutomationBudget::new(SourceAutomationLimits {
+            fields,
+            lanes: SourceAutomationLaneCount::new(10),
+            lanes_per_pattern: SourceAutomationLaneCount::new(10),
+            points: SourceAutomationPointCount::new(100),
+            points_per_lane: SourceAutomationPointCount::new(100),
+        });
+        let SourceAutomationArray::Present { entries, .. } =
+            capture_pattern_automation(&record, &mut budget).unwrap()
+        else {
+            panic!("source lanes");
+        };
+        let native = prepare_automation_points(&entries[0]).unwrap();
+        assert_eq!(
+            native
+                .points()
+                .iter()
+                .map(|point| point.at.as_u64())
+                .collect::<Vec<_>>(),
+            [0, 20]
+        );
+        for (native, source) in native
+            .points()
+            .iter()
+            .zip([&lane.points()[0], &lane.points()[3]])
+        {
+            assert_eq!(native.value.as_normalized(), source.value);
+        }
+    }
+    assert!(serde_json::from_str::<synth_sequencer::CurveType>(r#"{"Exponential":-128}"#).is_err());
+    for raw in [r#"{"Step":5}"#, r#""Exponential""#, r#""Unknown""#] {
+        assert!(serde_json::from_str::<synth_sequencer::CurveType>(raw).is_err());
+    }
+    let negative_zero: synth_core::NormalizedValue = serde_json::from_str("-0.0").unwrap();
+    assert_eq!(negative_zero.as_f32().to_bits(), (-0.0_f32).to_bits());
+    let narrowed: synth_core::NormalizedValue =
+        serde_json::from_str("0.10000000000000002").unwrap();
+    assert_eq!(narrowed.as_f32(), 0.1_f32);
+    assert_ne!(f64::from(narrowed.as_f32()), 0.10000000000000002_f64);
+    let decreasing: synth_sequencer::AutomationLane = serde_json::from_str(
+        r#"{"target":{"Track":{"param":"Volume"}},"points":[[10,0.25,"Step"],[5,0.5,"Linear"],[10,0.75,"SCurve"]]}"#,
+    ).unwrap();
+    assert_eq!(
+        decreasing
+            .points()
+            .iter()
+            .map(|point| point.tick.0)
+            .collect::<Vec<_>>(),
+        [10, 5, 10]
+    );
+}
+
+#[test]
+fn automation_instrument_lookup_uses_lowest_voice_graph_id_before_descriptor_matching() {
+    use synth_engine::{ModuleGraph, ModuleId};
+    for kind in [ModuleType::Filter, ModuleType::Envelope] {
+        let mut graph = ModuleGraph::new();
+        for instance in [3, 2] {
+            let (module, _) = module_factory::create_voice_module(kind).unwrap();
+            graph.add_module_with_id(ModuleId::new(kind, instance), module);
+        }
+        assert_eq!(
+            graph.find_module_by_type(kind),
+            Some(ModuleId::new(kind, 2))
+        );
+    }
+    let mut graph = ModuleGraph::new();
+    for (kind, instance) in [(ModuleType::Filter, 3), (ModuleType::EnvelopeFollower, 2)] {
+        let (module, _) = module_factory::create_voice_module(kind).unwrap();
+        graph.add_module_with_id(ModuleId::new(ModuleType::Filter, instance), module);
+    }
+    let first = graph.find_module_by_type(ModuleType::Filter).unwrap();
+    assert_eq!(first, ModuleId::new(ModuleType::Filter, 2));
+    assert!(
+        !graph
+            .module_descriptor(first)
+            .unwrap()
+            .parameters
+            .iter()
+            .any(|parameter| matches!(parameter.id, Param::Filter(_)))
+    );
+}

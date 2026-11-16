@@ -1,0 +1,11 @@
+[
+  "crates/synth_engine_v2/src/compile/storage.rs",
+  "crates/synth_engine_v2/src/host/live.rs",
+  "crates/synth_engine_v2/src/host/pulse.rs",
+  "crates/synth_engine_v2/src/publish.rs",
+  "crates/synth_engine_v2/src/stream.rs",
+  "crates/synth_engine_v2/src/stream/mixed.rs",
+  "crates/synth_engine_v2/src/stream/mixed/transfer.rs",
+  "crates/synth_engine_v2/src/stream/mixed/arm_storage.rs",
+  "crates/synth_engine_v2/src/stream/mixed/arm_storage/tests.rs"
+]

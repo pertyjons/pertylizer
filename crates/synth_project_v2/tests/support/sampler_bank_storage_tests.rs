@@ -9,7 +9,7 @@ use synth_project_v2::{
     identity::{SampleId, SampleMapId, SampleZoneId},
     sampling::{SampleAsset, SampleMap as AuthoredMap, SampleZone as AuthoredZone, SamplingData},
 };
-fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition) {
+pub(super) fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition) {
     let (mut data, mut assets) = sample_map_fixture::fixture();
     let authority = AllocationAuthority::open(data.allocation.clone());
     let mut batch = authority.begin();
@@ -68,7 +68,13 @@ fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, SamplerDefinit
 fn compare(bank: &SamplerResourceBank, old: &original::OriginalSamplerResourceBank) {
     assert_eq!(bank.used(), old.used());
     assert_eq!(bank.samples(), old.samples());
-    assert_eq!(bank.assets, old.cache_records().collect::<Vec<_>>());
+    assert_eq!(
+        bank.assets
+            .iter()
+            .map(|(key, reference)| (key.source, *reference))
+            .collect::<Vec<_>>(),
+        old.cache_records().collect::<Vec<_>>()
+    );
 }
 
 fn two_new_asset_map() -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition) {
@@ -207,11 +213,12 @@ fn bank_quotes_arrays_and_pcm_overlap_match_allocator_for_cold_warm_and_successi
         assert_eq!(info.count_total, 0);
         for node in [&first, &first, &second, &second, &first] {
             let mut quote = None;
-            let info =
-                allocation_counter::measure(|| quote = Some(bank.storage_quote(node).unwrap()));
+            let info = allocation_counter::measure(|| {
+                quote = Some(bank.storage_quote(node, host()).unwrap())
+            });
             assert_eq!(info.count_total, 0);
             let quote = quote.unwrap();
-            assert_eq!(quote.bank_entries().get(), 2);
+            assert_eq!(quote.bank_entries().get(), (bank.samples.len() + 1).max(2));
             assert_eq!(quote.zone_entries().get(), 1);
             assert_eq!(
                 quote.inherited_bank_backing(),
@@ -224,15 +231,11 @@ fn bank_quotes_arrays_and_pcm_overlap_match_allocator_for_cold_warm_and_successi
             let info = allocation_counter::measure(|| {
                 arrays = Some((
                     storage::reserve::<PreparedSample>(quote.bank_entries(), "bank").unwrap(),
-                    storage::reserve::<(AssetId, SampleRef)>(quote.bank_entries(), "cache")
+                    storage::reserve::<(BankPcmKey, SampleRef)>(quote.bank_entries(), "cache")
                         .unwrap(),
-                    storage::reserve::<(AssetId, SampleRef)>(quote.zone_entries(), "staged")
+                    storage::reserve::<(BankPcmKey, SampleRef)>(quote.zone_entries(), "staged")
                         .unwrap(),
-                    storage::reserve::<synth_project_v2::assets::CanonicalAssetLease>(
-                        quote.zone_entries(),
-                        "leases",
-                    )
-                    .unwrap(),
+                    storage::reserve::<StagedPcm>(quote.zone_entries(), "leases").unwrap(),
                     storage::reserve::<SampleZone>(quote.zone_entries(), "zones").unwrap(),
                     storage::reserve::<PreparedSample>(quote.zone_entries(), "decoded").unwrap(),
                 ))
@@ -356,7 +359,27 @@ fn bounded_cache_order_grants_and_full_refusals_do_not_grow_or_leak() {
         .sampling
         .samples()
         .iter()
-        .map(|s| s.pcm())
+        .map(|s| {
+            let asset = snapshot
+                .assets()
+                .get(s.pcm(), AssetEncoding::PcmF32LeV1)
+                .unwrap();
+            BankPcmKey {
+                source: s.pcm(),
+                geometry: source_geometry(
+                    asset.pcm_shape().unwrap(),
+                    synth_project_v2::sampling::SampleRegion::new(
+                        synth_project_v2::sampling::SampleFrame::new(0),
+                        synth_project_v2::sampling::SampleFrame::new(
+                            asset.pcm_shape().unwrap().frames().as_u64(),
+                        ),
+                    )
+                    .unwrap(),
+                    preparation_profile(host()).unwrap(),
+                )
+                .unwrap(),
+            }
+        })
         .collect();
     let mut cache = storage::reserve(SamplerBankEntries::new(2), "cache").unwrap();
     storage::insert(&mut cache, ids[1], SampleRef::new(1), "cache").unwrap();
@@ -431,8 +454,8 @@ fn aliased_definitions_reuse_pcm_with_metadata_only_warm_preparation() {
     let entries = SamplerBankEntries::new(1);
     let metadata = storage::add(
         storage::add(
-            storage::bytes::<(AssetId, SampleRef)>(entries).unwrap(),
-            storage::bytes::<synth_project_v2::assets::CanonicalAssetLease>(entries).unwrap(),
+            storage::bytes::<(BankPcmKey, SampleRef)>(entries).unwrap(),
+            storage::bytes::<StagedPcm>(entries).unwrap(),
         )
         .unwrap(),
         content.map_backing_bytes().unwrap(),

@@ -1,0 +1,88 @@
+LATEST 2026-11-04 — ALL10B goal ACTIVE, stop BEFORE10C-E. This turn made
+progress (real group data/validation/resource row/quotes+9tests+independent review
+and repairs). NO paused/blocked/complete, commits, merges, pushes, releases,
+manifest/shipping dependencies, persisted/wire or unsafe changes. Preserve WIP.
+
+FIRST this file, then RESUME-native-voice-group-declarations-and-source-enforcement-next.txt
+for full implementation and source call-site inventory. CORRECTIONS to that older
+checkpoint: both group reviews are TERMINAL, no reader/process remains pending.
+Initial exec87893/PID588644 terminal0; focused exec91503 terminal0. Do not relaunch
+or re-poll them as live. Logs copied adjacent:
+phase10b-voice-group-declarations-code-review-2026-11-04.log
+phase10b-voice-group-declarations-focused-review-2026-11-04.log
+Read full findings if needed. Fresh different-family Claude, Read/Grep/Glob only,
+no Bash, slash, MCP or delegation. Author constraints were not written by reader.
+
+Initial review found no blocking CODE defect, but TWO real EVIDENCE gaps and one
+low diagnostic omission; all reported to user BEFORE fixes:
+1 Single offender reversal cannot test stable selection. Added simultaneous
+below-min A2/B3 and above-max A9/B10 in BOTH input orders, exact selected A count;
+also valid tieA8/B8 reversed proves tie rule. Assert existing above-max requested9.
+2 Pure validator tests didn't prove compile wiring. Added real compile malformed
+duplicate-group expecting VoiceGroup::DuplicateGroup, and grants-only GLOBAL
+legacy IR expecting VoiceGroup::ForeignGrant. Removing/moving validate call now
+fails actual error assertions. Fence independently strengthened to cover EITHER
+nonempty group OR grant list, before sampler allocation/plan ID. No ignored grants.
+3 Fence now preserves validated structural warnings; actual disconnected-output
+compile test requires OutputNotReached. Optional alternative refusal ordering for
+anonymous Voice+grants-only kept (truthful MissingGroup, not dropped intent).
+Focused reread ACCEPTS all repairs, finds no remaining defect; no feature/phase
+acceptance inferred. No broad review restarted. No source edits after reread.
+
+Actual repaired checks in voice-group-declarations-current-results.json:
+Core mixed lib1455 pass/2existingignored;9 group tests; MSRV1.98 same9; Core mixed
+alltargets Clippy0; evidence0; Python52; earlier203integration+docs23+product
+v2-lowering Clippy0 cover unchanged paths. Integration203 predates focused repair;
+repaired fence/profile/wiring/warning cases rerun in full lib/MSRV. Actual PCM
+subset remains9pass/1FAIL at real canonical second-instrument refusal Track24,
+after valid fixture/initial activation/actual capture/commit. Keep positive test
+real, don't ignore, change expected result, filter original or mute its channel.
+
+CURRENT CODE: positive private VoiceGroup/Grant, flat typed PlanDeclarations
+vectors, pure policy/sum/coverage validation and stable actual offending profile
+row with IrObject::Instrument. Capacity-array quote and actual allocations proof.
+Valid group metadata still EXPLICITLY FENCED: VoiceGroupExecutionUnavailable.
+No group plan can execute; this temporary implementation fence is NOT a completed
+feature. Next source policy implementation must remove it only after actual
+per-group producer capacity is enforced BEFORE mint in every actual source path
+and all retained plan/table/range copies and wrappers are priced before allocation.
+Generic InstrumentVoice scope identity with no policy arrays remains legacy
+execution-only; it never claims canonical instrument cap authority.
+
+NEXT ACTUAL WORK (no reviews to wait for):
+Inspect source-group-minter-investigation.txt; it records actual APIs +candidate,
+not a new accepted design. All actual mint_keyed operations ALREADY receive
+NoteSlot. IdentityTable and RangeMinter are the two mutation points; wrappers,
+compiled/keyed/exact schedule, live ingress, authored/looping/mixed source paths
+all converge there. Accepted V3 static producer/group shares can be enforced by
+fixed disjoint producer/group ID subranges OR a correctly owned group book;
+inspect source origin guards, split/rebuild/copy/continuation before selecting.
+An idle B never lends capacity to A, and combined compiled/live grants cannot
+both spend A's full cap. Check BEFORE changing book/purge/minted/generation/live
+state. Whole-artifact OpenNotes admission must agree, not discover overclaim only
+after stamping. Preserve originals on all refusals/faults. Grouped stealing stays
+refused until victim selection qualified. Keep one merged compiled producer.
+Plan-sealed target mapping and producer grants need actual CompiledPlan retention
+and full input/construction/retained/native view fees. Split source owners each
+pay full copied metadata. PlanId/NoteSlot remapping in continuation cannot leave
+stale lookup or allocate/drop owners in RT; actual prepared packet owns old/new
+until cold collection, or unsupported group continuation clearly refuses while
+preserving old owners. Actual native host currently uses whole reset, but don't
+silently weaken generic existing legacy contracts.
+Then factor bounded ONE whole-project GraphIr/master post-sum path, all selected
+placements, original per-instrument tuning, stable InstrumentId->NoteSlot table,
+shared valid sample/map bank, full source/IR/Core/native fees BEFORE ticket;
+real managed activation/reset/fade/retirement/capture. Make PCM positive pass
+with zero-PCM comparison and later ORIGINAL audible probe in BOTH full runs.
+
+Whole10B still: real note capture/recovery, audio recovery+arbitrary replace,
+operations+adapters+V1 projection, pinned actual jobs, symbolic, real production
+host placement, all8 master exits and complete final repo gate/review/evidence
+audit. No10C history/dirty/save/recovery,10D codec or10E protocol migration.
+Production placement .txt/.patch proposal candidate-only; no manifest approval
+or change yet. Prepare concrete reviewable result before required specific
+shipping-edge question, not vague permission. Broad Rust API break approval is
+not manifest permission. User forbids Gemini/agy and implementation delegation.
+Swedish conversation, English artifacts. No current blocker; meaningful work
+available. Latest source hashes source-hashes-voice-groups-current-all-rust.txt
+and7-file source-hashes-voice-group-declarations.txt (frozen after repairs).

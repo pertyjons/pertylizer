@@ -5,8 +5,7 @@ mod canonical_fixture {
 }
 #[path = "../../tests/support/native_configurations.rs"]
 mod native_configurations;
-#[path = "../../tests/support/sample_map_fixture.rs"]
-mod sample_fixture;
+use crate::sample_test_fixture as sample_fixture;
 
 #[test]
 fn snapshot_storage_matches_actual_retained_allocations_and_quote_allocates_nothing() {

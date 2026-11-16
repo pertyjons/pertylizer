@@ -1,0 +1,59 @@
+V3 AMENDMENT to native-capture-confirmation-sharing-design-v2.txt.
+Read V2 plus this amendment; latter wins. V2 reread findings reported before repair.
+
+A. Native arm must bind acknowledgement to the ACTUAL current native pair.
+The generic ActiveConfirmation contains coordinator facts only, never a native
+certificate. NativeBackend's private active wrapper additionally retains the
+NativeBinding sealed before publication and validated against actual receipt/P
+when runtime_confirmed qualifies. No binding is re-created from current Core at arm.
+
+At prepare_arm and again at arm installation (cold, serial), native admission
+requires status.qualified, no pending ActivationToken/activation grant, no initial
+Play or replacement packet/physical transition/uncollected outcome, no ending,
+ended, fault or unresolved-role state, AND original active notice matches current
+coordinator owner/session/full audible Work. The actual control/audio plan and
+epoch must BOTH equal that saved NativeBinding, and original current P seal still
+matches original notice. Failure refuses before source attachment/ID consumption.
+The arm reservation stores that same observation and saved binding. Before actual
+attachment, it rechecks same_observation and full facts against still-current
+qualified active wrapper plus actual control/audio binding. There is no retarget.
+
+A2 installed before collect is therefore refused three independent ways: qualified
+was cleared at physical transition, activation remains pending, and actual pair
+no longer matches A1's saved binding. A2 merely Ready is also refused (incoming
+activation/packet pending), so a preparation cannot cross an unconfirmed transition.
+After A2 qualification a NEW arm may use A2, while an existing A1 slot keeps its
+original view/plan/epoch/window and never substitutes A2. Actual Core interrupts
+already attached captures on replacement; cold collection preserves their original
+provenance and data independently of the active wrapper.
+
+Required native tests: refuse arm in Ready, Fading, Installed-before-collect,
+Unqualified/ending/fault states; exact ledger/raw/custody unchanged; old A1 view
+still reads A1 while physical A2 exists; A2 after qualification can arm; replaying
+A1 prepared arm under A2 refuses. Existing slot A1 remains original after A2/end.
+These are required actual capture integration witnesses, not claimed by foundation.
+
+B. Booked is accounting, never native certification.
+Generic carrier/grant public constructors cannot certify any backend. A grant
+binds only with an explicitly supplied expected RuntimeStorage, checking pointer
+identity and its sufficient fixed quote. Expose RuntimeStorage::owns_confirmation
+for the opaque reservation and ConfirmationView::is_charged_to(&RuntimeStorage)
+without exposing Arc or mutable reservation. Native arm AND private evidence
+constructor require their OWN backend.storage, no caller-supplied ledger. Public
+arbitrary-facts/read-view->report constructors remain absent.
+
+C. Last-reader loans also cover independently retained ledger allocation.
+ConfirmationGrant's pure price includes RuntimeStorage::fixed_bytes() for a FULL
+independent ledger backing view, in addition to Arc read body/owner identity and
+inline wrappers. Each shared observation pays its own full conservative view;
+backend-base fee may coexist. The last loan keeps Shared alive via Arc, so its own
+fee cannot be refunded by backend drop. No ledger-view sharing discount. The same
+omission in RuntimeDiagnosticBuffer storage_bytes will be repaired by adding its
+own full RuntimeStorage::fixed_bytes() view; no diagnostic authority/text change.
+The underlying total budget still applies; these are explicit extra prices.
+Test last reader after original storage/backend handle drop via surviving clone,
+exact/minus1 quote, no premature refund and no program role held. This does not
+add raw/Core/source authority to views or qualify native capture.
+
+Stopping rule unchanged: false claim/authority/contract hole blocks; optional
+implementation detail does not. Whole 10B still required, stop before10C-E.

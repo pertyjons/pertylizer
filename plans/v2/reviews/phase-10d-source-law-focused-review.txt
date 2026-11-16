@@ -1,0 +1,39 @@
+**No blocking defects.** The D1 repair now proves its ownership claim, and the three small repairs didn't introduce regressions. I only read code: no commands, and I assumed nothing about whether the tests pass.
+
+## D1: the falsifier is now caught
+- **The fixture is real.** I checked it against the actual types, not the comments:
+  - `routed_note_input` builds two instruments from `rich_source::project()`'s first instrument (`root_composition_source.rs:33`): id 7 on channel 0, and a clone given id 8 on channel 1.
+  - The V1 tracks are id 0 → instrument 7 and id 7 → instrument 8.
+  - There is one placement, on `track_id: 0`.
+  - The note has explicit `lane: 3` (`source_law.rs:332-349`).
+- **`assert_routing_fixture` checks the native output, not just the input** (`:350-368`):
+  - It destructures exactly two `Track::Instrument` values from `data.tracks`, both with an instrument, and the two instruments differ.
+  - There is one placement, on `host.id` and not on `other.id`.
+  - It asserts `note_lanes[0].lane.as_u8() == 3` for the baseline and for every case. That also closes the earlier non-blocking item 1.
+  - If the native track order were swapped, the baseline itself would fail. That can't produce a false pass.
+- **A wrong binding has nowhere to hide outside the compared outputs.**
+  - The native `Note` (`notes.rs:170-186`) and `Pattern` (`patterns.rs:42-56`) have no track or owner field.
+  - So binding a note to a track could only show up in `placements`, `tracks`, `instruments`, `editor` or allocation. All of those are inside the `document()` equality and the digest.
+  - `assert_same_output_bindings` also compares `instrument_outputs` (keys plus mono/left/right/terminal) and assets (count plus bytes per id and encoding). These are the remaining fields of `ValidatedProjectConversion` (`complete.rs:96-101`).
+- **The falsifier fails now.** The V1 field is `Option<TrackId>` (`synth_sequencer/src/note.rs:314`). A converter that binds `note.track = N` to the track with id N fails in the `json!(7)` case: either the placement assertion fails, or document/digest equality does. `json!(0)` is a valid control, because it targets the track that already hosts the placement. A converter that turns `note.track` into the lane fails for both 0 and 7, since lane 3 is asserted.
+- **The production path matches the claim.** `notes.rs:468-471` emits only `Omitted(SourceIgnored)` for `track`. `assert_ignored` checks that row together with its original, and the `DependentOmission` child for the object case.
+
+## Small repairs: no regressions
+- **Counter maxima** (`:306-310`) match the real V1 widths: `next_track_id` and `next_return_bus_id` are u16, `next_note_id` is u64, and the rest are u32 (`song.rs:371-419`, `pattern.rs:133`).
+- **Color:** the original, destination, native value and reason are now checked on the same transfer row (`:191-224`). `original()` reads from the row's own source coordinate (`report.rs:514-520`), so this check is consistent with how the report is built. The null, absent, rejected and valid branches keep the dispositions accepted earlier.
+- **The closure** is written as ordinary statements rather than inside an `assert!`, so rustfmt can format it now.
+
+## Non-blocking
+1. **Two other misreadings of `note.track` would still pass.** Both are outside the stated `TrackId` semantics:
+   - Reading it as a track position: 0 hits the host's own slot and 7 is out of range.
+   - Reading it as an instrument id: 7 equals the host's own instrument.
+   A value such as 1 or 8 would catch both. The current claim only concerns `TrackId`, so this is extra detail.
+2. **The counter test still compares only `document()`** (earlier item 6). It is still harmless.
+
+## Not inspected
+- Whether the fixture is accepted at runtime: track id 0, the missing track volume/pan/mute/solo fields, and the arrangement record.
+- Whether the `SourceIgnored` object case actually emits the `/discarded/0` child row.
+- The project-source-fields register text and the 10D work-document wording.
+- Whether "vestigial" is accurate beyond my quick search: I found no V1 reader of `note.track` other than its setter.
+- Accepted category, color and counter scopes beyond the repaired lines.
+- Every other part of `tests.rs` except the three helpers this file uses.

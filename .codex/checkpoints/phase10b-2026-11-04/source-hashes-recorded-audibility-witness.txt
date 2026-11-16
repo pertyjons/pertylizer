@@ -1,0 +1,2 @@
+33ec41af7fd8e041d7bec66e69e88acce6d2a30703dab38320b3510ffa13a1b6  crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs
+adf2d94e360dd2fafaa7bf8ff4b5a3181ab7dd756d64aee75b9345b632f22cc1  .codex/checkpoints/phase10b-2026-11-04/native-multi-instrument-one-plan-design-v3.txt

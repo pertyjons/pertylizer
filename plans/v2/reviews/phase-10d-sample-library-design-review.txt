@@ -1,0 +1,47 @@
+I read the plan against ADR-0102, `crates/pertylizer/src/bundle.rs`, `legacy_sample_assets{,/metadata}.rs`, `sampling.rs`, `capture.rs`, `report.rs`, `report/sample_decode.rs`, the V1 playback path and Hound 3.5.1. I found five defects that block acceptance and one that doesn't.
+
+## Blocking defects
+
+**1. The plan misstates V1's metadata law.** V1 reads metadata with `serde_json::from_str::<BundleMetadata>(&content).ok()` (`bundle.rs:206`). Any problem in any row throws away the whole file: a missing `name` or shape field, a wrong type, a `root_note` above 255, a non-object row, or a bad `id`. Every sample then gets the "imported" default.
+
+- The plan instead salvages row by row and leaf by leaf (lines 37–47, 59–70), and says a missing value "uses the source constructor policy" (line 57). In V1 that policy only applies when the whole file is absent or rejected, never to one missing field inside an otherwise valid row.
+- The "last row wins" rule (`bundle.rs:212`) only describes V1 when every row is valid.
+- So the planned check against real V1 loads (line 140) will contradict the plan's own rules as soon as one row is malformed.
+- The plan never says whether to follow V1 here (drop everything) or deliberately do better and report the difference. It also doesn't say how to label the salvaged values, because V1 would never have applied them. Calling them `Exact` or `SourceDefault` would be false. An implementer can't fill this in.
+
+**2. Dropping a sample when its declared shape disagrees contradicts ADR-0102.** V1 never uses `sample_rate`, `channels` or `frame_count` when loading. It only checks their types and then takes the real shape from the WAV header (`bundle.rs:262–277`, `352–354`). The plan omits the whole Sample and everything that depends on it when a well-formed declaration disagrees (lines 79–82). That throws away playable audio because of a field V1 ignores. ADR-0102 says to keep every supported valid value under the source decoder's interpretation (lines 64–66), and it doesn't define "mismatched asset" to cover an ignored declaration.
+
+The plan is also inconsistent with itself:
+- A malformed declaration (`"44100"`, `44100.0`, `70000` for a u16) is defaulted and the sample is kept. A well-formed but different integer drops the sample.
+- A selected row's declaration can invalidate the resource, while a shadowed row "cannot invalidate the chosen resource" (line 45).
+
+**3. The reason given for keeping the crop over the loop is false.** "This priority follows the native loop-within-window invariant" (line 75) doesn't hold:
+- `SampleDefaults::new` (`sampling.rs:505`) only requires the loop to sit inside the crop. Dropping the crop satisfies that just as well, so the invariant doesn't pick a winner.
+- "Keep a valid crop as the playback window" (line 73) is wrong for native defaults. They are "retained authoring intent" and zones carry their own settings (`sampling.rs:470–471`).
+- The plan doesn't mention what V1 actually does when it plays: it clamps the crop end to the frame count and shrinks the loop to fit the crop (`synth_sampler/src/playback.rs:85–98`).
+
+"Apply no frame clamp" (line 67) may still be the right call. But the plan needs to say why V1's playback clamps don't count as the "source clamping law" ADR-0102 says to apply first (lines 67–69). As written, this crop/loop choice has no valid justification.
+
+**4. The "before" value for overwritten metadata rows is undefined.** The `source_sequence_order` rows need a "projected native field before" for each overwritten (shadowed) row (lines 104–105). Three cases have no answer:
+- **Shape fields:** a mismatching declaration in a shadowed row has no native projection. Projecting it would mean "omit the sample", but shadowed rows can't do that.
+- **Crop/loop:** it's unclear whether a shadowed row's crop or loop is checked against the WAV and the crop/loop rule before projecting. That check is effectively validating a row that "cannot invalidate".
+- **Bad values:** the projection for missing or invalid leaves in shadowed rows isn't specified.
+
+An implementer can't produce the required `before_json` for these.
+
+**5. A corrupt WAV can either be skipped or abort the whole job.** Hound 3.5.1 takes the sample count from the declared data-chunk length (`read.rs:598–600`) without checking how many bytes actually exist. A truncated or corrupt WAV with an inflated header can therefore quote close to the per-WAV PCM limit. The plan charges every quote before allocation, "even when its later sample stream is corrupt" (line 122), and aborts the job on budget failure (line 125). It also says corrupt WAVs are omitted (line 126), and ADR-0102 says corrupt assets are omitted (lines 79–80). For a header that claims more data than the in-memory bytes can hold, which is detectable before any allocation, the plan doesn't say which rule wins. As written, one corrupt member, or several, can block the import of a whole project that V1 would open.
+
+## Not blocking
+
+**6. The plan overstates what V3's evidence already provides.** "Resolve … from the opaque decoded evidence's checked physical PcmShape" (line 96) describes something that doesn't exist yet. `SampleDecodeEvidence` holds only the coordinate, the source ID and the PCM/original asset IDs (`sample_decode.rs:56–61`). The native document has only the PCM `AssetId`. So V4 needs a change to the evidence type in addition to the "exactly" two wire additions. An implementer can fill this in, but the sentence reads as a fact about HEAD and isn't one.
+
+## Claims I checked and found true
+
+- `MidiNote::new` clamps values above 127 (`synth_core/src/types/pitch.rs:391`).
+- V1 picks the last row for a repeated ID (`bundle.rs:212–215`).
+- The fallback values match `prepare_sample` with no metadata (`metadata.rs:294–304`).
+- A crossfade longer than its loop is allowed (`sampling.rs:138–143`).
+- Filename aliases resolve to no sample at capture time (`capture.rs:467–476`).
+- The WAV filename parser accepts the same aliases V1 does, such as `+5` and `05`.
+- `SampleId` is written to JSON as a string.
+- "All eight JSON feature unions" exists in `plans/v2/NOW.md`.

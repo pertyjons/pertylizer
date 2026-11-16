@@ -1,0 +1,27 @@
+I found no blocking defects in the five declared paths. I only read the code against the frame's falsifiers; I did not run any tests or gates.
+
+**What I checked and found to hold**
+
+- **Order and first errors are preserved.**
+  - Sorted unique Vecs replace the old ordered sets and keep the same ascending order.
+  - The `SharedNode` check (`mixed_targets.rs:461`) still returns the smallest shared node, as the old intersection did.
+  - The new controller sort (`storage.rs:236`) is stable, like the old one, so with two routes on the same cell the second one is still refused.
+- **The capacity checks can't fire before a semantic refusal.**
+  - `build_partition` runs first and refuses any parameter target whose node is outside its roles.
+  - `expand_parameter` refuses any row whose index is out of range before inserting it.
+  - So the distinct nodes, rows and slots never exceed their reserved sizes, and `UnrepresentableTarget` and `UnsupportedCompiledWriter` still come first.
+- **The quote covers the real allocations.**
+  - It covers both peaks: inside `build_partition`, and the partition arrays plus compiled slots plus outer scratch afterwards.
+  - It covers the three shared bodies: plan, partition, and the controller slice.
+  - On refusal, every new array is dropped before the `MixedTargetFailure` Box is allocated, so taking the max of the two is correct.
+  - The retained getter uses actual capacities and lengths that match the quote's terms exactly (slots reserved with exactly E entries, a controller slice of the same length).
+  - The shared-body sizes are computed the same way the standard library lays out an Arc.
+- **The two consumers are consistent.** `owned_heap_bytes` and the continuation bytes check both use capacity-based figures. The record counts there use `len()`, which is not a byte charge.
+
+**Non-blocking findings**
+
+1. **Stale module doc.** The doc at `storage.rs:1` says "Bounded partition arrays, independent of outer target/admission/renderer owners". The file now also holds `MixedTargetStorageQuote` and the `MixedTargetAdmission` backing getters, so the doc contradicts its contents.
+2. **Retained memory regression (correctly charged).** `compiled_slots` used to be collected to an exact-size Vec. It now keeps its full events-sized capacity (`mixed_targets.rs:426`) for the life of the admission, and through `MixedTargetParts` into the mixed stream owner. So retained memory grows with the number of events, not the number of distinct slots. The quote and getters charge this honestly, so it is not an undercharge.
+3. **Test coverage gap.** `SharedNode`, `DestinationOutsidePartition` and `UnrepresentableTarget` are never compared against `admit_input_original`. That includes the rewritten intersection → `find` path. I believe they are equivalent from reading the code, but no test checks it.
+4. **Theoretical error-order change.** `MixedTargetStorageQuote::for_input` runs before the `ForeignPlan` check (`mixed_targets.rs:382`). A layout overflow would therefore pre-empt the original first refusal. Since the inputs already exist in memory, this can't happen in practice.
+5. **Quadratic sort on unbounded input.** `sort_controllers` is an insertion sort, run before any route is checked. The caller can pass any number of routes, including invalid ones, so a large route list costs O(n²) time. This is cold-path only, with no allocation or real-time effect.

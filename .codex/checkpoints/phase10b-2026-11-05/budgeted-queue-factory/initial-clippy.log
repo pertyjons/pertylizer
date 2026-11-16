@@ -1,0 +1,4 @@
+    Blocking waiting for file lock on build directory
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 50.66s

@@ -66,6 +66,7 @@ impl AllocationAuthority {
     #[must_use = "a staged allocation batch must be committed or explicitly discarded"]
     pub fn begin(&self) -> AllocationBatch {
         AllocationBatch {
+            identity: AllocationBatchIdentity(Arc::new(())),
             generation: Arc::clone(&self.generation),
             candidate: self.state.high_water(),
             failed: false,
@@ -93,12 +94,26 @@ impl AllocationAuthority {
 #[derive(Debug)]
 #[must_use]
 pub struct AllocationBatch {
+    identity: AllocationBatchIdentity,
     generation: Arc<()>,
     candidate: AllocationHighWater,
     failed: bool,
 }
 
+/// Ephemeral provenance for one batch, distinct from the authority generation
+/// shared by sibling batches. Never persisted or reconstructed from a floor.
+#[derive(Debug, Clone)]
+#[must_use]
+pub(crate) struct AllocationBatchIdentity(Arc<()>);
+impl AllocationBatchIdentity {
+    pub(crate) fn matches(&self, batch: &AllocationBatch) -> bool {
+        Arc::ptr_eq(&self.0, &batch.identity.0)
+    }
+}
 impl AllocationBatch {
+    pub(crate) fn identity(&self) -> AllocationBatchIdentity {
+        self.identity.clone()
+    }
     pub fn allocate<I: PersistentId>(&mut self) -> Result<I, AllocationError> {
         if self.failed {
             return Err(AllocationError::AbortedBatch);

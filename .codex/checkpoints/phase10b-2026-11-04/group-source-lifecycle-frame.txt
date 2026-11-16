@@ -1,0 +1,71 @@
+AUTHOR FRAME: grouped actual live/activation/loop source witnesses and split
+identity backing quote/accessors. ALL10B active, stop before10C-E. No commit,
+shipping/manifest/persisted/wire/unsafe change or implementation delegation.
+Exact11file scope: group-source-lifecycle-slice-paths.json and frozen hashes
+source-hashes-group-source-lifecycle.txt. Extensive preexisting WIP in fulldiff
+is outside this review unless it contradicts THIS slice's claims. Previous
+source-book checks/reviews in RESUME-group-books-cold-admission-source-lifecycle-next.txt.
+
+Falsifiers:
+- A group-full actual registered live offer, while B has spare room and holds,
+  must leave minter generations, queue entries, pending storage, holds and last
+  accepted stamp unchanged; only actual counted Identity denial changes. Missing
+  grants/foreign targets likewise leave resources intact. Group erosion never
+  borrows B. Later B note and original releases remain deliverable. Actual mixed
+  split-born source also preserves bend credits on failure; offer RT0alloc/free.
+- Actual grouped activation may build/withdraw or adopt/collect while retaining
+  original PlanId policy and unchanged original minter on withdrawal. Quotes
+  cover measured construction; no RT allocation/free at offer/render/take-retired.
+- Actual loop owner renders both instrument groups through repeated wraps, with
+  both audible and combined output matching the sum of same-graph A-only/B-only
+  programs within1e-5 for5host partitions (1,7,64,137,256). No RT alloc/free.
+- Split quote allocates nothing, counts original full Vec capacity retained by
+  firstminter plus second suffix allocation, full policy per alias (two retained
+  views and original+two new views peak), checked layouts/arithmetic. Actual
+  constructor/retained allocator backing cannot exceed purequote. No discount
+  merely because policybody physically shared. Legacy no-policy split also fits.
+
+Implementation:
+Existing private cfg(test) real grouped source fixture extended to LiveOnly and
+TwoGroupMixed variants. Each STILL first asserts public compile refuses with
+VoiceGroupExecutionUnavailable then real existing lowerer builds internal plan.
+No production/integration access or full native qualification. Actual source
+factories used: StreamControl.open+registered PerformanceIngress; and
+MixedTargetAdmission.admit +MixedStreamControl.open +prepare_mixed against THAT
+actual bound renderer/minter, then actual queue offers. Tests call queue primitive
+with multiple targets directly; NOT a claim the current bound one-live-slot
+public mixed command adapter supports every target. No actual notes capture or
+full mixed command/tombstone lifecycle witness added in this slice.
+New tests:3ordinary ingress,2mixed source,2activation,1loop,1fixture constructor,
+2splitfee tests (11total). Current groupfilter46pass terminal0. Broader gates
+running, not wholephase accepted. Existing note-source/fullrecording still open.
+Ingress production change only clarifies fallback error comment for group causes.
+
+New public IdentitySplitStorageQuote.for_plan/for_ranges: typed PreparedBytes,
+rejects wrong producer-count/zero shares, countschecked array layouts. Header
+owners/borrowed plan/renderer and all other mixed structs/queues remain separate.
+First source retains ORIGINAL total slot capacity aftertruncate (does not shrink);
+second gets suffixcopy. Retained=firstslotcap+secondslotcap+2fullpolicy.
+Peak=originalrange/table slot arrays+suffixcopy+3fullpolicy aliases; this is a
+conservative logical fee even though actual policy physicalallocationonlyonce.
+RangeMinter internal and both public typed wrappers expose full retained backing.
+MixedStreamControl.open computes quote before table construction, checks actual
+postsplit first/second backing BEFORE exposing either owner; typed storage error
+returns original binding. Parent inline headers excluded fromthisbackingquote.
+No ownership/generation/hot path changed by these readonly quotes/accessors.
+This is NOT full mixed preparation ledger/budget certification. Remaining owner,
+packet/header/ingress/observation/old+newreset view populations must be priced
+and consumed by the final native host. Public grouped compile fence stays until
+all source+lifecycle+fee qualification. No full production-host or10B claim.
+
+Still open: actual mixed command/capture refusal+retirement, reset/seek/history
+and full fee populations, source-origin audits; native ONE multi-instrument plan
+and post-sum master+true recorded asset success, all other10B obligations and8exit
+gates, final full repository/MSRV gate+independent code/evidence reviews. Native
+recorded asset positive is STILL previouslyverified RED at dev secondinstrument
+binding refusal; no workaround/ignore/mute/filter allowed. No10C-E work.
+
+Review this declared slice against CLAUDE.md invariants. Report defects only,
+concrete path/observable violation; do not fix or delegate. A false claim, quote
+undercharge, source mutation on denial or ownership/RT hole blocks acceptance.
+Explicitly retained unfinished outside scope is not being claimed completed.

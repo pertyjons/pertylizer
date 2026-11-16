@@ -1,0 +1,9 @@
+{
+  "reader": "Claude Code 2.1.323",
+  "session": "bfb253b7-404c-426a-b9ce-763f19a4d101.jsonl",
+  "models": [
+    "claude-fable-5-2"
+  ],
+  "author_family": "GPT (Codex)",
+  "note": "The report final same-family sentence conflicts with the actual CLI model metadata; this is a fresh Claude-family reader."
+}

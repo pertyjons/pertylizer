@@ -1,0 +1,49 @@
+I found three defects. The first two block acceptance under the frame's own stopping rule ("silent boundary/output/scope loss … incorrect report"). The third is a coverage gap.
+
+## Blocking
+
+### 1. Template extraction silently drops incoming Script and Mod Matrix bindings
+
+**Where:** `crates/synth_project_v2/src/standalone/extraction/template.rs:121-147`; the frame's rule is at `plans/v2/phase-10d-standalone-package-work.md:427-430`.
+
+- Mod Matrix sources and destinations are references to nodes in the same graph (`mod_matrix.rs:231-248`, via `owned_reference` with the graph as owner). Script binding targets are plain references (`graph.rs:242-243`, checked by `validate_in_graph`).
+- So a node outside the selected group can modulate or bind to a node inside it.
+- Extraction reports boundary *edges* in both directions as `BoundaryEdgeNotSelected`. But a Mod Matrix slot or Script binding owned by a non-member and pointing at a member just disappears with the non-member. It produces no `PackageExtractionChange` event.
+- References held *by* members and pointing outward are refused, as the frame says. The inward direction has no stated rule and no report, although it is the same kind of boundary connection as an edge.
+- Either add a reported disposition, for example an "external modulation/binding not selected" event, or state in the frame why inward modulation is not boundary loss.
+- The frame is also silent on preset exports losing inbound project references to instrument nodes: automation lanes (`automation.rs:93`, `target.node`) and placement node bindings (`timeline.rs:172`). It should at least name them as excluded project data.
+
+### 2. Bare-patch export reports the channel's layout data in one layout style and drops it silently in the other
+
+**Where:** `crates/synth_project_v2/src/standalone/extraction.rs:408-446`; the frame's claims are at `plans/v2/phase-10d-standalone-package-work.md:415-421`.
+
+- **Instrument-scoped layout:** the channel insert graph's node positions, groups and the viewport are itemised as `NodePositionsNotSelected`, `GroupsNotSelected` and `ViewportNotSelected`.
+- **Graph-scoped layout of `channel.inserts`:** the arm `EditorLayoutScope::Graph { .. } … => {}` at `extraction.rs:444` drops the whole layout with no event.
+- The only coverage is `InstrumentSettingsNotSelected { instrument }`. That variant has no documented meaning, and its name says "settings", not "insert graph and its layout".
+- The report's meaning therefore depends on how the source happened to store the same editor data. Either:
+  - emit counts, or a "layout not selected" event, for the excluded graph-scoped inserts layout; or
+  - define `InstrumentSettingsNotSelected` as covering the channel strip, insert graph, insert order and all of their layouts. In that case the instrument-scoped path is over-reporting relative to that definition.
+- The frame's phrase "omission of instrument/channel settings is reported" doesn't settle which reading is intended, so an implementer can't fill this gap.
+
+## Coverage gap
+
+### 3. The bare-patch graph-scoped layout path is never tested
+
+**Where:** `crates/synth_project_v2/tests/snapshot_package_export.rs:365-423`; requirement at `plans/v2/phase-10d-standalone-package-work.md:450-451`.
+
+- The frame requires controls to "include instrument and graph layouts".
+- `bare_patch_export_preserves_patch_and_projects_only_its_instrument_layout` only runs `scene(true)`.
+- Untested:
+  - whether the patch graph's own graph-scoped layout stays intact, viewport included;
+  - what happens to a graph-scoped inserts layout, which is where defect 2 hides.
+- The instrument preset and template tests do cover both layout styles.
+
+## Claims that checked out
+
+- **Graph ownership:** owner resolution through `IdentityTable::owner_of` gives the direct graph owner for patch, chain and Note/Mod Grid nodes. Note/Mod Grid graphs then fall through to `NonDspGroup` because `dsp_graph_capture` returns `None` for them.
+- **Instrument scope:** an instrument-scoped layout covers exactly the patch and insert graphs (`editor.rs:101-113`). Duplicate coverage is impossible in a valid source (`validate_graph_layouts`), so bare-patch projection can't collide with an existing patch-graph layout.
+- **Exposed ports:** they must reference group members (`editor.rs:248-254`), so the group filtering can't leave a dangling port.
+- **Resource closure:** maps, then zone samples, then direct sample and tuning references, plus the inherited tuning added through the now-`pub(super)` `validation::context` before `resources()` runs. This matches the closure that `validation::resources` checks exactly. Assets come from `referenced_snapshot`, so the selected Arcs are shared rather than copied.
+- **Chain order:** chain roles get the selected subsequence of `processing_order`. The patch role gets `None`. This matches `TemplateCandidate::validate`.
+- **Source left alone:** no source mutation, owner, identity or file side effect. Historical snapshots are accepted, and the report records their revision and namespace.
+- **Code style:** no `unwrap`/`expect` in production paths, errors use `thiserror`, and the selection-report limit is checked before `try_reserve`.

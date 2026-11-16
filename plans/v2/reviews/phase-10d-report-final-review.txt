@@ -1,0 +1,36 @@
+I found no blocking defects in the repaired source/report scope. Two low-severity test gaps remain, plus one cost note that is not a defect. This was a static read only: I didn't compile or run anything.
+
+## Defects
+
+**1. Cumulative native capture limits are not tested (low).** `report.rs:647-657` and `678-688` subtract `captured_bytes` already used. `index_capture` (`report.rs:701-737`) subtracts `indexed_values` and `indexed_pointer_bytes` already used. That matches the claim of "cumulative independent trusted limits". But each refusal test in `conversion_report.rs:356-403` makes the first and only capture fail. No test captures a node definition and then requests a snapshot (or a second node) that fits a fresh limit but not what is left. If someone later reset a counter for each capture, every test would still pass.
+
+**2. "At most once per node / snapshot" is not tested (low).** The `contains_key` / `is_none` guards (`report.rs:646`, `677`) are correct. But every test that captures data runs with generous limits. If those guards were removed, each row would serialize and index the data again and still pass. A limit sized for exactly one capture, followed by two rows on the same node, would catch it.
+
+## Cost note (not a defect)
+`Indexer::walk` (`source.rs:258-275`) starts a new parser over each container's text. Every byte is therefore parsed once for each container it sits inside, so total work is about bytes × depth. Depth is capped at 128, and the source and native limits bound the bytes. The quadratic re-parse per row from the earlier finding 1 is gone. The documents only say that field lookup uses the cached index, which is true; they never claim indexing is linear.
+
+## Verified correct
+- **Shared index offsets:**
+  - Each `RawValue` the indexer receives is a slice of the stored text: the top level is parsed with `from_str`, and each container's own parser runs over a slice of it.
+  - Each offset is computed by pointer subtraction and then checked by `text.get(start..end) == Some(raw)`.
+  - Outer whitespace is excluded, as pinned by entry 4.
+  - The text stays in a single `Arc<str>` allocation, so moving the `Arc` into `JsonIndex` keeps the stored spans valid.
+- **Pointer handling:** pointer escaping is one-to-one. Duplicate decoded keys are detected before any limit is charged. Path-byte limits are checked before each child path is built.
+- **Native captures:**
+  - Both byte limits work exactly: `CanonicalJsonBytes::new(length)` and depth `MAX` (128).
+  - Running out of the value or pointer-byte limit maps to `Budget`.
+  - Charges are made before indexing, and a failure marks the builder as failed.
+  - Snapshot bytes come from the same `to_writer` serialization that the digest hashes.
+- **Owner and field resolution:**
+  - `NodeField` requires the `(graph, node)` pair from `dsp_graph_captures`, then a path with at least two separators.
+  - `NativeAbsence` requires the value `"null"`.
+  - A missing member is allowed only under a parent that is present as an object. RFC 6901 escaping is canonical, so a different spelling cannot fake a missing member.
+  - Deduplication of a document owner is pinned in the export: the fifth row (`""`) is kept and the later `/a~1b` row is dropped.
+- **Wire fixture:**
+  - Only the three header values are masked. Each is checked separately (source SHA-256, catalogue revision, direct digest) and must be 64 lowercase hex characters.
+  - Key order, decimal-string IDs, the namespace and all five rows are pinned by exact bytes.
+  - The earlier findings 3 and 5 are closed.
+- **Documentation:**
+  - The capture limit in `export.md:112-120` now covers the full snapshot; the earlier finding 2 is closed.
+  - The owner wording (lines 64-70) and the producer-side verification wording in the work doc are accurate; the earlier finding 4 is closed.
+- **Feature-union test runner:** the 7 test names and the `7 passed; 0 failed; 0 ignored` summary match `conversion_report.rs`.

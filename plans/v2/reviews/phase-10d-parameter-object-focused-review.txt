@@ -1,0 +1,34 @@
+I found one defect in the repaired code. Everything else you asked me to check holds up. I only read the code and ran nothing, so I'm not confirming that the 9 tests or the golden comparisons pass.
+
+## Defect
+
+**1. Whether a later key overwrote a value is decided by comparing values, not by which key wrote last. So an overwritten assignment can be labelled `exact`, and some replacements are never recorded. (medium)**
+
+`parameter_object.rs:300-301` and `:435-436` only treat a field as overwritten when its intermediate JSON differs from the final value. If the patch lookup finds two keys for the same field (`catalogue.rs:282`, which ignores case and treats `_` as a space), the later key can leave a value equal to the earlier one. For example, `LIMIT`, `Limit` and `limit` all reach `/stereo_output/limiter_enabled`.
+
+- `{"LIMIT":false,"limit":false}`: `LIMIT` is overwritten by `limit`, but still gets an `exact` row (`:440-446`). The phase-10d-work.md falsifier says "a shadowed assignment is called an exact final value". The V1 contract that V2 inherits (`phase-10d-report-export.md:53-54`) says `exact` "is not a generic JSON-equality test".
+- `{"LIMIT":null,"Limit":false,"limit":true}`: `LIMIT` is restored to `true`, `Limit` replaces it with `false`, and `limit` sets it back to `true`. The `native_default` row keeps `after_json:"true"`, which is right. But `LIMIT` gets no `source_key_order` row, because `true == final`. The report never says that `Limit` replaced the restored default, which contradicts the V2 contract: "an intermediate replacement can be subsequently overwritten; the later change records that explicitly" (`phase-10d-report-export-v2.md:33-34`). The same gap applies to choices such as `MODE`/`Mode`/`mode` and to the Delay time aliases.
+- `phase-10d-report-export-v2.md:54-55` writes the value-comparison rule into the contract ("no exact-final-value row for a source assignment whose value differs from the final field"). That clashes with the inherited meaning of `exact`.
+- No control has three or more keys on one field, or a later key that writes an equal value. `decoded_v1_key_order_and_shadowed_values_are_reported` only uses different values.
+
+## Checked and correct
+
+- **Version 2 carries the repairs:**
+  - `new_v2` is the only way to get header version 2.
+  - `value_change` serializes as `kind`, `destination`, `reason`, `policy`, `before_json`, `after_json`, as the spec says.
+  - `after_json` for a native default is the restored intermediate value (`RestoredField.json` or `field.native_json()`), not the final node.
+  - The true→false and Mono→Stereo controls assert both the typed evidence and the encoded wire.
+  - Key-order changes use the separate `ValueChangeReason::SourceKeyOrder`. Nothing labels them `SourceSetter` any more.
+- **Version 1 is unchanged:**
+  - `ReportBuilder::new` goes through `with_version(V1)`, the header is still 1, and `v1_report_export_v1.json` is untouched.
+  - `record_checked` refuses `ValueChange` with `ReportError::Version` before any other check, and both `record` and `emit_report` → `reject` poison the builder. The test asserts `Err(Version)` and then `finish` → `Failed`.
+- **Budgets and evidence checks:**
+  - Evidence is parsed as JSON and checked against the byte limit before it is copied.
+  - The encoded size of each row, including escaping, is charged to the same total, and `finish` re-checks the exact length.
+  - The golden test shows that exactly `length` bytes succeeds with identical output, and `length-1` fails with `Budget` and leaves the builder failed.
+- **Coverage, binding and failure handling:**
+  - A missing `parameters` object and `{}` get `source_default` rows. A wrong-shaped object gets `native_default` value changes at an existing source path. All 18 kinds are covered.
+  - Unknown keys and extra fields inside sample-id values keep their escaped paths.
+  - The trace must match the same source object, catalogue revision and node definition. Any error after that poisons the report.
+- **Boundary controls:** `crate_boundary.rs` lists exactly the 9 test names in `parameter_objects.rs`, plus `9 passed`, and runs them under every JSON feature combination through `run_legacy_conversion_feature_controls`.
+- **Scope of claims:** the documents claim no full project converter, resource handling, native format change or phase exit. The spec link `../phase-10d-report-export-v2.md` resolves correctly.

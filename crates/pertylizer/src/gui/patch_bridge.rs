@@ -937,6 +937,44 @@ mod tests {
     use super::*;
     use synth_core::ModuleCategory;
 
+    #[test]
+    fn automation_winner_differs_when_gui_restores_a_skipped_module_using_its_prefix() {
+        for kind in [ModuleType::SignalMonitor, ModuleType::Oscilloscope] {
+            let (_engine, mut handle) = synth_engine::SynthEngine::new();
+            let session = SynthSession::new(handle.command_sender(), handle.state.clone());
+            let first = ModuleId::new(ModuleType::Filter, 1);
+            let second = ModuleId::new(ModuleType::Filter, 2);
+            let mut skipped = crate::patch::ModuleBuilder::new(1, kind).build();
+            skipped.id = first.to_string();
+            let mut patch = Patch::new("Session-dependent winner");
+            patch.modules = vec![
+                skipped,
+                crate::patch::ModuleBuilder::new(2, ModuleType::Filter).build(),
+            ];
+            let applied = session.apply_patch(InstrumentId::FIRST, &patch);
+            assert!(applied.errors.is_empty());
+            assert!(!session.has_module(InstrumentId::FIRST, first));
+            assert!(session.has_module(InstrumentId::FIRST, second));
+            let mut editor = PatchEditor::new();
+            populate_editor_from_patch(
+                &patch,
+                &mut editor,
+                &session,
+                &mut handle,
+                InstrumentId::FIRST,
+            );
+            let restored = session
+                .module_descriptor(InstrumentId::FIRST, first)
+                .unwrap();
+            assert!(
+                restored
+                    .parameters
+                    .iter()
+                    .any(|parameter| matches!(parameter.id, synth_core::Param::Filter(_)))
+            );
+        }
+    }
+
     fn descriptor(category: ModuleCategory) -> ModuleDescriptor {
         ModuleDescriptor::new("test", "test").category(category)
     }

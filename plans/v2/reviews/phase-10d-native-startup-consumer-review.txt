@@ -1,0 +1,42 @@
+## Verdict
+
+Not acceptable as written. The core move is legitimate: cold initial admission is already recognised as distinct from replacing a running owner (work file step 5, `save/root.rs:72-73`), so a pre-`SynthApp` launch branch does not pretend to retire V1. But the frame claims replacement and import routes the current APIs cannot deliver under its own constraints, and it leaves several applicable obligations unstated. Read-only consultation; nothing was run.
+
+## Blockers
+
+1. **Replacement and import contradict "no `CaptureRuntimeBackend`".**
+   - `prepare_native_replacement` (`root/native.rs:177`) and `prepare_import_replacement` (`root/import/runtime.rs:267`) require `RecordingOwner` with `CaptureRuntimeBackend` on both sides.
+   - Native replacement always calls `compile_runtime()` and refuses on `Ok(None)` (`native.rs:248-276`).
+   - Cold documents are `ApplicationService<Infallible>` (`native_project.rs:59`), and every backend impl is under tests.
+   - An inert product backend would be the "unrelated empty ledger" that `recording/backend.rs:93-95` forbids and the frame itself rejects.
+
+2. **Import has no cold publication path.** `begin_import` and `stage_import` accept a cold incumbent, but the only consumer of `StagedImportApplication` is `prepare_import_recording`, which needs a `RecordingOwner` and a `CaptureBackend`. The "existing retained import-job API" therefore cannot finish; a new root entry is a persistence/identity change, not existing API.
+
+3. **The "source-protection API" was not found.** `begin_import` takes an `Arc<SourceCapture>` built from caller-read bytes (`conversion/source.rs:133`) and no path. The backend drops legacy input as `ImportRequired`. The frame names no bounded, regular-file-checked legacy reader.
+
+4. **"Replacement" is undefined for a multi-document cold service.** `open` creates a separate lifetime; nothing is replaced. If the UI does open-then-close, APP-INV-005's old-instance commit reservation is never exercised. The frame must declare the old-instance precondition as that invariant requires of 10D, not call protected replacement discharged.
+
+5. **Declared non-undoable intent has no artifact on cold open.** `create()` and `open(path)` take no intent; `ManagedReplacementIntent` exists only on the managed path. The frame does not say what distinguishes its handler from the bare constructors P10C-R001 and the 10D work bullet disqualify.
+
+6. **Editing-only state has no stated observable.** APP-INV-005 defines editing-only as the outcome of failed compilation or admission, with diagnostics. A mode that never compiles fits none of its five activation states, and the frame names no source for its "validation/unsupported diagnostics".
+
+7. **"Prove V1 unreachable" names no proof.** `run_gui` builds the engine, session, song, MCP server and host inline (`main.rs:403-525`), and `backend.run` requires an engine and handle. Without a named artifact, such as a module dependency boundary test, this is the assertion the frame says it will not make.
+
+8. **The V1-writer falsifier stops at the process boundary.** `AppSettings` and its recent list are shared (`main.rs:390`, `io/settings.rs:42`), and both formats use `.ptz.zip`. A later or concurrent default launch can open or overwrite a native file. The earlier review's finding 10 remains unanswered; the backend states it does not lock other processes. I did not re-verify how the V1 loader treats a native V3 archive.
+
+9. **P10C-R002 is not addressed for the surface exposed.** This is a GUI with dirty, save, export, import and undo workflows, so the obligation binds it before use regardless of phase label. The frame evaluates only P05-R002, P04-R004 and the runtime side of R001/R002. The import route is also an importer under P10C-R001.
+
+## Carry-forward obligations
+
+- **P10C-R003 / E01:** the backend is `RecoveryPolicy::Disabled` with `Infallible` line and head types. This consumer discharges none of it, and recovery UI must stay unreachable until qualification.
+- **W04 step 4, E03, E05:** product open never compiles, so compile and asset diagnostics remain evidenced only on development hosts.
+- **E10:** it cannot be closed on the grounds that nothing plays the saved file.
+- **P04-R004:** decide whether conversion runs through the common job service (first product caller) or synchronously with a stated bound.
+- **P05-R002:** opening and closing workspace views must leave bytes, digest and revision unchanged, with no subscription opened.
+- **Windows:** durable publication and runtime identity are unqualified, so the mode must refuse there or qualify first.
+- **Review status:** the missing-path repair rests on a same-family waiver, which cannot reach `main`.
+- **Gate:** a launch selector is a production-facing surface, or a feature. It needs the core or complete gate plus independent review.
+
+## Stopping rule
+
+Items 1–9 are contradictions or holes an implementer cannot fill from the frame. Not read: `managed.rs`, `RecordingOwner` internals, `egui_backend` startup, the V1 loader.

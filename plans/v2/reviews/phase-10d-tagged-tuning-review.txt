@@ -1,0 +1,27 @@
+I found no blocking defects. The main question, whether any numeric token the old reader accepted now decodes to different f32 bits, comes out clean. I have five lower-severity findings. I couldn't run cargo (I only had read access), so none of this is backed by a test run.
+
+**What holds**
+- **Numbers are read as before.** `ScaleCents` wraps `Cents`, which is just an `f32`. Whole numbers still go through `U64Deserializer`/`I64Deserializer` and are converted directly to f32, exactly as the old buffered path did. Decimal numbers are parsed as f64 by serde_json's own float parser and then narrowed to f32, also as before. The tricky cases match in default mode: `-0` and `-0e10` become -0.0, and integers too large for 64 bits fall back to f64. The new reader does not use the separate native-scalar rule from `values.rs`.
+- **The shape is unchanged and the reader is strict.** Serialization still uses the derive. Unknown, missing, `null` and duplicate fields are rejected, as are fields belonging to the other variant. Field order doesn't matter.
+- **Fake Number objects are refused.** `{"$serde_json::private::Number":…}` is rejected by the first-byte check on the raw token. Going through `serde_json::Value` still works, because serde_json passes raw values through `Value`.
+- **Every read path reaches the leaf.** Both public readers (`decode_json` and `DecodedEnvelope::decode`) reach `ScaleInterval` through `Strict` around a real `serde_json::Deserializer`. Nothing in the repo wraps the document in a container that buffers Serde content.
+- **No dependencies change.** No Cargo manifest or lock file is modified.
+
+**Findings**
+
+1. **Medium: the probe's lock file doesn't cover `serde_json/preserve_order`.** That feature pulls in `indexmap`, and the probe's `Cargo.lock` has no `indexmap` entry; only `serde_json` 1.0.151 is pinned. Depending on how Cargo handles a feature that adds a package missing from the lock, the `--locked --offline` run in `crate_boundary.rs:1733` will either:
+   - fail, or
+   - pick whatever `indexmap` version is in the local registry cache, outside the lock.
+
+   Either way two of the six feature configurations aren't reproducibly pinned. I found no build output under `target/project-tuning-feature-probe/`, so I couldn't confirm the test has run; your `CARGO_TARGET_DIR` may point elsewhere.
+
+2. **Low: the meaning of a `-0` token depends on the serde_json feature, and the comment overstates it.** With `arbitrary_precision`, `Number::as_i64` parses `"-0"` as 0, so the reader gives +0.0. Without it, the result is -0.0. The old reader behaved the same way, so nothing regressed. But the module comment (`interval_json.rs:10-12`) says signed zero is kept, and no test covers this case. The cross-feature digest check can't catch it either: it hashes the document built in memory, and that document only contains `0.0`.
+
+3. **Low: `ScaleInterval`'s generic `Deserialize` now only works with serde_json.** `BufferedCents` requires `Box<RawValue>`. That fails with any other deserializer, and also inside any outer type that buffers Serde content (flatten, untagged or internally tagged). The old derive handled cents values in both cases. Nothing in the repo is affected, but the type is public and the limitation isn't documented.
+
+4. **Low: integer variant tags are now rejected without a test or note.** The old derived reader read `kind` as a variant identifier, so `{"kind":0,"value":1}` used to decode as cents. The new `Option<String>` rejects it. This tightens the reader rather than changing a meaning, but no test pins it and the work note doesn't mention it. The same applies to positional `["cents",1.0]` through plain `serde_json::from_str` without `Strict`, though the work note's falsifiers already list positional input as something to reject.
+
+5. **Low: the work-note wording is out of date.** The new `phase-10d-work.md` section calls this the "Next independent slice" and says the fixture "will exercise" the boundaries, but the change ships the implementation and witnesses.
+
+**Not checked**
+- I didn't run any tests. I can't confirm that the round-trip and digest equalities pass under `arbitrary_precision`. They depend on every other numeric field in the document also reading correctly under that feature, and only running the test settles that.

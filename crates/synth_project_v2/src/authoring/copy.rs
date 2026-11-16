@@ -29,18 +29,19 @@ pub struct CopySourceId<I: PersistentId> {
 }
 
 /// Immutable preparation data. It owns no live allocator and cannot publish.
-/// Materializers share one source-qualified context. prepare_copy reconciles
+/// Materializers share one source-qualified context. Final preparation reconciles
 /// assets and checks custody before the owner's serialized commit.
 #[derive(Debug)]
 #[must_use]
 pub struct CopyIdentityPlan {
     context: CopyContext,
+    source: ProjectSnapshot,
     destination: ProjectSnapshot,
 }
 
 #[derive(Debug)]
 struct CopyContext {
-    source: ProjectSnapshot,
+    source: source::CopySource,
     destination: CopyDestination,
     census: IdentityTable,
     closure: OwnedEntityClosure,
@@ -97,9 +98,10 @@ impl DocumentRevisionOwner {
             &destination.document().data().allocation,
         )?;
         Ok(CopyIdentityPlan {
+            source: source.clone(),
             destination: destination.clone(),
             context: CopyContext {
-                source,
+                source: source::CopySource::Project(source),
                 destination: CopyDestination::Existing(destination),
                 census,
                 closure,
@@ -113,8 +115,16 @@ impl DocumentRevisionOwner {
 }
 
 mod admission;
+mod package;
+mod source;
 pub use admission::{
     CopyAdmissionError, CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits,
+};
+pub use package::{
+    BarePatchCreationSettings, BarePatchImportPlan, ChainInsertionPoint,
+    IdentityRemapQualification, PackageCopyPlan, PackageImportReport, PreparedPackageImport,
+    PreparedTemplateInsertion, PresetImportSource, TemplateDestination, TemplateImportReport,
+    TemplateInsertionError, TemplateInsertionOptions, TemplateInsertionPlan, TemplateOutputPolicy,
 };
 mod independent;
 pub use independent::IndependentCopyError;
@@ -126,7 +136,10 @@ pub use references::{CopyReferenceBindings, CopyReferenceError};
 mod graph;
 pub use graph::CopiedDspGraph;
 mod model;
-pub use model::{CopyModelBindings, CopyModelError, DefaultTuningCopy};
+pub use model::{
+    CopyModelBindings, CopyModelError, DefaultTuningCopy, DefaultTuningResolution,
+    InheritedGlideCopy,
+};
 mod instrument;
 pub use instrument::CopiedInstrument;
 mod editor;
@@ -147,7 +160,7 @@ pub use transport::TransportClockCopy;
 
 impl CopyIdentityPlan {
     pub const fn source(&self) -> &ProjectSnapshot {
-        &self.context.source
+        &self.source
     }
     pub const fn destination(&self) -> &ProjectSnapshot {
         &self.destination
@@ -239,6 +252,10 @@ impl CopyContext {
 
 #[derive(Debug, Error)]
 pub enum CopyIdentityError {
+    #[error("this copy operation requires an actual project source")]
+    ProjectSourceRequired,
+    #[error("copy source JSON size measurement failed: {0}")]
+    SourceEncoding(#[source] serde_json::Error),
     #[error("copy source census failed: {0}")]
     Source(#[source] Box<DocumentError>),
     #[error("copy source identity is invalid: {0}")]
@@ -263,6 +280,17 @@ fn stage_mapping(
     if closure.entities().next().is_none() {
         return Ok((BTreeMap::new(), destination.clone()));
     }
+    let (mappings, allocation, ()) = stage_mapping_with(closure, source, destination, |_| Ok(()))?;
+    Ok((mappings, allocation))
+}
+
+/// Source remaps and explicit destination creations share one provisional batch.
+fn stage_mapping_with<T>(
+    closure: &OwnedEntityClosure,
+    source: &AllocationState,
+    destination: &AllocationState,
+    create: impl FnOnce(&mut AllocationBatch) -> Result<T, AllocationError>,
+) -> Result<(BTreeMap<EntityIdentity, EntityIdentity>, AllocationState, T), AllocationError> {
     let floor = if source.namespace() == destination.namespace() {
         source.high_water().max(destination.high_water())
     } else {
@@ -274,7 +302,8 @@ fn stage_mapping(
     for entity in closure.entities() {
         mappings.insert(entity, allocate_kind(&mut batch, entity.kind())?);
     }
-    Ok((mappings, batch.candidate_snapshot(&authority)?))
+    let created = create(&mut batch)?;
+    Ok((mappings, batch.candidate_snapshot(&authority)?, created))
 }
 
 fn allocate_kind(

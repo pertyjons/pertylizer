@@ -1,0 +1,53 @@
+## Focused reread of target-review findings 1 and 4
+
+**Finding 1 (session-dependent winner): resolved.**
+- **V1 paths match the census.** Headless `apply_patch` skips a module by its stored type (`session.rs:1141`). The GUI side behaves differently:
+  - When the ID prefix is SignalMonitor or a visualizer, it takes the dedicated branch (`patch_bridge.rs:491`).
+  - When a skipped ID has no session descriptor, it rebuilds the module from the prefix type (`patch_bridge.rs:518-526` → `:119-121`).
+- **Nothing else creates a split.** Effects stored under a voice prefix go into the effect chain in both paths, so the Filter/Envelope lookup never sees them. Invalid IDs are skipped in both paths.
+- **The code handles it correctly.** `source_voice_winner` (`graph_parts.rs`) returns `SessionDependent` only when a skipped prefix is lower than the headless winner, or when there is no headless winner. `instrument()` then returns `UnsupportedKind` with `v1_automation_instrument_headless_gui_winner_unrepresented` and selects no target.
+- **Tests cover it.** The model control covers both SignalMonitor and Oscilloscope declarations in both versions. The GUI unit oracle calls the real `apply_patch` and `populate_editor_from_patch` and observes that the headless session lacks `flt-1` while the GUI installs a Filter there.
+- **Docs are updated** at `phase-10d-work.md:4923-4927` and `:5221-5231`.
+
+**Finding 4 (mismatch classification): resolved for the case it named, with one remaining defect (finding 1 below).** Mismatch is now classified before the Script lookup. A Script mismatch with no matching key gives `SourceIgnored` without the unreserved capability. A retained Lfo mismatch keeps its node target with `..._descriptor_target_was_inactive`. Both are tested.
+
+**Findings 2 and 3:** both checked and correct.
+- The SignalMonitor/visualizer capability triggers on either the bound kind or the address prefix (`automation_targets.rs:446-454`).
+- MasterVolume carries `v1_automation_master_volume_writes_stored_state`, and the frame text at `:4931` says so.
+
+## Defects
+
+**1. Low–medium (needs focused reread): an inactive Instrument mismatch on a Script can become an active Script-knob target.**
+- **Where:** `automation_targets.rs:455-469`.
+- **What happens:** when the lowest Filter or Envelope address is a Script and that Script has a knob with the same name as the fixed key (`cutoff`, `resonance`, `attack`, `decay`, `sustain` or `release`), the path returns `ParameterSelector::Script(id)` and keeps the target active.
+- **Why it's wrong:** V1 sends `Param::Filter` or `Param::Envelope` here, and nothing on a Script handles those, so the lane did nothing in V1. In V2 it would drive a knob the user named, so this changes what the lane means instead of just keeping it. It contradicts the frame's "known inactive" rule for this path.
+- **Fix needed:** when there is a mismatch on a Script node, return `SourceIgnored` whether or not the key exists. Add a control with a Script knob named `cutoff` at `flt-1`. This changes a selected target, so it needs a focused reread.
+
+**2. Low: an unreadable track pool is reported as an invalid host identity.**
+- **Where:** `occurrences.rs:39-48` and `:114-119`.
+- **What happens:** the host check only looks at census entries. When the source track pool is unreadable, every occurrence that needs a host gets `InvalidIdentity`.
+- **Why it's wrong:** the arrangement reader reports the same case as `DependentOmission` (`arrangement.rs:280-283`). The frame (`:4949-4951`) asks for an omission that names the actual dependency.
+- **Fix needed:** make it consistent. This is mechanical.
+
+**3. Low: test gaps against the frame's falsifiers.**
+- **(a) Window decoding is untested.** No control covers:
+  - an explicit `length_override: null` (no override);
+  - a missing `length_override` or `loop_mode`, which should give `SourceDefault` rows;
+  - an invalid or missing `start`, or an invalid `length_override`, which should be omitted.
+
+  Every placement in test 1 unwraps `length_override`, so the strict-clock branch (`occurrences.rs:171-184`) never runs.
+- **(b) The relative native-host rule is untested.** Relative lanes only ever run with a valid, unique host. No control has a source host that exists but collides or is dropped natively. That case should give `DependentOmission` plus `..._host_relative_placement_dependency_unrepresented`, while a fixed lane in the same record survives.
+- **(c) The whole-candidate witness is only partly tested.** The join's poisoning modes 0–2 only change automation data. Mode 3 is the row budget and mode 4 is lineage. Nothing edits an unrelated part of the document after the join to show the `SemanticProjectDigest` covers the entire candidate. The root composition never combines `joined` with a mutation (`project_root_composition.rs:105-112`, `:679`).
+- **(d) Ordinal reuse is only tested for a kept lane.** Mode 4 reuses the ordinal of `lanes()[0]`, which is kept. There is no case for a planned lane that will be omitted.
+
+## Checked and found correct
+
+- **Order:** the join runs last and checks the sealed source and batch. It validates the pre-join candidate against assets. It refuses planned lane ordinals across all entity kinds before any filtering.
+- **Limits:** clip, track and placement limits are checked before each push and before any ID allocation, and the generated occurrence is counted in the final total.
+- **Arrangement:** the raw arrangement is re-read through the shared reader. A fixed occurrence needs only a source host ID that exists, and it survives collisions.
+- **Windows:** overflow uses the checked add. Zero and repeat windows, point tails and multiplicity are kept. Ordering is source record, then lane ID, with generated occurrences last, and `canonicalize` does not reorder placements.
+- **Generated occurrences:** they are distinct `(0, Some(0))` placements with the execution capability attached.
+- **Report:** destinations are resolved late by typed ID. The digest freezes the full candidate including the allocation, `with_automation` binds to the fresh lineage, and the join trace's emit function is not public.
+- **Claims:** no claims about source priority or execution are made.
+
+Repair needing a focused reread: defect 1. Defects 2 and 3 only need author self-audit and the affected tests. I did not run anything, delegate, or open `.codex`. Full Phase 10D remains incomplete.

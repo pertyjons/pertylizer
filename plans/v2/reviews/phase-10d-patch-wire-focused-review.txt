@@ -1,0 +1,17 @@
+I found no remaining defects. In the rejecting profile (serde_json's `arbitrary_precision` feature), a missing repair, the wrong lookup policy or an `Exact` row would each fail the actual V1 decoder oracle.
+
+**All three prior findings are fixed:**
+
+1. **The 11-test pin.** `crate_boundary.rs:2306-2322` now lists all 11 `#[test]` functions in `tests/parameter_objects.rs`, including `patch_wire_rejection_preserves_authored_values_with_repair_evidence`. It expects `11 passed`. The driver runs this target under all eight JSON feature combinations (`crate_boundary.rs:1833-1842`), and four of those include `arbitrary_precision`.
+2. **The app oracle's report rows.** The test is `native_project_parameters.rs:13956-14035`. For each lookup (`GlobalEffect` and `Patch`), it now builds a real v2 report. The verdict comes from the actual V1 `ParamValue`, which matches the mirrored enum (`patch.rs:370-376`). The driver runs this oracle with `-p pertylizer --features serde_json/arbitrary_precision` in every profile (`crate_boundary.rs:2477-2514`), so the `!accepted` branch actually runs. In a rejecting profile:
+   - **Missing repair:** the recovery count and the row count must both be 1, so it fails.
+   - **Wrong lookup policy:** the row must carry the policy string for its own lookup. Swapping the strings gives 0 matching rows instead of 1, so it fails.
+   - **`Exact` row:** the test asserts there is none on `/module/parameters/time_left`, so it fails.
+   - **Accepting profiles:** a spurious repair still fails the trace count.
+3. **Docs and worklog.** The doc comment at `parameter_object.rs:372-373` now says "Active parameter-object inputs". The falsifier at `phase-10d-work.md:3064-3066` is limited to parameter-object scalars. Lines 3083-3086 limit coverage to common parameter objects plus Sampler scalar replay, and leave Matrix scalars, Script dynamic values and Sampler reference/resource selectors pending.
+
+The implementation matches the tests. `convert_with_values` picks the repair policy from `lookup` (`parameter_object.rs:274-280`). The emitter writes `SourceRepair` before any other row and sets `normalized`, so the `Exact` row at `parameter_object.rs:659-666` can't follow a recovery.
+
+One weak spot in the tests, which the current code doesn't trigger: both row checks count only rows with the expected policy string. If the emitter ever wrote a repair row under the other lookup's policy as well, the row checks would miss it. The trace-level `source_wire_recoveries().count()` assertion would also miss it, because that count reads trace events rather than emitted rows. Today there is one emission site per field, so this can't happen.
+
+I didn't run any commands. The claim that the rejecting branch executes rests on reading the driver's invocation and serde_json's `arbitrary_precision` behaviour with untagged enums, not on a gate run.

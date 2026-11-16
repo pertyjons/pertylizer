@@ -1,0 +1,51 @@
+## Result
+
+Not acceptable yet. D1 is closed and D2 is closed for the complete-project emitter, but the D2 contradiction survives in the captured emitter, and the "tests reproduce both failures" claim is only evidenced for the project path. All of this is static reading plus the logs on disk; I ran nothing and edited nothing.
+
+## Defects
+
+### R1. D2 residual: the captured report still attaches a `v1_` empty-pool policy inside a V1-rejected table
+- **Where:** `CapturedEvidence::empty_metadata` (`report/captured.rs:449-471`) has no typing gate, and `reporting.rs:184` records it unconditionally.
+- **Counterexample:** a captured library export with `metadata.json` = `[[],5]`.
+- **What the report says:** `/0` gets `EmptySourceContainer` under `v1_empty_metadata_pool_v1`, while the root gets `Unqualified v1_metadata_table_repair` and `/1` gets `UnknownField`.
+- **Why it contradicts:** this is the criterion D2 was raised on, a `v1_` policy inside a table the same report marks rejected. The project emitter now answers it with `SourceRepair`; the captured emitter does not.
+- **Test gap:** `resource_review_captured_empty_metadata_has_only_empty_container_evidence` covers only `{"samples":[]}` and `[[]]`.
+- **Caveat:** this predates v3, and the v2 reread listed the captured path as holding without testing a rejected root. It needs either a gate or an explicit recorded decision that `EmptySourceContainer` is a structural observation exempt from the salvage rule.
+
+### R2. The reproduction claim is not evidenced for the captured path or for the current test text
+- **Captured path:** `resource-repair-v3-before-fixed-fixture.log` runs only `project_root_composition`. No v3 log, before or after, runs `standalone_sampler_nodes`. The passes in `resource-repair-captured-tests.log` and `resource-third-checks/07.log` cannot be tied to the v3 source from what I read.
+- **Current test text:** the before log panics at `project_complete_conversion.rs:532` and `:786`, but those assertions are now at `:542` and `:815`. The tests were edited after the reproduction, so the log does not show which region cases existed then; the `:786` panic carries no case label.
+- **What static reading supports:** on v2 code, `[[],5]` gives Exact or `SourceType`, and `[5,3,9]` and `[1,2,0,7]` give `InvalidValue` through `region_typed`, so the current tests should still fail there. That is inference, not a run.
+- **Needed:** narrow the claim to the project emitter at an earlier test revision, or add a before and after run of the two captured tests against the current files.
+
+## What holds
+
+- **D1:** `rejected_compound` for regions is now `compound && !choice.decoded` (`metadata.rs:756-757`), and `decoded` is set only after start, end and (for loops) crossfade parse (`metadata.rs:711`).
+  - `[5,3,9]` and `[1,2,0,7]` outside its crop decode, yield no value, and get `SourceRepair` plus `NativeDefault` with no `InvalidValue`.
+  - `[0,1,9]` stays salvaged.
+  - A compound start, a short sequence, or a loop missing crossfade still gets `InvalidValue`.
+  - Both emitters read the same flag (`reporting.rs:264`, `:406`).
+- **D2, project emitter:**
+  - `empty_metadata` carries `out.typed` at the point of recording, and no later row can change it.
+  - Rejected tables get `SourceRepair` under `v1_metadata_empty_pool_salvage_v1`.
+  - Exact is keyed on the candidate's `sampling.samples()` being empty, otherwise `SourceType` (`reporting.rs:338-354`). This also closes the earlier "keyed on the trace" finding.
+- **Test logic:** the empty-pool matrix pins each branch across both versions, with and without the WAV, for all three shapes. The typed, no-WAV case requires Exact, so that branch is now asserted.
+- **Boundary matrix:** the six added names match the six `#[test]` functions under `complete_conversion::` exactly. The entry lists 26 prior names plus 6, and both logs show 6 run with 26 filtered out, so 32 is right.
+- **After log:** `resource-repair-v3-after-fixed.log` has finished: 6 passed, 0 failed.
+- **Native values:** the diff changes no value computation, persisted format or dependency edge; `decoded` only feeds the report flag.
+
+## Optional suggestions
+
+- Add `[[],5]` to the captured empty-metadata test once R1 is decided.
+- Assert the absence of `SourceType` when typed without a WAV, and of `SourceRepair` when typed; the matrix currently only requires the expected row to exist.
+- Give the region `InvalidValue` assertion a case message so a failure names its input.
+- The captured test name says "only" but asserts presence plus no `omitted` row.
+- `standalone_sampler_nodes` is not in the JSON-feature matrix, so the two captured tests are not pinned per feature set.
+
+## Scope limitations
+
+- **Not shown for v3:** `cargo fmt --check`, Clippy, the full `project_root_composition` run of 32, the boundary test itself, any `standalone_sampler_nodes` run, and the documentation gate.
+- **Not reread:** the `nodes.rs` change, the v2 lesser finding on competing claims for truly rejected compounds, and whether `SampleRegion::new` can fail for `start < end`.
+- **Not checked:** whether the plan text now records the container decision; `phase-10d-sample-library-work.md` still speaks only of salvaged leaves, and the v3 diff touches no documentation.
+
+This read does not establish source-law completeness or phase acceptance.

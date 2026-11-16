@@ -116,6 +116,16 @@ pub struct NativeLimits {
     pub projection: ProjectionLimits,
     pub notes: ExactNoteBuildLimits,
     pub pcm: PreparedBytes,
+    pub pcm_profile: synth_project_v2::assets::PcmPreparationProfile,
+}
+
+fn check_pcm_profile(host: HostProfile, limits: &NativeLimits) -> Result<()> {
+    if sampler_core_bridge::preparation_profile(host)? != limits.pcm_profile {
+        return Err(
+            sampler_core_bridge::BridgeError::Unsupported("compiler PCM profile mismatch").into(),
+        );
+    }
+    Ok(())
 }
 #[derive(Debug, Error)]
 pub enum Fault {
@@ -123,7 +133,7 @@ pub enum Fault {
     ProjectGraph(&'static str),
     #[error(transparent)]
     SnapshotStorage(#[from] synth_project_v2::snapshot_storage::SnapshotStorageError),
-    #[error("project authored PCM payload upper bound requires {required:?}, limit {limit:?}")]
+    #[error("project prepared PCM payload upper bound requires {required:?}, limit {limit:?}")]
     ProjectPcmUpperBound {
         required: PreparedBytes,
         limit: PreparedBytes,
@@ -1350,6 +1360,7 @@ fn lower_graph_ir(
     policy: MixPolicy,
     ownership: VoiceOwnership,
 ) -> Result<GraphIrProduct> {
+    check_pcm_profile(host, limits)?;
     let data = snapshot.document().data();
     let instance = binding.instance;
     let graph = &instance.patch.graph;

@@ -1,0 +1,38 @@
+I found no defect in the defect-1 repair. One small inconsistency is left in the finding-2 repair. The bounded automation scope is closed except for that one low, mechanical fix, which doesn't need a focused reread. I read the code and tests only. I didn't run, fix or delegate anything, and didn't open `.codex`.
+
+## Defect 1: Script mismatch is closed
+
+- **The fix is in place.** `module()` works out the mismatch from `instrument_kind` and the bound kind (`automation_targets.rs:436`). On a `NodeDefinition::Script` it returns `SourceIgnored` before the knob lookup (`:456-459`). So a same-named knob can never produce `ParameterSelector::Script` on this path.
+- **Explicit Module lookup is unchanged.** `explicit_module` passes `None` (`:391`), so there is never a mismatch there. It still reaches the lookup and returns either `InvalidIdentity` with `..._script_parameter_target_unreserved` (`:460-465`) or a Script selector.
+- **An inactive Filter/Envelope lane can't become a native Script control.**
+  - `ModuleBinding.kind` is the stored V1 type (`graph_parts.rs:637`).
+  - A native Script node is only built from a stored `Script` or `AudioScript` type (`graph_parts.rs:570-581`).
+  - So a binding whose kind matches Filter or Envelope can never be a Script node. Any Script reached through the Instrument path is a mismatch, and returns `SourceIgnored`.
+  - `source_voice_winner` chooses by address prefix among stored voice kinds only (`:498-507`), so an effect-chain node can't take part.
+- **The control covers it.** The `(Script, true)` case in `project_automation_targets.rs:205-248` first confirms that the native Script at `flt-1` keeps a `cutoff` knob (`:233`). It then asserts `SourceIgnored` with no `unreserved` capability. The explicit-Module test (`:250-329`) still checks the Script selectors and the `Unknown` → `InvalidIdentity` case.
+- **Docs are updated** at `phase-10d-work.md:5225-5228`.
+
+## Finding 2: unreadable track pool
+
+The fix is in place: any track pool that isn't `Present` now gives `DependentOmission` (`occurrences.rs:114-129`). This matches how the arrangement reader handles `AbsentPool` and `UnavailablePool` (`arrangement.rs:280-283`). The test `unreadable_track_pools_and_relative_host_losses_name_the_actual_dependency` (`tracks: null`) checks it for records 0 and 1. The one generated placement in that case is what frame `:4954-4962` requires, with the omission rows kept.
+
+**Remaining defect (low, mechanical):**
+- **What happens:** when `track_id` is missing or can't be parsed and the pool isn't `Present`, the join reports `DependentOmission`.
+- **Why it's wrong:** for the same record, the arrangement reader gives `InvalidIdentity` before it ever looks at the pool (`arrangement.rs:247-252`). So the two producers can report different reasons for one `/song/arrangement/N` path. The record's own identity is broken, so it isn't a dependency.
+- **Fix:** split "key didn't parse" (`InvalidIdentity`) from "key parsed but not in the census" (pool check) at `occurrences.rs:111-114`. Add one test row for it. No target or data changes.
+
+## Finding 3: test gaps are covered
+
+- **(a) Windows:** `occurrence_absence_defaults_and_invalid_clocks_have_explicit_dispositions` covers all the requested cases:
+  - an explicit `length_override: null` gives `None`, with the `Clip` loop mode kept;
+  - a missing `length_override` or `loop_mode` gives `SourceDefault` rows at `/song/arrangement/1/{key}`;
+  - an invalid start, a missing start, or an invalid `length_override` each give `InvalidValue`.
+- **(b) Relative host loss:** in the duplicate-track case, the source host exists but collides, so the native host is `None`. The test expects:
+  - `DependentOmission` on both records;
+  - the `..._host_relative_placement_dependency_unrepresented` capability;
+  - 2 placements, all on the derived automation tracks, which shows the fixed lane survives in the same records.
+- **(c) Whole-candidate witness:** mode 5 changes `metadata.name` after the join, and both `emit_report` and `finish` fail.
+- **(d) Reuse of an omitted lane's ordinal:** mode 5 changes the only lane to Script instance 4 with `Unknown`. That gives `InvalidIdentity` in this fixture (`project_mod_external_targets.rs:26`, and the same case in `project_automation_targets.rs:263,325-328`). Reusing its ordinal returns `Context` with the allocation snapshot unchanged.
+  - **Non-blocking note:** the test doesn't itself assert that the lane is omitted. It depends on the fixture for that.
+
+Full Phase 10D is still incomplete.

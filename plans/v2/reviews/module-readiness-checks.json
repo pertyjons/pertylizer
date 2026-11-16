@@ -1,0 +1,40 @@
+[
+  {
+    "command": "cargo test -p pertylizer --test native_project_parameters best_effort_corpus:: -- --nocapture",
+    "exit_code": 0,
+    "log": "/tmp/v2-module-corpus-tests.log",
+    "sha256": "1154d23e5b77459fe37d76c5fc8d43aad57fbb8c3c95bc2fb5b3ac0fb7c1e09f"
+  },
+  {
+    "command": "python3 -B scripts/check_v2_docs.py --evidence",
+    "exit_code": 0,
+    "log": "/tmp/v2-module-readiness-docs.log",
+    "sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+  },
+  {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit_code": 0,
+    "log": "/tmp/v2-module-readiness-doc-tests.log",
+    "sha256": "f57d601556df7fc4cc2e4ed76ca001dfda748cb44543f1df71ae7a9937c85a20"
+  },
+  {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication",
+    "exit_code": 0,
+    "log": "/tmp/v2-module-native-refusal-test.log",
+    "sha256": "35181d2715a64e288feb45939d17062d85b2414c3822a99f8806685aa5de820b"
+  },
+  {
+    "command": "python3 -B scripts/check_v2_docs.py",
+    "exit_code": 0,
+    "log": "/tmp/v2-module-readiness-final-docs.log",
+    "sha256": "6e91f9fcf3ae96251f1e33d6d9182bd365d24b0112da36588cf01ef61522bb05",
+    "scope": "Final documentation after review repairs"
+  },
+  {
+    "command": "python3 -B -m unittest scripts/test_check_v2_docs.py",
+    "exit_code": 0,
+    "log": "/tmp/v2-module-readiness-final-doc-tests.log",
+    "sha256": "7dfc6e489d19f5bc886a8056f71311c275c77365222d84e8690a574e86b313f2",
+    "scope": "Final documentation after review repairs"
+  }
+]

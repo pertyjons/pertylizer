@@ -1,0 +1,41 @@
+I found no blocking defects. Four low-severity issues remain, plus one stale normative statement. All findings come from reading the code; I had no shell, so I didn't build or run anything. `.codex/` was excluded.
+
+## Remaining defects
+
+**1. Medium: the depth cap went to 128 for every caller, and a design doc still says 64**
+- `CanonicalJsonDepth::MAX` (`json.rs:26`) is shared. Raising it also raises the limit for plain `ProjectDocument::decode_json` (the 10A admission path), which about 35 callers use, including legacy-open and MCP test support.
+- `plans/v2/phase-10a-canonical-json-boundary.md:43` still says the "typed accepted depth limit" is capped at 64. The documentation diff doesn't update it, so the two now contradict each other.
+- Related: serde_json 1.0.151 (the locked version) has its own nesting limit. Its parser refuses the 128th nested container (`de.rs:1372-1377`).
+  - Inside the envelope this is fine. The root object is read separately, so the document parser only ever sees 127 levels.
+  - For plain `decode_json` at limit 128, the preflight check accepts 128 levels, but the parse then fails at the 128th. The error is a generic `CanonicalJsonError::Json` (recursion limit), not `Depth`.
+  - A 128-level document that `decode_json` accepts would also be refused by `encode_envelope`, because the envelope adds a level. The writer refuses instead of producing a file it can't read back, so writing and reading stay consistent; the two caps just differ by one.
+  - The closed schema can't realistically reach these depths, so this only affects diagnostics. The "accepts 128" test (`tests/format.rs:135-155`) checks dispatch only, not a decoded document.
+
+**2. Low: no test checks the typed error for a bad asset path**
+- The code is fixed: `decode` now calls `AssetRecord::try_from` directly, so a bad path produces `AssetDeclaration`.
+- No test asserts it. `tests/format.rs:252` (`"../escape"`) and the encoding loop at `:327-331` still only check `is_err()`.
+- The only `AssetDeclaration` assertion (`:318-321`) comes from the ordering loop, not the path check. If the path error regressed to a stringified serde error, every test would still pass.
+
+**3. Low: gaps remain in the non-empty PCM manifest tests**
+- The encoding-mismatch branch in `validate` (`format.rs:262-264`) is never reached. The encoding test changes `encoding` without changing the path, so `decode` rejects it first. Reaching that branch needs `source-bytes-v1` together with a matching `.bin` path.
+- The fixture has a single asset, so only duplicate IDs exercise the ordering check. Two distinct IDs in the wrong order are never tested.
+
+**4. Low: some unknown envelopes still get a generic JSON error instead of `Unsupported`**
+- `dispatch_envelope` parses the version as `u64` (`format.rs:180`) before comparing the format tag.
+- So `{"format":"future-project","version":"10"}` or `{"format":"pertylizer-project","version":"3.0"}` returns `FormatError::Json`, not `Unsupported`. The same happens for a `file_type` envelope with a non-string version (`:191`).
+- These files are still refused. The gap is in the diagnostic, which the earlier review's item 3 required; the tests only use integer versions.
+
+**5. Low: `AssetRecord` still has a public `Deserialize`**
+- The `#[serde(try_from = "AssetRecordFields")]` impl at `format.rs:32` is public, but `decode` doesn't use it.
+- A generic serde caller can bypass `Strict` through it. That reopens the positional-array acceptance, and a bad path comes back as a stringified error instead of `AssetDeclaration`.
+
+## Checked and found correct
+- **Positional arrays:** `BorrowedEnvelope` and the asset record fields both go through the `Strict` wrapper, which only accepts objects for structs.
+  - The assets-as-arrays test does catch the defect. Without `Strict`, that input would decode successfully.
+  - A root array never reaches the envelope parser, because dispatch requires a map first.
+- **Dispatch order:** dispatch runs before any version-specific parsing. Future fields return `Unsupported`. V1 `"1.0"` and `"1.1"` return `RequiresConversion`. An envelope with both `format` and `file_type` returns `InvalidDispatch`.
+- **`CanonicalAssetPath`:** it's private and has no serde impls. The `[7..]` slice is safe because `AssetId`'s display form is fixed.
+- **Depth 128/129 at dispatch:** both cases are correct. The serialization probe's check moved from 65 to 129.
+- **Writer checks:** `encode_envelope` re-runs dispatch on its output with the same byte and depth limits.
+- **PCM round trip and lengths:** the round trip with a real PCM asset is tested. A wrong `byte_length` returns `AssetContent`, and an empty manifest returns `AssetClosure`. `payload_bytes` covers the full canonical bytes, including the 24-byte header.
+- **Tracked docs:** the `NOW.md` and `ROADMAP.md` changes are consistent with the code. Neither claims ZIP, recovery or phase exit.

@@ -1,0 +1,32 @@
+I found no blocking defects in the 13 declared paths. The complete plan/input view pricing and its mixed-open wiring hold up against each falsifier in the frame. I only read the code: I did not run any tests or check the frozen hashes. The frame itself lists the final full mixed, MSRV and evidence runs as still pending, and I haven't confirmed they pass.
+
+**What I checked**
+
+- **Every plan owner is counted.** `CompiledPlan::retained_view_backing_bytes` (`plan/storage.rs`) covers all 25 `Vec` fields at their actual capacity. It also covers the boxed `prepared_sampler_maps` by length, each `NodeStep.io` box, script input and code arrays, producer programs and path latencies. The plan body is priced as the Arc control block plus `Self`. The fields left out own no heap memory:
+  - `PreparedNode`, `NodeState`, the timing types and `DiagnosticsReport` are plain `Copy` data.
+  - `PreparedTuning` is a fixed inline array.
+  - `VoiceGroupGrant` and `AuthoredSourceDeclaration` are scalars.
+  - Selector zones hold a scalar `SampleRef`, not PCM.
+- **Shared payloads are charged in full.** PCM goes through `PreparedSampleStorageQuote::for_values`, which uses the Arc layout with its control block. Each sampler map pays its zones plus the whole selector body, `zones.capacity()` and `runs.capacity()`. Every plan alias pays the whole view; nothing is discounted for sharing.
+- **Input streams.** Both families report their actual `Vec` capacity, inline in `MixedCompiledInput`. Keyed admission now reserves exactly, and `reserve_with` refuses `capacity != n`.
+- **Mixed totals add up.** I checked every field of `MixedStreamControl` and `MixedStreamAudio` against `MixedStreamStorageQuote::for_binding`:
+
+  | Item | Charges in quote | Where they come from |
+  |---|---|---|
+  | Plan view | 2 | control and renderer |
+  | Input | 1 | control |
+  | Compiled slots | 1 | control |
+  | Partition | 3 | control, audio, renderer's `mixed_partition` |
+  | Policy views | 2 | one in each minter |
+  | Controller views | 2 with the feature, 0 without | control and audio |
+
+  Construction stays additional-only: the plan and input already exist before open, so no copy is added.
+- **Renderer getter.** It covers every `Vec` field of `PreparedRenderer` plus the per-buffer history boxes, `live_notes`, `producer_runtime` and the optional partition. The updated test (quote retained + one plan view) is exact for non-mixed renderers.
+- **Measurement method.** The clone-plus-shared-payload correction in the compilation-storage test could hide a wrong shared fee on its own. It doesn't here, because the selector and PCM getters each have their own measured tests. All four required witness cases exist in `cases()`.
+- **Other falsifiers.** The quote and getters are pure and do not allocate. I saw no sound, identity or source semantic change. `host_table_bytes` (+256) is left untouched and is not claimed as fixed.
+
+**Minor, not blocking**
+
+- `MixedStreamStorageQuote::retained_new_backing_bound` documents itself as "Renderer/minters/two token arrays". It means only the renderer's newly allocated backing. `PreparedRenderer::retained_backing_bytes` now also includes the full plan and partition views. A reader comparing the two could think something is undercharged, so the doc could say "new renderer backing (excluding plan/partition views)".
+- The mixed `control + audio == retained quote` equality is partly built from the same getters, so it is self-consistent rather than an independent check. The plan view's correctness rests on the separate clone and selector measurements. That design matches the frame and is not a false claim.
+- Some error stages are labelled loosely: the script getter reports `Finalization` and the producer-program getter uses its own context, not `PlanView`. This affects diagnostic labels only.

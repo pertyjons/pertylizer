@@ -1,0 +1,45 @@
+I found one blocking defect: the falsifier for an over-long image doesn't exist, even though one control looks like it tests it. Apart from that, the reference checks out against the code and the method. I couldn't run commands, so I compared the two frozen files to the patch by reading them rather than by computing their hashes. They match.
+
+## Blocking
+
+**1. No control rejects an image that is too long.** The reference's own frame count is enforced in two directions:
+- **Too short:** the `actual.next()` → `None` exit (`native_sampler_pcm_reference.rs:58`). The `image[..6]` control exercises this.
+- **Too long:** the final `actual.next().is_none()` (`:84`). No control ever reaches this line.
+
+The control that seems meant for it, `[0.0; 10]` against the 8-scalar stereo image (`:158`), fails earlier. Its scalar 1 is a grid value: the walk expects the bits of `10.0` there, sees `0.0`, and returns false at `:65`. Every other negative control also fails before the end of the walk:
+
+| Control | Fails at | Reason |
+|---|---|---|
+| Corrupted image | index 1 | interpolated value |
+| Wrong source | index 1 | interpolated value |
+| Channel swap | index 0 | grid value |
+| Signed zero (both cases) | index 0 or 1 | sign bit |
+| `[MAX; 3]` | index 1 | interpolated value |
+| `0.01` residual | index 1 | interpolated value |
+| `INF` and `NaN` | index 0 | not finite |
+
+So if `:84` were changed to `true`, all four tests would still pass. On the corpus path, the only other upper bound on length is `actual.frames().len() == quote.values()` in the parent. That uses the production quote, which the method says must not supply the expected count. The method lists a wrong output length as a required falsifier, and here only the short direction is actually tested. The fix is to append extra values to a correct image, for example `image` followed by `[1.0, 11.0]`.
+
+## Non-blocking
+
+2. **No control tests the 16·ε·M tolerance itself.** All positive controls would still pass with zero tolerance. The tightest negative control (`0.01` against a residual of about 8.8e-7 with M = 147) only fails once the multiplier passes about 3×10¹¹. Separately, the outer-midpoint branch at ±`f32::MAX` (`:11-19`) never runs on an accepted value. The midpoint-cell logic is tested: replacing the cell with a bare ±E check would reject `2/3` and `-(MAX/3)`. So the tolerance holds by reading the code, not because a control catches a change to it. That doesn't conflict with the method's control list, but it shouldn't be described as a tested rounding-boundary falsifier.
+3. **The count of nine resampled outcomes is implied, not counted.** The parent counts 9 exact checks (`best_effort_corpus.rs:535-538`). Nine one-zone maps at two hosts give 18 compiled outcomes, so 18 − 9 = 9 resampled. That follows from the structure, but nothing counts it directly as the method asks.
+
+## Verified
+
+- **Input:** the asset's shape comes from the validated header (`assets.rs:373`, `379-423`). The payload is read raw from `bytes()[24..]`, with checks that it divides into whole scalars, that frames × channels has the right length, and that channels and frames are nonzero. Source and observed values are checked for finiteness. With the overflow check in place, the indexing can't go out of bounds.
+- **Phase walk:** it emits a frame, then advances, with a u64 accumulator. It keeps `source_frame·T + remainder = k·S`, so the count is ⌈N·T/S⌉ without using the quote. `remainder < T` makes `target - fraction` safe.
+- **Clamp:** the right read clamps to frame `frames - 1`. This matches production (`preparation.rs:341-344`, exclusive end) only for the full region, which the parent asserts first (`probe.rs:61-65`).
+- **Interpolation:** the reference is the weighted f64 sum, independent of production's `L + (R−L)·f` (`preparation.rs:258-259`). Grid points and frames with identical bits require the exact original bits, as production does (`:255`).
+- **Rounding cell:** the midpoints are exact in binary64, and E is exact (2⁻⁴⁸·M). I bounded the errors myself: production at most 3.5εM, reference at most 1.5εM, comparison at most about 0.5εM. That totals under 16εM, so the cell is sound for cancellation, zeros, subnormals and the extremes.
+- **Hand-written controls:** I worked through every expected image by hand. The residual scalar 0x356B3333 is correct: the exact value is 147·2⁻²⁰/160 = 1.8375·2⁻²¹, the mantissa is 7025459.2, which rounds down. The interpolation-only corruption (0.25 against 0.5) clears cell + E by a wide margin.
+- **Compiled artifact:** the plan's samples are clones of the IR samples that its maps actually reach (`sample_selection.rs:78-100`; the same in `lookup_original.rs:138-156`). With `len == 1` asserted, `prepared_samples()[0]` is the zone's compiled image. The reference runs on it for every nonempty map at both hosts before an outcome is returned. Expected values never come from the preparer, the geometry, the quote, or the observed length.
+- **Existing checks kept:** the source-rate canonical ID re-encode, the document/asset before-and-after checks, and the bound and unbound empty-map refusals are all still there.
+
+## Not inspected
+
+- The `sampler_core_bridge` resampling path (I relied on the design review's citation) and `native_sampler_protocol`.
+- How `native_project_parameters` invokes the ignored host.
+- `phase-10d-resampled-reference-results.json` and the existing `-implementation-review.txt`, which I skipped to keep this review independent.
+- The SHA-256 values, which I didn't compute.
+- Any run outputs: the 260 passes, the 18 compiled images and the JSON equality are your reports, not results I checked.

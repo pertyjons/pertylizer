@@ -1,0 +1,22 @@
+I found no blocking defects in either repair. I read the code but did not run the tests or check the file hashes against the tree.
+
+**Repair 1 (which error is reported first)**
+- **Raw stamping** (`schedule.rs:1501-1571`): the first pass no longer checks group capacity. Foreign slot, missing producer, unmatched release and unmatched expression are all checked across the whole list before `groups::preflight` runs, and nothing is minted until both have passed. On failure, public grouped `stamp_into` throws away its working copy, so the caller's table is unchanged.
+- **Mixed tokenizer** (`stream/mixed.rs:1197-1254`): same order. Its first pass now only records legacy over-emission, and `preflight` follows it. Preflight uses `plan.compiled_note_producer()`, which is the same as the caller's `producer` because the range check at line 1180 already compared them.
+- **`preflight` replays the same notes as the first pass.** It clears the book, then:
+  - a release that was matched in the first pass is still matched;
+  - its `UnmatchedRelease` branch can only be reached after an earlier group refusal, which returns first.
+- **No storage gap.** `voice_groups::validate` requires each producer's grants to add up to exactly its range (`ir/voice_groups.rs:235-251`) and refuses stealing (line 253). So once the group checks pass, the global book cannot refuse or steal. At every step, preflight holds no more entries than the first pass did:
+  - In raw stamping, the reserved book is big enough.
+  - In the mixed path, the book was grown with `Grow`, but `clear()` keeps that capacity, so the later `Fixed` inserts cannot fail.
+  - No new allocation, quote term or identity change was added.
+- **Exact admission** finishes its whole structural walk (`exact.rs:557-669`) before `commit`'s inline group check, so it is not affected.
+- **Keyed admission vs raw stamping** can still report different first errors. For `[A on, A′ on, B off unmatched]`, keyed admission reports `GroupIdentity{1}` while raw stamping reports `UnmatchedRelease{2}`. The frame explicitly declares this, so it is not a false claim.
+- **The new tests do exercise the repair.** The fixture gives group A one note, so before the repair both the raw-stamp test and the mixed-tokenizer test would have stopped at `GroupCapacity` on event 1.
+
+**Repair 2 (error wording)**
+- The two messages now match every cause they cover: `GroupIdentity` ("violates its instrument source policy") and `GroupedLifetimeFault::Expression` ("per-note update").
+- No variants or payloads changed, and nothing outside `.codex` still contains the old text.
+
+**Finding (low, not blocking)**
+- The comment at `schedule.rs:1516-1518` says a first-pass global refusal "is the minter's to report, in pass two". That is no longer true for grouped plans: `groups::preflight` (line 1562) reports the same overclaim as `GroupCapacity` before pass two runs. The comment is still correct for plans without group policy. It is a comment only, with no effect on behaviour.

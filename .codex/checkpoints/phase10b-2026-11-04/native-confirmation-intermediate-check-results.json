@@ -1,0 +1,75 @@
+{
+  "status": "intermediate, no phase acceptance",
+  "scope": "Confirmation ownership/accounting foundation, native source preconditions, PCM source identity getter",
+  "stable_project": {
+    "commands": [
+      "cargo test -p synth_project_v2 --features mixed-source-rehearsal --lib --test sampler_runtime_bridge --test recording_exact --test recording_runtime --test compilation_coordinator -q",
+      "cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal",
+      "cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording -q"
+    ],
+    "sessions": [
+      77268,
+      18067
+    ],
+    "exit_status": 0,
+    "passed": {
+      "lib": 184,
+      "compilation_coordinator": 13,
+      "recording": 14,
+      "recording_exact": 1,
+      "recording_runtime": 24,
+      "sampler_runtime_bridge": 174
+    },
+    "total": 410
+  },
+  "msrv_project": {
+    "command": "cargo +1.98.0 test -p synth_project_v2 --features mixed-source-rehearsal --lib --test recording --test recording_exact --test recording_runtime --test compilation_coordinator --test sampler_runtime_bridge -q",
+    "session": 18067,
+    "exit_status": 0,
+    "total": 410
+  },
+  "project_docs": {
+    "command": "cargo test -p synth_project_v2 --features mixed-source-rehearsal --doc",
+    "session": 18067,
+    "exit_status": 0,
+    "passed": 31
+  },
+  "core_integrations_before_getter": {
+    "session": 41759,
+    "exit_status": 0,
+    "passed": {
+      "mixed_transfer_rehearsal": 14,
+      "mixed_source_bridge": 120,
+      "doc": 23
+    },
+    "ignored": {
+      "mixed_source_bridge": 2
+    }
+  },
+  "core_getter": {
+    "session": 55099,
+    "exit_status": 0,
+    "pcm_subset_passed": 16,
+    "clippy": "mixed all-target clean",
+    "empty_filter": "running::pcm_tests matched zero and is NOT evidence; exact reset_packet_never_hides_a_take_during_install_or_interruption rerun separately, 1 passed exit0"
+  },
+  "review": {
+    "different_family_code": "NOT completed: Claude quota exit1; Gemini unsupported client exit55. No code verdict from either.",
+    "same_family_waiver": "Codex gpt-6.1-sol fresh read-only reader, session57636 exit0, no actionable defects. No delegation. No commit made. Waiver must be named/reasoned in any commit using it; unavailable for main merge/release.",
+    "design": "V3 fresh Claude focused reread terminal exit0 no blocking defects; minor dispositions recorded",
+    "source_generation": "Codex same-family fresh read-only reader session46795 terminal exit0, no defects; same quota/auth waiver reasons."
+  },
+  "limits": "No actual native capture, registered source slots, partial recovery or whole-phase acceptance. No final complete repository gate. Both code reviews used explicit same-family waiver.",
+  "documentation_evidence": {
+    "session": 85229,
+    "exit_status": 0,
+    "commands": [
+      "python3 -B scripts/check_v2_docs.py --evidence",
+      "python3 -B -m unittest scripts/test_check_v2_docs.py",
+      "cargo fmt --check",
+      "git diff --check"
+    ],
+    "checker_tests_passed": 52,
+    "evidence": "Core V2 documentation and evidence checks passed"
+  }
+}

@@ -1,0 +1,38 @@
+I found one defect in this scope. The review was run against a moving worktree: during the read, `standalone_conversion_report.rs` gained two tests (`template_metadata_receipts_bind_both_destinations_and_reject_foreign_sources` and `template_metadata_repairs_are_native_repairs_not_source_defaults`), and `crate_boundary.rs` changed from 24 to 26 to match. Content added after the snapshot you supplied was only spot-checked.
+
+## Defect
+
+**Exposed template ports skip the voice/effect role check, so two native nodes sharing a graph ID let an effect port become a template interface.**
+
+- In unhosted mode, cables, Script bindings and Matrix bindings now all check the source factory role:
+  - cables: `graph_parts.rs:1157`, `!binding.kind.is_voice_module()`
+  - Script: `scripts/nodes.rs:247`
+  - Matrix: `matrix/nodes.rs:381-384`
+- The exposed-port path does not. `groups/references.rs:105-151` resolves the binding, checks membership, renames `left`/`right` and looks up the descriptor. It never checks whether the source module is a voice module.
+- In instrument mode, effect nodes live in the separate inserts graph. In unhosted mode every node is in one graph and is a member of the group, so the membership check always passes.
+- The only remaining guard is the port descriptor, and the frozen catalogue gives two effects connectable ports:
+  - Compressor: `in_l`/`in_r`/`out_l`/`out_r` (`catalogue.json:433`)
+  - EQ: the same four ports (`catalogue.json:1170`)
+  - Only nine kinds (Chorus, Delay, Distortion, Limiter, Reverb, ModMatrix and the three visualizers) have `"ports": []`.
+- Native validation does not catch it either. `validate_graph_layouts` (`editor.rs:248-255`) checks only that an exposed port belongs to the group, not its role.
+- **Falsifier:** a GroupTemplate with `{"id":"cmp-1","type":"compressor"}` and `exposed_inputs:[{"module_id":"cmp-1","port":"in_l"}]` would produce a validated package with a connectable native input on an effect node, reported as Exact.
+- **Why it matters:** the selected patch-load law treats that endpoint as invalid; the cable path says "V1 never puts effect instances in its connectable voice graph". The plan's rules are that "Invalid effect cables/ports cannot become valid merely because they were drawn" and that equal native graph IDs "must never relax that selected source-role law".
+- **Why the tests miss it:** `full_template_source` exposes `chr-1.out_l`, which is omitted only because Chorus has no ports. The 12 built-ins only expose effect ports on Chorus and Reverb. Nothing in the tests or the corpus falsifies the role law for exposed ports.
+
+## Falsifiers that held
+
+- **Cross-role references with matching graph IDs:** cables, Script and Matrix references all check the source factory kind. For instrument targets the added `is_voice_module()` checks don't change behaviour, because Script, AudioScript and ModMatrix are voice modules and the voice graph holds only voice nodes.
+- **Single graph from the start:** `UnhostedTarget` builds one graph, `assemble` refuses any secondary node, and the instrument alias check is unchanged.
+- **Extra/changed nodes or a hosted template:**
+  - `locations` checks exact node and edge counts plus equality of each node, edge and position.
+  - `unhosted_template()` and `is_unhosted_graph()` require `Unhosted`, no source context and no output.
+  - `instrument_pair` is false for a template.
+- **Metadata repairs:**
+  - A missing `name` is `NativeDefault`, which is correct because the V1 `GroupTemplate.name` is required.
+  - Missing optional fields are `SourceDefault`, matching the V1 `#[serde(default)]` fields.
+  - Invalid values are `NativeAbsence` or `NativeDefault`.
+  - Category names match: both enums use snake_case.
+- **Name and color destinations:** both are checked against the group and emitted to `/metadata` and `/layout/groups/0`.
+- **Limits before filtering:** field, tag, module, connection and port counts are bounded before any per-row filtering.
+- **Project report bytes:** the shared tag kernel and the `parse_color` move keep the same rows in the same order.
+- **Corpus test:** it treats empty arrays and objects as leaves, accepts only exact-path rows or an Omitted row at a parent path, and validates and round-trips all 12 templates.

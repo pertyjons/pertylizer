@@ -1,15 +1,19 @@
-//! Cold host-wide file authority. No native codec or shipping adapter is defined.
+//! Cold host-wide file authority. Concrete archive and filesystem adapters remain separate.
 mod types;
 pub use types::*;
 mod lifecycle;
 pub use lifecycle::{PreparedSaveClose, PreparedSaveReplacement};
+mod root;
+pub use root::*;
+mod managed;
+pub use managed::*;
 mod publication;
 mod recovery;
 
 use super::{
     application::ApplicationService,
-    operations::{CanonicalCapture, HistoryStateId},
-    revision::{ExpectedRevision, ProjectRevision, SnapshotLifetime},
+    operations::{ApplicationCore, ApplicationLimits, CanonicalCapture, HistoryStateId},
+    revision::{ExpectedRevision, OpenInstanceRegistry, ProjectRevision, SnapshotLifetime},
 };
 use crate::snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, arc_body, bytes};
 use std::{collections::VecDeque, sync::Arc};
@@ -26,54 +30,36 @@ struct SessionState {
     lifetime: SnapshotLifetime,
     active: Option<SavePath>,
     saved: Option<(HistoryStateId, ProjectRevision)>,
+    saved_marker_validity: SavedMarkerValidity,
+    saved_publication: Option<crate::format::PublicationId>,
+    recovery_base_publication: Option<crate::format::PublicationId>,
     last_sequence: SaveSequence,
+    recovery_allocation_failed: bool,
+    recovery_seed: Option<RecoveryLineSeed>,
+    failed_recovery_seed: Option<RecoveryLineSeed>,
 }
 struct SessionSlot {
     state: Option<SessionState>,
     queue: VecDeque<PendingSave>,
 }
-struct RecoveryRow {
-    slot: RecoverySlot,
+struct RecoveryRow<B: SaveBackend> {
+    line: B::RecoveryLine,
+    head: Option<B::RecoveryHead>,
     incarnation: RecoveryIncarnation,
     owner: Option<SessionOrdinal>,
-    capture: Option<CanonicalCapture>,
-    /// True only for a head known obsolete by explicit retirement intent.
     retiring: bool,
+    inspection: bool,
     present: bool,
-    producer: Option<SessionOrdinal>,
-    sequence: Option<SaveSequence>,
-    frontier: Option<(SessionOrdinal, SaveSequence)>,
-}
-impl RecoveryRow {
-    fn cancel_retirement(&mut self) {
-        self.retiring = false;
-        self.frontier = None;
-        if self.owner.is_none() {
-            let _durable = self.capture.take();
-            self.producer = None;
-            self.sequence = None;
-        }
-    }
-    // FIFO makes the frontier condition hold in ordinary execution. This is
-    // a defensive consistency guard; exact incarnation lookup fences stale IDs.
-    fn retirement_current(&self) -> bool {
-        self.retiring
-            && match (self.frontier, self.producer, self.sequence) {
-                (Some((owner, through)), Some(producer), Some(sequence)) if owner == producer => {
-                    sequence <= through
-                }
-                _ => true,
-            }
-    }
 }
 
 #[must_use]
 pub struct SaveHost<B: SaveBackend> {
     backend: B,
+    recovery_policy: RecoveryPolicy,
     root: Arc<()>,
     limits: SaveLimits,
     sessions: Vec<SessionSlot>,
-    recovery: Vec<Option<RecoveryRow>>,
+    recovery: Vec<Option<RecoveryRow<B>>>,
     last_session: SessionOrdinal,
     last_recovery: RecoveryIncarnation,
     offer: Option<RecoveryIncarnation>,
@@ -94,6 +80,11 @@ impl<B: SaveBackend> std::fmt::Debug for SaveBuildError<B> {
 impl<B: SaveBackend> SaveHost<B> {
     pub fn new(backend: B, limits: SaveLimits) -> Result<Self, SaveBuildError<B>> {
         let storage = (|| {
+            let recovery_capacity = limits
+                .recovery_slots
+                .get()
+                .checked_add(limits.recovery_inspections.get())
+                .ok_or(SnapshotStorageError)?;
             let minimum = bytes::<Self>(1)?
                 .add(arc_body::<()>()?)?
                 .add(bytes::<SessionSlot>(limits.sessions.get())?)?
@@ -104,7 +95,7 @@ impl<B: SaveBackend> SaveHost<B> {
                         .checked_mul(limits.sessions.get())
                         .ok_or(SnapshotStorageError)?,
                 )?)?
-                .add(bytes::<Option<RecoveryRow>>(limits.recovery_slots.get())?)?;
+                .add(bytes::<Option<RecoveryRow<B>>>(recovery_capacity)?)?;
             if minimum > limits.storage {
                 return Err(SaveError::Capacity);
             }
@@ -116,8 +107,8 @@ impl<B: SaveBackend> SaveHost<B> {
                 sessions.push(SessionSlot { state: None, queue });
             }
             let mut recovery = Vec::new();
-            recovery.try_reserve_exact(limits.recovery_slots.get())?;
-            recovery.resize_with(limits.recovery_slots.get(), || None);
+            recovery.try_reserve_exact(recovery_capacity)?;
+            recovery.resize_with(recovery_capacity, || None);
             Ok((sessions, recovery))
         })();
         let (sessions, recovery) = match storage {
@@ -125,6 +116,7 @@ impl<B: SaveBackend> SaveHost<B> {
             Err(cause) => return Err(SaveBuildError { backend, cause }),
         };
         let host = Self {
+            recovery_policy: backend.recovery_policy(),
             backend,
             root: Arc::new(()),
             limits,
@@ -147,7 +139,7 @@ impl<B: SaveBackend> SaveHost<B> {
         let mut total = bytes::<Self>(1)?
             .add(arc_body::<()>()?)?
             .add(bytes::<SessionSlot>(self.sessions.capacity())?)?
-            .add(bytes::<Option<RecoveryRow>>(self.recovery.capacity())?)?;
+            .add(bytes::<Option<RecoveryRow<B>>>(self.recovery.capacity())?)?;
         for slot in &self.sessions {
             total = total.add(bytes::<PendingSave>(slot.queue.capacity())?)?;
             if let Some(state) = &slot.state {
@@ -163,12 +155,8 @@ impl<B: SaveBackend> SaveHost<B> {
                     .add(pending.intent.storage()?)?;
             }
         }
-        for row in self.recovery.iter().flatten() {
-            total = total.add(row.slot.storage()?)?;
-            if let Some(capture) = &row.capture {
-                total = total.add(capture.storage_bytes())?;
-            }
-        }
+        // Line/head backing and durable archive leases are owned by the
+        // backend's separate recovery grant, never the manual capture grant.
         Ok(total)
     }
     fn check_extra(&self, extra: SnapshotStorageBytes) -> HostResult<(), B> {
@@ -227,7 +215,12 @@ impl<B: SaveBackend> SaveHost<B> {
         let state = self.state(index)?;
         let dirty = match state.saved {
             None => DirtyState::Unsaved,
-            Some((saved, _)) if saved == current => DirtyState::Clean,
+            Some((saved, _))
+                if saved == current
+                    && state.saved_marker_validity == SavedMarkerValidity::Current =>
+            {
+                DirtyState::Clean
+            }
             Some(_) => DirtyState::Dirty,
         };
         Ok(SaveObservation {
@@ -235,8 +228,12 @@ impl<B: SaveBackend> SaveHost<B> {
             observed_state: current,
             saved_state: state.saved.map(|s| s.0),
             saved_revision: state.saved.map(|s| s.1),
+            saved_marker_validity: state.saved_marker_validity,
+            saved_publication: state.saved_publication,
+            recovery_base_publication: state.recovery_base_publication,
             dirty,
             recovery_blocked_by_offer: self.offer.is_some(),
+            recovery_allocation_failed: state.recovery_allocation_failed,
         })
     }
     pub fn active_path(&self, id: &SaveSessionId) -> HostResult<Option<&SavePath>, B> {
@@ -251,6 +248,11 @@ impl<B: SaveBackend> SaveHost<B> {
     ) -> HostResult<SaveRequestId, B> {
         let index = self.session_index(id)?;
         self.check_application(index, application)?;
+        if matches!(intent, SaveIntent::Autosave)
+            && self.recovery_policy == RecoveryPolicy::Disabled
+        {
+            return Err(SaveError::RecoveryUnavailable);
+        }
         let slot = self.sessions.get(index).ok_or(SaveError::ExpiredSession)?;
         if slot.queue.len() >= self.limits.queued_per_session.get() {
             return Err(SaveError::Capacity);

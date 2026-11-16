@@ -1,0 +1,48 @@
+ M crates/pertylizer/examples/support/v2_plan_transfer.rs
+ M crates/pertylizer/examples/v2_cpal_output.rs
+ M crates/pertylizer/src/lowering/live.rs
+ M crates/synth_engine_v2/src/host/session.rs
+ M crates/synth_engine_v2/src/host/session/transfer.rs
+ M crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/tests.rs
+ M crates/synth_engine_v2/src/host/session/types.rs
+ M crates/synth_engine_v2/src/profile.rs
+ M crates/synth_engine_v2/src/publish.rs
+ M crates/synth_engine_v2/src/recording/pcm/tests.rs
+ M crates/synth_engine_v2/src/render/migration/tests.rs
+ M crates/synth_engine_v2/src/schedule.rs
+ M crates/synth_engine_v2/src/schedule/exact.rs
+ M crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
+ M crates/synth_engine_v2/src/schedule/storage.rs
+ M crates/synth_engine_v2/src/stream.rs
+ M crates/synth_engine_v2/src/stream/crossing.rs
+ M crates/synth_engine_v2/src/stream/mixed.rs
+ M crates/synth_engine_v2/src/stream/mixed/history_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+ M crates/synth_project_v2/tests/support/owned_patch.rs
+ M crates/synth_project_v2/tests/support/owned_patch_application.rs
+ M crates/synth_project_v2/tests/support/owned_patch_cases.rs
+ M crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
+ M crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs
+?? .codex/
+?? crates/synth_engine_v2/src/host/session/transfer/storage.rs
+?? crates/synth_engine_v2/src/stream/storage.rs
+?? crates/synth_engine_v2/src/stream/storage/
+?? crates/synth_project_v2/tests/support/owned_patch_pcm.rs
+?? crates/synth_project_v2/tests/support/owned_patch_pcm_tests.rs

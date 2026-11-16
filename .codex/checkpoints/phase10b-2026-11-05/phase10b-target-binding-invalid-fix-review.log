@@ -1,0 +1,26 @@
+I found no defects in the repaired boundary. I read the code and did not run any tests.
+
+**Collector** (`mixed_targets.rs:426-455`)
+- The new code treats a slot as invalid if it belongs to another plan or its index is past the plan's note targets. The original rejected exactly those slots, with `UnrepresentableTarget { slot }` naming the same slot.
+- Only valid slots go into the capped array. There can be at most `min(events, note_targets.len())` distinct valid slots, so `insert_unique` can no longer hit its capacity before a semantic refusal. That was the reported defect.
+- The smallest invalid slot is tracked in a plain `Option`, so tracking it needs no new allocation and does not change the quote.
+- The scan still runs to the end before any expansion. A later `SetParameter`, `Controller` or `CrossingGate` event therefore still returns `UnsupportedCompiledWriter` ahead of any invalid slot, as in the original.
+
+**First-error ordering** (`mixed_targets.rs:459-473`)
+- `NoteSlot` and `PlanId` derive `Ord`, so slots compare by plan and then index, which is the order the original's `BTreeSet` used.
+- Valid slots are expanded in that sorted order. Before each one, the code returns the smallest invalid slot if it sorts earlier, and after the loop it returns that slot if one exists. Each valid slot's own expansion error therefore still wins when it sorts first.
+- When every slot is invalid, the loop is skipped and the smallest one is returned, as before.
+- A compiled-side invalid slot is still reported before the live slot is expanded.
+
+**Regression** (`admission_storage_tests.rs:479-529`)
+- It reproduces the reported trigger. `controller_plan()` has one note target, so capacity is 1, and the stream contains `live`, then the `usize::MAX` slot, then the slot at index `len`. Before the fix, the second distinct insert would have returned a capacity error.
+- It checks that the lowest invalid slot is picked by sort order, not by event order: the larger slot appears first in the stream.
+- It uses a live slot that is also invalid but sorts higher, which shows the compiled-side failure comes first.
+- With a `SetParameter` added at index 6, it checks that `UnsupportedCompiledWriter` wins over both invalid slots.
+- Both cases are checked against the frozen original through `compare`, including recovery of the original inputs.
+
+**Coverage note (not a defect):** no test reaches the in-loop branch where an invalid slot sorts before a valid one. Admitted streams don't seem able to produce that case:
+- an out-of-range slot from the same plan always sorts after every valid slot;
+- keyed and exact admission already reject a slot from another plan.
+
+The branch only guards against that case and matches the original's behaviour.

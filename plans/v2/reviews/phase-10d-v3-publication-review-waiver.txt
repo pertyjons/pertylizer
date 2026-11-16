@@ -1,0 +1,28 @@
+Fresh-context same-family review waiver
+
+Scope: native V3 publication schema, archive metadata, SaveHost witness custody,
+manual writer entropy boundary, recovery exclusion, managed replacement,
+repository-local consumers, tests and active format specification.
+
+Claude was unavailable due to its usage limit (exit 1; see the adjacent
+review-unavailable receipt). Separate fresh-context readers reviewed the frame
+and final implementation without editing or delegating. These are same-family
+waiver reviews, not qualifying cross-family independent reviews.
+
+Frame finding: unconditional invalidation after a directory-sync failure would
+incorrectly invalidate the incumbent source when Save As or Export Copy targets
+a distinct file. The frame was corrected to invalidate only replacement of the
+active file. The focused reread found no remaining blocking contradiction.
+
+Final implementation reader result:
+No blocking defects found in the declared V3 witness slice and associated tests.
+
+The complete repository gate was pending when the implementation was read.
+This waiver cannot authorize a main merge or release. Any commit containing
+this slice must name the waiver and why Claude was unavailable.
+
+Subsequent qualification: after the usage limit reset, Claude completed the
+independent read recorded in phase-10d-v3-publication-independent-review.txt.
+That cross-family read supersedes this V3 slice's waiver. The earlier waiver
+remains here as a historical record; unrelated prior service repairs retain
+their own review requirements.

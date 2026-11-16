@@ -1,0 +1,50 @@
+I found one blocker and three false or inaccurate statements. P1, P2, P4 and P7, the stage list, and the empty-container boundary all hold against the code.
+
+## Blocker
+
+**Rule 5's contradiction check would refuse conversions whose rows are correct and deliberate.**
+
+The frame says to "reject any leaf with both an omission and a transfer disposition", and it counts Normalized as a transfer. But several existing project emitters write an Omitted row and a Normalized row on the same leaf on purpose:
+
+- **Mod Grid script knobs:** `mod_grids/scripts.rs:260-283` writes `Normalized{ScriptParameter, SourceNumeric|SourceType}` and `Omitted{SourceIgnored}` on every kept knob. `tests/project_mod_grids.rs:952-969` asserts both rows for every key.
+  - **Falsifier:** run that Mod Grid script fixture through complete conversion. The rule as written refuses it.
+- **Sidechain:** in `sidechain.rs:103-115` with `:207-209` and `:228-240`, an unresolved `sidechain_source_id` produces `Normalized{NativeAbsence}` plus `Omitted{InvalidValue|InvalidIdentity|DependentOmission}`.
+  - **Falsifier:** `"sidechain_source_id": "x"`, or an ID that names an omitted instrument.
+- **Root fields:** `complete/root_fields.rs:198-231` does the same for `active_instrument_id`.
+  - **Falsifier:** `"active_instrument_id": "x"`.
+
+The implementer cannot resolve this without new requirement text:
+- **Classify by reason:** treat `NativeAbsence`/`NativeDefault` as "not a transfer". That is the reason-based classification rule 3 forbids, and the frame doesn't say the ban covers coverage only.
+- **"Repair it at the emitter":** delete one of the two rows.
+  - Deleting the Omitted row loses the original-value loss record that ADR-0102 requires.
+  - Deleting the Normalized row loses the native destination.
+  - The knob pair pairs a real value transfer with SourceIgnored, so it isn't an error either way.
+
+The frame has to say which pairs of rows count as contradictions before this rule is implementable. The review's P5 falsifier ("any corpus leaf with both kinds of row") is false for the same reason.
+
+## False or inaccurate statements (not blocking)
+
+1. **Which reason descendants get is only specified for one case.** Rule 5 gives DependentOmission only to descendants "omitted because their enclosing value was rejected", and forbids copying UnknownField or InvalidIdentity.
+   - It says nothing for descendants of ancestors that were omitted but not rejected: UnknownField, SourceIgnored, UnsupportedKind, MissingAsset.
+   - **Falsifier:** an object-valued unknown root field such as `"future": {"a": 1}`. `root_fields.rs:70-77` records `/future` as UnknownField, and the frame gives no reason for `/future/a`.
+   - ADR-0102:60-63 and :76 do support reading "dependent omission" as "omitted because the owner was omitted", so a broad reading of "rejected" fills the gap.
+   - Separately, the control wording "descendant reasons that falsely describe their ancestor" says the opposite of P3. The falsifier is a descendant reason that is true of the ancestor but false of the leaf. A control written to the frame's text would test the wrong thing.
+
+2. **"The independent reader … did not author the constraints above" (line 135) is false in part.** Rule 10's list (empty module parameters, `metadata.json` pools, positional records, absent native array fields) is copied from the review's section 3. Rule 5's DependentOmission choice is the reader's own P3 suggestion. Under the review protocol's item 2, the consultation reader can't independently review those two constraints.
+
+3. **"Changes the application service behavior for any previously admitted user input" (lines 107-110) overstates the reach.**
+   - `synth_project_v2` is only a dev-dependency of `pertylizer` (`crates/pertylizer/Cargo.toml:161-168`), and `crates/pertylizer/src` never references it. No shipping path reaches `ImportOpenJob`.
+   - What changes is the behaviour of a public crate API (`authoring/save/root/import.rs:34-49`). Review P6's "product import path" has the same overstatement.
+   - The gate choice is still right: import admission plus a public API means the core gate and an independent review. Coverage is adequate too: the 28-file corpus runs under `cargo test --workspace` (`best_effort_corpus.rs:207,279`; the files are in `assets/examples/projects`), and `synth_project_v2` has no feature-gated source code.
+
+## What holds against the code
+
+- **P1:** `report/captured.rs:120-149` counts every row whose origin isn't Creation or LibraryAnchor, including rows with no origin.
+- **P4:** `report.rs:814-841` has no root guard. At pointer `""` the expansion prefix is `/`, so an Omitted there expands over every leaf.
+- **Empty containers under an omitted ancestor:** the expansion and the leaf index both include empty containers (`source.rs:279-316`), so they get covered.
+- **P7:** `complete.rs:113-115` returns an ordinary report.
+- **Order of checks:** `finish()` runs, then `verify_candidate`, then the allocation commit (`complete.rs:162-164`).
+- **Stage list:** rule 6 matches the `Traces` struct (`complete.rs:117-132`), and automation is joined through `with_automation` (`complete.rs:382`).
+- **Empty-container boundary:** rule 10 stops for approval when no honest existing disposition fits, rather than claiming one always does.
+
+I made no edits and delegated nothing.

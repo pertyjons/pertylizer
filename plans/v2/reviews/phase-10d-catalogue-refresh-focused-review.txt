@@ -1,0 +1,14 @@
+**I found no defects in the two-hash `catalogue.json` refresh.** The `patch_bridge.rs` change is test-only, and the baseline-visibility limit from the earlier review is now resolved. I only read files; I didn't edit anything, delegate, or run anything.
+
+**The baseline limit is resolved.** The status line for `patch_bridge.rs` is ` M` and the staged section is empty. That means the index matches HEAD for this file, so the unstaged diff is effectively a diff against HEAD. It has one hunk (`@@ -937,6 +937,44 @@`) that only adds lines: 38 new lines and no removed or altered context. All of them go inside `mod tests` (`crates/pertylizer/src/gui/patch_bridge.rs:934-936`, `#[cfg(test)] #[allow(clippy::unwrap_used)] mod tests {`), between `use synth_core::ModuleCategory;` and the existing `fn descriptor`. No non-test code in the GUI restore path changed, so the refresh doesn't hide a production change.
+
+**The new hash is tied to the bytes on disk.**
+- `frozen_data_matches_actual_constructors_descriptors_and_source_hashes` (`crates/synth_project_v2/tests/legacy_catalogue.rs:227-234`) re-hashes every `source_hashes` key from the current file, recomputes `source_revision`, and requires the result to match the committed `catalogue.json` byte for byte.
+- That test isn't ignored. Your reported ignored tests are the two regeneration controls, so it was part of your 1667-test pass, and the `86664760…` / `4481f65e…` pair matches the current file.
+- `Catalogue::builtin()` (line 235) also loaded successfully in that pass.
+
+**No other drift is hiding.** The generator's scope (`legacy_catalogue.rs:125-146`) doesn't include any of the other paths modified in the session's worktree (`synth_project_v2/**`, `synth_engine_v2/**`, `pertylizer/src/io/atomic.rs`, `pertylizer/tests/**`). A search of `catalogue.json` confirms none of those paths appear as hash keys. Any changed in-scope file would have produced its own hash change, and only `patch_bridge.rs` changed.
+
+**Table meaning is unchanged.** The diff touches only `source_hashes` for `patch_bridge.rs` and `source_revision`. Module, parameter and port data come from `Legacy`, which doesn't depend on `pertylizer`.
+
+**A gap outside this scope:** none of the results you reported covers the `pertylizer` package, so the new witness test hasn't been shown to compile or pass. The APIs it calls do exist with matching signatures: `SynthSession::has_module`, `SynthSession::module_descriptor`, `SynthSession::apply_patch` and `populate_editor_from_patch`. Before committing, run whatever gate covers the `pertylizer` change (at least `cargo test -p pertylizer`).

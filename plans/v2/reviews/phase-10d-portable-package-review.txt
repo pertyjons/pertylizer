@@ -1,0 +1,28 @@
+I found **no blockers**. I read the code and the tests but didn't run anything, so I can't say whether the tests, Clippy or fmt pass. I changed nothing and did not delegate any of the review.
+
+## What holds
+
+- **Only validated input gets in.** `prepare_portable_package` takes a `ValidatedPackage` (`standalone/portability.rs:98-103`). The `compile_fail` doctest passes a `PresetCandidate`, and its imports resolve, so the only compile error it can hit is that type mismatch. The new `into_parts` methods are `pub(super)` (`validation.rs:53,83`), so they're only reachable inside `standalone`.
+- **The order is right.** The input is first encoded under the caller's `FormatReadLimits` (`:106`). This checks the original JSON member, the asset records and each asset's length, including the original blob. Then the code counts the actual report records, checks them against `report_limit`, and only then calls `try_reserve_exact` (`:117-132`). Mutation happens after that, on the owned body. The output is validated again and encoded again under the same limits (`:149,159,162`). The Preserve path and the no-change path return the input package, which was already checked.
+- **Asset closure is exact and leases stay strong.** `referenced_snapshot` clones the same `Arc`s (`assets.rs:592-610`). Re-validating the body rejects any extra asset (`validation.rs:319-321`) and any missing reference.
+- **Seed and context handling is right.** A known seed or a known "unseeded" value becomes `Redacted`. An existing `Redacted` value or an absent context adds no report record (`:170-175`). Inherited tuning and glide, the allocation namespace and identities, PCM, graphs, layouts and authored text are not touched.
+- **The report holds no private values.** `PackageProvenanceRedaction` and `ProvenanceRedaction` hold only sample IDs and asset fingerprints, and neither type is `Serialize`. The order is canonical sample order, then the path hint before the original blob, then seed provenance. Sample order is canonical because `SamplingData::new` sorts samples (`sampling.rs:956`).
+- **No new authority or format meaning.** Nothing touches a file, owner, saved marker or project. The only schema value used is the existing `SourceSeedProvenance::Redacted`.
+- **The project-export extraction keeps its behaviour.** I can't diff against the earlier version, because `sampling/portability.rs` isn't in HEAD. Instead I checked it against the order in the prior review, which still holds:
+  1. A conservative preflight sized for `2×N` report records.
+  2. `sampling.validate` against the original references, before anything is removed.
+  3. Reserve `2×N`, run the shared redaction helper, select assets and validate the document.
+  4. Charge the retained output.
+
+  `source_redaction_count` is not used on the project path. The helper destructures `SampleAsset` and `SampleSource` field by field and matches every `SampleOrigin` variant, so it still covers every field. The line numbers cited in the prior review shifted only by the size of the extracted loop.
+
+## Optional findings (non-blocking)
+
+1. **The plan document's status lines are out of date.** The header (`phase-10d-standalone-package-work.md:3-6`) and the checkpoint footers (`:221-223, :269, :313, :359`) still list "privacy/export" as entirely open. Once this slice passes its gates, record that the package image is implemented and reviewed, while project extraction, archive I/O and product integration stay open.
+2. **One sentence in the frame is slightly too broad.** Line 390 says "The output is revalidated". When nothing changes (Preserve, or Redact with zero carriers), the code returns the already-validated input without validating it again. That's correct, but the sentence could say so.
+3. **A refusal consumes the caller's package.** On `ReportLimit`, `Format` or a later error, the `ValidatedPackage` is dropped. That's consistent with "the caller admits cloning separately", but returning the input package with the refusal would save a clone. This is an ergonomics point, not a contract hole.
+4. **Test gaps:**
+   - The asset-limit test (`portable_package.rs:271-276`) matches any `AssetRead` without checking that the failing asset is the original rather than the PCM.
+   - The JSON-limit test (`:481-484`) matches any `Error::Format(_)` without checking that the limit hit was the JSON-bytes one.
+   - Nothing exercises a refusal from the output-side check at `:162`. The code has that check, but no test reaches it. One example: if an empty `path_hint` of `Some("")` is admissible, redacting it to `null` makes the JSON 2 bytes larger.
+   - The doc comment on `PackageProvenanceRedaction` notes that the report keeps the content fingerprint of a removed original. That matches the project-export decision, and no test pins it.

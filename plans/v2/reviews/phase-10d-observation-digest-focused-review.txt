@@ -1,0 +1,31 @@
+I found one defect in the proposed acceptance and one smaller wording gap. The five code and wording repairs check out. I only read the files; I didn't run the test, `cargo fmt`, or any gate.
+
+## Defect: the NOW.md row drops the "before the digest is used" condition
+
+- **What changed:** the original P05-R002 rule in `plans/v2/NOW.md` said the guard must hold "before the digest is used for round-trip or migration checks". The new rule leaves that condition out.
+- **The condition has already been missed.** `SemanticProjectDigest` is already used for round-trip checks without this guard:
+  - `crates/synth_project_v2/tests/format.rs:44-57, 302-304`
+  - `crates/pertylizer/tests/support/native_archive/tests.rs:61-63`
+  - `crates/synth_project_v2/tests/fixtures/serialization_probe/src/tagged_tuning.rs:41-43`
+- **The other documents disagree with the new row:**
+  - `master-plan.md:1317-1319` still states the rule as current ("before that digest is used for anything") and doesn't record that it was missed.
+  - `phase-10d-work.md` admits that "initial digest-only round-trip component tests" exist but doesn't call this a missed condition.
+- **Why it matters:** the condition still has a job going forward. It should stop the digest being used for any migration or V1→V2 conversion check, or any production use, until the guard qualifies. Dropping it narrows the original obligation.
+- **Needed:** keep the condition for future uses and record plainly that the existing round-trip tests came before the guard.
+
+## Minor: FFT frames are missing from the successor gates' lists
+
+ADR-0027 clause 2 forbids six kinds of runtime data in the project: sample buffers, FFT frames, subscriber lists, freeze snapshots, meter peaks and connection state. The new 10E bullet (`master-plan.md:2423-2424`) and Phase 11 bullet (`:2525-2526`) list only buffers, peaks, freeze snapshots, subscribers and connections. Both cite the ADR, so nothing is actually dropped, but the spectrum analyzer's FFT frames should be named alongside the rest.
+
+## Checked, no defect
+
+- **Structural vs. dynamic wording:** `phase-10d-work.md` now bases the no-mutation claim on the code structure. It calls the owner JSON, revision and digest checks "literal assertions" and no longer lists them as independent ways the test can fail. That fixes the earlier finding 1.
+- **Analyzer field pins:** the patterns without `..` match all four `definition!` structs exactly (`native.rs:91-106`, all `pub`, none `#[non_exhaustive]`). The test checks that the saved body round-trips exactly. The runtime-field probes are well-typed JSON. `checked == 4` matches the fixture case names (`native_configurations.rs:9-18`).
+- **Tap data:** `tap_matches_output` compares the readback bit for bit with the last `frames` samples of the same driver's output. It runs for the keeping-up, saturated (last 4·Q) and reopened subscribers. Since observed output must also match the baseline bit for bit, a reopened store that received only zeros now fails.
+- **Same-path control:** an unchanged `candidate().validate()` reproduces both the digest and the bytes (`:346-352`) before the authored gain change is asserted.
+- **Oscillator projection:** the pattern lists all 16 fields of `OscillatorDefinition` (`graph.rs:37-54`) with no `..`. Every setting the fixed sine ignores is checked to be neutral or default.
+- **Successor gates:**
+  - The 10E and Phase 11 bullets and the Part III classification tests now name opening, consuming, saturating and closing a subscription. They check project bytes, digest, revision, plan and audio, before the consumer is enabled.
+  - The original Phase 11 exception for edits to a persisted analyzer node is kept.
+  - Nothing claims GUI or OSC is implemented.
+  - REV-P05 (`phase-05-exit-review.md:69`) does leave actual GUI/OSC integration to later phases, so citing it is accurate.

@@ -5,7 +5,7 @@ use crate::{
     schema::json::Strict,
 };
 use thiserror::Error;
-mod preflight;
+pub(crate) mod preflight;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
@@ -18,18 +18,18 @@ impl CanonicalJsonBytes {
         self.0
     }
 }
-/// Maximum container nesting; zero refuses every document, 64 is the hard cap.
+/// Maximum container nesting; zero refuses every document, 128 is the hard cap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
 pub struct CanonicalJsonDepth(usize);
 impl CanonicalJsonDepth {
-    pub const MAX: Self = Self(64);
+    pub const MAX: Self = Self(128);
     pub const fn get(self) -> usize {
         self.0
     }
 }
 #[derive(Debug, Clone, Copy, Error)]
-#[error("canonical JSON depth limit must be at most 64")]
+#[error("canonical JSON depth limit must be at most 128")]
 pub struct CanonicalJsonDepthError;
 impl TryFrom<usize> for CanonicalJsonDepth {
     type Error = CanonicalJsonDepthError;

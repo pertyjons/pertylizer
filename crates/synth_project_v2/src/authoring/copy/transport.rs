@@ -25,7 +25,7 @@ impl CopyContext {
         clock: TransportClockCopy,
     ) -> Result<Transport, CopyModelError> {
         bindings.check_plan(self)?;
-        let source = &self.source.document().data().transport;
+        let source = &self.source.project()?.data().transport;
         let Transport {
             default_tempo: _,
             tempo_changes: _,

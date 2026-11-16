@@ -1,11 +1,11 @@
-# SPEC: Project Format V2 Envelope and Assets
+# SPEC: Project Format V3 Envelope and Assets
 
 | Field | Value |
 |---|---|
 | Status | Current |
 | Phase | 0B/10D |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-26 |
+| Last reviewed | 2026-11-12 |
 | Based on | ADR-0016, ADR-0017, ADR-0014, ADR-0035, ADR-0102 |
 | Invariant prefix | FORMAT |
 | Supersedes | — |
@@ -13,13 +13,13 @@
 
 ## Scope
 
-Native V2 container, strict envelope dispatch, canonical asset bytes, bounded
+Native V3 container, strict envelope dispatch, canonical asset bytes, bounded
 decoding and separate best-effort V1 project conversion.
 
 ## Non-goals
 
 No complete canonical document field schema or production reader/writer implementation. 10A owns the closed
-document schema; 10D must implement it before a V2 file can be accepted.
+document schema; 10D must implement it before a native V3 file can be accepted.
 
 ## Terminology and accepted decisions
 
@@ -29,6 +29,9 @@ input with their own original meanings.
 
 The accepted ADRs in Based on own rationale; this specification owns the current
 contract. Acceptance of a specification is not implementation qualification.
+The [approved native V3 publication change](../phase-10d-recovery-publication-proposal.md)
+owns the explicit publication-metadata determinism exception and native V2
+rejection. Recovery cache qualification remains separate from this envelope.
 
 ## Invariants
 
@@ -39,25 +42,35 @@ contract. Acceptance of a specification is not implementation qualification.
    traversal segments or undeclared files. ZIP64 is allowed within trusted read
    limits; no automatic extraction into arbitrary filesystem paths. Write fixed
    DOS timestamp 1980-01-01 00:00:00 and no comments/platform metadata. Semantic
-   determinism requires identical decoded content/canonical asset bytes, not
-   identical compressed bytes across DEFLATE-library versions.
+   determinism covers authored document and canonical asset bytes, excluding
+   publication metadata. Each actual manual Save, Save As or Export Copy mints
+   a fresh OS-random publication identity before replacement; entropy failure
+   refuses without replacing the destination. One attempted publication retains
+   its identity across temporary-file retries. Encoding fixed content with a
+   fixed supplied identity remains deterministic, but compressed bytes need not
+   be identical across DEFLATE-library versions. The semantic project digest
+   excludes publication metadata. This is the approved native V3 exception;
+   native V2 is refused rather than assigned new meaning.
 2. **FORMAT-INV-002** — `project.json` is UTF-8 JSON with exactly required root
-   fields `format`, `version`, `document`, `assets`. Format is
-   `pertylizer-project`; version is integer 2. Document is the closed canonical
+   fields `format`, `version`, `publication`, `document`, `assets`. Format is
+   `pertylizer-project`; version is integer 3. Publication is exactly 64 lowercase hexadecimal digits
+   encoding a 256-bit OS-random file-publication identity. It is required and
+   is not an authored entity, timestamp or ordering counter. Native version 2
+   explicitly refuses without conversion. Document is the closed canonical
    10A schema, not an arbitrary object bag. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly
    optional, non-finite/out-of-domain numbers and unknown versions before document
    decode. Optional fields are explicit in their owning schema, never implicit
-   defaults for required fields. Before V2-only archive member checks, inspect
-   bounded `project.json` dispatch fields: the V2 format tag/version selects this
+   defaults for required fields. Before native-only archive member checks, inspect
+   bounded `project.json` dispatch fields: the V3 format tag/version selects this
    decoder, a declared V1 envelope selects the separate converter, and ambiguous
-   or unknown envelopes refuse. Never feed V1 members through V2's exact-entry
+   or unknown envelopes refuse. Never feed V1 members through V3's exact-entry
    check first. For non-ZIP input, a bounded UTF-8/JSON dispatch read selects only
    the explicitly declared V1 project, patch, group-template or recovery input
    contract requested by that import/open operation. Unknown or ambiguous JSON
-   refuses; it never becomes native V2. An extension is only a picker hint.
+   refuses; it never becomes native V3. An extension is only a picker hint.
    Writers sort unordered keys/maps; authored arrays
-   retain order. Native readers do not accept V1 as V2 or guess from extension.
+   retain order. Native readers do not accept V1 as V3 or guess from extension.
 3. **FORMAT-INV-003** — Asset records have exactly required fields `id`, `path`,
    `byte_length`, `encoding`. ID is `sha256:` followed by 64 lowercase hex digits
    of the exact uncompressed canonical bytes. Length is a checked nonnegative
@@ -89,10 +102,10 @@ contract. Acceptance of a specification is not implementation qualification.
    their own limits. Platform address-space/allocation failure is also refusal.
 6. **FORMAT-INV-006** — Decode/convert/validate/open are separate phases over
    immutable input. V1 project import is one-way best-effort conversion into
-   native V2, under [ADR-0102](../decisions/ADR-0102-best-effort-v1-project-import.md).
+   native V3, under [ADR-0102](../decisions/ADR-0102-best-effort-v1-project-import.md).
    Recognize ProjectFile 1.0 and 1.1 as read by the pinned current V1 loader;
    refuse unknown versions/discriminators, malformed/duplicate input and trusted
-   resource-limit violations. Native V2 decoding remains strict.
+   resource-limit violations. Native V3 decoding remains strict.
    Preserve supported authored values and ownership, including both gain stages,
    all sends and valid editing-only content. A missing native execution law is
    diagnosed, never implemented by a V1 runtime compatibility mode.
@@ -117,7 +130,7 @@ contract. Acceptance of a specification is not implementation qualification.
    playback disabled. APP-INV-005 still governs previous-runtime retirement,
    new-instance publication and failed transition; old audio never plays under
    a new document. Original source paths are never implicit save destinations.
-   Every import is a new untitled unsaved V2 document; explicit Save As/export
+   Every import is a new untitled unsaved native document; explicit Save As/export
    may select any path, including the source, under ordinary host overwrite policy.
    Keep the immutable conversion report and source as session/job data for the
    opened import lifetime, available for inspection/export. Native saves do not
@@ -131,7 +144,15 @@ contract. Acceptance of a specification is not implementation qualification.
    failures; preserve the previous valid file on pre-replacement failure. If a
    post-replacement durability step fails, report the replacement/durability
    outcome explicitly and keep the saved marker unchanged; never claim the old
-   bytes survived a completed replacement. Recovery uses the same canonical
+   bytes survived a completed replacement. The unchanged marker is historical:
+   if replacement affected the active destination (including an alias), invalidate
+   its authority for dirty state and clean close. Undo/redo and history trimming
+   cannot restore that authority; a later successful manual Save/Save As establishes
+   a current marker for its resulting active destination, as does an explicit
+   validated load. Export Copy and autosave do not restore marker authority.
+   Failure at a distinct Save As/Export Copy
+   destination does not invalidate the untouched active file's marker.
+   Recovery uses the same canonical
    container/assets with a separate versioned recovery association sidecar outside
    the native archive, never an undeclared ZIP member.
    GC cannot release assets retained by current/history/recovery/job snapshots.
@@ -185,3 +206,13 @@ No unresolved choice blocks this envelope contract. 10A supplies the complete do
 examples. 10C/10D implement history/GC/recovery records and platform replacement tests before enabling those
 consumers. New standalone patch/template exports require their own closed versioned schemas; V1 export API
 changes outside recorded approvals remain gated.
+
+## Conversion diagnostic export
+
+The [version 1 report export contract](../phase-10d-report-export.md) defines the
+10D candidate inspection/export shape. It has no native persistence or report
+reader authority; ADR-0102 still governs complete conversion and publication.
+
+The additional [version 2 report contract](../phase-10d-report-export-v2.md)
+provides explicit intermediate native values and typed key-order changes through
+an independently selected builder. Report version 1 remains unchanged.

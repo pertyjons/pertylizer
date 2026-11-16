@@ -1,0 +1,70 @@
+I found 5 blocking contract holes and 4 smaller defects. In its current form, this design can't support full V1 project and asset conversion.
+
+**Context:** the only V1 inputs that have supporting members are ZIP bundles (`crates/pertylizer/src/bundle.rs:1-12`). A bundle holds `project.json`, `metadata.json` and `samples/<SampleId>.wav`. Plain JSON V1 projects have no samples, because a non-empty sample library forces a bundle save (`project_apply.rs:1153-1155`). The repository corpus includes one bundle, `assets/examples/projects/echoing.ptz.zip`. The findings below are measured against that reader.
+
+## Blocking
+
+**1. Nothing binds a JSON declaration to a member, and "complete capture" is undefined.**
+- The design rules that a source coordinate never resolves against a different member. It never records which member satisfies which V1 declaration.
+- In V1, a Sampler's `sample_select` ID becomes a member name through a loose parse (`bundle.rs:230-248`):
+  - `samples/01.wav` and `samples/1.wav` are distinct safe keys but alias the same SampleId.
+  - Rust's `u64::from_str` also accepts a leading `+`, so `samples/+1.wav` is a third alias.
+  - Among aliases, the one later in ZIP archive order wins (`add_with_id` at `bundle.rs:279`).
+- The capture is "sorted by exact source key", so archive order is discarded. The converter therefore cannot reproduce the pinned V1 loader's choice, and the report cannot show which bytes it chose.
+- The "source-key substitution" falsifier tests only coordinate resolution. Attaching plausible but wrong bytes under a valid key still passes.
+- "Complete" never says complete relative to what. If the host reads entries with `by_name`, duplicate ZIP entries never reach the capture, so the duplicate-key refusal cannot fire.
+- Entries V1 skips (`samples/foo.wav`, `samples/0.wav`, directory entries) can be silently left out or can refuse the whole capture, depending on host choice. Directory entries have an empty final component.
+- Member provenance is unconstrained. A host could add sidecar files that V1 never reads, which is version guessing under ADR-0102. Host-chosen names then appear in the exported header, which is a privacy exposure.
+
+**2. The design doesn't say who decides a member's kind, and malformed or missing supporting JSON has no defined outcome.**
+- V1 reads `metadata.json` with `serde_json::from_str(..).ok()` (`bundle.rs:206`). A malformed or duplicate-key metadata file is silently ignored and the samples still load.
+- Under this design, that same file either refuses the whole capture or gets registered by the host as `blob`. The second path is exactly the "misidentified original bytes" falsifier, but nothing detects it because the host picks the kind.
+- Older bundles have no `metadata.json` at all (`bundle.rs:200`). The only rule for missing members is "report against their existing JSON declaration". No declaration of `metadata.json` exists, so every resulting default for name, root note, loop and crop has no admissible source location. `missing_member` requires the parent object to exist (`source.rs:136-142`).
+
+**3. Blob rows have no allowed-action rules, which allows false exactness claims.**
+- Native samples store canonical decoded PCM (`assets.rs:3`, `SampleAsset.pcm` at `sampling.rs:580`), not the WAV bytes.
+- V1 decoding applies its own transforms:
+  - 16-bit integer samples are divided by `i16::MAX` (32767).
+  - 24-bit samples are divided by 8388607.
+  - Other formats are skipped (`bundle.rs:320-344`).
+- Nothing stops an `Exact` row from a blob root to a Sample entity. That would claim an exact authored-value transfer for a decode-dependent conversion.
+- There is no destination for the resulting `pcm` asset ID. Losses inside a WAV (format, bit depth) can only be placed at the root pointer, with no reason distinguishing them.
+- The design's statement that it doesn't claim decoded provenance doesn't constrain what rows may assert.
+
+**4. Logical Script identity is optional, so positional misattribution is still accepted in version 3.**
+- `NativeFieldPath` accepts any pointer with two or more slashes (`report.rs:137-149`). `SnapshotField` accepts any non-empty pointer.
+- A version 3 row can therefore target `/script/parameter_state/values/0/value`.
+- `values` is sparse and sorted by ID (`script_parameters.rs:80`), so position 0 is the lowest stored ID, not ID 0. A row meant for parameter 0 resolves to another parameter's value and the builder accepts it.
+- Scripts in Mod Grid modules aren't in the builder's `nodes` map (`report.rs:602-612` uses only `dsp_graph_captures`). The only other way to reach them is a positional snapshot pointer.
+- The design adds the logical destination but never makes positional pointers into Script parameter state unrecordable in version 3.
+
+**5. Absent Script values resolve to `null` under every action, not just native absence.**
+- Absence means "source default at preparation" (`script_parameters.rs:54`). That depends on the Script source compiled at preparation time; it is not a stored value.
+- `record_checked` constrains only `NativeAbsence` (`report.rs:714-723`).
+- `Exact`, `ValueChange` and `Normalized{SourceDefault|NativeDefault}` rows targeting an absent parameter all pass with `native_json: "null"`. An `Exact` row there claims an authored value transferred into absence. The design adds no rule restricting actions on a null-resolving Script destination.
+
+## Contract holes and asymmetries
+
+**6. The "captured original bytes" claim can't be enforced.**
+- `SourceDocument::decode` takes `Arc<str>` (`source.rs:100`), and `source_sha256` digests `text()` (`report.rs:619`). Converting bytes to a string happens outside the capture, so lossy decoding or BOM stripping by the host yields a digest of transformed bytes.
+- For ZIP members, "original" could mean the stored compressed bytes or the decompressed bytes; the design doesn't say.
+- The design doesn't distinguish a read, CRC or I/O failure from an absent member. A failed read can therefore become a reported `MissingAsset` omission. That conflicts with ADR-0102's missing/corrupt distinction and with CLAUDE.md's rule against discarding I/O results.
+
+**7. The cumulative bounds have gaps.**
+- The primary `SourceDocument` is built before any capture exists, under its own `SourceLimits`. The design doesn't define the admission order, so the primary's index grows outside the "remaining budget" rule it claims to cover.
+- Member name bytes aren't counted in any capture bound.
+- Host reads and decompression happen before admission and are unbounded. `assets.rs:4-5` acknowledges that external readers must enforce this. The "cumulative budget bypass" falsifier therefore can't be tested at the point where memory is actually spent.
+
+**8. The exact wire contract leaves gaps that exact-byte golden tests need closed.**
+- It doesn't say whether `project` appears in `source_members`.
+- It doesn't give the position of `source_members` within the header.
+- The wire type of `parameter` is unstated; `ScriptParameterId` serializes as a decimal string (`scripts.rs:47`).
+- "Source/member mismatch" is listed as a blocking failure but never defined.
+- It doesn't say whether `Project` or `project/x` count as aliases of the reserved key.
+
+**9. Failure poisoning is narrower than the falsifier it claims to satisfy.**
+- The falsifier is "a report finishing after failed capture/record", but only `record` and the capture builder poison.
+- `value_evidence` (`report.rs:549`) returns errors without setting `failed`, and depends on callers using `reject`.
+- Host-side read failures never reach any builder (see 6).
+
+Version 1 and 2 output stays unchanged in principle, as long as the new header field and per-entry field are emitted only for version 3. The signed-zero handling and the Script history traversal look sound: the existing `for_each_script` covers DSP graphs, ModMatrix children and Mod Grid modules, and Note Grid Script has no parameter state.

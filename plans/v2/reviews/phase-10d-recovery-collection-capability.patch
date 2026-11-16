@@ -1,0 +1,139 @@
+--- a/crates/pertylizer/src/io/native_recovery.rs
++++ b/crates/pertylizer/src/io/native_recovery.rs
+@@ -66,6 +66,19 @@
+     NoCapture,
+ }
+ 
++/// Collection failures preserve whether a replacement head is already durable.
++#[derive(Debug, thiserror::Error)]
++pub(crate) enum CollectionFailure {
++    #[error(transparent)]
++    Unconfirmed(#[from] RecoveryError),
++    #[error("recovery head is durable but obsolete archive cleanup failed: {source}")]
++    Cleanup {
++        confirmed: Box<ObservedHead>,
++        #[source]
++        source: RecoveryError,
++    },
++}
++
+ /// One independent lifetime lock. Dropping it releases the kernel claim.
+ /// The coordination file is never unlinked by this implementation.
+ pub(crate) struct LineClaim {
+@@ -666,9 +679,23 @@
+         &self,
+         claim: &LineClaim,
+         observed: &ObservedHead,
++    ) -> Result<ObservedHead, CollectionFailure> {
++        let _operation = self.operation()?;
++        let path = self.check_head(claim, observed)?;
++        let confirmed = self.confirm_collection(&path, observed)?;
++        match self.remove_obsolete_archives(&path, &confirmed) {
++            Ok(()) => Ok(confirmed),
++            Err(source) => Err(CollectionFailure::Cleanup {
++                confirmed: Box::new(confirmed),
++                source,
++            }),
++        }
++    }
++    fn confirm_collection(
++        &self,
++        path: &Path,
++        observed: &ObservedHead,
+     ) -> Result<ObservedHead, RecoveryError> {
+-        let _operation = self.operation()?;
+-        let path = self.check_head(claim, observed)?;
+         let mut confirmed = observed.0.clone();
+         if let HeadState::Live {
+             capture,
+@@ -677,7 +704,7 @@
+             ..
+         } = &mut confirmed.body
+         {
+-            let decoded = self.decode_head(&path, &observed.0)?;
++            let decoded = self.decode_head(path, &observed.0)?;
+             let DecodedArchive::Native {
+                 document, assets, ..
+             } = decoded
+@@ -685,14 +712,21 @@
+                 return Err(RecoveryError::Integrity);
+             };
+             let next = ArchiveLocation::generate()?;
+-            let actual = self.write_archive(&path, next, &document, &assets, *capture)?;
++            let actual = self.write_archive(path, next, &document, &assets, *capture)?;
+             if actual != *expected {
+                 return Err(RecoveryError::Integrity);
+             }
+             *location = next;
+         }
+-        self.write_head(&path, Some(&observed.0), &confirmed)?;
+-        for entry in fs::read_dir(&path)? {
++        self.write_head(path, Some(&observed.0), &confirmed)?;
++        Ok(ObservedHead(confirmed))
++    }
++    fn remove_obsolete_archives(
++        &self,
++        path: &Path,
++        confirmed: &ObservedHead,
++    ) -> Result<(), RecoveryError> {
++        for entry in fs::read_dir(path)? {
+             let entry = entry?;
+             let name = entry.file_name();
+             let Some(name) = name.to_str() else {
+@@ -704,7 +738,7 @@
+             let Ok(location) = ArchiveLocation::parse(token) else {
+                 continue;
+             };
+-            if matches!(confirmed.body, HeadState::Live { location: selected, .. } if location == selected)
++            if matches!(confirmed.0.body, HeadState::Live { location: selected, .. } if location == selected)
+             {
+                 continue;
+             }
+@@ -714,8 +748,8 @@
+             }
+             fs::remove_file(entry.path())?;
+         }
+-        File::open(&path)?.sync_all()?;
+-        Ok(ObservedHead(confirmed))
++        File::open(path)?.sync_all()?;
++        Ok(())
+     }
+ }
+ 
+--- a/crates/pertylizer/src/io/native_recovery/tests.rs
++++ b/crates/pertylizer/src/io/native_recovery/tests.rs
+@@ -327,7 +327,7 @@
+     };
+     assert!(matches!(
+         reopened.collect(&claim, &selected),
+-        Err(RecoveryError::UncertainHead { .. })
++        Err(CollectionFailure::Unconfirmed(RecoveryError::UncertainHead { .. }))
+     ));
+     assert_eq!(archive_count(&reopened, &claim), 3);
+     reopened.sync_directory = |_, file| file.sync_all();
+@@ -691,3 +691,25 @@
+         Some(Detachment::ReservedPath)
+     ));
+ }
++
++#[test]
++fn cleanup_failure_returns_the_new_confirmed_head_without_observational_refresh() {
++    let dir = tempfile::tempdir().unwrap();
++    let store = store(&dir);
++    let claim = store.new_line(RecoveryLineSeed::generate().unwrap()).unwrap();
++    let live = publish(&store, &claim, &store.observe(&claim).unwrap());
++    let obstacle = RecoveryStore::archive_path(&store.line_path(claim.line), ArchiveLocation::generate().unwrap());
++    fs::create_dir(&obstacle).unwrap();
++    let Err(CollectionFailure::Cleanup { confirmed, source: RecoveryError::NonRegular(path) }) = store.collect(&claim, &live) else {
++        panic!("cleanup must retain its newly confirmed capability");
++    };
++    assert_eq!(path, obstacle);
++    assert!(obstacle.is_dir());
++    assert_ne!(*confirmed, live);
++    assert!(store.load(&claim, &confirmed).is_ok());
++    assert!(matches!(store.load(&claim, &live), Err(RecoveryError::StaleCapability)));
++    fs::remove_dir(&obstacle).unwrap();
++    let final_head = store.collect(&claim, &confirmed).unwrap();
++    assert!(store.load(&claim, &final_head).is_ok());
++    assert_eq!(archive_count(&store, &claim), 1);
++}

@@ -1,0 +1,4 @@
+[
+  "crates/synth_project_v2/tests/support/owned_patch_jobs.rs",
+  "crates/synth_project_v2/tests/support/owned_patch_wave_conversion.rs"
+]

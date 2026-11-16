@@ -1,0 +1,34 @@
+**One residual defect. The three requested repairs are correct, and none of them introduces a regression.** I only read code and files: I ran no tests, didn't open `.codex`, delegated nothing and changed nothing.
+
+## Defect
+
+**The work log still says the Script, AudioScript and Matrix graph routes are pending** (`plans/v2/phase-10d-work.md:1409-1410`)
+- The text reads: "The Script consumer's remaining work is saved-value disposition, checked complete-graph binding and candidate-bound reporting; Script/AudioScript/Matrix graph routes remain pending."
+- It is written in the present tense with no checkpoint qualifier, and it is now false. `graph_parts.rs` stages Script and AudioScript through `ScriptNodeTrace::stage` and Matrix through `MatrixNodeTrace::stage`. The remaining `PendingKind` guard only covers Sampler without resources.
+- This is the same kind of statement as the four the focused review flagged, but neither earlier read caught it. Under the stopping rule a false claim blocks acceptance. It needs the same "at that checkpoint" qualifier.
+- I checked two similar lines and they are fine:
+  - Line 1404 ("does not yet … activate the graph route") still holds, because the census component itself doesn't activate any route.
+  - Line 1635 ("After that repair, all 49 … pass: seventeen graph") is tied to an earlier event, and its paragraph ends "at that preparation checkpoint".
+
+## Verified repairs
+
+**Golden comparison** (`native_parameter_values.rs:488-496`)
+- I read `Value::sort_all_objects` in serde_json 1.0.151. Without `preserve_order` it does nothing, since maps are already sorted. With `preserve_order` it sorts object keys and recurses. Arrays are recursed into but never reordered. Number leaves are never touched.
+- The test then compares the serialized strings, so array order is kept and signed zero survives: f32 `-0.0` serializes as `-0.0`.
+- Number types are also kept apart. Without `arbitrary_precision`, `PosInt`/`NegInt` print differently from `Float`. With it, number text is kept, `is_f64` requires `.`, `e` or `E`, and float leaves on both sides go through the same `json!(f32)` path.
+- So the check holds under all eight `preserve_order` / `arbitrary_precision` / `float_roundtrip` combinations. The comment at lines 489-490 is accurate.
+
+**The four flagged work-log statements** (lines 1465, 1557-1558, 1589-1591, 1593) now carry explicit checkpoint qualifiers.
+
+**SourceIgnored test** (`graph_parts.rs:1040-1055`)
+- A version-two builder now refuses with `ReportError::Version`, and a version-four builder accepts and reports `source_ignored`.
+- The trace's plain rows are emitted before the per-module loop. All other rows in this fixture were accepted at version two before this change, so the `SourceIgnored` row is what causes the refusal. `record_inner` sets `failed`, which poisons completion.
+- Regression check: no other v1–v3 caller in the repository builds a report from a fixture with a stray `scripts` member on a kind that doesn't consume it. The remaining `new_v2` graph tests have no such fixture, and `crates/pertylizer` has no v1–v3 report builders.
+- Minor and not blocking: line 1052 asserts `old.finish().is_err()`, while the sibling tests at lines 631 and 816 assert `Err(ReportError::Failed)`. It would still catch lost poisoning, but less precisely than the log's "poisoned completion" wording suggests.
+
+**Matrix `InvalidAddress` is defensive only**
+- `MatrixNodeTrace::resolve` (`matrix/nodes.rs:305-308`) builds the address as `format!("{}-{instance}", kind.prefix())` from a `ModuleType` and a `u16`.
+- `LegacyModuleAddress::from_str` splits on `-`, maps the prefix with `ModuleType::from_prefix`, and parses the number as a `u16`.
+- I checked that all 77 `prefix()` values appear in `from_prefix`, map back one to one, and contain no `-`. Every formatted `u16`, including 0, parses. So `ModuleResolution::InvalidAddress` can't be reached from this caller.
+
+Nothing else changed: the accepted component limitations, the full original 10D scope, and the statement that the complete repository gate and the eight JSON feature-combination runs are still due remain as they were.

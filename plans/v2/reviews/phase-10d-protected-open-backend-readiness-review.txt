@@ -1,0 +1,62 @@
+**Verdict: the repaired frame has one remaining blocker.** Reservation-time admission refusals have no editing-only outcome, so a valid project can be refused instead of opening. Everything else the frame asked me to verify holds against the current source, with five points that need tightening in the text.
+
+I read the frame and the current save, root, managed, recording, runtime, backend and compilation code, plus the replacement tests. I did this myself, without delegating, editing anything or opening `.codex`. I had only read and search tools, so I ran no tests. Results that rely on a test (such as the zero-allocation commit) are what that test asserts, not something I re-ran.
+
+The worktree already contains uncommitted implementations of most of this frame: `ProjectFileRoot`, `PreparedManagedReplacement`, native replacement and import replacement. The frame's "Existing mechanisms" section doesn't mention them. I checked the frame against them as the closest current API, without counting that code as qualified.
+
+## Blocking finding
+
+**B1. When the successor's runtime refuses admission at reservation time, the open fails instead of opening editing-only.**
+- **What APP-INV-005 requires:** valid content "may open editing-only when compilation/admission fails", and compile/admission failures during preparation must select that outcome (`spec-application-operations.md:86-95`). Step 8 says the same.
+- **Why the current code can't do it:**
+  - The managed `compile_runtime` calls `reserve_compilation(input)?` before any ticket exists (`recording/runtime.rs:123-124`).
+  - `prepare_runtime_activation` does the same with `reserve_activation(...)?` before any token exists (`runtime.rs:138-139`).
+  - Either refusal returns `Err` and records nothing in the coordinator. The only path that records a failure, `refuse_activation`, needs a token. `finish_compilation` is closed for managed hosts (`runtime.rs:37-41`).
+- **These refusals are real admission outcomes.** In the native test backend, the compile quote and the activation quote are checked against the runtime ledger and host limits (`tests/support/owned_patch_runtime.rs:530-541` and `597-606`).
+- **What happens today:**
+  - `native.rs:268,276` turns them into `NativeReplacementRefusal::Prepared`.
+  - Even if it didn't, `prepare_managed_replacement_for` would refuse with `UnpreparedSuccessor`, because the successor is neither installing nor carrying a recorded failure (`managed.rs:297-309`).
+- **Why this is a frame hole:** step 8 separates "compilation/admission failure", which should go editing-only, from "failure to construct the mandatory owner or its storage", which is a refusal. It doesn't say which side a pre-ticket or pre-token quote refusal falls on. No existing coordinator path can record a revision- and session-bound admission failure without a ticket or token.
+- **Falsifier:** take a valid native or imported project whose compile or activation quote exceeds the successor's runtime ledger. It must reach the `Ready` state with `last_failure` set for its revision and session and with no runtime claims. Today it returns a refusal.
+
+## Required clarifications (fillable)
+
+1. **The successor's no-render guarantee has to last until commit, not just hold at one check.**
+   - `preflight_project_successor` is checked twice: in `build_project_successor`, and again in `prepare_managed_replacement_for` (`managed.rs:283`). Nothing can recheck it afterwards, because commit cannot fail.
+   - Custody only enforces it if rendering happens solely through `render_runtime(&mut owner)`.
+   - The only managed backends are test backends (`tests/recording_runtime.rs:204` and `owned_patch_runtime.rs:506`). A production backend whose audio callback renders directly would need its own gate that stays closed until commit hands the owner over.
+   - The frame should state this as a backend obligation that lasts until commit, with the preflight only as its witness.
+
+2. **Mint order conflicts with step 6.**
+   - Native replacement mints a token (`native.rs:219-223`) before the cleanup-receipt preflight and the final registration preflight run (`managed.rs:310,315`). Step 5 classes those as checks that come before minting.
+   - Falsifier: with an undersized `receipt_storage`, a native replacement refuses but `registered_instance_count` still goes up.
+   - Import does steps 6–8 before taking custody: `stage_import` mints while holding only `&ApplicationService` (`import.rs:226-256`), and `prepare_import_recording` borrows the incumbent (`import/runtime.rs:108-146`). It then rechecks under custody.
+   - Either the frame should allow preparation before custody followed by a recheck under custody, or the code should change.
+
+3. **An incumbent that is already ending is not addressed.**
+   - `preflight_replacement_capture` does not check whether the incumbent is already ending (`owner.rs:564-577`). A frontend can call `request_runtime_end` before preparing a replacement, and an ordinary refusal then hands back an incumbent that is already silent.
+   - The frame should say that the "failure after actual retirement" falsifier counts only retirement started by the guard, or else refuse incumbents that are already ending.
+
+4. **Closing an aborted successor needs a defined path.**
+   - The test helper closes an aborted successor that holds a prepared activation by rendering it into a discarded buffer (`owned_patch_runtime_replacement_tests.rs:155-183,335`).
+   - The frame should state that this close is either render-free or renders only to an output that never reaches the device.
+   - It should also say that dropping a `PreparedManagedReplacement` or `ReadyManagedReplacement` without committing or aborting breaks the trusted-host rules. Rust cannot prevent it, so "cannot silently drop" overstates what the type system guarantees.
+
+5. **The "Existing mechanisms" section is out of date.** It lists only `prepare_replace_new` and `OpenInstanceRegistry`. As a result, readers can't tell which steps already have an adapter.
+
+## What I verified holds
+
+- **The native read cannot race saved authority.**
+  - The read, preparation, retirement and commit all run under one `&'a mut ProjectFileRoot` borrow, and a `compile_fail` doctest enforces it (`native.rs:162-176`).
+  - Reverting the incumbent's own path is allowed, using `own = Some(index)` (`native.rs:203-205`).
+  - Another session's Save As or Export Copy queued for that path is refused when it publishes (`publication.rs:107`).
+- **Custody and witnesses:**
+  - The guard holds the whole incumbent `RecordingOwner` and backend.
+  - Only managed backends are accepted (`owner.rs:565`).
+  - Capture is released before retirement: no capture rows, `retained_count` zero and no active capture.
+  - `try_finish` needs both `is_ended()` and `can_close` before it returns `Ready`.
+  - The guard exposes neither `observe_session_ended` nor any retirement flag the frontend could set.
+- **The successor is fully prepared before retirement.** It has its own owner, ledger and quote, its runtime is compiled and admitted or marked failed, its namespace and pending rows come from the job's private identity, and the incumbent's admission row is reused.
+- **No ordinary error can occur after retirement.** `PreparedRegistration::commit` and the native and import commits are metadata swaps. They push only into pre-reserved cleanup capacity and defer recovery I/O. The test asserts zero allocations during commit (`replacement_tests.rs:236-240`). Abort hands back both owners with whatever interruption has actually happened.
+
+The frame's statement that archive dependencies, native format version 3 and an application-to-model shipping edge remain unapproved is accurate, and nothing here assumes them.

@@ -1,0 +1,35 @@
+**Verdict:** the boundary-test repair has no defects and weakens no shipping control. The catalogue regeneration has one documentation defect and one unexplained delta you should confirm. I had read-only tools, so I ran no tests and could not recompute any SHA-256.
+
+## Defects
+
+1. **Stale recorded revision in `plans/v2/phase-10d-work.md:6314-6323`.** It still names `4481f65e…` as "the new source revision" and says no build-snapshot data changed. The catalogue is now at `0230ddbe…` with both build-snapshot hashes changed, and `0230ddbe` appears nowhere outside `catalogue.json`. The second regeneration is unrecorded in `phase-10d-work.md`, `NOW.md` and `phase-10d-exit-audit.md`.
+
+2. **The regeneration delta is wider than described.** Against `catalogue-before.json`, five values changed, not three:
+   - `compiler_storage.rs` and `parser_storage.rs` hashes, as expected.
+   - `source_revision`, as expected.
+   - `build_snapshot_hashes` for `Cargo.lock` (`24fadb…` → `dca41b…`) and `Cargo.toml` (`65e6a8…` → `27155c…`), which the two lint rewrites do not explain.
+
+   The before-file carried the HEAD-era Cargo hashes, so the root manifests changed between the two regenerations. `frozen_data_matches_actual_constructors_descriptors_and_source_hashes` feeds the frozen `build_snapshot_hashes` back into `capture` (`legacy_catalogue.rs:227-230`), so no gate checks those two values against the files. Confirm with `sha256sum Cargo.lock Cargo.toml` and record the cause.
+
+## Boundary test: no defect
+
+- **Module declarations match the asserted strings.**
+  - `lib.rs:40-41` is `#[cfg(test)] mod native_test_support;`.
+  - `io/mod.rs:13-18` is the `cfg(all(test, linux, x86_64|aarch64))` gate on `mod native_recovery;`.
+  - Each module is declared exactly once in the crate.
+- **`types.rs` is gated transitively.** It is declared only at `io/native_recovery.rs:4`.
+- **`native_test_support.rs` names `synth_project_v2` only in two `#[path]` includes** of that crate's test fixtures. Its only callers are `app_services/native_project/tests.rs` and `io/native_recovery/tests.rs`, both behind `#[cfg(test)] mod tests;`. `canonical_fixture` is used by `sample_fixture` through `super::`, so it is not dead code.
+- **Nothing shipping reaches the gated modules.** `app_services/native_project.rs` and `io/native_project.rs` import only `native_recovery_root`, which is unconditional and does not name `synth_project_v2`.
+- **Manifest and edge checks are consistent.** There is one `[dependencies]` declaration, and the `matches(...) == 2` count is the name plus the path on that line. The edge assertions were tightened: `normal` must be exactly `pertylizer` and `build` must be empty.
+
+The two new assertions use `contains`, so they prove the gated declaration exists, not that it is the only one. A `#[path]` alias from an ungated file that lacks the string `synth_project_v2` would pass. None exists today.
+
+## Catalogue: modules unchanged, as far as I could check
+
+- **Against HEAD:** your diff has no hunk in `modules`.
+- **Against `catalogue-before.json`:** I could not diff the bodies, but the structure matches.
+  - Both files have 7555 lines, with `modules` at line 7 and `source_hashes` at line 7331.
+  - Both have 278 `type_id` lines and 220 64-hex values.
+  - Every anchor I grepped sits on the same line number in both.
+  - The `patch_bridge.rs` hash is already `866647…` in the before-file.
+- **Provenance plausibility:** every changed entry corresponds to a file marked `M` in the worktree. No other `source_hashes` path appears as modified in git status.

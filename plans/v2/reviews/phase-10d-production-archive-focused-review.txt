@@ -1,0 +1,34 @@
+**Verdict:** the five original findings are repaired in code, manifests and lockfiles, but two documentation contradictions remain that block acceptance under the review protocol's stopping rule. I ran no commands (read-only tools), so lockfile validity under `--locked` and all test-pass claims are unverified by me.
+
+## Unresolved or new blocking defects
+
+1. **The proposal's status header contradicts itself** (residual of finding 3).
+   - `plans/v2/phase-10d-archive-dependency-proposal.md:3-4` says the dependency change and codec promotion "are now implemented in the worktree".
+   - Lines 7-8 of the same header say "Implementation and qualification remain due."
+   - If the second sentence means the other two approved requests, it needs to say so; as written it is an internal contradiction in the approved normative document.
+
+2. **`plans/v2/phase-10d-exit-audit.md` still says the approvals are unanswered and the patches unapplied** (new; not in the original five).
+   - Lines 10-12 and 26-41: goal status is "blocked awaiting specific maintainer approval", "Three specific approvals remain unanswered", "The manifest patches remain unapplied".
+   - Lines 195-199: the three requests "remain unapproved and unapplied".
+   - `NOW.md:23-29` and the proposal header say the opposite; `NOW.md` only declares earlier pending-approval entries historical, which does not obviously cover this separate, undated "Decisions and next actions" section.
+   - The file calls itself the authoritative audit and the work record links it as the "current requirement audit". Either update it or mark the 2026-11-09 checkpoint as superseded.
+
+## Original findings: status
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | `sample_map_editor_probe` lockfile versions | Repaired. Both fixture lockfiles now carry `equivalent 1.0.2` and `indexmap 2.14.0`, and every added package's version and checksum matches the root `Cargo.lock`. |
+| 2 | Unused `flate2`/`crc32fast` dev-dependencies in `pertylizer` | Repaired. Both are gone from the manifest and the root lockfile's `pertylizer` entry; nothing under `crates/pertylizer` references either crate. |
+| 3 | False claims in the proposal | Repaired except defect 1 above. The count is consistently 25 (matching the 25 `#[test]` items in `src/archive/tests.rs`), and the commands name the new targets. |
+| 4 | `NOW.md` pre-promotion state | Repaired. The host is described in the past tense and the next action is "finish qualification". |
+| 5 | No control pinning the production edges | Repaired. `production_project_archive_uses_approved_rust_codec_dependencies` (`crate_boundary.rs:2956`) pins the three exact declarations, the workspace `zip` line, and the presence of `zip`/`flate2`/`crc32fast`/`zlib-rs` in the probe's normal graph, and forbids five `-sys` compression backends. |
+
+## Public API
+
+I found no regression from the repairs:
+
+- `archive.rs` exports only `ArchiveLimits`, `ArchiveError`, `DecodedArchive`, `decode` and `encode`.
+- `ArchiveLimits` has private fields with a `const fn new` and `DEFAULT`.
+- The directory and member types stay `pub(super)`.
+- The `pertylizer` consumer test uses only the public surface.
+- The fixture aliases in `lib.rs` resolve for both `archive/tests.rs` and `snapshot_storage/tests.rs`.

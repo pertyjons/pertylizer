@@ -1,0 +1,40 @@
+I found one blocking defect: a contradiction in ADR-0026 between the new Phase 10D section and the ADR's own falsifier and stopping rule. Everything else checks out against the code; the remaining findings are non-blocking. I only read files, so I didn't run any tests or gates.
+
+## Blocking
+
+**1. The new section contradicts the ADR's falsifier and stopping rule, which it doesn't scope.**
+- The falsifier at `ADR-0026-minimum-sample-map-and-zone-model.md:332-334` is violated "if the rate under twelve-tone equal temperament differs from V1's ratio for any key, if the interpolation … differs from V1's for a fixture".
+- The stopping rule at `:408-410` says "a rate that is not V1's ratio under twelve-tone equal temperament blocks acceptance".
+- The new section (`:382-384`) adopts playback timing that differs from V1. It also adds a second interpolation stage, LinearClampedV1, before Core's two-tap interpolation.
+- Core's step per prepared frame is still V1's ratio, so the two can be reconciled. But the ADR never says the ratio and interpolation falsifiers are measured on the prepared image's frames. Measured against the audible output for a 44.1-kHz source rendered at 48 kHz, the stopping rule fires on the behaviour this amendment accepts.
+- The 10A and 10B amendments each scoped themselves in the falsifier section (`:336-340`: "Direct addressing and reverse/crop playback follow the Phase 10B amendment", "Multiple-wrap rounding follows clause 7's bounded amendment…"). This amendment doesn't.
+- An implementer writing a V1-vs-V2 sampler fixture can't tell whether a differing-rate case is a falsifier.
+- Fix: one sentence in the falsifier section and the stopping rule. It should say that V1's ratio and interpolation are judged on the prepared image's frames, and that differing-rate derived playback is outside the V1 reproduction falsifiers and governed by the Phase 10D falsifier at `:386-388`.
+
+## Non-blocking
+
+**2. The work-record checkpoint isn't a final record yet.** `phase-10d-work.md:6517-6518` still ends with "The independent reads and final affected checks remain pending at this checkpoint."
+- It doesn't link `phase-10d-rate-bank-review.txt` or `phase-10d-rate-jobs-review.txt`. Earlier checkpoints do link their reads (`:6395`, `:6438`).
+- It doesn't record the new tests that close the optional gaps.
+- Its counts (154 / 235 / 1,684) were taken before those tests were added.
+- Under the reading rule at `:95-101` this isn't a false claim. It is still the open item from bank review #5, and should be closed before commit.
+
+**3. The V1 evidence leaves out that V1 resamples at import.** `synth_sampler/src/wav.rs:39-47` linearly resamples a WAV to the device rate when it is loaded (GUI dialog and MCP). Only V1's player ignores `meta.sample_rate`. So the claim "differs from V1 playback that ignores the source rate" is true. But the difference only appears when a stored sample's rate differs from the stream rate, and V1 already honours the source rate once, at import. Recording this would make the documented difference precise.
+
+**4. A stale Core doc comment.** `synth_engine_v2/src/diagnostics.rs:876-880` still says "resampling or a rate ratio is a decision with no consumer yet". This is outside the diff, but it now contradicts the amendment.
+
+**5. The WAV ramp doesn't tell raw playback from the derived image.** `owned_patch_jobs.rs:1152` compares export with render, and both come from the same pipeline. Raw playback with only the rate label changed would pass both identically. That discrimination is actually done elsewhere:
+- the bank test checks frame counts of 8, 9 and 18 against the host rate (`sampler_bank_rate_tests.rs:56-64`);
+- the managed test checks that every prepared sample's rate equals the host rate (`owned_patch_program_storage_tests.rs:103-109`).
+
+So jobs-review gap 1 is closed, but by those tests, not by the ramp. No document overclaims here.
+
+## Verified, no defect
+- **Core rate check unchanged:** `node.rs:1298-1308` still refuses a prepared sample whose rate isn't the stream rate.
+- **Profile tied to the Core rate:** the bank derives its profile from the host (`sampler_core_bridge.rs:279`) and labels prepared PCM with the host rate (`:468`). A fractional host rate is refused (`:68-82`), and a profile in the limits that disagrees is refused.
+- **Cache key:** `AssetId` is the SHA-256 digest of the canonical bytes. The key also includes the effective region, target rate and algorithm. At identical rates the image is the full source (`:91-101`), and the bank review confirmed Core clamps each crop.
+- **Loop projection and refusal:** collapsed loops are refused with the typed `CollapsedRegion` error. I checked the projection arithmetic in the tests by hand: at 48 kHz the region 1..7 has its loop at 2..3; at 8 kHz the loop collapses.
+- **`into_parts`:** it moves the scalars without copying, and the bridge checks the returned geometry against the staged one.
+- **No persisted change:** no persisted rate or region meaning changes, and no source-rate retag is authorized.
+- **"As required by Phase 10D":** `master-plan.md:2246-2250` supports it.
+- **New test assertions are consistent with the code:** identical-rate crop and loop regions, fractional rate, Core frame overflow, ordinary and direct-IR profile mismatch, the differing-rate material bound (ceil(4096 × 48000 / 44100) = 4459), retained backing, exact original bytes, rate and identity, and the destination left untouched when an export's profile is refused.

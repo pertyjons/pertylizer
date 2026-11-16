@@ -1,0 +1,47 @@
+I found no blocking defect against ADR-0102 or the frame. The scoped invariants hold: exact lexical spans, duplicate refusal, the four independent source budgets, missing versus explicit null, poisoning, exact byte budgeting, typed nonfinite evidence, and the report not owning native state. There are two accuracy/contract findings and several lower-severity ones. I did not compile or run anything; this is a static read.
+
+## Findings
+
+**1. The doc comment claims more than the builder enforces (accuracy, medium).** `report.rs:367` says "callers cannot publish a truncated report". Poisoning only blocks `finish` on that one builder. A producer that still holds another reference to the source can drop a poisoned builder, start a new `ReportBuilder::new`, record fewer rows and finish. Completeness stays the producer's job, which the frame says, so the comment should only claim "this builder cannot complete after a failed record."
+
+**2. Nothing links the report to the candidate that gets published (contract gap, medium).** The frame says destinations "must resolve against the final validated candidate". `ReportBuilder::new` (`report.rs:380`) accepts any validated `ProjectDocument`. The header (`report.rs:332-339`) records only `native_namespace`, with no digest or revision of the candidate. A report built against candidate A can travel with a published candidate B in the same namespace, and nothing in the report or its export can detect that. Either state that the binding is the producer's responsibility, or record a candidate witness.
+
+**3. Unrecognized files are indexed before the version check, so the error can name the wrong cause (low).** In `source.rs:112-117` the full index walk runs before `dispatch_envelope`. As a result:
+- A native V2 envelope, a patch file, or an unsupported version is fully indexed within the budgets before it is refused.
+- Such a file reports `Index`, `Duplicate` or `Depth` instead of `Version`/`Format` when it also exceeds a budget.
+- The `EnvelopeKind::NativeV2` → `SourceError::Version` branch is never tested. The test at `conversion_report.rs:128-135` only asserts `is_err()`, and no V2 envelope is among its inputs.
+
+**4. Destination lookup is a linear scan per row, and that CPU cost has no budget (low).** `require` (`report.rs:503-509`) scans `identities()` for every Exact entity, Unqualified owner, and entity destination. Total work is about rows × entities, outside the entry and byte budgets. `IdentityTable` already keys entries by ordinal, so this could be a map lookup plus a kind check.
+
+**5. A "concrete field" can be the whole definition or a container (low).** `Normalized` requires a "concrete native field destination" (`ReportError::Field`, `report.rs:172`). But `NodeField { field: "" }` resolves to the entire `NodeDefinition`, and `"/amplifier"` resolves to the tag object; both are accepted as field destinations, and `Exact` accepts them too. Nothing checks that the field is a leaf below the external tag.
+
+**6. One type covers two coordinate spaces (low).** `JsonPointer` is used both for source-document locations and for native field pointers relative to `NodeDefinition`. A source path can be passed where a native field is expected without any type error. That is weaker than the newtype rule's intent ("protects a concept").
+
+**7. NaN evidence is less precise than finite evidence (low).** `DiagnosticNumber::from_binary32` (`report.rs:82-96`) gives finite values their `bits`, but `NotANumber` drops sign and payload. Infinities are fine because their sign is in the kind.
+
+**8. The export format's schema is undocumented and unpinned (low).** `pertylizer.v1_conversion_report` version 1 is a new exported format. No spec in `plans/v2` describes its shape; `spec-project-format-envelope.md:122-124` only says that an export exists. No golden test fixes the wire shape either; the tests only probe a few keys (`kind`, `bits`). The shape can drift without a version bump.
+
+**9. The feature-gate harness has stale text and unattributed counts (low).** In `crate_boundary.rs`:
+- The comment at `:1821` ("Select exactly this integration test"), the function name `run_legacy_catalogue_feature_control`, and the message "catalogue conformance runs" now describe two test binaries.
+- The two result-line assertions (`:1898-1905`) are not tied to a binary. If `legacy_catalogue` dropped its ignored test and `conversion_report` gained one, the swapped counts would still pass. The per-name checks limit, but don't remove, this ambiguity.
+- I confirmed all 8 unions, the 5 + 5 test names, and the absence of recursion.
+
+**10. Several refusal paths have no tests (low).** Nothing exercises:
+- `ReportError::Source` (a missing path whose parent is not an object, or a non-default action on a missing path).
+- `Field` (a `Normalized` row with an `Entity` destination).
+- `NativeAbsence` when the native value is not `null`.
+- An `Unqualified` row whose owner is absent.
+- `Identifier` rejection.
+
+The byte-budget test (`conversion_report.rs:275-276`) asserts only `is_err()`. It does not check that the error is `Budget`, or which step (`new`, `record` or `finish`) refused.
+
+## Checked and found sound
+- **Source spans:** offsets come from addresses inside the same `Arc<str>` and are re-checked against the text. Leading whitespace is excluded, and root/member/element slices are exact.
+- **Pointers:** escaping and unescaping order is RFC 6901-correct. `parent()` is safe on escaped `/`. The pointer-byte budget is checked before the path is built and counted once.
+- **Index limits:** the value count is an exact bound. Depth is counted the same way as `json/preflight.rs`. Duplicates are detected on decoded keys.
+- **Report rules:** a missing source path is only allowed for `SourceDefault`/`NativeDefault`/`NativeAbsence` under an existing object parent. A node field resolves only inside its own graph. Unqualified rows are deduplicated before the entry budget is charged.
+- **Byte accounting:** the empty-file size plus row sizes plus commas equals the final encoding, and `finish` checks that equality.
+- **Ownership:** the published report owns only `Arc<SourceDocument>`, rows and the encoded string. The test drops the document before using the report.
+- **Text encoding:** raw source and native values are exported as JSON strings, so feature unions cannot reinterpret them.
+- **No reader or native coupling:** there is no `Deserialize` on the report and no link from native serialization.
+- **Production rules:** no `unwrap`, `unsafe`, or discarded `Result`.

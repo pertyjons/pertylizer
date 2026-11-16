@@ -1,0 +1,24 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 4.21s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-0b5371b09154e8a2)
+
+running 16 tests
+test app_services::native_project::tests::destination_resolution_errors_refuse_publication ... ok
+test app_services::native_project::tests::failed_encoding_preserves_existing_bytes_and_unsaved_marker ... ok
+test app_services::native_project::tests::explicit_naming_preserves_case_and_save_never_retargets_unconfirmed_paths ... ok
+test app_services::native_project::tests::legacy_input_is_never_admitted_as_a_saved_native_document ... ok
+test app_services::native_project::tests::native_v2_archive_is_explicitly_refused_without_changing_an_open_document ... ok
+test app_services::native_project::tests::resource_limited_open_retains_existing_document_and_source_bytes ... ok
+test app_services::native_project::tests::entropy_refusal_preserves_every_destination_and_existing_witness ... ok
+test app_services::native_project::tests::failed_open_foreign_handle_and_refused_close_preserve_the_dirty_incumbent ... ok
+test app_services::native_project::tests::symlink_input_is_refused_before_a_saved_marker_can_be_created ... ok
+test app_services::native_project::tests::externally_deleted_active_file_keeps_ambiguous_new_destinations_reserved ... ok
+test app_services::native_project::tests::distinct_existing_documents_open_but_hardlink_aliases_are_owned ... ok
+test app_services::native_project::tests::native_save_round_trips_real_pcm_and_retains_the_exact_opened_path ... ok
+test app_services::native_project::tests::export_and_save_as_normalize_explicit_names_and_refuse_live_hardlink_aliases ... ok
+test app_services::native_project::tests::replaced_but_unsynced_file_invalidates_saved_marker_and_retains_dirty_document ... ok
+test app_services::native_project::tests::uncertain_distinct_destination_never_invalidates_the_incumbent_source_witness ... ok
+test app_services::native_project::tests::repeated_manual_writes_mint_witnesses_without_changing_authored_content ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 818 filtered out; finished in 0.01s
+

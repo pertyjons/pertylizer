@@ -1,0 +1,13 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 36.72s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-2844feb108e20310)
+
+running 4 tests
+test lowering::mixed::queue::tests::reservation_failure_and_spare_capacity_refuse_before_conversion_without_leaking ... ok
+test lowering::mixed::queue::tests::borrowed_validation_preserves_occupied_or_wrong_capacity_queues_and_split_fifo ... ok
+test lowering::mixed::queue::tests::actual_packet_factories_and_split_views_match_physical_backing_and_last_owner_drop ... ok
+test lowering::mixed::queue::tests::zero_overflow_and_one_byte_short_refuse_without_any_allocation ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 945 filtered out; finished in 0.00s
+

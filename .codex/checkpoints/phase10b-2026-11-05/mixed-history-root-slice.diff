@@ -1,0 +1,223 @@
+--- pre-slice/mixed.rs
++++ current/mixed.rs
+@@ -72,6 +72,8 @@
+     transport::{ActivationSequence, LoopInterval},
+ };
+ 
++#[cfg(test)]
++use super::{gate_rows, next_boundary, rebase, write_gate, write_magnitudes};
+ #[cfg(test)]
+ use crate::schedule::{AdmittedCompiledStream, CompiledPayload};
+ 
+@@ -230,6 +232,8 @@
+ /// Why the bound compiled suffix could not be classified without publishing it.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+ pub enum MixedSuffixPrepareError {
++    #[error(transparent)]
++    Storage(#[from] crate::schedule::ScheduleStorageError),
+     /// The candidate belongs to another bound plan, epoch or identity table.
+     #[error("mixed suffix candidate belongs to another prepared owner")]
+     ForeignCandidate,
+@@ -5222,15 +5226,17 @@
+         let plan = &self.plan;
+         let stream = self.stream.events();
+         let prefix_end = stream.partition_point(|event| event.position() < position);
+-        let capacity = self.compiled_span.len;
+-        let mut book = OpenNotes::new(capacity, crate::ir::StealingPolicy::None);
+-        let mut values = vec![None; plan.parameter_targets().len()];
++        use crate::schedule::storage as arrays;
++        let quote = MixedHistoryStorageQuote::for_control(self, position)?;
++        let mut book =
++            arrays::fixed_book_for(quote.held, quote.capacity, crate::ir::StealingPolicy::None)?;
++        let mut values = arrays::filled(quote.rows.get(), None, "mixed history values")?;
+         let gates = super::gate_rows(plan)?;
+         for (event_index, event) in stream.iter().take(prefix_end).enumerate() {
+             match event.payload() {
+                 StampPayload::NoteOn { note, velocity } => {
+                     let NoteAddress { slot, key, .. } = note;
+-                    match book.open_at(event.position().as_u64(), note, ()) {
++                    match book.open_at_with::<arrays::Fixed>(event.position().as_u64(), note, ())? {
+                         Opened::Admitted => {}
+                         Opened::Refused | Opened::Stole(_) => {
+                             return Err(MixedHistoryPrepareError::ProducerCapacity { event_index });
+@@ -5259,7 +5265,15 @@
+                 }
+             }
+         }
+-        let open_at_destination = book.entries();
++        let mut open_at_destination =
++            arrays::reserve(quote.held.get(), "mixed history open snapshot")?;
++        for entry in book.unreleased() {
++            arrays::push(
++                &mut open_at_destination,
++                *entry,
++                "mixed history open snapshot",
++            )?;
++        }
+         let open_count = HeldNoteCount::measured(
+             u32::try_from(open_at_destination.len())
+                 .map_err(|_| MixedHistoryPrepareError::OpenCountUnrepresentable)?,
+@@ -5268,7 +5282,8 @@
+             super::write_gate(&mut values, &gates, open.slot, ParameterValue::ZERO);
+         }
+         let groups = self.partition.restoration_groups();
+-        let mut restoration = Vec::with_capacity(groups.len());
++        let mut restoration =
++            arrays::reserve(quote.restoration.get(), "mixed history restoration")?;
+         for group in groups {
+             let slot = group.parameter();
+             let target = plan
+@@ -5295,10 +5310,14 @@
+             } else {
+                 ScopedParameterRestore::override_for(*group, value)
+             };
+-            restoration.push(TimedEvent::new(
+-                EventEnvelope::new(self.epoch, requested, TimeSource::Compiled),
+-                EventPayload::ScopedRestore(scoped),
+-            ));
++            arrays::push(
++                &mut restoration,
++                TimedEvent::new(
++                    EventEnvelope::new(self.epoch, requested, TimeSource::Compiled),
++                    EventPayload::ScopedRestore(scoped),
++                ),
++                "mixed history restoration",
++            )?;
+         }
+         let restoration_count = EventCount::measured(
+             u32::try_from(restoration.len())
+@@ -5357,9 +5376,27 @@
+                 candidate,
+             )));
+         }
+-        let mut book = candidate.book.clone();
+-        let mut suffix = OpenNotes::new(self.compiled_span.len, crate::ir::StealingPolicy::None);
+-        let mut included = Vec::with_capacity(stream.len() - candidate.prefix_end);
++        use crate::schedule::storage as arrays;
++        let checked = (|| {
++            let quote = MixedSuffixStorageQuote::for_candidate(self, &candidate)?;
++            let book = candidate.book.try_copy()?;
++            let suffix = arrays::fixed_book_for(
++                quote.held,
++                quote.capacity,
++                crate::ir::StealingPolicy::None,
++            )?;
++            let included = arrays::reserve(quote.included.get(), "mixed suffix selection")?;
++            Ok::<_, crate::schedule::ScheduleStorageError>((book, suffix, included))
++        })();
++        let (mut book, mut suffix, mut included) = match checked {
++            Ok(parts) => parts,
++            Err(error) => {
++                return Err(Box::new((
++                    MixedSuffixPrepareError::Storage(error),
++                    candidate,
++                )));
++            }
++        };
+         let mut omitted_releases = 0_usize;
+         let mut omitted_expressions = 0_usize;
+         for (event_index, event) in stream
+@@ -5371,7 +5408,16 @@
+             let now = event.position().as_u64();
+             let refused = match event.payload() {
+                 StampPayload::NoteOn { note, .. } => {
+-                    if matches!(suffix.open_at(now, note, ()), Opened::Admitted) {
++                    let opened = match suffix.open_at_with::<arrays::Fixed>(now, note, ()) {
++                        Ok(opened) => opened,
++                        Err(error) => {
++                            return Err(Box::new((
++                                MixedSuffixPrepareError::Storage(error),
++                                candidate,
++                            )));
++                        }
++                    };
++                    if matches!(opened, Opened::Admitted) {
+                         None
+                     } else {
+                         Some(MixedSuffixPrepareError::ProducerCapacity { event_index })
+@@ -5406,7 +5452,12 @@
+             if let Some(error) = refused {
+                 return Err(Box::new((error, candidate)));
+             }
+-            included.push(event_index);
++            if let Err(error) = arrays::push(&mut included, event_index, "mixed suffix selection") {
++                return Err(Box::new((
++                    MixedSuffixPrepareError::Storage(error),
++                    candidate,
++                )));
++            }
+         }
+         let counts = (
+             u32::try_from(included.len()),
+@@ -5463,7 +5514,12 @@
+             return Err(MixedStampPrepareError::CountUnrepresentable);
+         }
+         let anchor = StreamAnchor::new(history.requested, history.position);
+-        let mut placed = Vec::with_capacity(suffix.included.len());
++        use crate::schedule::storage as arrays;
++        let storage_error =
++            |error| MixedStampPrepareError::Schedule(SchedulePrepareError::Storage(error));
++        let quote = MixedStampStorageQuote::for_suffix(self, suffix).map_err(storage_error)?;
++        let mut placed = arrays::reserve(quote.selected.get(), "mixed suffix placed events")
++            .map_err(storage_error)?;
+         let mut previous = None;
+         for &event_index in &suffix.included {
+             let Some(event) = stream.get(event_index) else {
+@@ -5494,7 +5550,12 @@
+                     ));
+                 }
+             };
+-            placed.push(PlacedInputEvent::new(time, event.payload()));
++            arrays::push(
++                &mut placed,
++                PlacedInputEvent::new(time, event.payload()),
++                "mixed suffix placed events",
++            )
++            .map_err(storage_error)?;
+         }
+         if history.restoration_count.as_usize() != Some(history.restoration.len())
+             || history.restoration.iter().any(|event| {
+@@ -5534,17 +5595,23 @@
+             u32::try_from(tokenized.open.len())
+                 .map_err(|_| MixedStampPrepareError::CountUnrepresentable)?,
+         );
+-        let mut events = Vec::with_capacity(history.restoration.len() + tokenized.events.len());
++        let mut events = arrays::reserve(quote.combined.get(), "mixed combined stamped events")
++            .map_err(storage_error)?;
+         for event in &history.restoration {
+             let EventPayload::ScopedRestore(scoped) = event.payload() else {
+                 return Err(MixedStampPrepareError::InvalidRestoration);
+             };
+-            events.push(MixedCompiledEvent::new(
+-                event.envelope(),
+-                MixedCompiledPayload::Restore(scoped),
+-            ));
+-        }
+-        events.extend(tokenized.events);
++            arrays::push(
++                &mut events,
++                MixedCompiledEvent::new(event.envelope(), MixedCompiledPayload::Restore(scoped)),
++                "mixed combined stamped events",
++            )
++            .map_err(storage_error)?;
++        }
++        for event in tokenized.events {
++            arrays::push(&mut events, event, "mixed combined stamped events")
++                .map_err(storage_error)?;
++        }
+         check_mixed_event_order(&events)?;
+         let event_count = EventCount::measured(
+             u32::try_from(events.len())
+@@ -6032,3 +6099,12 @@
+ mod initial_storage_tests;
+ #[cfg(test)]
+ mod tokenize_original;
++
++mod history_storage;
++pub use history_storage::{
++    MixedHistoryStorageQuote, MixedStampStorageQuote, MixedSuffixStorageQuote,
++};
++#[cfg(test)]
++mod history_storage_original;
++#[cfg(test)]
++mod history_storage_tests;

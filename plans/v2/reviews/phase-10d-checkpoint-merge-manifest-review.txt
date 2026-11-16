@@ -1,0 +1,21 @@
+I found no blocking defects in the manifest repair. There is one non-blocking gap.
+
+**Verified:**
+- **One consumer.** `crates/pertylizer/src/main.rs:395` is the only use of `synth_config` in the package. No tests, examples, other binaries or library code use it. That line is guarded by `#[cfg(any(feature = "mcp", feature = "osc"))]`, so whenever code reaches it, one of the features that now enable the dependency is on.
+- **No implicit feature.** Because `dep:synth_config` appears in the feature lists, Cargo creates no separate `synth_config` feature. The feature list and check-cfg values stay the same.
+- **Default and all-features builds** still turn on `mcp` and `osc`, so the GUI path still links `synth_config` there.
+- **Headless gate configurations are fixed.** These builds turn on neither `mcp` nor `osc`, so they no longer link the crate:
+  - `--no-default-features` (command 20 of the complete gate, where the gate stopped on Rust 1.100's unused-dependency warning)
+  - `--no-default-features --features v2-lowering`
+  - `--no-default-features --features v2-mixed-app`
+- **Nothing else depends on the old setup.** `Cargo.lock` doesn't record whether a path dependency is optional, so it needs no change. The visualizer is a separate workspace with its own unconditional `synth_config` dependency. The default-feature attribution in `THIRD-PARTY-LICENSES.md` is unchanged.
+- **Gate row.** A dependency or feature change falls under "complete repository gate plus one independent uncommitted review". This review covers the review half; the complete gate still has to pass after the repair.
+
+**Gap (non-blocking, outside the gate):**
+- **The feature condition is wider than the code that uses it.** `main.rs:395` sits inside `run_gui`, which also requires `gui-egui` (`main.rs:380`). The crate is actually needed only when `gui-egui` is on together with `mcp` or `osc`.
+- **Which builds still warn:** `--no-default-features --features mcp` and `--no-default-features --features osc` still link `synth_config` with nothing using it. Under Rust 1.100 they would still raise the unused-dependency warning. The headless `--headless` path (`run_headless_mcp`, `main.rs:531`) serves MCP over stdio and never reads `RuntimeConfig`.
+- **Not a regression:** before the repair, `synth_config` was unused in these builds too. `synth_osc` is already unused the same way in the `osc`-only build.
+- **Why it doesn't block:** no command in `CLAUDE.md`'s gates or in `quality.yml` builds either configuration.
+- **If those builds are ever checked:** this needs a cfg or feature-wiring decision. Cargo features can't directly say "both `gui-egui` and `mcp`".
+
+**About the input:** the diff you pasted contains the same two hunks twice; the second copy has no `diff --git`/`index` header. The current `crates/pertylizer/Cargo.toml` has the change applied once, at lines 42–43 and 67, so the repeat is not a second edit.

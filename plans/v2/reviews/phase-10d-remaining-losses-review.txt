@@ -1,0 +1,42 @@
+I found one blocking defect, in the cable-type qualification. The parameter-loss half of the repair holds up against everything I traced. Nothing was run: I used Read/Grep/Glob only and treated your in-progress Model/Clippy/corpus results as unaccepted.
+
+## Blocking
+
+**1. The cable warning wrongly says V1 rejected a cable at an unhostable module** (`conversion/project/mod_grids/topology.rs:208-236`)
+
+The new check runs for any cable between two Module nodes whose `module_type` parses (`kinds` comes from `topology.rs:76-87`). It never asks whether V1 actually hosts both endpoints. In V1, `mod_grid_build.rs:99-107` drops any module that `create_voice_module` returns `None` for ("dropping unhostable Mod Grid module node"). That function covers voice modules only; effects and visualizers fall through to `_ => None` (`module_factory.rs:247-248`). So `dsp.connect` (`mod_grid_build.rs:138-158`) is never called for a cable touching such a node.
+
+Concrete case: the frozen catalogue gives `compressor` Audio ports `in_l`, `in_r`, `out_l`, `out_r` (`catalogue.json:433-458`). V2 accepts the Mod Grid node through the unhosted path (`config.rs:238-250`, `285-293`), and `port()` validates those names. Take the cable Compressor `out_l` (Audio) → Envelope `gate` (Gate):
+- V2 keeps the edge and `can_drive(Audio, Gate)` is false, so the edge gets `v1_mod_grid_hosted_cable_types_rejected`.
+- V1 never type-checks this cable: the Compressor node isn't hosted, so step 2 skips the cable without calling `dsp.connect`.
+
+The same false row appears for a Gate or Midi output from a hosted module into Compressor `in_l`.
+
+Your stopping rule lists a false runtime claim as blocking, and scope 2 limits the claim to hosted-to-hosted cables. The converter already tracks this distinction elsewhere (`kind.is_voice_module()` in `config.rs:288` and `matrices.rs:38`), but the new branch doesn't use it.
+
+**The tests can't catch it.** Every cable test uses voice modules (Oscillator, Envelope, Amplifier, LFO) or cheap Macro/AudioTap sources. None puts a typed but unhostable Module at either end.
+
+## Not blocking
+
+**2. Script has an unrepaired sibling of the Matrix fix.** You repaired Matrix `DeclaredDefault`, but an unshadowed active Script `InvalidValue` compound is not covered. Example: `"drive": {"sample_id": -1}` or `{"x": 1}` as the last writer.
+- `decode` gives `InvalidValue` (`scripts/values.rs:226-244`). Nothing later shadows it, so it reaches the ordinary branch at `scripts/nodes/reporting.rs:260`, which writes one `Normalized` row on the parent only.
+- Complete-project coverage requires a row at each exact leaf pointer (`report/project.rs:102-130`), so `/drive/sample_id` stays uncovered and the whole project should still be refused.
+- The same holds for an inactive reserved name, which adds only the parent-only `SourceIgnored` row (`reporting.rs:261-268`).
+
+This family was outside your declared Script scope, so I count it as an open family, not a defect in this change. Your shadowed-compound test covers only the case where a later writer exists.
+
+**3. The five scalar foreign-identity tests are loose.** Their `check()` accepts any `Omitted` reason on the `sample_id` leaf and never asserts the parent row. A child row carrying the parent's reason, or an `UnsupportedKind` mix-up, would still pass. They still fail against main, which refuses conversion at `validate().unwrap()`.
+
+## Checked with no defect found
+- When there is no project, `omit_interpreted_value` (`report.rs:907-920`) just calls `record_interpreted`. So all retained partial and standalone branches behave as before; the explicit `else` arms are redundant but harmless.
+- Matrix and Script shadowing: Matrix marks an earlier event shadowed only when a later event on the same parameter really applies (`matrix/values.rs:266-275`). Script `shadow()` never marks foreign identities (`scripts/values.rs:210-217`). So no source value that is still used gets dropped.
+- Keeping `AliasDefaultCarryover` out of the shadow branch is correct: its path is `carried.origin`, which points at source code, not a request value (`scripts/values.rs:69-83`).
+- The new `Capability` origin: old rows keep `DefaultAnchor` and go through `report.record`. `ProjectProjection` rows are skipped outside complete mode (`mod_grids/reporting.rs:175-181`). `Unqualified` rows grant no coverage (`report/project.rs:70-73`).
+- The new check doesn't touch the first-writer, cycle and port-order logic before it, and the edge pushed afterwards is unchanged.
+- The type rule matches V1: `validate_connection` uses the same `can_drive` (`synth_engine/src/graph.rs:724`).
+- Inventory counts: Matrix 4, Script 2, `parameter_object` 5 all match the lexical counter.
+
+## Not inspected
+- Whether any module in the frozen catalogue has an input and output with the same name. V1 finds the first port by name alone, then checks direction (`graph.rs:698-722`); the new code matches name and direction together.
+- Whether the catalogue ports for Script, AudioScript, Sampler and ModMatrix match the fresh V1 descriptors that `mod_grid_build` builds.
+- Mod Grid Script reporting (`mod_grids/scripts.rs`), duplicate-row handling for Matrix reference compounds under the new child rows, the 28-project corpus, the runtime "before" logs, and everything outside the ten-file change.

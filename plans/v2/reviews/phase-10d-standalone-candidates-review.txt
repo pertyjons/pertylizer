@@ -1,0 +1,35 @@
+**Verdict: one blocking defect.** Findings A and B are closed. I worked from the code only: I had Read, Grep and Glob, no shell, so I compiled and ran nothing. I changed no files.
+
+## Blocking
+
+**1. `TemplateOrigin::Captured` with a processing order can't pass the strict JSON decoder the frame says to reuse.**
+
+- **The conflict:** The frame says to "reuse bounded strict JSON admission" (`phase-10d-standalone-package-work.md:14`). It also says chain roles keep their exact order subsequence (`:81-82`). `TemplateOrigin` is internally tagged (`standalone.rs:107`). Serde decodes an internally tagged enum by calling `deserialize_any` and buffering every field. Under the project decoder `Strict` (`schema/json.rs:172-173`), `deserialize_any` uses `Wrapped::untyped`. Its `visit_seq` rejects every JSON array (`schema/json.rs:150-155`), and the buffered fields go back through `Strict` via `Seed` (`:22-26`).
+- **Result:** `{"kind":"captured","role":"channel","processing_order":["…"]}` should fail under `ProjectDocument::decode_json`'s decoder (`json.rs:89`). `Unhosted {}` and `Captured { processing_order: null }` still decode. So the channel, master and return templates that need an order are the ones the selected admission path refuses.
+- **Supporting evidence:** None of the existing persisted internally tagged enums has a sequence field (`EditorLayoutScope`, `ScaleInterval`, `TuningSelection`, `SampleOrigin`).
+- **Why the tests miss it:** `template_keeps_canonical_graph_layout_group_and_explicit_role_order` decodes with plain `serde_json`, which also accepts positional arrays for structs. So the test checks a decoder the frame doesn't use. `schema::json::from_str` is `pub(crate)`, so the integration test can't reach it.
+- **How to confirm:** In a crate-internal test, decode the `Channel`-ordered candidate with `crate::schema::json::from_str::<TemplateCandidate>`. If it is rejected, the DTO contradicts the frame.
+
+## Checked and found sound
+
+- **A is closed.** Bare-patch import is now an explicit create-instrument operation (`:152-162`). The caller supplies performance, channel mix and presentation settings. The new instrument, channel and empty insert graph are real results of that operation. No track is created implicitly. Replacing an existing instrument is a named unsupported operation. The layout conflict is also gone: `validate_graph_layouts` (`editor.rs:213-222`) allows a graph-scoped layout for a patch graph when no instrument-scoped layout covers it.
+- **B is closed.** An unhosted template in a chain role needs an exact ordered permutation and a typed insertion point from the caller. Order is never inferred from declaration order or topology (`:85-88`). Internal edges are kept.
+- **Graph and parameter JSON reuse:** the content holds the canonical `PatchDefinition`, `InstrumentInstance` and `GraphDefinition` directly. `PresetContent` is externally tagged, so the canonical float readers, which read the raw JSON token (`values.rs:25`), are not buffered. The round trip through `from_str` exercises that path.
+- **Numbers, seeds and context values:** there are no `as` casts. `ProjectSeed` and the identifiers are strict decimal strings, so buffering them in the adjacently tagged seed is harmless. `GlideTime` sits in a plain struct position.
+- **No existing native meaning changes.** `DspGraphRole` was not serializable before. `DspGraphCapture` is not serialized, and `snapshot_storage::scalar!` only implements heap backing.
+- **Missing, null and unknown fields:** all nullable fields use `required_option`. `Unhosted {}` matches the existing `TuningSelection::ProjectDefault {}` pattern, and the test checks that it rejects extra fields.
+- **No accidental authority:** nothing in the new module creates a capability or a reader, and the dispatch test confirms both standalone formats stay unsupported. `AllocationAuthority::open` already accepted any `AllocationState` before this change.
+- **Scope:** the tests are described honestly as representation only.
+
+## Optional (not blocking)
+
+- **Unit variants with a null value:** the adjacently tagged `SourceSeedProvenance` probably accepts `{"kind":"unseeded","value":null}` (same for `redacted`). Serde lets a unit variant's content be `null`. This is a second spelling of the same value, not a change in meaning, and no test covers it.
+- **Instrument trim:** the create-instrument settings don't name `InstrumentInstance.trim` (`document.rs:475`). Listing it would keep an implementer from picking a default silently.
+- **Insertion point for captured templates:** an insertion point is required only for unhosted chain templates. A captured chain template going into an existing chain has no stated insertion point. The earlier review also marked this optional.
+- **"Absent" wording:** the frame calls `inherited_tuning` and `inherited_glide` "absent" (`:45-52`), but the DTO requires the field to be present with a null value. Saying "null" would match line 35.
+- **Two meanings of `author`:** `TemplateMetadata.author: Option<String>` is free text, while `PatchMetadata.author` uses the structured `Author` type. The same JSON key means different things on the two surfaces. The project root avoids this with `song_author`.
+- **Coverage gaps:**
+  - No test for an unknown or multi-key `PresetContent`.
+  - No missing-versus-null tests for `TemplateMetadata` or `PackageResources`.
+  - No tests for positional arrays.
+  - Nothing yet checks the one-group rule or graph-scoped layouts; that is deferred to contextual validation, as stated.

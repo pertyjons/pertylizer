@@ -1,0 +1,10 @@
+Author read-only audit while designV2consult85053runs, no indeximplementation yet.
+Syntax search ast-grep found6productiontable_backing_bound callsites; literalrg foundtestsandaccessordefinitiontoo. Keep both: don't infer search exhaustiveness from one pattern.
+- host/session/transfer/storage.rs for_exact: retainedloopidentitytableONCE=retained; constructionlooptableTWICE modelsfreshsourceplusworkingcopy, so newcostONEconstruction+ONEretained, not2freshscratch.
+- stream/storage.rs is TransportActivationStorageQuote (NOTopening): candidate/history/optionalloop preparesexistingcontrol/minterworkingcopy, so use retainedpolicyviewonly. Existingname for_plan doesnotimplyfreshpolicycreation.
+- schedule/exact/storage.rs for_plan addsIdentityGroupStorageQuote.retained directlytoconstruction today. exact.rs:676 reallybuildsFRESHIdentityTable::from_admitted_plan, so change to policyCONSTRUCTION whennewScratchintroduced. for_producers buildsno-policy table so construction/retained equal.
+- identity/storage.rs split.for_plan with_policy receivesretainedpolicytoday; newfresh split construction mustaddscratchonce, retained2fullviewsasbefore.
+- render/storage.rs readsIdentityConstruction.registry_backing_bound; live registry hasNOgroupPolicyobject, don'taddpolicySCRATCHorretainedbodytoit.
+- mixed/storage.rs delegatesIdentitySplitStorageQuote.for_plan, so propagateviaoneexactupdatedquote, no parallelformula.
+- Tests identity_storage.rs legacyranges stillconstruction==retained; groups/tests.rs mustseparateactualpeakconstructorassertfromretainedexactequalityandextendallfaultroles. for_shape product pureprice !=actualcapacitygettermustreadlookup.capacity.
+NoCore productionchanges were made duringthisaudit. ExistingRTcoverage/movedgetterWIP ispriorcurrentstate. No newdesign constraints attributedtoreader.

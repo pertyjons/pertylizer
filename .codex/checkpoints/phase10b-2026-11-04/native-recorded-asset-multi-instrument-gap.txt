@@ -1,0 +1,40 @@
+CURRENT REQUIRED POSITIVE WITNESS IS RED — do NOT ignore or weaken it.
+Command observed in tool session79414:
+cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge captures:: -q
+Terminal EXIT101:9 passed,1 FAILED.
+Failing: owned_patch::pcm::runtime::tests::captures::committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan
+
+Actual canonical PCM was captured through Core, committed atomically, and raw
+row disposed. compile_runtime for that committed revision returned failure:
+"EntityIdentity { ordinal: EntityOrdinal(23), kind: Track }.multiple instrument policies in one Core plan is not qualified by this development compiler"
+This is current code, not a resource limit or test-only injected failure.
+Author inspected binding() in tests/support/owned_patch.rs around lines770-795:
+it rejects ANY second distinct instrument ID, regardless of performance equality.
+Binding stores one instance/track; NativeProgram has one NoteSlot target. All
+source/storage/IR/plan quotes and event admission currently compose one instrument.
+
+The test intentionally keeps both original instrument and recorded sampler. Do
+NOT filter placements to the new sampler, delete/unbind the old track, pretend a
+partial compile is audible, or convert the intended success into an accepted
+refusal to make checks green. Keep this positive witness until full-project
+native execution supports it. Honest compile failure/old sound retention is
+useful existing behavior, but does NOT supply the missing audible recording path.
+
+Next work must choose and implement a truthful whole-project multi-instrument
+composition, including distinct voice/performance policies, stable note/target
+identity, complete source/native fees, atomic whole-revision adoption/retirement,
+and channel/routing/master semantics. Summing separately compiled whole instrument
+plans would apply nonlinear master effects once PER instrument and is NOT a
+qualified replacement for one post-sum master chain. An independent boundary
+design consultation is required if that asymmetry remains unresolved.
+Core IR ExecutionScope has Global,Bus,Channel,InstrumentInstance,Voice; actual
+V1 lowerer in crates/pertylizer/src/lowering already handles multi-instrument
+projects, so inspect its exact strategy and reusable typed Core facilities before
+inventing a new representation. No new production dependency edge or persisted/
+wire meaning is authorized: prepare concrete reviewable placement proposal before
+asking specific approval. Useful experimental/dev implementation remains allowed.
+
+Full10B still required (all8 master exits, actual note recording/recovery, arbitrary
+audio replace, jobs/adapters/V1/symbolic, full production host integration and final
+complete gate/review). Current PCM source-only scope code review is terminal0 under
+SAME-FAMILY waiver; that cannot be expanded into whole-host/phase qualification.

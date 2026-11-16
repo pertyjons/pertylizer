@@ -1,0 +1,20 @@
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.17s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-c58ad961aff8d038)
+
+running 13 tests
+test owned_patch::pcm::runtime::tests::imports::native_replacement_keeps_valid_unsupported_native_file_clean_editable_and_silent ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_keeps_actual_admission_refusal_editable_and_clean_without_old_audio ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_refuses_another_sessions_path_and_abort_preserves_old_binding ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_reverts_own_path_with_fresh_clean_history_and_first_new_activation ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_transfers_only_the_committed_successors_file_witness ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_runtime_quote_refusals_open_clean_editable_and_silent ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_refusals_keep_old_audio_file_authority_and_instance_capacity ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_bound_refusals_retain_actual_owner_custody_and_old_saved_authority ... ok
+test owned_patch::pcm::runtime::tests::imports::managed_import_handoff_refuses_a_reconstructed_incumbent_with_the_same_document_and_ledger ... ok
+test owned_patch::pcm::runtime::tests::imports::managed_import_converts_private_job_retires_old_audio_and_commits_session_evidence_without_allocation ... ok
+test owned_patch::pcm::runtime::tests::imports::native_replacement_discards_prior_import_inspection_only_after_actual_native_commit ... ok
+test owned_patch::pcm::runtime::tests::imports::managed_import_abort_and_cancelled_request_keep_real_incumbent_and_staged_owner_custody ... ok
+test owned_patch::pcm::runtime::tests::imports::managed_import_handoff_rejects_either_ledger_swapped_after_admission_without_ending_old_audio ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 252 filtered out; finished in 0.03s
+

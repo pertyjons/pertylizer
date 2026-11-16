@@ -1,0 +1,19 @@
+**Review result: I found no blocking defects in this six-file delta.**
+
+I read the candidate files in `/home/per/.cache/pertylizer-10d-coverage-85t_36s_/` with Read, Grep and Glob only. I didn't use Bash, MCP or subagents, and I didn't run any tests. Everything below comes from reading the code.
+
+**Claims I checked against the source**
+- **The two enums match.** `synth_sequencer::PlacementLoopMode` (`crates/synth_sequencer/src/song.rs:230-237`) and native `LoopMode` (`crates/synth_project_v2/src/timeline.rs:89-94`) both have exactly the variants `Clip` and `Repeat`, with `rename_all = "snake_case"` and no aliases. So decoding the source with the native `LoopMode` in `fields.rs:196-198` accepts the same values as V1.
+- **V1 really accepts both encodings.** V1 `PatternPlacement` has `loop_mode` as its seventh field, at index 6 (`song.rs:253-273`). That matches `/song/arrangement/0/6`. serde_json accepts both `"clip"` and `{"clip":null}` for a unit variant. It rejects `{"clip":1}` because the payload isn't unit, `{"future":null}` because the variant is unknown, and `{"clip":null,"repeat":null}` because a second key follows the variant.
+- **Only accepted objects get a child row.** `unit_variant_path` (`records.rs:491-521`) returns a path only when the raw text starts with `{` and decodes as `T` with a single null payload. Every rejected case therefore goes through the existing `RejectedValue` path, which records the parent as `InvalidValue`, each child leaf as `DependentOmission`, and the parent's `NativeDefault` (repeat) row.
+- **Admission and identity.** The projection row is pushed only after the overflow check and `allocation.allocate()` (`fields.rs:111-123`), so it can't refer to a placement that was omitted. It uses the same `PlacementId`. In `reporting.rs:112` the destination index is resolved through `positions` before the origin match, so a missing destination still fails even in partial V4 mode. The candidate checks at `reporting.rs:12-46` (version, source, namespace, endpoints, expected placements) are unchanged and apply to the new row too.
+- **Partial V4 keeps only the parent row.** In a V4 report that is not a complete project, `ProjectProjection` rows are skipped (`reporting.rs:125`). This matches the existing pattern in `instrument_controls.rs`, `mod_grids.rs` and `automation_join/reporting.rs`.
+- **The escaped tag resolves to `clip`.** `variant::<String>()` decodes `cl\u0069p` to `clip` before `member()` builds the path. `pattern_input` contains no other `"clip":null`, so the text replacement in the test only hits the loop mode.
+- **Scope.** The production change is confined to the arrangement converter and its report. I saw no new policy registry entry, and no persisted, wire, dependency or public API change.
+
+**The tests would catch the defects they target**
+- **Positive test:** without the projection row, `validate().unwrap()` fails coverage, and the `payload` assertion checks the destination, `SourceType` and the original `null`.
+- **Rejection test:** if `unit_variant_path` lost its `T` check, `{"future":null}` would produce a `/future` row with `Normalized`, which the `false_transfer` assertion catches.
+- **Partial V4 test:** removing the guard at `reporting.rs:125` would emit a `.../loop_mode/<tag>` row, which `actual_v1_unit_modes_preserve_component_report_parent_only_behavior` catches.
+
+**One observation, not blocking:** for the object form, the parent row `/…/loop_mode` stays `Exact`, while the new child row says `Normalized{SourceType}`. The other `unit_variant_path` call sites report the parent as `SourceType`. This existed before the delta and the meaning is preserved, so it isn't a false claim, but the new integration test now pins the parent at `Exact`.

@@ -1,0 +1,9 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 1.82s
+     Running tests/project_root_composition.rs (target/debug/deps/project_root_composition-04fb2fc997b3b13a)
+
+running 1 test
+test automation_join::occurrence_absence_defaults_and_invalid_clocks_have_explicit_dispositions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.01s
+

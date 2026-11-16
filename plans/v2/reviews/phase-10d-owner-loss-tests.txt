@@ -1,0 +1,177 @@
+Phase 10D return-owner/unknown-field report repair — isolated checkpoint
+Status: Targeted/corpus/full Model pipelines and both reads passed; promoted.
+Source: /home/per/.cache/pertylizer-10d-coverage-85t_36s_
+Frozen input: phase-10d-owner-loss-source.sha256
+Exact main-to-isolated delta: phase-10d-owner-loss-repair.patch
+Pre-repair actual failures: phase-10d-owner-loss-before.txt
+
+Sequential pipeline, terminal status 0:
+  cargo test -p synth_project_v2 --lib conversion::project::complete::tests:: -- --nocapture
+  cargo test -p synth_project_v2 --test project_return_set --test project_return_controls --test instrument_preparation
+  cargo clippy -p synth_project_v2 --all-targets
+  cargo fmt --all --check
+  cargo test -p pertylizer --no-default-features --test native_project_parameters best_effort_corpus:: -- --nocapture
+44 complete controls, 27 component controls (16 instrument, 7 return controls,
+4 return-set), and six corpus controls passed, zero failed. Both V1 versions,
+all 28 frozen corpus inputs and native asset/map probes are covered by their
+named controls, not by a universal source-law/runtime equivalence conclusion.
+Clippy and formatting are clean. Frozen inputs match the executed isolated tree.
+
+Both new controls first exposed actual Report/ProjectCoverage refusal, not an
+assertion about an imagined result. Existing whole-owner/value decisions now
+emit their own interpreted loss and dependent leaves. No retained subtree gets
+a blanket completeness grant. Native schema/data/source semantics, shipping
+edges and persisted formats are unchanged. Nothing is promoted and the running
+main core receipt excludes this repair.
+
+Actual complete output:
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 29.43s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 44 tests
+test conversion::project::complete::tests::actual_root_creation_anchors_cannot_replace_deleted_source_dispositions ... ok
+test conversion::project::complete::tests::actual_empty_patch_module_and_connection_arrays_map_to_checked_empty_native_pools ... ok
+test conversion::project::complete::tests::actual_return_effect_discard_reports_the_complete_source_value ... ok
+test conversion::project::complete::tests::actual_rejected_rgb_preserves_default_and_disposes_each_source_component ... ok
+test conversion::project::complete::tests::actual_extracted_automation_targets_name_native_owner_and_parameter_fields ... ok
+test conversion::project::complete::tests::actual_mod_grid_unit_object_variants_project_their_null_payload_coordinates ... ok
+test conversion::project::complete::tests::real_collapsed_empty_expression_preserves_each_default_value_without_claiming_loss ... ok
+test conversion::project::complete::tests::actual_scalar_graph_description_and_axis_rejections_keep_retained_siblings ... ok
+test conversion::project::complete::tests::actual_sampler_object_reference_members_and_missing_node_bodies_have_source_dispositions ... ok
+test conversion::project::complete::tests::actual_script_rejected_maps_names_and_values_keep_valid_saved_siblings ... ok
+test conversion::project::complete::tests::actual_rejected_tag_containers_and_owner_pools_report_every_discarded_child ... ok
+test conversion::project::complete::tests::actual_non_rejected_default_paths_do_not_gain_invalid_value_omissions ... ok
+test conversion::project::complete::tests::actual_inline_automation_points_keep_source_fields_and_explicitly_reject_only_bad_values ... ok
+test conversion::project::complete::tests::actual_exponential_string_preserves_curve_kind_and_defaults_only_missing_strength ... ok
+test conversion::project::complete::tests::actual_patch_settings_discarded_canvas_and_invalid_values_keep_source_provenance ... ok
+test conversion::project::complete::tests::actual_arrangement_rejections_do_not_erase_retained_sibling_fields ... ok
+test conversion::project::complete::tests::real_focus_rejection_keeps_scalar_pairs_and_explicitly_omits_invalid_compounds ... ok
+test conversion::project::complete::tests::real_scalar_owners_cover_compound_omissions_key_range_and_both_rgb_shapes ... ok
+test conversion::project::complete::tests::real_empty_credit_and_song_records_and_unknown_credit_subtrees_are_accounted_for ... ok
+test conversion::project::complete::tests::actual_empty_note_configs_positions_and_interval_elements_have_precise_source_rows ... ok
+test conversion::project::complete::tests::source_law_owner_losses::discarded_return_owners_report_every_source_leaf_and_keep_the_valid_sibling ... ok
+test conversion::project::complete::tests::real_rejected_note_blocks_and_note_pool_have_complete_discard_decisions ... ok
+test conversion::project::complete::tests::real_empty_global_invalid_global_and_invalid_song_have_source_owned_dispositions ... ok
+test conversion::project::complete::tests::real_transport_object_and_positional_values_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::rich_complete_source_requires_every_actual_leaf_disposition ... ok
+test conversion::project::complete::tests::real_transport_empty_records_and_rejected_compounds_do_not_use_creation_shortcuts ... ok
+test conversion::project::complete::tests::real_hosted_parameter_container_rejection_covers_actual_scalar_and_compound_inputs ... ok
+test conversion::project::complete::tests::actual_sidechain_source_and_rejected_compounds_have_distinct_dispositions ... ok
+test conversion::project::complete::tests::actual_root_script_empty_saved_maps_use_logical_parameters_without_exposing_state ... ok
+test conversion::project::complete::tests::real_focus_fallback_and_missing_or_empty_source_pool_keep_the_actual_decisions ... ok
+test conversion::project::complete::tests::source_law_track_mode::duplicate_track_owners_all_lose_their_leaves_without_hiding_valid_siblings ... ok
+test conversion::project::complete::tests::actual_note_grid_metadata_tracks_retained_rejected_and_empty_source_values ... ok
+test conversion::project::complete::tests::whole_value_decision_cannot_be_replaced_by_a_direct_execution_omission ... ok
+test conversion::project::complete::tests::actual_graph_discarded_modules_and_partial_position_repairs_have_complete_source_rows ... ok
+test conversion::project::complete::tests::actual_send_fields_and_rejected_subtrees_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::actual_transport_mod_grid_and_send_default_anchors_cannot_complete_source_leaves ... ok
+test conversion::project::complete::tests::source_law_owner_losses::unknown_instrument_and_patch_values_are_reported_without_discarding_native_content ... ok
+test conversion::project::complete::tests::actual_mod_grid_rgb_empty_bodies_and_rejected_fields_have_explicit_dispositions ... ok
+test conversion::project::complete::tests::source_law_track_mode::invalid_required_track_mode_omits_only_that_track_without_defaulting_instance_allocation ... ok
+test conversion::project::complete::tests::source_law::vestigial_note_track_never_becomes_editor_lane_or_native_ownership ... ok
+test conversion::project::complete::tests::source_law::optional_hex_colors_preserve_rgba_or_report_the_actual_rejection ... ok
+test conversion::project::complete::tests::source_law::legacy_allocation_counters_are_explicit_loss_and_never_native_allocation_authority ... ok
+test conversion::project::complete::tests::source_law_track_mode::polyphonic_track_mode_keeps_the_instances_authored_allocation_through_complete_conversion ... ok
+test conversion::project::complete::tests::source_law::category_codes_follow_the_v1_load_law_through_the_complete_producer ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 342 filtered out; finished in 2.68s
+
+
+Component output:
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 20.29s
+     Running tests/instrument_preparation.rs (target/debug/deps/instrument_preparation-61a19213284b986f)
+
+running 16 tests
+test missing_sampler_scope_is_a_fatal_handoff_instead_of_an_unsupported_kind_omission ... ok
+test a_constructed_omitted_owner_cannot_be_reported_as_absent ... ok
+test instrument_set_omits_all_colliding_and_broken_owners_without_replacing_sidechain_targets ... ok
+test composed_owner_keeps_controls_metadata_graph_order_output_groups_and_unknown_fields ... ok
+test positional_instrument_and_patch_records_keep_indexed_source_paths_end_to_end ... ok
+test resources_from_the_same_capture_in_another_batch_are_rejected_before_construction ... ok
+test instrument_set_binds_forward_and_cyclic_sidechains_and_reports_every_retained_owner ... ok
+test empty_instrument_projection_keeps_unavailable_census_and_rejects_source_budget_and_field_limits ... ok
+test whole_project_sidechain_pass_can_bind_after_independent_instrument_construction ... ok
+test sampler_resources_compose_in_the_original_owner_batch_and_emit_the_v5_report ... ok
+test foreign_resources_fresh_batches_and_trusted_graph_limits_fail_without_committing ... ok
+test instrument_set_report_refuses_removed_owners_and_added_owners_after_an_empty_preparation ... ok
+test decoded_wave_assets_and_selected_sampler_maps_survive_composition_with_v5_only_reporting ... ok
+test default_tampering_and_child_budget_failure_poison_the_aggregate_report ... ok
+test missing_or_unreadable_required_patch_returns_same_batch_and_does_not_lose_valid_siblings ... ok
+test instrument_set_checks_original_batch_repairs_unavailable_pools_and_aborts_on_late_child_failure ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/project_return_controls.rs (target/debug/deps/project_return_controls-7c153595f5f4e10d)
+
+running 7 tests
+test return_controls_reject_ambiguous_owners_foreign_batches_and_trusted_field_overflow ... ok
+test return_reordering_and_apply_guards_preserve_stable_owners_and_unowned_sends ... ok
+test short_positional_return_defaults_and_explicit_invalid_optional_fields_have_distinct_evidence ... ok
+test return_controls_match_real_v1_objects_and_sequences_in_both_versions ... ok
+test return_scalar_goldens_pin_clamps_rounding_native_zero_and_rejected_exponents_per_path ... ok
+test optional_return_color_mute_and_description_are_source_defaults_while_required_leaves_are_native_defaults ... ok
+test return_final_value_role_source_and_budget_failures_poison_completion_and_unknown_fields_are_reported ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/project_return_set.rs (target/debug/deps/project_return_set-f797581088237c5a)
+
+running 4 tests
+test invalid_and_all_colliding_returns_are_omitted_without_hiding_later_siblings ... ok
+test complete_returns_keep_source_identity_and_authored_order_in_final_report_coordinates ... ok
+test foreign_empty_batch_and_trusted_field_limit_abort_and_final_set_role_value_source_budget_changes_poison ... ok
+test optional_empty_pool_and_unavailable_parent_dispositions_are_distinct_without_fabricated_records ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+Clippy:
+    Checking synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 6.78s
+
+Formatting: exit zero, no output.
+
+Corpus output: /tmp/pertylizer-10d-owner-loss-corpus.log
+Corpus SHA256: b90922e32d9aa12b4405721f86c7b8dbf9604a6c3202f270a58869bb88018879
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 249 filtered out; finished in 30.48s
+
+The independent semantic read completed with exit zero and no blocking defect.
+This repair remains isolated until the current main core gate finishes.
+
+The subsequent full Model run found the source-operation inventory mismatch
+(385 controls passed, one failed). This also exposed the earlier track_set
+registration missing in main, independently reproduced by the direct unit binary.
+The main core attempt was deliberately stopped after that separate proof; see
+phase-10d-track-mode-core-stopped.txt. The isolated inventory now registers exactly
+the three already-reviewed added operations: track_set 1, return_set 1,
+instruments 1->2. Earlier four-path snapshots retain '-pre-inventory'; current
+source/delta include the fifth inventory-test path. Focused registration read
+and full Model/Clippy/fmt rerun remain pending. No current core pass follows.
+
+Corrected full isolated Model pipeline, terminal status 0:
+  cargo test -p synth_project_v2
+  cargo clippy -p synth_project_v2 --all-targets
+  cargo fmt --all --check
+1923 passed across 106 result suites; five ignored; no failures.
+Full Model: /tmp/pertylizer-10d-owner-loss-model-fixed-inventory.log
+SHA256: 9957cc1a22c229fb163138cfa390d1ae968e9e314603e18d0d160d48f6e31b2b
+Clippy: /tmp/pertylizer-10d-owner-loss-inventory-clippy.log
+SHA256: 2f7c20e279f9b8f6aee1223515dd36dc187037b1ae3cf99124366adc9c3a9879
+Formatting: /tmp/pertylizer-10d-owner-loss-inventory-fmt.log
+SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+The focused registration read has no blocking defect. Five guarded paths are
+promoted; see phase-10d-owner-loss-promotion.txt. Current main core remains due.
+
+Main post-promotion sequential pipeline, terminal status 0:
+  cargo test -p synth_project_v2 --lib conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory -- --exact
+  cargo test -p synth_project_v2 --lib conversion::project::complete::tests:: -- --nocapture
+  cargo clippy -p synth_project_v2 --all-targets
+  cargo fmt --check
+The exact registration control and all 44 complete controls passed; Clippy and
+formatting clean. Evidence/docs and 52 checker controls also pass. Current five
+repair hashes match main. The new full core attempt under
+/tmp/pertylizer-10d-owner-loss-core-gate completed all 19 commands with exit zero;
+see phase-10d-owner-loss-core-result.txt. The isolated enum repair is excluded.

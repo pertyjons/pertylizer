@@ -1,0 +1,28 @@
+I found no blocking defects in the four repairs. I only read code; I didn't run anything.
+
+**1. Effect-chain diagnostic and its Chorus test: correct.**
+- **V1 behaviour:** `apply_grid_module_offset` (`synth_engine.rs:2661-2678`) only calls `Voice::apply_mod_offset_addr`, and that only touches `self.graph` (`voice.rs:986-988`, which looks the module up in `graph.rs:569-573`). V1 has no other caller that reaches an effect chain.
+- **New code:** `targets.rs:297-303` emits `v1_mod_grid_effect_chain_target_was_inactive` only when the target is bound in `channel.inserts`. It runs only after the parameter has resolved to a kept selector, so an omitted request never gets this capability. It is attached to the concrete node and anchored on `bindings.scope()`, the checked Patch scope.
+- **Fixture:** instrument 9 is cloned from instrument 7 (`root_composition_source.rs:10-13`), so it really has `chr-1` in its effect chain.
+- **Test:** source node 14 becomes native index 6. The test checks that its owner is in `instruments[1].channel.inserts` and that the capability is attached to that owner (`project_mod_external_targets.rs:330-349`).
+
+**2. Correcting the earlier review's AudioScript claim: correct.**
+- `is_voice_module` includes `Self::AudioScript` (`synth_core/src/params/mod.rs:339`).
+- Conversion places nodes by `is_voice_module()` (`graph_parts.rs:91` and `:643`), so an AudioScript lands in `patch.graph`, not `inserts`. It therefore cannot trigger the effect-chain capability.
+- The test also asserts `ModuleType::AudioScript.is_voice_module()`.
+
+**3. Owner swapped for a different Script node with the same local ID: correct.**
+- Case 1 takes the Dormant target (node 2, `scr-4`) and finds the concrete Script that holds `Other` (`lfo-8`, whose actual type is Script).
+- It asserts that the selector equals `Script(that id)` and that the owners differ, then moves the owner.
+- `f.native()` validates the changed candidate. The test then requires `ReportError::Destination` and a poisoned `finish()`.
+- Cases 0 (selector value) and 2 (instrument name) remain separate checks.
+
+**4. Per-request omission, kept activation and malformed-enum assertions: correct.**
+- **Repeated requests:** nodes 6, 11, 8, 12, 9 and 13 each need their own row at `/nodes/{n}/Target/target` with the matching reason. This matches `targets.rs:511`, which calls `omitted(tag.path(), …)`.
+- **Activation:** all four kept Script targets (source nodes 1–4, including Dormant) must have the activation capability at `/Target`, attached to the matching native grid node. This matches `targets.rs:486-494`.
+- **Malformed node 10:** the test requires InvalidValue at `/nodes/10/Target/target`. Whether `source::record` returns a non-Object shape (`:326-328`) or `None` (`:322-324`), the row lands on that same path.
+- **Seven retained nodes:** the expected count of 7 matches nodes 1, 2, 3, 4, 5, 7 and 14.
+
+**Optional, non-blocking:** the plan says no false inactive-effect claim is applied to AudioScript. The code makes that true, but no test checks it directly. The Script lookup at `:241-264` searches both `patch.graph` and `inserts`, and nothing asserts that the AudioScript owner (index 3) has no `…_effect_chain_target_was_inactive` row. A negative assertion would turn that sentence into tested evidence; it is not a defect.
+
+I didn't open `.codex/`. Native targets are still editing intent, with execution unqualified and no claim of live V2 execution. The only selector variants emitted are the existing `ParameterSelector::{Native, Script}`. None of this accepts the remaining hosted-profile design consultation or the full original Phase 10D.

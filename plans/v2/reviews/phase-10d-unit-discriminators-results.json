@@ -1,0 +1,34 @@
+{
+  "scope": "isolated fourteen-path discriminator/whole-section loss/empty Matrix source-report candidate; not promoted or accepted",
+  "model": {
+    "passed": 1946,
+    "ignored": 5,
+    "result_suites": 106
+  },
+  "focused_tests": 11,
+  "corpus_controls": 6,
+  "corpus_cases": 28,
+  "native_sampler_inventory_matches_placement_checkpoint": true,
+  "logs": {
+    "model": {
+      "path": "/tmp/pertylizer-10d-unit-discriminators-model.log",
+      "sha256": "0df1e3ace0e7b45625098a7e6442a2d8e80afc398532589e9adcbb419148198e"
+    },
+    "clippy": {
+      "path": "/tmp/pertylizer-10d-unit-discriminators-clippy.log",
+      "sha256": "dba191e5af1a4dd170eade4762bc238f65a3b06dbf4d674cb2331012fbfb726b"
+    },
+    "mixed-clippy": {
+      "path": "/tmp/pertylizer-10d-unit-discriminators-mixed-clippy.log",
+      "sha256": "c3e536df1bf1e95b743d1771fe6b6486aeaf06ff99bd0946a37582cd8fd11de4"
+    },
+    "fmt": {
+      "path": "/tmp/pertylizer-10d-unit-discriminators-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "corpus": {
+      "path": "/tmp/pertylizer-10d-unit-discriminators-corpus.log",
+      "sha256": "f68a538eb3e970ad089604aedbf7131d7267734f2c53bbafd4c0e5ca7f133478"
+    }
+  }
+}

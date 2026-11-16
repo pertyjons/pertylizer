@@ -1,0 +1,29 @@
+I found no blocking defects. The repairs since the binding review hold, and none of the interactions I traced breaks an earlier accepted scope. I didn't open `.codex/`, delegate, change anything or run any tests.
+
+**Cable admission in `graph_parts::connections`**
+- **Limits and errors:** the source replay uses the same `GraphSourceLimits` and the same pool paths as `graph_parts`, which has already bounded both pools before `connections()` runs. So the replay's `Location`, limit and JSON failures can't occur on a path `graph_parts` accepted. Its `Topology` error is unreachable, because the replay rejects cycle-closing cables before inserting them. Any of these failures would still map to a hard `SourceTopology` or graph error, not a silent omission.
+- **Same source, before retention:** the replay reads the same immutable source and scope as the bindings, including the Sampler path. The accepted set is built in full before any native row is processed.
+- **The comparison key matches:** both sides use (address, port, address, port). Both pick the `left`/`right` alias from the ID-prefix kind and look the port up on the declared kind. Port names are interned `PortName` values, and the all-kind factory control already checks the frozen V1 ports.
+- **Duplicates:** the same tuple stays in or out of V1's accepted set on every row, because accepted edges only grow and both checks depend only on the tuple. A duplicate of a rejected cable also gets `SourceRepair`.
+- **Reporting:** a rejected cable gets one whole-row `EdgeValue` row with `SourceRepair` / `v1_retained_cable_source_rejection_v1` and no `Exact` row. The endpoint node and port rows stay `Exact` structural mappings. The report builder has no per-entity coverage check, so a cable with only an `EdgeValue` row still completes.
+- **Policy:** `SourceRepair` needs report version 4 or later. An older builder fails and poisons completion rather than mislabelling.
+- **Native rejections:** a cable V1 accepted but the native graph rejects (for example, a cycle created by a kept cable V1 rejected) is still reported as an `InvalidTopology` omission.
+- **ADR-0102:** keeping the cable with the difference reported per cable is consistent with ADR-0102, which says the converter cannot drop a supported mapping.
+
+**`outputs.rs`**
+- **`apply_to`:** it now returns an error when an output is already set and differs from the receipt, and leaves the instrument unchanged. The test confirms `out_l` survives.
+- **`native_kind`:** it now returns `None` for `AudioMono`. Root AudioScript conversion always produces `AudioStereo` (`scripts.rs:43`), so no valid conversion is refused.
+- **Domain control:** it checks Control Script (`left`/`right` both absent) and AudioScript (`out_l`/`out_r`) through emit. It also confirms that switching either one to `audio_mono` makes the binding fail on the terminal resolution.
+
+**Registrations and V1 controls**
+- **Counts:** the drivers list graph_parts 25, output_source 7 and instrument_outputs 9, and the names match the test files exactly, including the renamed `repaired_row_coordinates_remain_in_receipt_with_patch_scope_report_diagnostic`. With parameter_objects 10 and sampler_resources 15 that makes 66.
+- **`ParamValue` guard:** it matches `patch.rs:370-376` byte for byte.
+- **New real-decoder rows:** the out-of-range `i32`, the sequence-form `SampleId` `[5]` and the non-string connection ID are all present.
+- **Duplicate keys:** `SourceDocument` rejects them before analysis, as the worklog says (`source.rs:249`).
+
+**Worklog:** the final section's claims match the code. It leaves verification and this reread open and claims no gate, commit or Phase 10D exit. The earlier control counts (23, 24, 49) belong to dated log entries, and the stale "Six initial controls" text is gone.
+
+**Optional, not blocking:**
+1. The new graph control checks the action kind, reason and policy, but not that the destination is the edge snapshot field, or that the `from`/`to` leaves stay `Exact`.
+2. The `ParamValue` guard pins the variants and their order but not `#[serde(untagged)]`.
+3. Retained cables into SignalMonitor now get the source-rejection policy. That matches V1 `apply_patch`, which skips the node, and the existing `v1_project_observation_not_installed` capability, but no control covers that case.

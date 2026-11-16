@@ -1,0 +1,33 @@
+I found no blocking defect. The method's numerical bound holds, and the factual assumptions I checked match the code. This is a design read only: nothing was run, implemented or approved.
+
+## Factual assumptions checked against the code
+- **24-byte header and payload layout:** confirmed. The header is `PTYPCM2\0`, then rate as u32, channels as u32 and frames as u64, all little-endian (`assets.rs:349-352`, `378-406`). The payload is frame-major interleaved f32 with finiteness and exact length validated (`assets.rs:408-423`).
+- **Production profile:** `prepare_linear` puts output frame k at phase kS. The left read is floor(kS/T), the remainder is kS mod T, and the right read is clamped to the region end. It returns `left` bit-for-bit when the remainder is 0 or the two bit patterns match. Otherwise it computes `L + (R-L)·fl(r/T)` in f64, refuses results above `f32::MAX`, and casts to f32 (`preparation.rs:248-268`, `330-363`). The frame count is ceil(N·T/S) (`geometry.rs:153-169`). This equals the number of k with kS < N·T, so the method's integer walk produces the same frame count.
+- **Observed artifact:** the bridge sends resampled images through `prepare_derived_pcm` with the full source region (`sampler_core_bridge.rs:442-461`). `PreparedSample::prepare` stores the interleaved `Vec` unchanged and refuses non-finite values (`sample.rs:203-243`). The host's `actual.frames()` is therefore the interleaved derived image.
+- **Corpus counts:** whole-region and one-zone asserts are at `native_sampler_map_runtime_probe.rs:40-63`. The parent expects (37 maps, 9 zones, 28 empty maps, 9 samples, 9 exact checks, 10 nodes) (`best_effort_corpus.rs:535-538`). With 9 zones × 2 hosts, that leaves 9 resampled outcomes.
+
+## Numerical envelope (u = 2⁻⁵³ = ε/2)
+- **Production error:** at most |R−L|·f·(3u+O(u²)) + u·|L+p̂| ≤ 6uM + uM = 7uM ≈ **3.5εM**.
+- **Weighted reference error:** the products have relative errors α and β on |L|(T−r) + |R|r ≤ MT. Adding the sum and division roundings gives at most 3uM ≈ **1.5εM**.
+- **Gap between the two:** at most about 5εM. The comparison itself loses at most about 0.5εM, because the midpoints are exact in binary64 and only the ±E step rounds. The total stays under 16εM with roughly 2.6× margin.
+- **Cancellation:** both bounds are absolute in M and do not depend on the result. A result near zero, such as L=1, R=−1, is covered.
+- **Range claim holds:** the largest product is about 3.4e38 × 4.3e9 ≈ 1.5e48. The smallest nonzero quantity is around 2⁻¹⁸¹, which is still a normal binary64 number. Nothing underflows into binary64's subnormal range, so the rounding analysis applies even with subnormal f32 inputs.
+- **Zeros:** L=±0, R=∓0 gives M=0 and E=0. Both evaluations then return +0, which lies inside the cell. The check stays sound whether or not −0 counts as the neighbour of +0, because an observed +0 means the production f64 value was ≥ +0.
+- **Finite extremes:** the outer midpoint at `f32::MAX` is MAX + 2¹⁰³, so acceptance is finite. That is sound because production refuses anything above MAX. The case at −MAX is symmetric.
+
+## Proof gap
+The method closes it within the limit it states. A same-shape wrong source, a channel permutation, a wrong length, or a corruption larger than the cell plus E is falsifiable. The method does not claim that equal derived images identify distinct sources.
+
+## Non-blocking notes (each can be filled during implementation)
+1. **Accumulator width:** `remainder + source_rate` can exceed u32 for arbitrary positive u32 rates. The accumulator needs to be at least u64. The 44100/48000 corpus is not affected.
+2. **Walk order:** the walk should emit at (frame, remainder) and then advance. This is implied by "start at zero" but never stated.
+3. **Detection resolution:** the tolerance is absolute (about 16εM). In cancellation regions it is far wider than one f32 ULP (unit in the last place), and a one-ULP change near a rounding boundary can pass, which the method admits. The interpolation-only mutation control needs a corruption larger than cell + E for its chosen scalar.
+4. **What separates new results from old:** `SourcePcmCheck::Resampled` stays byte-identical, so only the recorded harness source hashes distinguish new results from metadata-only ones. That matches the existing exact-check precedent.
+5. **Wording:** "check source ID/rate" in the scope section slightly overstates the current host. Those values come from the document, and the artifact carries no source ID. The method later calls them metadata correctly.
+
+## Not inspected
+- The compile path that copies `PreparedSample` into the plan (I checked only the `prepared_samples()` accessor).
+- The `native_sampler_protocol` definitions.
+- The actual corpus source rates and channel counts, including whether any zone is stereo or could hit production's `Numeric` refusal.
+- Where the receipt will live and its format.
+- Evidence-register entries.

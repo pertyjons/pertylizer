@@ -1,0 +1,125 @@
+FINAL CHECKPOINT: this turn PROGRESS. All slice checks/reviews terminal0,
+NO live process to wait for, no commit. Goal ALL10B ACTIVE, stopbefore10C-E.
+Pure splitfees +actualsource/activation/loop proof now complete within declared
+bounded scope; full mixed command/capture/reset/fee populations and true native
+multi-instrument integration still required. Public group compile fence intact.
+Current final source hashes/logs/results saved; do not rerun old gates because
+previous user-authorized cargo clean removed artifacts. New gates rebuilt normally.
+Read full source changes, explicit exclusions and nextwork below.
+
+LATEST 2026-11-04: ALL10B ACTIVE, stop BEFORE10C-E. Concrete progress this turn:
+actual registered live +split-born mixed ingress group denials, actual activation/
+withdraw/adopt/collect and repeated loop audio; full split identity quote/accessors
+and actual mixed constructor pre/post checks. No commit/stage/merge/push/release,
+manifest/shipping/persisted/wire/unsafe change, implementation delegation orGemini.
+
+FIRST this, group-source-lifecycle-frame.txt, paths/hash files it names and
+group-source-lifecycle-current-results.json; FINAL hashes source-hashes-group-source-final.txt. Previous RESUME-group-books-cold-admission-source-lifecycle-next.txt
+and ancestors preserve the full actual PCM managed lifecycle, designV3 andgoal.
+Previous turn PROGRESS, including completed user-authorized cargo clean183GiB.
+Target was removed after gates/logs saved; current builds rebuild naturally.
+Do NOT rerun earlier finished checks merely because cargo clean removed binaries.
+
+CURRENT CODE/WITNESSES (11file slice hashfrozen):
+Private cfg(test) real grouped fixture adds LiveOnly and TwoGroupMixed source
+variants; both still assert public grouped compile is fenced then real unitlower.
+New functions reexport only cfg(test+simulated-ingress), fixture constructors
+priced/allocation-tested even with nofeatures.
+3actual StreamControl+PerformanceIngress tests: P0 A1+B1 with2holds so second A
+reaches actual identity refusal rather than hold shortage; targetsA2/A22 share;
+failed stamp1 does notadvance acceptedstamp0; exacttable+queue/pending/hold state
+unchanged except countedIdentity; B stillaccepted and originalA/Breleaseswork.
+MissinggrantP1B and actualforeignslot refuse with no spend/noalloc; erosionA
+cannot borrowfreshB. Note first attempted offer latches provenance evenifdenied
+(existingcontract); tests compare resource state, not claiming that latch absent.
+2actual MixedTargetAdmission+MixedStreamControl.open+prepare_mixed tests use THAT
+bound renderer/minter, then actual queue primitives. GroupAdenial retains holds,
+entries,bendcredits/fulltable, leavesBroom; missinggrant/foreigntarget likewise.
+These are queueprimitive witnesses, NOT proof current one-live-slot public mixed
+adapter supports everytarget or full command/capture/tombstone lifecycle.
+2actual activation tests prove history/optional loop candidates withdraw without
+changing originalminter, actual offer/render/take-retired RT0alloc/free thencold
+adoptpromotes onlyretirement and retains originalPlanId policy; furthercandidate
+canbuild/withdraw. Candidate construction measured<=existingfullquote.
+Actual CompiledLoopStream repeated8passes at5partitions(1,7,64,137,256): A-only
+andB-only bothsound; combined sameplan output equalsA+B within1e-5, RT0alloc/free,
+no loopfault. This is Coreloopfixture proof, NOT nativeproject/master acceptance.
+
+PRODUCTION SPLIT PRICING:
+New public IdentitySplitStorageQuote.for_plan/for_ranges, puretypedPreparedBytes,
+rejectsnot2positiveproducers/layoutoverflow. firstretainedslotcapacity is ORIGINAL
+TOTAL aftertruncate; second isactualsuffixcopy. Full immutablepolicy feeperalias.
+Retained=TOTALslots+suffixslots+2policy; construction=originaltable/rangesarrays+
+suffixcopy+3policy (original+bothnewaliases conservativefullfees).
+RangeMinter internal andbothpublictypedwrappers retained_backing_bytes report
+actualcapacity +fullpolicy; inlineparentheaders explicitlyseparate.
+MixedStreamControl.open purequote BEFORE originaltableconstruct, postchecks actual
+first+second retainedbacking BEFORE eitherowner exposed; typedfailure returns
+originalbinding. Existingproducer/provenance guards remain. Not a ledger grant or
+fullmixedhostbudget certification; restpopulation remainsopen.
+2newactualfee tests grouped3/4slotvariants andlegacy2+3 split prove quote0alloc,
+actualpeakfits, actual firstcapacity>len retained, fullaliasedpolicycharge (2retained,
+3peak),badshapesrefuse0alloc. Original11new source/fee tests plus old continuation
+case split give12net tests; current47groupfilter.
+
+FINAL CURRENT CHECKS (all terminal0, no live readers/builds):
+Group47pass stable+Rust1.98; featurelessgroup38pass (compiles765testbinary, only
+38groupfiltered cases executed). Core mixed Clippy0 warnings; fullmixedlib1486pass/
+2existingignored; integrations203pass/2existingignored. Broad tests passed AFTER
+semantic repairs below; only final doc/text+2extra rejectionrows changed afterward,
+covered by rerun group/featureless/MSRV/Clippy and author self-audit. Evidence0,
+Python52pass,fmt/diff/finalhash0. Logs copied adjacent/current-results JSON.
+No complete/core precommit gate, no commit or wholephase/native qualification.
+
+INDEPENDENT REVIEWS TERMINAL0; NO LIVE READER:
+Initial Claude review no blockers,2low findings reported BEFORE repair.
+1Mixed foreignplan previouslycountedIdentity unlikeordinary; fixed beforetime/
+resource/mint using EXISTING immutable minterpolicy PlanId, exposed cold/read-only
+via instrument_policy_plan Option and cfgSAME asactualmixedoffer. No extra field,
+plan cache or fee. ForeignSlot carries actualexpected/offeredIDs,0counter/entry/
+hold/credit/minter change. Missinggrant stillIdentitycount1. No-policy legacy
+one-bound-slot owner behavior unchanged. Groupcontinuationstillunsupported.
+2Quote wrongshape previouslyreturnedStorageCapacity; reuses existing
+IdentitySplitError nowPUBLIC. for_plan/for_ranges return thaterror; wrongcount/
+zeroshares Partition, arithmetic/layout Storage; actualmixedconstructor maps
+Partition correctly ratherthanCompileStorage. Actualretained capacitycheck remains
+storage cause. Pricing/ownershipalgebra unchanged. Badshape exacttyped tests.
+Author gate alsofound preexisting test calling continuationAPI featureOFF; split
+into alwaysenabled rebuildtest and cfg(simulated-ingress) continuationtest,
+preservingbothoriginalbodies. Currentfeatureless+mixed/MSRV gates pass.
+Focused Claude review accepted allthree repairs, no blockers;2low final nits
+reported thenfixed: publicerror doc/text coversquotingbeforetableexists; testadds
+zeroSECONDshare +THREEranges. Onlyidentity.rs/groups/tests.rs changedafter focused
+hash; 9otherfilesstillmatch. Author self-audit perrule6, no broadreviewrestart.
+Logs phase10b-group-source-code-review-2026-11-04.log and
+phase10b-group-source-focused-review-2026-11-04.log, finalselfaudit adjacent.
+Historicalfrozenhashes are NOTfinal; finalhashfiles correctlynamecurrenttree.
+
+NEXT REAL WORK AFTER THIS (do not markALL10Bcomplete):
+1 Actual mixed command+capture refusal/tombstone/release/credit/capturecounter
+lifecycle using new groupquota failure; reset/history/seek/fault/end/sourceorigin
+path coverage. Inspected occurrence/hot.rs service_onset records Refused reason
+and spends0bendcredits, service_release consumes tombstone and retires; test actual
+owned service/capture, notdirectmethodinference. Currentgroup_source helper can
+prepare actual mixed owner but nofullcapture witness yet. Public one-live-slot
+binding needshonest treatment when qualifyingmulti-targetsource, notbypassclaim.
+2 Mixed fullowner/packet/header/ingress/observation/old+newreset/viewfee populations,
+actual ledger integration beforeenable. New splitquote is ONE completecomponent.
+3 Only after allsource/lifecycle/fees +independent review, remove public grouped
+compilefence and qualify actual publicgrouped audio/denial/tuning. Groupstealing
+andcontinuationstayexplicitlyunsupported untilqualified; preservelegacybehavior.
+4 NativeONEwholeprojectgraph/stream/owningsession/masterONCE aftersum, allactual
+instruments/placements/stableIDs/tunings/valid shared samplebank+allfeesbeforeticket.
+True requiredrecordedPCM positive stillpreviouslyRED at Track24 secondinstrument
+binding refusal; no changed-nativecompilethisturn, no rerun/fixclaim. Pairedreal
+signalvszero control and lateroriginalprobe inBOTH mustactuallypass. Noignoring,
+expectedrefusal/filter/mute/independentlymasteredsum workaround. Emptyproject and
+firstrecordingfromempty also mustbe genuine silence/change, notkeepoldmusic.
+5 ALL8masterexits: fulloperations+adapters+V1projection+immutable revisionreads/
+telemetry, actualnotescapture/recovery+PCMrecovery/arbitraryreplaceoverdub,
+concretepinnedjobs+symbolicdomain+PRODUCTIONhost (currentcompiler/backenddevonly),
+finalcompleterepo/MSRVgate+independentcode/evidencereviews+requirementaudit.
+Productionplacementproposal remainscandidate; shippingedgeNOTapproved. Prepare
+concretereviewablecode beforeaskingrequiredspecificedgeapproval. Plentyauthorized
+Core/devworkremains; nogenuineblock. No10Chistory/dirty/save,10Dcodec,10Eprotocol
+migration. Recordingrecoverywithin10Bstillrequired. GoalACTIVE.

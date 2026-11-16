@@ -1,0 +1,61 @@
+I found one blocking contract hole and six non-blocking issues. The two selectors, the replay of V1's cable acceptance, admission and port migration all match the actual V1 code.
+
+**Scope note first.** The worktree has changed since the diff you gave me. `conversion/project.rs` now also declares `mod outputs; pub use outputs::*;`, and a new `conversion/project/outputs.rs` calls `analyze_source_voice_outputs`. Neither appears in the diff, so I did not review them. That means the check that native projection keeps the strict mono-`out` meaning has not been done for that file.
+
+## Blocking
+
+**B1. Rows V1 cannot decode are silently skipped, and the result is presented as V1's selection, including as genuine silence.**
+- **V1 behaviour:** V1 decodes the whole `ProjectFile` in one call (`pertylizer/src/project.rs:261,266`). `Patch.modules` and `connections` are required, and `ModuleState.position` is required (`patch.rs:97-99,141`).
+  - So any of these makes V1 refuse the entire file: a `null` row, a row without `position`, a non-string `id`, an unknown `type` string, a 3-element endpoint, or extra trailing elements in a positional record.
+  - For such a file there is no V1 selection at all.
+- **Analyzer behaviour:** it just `continue`s past these rows (`output_source.rs:177-191,196-198,226-230`). The result has no witness that anything was skipped.
+- **Falsifier:** `modules:[null], connections:[]` returns mono, left and right all `None`.
+  - That is identical to a V1-loadable graph whose rows all have unparseable IDs. V1 skips those with a warning and keeps loading (`session.rs:1147-1157`), so in that case silence is real.
+  - The plan's own falsifier ("fabricated silence for unreadable pools") therefore occurs at row level. The plan also says known selection, genuine source silence and unavailable source knowledge must stay distinct. A later reporting step cannot tell these cases apart from `SourceVoiceOutputs`.
+- **The test codifies the extrapolation as V1 law:** `invalid_declarations_and_cables_cannot_replace_a_valid_source_voice_node` (`tests/output_source.rs:211-244`) uses rows V1 would refuse: an `unknown_kind` type, a 3-element endpoint, and `null` rows.
+- **The plan is silent:** the output-analysis section of `phase-10d-work.md` does not state this row-level policy.
+- **Possible repairs:** either
+  - expose a separate disposition (or the skipped paths) for rows V1 would refuse, distinct from V1-skipped unparseable IDs; or
+  - document that the selection counts as V1-witnessed only when the real V1 decode of the document succeeds, and name the stage that checks this.
+
+## Non-blocking
+
+**N1. The oracle copies V1 admission and port migration instead of running them.**
+- `best_effort_project.rs` (`output_source_topology_controls`) re-implements three V1 rules by hand: the skip for visualizers and `SignalMonitor`, the `continue` when the factory returns `None`, and the `(Amplifier|StereoOutput, "left"/"right")` alias match.
+- It does not run `Session::apply_patch` or `migrate_stereo_out_port` (the latter is `pub(crate)`). So the analyzer and the oracle share the same assumption.
+- I checked both against the current code (`session.rs:1141-1158,1356,1490-1496`, `create_and_send:1409-1426`) and they match, so there is no defect today. But a future change there would go undetected.
+- The plan's line "Controls cover … migrated aliases" overstates how independent this is. Either drive the real `apply_patch`, or say in the plan that these rules are copied.
+
+**N2. Two mono-selection rules are never exercised.**
+- V1's third rule (any sink with `out` once cables exist, `graph.rs:917-930`) is never reached. Every case resolves by rule 1 or 2, or has no cables.
+- Nor is the boundary where all cables are rejected, so V1's connection set is empty and the answer must be `None`.
+- Suggested cases: `osc → KeyboardPanner` (a sink without `out`) plus an unconnected `lfo`; and `amp-1`/`flt-2` with only invalid cables.
+
+**N3. The voice terminal itself is never checked when it has no channel ports.**
+- `terminal()` is only observed through the left/right buffers. When the terminal has no channel ports (the `ModMatrix` case in the all-kinds loop), both channels fall back to mono, so a wrong `terminal()` would pass.
+- `terminal()` is exposed as evidence for later reporting, so assert it directly against `ModuleGraph::find_module_by_type` over the three tiers, which is public.
+
+**N4. `connections()` order is not deterministic across processes.**
+- `PortName` sorts by its interning id (`synth_core/src/types/interned.rs:179`). The order of edges between the same pair of modules therefore depends on process interning order for any non-predefined port name.
+- This is harmless while the data is not persisted. The later reporting step must sort by port string.
+
+**N5. Work is not bounded by the stated limits.**
+- `reaches` scans every edge for each visited node, once per connection row: O(V·E²) under whatever limits the caller passes. V1 has the same cost, but the plan only states row-count bounds.
+- Either note this in the plan or keep an adjacency map.
+
+**N6. One wording claim is inaccurate.**
+- The `metadata.rs` header says it was "generated from the actual voice factory". No generator exists in the repository: the environment-variable export prints JSON, not Rust.
+- What actually guarantees the table is the all-kinds comparison test. Reword the header to say so.
+
+## Verified correct
+- **Mono selector:** first Output-category node in map order, filtered by `out`; then the last connected sink in processing order; then any sink.
+- **Terminal selector:** `StereoOutput`/`Amplifier`/`Mixer` chosen by ID prefix in map order. Each channel tries `out_l`/`left`/`out`, then falls back to mono, checking output direction only. This matches `graph.rs:882-933` and `voice.rs:584-586,1169-1191`.
+- **Order and identity:** V1 keeps nodes in a `BTreeMap`, and `ModuleId` parses and sorts the same way as `LegacyModuleAddress`.
+- **Cable acceptance:** replayed in source row order with the same checks as V1 — missing port, wrong direction, `can_drive`, self-loop and reachability cycle — plus set deduplication. Processing order uses the same Kahn sort with sorted neighbours.
+- **Admission:** duplicate IDs replace earlier ones; effects, visualizers and `SignalMonitor` do not erase an earlier voice node.
+- **Port migration:** applied only to the source port, keyed by the ID prefix.
+- **Frozen descriptors:** 75 match arms, 45 of them voice kinds. The module factory has no feature gates.
+- **Port interning:** source port strings are compared before any interning, so arbitrary strings are never interned.
+- **Input bounds:** both raw pools are bounded before any row is filtered. Missing or non-array pools return `Location`, which is correct because V1 requires both pools.
+- **Driver registration:** the six `output_source` test names and the count in `crate_boundary.rs` match the test file.
+- **Plan text:** the strict mono-`out` projection, the effects graph having no output, and the deferral of binding and reporting all agree with the consultation and the strict precedent.

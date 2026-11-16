@@ -1,0 +1,27 @@
+# Review: bare-patch create-new-instrument scope
+
+**Blockers: none found.**
+
+I read the code, the checkpoint and the tests. I ran nothing, so none of this depends on tests passing. For unchanged code (package source custody, body/JSON admission, the shared graph/tuning/sampling rewriters, and full-instrument import), I reused the earlier review conclusions and only looked at how the new code interacts with them.
+
+## Checked and found sound
+
+- **No fabricated source.** The plan rejects instrument presets and templates. For a patch preset, the source has no instruments (`source.rs:86`), so per-instrument tuning, glide and sidechain choices fail as missing instrument. `source_is_destination` is false, and no snapshot or `OpenInstance` is created.
+- **Caller settings.** `BarePatchCreationSettings` are copied into the result as given and treated as destination references. The whole candidate is then validated by `prepare`.
+- **One allocation batch.** The three created IDs (instrument, channel, inserts) are allocated after the source remaps, in the same private batch, before `candidate_snapshot` (`copy.rs:300-304`). If allocation runs out, an error is returned, the batch is discarded and nothing is published.
+- **Empty and non-empty project copies are unchanged.** `stage_mapping` keeps its empty-closure shortcut, and the no-op `create` callback runs before the same snapshot as before.
+- **Source frontier.** The patch must be in the selected set (`bare.rs:117`). Every source layout must be selected (`LayoutNotSelected`). Resources must either be selected or bound to destination entities, and the audit refuses bindings that are never used.
+- **Exact identity delta.** The created set comes only from the private `CreatedInstrument`. The checker is `pub(super)`, and ordinary callers pass an empty set. Anything missing, extra, removed or retained is refused. If the caller's settings introduced an owned identity, it would show up as an `UnexpectedCopiedEntity`.
+- **Custody.** `check_destination`, `bindings.check_plan` and the revision-guarded `prepare` together make a stale plan or a binding from another plan fail.
+- **No implicit changes.** The candidate is the destination plus allocation, tunings, sampling, layouts and one pushed instrument. No track, replacement, root setting, default or seed is changed.
+- **Patch content preserved.** `copy_patch` keeps the metadata, output trim, graph role and the absence of insert order.
+- **Budgets.** The selected-entity count is `mappings.len()`, which excludes the three created IDs. Result admission measures the whole prepared encoding. No heap or runtime grant is claimed.
+- **Exhaustion test arithmetic.** It holds given `allocate` (`authoring.rs:117-128`). With a headroom of the remap count plus 2, the remaps and two creations succeed and the inserts graph fails.
+
+## Optional controls and accuracy notes (not blocking)
+
+1. **Report wording** (`bare.rs:223-224`). For a bare patch, `imported_tuning` and `imported_glide_override` are filled from the caller's creation settings, not from the package. The fields have no doc comments, and "imported" leans against the checkpoint's statement that these values are "not attributed to absent source performance". `PresetImportSource::Patch` does tell the cases apart. The report also leaves out the created channel, inserts graph and destination patch IDs, which are only available from the plan. Suggested fixes: document the fields as "resulting" values, or add a creation section to the report.
+2. **Self-sidechain is untested.** The only created ID that a performance setting can name is the new channel, through `sidechain: Some(AudioTap { owner: Channel(created) })`, which is a self-tap. The doc says settings may include provisional creation IDs, but no test shows whether validation accepts or rejects this.
+3. **Exhaustion test has no success pair.** A matching success at a headroom of the remap count plus 3 would pin the number of creations at exactly three.
+4. **No `selected_entities` boundary test.** No test shows that a limit equal to the remap count is accepted while the three created IDs exist.
+5. **Root-invariance coverage is partial.** Test 1 checks seed, default glide, default tuning and tracks, but not metadata, transport, master, returns or automation. The structure already protects these, because the candidate is built from the destination.

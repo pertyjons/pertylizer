@@ -1,0 +1,45 @@
+The blocker is resolved, and I found no defects in the frozen source.
+
+I read the code and tests only; I didn't run any gate or test command.
+
+**The repair** (`groups/references.rs:115-118`)
+- For an unhosted template, any exposed port on a non-voice module is now omitted as `InvalidTopology`. This happens after the binding is resolved and before the membership, rename and port-descriptor checks, so a port that exists in the catalogue can no longer make an effect port valid.
+- Instrument groups are unaffected: the check only runs when `unhosted_target()` is set, so instrument mode keeps its existing descriptor-based policy.
+- It uses the same `is_voice_module()` rule as the cable check (`graph_parts.rs:1157`), Script (`scripts/nodes.rs:247`) and Matrix (`matrix/nodes.rs:384`).
+
+**The new falsifier test** (`unhosted_effect_interfaces_are_refused_even_when_descriptors_have_ports`)
+- It would fail without the repair. The catalogue gives Compressor an `in_l` input and an `out_l` output (`catalogue.json:434-450`), and EQ the same, so the old code would have accepted both. The amplifier has `in`/`out`, so the "Voice" entries survive.
+- It checks catalogue version `V1_1`, which is the version `decode_standalone` assigns (`source.rs:179`).
+- It asserts that each of the four effect entries is omitted as `InvalidTopology` with the original value kept, that only one input and one output remain, and that all three nodes are still in the graph.
+
+**Freeze point**
+- `crate_boundary.rs:2103-2132` lists exactly the 27 test functions in `standalone_conversion_report.rs`, and the pinned line reads `27 passed`.
+
+**The two metadata tests, read in full**
+- **Both destinations, foreign source, poisoning:**
+  - The unaltered case requires `/name` and `/color` to reach both `/metadata/*` and `/layout/groups/0/*`.
+  - Changing either name or either color makes `emit_checked` (`template_metadata.rs:51-56`) refuse with `Destination`.
+  - A source re-decoded from the same text fails `binds_source` and refuses with `Source`.
+  - After every refusal, `finish()` fails.
+  - A source of the wrong kind (Patch) is refused at construction.
+  - The assertion accepts either `Source` or `Destination` in all five refusal cases, but it is still a sound falsifier: removing either check would make the relevant cases succeed.
+- **Invalid values versus source defaults:**
+  - Name `23` is reported as `NativeDefault`; that field uses `source_default=false`.
+  - Invalid author, description, category and color are each reported as `NativeAbsence`.
+  - Tags `[true]` end up empty, so `/tags` is `NativeDefault` and `/tags/0` is omitted as `InvalidValue`.
+  - Every row checked keeps its original value, and none is reported as `SourceDefault`.
+  - This matches the V1 `GroupTemplate` (`patch.rs:278-306`): `name` is required and the other fields use `#[serde(default)]`.
+- **Changed graph output (alteration 4):** setting `graph.output` to the amplifier's output fails `is_unhosted_graph` (`target.rs:131-136`), which the trace check at `graph_parts/reporting.rs:186` uses, so it refuses with `Destination` and `finish()` fails.
+
+**Other interactions checked**
+- `targets()` now returns an optional instrument pair, and `unhosted_target()` returns the single graph. Every caller compares against `Some(owner.graphs())` or uses `ok_or(Context)`; none makes up a pair.
+- `UnhostedTarget::assemble` refuses any node destined for a second graph.
+- `convert_unhosted_interfaces` requires `unhosted_target() == Some(graph.id)`.
+- The constructor (`template.rs`) runs source-kind, empty-source, metadata limits, graph limits, empty-graph and interface checks in that order, before validation and reporting.
+- The 12-template built-in corpus test is unaffected. Built-ins only expose effect ports on Chorus and Reverb, and those were already omitted as `InvalidTopology`; only the reason they are omitted has changed.
+
+Two test gaps, not defects:
+- No template test pins that a missing `category` maps to `SourceDefault`. That mapping is template-specific code (`template_metadata.rs:116-129`).
+- No template test pins that a missing `name` maps to `NativeDefault`.
+
+The shared author, color and tag code is already pinned for the missing case by the patch-side test at lines 857-895.

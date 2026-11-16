@@ -1,0 +1,14 @@
+--- before/crates/synth_engine_v2/tests/crate_boundary.rs
++++ after/crates/synth_engine_v2/tests/crate_boundary.rs
+@@ -2276,8 +2276,9 @@
+                 "final_values_order_endpoints_source_version_and_budget_changes_poison_completion",
+                 "omitted_source_ordinals_cannot_be_retyped_as_derived_placement_ids_or_track_roles",
+                 "referenced_pattern_slots_refuse_unjoined_bindings_but_unplaced_slots_remain_authored",
+-            ][..],
+-            "test result: ok. 9 passed; 0 failed; 0 ignored",
++                "actual_v1_unit_modes_preserve_component_report_parent_only_behavior",
++            ][..],
++            "test result: ok. 10 passed; 0 failed; 0 ignored",
+         ),
+         (
+             "mod_grid_parameters",

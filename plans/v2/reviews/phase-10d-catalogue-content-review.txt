@@ -1,0 +1,19 @@
+I found no blocking defects. All five earlier findings are repaired. One low-severity test-strength gap remains, plus two non-blocking nits. I only read the code; nothing was built or run.
+
+## Earlier findings, rechecked
+
+1. **Lockfile and root manifest no longer break releases.** The ordinary test takes `build_snapshot_hashes` from the committed JSON and only feeds them into the recomputed revision (`tests/legacy_catalogue.rs:138-141`). It never re-hashes the current `Cargo.lock` or root `Cargo.toml`. All four package manifests have their own `version = "0.1.0"`, so release step 4, which only edits `crates/pertylizer/Cargo.toml`, doesn't touch any hashed file. `.gitattributes` sets `* text=auto eol=lf`, so byte hashes and the `include_str!` comparison also hold on the Windows and macOS `cargo test --workspace` runs in `build.yml`.
+2. **The revision no longer depends on Git.** It is SHA-256 of the compact `serde_json` encoding of the two `BTreeMap`s. The test writer (`legacy_catalogue.rs:44-45`) and the parser (`catalogue.rs:104-110`) compute it the same way, so it is deterministic and survives squash merges and shallow checkouts. I found no remaining claim that it is a Git commit in the code, the JSON or the plan text.
+3. **Untracked and ignored files are refused.** `ls-files --others` without `--exclude-standard` also lists ignored files, so the guard refuses both untracked and ignored `.rs` and `Cargo.toml` files (`:106-121`). Regeneration hashes the actual worktree bytes, including uncommitted tracked edits. A tracked file deleted from the worktree makes `fs::read` panic, so it fails loudly.
+4. **The duplicate-key test now does its job.** It runs on compact text, so the `"key":"hash"` pattern matches. If it didn't match, parsing would succeed and the assertion would fail, so the test can't pass that way. After last-wins the map and the revision are unchanged, so only the preflight's duplicate-key rejection (`json/preflight.rs:81-89`) can fail the parse.
+5. **The public types no longer bypass validation.** `Catalogue`, `Module`, `Parameter` and `Port` are now views over private DTOs with private fields. None derives `Deserialize`, so the only way to construct one is through `Catalogue::parse`.
+
+The Patch lookup normalization matches `synth_core::normalize_param_name` exactly, including precedence (`type_id` first, then `name`). `LegacyProjectVersion` is matched exhaustively, so adding a version forces a compile error.
+
+## Remaining issues
+
+- **Low: the negative tests have no positive control.** Every `refuses(...)` call and the duplicate-key test parse the output of `serde_json::to_string(&value())`. They are not parsing the committed bytes. No test asserts that `Catalogue::parse(&serde_json::to_string(&value()).unwrap())` succeeds. By my reading, that round trip does parse today: values are compact and sorted, and f32 numbers survive the f64 round trip. But if it ever stopped parsing, every negative assertion in `catalogue.rs` tests would pass without testing anything. That includes the claim that preflight specifically rejects the duplicate. A single `assert!(Catalogue::parse(&text).is_ok())` on the unmodified round-tripped text would close this.
+- **Nit:** the `*path == "Cargo.lock"` clause in the regeneration filter (`legacy_catalogue.rs:99`) can never match, because `ls-files` there only covers the four crate directories. It does no harm.
+- **Nit:** `parse` does not restrict the shape of `source_hashes` keys (for example, that they are relative slash paths under the four crates). A hand edit could add an out-of-scope path, and the ordinary test would hash it. Only the reviewed regenerator writes this file, so this does not block acceptance.
+
+The final section of `plans/v2/phase-10d-work.md` matches the code: the content-addressed revision, the build snapshot kept as context rather than checked for equality, the Git-only regeneration, and the ordinary test working without Git.

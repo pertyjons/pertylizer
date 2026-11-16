@@ -1,0 +1,47 @@
+I found no blockers, but Minor 3 is only partly closed. Minors 1, 2 and 4 close. I didn't run anything (no shell), and all of this comes from reading the files.
+
+## Do the four findings close?
+
+**Minor 1 (payload accessor): closed.**
+- `payload_bytes()` returns the stored `payload`, which excludes the reservation's own header (`runtime_storage.rs:786-788`).
+- `required_bytes` adds `header::<Self>()`, which is `size_of` of the current struct, now including the new `payload` field (`:775-781`). So the larger header is covered by construction, not by a fixed constant.
+- `reserve_backing` charges exactly that checked value (`:423`).
+- The tests are meaningful:
+  - payload 128 is checked against `charged == required_bytes(128)` (`tests.rs`, "shares_the_total_budget").
+  - payload 0 is checked against `charged == header > 0`, which shows the payload and the charge differ.
+  - the output-drop test sizes its loan as heap plus the inline `Output`, and asserts the loan is still counted inside `Output::drop`.
+- The switch from an `Arc` observer flag to a borrowed `AtomicBool` is correct and changes no production code.
+
+**Minor 2 (aggregate release): closed.**
+- The `programs_released` doc now says it observes the whole ledger and that local close needs per-host custody (`:108-111`).
+- V4 line 57 says the same and forbids sharing the Native ledger and calling that local close.
+- Native `released()` (`owned_patch_runtime.rs:204-215`) is unchanged, and nothing outside the ledger and its tests calls `reserve_backing`.
+- The program-slot supplements (`supplement`, `RuntimeMemoryReservation`) are not touched by the patch.
+
+**Minor 4 (wording): closed.** Line 34 now says "active-program U loan" throughout, and line 55 states that every F/G/X/Q/U/Ucontrol reference means an independent backing loan.
+
+**Minor 3 (Ucontrol custody): closed for the `Weak` view, the pending copy, collection, cancellation and Unpublished recovery. One gap remains, below.** These parts now match the code:
+- **Preparation:** Ucontrol is held by the generation from preparation and cannot belong to the packet (V4 line 37). That matches `continuation.rs:507-517`, where the control gets new metadata plus a `Weak`, and the packet holds the strong `Arc<()>`.
+- **Abandoned packet:** dropping the packet leaves the allocation alive only through the control's `Weak`. Ucontrol still covers it until the next preparation replaces it (`:517`, `:675-677`).
+- **Collection and cancellation:** the control takes its metadata out and sets custody to `None` (`:559-561`, `:601-603`), so the control keeps no copy. On refusal or cancellation, the unused new metadata goes back with the packet, and Ucontrol moving with it is correct.
+- **Unpublished recovery:** the leftover copy is the unused new metadata, which is exactly what Ucontrol priced.
+- **Next preparation:** if preparation refuses, the early returns before `:509` leave the old leftover copies in place. "Release the old fee only after observing the actual old owners destroyed" handles that correctly.
+
+## Remaining defect (minor, not blocking, should be fixed in wording)
+
+**InstalledUnconfirmed: the leftover copy is the *old* metadata, but V4 line 40 assigns it "their Ucontrol fee".**
+- `recover_abandoned_owner` swaps the metadata at `:672`. The control now holds the new metadata, and its leftover slot holds the **old** plan `Arc`, old `compiled_slots: Vec<NoteSlot>`, old `MixedCompiledInput` and old partition `Arc` (`continuation.rs:119-135`).
+- Ucontrol was priced at preparation from the *new* pending copy (line 37). A structural continuation can change slot count and plan size, so the old copy can be larger than Ucontrol covers. With full-alias accounting, the surviving old plan and partition views also need their own full charge.
+- Line 40 adds "old packet state dies with Ut" and "Unew becomes current-state fee". Read literally, that invites releasing the old active-state loan at recovery, even though the old plan and partition allocations are still alive in the leftover metadata.
+- **Why it doesn't block:** the correct reading follows from line 37 (keep the old active-state loan "until owning collection/recovery **and actual old-state destruction**") together with the stopping rule.
+- **Fix:** state that at InstalledUnconfirmed the old active-state loan stays as the fee for the leftover copy until the next preparation destroys it. Alternatively, price Ucontrol as covering both the old and new metadata copies. Either way, the new copy is then covered by Unew, and Ucontrol's metadata part is not the cover for the old copy.
+
+## Optional details (not defects)
+
+- **Stale wording, line 39:** "fully covered by still-retained Ut" predates the Ucontrol split. After the packet is dropped, the unused metadata is covered by Ucontrol, not Ut. The literal reading only keeps Unew longer, so it is safe.
+- **Self-referential test:** the backing tests derive the expected header from `required_bytes` itself. Unlike `native_bytes`, nothing pins `charged - payload == size_of::<RuntimeBackingReservation>()` independently. The code is correct by construction, but a test that pins it would catch a regression.
+- **No post-repair test evidence:** `focused-tests.log` shows 26 passing tests, but nothing ties it to the hashes in `repair-hashes.json`, and the response doesn't claim a rerun. The required gate has to rerun before commit.
+
+## Scope
+
+V4 makes no claim of whole-family implementation or qualification. Line 49 still says no component counts as family closure, line 57 claims no new shipping integration, and the fence and PCM-positive conditions are unchanged. I edited nothing, delegated nothing, and used no MCP or shell.

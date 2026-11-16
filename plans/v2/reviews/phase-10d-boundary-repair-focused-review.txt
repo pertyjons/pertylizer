@@ -1,0 +1,34 @@
+## Focused reread: helper-caller repair in `crate_boundary.rs`
+
+**The original blocker is resolved.** I found no remaining defects. I only read files: no edits, gates, delegation or `.codex` reads.
+
+### What I checked
+
+- **Matcher (`crate_boundary.rs:1076-1089`):** It trims each line, requires the `#[path` prefix, takes the first quoted string and compares the filename. That covers the spellings the blocker named:
+  - same-folder `"derived_pcm_render.rs"`
+  - parent-relative `"../native_builtin_oracle.rs"`
+  - cross-crate `"../../synth_project_v2/tests/support/…"`
+  - absolute paths
+
+  All three helpers now use this one rule, so the inconsistency the original review pointed out is gone.
+- **Scan scope (`:1091-1099`):** `rust_sources(repo_root/crates)` walks every workspace member. All members in the root `Cargo.toml` (lines 3-21) are under `crates/`, and the excluded `visualizer` is not a workspace crate. The scan skips only `target` directories. The repository has no mention of these filenames in code outside `crates/`, only in plans and reviews.
+- **Actual callers match the pinned values.** A search for each helper name across `crates/` finds exactly one `#[path]` caller per helper:
+  - `synth_project_v2/tests/derived_pcm.rs:4`
+  - `synth_project_v2/tests/support/sampler_core_bridge.rs:40`, which is the same-folder form
+  - `pertylizer/tests/native_builtin_projects.rs:35`
+
+  The function returns paths relative to the repo root, which matches the pinned `crates/...` values. `crate_boundary.rs` itself is not counted: its control strings start with `r#"` and its list entries are plain quoted names, so neither has `#[path` at the start of the line.
+- **New control (`:1101-1117`):** It covers all five spellings, a different-filename case and a comment. Every match it can get wrong is an extra match, so the check fails closed.
+- **The claims stay within what the code does.** The rustdoc and the frame (`phase-10d-work.md:7073-7082`) list the same exclusions: `cfg_attr`, escaped filenames, attributes that don't start the line, macros, implicit module lookup and re-exports. The diff does not touch the resolved Cargo graph checks or the manifest pins. The two exact lists still contain the four new files, and all six helper and caller files exist in the worktree.
+
+### Gap outside this repair (does not block)
+
+The new check inventories callers of the three helpers only. A pertylizer test could still `#[path]`-include one of the other 48 model test files that name `synth_engine_v2`, for example `sampler_core_bridge.rs`. That would reach Sound Core without the pertylizer file naming the crate.
+
+- This is not a regression, and nothing uses it today. The existing cross-crate includes from pertylizer are `project_runtime_conversion_limits`, `note_rack_fixture`, `sample_map_fixture`, `root_composition_source` and `mod_grid_unhosted_source`, and none of them is on that list.
+- The frame scopes its claim to "those attributes", meaning the three helpers, so the frame is still accurate.
+- Cargo resolution still blocks any normal or build edge.
+
+### Commit note
+
+The original review's commit condition still applies. The four helper files are untracked, so they would have to be committed together with this list change, or the boundary test fails at that commit. That is consistent with your statement that no commit is being made.

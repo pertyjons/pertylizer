@@ -1,0 +1,26 @@
+I found no defects. The three low repairs are correct as described, and the telemetry changes nothing on the real-time path. This was a read-only review: I used Read, Grep and Glob only, ran no tests, made no edits and used no subagents.
+
+**1. Control epoch in `NativeBinding`**
+- `NativeBinding::matches` now checks four things: both plan IDs, `core.control.epoch()` and `core.audio.epoch()` (`owned_patch_runtime_family.rs:24-29`).
+- That getter returns the session's own epoch (`origin.epoch`, `transfer.rs:315`), not the plan's. `prepared_epoch()` returns the incoming control's epoch (`replacement.rs:214`), so the binding sealed in `retain_running` compares like with like.
+- The new negative (`owned_patch_runtime_family.rs:712-735`) is causal. Both halves of the extra pair come from the same `current` program, so the plan ID and the shared plan are unchanged. Only the control half is swapped, so the audio epoch is unchanged too. The fresh pair gets a different epoch, so `assert!(!family.bindings_match())` can only fail on the new term.
+- The extra grant's reservation is a real charge through `current.reserve_native(quote.construction)`. It stays held through both swaps. Restoring the pair re-asserts `bindings_match()`. The pair is dropped before its grant, and the ledger ends empty.
+
+**2. Post-token error text**
+- The test now matches `"compiled event share"` (`owned_patch_runtime_running_tests.rs:434`).
+- The only error message containing that text is the `#[error]` at `stream.rs:162`. The other matches, in `admit.rs:158` and `lowering/performance.rs:57`, are comments.
+
+**3. Carry witnesses**
+- `reset_reference` takes `expected_prefix` and asserts that the Core's actual `frames_until_running_boundary` equals it (`:102`).
+- The caller passes 57 for carry 7 and 0 for no carry (`:205-218`). It also asserts that the read-only native telemetry reports `Some(expected_prefix)`, read after the three zero-frame renders and the Pending collect.
+- The Ready-with-carry test asserts the telemetry is 57 (`:317-324`).
+- The zero-frame checks are unchanged: empty output, an identical ledger snapshot, still qualified, and still Pending.
+
+**Telemetry: no real-time or authority change**
+- `waiting_prefix()` only reads state through shared references. The Core call (`hot.rs:19-49`) is a pure `&self` calculation with checked arithmetic, and it returns a `Copy` `Option<FrameCount>`.
+- On the render path it is stored only into `NativeStatus.waiting_prefix` (`owned_patch_runtime.rs:595`). It adds no allocation or free, and `render_owner`'s zero-allocation assertions cover it.
+- Its only readers are test assertions. It is never read by `qualifies`, `bindings_match`, preparation, collection or ending, so it cannot authorize a source.
+
+The Replacement-arm structural negative is still optional and doesn't block. I found no added whole-host or phase-exit claims.
+
+REVIEW_EXIT_STATUS=0

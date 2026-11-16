@@ -1,0 +1,50 @@
+I found no blocking defects in the Mod Grid Sampler profile, but two gaps are worth fixing before this is accepted. I read the code and tests only; nothing was executed, fixed or delegated, and I didn't open `.codex/`.
+
+## Defects
+
+**1. Medium: an omitted Sampler's ID can be reused as a different kind of entity without detection.**
+- The omitted-node checks look up the ID only as a node. This applies to `SamplerNodeTrace::emit_checked` (`crates/synth_project_v2/src/conversion/sampler/nodes.rs:457`) and `SamplerResourceEvidence::validate` (`crates/synth_project_v2/src/conversion/report/sampler_resource.rs:100`).
+- `contains_node` (`report.rs:654`) builds the lookup key from both the number and the kind (`identity_table.rs:25-29`). The identity table, however, allows each number to be declared only once across all kinds (`identity_table.rs:157`).
+- So if the omitted Sampler's allocated number shows up in the final candidate as an `EdgeId`, `GraphId`, `EditorLayoutId`, script state or placement ID, both checks pass.
+- The Mod Grid trace doesn't catch this either: its `reserved` set holds only source-owner reservations, not fresh child allocations. Its whole-grid equality check catches reuse inside that grid, but not in another producer's entities.
+- The frame's wording ("every actual native NodeId role") is met literally. Its stated purpose ("prevent reusing an omitted resource node's identity elsewhere") is not. The earlier track-set review treated exactly this kind of cross-kind reuse as blocking.
+- Fix: check whether the number is present under any kind.
+
+**2. Low–medium (missing test): the frame's "alias" case has no test.**
+- The Sampler reference loop picks the parameter at `crates/synth_project_v2/src/conversion/sampler/nodes.rs:294` through `Profile::lookup()`. That is a separate lookup from the scalar path's exact-ID lookup (`parameter_object.rs:390`).
+- The object, Boolean and string controls fail in `decode_mod_grid` whichever lookup is used, so none of them pins this one.
+- If `Profile::ModGrid` were switched to the Patch lookup, a key like `"Sample_Select":1` would select and bind a resource. The key would also go into `excluded`, so the scalar trace would skip it and the report would stay consistent. No Sampler control would fail.
+- The exact-ID tests in `mod_grid_parameters` cover a different code path.
+
+**3. Low (weak tests): several failure cases don't check the error type.**
+- In `resource_capture_batch_sampling_and_raw_limits_refuse_before_child_allocation`, cases 0 (foreign batch), 1 (foreign capture) and 2 (changed sampling) only check that preparation fails and the batch is unchanged. They don't check for `Context` or `Sampler(..)`.
+- Case 4 of `changed_resources_node_binding_report_version_and_budget_poison_completion` doesn't check for `Budget`.
+- Any other earlier refusal would satisfy these assertions, which is weaker than the work note's "refuse before child allocation" claim implies.
+
+**4. Low (missing test): the new DSP check in `binds_script_child` has no test.**
+- `binds_script_child` (`report.rs:721`) gained its own DSP-graph check, and nothing tests it.
+- The Root-trace control tests only the shared `binds_node`. The design consultation listed `binds_script_child` as one of the consumers that would silently accept grid nodes once the index was widened.
+- It can't be reached through the producer today, because hosted ModMatrix is still refused as pending. A tampered candidate could still reach it.
+
+**5. Nit: one stale doc comment.** The module doc at `crates/synth_project_v2/src/conversion/sampler/nodes.rs:1` still describes only "Root-Patch reference replay".
+
+## Checked, no defect found
+
+- **Source selection:** numbers are read directly as f32 and cast with `with_f32`, using exact-ID lookup. Grid nodes never take the Patch object or hydration path.
+- **Invalid values versus missing assets:** absent or invalid leaves fall back to the empty map. A missing or corrupt positive asset omits the node, with DependentOmission or MissingAsset as appropriate.
+- **Trace and cable history:** an omitted Sampler's trace is kept and emitted. Its cable history stays in place, so the later writer stays dropped.
+- **Binding and limits:**
+  - Batch, capture, namespace, catalogue and sampling are all checked before any child allocation.
+  - The `params` limits are enforced in preflight.
+  - Without bindings, a grid Sampler is still refused as pending.
+- **Report index and role checks:**
+  - Hosted definitions are now in the `NodeField` index, and the guard against Script parameter state still applies.
+  - `binds_node` and `binds_script_child` are restricted to DSP graphs.
+  - Resource evidence chooses its owner check by its sealed source scope.
+- **Root output unchanged:** the Root V5 policy, hydration fields and diagnostics are unchanged; the new early `binds_node` check adds no rows.
+- **Diagnostics and metadata:** a positive grid selection gets the selection-without-hydration diagnostic. Metadata roots are reported without inventing a hydration observation.
+- **Test lists:** the 22-test count and the boundary name lists match the sources.
+- **Claims:**
+  - The reverse-role control is correctly described as testing the public aggregate trace, not the inner check.
+  - The cheap-node control does directly test the strengthened omitted-node check.
+  - The work record claims neither full Mod Grid nor Phase 10D acceptance.

@@ -1,0 +1,71 @@
+AUTHOR FRAME: bounded cold MixedInstancePartition construction/backing slice.
+ALL10B active, stopbefore10C-E. No commit/merge/push/release, dependency/shipping/
+manifest/persisted/wire/unsafe change or implementationdelegation. Exact6files in
+partition-storage-paths.json; frozenhashes source-hashes-partition-storage.txt.
+Fullstatus/diffs includeextensiveearlierWIP; review thisslice only unlesscontradiction.
+Prior context ../phase10b-2026-11-05/RESUME-command-capture-review-and-fees-next.txt.
+
+Falsifier: actual build_partition must preserve original target classification,
+node/row/restoration ordering and semanticrefusals while replacing unbounded cold
+scratch. Pure preallocation quote must allocate0, actualconstructionpeak/onefull
+retainedArcview must fit; aliasespayfullbody+arrays. Everynewarrayallocation
+failure mustfreeallnewbacking andleaveborrowedplanunchanged. No RT changes.
+This is PARTITION ONLY, not whole MixedTargetAdmission or full Nativebudget grant.
+
+Implementation:
+compile/storage.rs addsPreparationStage::MixedTargetBinding, reusescheckedexisting
+StorageContext/layout/reserve_exact/capacityguard/push/error/fault mechanism.
+MixedTargetError gains typedStorage(PreparationStorageError), no swallowederrors.
+New MixedPartitionStorageQuote.for_plan countsnodeopsN,parameterrowsP,addressesD;
+for_shape uses existingtypedPreparationEntries. Checkedretainedview=Arc2usize
+counters+size_ofPartition +4NodeSlotVec capacitiesN +4ParameterRowVec capacitiesP
++restorationgroupcapacityD. ConstructionaddssortedrolepairsN +declaredsumflagsN
++restoredrowflagsP. Inlineparentheaders/borrowedplan/input/outerbindingchecks
+SEPARATE. ActualVecphysicaloverreservation intentional+explicitlycharged.
+Getter retained_view_backing_bytes countsACTUALcapacities+wholeArcbody peralias,
+no discountforsharing. Current-supportedtargetArcbody layout measuredexact.
+
+build_partition invokesquote BEFORE allocating. BTreeMap roles ->boundedVecsorted
+byNodeSlot; duplicatekeysreject beforeclassification asoldmaplencheck did.
+4nodeclassVecs havecapN, appendedfromsortedroles =>sortedadmissiblebinarysearch.
+DeclaredSharedSums become bool flags indexedby BINARYSEARCHPOSITIONinroles, NOT
+rawNodeSlot denseassumption. Roleexpectationssame, duplicateSharedgroups idempotent,
+allSharedSumrolesmustbemarked. 4rowclassVecscapP appendascendingParameterRows,
+lookupsbinarysearchsortednodeclasses. Restoredrow boolP checksbounds/duplicate and
+finalrestoredcount==compiledrowcount; binarysearchmembershipstillchecksplan-row
+identity. RestorationgroupscapD; same parameter sorting. Original immutable
+metadata/result fields unchanged; no mint/planIDissue/hotmethod affected.
+
+Frozenoriginal builder EXACToldbody copiedbeforeedit to cfg(test)
+partition_original.rs (onlyfnname/visibility/import changed). Comparison actual
+real-loweredgroupplans3+4identitypool sizes vs6source splits (validandrefused)
+comparesfullDebug contents or exacterror. No blanketallinput/errorcoverageclaim.
+Actualquote/allocation test proves NoderolesincludeSharedSum/global, compiled/live
+rowsnonempty, actualArcconstructionpeak<=quote, exactactualretainedbytes==quote,
+secondaliasfullfee. Purefor_shape usizeMAX refuses0allocation. Faultsweep measures
+12successfularrayallocations thenforcesEACHstageallocation0..11, allnewbackingfreed
+andplanunchanged. No typedOSOOMpromise forArc::new (existingcoldpattern).
+Unitfixture grouped_mixed_groups_plan reexport broadened to cfg(test) tosupport
+featureless partitiontests; grouped_live_plan remains cfg(test+simulated-ingress).
+Both still useexistingprivate reallowerer AFTERassertpubliccompilefenced, no
+production/integrationescape. All source/group/runtime prerequisites stillretained.
+
+Current3partitiontests terminal0, mixedCorealltargetsClippy0, fullmixedlib1493pass
+(with2existingignored) observed. Integrations/featureless/MSRV/evidence/Python
+pipeline currentlyrunning. This isn't completecore/repository qualification.
+
+Open work NOTbeingclaimed:
+Outeradmit_input still usesBTreeSet expansion andcontroller validation/growth;
+controllersArc,compiledslots/binding/stream/rootplan views/split+one-shot/packet/
+ingress/observation/resetold+new populations stillneedfullpurequotes+Nativeledger.
+PartitionArc isretainedindependentlybyrenderer+control+audio (3fullfees later),
+controllers2fullviews. Thiscomponent suppliesonefullpartitionfee only; doesn't
+silentlydiscountaliases orcertifyotherowners. Publicgroupcompilefence MUSTstay.
+RequirednativePCMtwoinstrumentpositive STILLpreviouslyRED at devbinding, nochange/
+rerunthisslice; noignore/filter/mute/expectedrefusal/independentlymasteredsum.
+ActualNativeNotes/commit/projection/recovery/productionplacement/fulloperations/
+adapters/V1/jobs/symbolic/all8exits/finalcompleterepogate stillrequired. No10C-E.
+
+Reviewdefectsonly againstCLAUDE.md invariants, concretepaths/observableviolations;
+do notfix/delegate. A false semantic-equivalence/undercharge/cleanup claim blocks
+this bounded scope. Optionaldetail/outside-scope completion not claimed.

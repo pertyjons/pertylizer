@@ -1,0 +1,19 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 32.13s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 11 tests
+test conversion::project::complete::tests::source_law_unit_discriminators::rejected_section_kind_discards_only_its_owner_and_reports_every_actual_leaf ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::modulation_script_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::note_port_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::return_effect_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::empty_matrix_parameters_have_their_own_checked_constructor_disposition ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::master_effect_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::modulation_module_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::modulation_matrix_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::patch_module_unit_form_reaches_the_complete_native_project ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::rejected_unit_discriminators_never_acquire_false_child_transfers ... ok
+test conversion::project::complete::tests::source_law_unit_discriminators::section_kind_unit_form_reaches_the_complete_native_project ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 392 filtered out; finished in 0.28s
+

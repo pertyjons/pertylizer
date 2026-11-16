@@ -1,0 +1,22 @@
+I found no blocking defects in this focused reread. I read the review file, `instruments.rs`, `instrument_preparation.rs`, the `SamplerMapBindings` and `AllocationBatchIdentity` code, the test fixture, the driver entries and the worklog section. I didn't run any tests or Clippy, so the pass counts come from the driver and worklog.
+
+**Resource batch identity**
+- `AllocationBatchIdentity` is `pub(crate)`. It wraps one `Arc<()>` per `begin()` (`authoring.rs:107-116`), and `matches` uses `Arc::ptr_eq`. The bindings keep a strong clone, so a later batch can't reuse the same allocation and match by accident.
+- `prepare_sampler_resources` takes `allocation.identity()` from the batch it was given, which `library.allocation` moves through unchanged (`sampler.rs:221,299`). No conversion code calls `begin()` to swap in a new batch, so the identity really is the original batch.
+- `SamplerMapBindings` has one constructor, does not derive `Clone`, and has no serde derives. The new field is private, so no wire or persisted contract changes. `Arc<()>` keeps the type `Send` and `Sync`, and holding it raises no lifetime issue.
+- `binds_allocation` has one caller, the guard at `instruments.rs:274-279`. That guard runs after the owner/batch resolve and before any graph conversion or allocation. `convert_graph_parts_with_sampler_resources`, `resolve` and `verify_sampling` are unchanged.
+
+**Controls**
+- **Successful composition in the original batch.** `resources()` passes the owner-reserved `f.allocation` into `convert_sample_library` and returns it as `resources.allocation`. Both the owner resolve and `binds_allocation` therefore pass in the Sampler and WAV tests.
+- **Same capture, different batch.** `original` holds the owner batch, and the resources are built in a fresh batch from the same capture (checked with `ptr_eq`). The owner resolve, census lookup and source check all pass, and only `binds_allocation` fails. Without the new guard, the Sampler-free `row(7)` would build successfully, so this test really checks the guard.
+- **Foreign, fresh and limit cases** now assert the exact errors: `Context`, `Reservation(BatchContext)` (the owner resolve fails before the resource check) and `Graph(Limit)` (3 modules against a limit of 1).
+- **Real WAV test.** It checks that `sampler.map == selected.map()` for source sample 1 and that the zone's sample equals `selected.sample()`. If the selection were dropped, the node would point at the unassigned map and the test would fail.
+- **Positional owner and patch.** In `INSTRUMENT`, index 0 is `id` and index 21 is `patch` (`records.rs:9-32`). The test requires an entity row at `/instruments/0/0`, the binding scope `/instruments/0/21`, nested `/instruments/0/21/7/…` rows, and no `/instruments/0/patch` rows.
+
+**Driver and worklog**
+- The driver lists 11 names, matching the file's 11 tests, with "11 passed". The `sampler_resources` entry still says 15.
+- The repair paragraph matches the code. It says the project-wide sidechain requirement still belongs to the producer that hasn't been written yet, and doesn't claim it is enforced. The stale "remain due" wording at the boundary paragraph has been replaced.
+
+**Non-blocking**
+- The positional test only rules out the `/instruments/0/patch` form. The worklog's "forbidding fabricated object paths" is broader than that: an object path inside the positional patch, such as `/instruments/0/21/modules/…`, wouldn't be caught by this test. The positional `graph_parts` control does rule out `/modules` paths at its own level.
+- `assert_eq!(f.authority.snapshot(), before)` in the foreign/fresh/limit test is still vacuous, because nothing on that path can commit to the authority.

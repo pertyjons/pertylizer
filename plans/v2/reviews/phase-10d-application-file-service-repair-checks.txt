@@ -1,0 +1,66 @@
+Phase 10D file-service final repair checks (partial qualification)
+
+No complete repository gate or Windows runtime qualification is claimed.
+
+$ cargo test -p pertylizer --no-default-features --lib app_services::native_project::tests::
+Exit status: 0
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.68s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-0b5371b09154e8a2)
+
+running 9 tests
+test app_services::native_project::tests::legacy_input_is_never_admitted_as_a_saved_native_document ... ok
+test app_services::native_project::tests::failed_encoding_preserves_existing_bytes_and_unsaved_marker ... ok
+test app_services::native_project::tests::explicit_naming_preserves_case_and_save_never_retargets_unconfirmed_paths ... ok
+test app_services::native_project::tests::resource_limited_open_retains_existing_document_and_source_bytes ... ok
+test app_services::native_project::tests::symlink_input_is_refused_before_a_saved_marker_can_be_created ... ok
+test app_services::native_project::tests::failed_open_foreign_handle_and_refused_close_preserve_the_dirty_incumbent ... ok
+test app_services::native_project::tests::export_and_save_as_normalize_explicit_names_and_refuse_live_hardlink_aliases ... ok
+test app_services::native_project::tests::native_save_round_trips_real_pcm_and_retains_the_exact_opened_path ... ok
+test app_services::native_project::tests::replaced_but_unsynced_file_invalidates_saved_marker_and_retains_dirty_document ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 805 filtered out; finished in 0.01s
+
+
+$ cargo test -p pertylizer --lib app_services::native_project::tests::
+Exit status: 0
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.02s
+     Running unittests src/lib.rs (target/debug/deps/pertylizer-e42b490400b7cd7f)
+
+running 9 tests
+test app_services::native_project::tests::legacy_input_is_never_admitted_as_a_saved_native_document ... ok
+test app_services::native_project::tests::explicit_naming_preserves_case_and_save_never_retargets_unconfirmed_paths ... ok
+test app_services::native_project::tests::failed_encoding_preserves_existing_bytes_and_unsaved_marker ... ok
+test app_services::native_project::tests::resource_limited_open_retains_existing_document_and_source_bytes ... ok
+test app_services::native_project::tests::symlink_input_is_refused_before_a_saved_marker_can_be_created ... ok
+test app_services::native_project::tests::failed_open_foreign_handle_and_refused_close_preserve_the_dirty_incumbent ... ok
+test app_services::native_project::tests::native_save_round_trips_real_pcm_and_retains_the_exact_opened_path ... ok
+test app_services::native_project::tests::export_and_save_as_normalize_explicit_names_and_refuse_live_hardlink_aliases ... ok
+test app_services::native_project::tests::replaced_but_unsynced_file_invalidates_saved_marker_and_retains_dirty_document ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1004 filtered out; finished in 0.00s
+
+
+$ cargo clippy -p pertylizer --all-targets --no-default-features
+Exit status: 0
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 3.09s
+
+$ cargo fmt --all --check
+Exit status: 0
+
+Fast Core V2 documentation check passed; 52 checker tests passed.
+git diff --check passed.
+Proposed Windows patch passes git apply --check; remains unapplied.
+
+Source SHA-256:
+34dcbfe61744388b1b71630ffaf08ef3ff0a507318402177148d8e6161482c07  crates/pertylizer/src/app_services.rs
+150419deff9ddc4f9e6036171d7783a29d29ba24756a9a2aef78812e2236d696  crates/pertylizer/src/app_services/native_project.rs
+4c7a3779c4059faf30a326b1062d4e90666fc05feb9203b587f6e1c519c8e416  crates/pertylizer/src/app_services/native_project/tests.rs
+86243e578dc69fc22e17f93514a202f6159944d653d80d62bf23c6a9866cefc9  crates/pertylizer/src/io/native_project.rs
+1177a6d6216f6ff4163a5e7ae4b2781d6d61281e6e775d8758d08acef7a469e8  crates/pertylizer/src/io/atomic.rs
+5de036a7fc598a3f4c0eacbc7083130de79408bab0c499adef7abc0954453ac8  crates/pertylizer/src/io/atomic/durable.rs

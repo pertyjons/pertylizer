@@ -1,0 +1,115 @@
+PERTYLIZER RESTART CHECKPOINT — 2026-10-30
+User explicitly requested saving state before shutdown. STOP WORK NOW.
+On next continuation: finish ALL Phase 10B, then STOP before 10C–10E.
+10B is NOT complete. Do not mark the existing active goal complete.
+
+Repository /home/per/github/pertylizer, branch main, HEAD 6eabd5a8
+(Reserve complete native compiler results before construction).
+Large UNCOMMITTED ongoing native backend integration; tracked changes plus new
+Rust modules. Preserve everything. No commit, reset, push, release or merge was
+performed during checkpointing. git-status.txt and worktree.patch capture state;
+untracked-source contains copies of new Rust files absent from that patch.
+Original worktree remains in place. Do NOT apply backups over it automatically.
+Disk checked now: 519 GiB available, 43% used. No active cargo/claude process
+observed at checkpoint. Historical low-space request needs no further cleanup.
+
+FIRST READ this file, then saved phase10-native-backend-next-notes.txt (older
+foundation) and phase10-native-diagnostic-lifetime-design.md (CURRENT design).
+Older program/backend notes are historical: current changes below supersede them.
+All temporary files copied here persist beyond /tmp cleanup/reboot.
+
+Current implemented, UNCOMMITTED:
+1. NativeCompilerGrant reserves actual compiler input/output construction before
+   capture/request copies; immutable inputs/config consumed without replacement.
+   NativeProgram shares immutable Arc<CompiledPlan>, with complete logical view
+   charges, not sharing discounts. Session APIs now consume Arc; local consumers
+   updated, including pertylizer examples and lowering. No new dependency edge.
+2. Checked exact stream copy and scheduler placement. Full bounded transport
+   activation quote, checked gate/catch-up/loop/crossing arrays, fixed OpenNotes
+   books. Seven complete Git-parent algorithms retained in stream/storage/parent.rs
+   for test comparison (declared call/import adapters, not independent engine).
+   180 policy/voice/event/anchor/loop comparisons plus allocation-fault controls.
+3. Publication storage shape with checked allocation; session preparation quote
+   composes actual owner/renderer/identity/scheduler/publication/input headers.
+   Includes active activation population PLUS all command credits. Full plan/PCM
+   views charged separately. Running replacement scratch/retirement NOT qualified.
+   prepare_outstanding stages array before mutating minter/control state.
+4. Actual private NativeSession in tests/support/owned_patch_pcm.rs consumes P's
+   SAME ledger and reserves native prep before real SessionControl/Audio setup.
+   Starts actual Play, renders without allocations, cold-collects actual receipt.
+   Three tests passed (both policies, byte-short denial, foreign grant denial).
+   PCM reference is existing OWNING SESSION path with same initial carry quantum;
+   raw scheduler has different start latency and is not the accepted comparator.
+   No full CaptureRuntimeBackend/source/ticket/evidence seal implemented yet.
+5. Just added canonical RuntimeDiagnosticReservation byte-only loan in
+   authoring/recording/runtime_storage.rs. Shares total immutable budget, separately
+   tracks diagnostic bytes/member count, grants no program/native role. Snapshot
+   programs_released allows only named diagnostic loans; is_empty remains allzero.
+   Two new tests cover byte budget/role independence/retry/overflow/drop.
+   THESE TESTS HAVE NOT RUN SUCCESSFULLY YET — see NEXT.
+
+NEXT EXACT ISSUE / LAST TEST:
+cargo test -p synth_project_v2 --lib authoring::recording::runtime_storage::tests
+FAILED before tests: warning denied in synth_engine_v2:
+  schedule/exact.rs:768 scheduler_placement_backing is never used.
+Saved log phase10-native-diagnostic-ledger-first.log. Process finished; no live
+session to resume. Function currently always compiled, but its consumer in
+host/session/transfer/storage.rs is feature-gated by ancestors. Inspect actual
+host/session module cfg before fixing cfg; don't suppress unexplained dead code.
+Then rerun the same test and verify default and mixed feature builds.
+
+NEXT INTENDED IMPLEMENTATION after warning:
+Finish accepted diagnostic ownership design; no buffer implementation exists yet.
+Canonical compilation file is src/authoring/compilation.rs (NOT recording/...).
+RuntimeDiagnostics currently tuple Vec, derives Clone/PartialEq/Eq; internal raw
+constructor near line495; failure Arc construction near767. Need bounded checked
+text limit (actual marker + two fallback minima), pre-reserved String/Vec row/
+actual headers including supported Arc<RuntimeFailure>, diagnostic loan LAST.
+Remove implicit container deep Clone, preserve public row/read access. Explicit
+caller-created String/row copies outside host accounting carry no authority.
+Bounded UTF8 writer marks truncation and guarantees nonempty failure/fmt fallback.
+Loan follows actual RuntimeFailure Arc through last observation reader drop.
+Compiler Fault must format under original P grant then drop Fault/input before
+returning P credit, keeping distinct diagnostic credit. Failed-P must NOT report
+Prepared. Pending role retained as last_failure would block retries: avoid that.
+Selected backend must reserve compiler+diagnostic resources BEFORE begin ticket,
+without consuming queued work on denial. Existing ordinary diagnostic constructors
+remain explicitly unbooked; do not claim universal app diagnostics qualification.
+BackendError typed noalloc resource/state errors needed; current tuple String.
+
+Accepted diagnostic frame had two reported findings (caller-copy scope and too
+small text limits); both repaired in saved design and focused reader accepted
+frame with no remaining concrete defect. Design acceptance is not code acceptance.
+
+Still required before full10B:
+Actual canonical CaptureRuntimeBackend, owner/session/sequence/revision seal,
+real prepare/adopt/replacement/retirement, actual software PCM/capture/projection
+private VerifiedPcmEvidence, final source reservation+atomic insertion, M1/M2/M5
+witnesses and remaining operations/adapters/recording replace/recovery/jobs plus
+all eight exits. Production placement proposal/specific shipping-edge approval
+still needed (pertylizer canonical project crate is DEV-only). No new shipping
+edge or persisted/wire/unsafe change is authorized by API-break standing approval.
+Do not pretend helper components complete 10B.
+
+Verification already OBSERVED for earlier current-WIP states (not final gate):
+- Core mixed library: 1426 passed, 2 ignored (before later session changes).
+- Core activation storage: 2 passed (before later shared outstanding staging).
+- Project mixed sampler bridge: 139 passed (before native-session consumer).
+- Native-session consumer final smoke: all 3 passed; saved log.
+- Prior initial WIP allfeatures workspace check/Clippy passed before current additions.
+NO complete gate, final source freeze, code review or artifact acceptance for the
+current integration. Last commit6eabd5a8 receipts cover that commit ONLY.
+Run risk-required complete repository gate at final integrated scope, not each
+helper. No current docs/report edits made. Preserve unrelated changes if any arise.
+
+Review rules: implement personally; no implementation delegation. User permits
+fresh gpt-6.1-terra reviews if Claude unavailable; Gemini/agy forbidden. Claude
+quota recorded until Nov2 19 Stockholm in existing review file; no fresh attempt
+claimed. Terra reviews are SAME-FAMILY WAIVERS, not qualifying different-family
+independent reviews. Existing native ownership/diagnostic readers accepted design
+only. Fresh final uncommitted/evidence reads and boundary repair rereads required.
+Follow AGENTS.md/CLAUDE.md and explicitly report review findings before fixes.
+Swedish conversation; all repository code/comments/docs/commits in English.
+
+Last user instruction: "kom ihåg var vi är, ska stänga ner nu".
+Resume only when user resumes. No further implementation during shutdown.

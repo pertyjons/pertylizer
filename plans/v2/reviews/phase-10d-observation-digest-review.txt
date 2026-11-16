@@ -1,0 +1,37 @@
+I found no defects in the dev-consumer boundary registration. Two defects block the proposed acceptance as worded, and three smaller holes remain. I read the code but couldn't run anything (read-only tools), so none of the gates or the test itself have been checked.
+
+## Blocking
+
+**1. Several of the listed falsifiers can't fail, and the real risk would pass.**
+- `owner` and `plan` are only ever borrowed read-only. The Core observation API (`observe.rs`) has no path to `DocumentRevisionOwner` or `ProjectDocument`, and `SemanticProjectDigest::of` is a plain hash of the serialized document (`format.rs:380-383`).
+- So none of the `unchanged(...)` calls (`observation_digest.rs:216-274`), nor `plan.id() == plan_id` (`:275`), can be triggered by opening, consuming, saturating, closing or reopening an observation. They could only fail if serialization were nondeterministic.
+- Yet `phase-10d-work.md:361-363` lists "any changed project byte/digest/revision or allocation cursor" and "a compiled plan changes when subscribing" as falsifiers. Under review-protocol rule 3 that is a false claim.
+- The failure ADR-0027 actually names (falsifier, line 134; clause 2) is a persisted analyzer field carrying runtime state, such as freeze, peaks or subscriber data. This test would still pass if `SignalMonitorDefinition` gained such a field, because nothing here writes to it.
+- The evidence that really carries the clause is structural: there is no data path from Core to the project, and the per-type field pins exist (`tests/native.rs`, `tests/support/native_configurations.rs`, the register ADR-0027 relies on).
+- **Needed:** the acceptance should say this, cite those pins, and present the dynamic checks as the literal assertion the residual asks for, not as independent falsifiers. The test does meet the residual's wording (`master-plan.md:1317-1318`), which itself admits the structural basis. Only the plan's description of what can fail is wrong.
+
+**2. The acceptance narrows the scope without saying who owns the rest.**
+- The original Phase 5 bullet (`master-plan.md:1284`) and ADR-0027's falsifier talk about GUI/OSC observation and "when a view is opened, closed or saturated".
+- The proposal discharges only "at the canonical/Core boundary" and disclaims the GUI and the telemetry facade, but names no successor owner.
+- Partial successors do exist:
+  - the Phase 11 exit bullet at `master-plan.md:2513-2515`, which covers closing a view only;
+  - Phase 10E at `:2415`, which covers OSC telemetry;
+  - the Part III state-classification tests at `:3352-3353`.
+- No gate bullet holds opening or saturating a subscription through the facade to an unchanged digest.
+- **Needed:** cite these owners and either name that gap or carry it forward. Otherwise discharging P05-R002 quietly drops it.
+
+## Non-blocking holes
+
+**3. The reopened subscriber isn't shown to receive real data.** Lines 265-271 check only `frames`, `dropped` and `behind`. A reopened store that received only zeros would pass. The only data check is "some nonzero sample" on the first store (`:238-242`), and tap samples are never compared with the output samples of the same quanta.
+
+**4. The authored-setting control has no same-path baseline.** It goes through `ProjectCandidate::validate` directly (`:299`) and never checks that an unmodified `candidate().validate()` reproduces `digest`. Today both paths use the same `validate` (`revision.rs:658`), so this isn't a live false pass, but how well the control discriminates is unasserted.
+
+**5. The projection guards only some oscillator fields.** It asserts the waveform but not that detune, octave, phase, unison, FM or cross-mod are neutral (`:106-115`). A later fixture edit would be silently mis-projected.
+
+## Checked, no defect
+
+- **Boundary registration** (`crate_boundary.rs:438`): correct sorted position, no manifest change, and the declaration-count assertion is unaffected. The test needs no feature, because `render_observed`, `ObservationSubscriptions` and `HostProfile::harness` aren't feature-gated, so `cargo test --workspace` runs it.
+- **Render partition:** both runs render 26 quanta (1+8+8+1+8 observed against the baseline). The eviction arithmetic is exact: 8 quanta into a 4-quantum ring drops 4×Q and returns 4×Q. Fresh store identity is asserted.
+- **"Before that digest is used for anything":** still holds. `SemanticProjectDigest` is used only in tests.
+- **Gate:** the change touches tests in two packages (`synth_project_v2`, `synth_engine_v2`), so "selected gates" should name the core Rust gate.
+- **Formatting:** lines 57, 58 and 64 are far over width. rustfmt probably leaves macro bodies alone, but that needs `cargo fmt --check` to confirm.

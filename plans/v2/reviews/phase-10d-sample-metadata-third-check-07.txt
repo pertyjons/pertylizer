@@ -1,0 +1,31 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.26s
+     Running tests/standalone_sampler_nodes.rs (target/debug/build/synth_project_v2/869eed8ba82dcd8d/out/standalone_sampler_nodes-869eed8ba82dcd8d)
+
+running 23 tests
+test equal_byte_foreign_pairs_and_old_project_entry_cannot_cross_the_binding_scope ... ok
+test captured_report_controls::captured_report_byte_budget_refuses_one_below_its_exact_success_size ... ok
+test both_source_kinds_keep_native_scalars_and_separate_reference_coordinates ... ok
+test graph_controls::duplicate_sampler_addresses_are_omitted_before_reference_replay ... ok
+test sibling_foreign_and_stale_batches_refuse_before_target_allocation ... ok
+test absent_and_invalid_selection_use_the_declared_constructor_map ... ok
+test projection_refuses_edited_foreign_and_repeated_source_nodes ... ok
+test captured_report_controls::captured_owner_groups_interfaces_scripts_and_matrix_are_not_lost ... ok
+test projection_refuses_missing_assets_modified_library_and_stale_authority ... ok
+test object_alias_replay_retains_overwritten_resources_without_claiming_package_closure ... ok
+test captured_report_controls::resource_review_captured_empty_metadata_has_only_empty_container_evidence ... ok
+test unavailable_final_selection_is_omitted_instead_of_becoming_an_empty_success ... ok
+test overwritten_only_empty_and_unavailable_resources_do_not_leak_into_projection ... ok
+test source_numeric_and_exact_object_ids_keep_distinct_meanings ... ok
+test final_node_projection_admits_an_exact_native_package_and_retains_history ... ok
+test graph_controls::both_actual_source_graphs_keep_ordinary_nodes_edges_layout_and_exact_sampler_resources ... ok
+test graph_controls::captured_graph_reports_refuse_even_without_surviving_sampler_or_valid_topology ... ok
+test graph_controls::graph_entries_refuse_wrong_source_foreign_capture_and_sibling_foreign_or_stale_batch ... ok
+test captured_report_controls::resource_review_captured_regions_distinguish_type_rejection_from_native_absence ... ok
+test captured_report_controls::captured_producers_return_exact_packages_and_two_scope_complete_reports ... ok
+test captured_report_controls::every_report_resource_quota_has_an_exact_success_and_one_below_refusal ... ok
+test captured_report_controls::metadata_defaults_never_mask_retained_salvaged_or_failed_resource_records ... ok
+test captured_report_controls::compound_repairs_ignored_fields_and_empty_values_have_explicit_dispositions ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+

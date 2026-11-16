@@ -1,0 +1,20 @@
+    Blocking waiting for file lock on build directory
+    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+warning: use of a fallible conversion when an infallible one could be used
+   --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:369:44
+    |
+369 |                 SourceSampleRate::try_from(DeviceSampleRate::try_from(44_100).unwrap()).unwrap(),
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: converting `u32` to `DeviceSampleRate` cannot fail
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#unnecessary_fallible_conversions
+    = note: `-W clippy::unnecessary-fallible-conversions` implied by `-W clippy::all`
+    = help: to override `-W clippy::all` add `#[allow(clippy::unnecessary_fallible_conversions)]`
+help: use
+    |
+369 -                 SourceSampleRate::try_from(DeviceSampleRate::try_from(44_100).unwrap()).unwrap(),
+369 +                 SourceSampleRate::try_from(DeviceSampleRate::from(44_100)).unwrap(),
+    |
+
+error: `synth_project_v2` (test "sampler_runtime_bridge") generated 1 warning (run `cargo clippy --fix --test "sampler_runtime_bridge" -p synth_project_v2 -- ` to apply 1 suggestion)
+error: warnings are denied by `build.warnings` configuration

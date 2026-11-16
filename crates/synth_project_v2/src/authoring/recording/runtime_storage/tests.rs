@@ -756,3 +756,56 @@ fn activation_preflight_is_readonly_and_uses_the_same_role_guard_as_promotion() 
     drop(first);
     third.check_activation_slot().unwrap();
 }
+
+#[test]
+fn ledger_identity_tracks_shared_custody_instead_of_equal_limits_or_balances() {
+    let first = storage(100_000, 3);
+    let clone = first.clone();
+    let independent = storage(100_000, 3);
+    assert!(first.shares_ledger(&clone));
+    assert!(clone.shares_ledger(&first));
+    assert!(!first.shares_ledger(&independent));
+    assert_eq!(first.snapshot(), independent.snapshot());
+}
+
+#[test]
+fn project_overlap_refuses_actual_poisoned_or_inconsistent_ledgers_on_either_side() {
+    use crate::authoring::recording::owner::project::check_project_ledgers;
+    use crate::authoring::recording::{ProjectOverlapBytes, RecordingBytes, RecordingError};
+    for poisoned in [false, true] {
+        for bad_incumbent in [false, true] {
+            let healthy = storage(100_000, 3);
+            let bad = storage(100_000, 3);
+            if poisoned {
+                let shared = Arc::clone(&bad.shared);
+                assert!(
+                    std::thread::spawn(move || {
+                        let _guard = shared.state.lock().unwrap();
+                        panic!("injected project overlap ledger poison");
+                    })
+                    .join()
+                    .is_err()
+                );
+            } else {
+                bad.shared.state.lock().unwrap().inconsistent = true;
+            }
+            let (old, new) = if bad_incumbent {
+                (&bad, &healthy)
+            } else {
+                (&healthy, &bad)
+            };
+            assert!(matches!(
+                check_project_ledgers(
+                    old,
+                    new,
+                    RecordingBytes::new(100_000),
+                    RecordingBytes::new(200_000),
+                    ProjectOverlapBytes::new(500_000)
+                ),
+                Err(RecordingError::Intent(
+                    "project runtime ledger is not healthy"
+                ))
+            ));
+        }
+    }
+}

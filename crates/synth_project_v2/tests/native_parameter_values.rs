@@ -1,122 +1,301 @@
 //! Real V1 values, independently read back from typed canonical configurations.
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
-use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
-use synth_modules::{self as legacy, effects};
+use synth_core::{ModuleParam, params::*};
 use synth_project_v2::{
     authoring::native_parameters::{NativeParameterError, convert_native_parameters},
     graph::NodeDefinition,
     identity::NodeId,
 };
 
-const KINDS: [ModuleType; 18] = [
-    ModuleType::Amplifier,
-    ModuleType::AudioInput,
-    ModuleType::Chorus,
-    ModuleType::Compressor,
-    ModuleType::Delay,
-    ModuleType::Distortion,
-    ModuleType::Envelope,
-    ModuleType::Eq,
-    ModuleType::Filter,
-    ModuleType::Lfo,
-    ModuleType::Limiter,
-    ModuleType::Mixer,
-    ModuleType::Mseg,
-    ModuleType::Noise,
-    ModuleType::Oscillator,
-    ModuleType::Reverb,
-    ModuleType::StereoOutput,
-    ModuleType::WavetableOsc,
-];
+#[path = "support/legacy_module_oracle.rs"]
+mod legacy_module_oracle;
+use legacy_module_oracle::{KINDS, Legacy};
 fn owner() -> NodeId {
     NodeId::try_from(9_u64).unwrap()
 }
-enum Legacy {
-    Module(Box<dyn PolyModule>),
-    Effect(Box<dyn AudioEffect>),
+fn matrix_value_source(
+    parameters: Option<&str>,
+) -> std::sync::Arc<synth_project_v2::conversion::source::SourceDocument> {
+    use synth_project_v2::{conversion::source::*, format::FormatReadLimits};
+    let member = parameters
+        .map(|raw| format!(",\"parameters\":{raw}"))
+        .unwrap_or_default();
+    std::sync::Arc::new(SourceDocument::decode(std::sync::Arc::from(format!(r#"{{"file_type":"project","version":"1.1","patch":{{"modules":[{{"id":"env-6","type":"envelope"}},{{"id":"env-5","type":"envelope"}},{{"id":"flt-8","type":"filter"}},{{"id":"flt-7","type":"filter"}},{{"id":"mmx-1","type":"mod_matrix"{member}}}]}}}}"#)),SourceLimits {
+        envelope:FormatReadLimits::DEFAULT,values:JsonValueCount::new(1000),pointer_bytes:JsonPointerBytes::new(100_000),
+    }).unwrap())
 }
-impl Legacy {
-    fn new(kind: ModuleType) -> Self {
-        match kind {
-            ModuleType::Amplifier => Self::Module(Box::new(legacy::Amplifier::new())),
-            ModuleType::AudioInput => Self::Module(Box::new(legacy::AudioInput::new())),
-            ModuleType::Envelope => Self::Module(Box::new(legacy::Envelope::new())),
-            ModuleType::Filter => Self::Module(Box::new(legacy::Filter::new())),
-            ModuleType::Lfo => Self::Module(Box::new(legacy::Lfo::new())),
-            ModuleType::Mixer => Self::Module(Box::new(legacy::Mixer::new())),
-            ModuleType::Mseg => Self::Module(Box::new(legacy::Mseg::new())),
-            ModuleType::Noise => Self::Module(Box::new(legacy::NoiseGenerator::new())),
-            ModuleType::Oscillator => Self::Module(Box::new(legacy::Oscillator::new())),
-            ModuleType::StereoOutput => Self::Module(Box::new(legacy::StereoOutput::new())),
-            ModuleType::WavetableOsc => Self::Module(Box::new(legacy::WavetableOsc::new())),
-            ModuleType::Chorus => Self::Effect(Box::new(effects::Chorus::new())),
-            ModuleType::Compressor => Self::Effect(Box::new(effects::Compressor::new())),
-            ModuleType::Delay => Self::Effect(Box::new(effects::Delay::new())),
-            ModuleType::Distortion => Self::Effect(Box::new(effects::Distortion::new())),
-            ModuleType::Eq => Self::Effect(Box::new(effects::Eq::new())),
-            ModuleType::Limiter => Self::Effect(Box::new(effects::Limiter::new())),
-            ModuleType::Reverb => Self::Effect(Box::new(effects::Reverb::new())),
-            _ => panic!("not a reference-free legacy oracle"),
-        }
-    }
-    fn descriptor(&self) -> ModuleDescriptor {
-        match self {
-            Self::Module(value) => value.descriptor(),
-            Self::Effect(value) => value.descriptor(),
-        }
-    }
-    fn params(&self) -> Vec<Param> {
-        match self {
-            Self::Module(value) => value.get_params(),
-            Self::Effect(value) => value.get_params(),
-        }
-    }
-    fn set(&mut self, parameter: Param) {
-        match self {
-            Self::Module(value) => value.set_param(parameter),
-            Self::Effect(value) => value.set_param(parameter),
-        }
-    }
-    /// Read actual dormant MSEG state without activating or resetting it.
-    fn materialize(&mut self, kind: ModuleType) -> Vec<Param> {
-        let mut result = self.params();
-        if kind == ModuleType::Mseg {
-            result.retain(|parameter| {
-                !matches!(
-                    parameter,
-                    Param::Mseg(
-                        MsegParam::SegmentTime(..)
-                            | MsegParam::SegmentLevel(..)
-                            | MsegParam::SegmentCurve(..)
-                    )
+
+#[test]
+fn matrix_source_role_replay_matches_actual_constructors_and_numeric_setters() {
+    use synth_project_v2::{
+        authoring::saved_modules::SavedModuleCount,
+        conversion::{catalogue::Catalogue, matrix::*, source::JsonPointer},
+        format::LegacyProjectVersion,
+    };
+    let catalogue = Catalogue::builtin().unwrap();
+    let module = catalogue
+        .module(LegacyProjectVersion::V1_1, ModuleType::ModMatrix)
+        .unwrap();
+    let descriptor = Legacy::new(ModuleType::ModMatrix).descriptor();
+    let mut checked = 0;
+    for parameter in descriptor.parameters {
+        for (raw, scalar) in [
+            ("-1.5", -1.5),
+            ("4.75", 4.75),
+            ("true", 1.0),
+            ("1e39", f32::INFINITY),
+        ] {
+            let object = format!(
+                "{{{}:{raw}}}",
+                serde_json::to_string(&parameter.type_id).unwrap()
+            );
+            let source = matrix_value_source(Some(&object));
+            let census = MatrixReferenceCensus::capture(
+                source,
+                JsonPointer::parse("/patch".into()).unwrap(),
+                SavedModuleCount::new(5),
+            )
+            .unwrap();
+            let values = census
+                .prepare_values(
+                    JsonPointer::parse("/patch/modules/4".into()).unwrap(),
+                    module,
                 )
-            });
-            let Self::Module(module) = self else {
-                unreachable!()
-            };
-            for slot in 0..16_u8 {
-                for template in [
-                    Param::Mseg(MsegParam::SegmentTime(slot, synth_core::Seconds::ZERO)),
-                    Param::Mseg(MsegParam::SegmentLevel(
-                        slot,
-                        synth_core::NormalizedValue::MIN,
-                    )),
-                    Param::Mseg(MsegParam::SegmentCurve(
-                        slot,
-                        synth_core::BipolarValue::CENTER,
-                    )),
-                ] {
-                    let raw = module.get_param(&template).unwrap();
-                    assert!(raw.is_finite());
-                    let parameter = template.with_f32(raw);
-                    assert_eq!(parameter.as_f32().to_bits(), raw.to_bits());
-                    result.push(parameter);
+                .unwrap();
+            let mut actual = Legacy::new(ModuleType::ModMatrix);
+            actual.set(parameter.id.with_f32(scalar));
+            assert_eq!(
+                serde_json::to_string(values.values()).unwrap(),
+                serde_json::to_string(&actual.params()).unwrap(),
+                "{} {raw}",
+                parameter.type_id
+            );
+            assert_eq!(values.values().len(), 65);
+            assert_eq!(values.events().len(), 1);
+            assert_eq!(
+                values.events()[0].disposition(),
+                MatrixValueDisposition::Applied
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 260);
+}
+
+fn grid_matrix_values(
+    version: &str,
+    body: &str,
+    bound: usize,
+) -> Result<
+    synth_project_v2::conversion::matrix::PreparedMatrixValues,
+    synth_project_v2::conversion::matrix::MatrixValueError,
+> {
+    use synth_project_v2::{
+        authoring::saved_mod_pool::LegacyModParameterCount,
+        conversion::{
+            catalogue::Catalogue, matrix::prepare_mod_grid_matrix_values,
+            parameter_object::ModGridParameterLimits, project::SourceRecordFieldCount, source::*,
+        },
+        format::FormatReadLimits,
+    };
+    let source = std::sync::Arc::new(
+        SourceDocument::decode(
+            std::sync::Arc::from(format!(
+                r#"{{"file_type":"project","version":"{version}","node":{body}}}"#
+            )),
+            SourceLimits {
+                envelope: FormatReadLimits::DEFAULT,
+                values: JsonValueCount::new(1000),
+                pointer_bytes: JsonPointerBytes::new(100_000),
+            },
+        )
+        .unwrap(),
+    );
+    let catalogue = Catalogue::builtin().unwrap();
+    let module = catalogue
+        .module(source.version(), ModuleType::ModMatrix)
+        .unwrap();
+    prepare_mod_grid_matrix_values(
+        source,
+        JsonPointer::parse("/node".into()).unwrap(),
+        module,
+        ModGridParameterLimits {
+            fields: SourceRecordFieldCount::new(100),
+            entries: LegacyModParameterCount::new(bound),
+        },
+    )
+}
+
+#[test]
+fn hosted_matrix_numeric_roles_match_actual_factory_setters_in_both_versions() {
+    use synth_project_v2::conversion::matrix::MatrixValueDisposition;
+    let descriptor = Legacy::new(ModuleType::ModMatrix).descriptor();
+    for version in ["1.0", "1.1"] {
+        for parameter in &descriptor.parameters {
+            for raw in ["-1.5", "0", "0.5", "0.5000001", "4.75", "1e-50", "1e39"] {
+                let body = format!(
+                    r#"{{"module_type":"mod_matrix","params":{{{}:{raw}}}}}"#,
+                    serde_json::to_string(&parameter.type_id).unwrap()
+                );
+                let values = grid_matrix_values(version, &body, 65).unwrap();
+                let mut actual = Legacy::new(ModuleType::ModMatrix);
+                let decoded = serde_json::from_str::<f32>(raw);
+                if let Ok(scalar) = &decoded {
+                    actual.set(parameter.id.with_f32(*scalar));
                 }
+                assert_eq!(
+                    serde_json::to_string(values.values()).unwrap(),
+                    serde_json::to_string(&actual.params()).unwrap(),
+                    "{version} {} {raw}",
+                    parameter.type_id
+                );
+                assert_eq!(values.values().len(), 65);
+                assert_eq!(values.events().len(), 1);
+                assert_eq!(
+                    values.events()[0].disposition(),
+                    if decoded.is_ok() {
+                        MatrixValueDisposition::Applied
+                    } else {
+                        MatrixValueDisposition::DeclaredDefault
+                    }
+                );
+                assert!(values.events()[0].reference_interpretation().is_none());
             }
         }
-        result
     }
+}
+
+#[test]
+fn hosted_matrix_profile_bounds_raw_input_and_never_imports_patch_aliases_or_programs() {
+    use synth_project_v2::conversion::{matrix::*, parameter_object::ParameterObjectError};
+    for version in ["1.0", "1.1"] {
+        for body in [
+            r#"{"module_type":"mod_matrix"}"#,
+            r#"["mod_matrix"]"#,
+            r#"{"module_type":"mod_matrix","params":null}"#,
+            r#"{"module_type":"mod_matrix","params":{"SLOT_1_AMOUNT":0.75}}"#,
+            r#"{"module_type":"mod_matrix","params":{"slot_1_amount":true}}"#,
+            r#"{"module_type":"mod_matrix","params":{"slot_1_amount":"0.75"}}"#,
+            r#"{"module_type":"mod_matrix","params":{"slot_1_source":"env2"}}"#,
+            r#"{"module_type":"mod_matrix","params":{"slot_1_source":{"sample_id":1}}}"#,
+            r#"{"module_type":"mod_matrix","params":{},"scripts":{"1":"out = 0.5"}}"#,
+        ] {
+            let values = grid_matrix_values(version, body, 65).unwrap();
+            assert_eq!(
+                serde_json::to_string(values.values()).unwrap(),
+                serde_json::to_string(&Legacy::new(ModuleType::ModMatrix).params()).unwrap(),
+                "{body}"
+            );
+            let programs = values.prepare_programs().unwrap();
+            assert!(programs.programs().is_empty());
+            assert!(programs.diagnostics().is_empty());
+        }
+        for params in [r#"{"unknown":0}"#, "[0]"] {
+            let body = format!(r#"{{"module_type":"mod_matrix","params":{params}}}"#);
+            assert!(matches!(
+                grid_matrix_values(version, &body, 0),
+                Err(MatrixValueError::ModGrid(ParameterObjectError::Limit))
+            ));
+        }
+        assert!(matches!(
+            grid_matrix_values(version, r#"{"module_type":"lfo","params":{}}"#, 65),
+            Err(MatrixValueError::ModGrid(ParameterObjectError::Location))
+        ));
+    }
+}
+
+#[test]
+fn matrix_source_defaults_alias_order_foreign_ids_and_context_failures_are_explicit() {
+    use synth_project_v2::{
+        authoring::saved_modules::SavedModuleCount,
+        conversion::{catalogue::Catalogue, matrix::*, source::JsonPointer},
+        format::LegacyProjectVersion,
+    };
+    let catalogue = Catalogue::builtin().unwrap();
+    let module = catalogue
+        .module(LegacyProjectVersion::V1_1, ModuleType::ModMatrix)
+        .unwrap();
+    for (raw, expected) in [
+        (None, MatrixObjectDisposition::Missing),
+        (Some("null"), MatrixObjectDisposition::Invalid),
+        (Some("{}"), MatrixObjectDisposition::Present),
+    ] {
+        let source = matrix_value_source(raw);
+        let census = MatrixReferenceCensus::capture(
+            source,
+            JsonPointer::parse("/patch".into()).unwrap(),
+            SavedModuleCount::new(5),
+        )
+        .unwrap();
+        let values = census
+            .prepare_values(
+                JsonPointer::parse("/patch/modules/4".into()).unwrap(),
+                module,
+            )
+            .unwrap();
+        assert_eq!(values.object_disposition(), expected);
+        assert!(values.events().is_empty());
+        assert_eq!(
+            serde_json::to_string(values.values()).unwrap(),
+            serde_json::to_string(&Legacy::new(ModuleType::ModMatrix).params()).unwrap()
+        );
+    }
+    let source = matrix_value_source(Some(
+        r#"{"SLOT_1_AMOUNT":0.75,"slot_1_amount":null,"slot_1_source":{"sample_id":18446744073709551615},"unknown":true}"#,
+    ));
+    let census = MatrixReferenceCensus::capture(
+        source.clone(),
+        JsonPointer::parse("/patch".into()).unwrap(),
+        SavedModuleCount::new(5),
+    )
+    .unwrap();
+    let values = census
+        .prepare_values(
+            JsonPointer::parse("/patch/modules/4".into()).unwrap(),
+            module,
+        )
+        .unwrap();
+    assert!(std::sync::Arc::ptr_eq(values.source(), &source));
+    assert!(values.events()[0].shadowed());
+    assert_eq!(
+        values.events()[1].disposition(),
+        MatrixValueDisposition::DeclaredDefault
+    );
+    assert!(values.events()[1].failure().is_some());
+    assert_eq!(
+        values.events()[2].disposition(),
+        MatrixValueDisposition::ForeignSampleIdentity
+    );
+    let Param::Sampler(SamplerParam::SampleSelect(id)) = values.events()[2].requested().unwrap()
+    else {
+        panic!("exact foreign identity")
+    };
+    assert_eq!(id.as_u64(), u64::MAX);
+    assert_eq!(
+        values.events()[3].disposition(),
+        MatrixValueDisposition::UnknownField
+    );
+    assert_eq!(
+        serde_json::to_string(values.values()).unwrap(),
+        serde_json::to_string(&Legacy::new(ModuleType::ModMatrix).params()).unwrap()
+    );
+    assert!(matches!(
+        census.prepare_values(
+            JsonPointer::parse("/patch/modules/0".into()).unwrap(),
+            module
+        ),
+        Err(MatrixValueError::SourceContext)
+    ));
+    assert!(matches!(
+        census.prepare_values(
+            JsonPointer::parse("/patch/modules/4".into()).unwrap(),
+            catalogue
+                .module(LegacyProjectVersion::V1_0, ModuleType::ModMatrix)
+                .unwrap()
+        ),
+        Err(MatrixValueError::SourceContext)
+    ));
 }
 /// Refuse any normalization by the reverse reader itself. In particular a
 /// normalized V1 wrapper must not hide a mistaken larger canonical value.
@@ -132,6 +311,25 @@ fn exact<T: Serialize + DeserializeOwned>(value: impl Serialize) -> T {
 /// Independent concrete field reads: no forward table or field inventory.
 fn read(configuration: &NodeDefinition) -> Vec<Param> {
     match configuration {
+        NodeDefinition::LevelMeter(v) => vec![Param::LevelMeter(LevelMeterParam::PeakHold(exact(
+            v.peak_hold,
+        )))],
+        NodeDefinition::Oscilloscope(v) => vec![
+            Param::Oscilloscope(OscilloscopeParam::Time(exact(v.time_scale))),
+            Param::Oscilloscope(OscilloscopeParam::Gain(exact(v.gain))),
+            Param::Oscilloscope(OscilloscopeParam::Trigger(exact(v.trigger_level))),
+            Param::Oscilloscope(OscilloscopeParam::Frozen(v.initially_frozen)),
+        ],
+        NodeDefinition::SignalMonitor(v) => vec![
+            Param::SignalMonitor(SignalMonitorParam::Time(exact(v.time_scale))),
+            Param::SignalMonitor(SignalMonitorParam::Gain(exact(v.gain))),
+            Param::SignalMonitor(SignalMonitorParam::Trigger(exact(v.trigger_level))),
+            Param::SignalMonitor(SignalMonitorParam::Frozen(v.initially_frozen)),
+        ],
+        NodeDefinition::SpectrumAnalyzer(v) => vec![Param::SpectrumAnalyzer(
+            SpectrumAnalyzerParam::Gain(exact(v.gain)),
+        )],
+
         NodeDefinition::Amplifier(v) => vec![
             Param::Amplifier(AmplifierParam::Level(exact(v.level))),
             Param::Amplifier(AmplifierParam::Pan(exact(v.pan))),
@@ -409,6 +607,11 @@ fn every_actual_reference_free_constructor_has_complete_exact_canonical_reconstr
             .collect()
     );
     recorded_binary32(&mut recorded["modules"]);
+    let mut snapshots = serde_json::Value::Array(snapshots);
+    // Object insertion order is not data. Serialized number leaves still retain
+    // signed zero and integer/float distinctions after sorting only object keys.
+    snapshots.sort_all_objects();
+    recorded["modules"].sort_all_objects();
     assert_eq!(
         serde_json::to_string(&snapshots).unwrap(),
         serde_json::to_string(&recorded["modules"]).unwrap()
@@ -650,4 +853,115 @@ fn recorded_binary32_width_preserves_integer_roles_and_signed_zero_but_refuses_d
     assert_eq!(value["integer"].as_u64(), Some(u64::MAX));
     assert!(std::panic::catch_unwind(|| recorded_binary32(&mut json!(1e-100))).is_err());
     assert!(std::panic::catch_unwind(|| recorded_binary32(&mut json!(1e100))).is_err());
+}
+
+#[test]
+fn observation_settings_match_actual_constructors_and_setters_without_runtime_state() {
+    let mut checked = 0;
+    for kind in [
+        ModuleType::LevelMeter,
+        ModuleType::Oscilloscope,
+        ModuleType::SignalMonitor,
+        ModuleType::SpectrumAnalyzer,
+    ] {
+        let mut original = Legacy::new(kind);
+        check(kind, &original.materialize(kind));
+        let descriptor = original.descriptor();
+        for field in descriptor.parameters {
+            for scalar in [
+                field.range.min,
+                field.range.max,
+                field.range.min + (field.range.max - field.range.min) * 0.375,
+            ] {
+                let mut actual = Legacy::new(kind);
+                actual.set(field.id.with_f32(scalar));
+                let native = check(kind, &actual.materialize(kind));
+                let encoded = serde_json::to_string(&native).unwrap();
+                for absent in [
+                    "buffer",
+                    "subscriber",
+                    "capture_count",
+                    "sample_rate",
+                    "prev_sample",
+                    "peak_value",
+                ] {
+                    assert!(!encoded.contains(absent));
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 30);
+    let mut nonfinite = Legacy::new(ModuleType::SpectrumAnalyzer);
+    nonfinite.set(Param::SpectrumAnalyzer(SpectrumAnalyzerParam::Gain(
+        synth_core::Gain::new(f32::INFINITY),
+    )));
+    let actual = nonfinite.params();
+    assert!(
+        actual[0].as_f32().is_infinite(),
+        "V1 stores the nonfinite value rather than refusing its setter"
+    );
+    assert!(convert_native_parameters(owner(), ModuleType::SpectrumAnalyzer, &actual).is_err());
+    assert!(
+        convert_native_parameters(
+            owner(),
+            ModuleType::LevelMeter,
+            &[Param::LevelMeter(LevelMeterParam::DecayRate(
+                synth_core::NormalizedValue::CENTER
+            ))]
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn every_covered_unhosted_kind_admits_actual_constructor_data_in_both_source_versions() {
+    use synth_project_v2::{
+        authoring::saved_mod_pool::LegacyModParameterCount,
+        conversion::{
+            catalogue::Catalogue, parameter_object::*, project::SourceRecordFieldCount, source::*,
+        },
+        format::FormatReadLimits,
+        identity::GraphId,
+    };
+    let kinds: Vec<_> = KINDS
+        .into_iter()
+        .filter(|kind| !kind.is_voice_module())
+        .chain([
+            ModuleType::LevelMeter,
+            ModuleType::Oscilloscope,
+            ModuleType::SpectrumAnalyzer,
+        ])
+        .collect();
+    assert_eq!(kinds.len(), 10);
+    let catalogue = Catalogue::builtin().unwrap();
+    for version in ["1.0", "1.1"] {
+        for &kind in &kinds {
+            let source = std::sync::Arc::new(SourceDocument::decode(std::sync::Arc::from(
+                json!({"file_type":"project","version":version,"module":{"module_type":kind}}).to_string()),
+                SourceLimits {envelope:FormatReadLimits::DEFAULT, values:JsonValueCount::new(100),
+                    pointer_bytes:JsonPointerBytes::new(10000)}).unwrap());
+            let converted = convert_mod_grid_parameters(
+                source.clone(),
+                JsonPointer::parse("/module".into()).unwrap(),
+                ParameterTarget {
+                    graph: GraphId::try_from(8).unwrap(),
+                    node: owner(),
+                },
+                catalogue.module(source.version(), kind).unwrap(),
+                ModGridParameterLimits {
+                    fields: SourceRecordFieldCount::new(100),
+                    entries: LegacyModParameterCount::new(100),
+                },
+            )
+            .unwrap();
+            let mut actual = Legacy::new(kind);
+            let expected = check(kind, &actual.materialize(kind));
+            assert_eq!(
+                serde_json::to_value(converted.definition()).unwrap(),
+                serde_json::to_value(expected).unwrap(),
+                "{version} {kind:?}"
+            );
+        }
+    }
 }

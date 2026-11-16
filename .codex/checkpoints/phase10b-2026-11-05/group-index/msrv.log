@@ -1,0 +1,12 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Checking memchr v2.8.3
+    Checking serde_json v1.0.151
+    Checking schemars v1.2.2
+    Checking synth_core v0.1.0 (/home/per/github/pertylizer/crates/synth_core)
+    Checking synth_script v0.1.0 (/home/per/github/pertylizer/crates/synth_script)
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 32.06s

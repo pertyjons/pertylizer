@@ -75,6 +75,29 @@ pub trait CaptureBackend {
     fn runtime_ending(&self) -> bool {
         false
     }
+    /// Opt-in proof for a staged project successor: its current binding must
+    /// never have rendered and must remain available for first activation.
+    /// A coordinator observation alone cannot prove this backend-side fact.
+    /// The backend must keep any independently driven callback fenced until
+    /// committed owner handoff. Abort cleanup may progress a staged runtime only
+    /// into a discarded output; it must never reach the device. Trusted hosts
+    /// must explicitly commit, abort or retain staged guards and their custody.
+    fn preflight_project_successor(
+        &self,
+        _current: &crate::authoring::application::ApplicationRead,
+    ) -> Result<(), BackendError> {
+        Err(BackendError::State(
+            "backend has not qualified project-successor staging",
+        ))
+    }
+    /// Actual ledger retained by this binding's native programs and grants.
+    /// This opt-in is a trusted adapter obligation: do not return an unrelated
+    /// empty ledger or change it from project preparation through binding and
+    /// final resource release. The recording base charge must already include
+    /// RuntimeStorage::fixed_bytes().
+    fn project_runtime_storage(&self) -> Option<&super::runtime_storage::RuntimeStorage> {
+        None
+    }
     fn runtime_session_ended(&mut self, _current: &crate::authoring::application::ApplicationRead) {
     }
     fn runtime_release_ready(
@@ -141,6 +164,17 @@ pub trait CaptureBackend {
     ) -> Result<(), BackendError>;
 }
 
+/// A content/runtime admission decision is distinct from failure to construct
+/// the mandatory backend or diagnostic storage. Refusal diagnostics must retain
+/// their backend's normal diagnostic entitlement; a refusal grants no runtime
+/// resources and must leave no physical installation behind.
+#[derive(Debug)]
+#[must_use]
+pub enum RuntimeReservation<G> {
+    Reserved(G),
+    Refused(crate::authoring::compilation::RuntimeDiagnostics),
+}
+
 /// Trusted managed cold/hot host seam. Generic signatures do not certify a
 /// renderer: each concrete host must qualify native adoption, storage and PCM.
 /// Implementations must return true from CaptureBackend::managed_runtime.
@@ -161,10 +195,13 @@ pub trait CaptureRuntimeBackend<P>: CaptureBackend {
     type RenderReceipt;
     type RuntimeStatus;
     /// Reserve actual queued-program bytes/slot before any compilation buffers.
+    /// A runtime quote refusal returns Refused with charged diagnostics. Err is
+    /// reserved for mandatory storage, broken binding or backend failures and
+    /// leaves the queued work available for retry.
     fn reserve_compilation(
         &mut self,
         input: crate::authoring::compilation::RuntimeCompilationInput<'_>,
-    ) -> Result<Self::CompilationGrant, BackendError>;
+    ) -> Result<RuntimeReservation<Self::CompilationGrant>, BackendError>;
     /// The selected host's private compiler consumes the grant into its P.
     /// Every managed P must be a full plan even for a Controls impact request.
     fn compile_runtime(
@@ -173,11 +210,13 @@ pub trait CaptureRuntimeBackend<P>: CaptureBackend {
         grant: Self::CompilationGrant,
     ) -> Result<P, crate::authoring::compilation::RuntimeDiagnostics>;
     /// Reserve native preparation bytes and check all slots BEFORE taking token.
+    /// Refused consumes prepared work into a visible failure without physical
+    /// adoption; Err leaves that work available for retry.
     fn reserve_activation(
         &mut self,
         input: crate::authoring::compilation::RuntimePreparedInput<'_, P>,
         current: &crate::authoring::application::ApplicationRead,
-    ) -> Result<Self::ActivationGrant, BackendError>;
+    ) -> Result<RuntimeReservation<Self::ActivationGrant>, BackendError>;
     /// Verify the private program seal matches actual owner/session/sequence/
     /// revision, including same-revision recompilations; grant balance alone is
     /// not program authority. Err returns the original request, before physical adoption. Success keeps

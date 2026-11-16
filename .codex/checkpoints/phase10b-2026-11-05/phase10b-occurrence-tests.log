@@ -1,0 +1,13 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 40.75s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-fceff1415655097b)
+
+running 5 tests
+test stream::mixed::occurrence::storage_tests::oversized_scope_layout_is_refused_before_allocating_any_component ... ok
+test stream::mixed::occurrence::storage_tests::every_checked_component_allocation_failure_frees_all_partial_arrays ... ok
+test stream::mixed::occurrence::storage_tests::six_array_quote_is_pure_matches_original_state_and_measured_peak_and_retention ... ok
+test stream::mixed::occurrence::storage_tests::actual_component_fee_tracks_six_independent_capacity_changes ... ok
+test stream::mixed::occurrence::storage_tests::real_mixed_arm_returns_unchanged_owner_and_candidate_on_each_component_failure ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1527 filtered out; finished in 0.12s
+

@@ -576,7 +576,7 @@ converter to 10D without imposing general V1 execution compatibility on 10A.
 | STATE-0053 | Frontend-local transient load warning | Not serialized as project authoring data. |
 | STATE-0054 | Runtime recovery service holding canonical snapshot payloads | Recovery scheduling/generation is not a ProjectCandidate field; the snapshot payload uses the canonical document. |
 | STATE-0055 | User settings/library: group-template files | Template instances use central owned copy; source library metadata is not project state merely because it can be imported. |
-| STATE-0056 | sampling.samples[].id and .name; .defaults.root_key, .defaults.crop and .defaults.loop_region (SampleLoop.region and .crossfade); .pcm references CanonicalAsset PCM shape rate/channels/frames | This bundle metadata is the stored carrier of STATE-0047 sample state, not a second canonical copy. Remap id through the identity table; verify stored shape against decoded PCM. 10D still owes actual bundle conversion, including optional crop/root/loop and nonzero crossfade fidelity. |
+| STATE-0056 | sampling.samples[].id and .name; .defaults.root_key, .defaults.crop and .defaults.loop_region (SampleLoop.region and .crossfade); .pcm references CanonicalAsset PCM shape rate/channels/frames | This bundle metadata carries STATE-0047 sample authoring state. Remap foreign id references through the unique WAV/native identity map. For ordinary best-effort V1 import under ADR-0102, metadata sample_rate/channels/frame_count are source-unused information: report them as ignored, preserve the actual WAV shape/PCM, and do not drop an otherwise valid asset because these fields disagree. Strict conformance adapters retain their declared shape-agreement refusal. Canonical native PCM headers must still match their actual bytes. 10D still owes complete bundle conversion, optional crop/root/loop and crossfade interpretation; see the active sample-library frame. |
 | STATE-0057 | Runtime autosave scheduling | Absent from ProjectCandidate. |
 | STATE-0058 | Runtime saved-state baseline | Absent from ProjectCandidate; immutable Application revisions remain instance-qualified. |
 | STATE-0059 | Runtime undo/redo authority | No history stack in ProjectCandidate; 10C owns durable history. Retained allocation/Script history is its separately specified canonical data. |
@@ -666,10 +666,19 @@ former pending-authority wording.
 STATE-0040's processor-rack route follows [0B-08](../phase-00b-decisions.md#0b-08--note-processing):
 a verified conversion to the one Note Grid model or a named refusal. It is not
 permission to invoke V1's capacity-truncating migration or drop a shadowed rack.
-STATE-0056's rate/channels/frames target is the checked canonical PCM header in
-[assets.rs](../../../crates/synth_project_v2/src/assets.rs); these stored values
-must agree with the decoded source before asset publication. Loop crossfade is
-retained metadata, and conversion must not silently activate behavior V1 never read.
+
+STATE-0056's native physical rate/channels/frames are the checked canonical PCM
+header in [assets.rs](../../../crates/synth_project_v2/src/assets.rs), which must
+agree with its actual decoded bytes. Ordinary best-effort V1 import under
+ADR-0102 takes that shape from the WAV, as the source loader does. The duplicated
+metadata.json sample_rate/channels/frame_count fields are source-unused
+information, recorded as ignored even when they conflict; they are not another
+native shape assertion or permission to reinterpret samples. The earlier strict
+source-conformance adapters keep their separately declared metadata-agreement
+refusals and are not the ordinary importer. This reconciles this ledger with the
+[active sample-library frame](../phase-10d-sample-library-work.md), without relaxing
+native asset/header/byte validation. Loop crossfade remains retained metadata;
+conversion must not silently activate behavior V1 never read.
 
 ### Type-qualified module parameter addresses — 2026-10-23
 
@@ -768,17 +777,21 @@ introduces no native format change and claims no V1 DSP execution compatibility.
 ### Saved Note/Mod graph component addresses
 
 [note-mod-graph-fields.json](note-mod-graph-fields.json) enumerates all 104
-STATE-0044 source paths: 90 component-field addresses and 14 conversion gaps.
+STATE-0044 source paths: 91 component-field addresses and 13 dynamic routes
+outside this static component-address proof.
 Typed Rust witnesses check actual serialization, every nondelegated leaf,
 vector tails, null/unit alternatives and exact identity joins. Python checks
 source coverage, lineage, cardinality and reserved target laws. Neither oracle
 alone proves value/default conversion or runtime execution.
 
-The 14 remaining conversion gaps are three hosted-module fields, master-tap
-resolution, nine legacy-target fields and input-ordinal resolution. The
+The 13 dynamic component-address gaps are three hosted-module fields, nine
+legacy-target fields and input-ordinal resolution. Separately
+implemented pooled conversion is recorded below; its checks/reviews qualify
+declared subscopes without turning this
+static serializer witness into value or reference-resolution evidence. The
 [current explicit dispositions](#current-explicit-constant-and-dormant-field-dispositions)
-resolve the native meaning of the latter: semantic control ports or singleton
-Notes input, with reported omission of the ignored stream ordinal.
+resolve the input-ordinal route as semantic control ports or singleton Notes
+input, with reported omission of the ignored stream ordinal.
 
 Approved native MIDI version 2 stores Omni or the full zero-based u8 channel
 request, including 16..255; its effective read cell is derived separately.
@@ -794,6 +807,35 @@ not a V1 timing certificate. Product source/default/port/report qualification
 belongs to 10D under ADR-0102; native shapes, references and enabled-consumer
 safety remain covered by the final 10A exit review. Remaining conversion gaps
 are not automatically missing retained native fields or a phase-exit blocker.
+
+### Pooled Mod Grid descriptor conversion
+
+The source-version-qualified producer is
+[prepare_project_mod_grids](../../../crates/synth_project_v2/src/conversion/project/mod_grids.rs),
+with bounded ModModule parameter interpretation in
+[parameter_object.rs](../../../crates/synth_project_v2/src/conversion/parameter_object.rs).
+The component-address register's three dynamic Module fields have these native
+routes or explicit ADR-0102 dispositions; their static gap entries are not a
+claim of missing retained native data:
+
+| V1 source path | Native destination or explicit disposition |
+|---|---|
+| `.song.mod_graphs[].nodes{}.Module.module_type` | The checked source-version/kind catalogue selects `ModGridConfig::Module.definition: NodeDefinition`; the original numeric source node key joins a fresh globally allocated NodeId. Missing/invalid discriminators omit the owning object as InvalidValue. Kinds absent from the native catalogue omit it as UnsupportedKind. AudioScript is omitted as UnsupportedKind specifically because native Mod Grid Script domains must be Control; a graph-owned native-role-unrepresented capability reports that loss. No Audio-to-Control coercion is permitted. |
+| `.song.mod_graphs[].nodes{}.Module.params{key}` | Native scalar/structured roles use exact descriptor type_id lookup; Patch aliases are not used. Unknown keys retain explicit ignored/invalid dispositions and invalid requests use declared native fallback with diagnostics at their source paths. Script names reserve or resolve retained local history instead of static descriptors; resource and Matrix roles use separately checked bindings. An omitted owning module carries its complete source params in the explicit object omission. |
+| `.song.mod_graphs[].nodes{}.Module.params{}` | Direct f32 persisted requests select checked native scalar fields or the retained inactive Script value/history. Sampler references join original-batch map/sample bindings; Matrix references use source-host per-kind addresses before native filtering. Directly representable authored values remain Exact; catalogue type/setter laws are named normalizations, then declared native defaults/absence apply. Covered non-voice effects/visualizers retain native config under separately named unhosted catalogue-interpretation policies; their missing parameter initialization is NativeDefault, never an observed source grid constructor default. |
+| `.song.mod_graphs[].nodes{}.Module.seed` | The optional full-u64 seed request remains `ModGridConfig::Module.seed`, with source/default presence explicit. Unhosted nodes report that V1 did not apply it. Source host counting, source seed salting and future native execution are not inferred from this stored request. |
+
+The code/control checkpoint is tracked in
+[phase-10d-work.md](../phase-10d-work.md). Parameter, resource, Matrix, inactive
+Script, source cable history and final candidate/report controls are separate
+from this static ownership note. The latest unhosted code still requires its
+final independent review and affected gates; this note declares the concrete
+routes without claiming whole-project conversion, enabled execution, published
+native import, or Phase 10D acceptance. The import report is session data, not a
+persisted editing-only mode; a future qualified native consumer may execute the
+retained native config. Cables into or out of a source-unhosted node require
+explicit descriptor/topology dispositions and source-order history; no invented
+port lets an unmappable cable reappear as a later writer.
 
 ### Remaining project-source component routes
 

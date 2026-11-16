@@ -1,0 +1,28 @@
+[
+  {
+    "case": "foreign_samples",
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--lib",
+      "source_law_foreign_samples"
+    ],
+    "exit_code": 101,
+    "log": "/tmp/pertylizer-10d-foreign-samples-before-clean.log"
+  },
+  {
+    "case": "cable_types",
+    "command": [
+      "cargo",
+      "test",
+      "-p",
+      "synth_project_v2",
+      "--lib",
+      "source_law_cable_types"
+    ],
+    "exit_code": 101,
+    "log": "/tmp/pertylizer-10d-cable-types-before-clean.log"
+  }
+]

@@ -1,0 +1,35 @@
+{
+  "scope": "isolated ten-path compound-loss and hosted cable diagnostic repair; unpromoted, independent review pending",
+  "model": {
+    "passed": 1965,
+    "ignored": 5,
+    "suites": 106
+  },
+  "foreign_controls": 11,
+  "cable_controls": 4,
+  "corpus_controls": 6,
+  "corpus_projects": 28,
+  "native_inventory_equal_discriminator_checkpoint": true,
+  "logs": {
+    "model": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-model.log",
+      "sha256": "8fe418ad3fa6f3078335c1a9f51c654b369dde0c7ad70635cf4b638f979a8c2c"
+    },
+    "clippy": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-clippy.log",
+      "sha256": "63903b0a2158df2ae29fc829e670f1e46d3f18444ce97cbb0c39113dafeb64aa"
+    },
+    "mixed-clippy": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-mixed-clippy.log",
+      "sha256": "7bf945be445402e219986a4382f11615c391709a503c94eb0468da8a33de0a16"
+    },
+    "fmt": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "corpus": {
+      "path": "/tmp/pertylizer-10d-remaining-losses-corpus.log",
+      "sha256": "19b86f0281ee87fcc81dd9d9ea190120e568dca80118ace17d20e5f8dd67b75c"
+    }
+  }
+}

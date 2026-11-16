@@ -1,0 +1,318 @@
+{
+  "scope": "19-command core gate after reviewed shared occurrence-window repair",
+  "runner_pid": 3122254,
+  "TMPDIR": "/home/per/.cache/pertylizer-10d-core-tmp-8qqrlof6",
+  "commands": [
+    {
+      "index": 1,
+      "command": [
+        "python3",
+        "-B",
+        "scripts/check_v2_docs.py",
+        "--evidence"
+      ],
+      "started_at": "2026-11-09T08:14:36.794141+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/01.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:14:54.244571+00:00",
+      "sha256": "ecac0229f86d2eec235997ad95f82c8571aa93f692c4ffc111e7162af54c7fbd"
+    },
+    {
+      "index": 2,
+      "command": [
+        "python3",
+        "-B",
+        "-m",
+        "unittest",
+        "scripts/test_check_v2_docs.py"
+      ],
+      "started_at": "2026-11-09T08:14:54.244724+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/02.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:14:54.516032+00:00",
+      "sha256": "ec92a75fe3d367cd82bc10c534027258bce345cad0cfa851f0b53c90a5cff5f6"
+    },
+    {
+      "index": 3,
+      "command": [
+        "cargo",
+        "fmt",
+        "--check"
+      ],
+      "started_at": "2026-11-09T08:14:54.516179+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/03.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:15:02.297106+00:00",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "index": 4,
+      "command": [
+        "cargo",
+        "build",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T08:15:02.297280+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/04.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:15:45.320617+00:00",
+      "sha256": "c5e44ba33f8d716eb241facbc4d054a3a19069bf436a1e73a4a45050e1e1372b"
+    },
+    {
+      "index": 5,
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--all-targets"
+      ],
+      "started_at": "2026-11-09T08:15:45.320784+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/05.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:16:00.996899+00:00",
+      "sha256": "b190b9ff928a62756242016a363a937105605ab4ded2fc92a6a16df8bef63a86"
+    },
+    {
+      "index": 6,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "pertylizer",
+        "--all-targets",
+        "--features",
+        "v2-lowering"
+      ],
+      "started_at": "2026-11-09T08:16:00.997052+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/06.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:16:06.312585+00:00",
+      "sha256": "f36907369f5d7f06ff33d108e4042ea8a5678427ed351d473db85b6245562929"
+    },
+    {
+      "index": 7,
+      "command": [
+        "cargo",
+        "test",
+        "--workspace"
+      ],
+      "started_at": "2026-11-09T08:16:06.312750+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/07.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:07.205434+00:00",
+      "sha256": "8aaa51443603b326227ae4042c852222699cdc1055c78144fe0501e02e146ce2"
+    },
+    {
+      "index": 8,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--no-default-features",
+        "--features",
+        "v2-lowering",
+        "--lib",
+        "audio::backends::retirement::tests::"
+      ],
+      "started_at": "2026-11-09T08:39:07.205621+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/08.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:09.845357+00:00",
+      "sha256": "6c05b08521e4a8f579b590b83e998d68fe926280aef7c30dd2fe10436430d59c"
+    },
+    {
+      "index": 9,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "pertylizer",
+        "--features",
+        "v2-lowering",
+        "--lib",
+        "gui::egui_backend::v2_flow::"
+      ],
+      "started_at": "2026-11-09T08:39:09.845529+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/09.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:13.665341+00:00",
+      "sha256": "714fd1c9861855258be3cf05c7b65547bd83c403b92f41618a94093f35885824"
+    },
+    {
+      "index": 10,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--test",
+        "mixed_transfer_rehearsal"
+      ],
+      "started_at": "2026-11-09T08:39:13.665502+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/10.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:13.801457+00:00",
+      "sha256": "bfaef0a37d785fe6eafb6efc13371a56c22d81456f2087576342134b1c02bf3f"
+    },
+    {
+      "index": 11,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--test",
+        "mixed_source_bridge"
+      ],
+      "started_at": "2026-11-09T08:39:13.801629+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/11.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:39.436154+00:00",
+      "sha256": "5feac32c265796c1fabb85a8b9999831166cf933be46528ffd00b5209ce4a917"
+    },
+    {
+      "index": 12,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--lib"
+      ],
+      "started_at": "2026-11-09T08:39:39.436326+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/12.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:47.251362+00:00",
+      "sha256": "bb460740ceb771cfc1c53753c550ccfd1cf7333d1d8c54c68d58d0c7e6dfc3f4"
+    },
+    {
+      "index": 13,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine_v2",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal",
+        "--doc"
+      ],
+      "started_at": "2026-11-09T08:39:47.251550+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/13.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:48.674735+00:00",
+      "sha256": "d056b957c2eec6d68b0edf478fbcc1d48373b2de3817225ecbb69f8acf961fcf"
+    },
+    {
+      "index": 14,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_engine_v2",
+        "--all-targets",
+        "--no-default-features",
+        "--features",
+        "mixed-transfer-rehearsal"
+      ],
+      "started_at": "2026-11-09T08:39:48.674943+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/14.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:39:48.860980+00:00",
+      "sha256": "31572136c18a3d64d3961b792e0860b281c093f3d378c7358ca796f6977f5bb2"
+    },
+    {
+      "index": 15,
+      "command": [
+        "cargo",
+        "clippy",
+        "-p",
+        "synth_project_v2",
+        "--all-targets",
+        "--features",
+        "mixed-source-rehearsal"
+      ],
+      "started_at": "2026-11-09T08:39:48.861151+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/15.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:40:03.517646+00:00",
+      "sha256": "48dd65f268ba138f97224a6f52fc108cb67ca56a6c80ecc5c4a7b90e3c7a7b7e"
+    },
+    {
+      "index": 16,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "sampler_runtime_bridge"
+      ],
+      "started_at": "2026-11-09T08:40:03.517830+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/16.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:41:00.329926+00:00",
+      "sha256": "9e8fad0d761ded8f5855c59d733280aca87c94c975bd08ba0bff4bb766d70063"
+    },
+    {
+      "index": 17,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_project_v2",
+        "--features",
+        "mixed-source-rehearsal",
+        "--test",
+        "recording_exact"
+      ],
+      "started_at": "2026-11-09T08:41:00.330108+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/17.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:41:01.179930+00:00",
+      "sha256": "202b602bfab2169bc3ac459719b50408f3f0c675a04879b5d179b7ed18f43eb7"
+    },
+    {
+      "index": 18,
+      "command": [
+        "cargo",
+        "test",
+        "-p",
+        "synth_engine",
+        "--release",
+        "resource_limit_probe_oversized_callback_exposes_build_mode_failure"
+      ],
+      "started_at": "2026-11-09T08:41:01.180115+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/18.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:41:01.324949+00:00",
+      "sha256": "d667515c64dee203fab03b48780e3ad171b5e0d02d1d78c291d01e698687d1f5"
+    },
+    {
+      "index": 19,
+      "command": [
+        "cargo",
+        "doc",
+        "--workspace",
+        "--no-deps"
+      ],
+      "started_at": "2026-11-09T08:41:01.325130+00:00",
+      "log": "/tmp/pertylizer-10d-automation-windows-core-gate/19.log",
+      "exit_code": 0,
+      "finished_at": "2026-11-09T08:41:27.125865+00:00",
+      "sha256": "e25c825e119dd8187001e9196bac5c547860338983dae45ea94ded99e8b9549e"
+    }
+  ]
+}

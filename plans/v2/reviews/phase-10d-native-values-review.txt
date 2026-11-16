@@ -1,0 +1,35 @@
+I found two defects in the native value selection: one medium and one low. I also found two test gaps against the frame's declared controls. The core selection order looks correct for the 18 reference-free kinds: authored request first, then the inspected setter outcome, then the declared constructor default. That conclusion comes from reading the code only; my tools are read-only, so I did not run any tests or gates.
+
+## Defects
+
+**1. Medium: `SelectedField::native_json` is not the canonical native spelling, and changes with the `serde_json` feature set** (`conversion/native_values.rs:224-256`, doc comment at `:62`)
+
+- **The cause:** the value is built by converting the node to a generic JSON value, reading the field from it, then turning it into text. For a 32-bit float, the default `serde_json` build first widens it to a 64-bit float. So a field holding 0.1 is reported as `"0.10000000149011612"`. With `arbitrary_precision` enabled, the same field is reported as `"0.1"`.
+- **What the native document writes:** serializing the node directly (`serde_json::to_string(&NodeDefinition)`) formats the 32-bit float directly and always writes `"0.1"`.
+- **Consequences:**
+  - The comment "Actual canonical native value after construction" is false in the default build.
+  - The same source and policy produce different report text depending on how Cargo combines `serde_json` features. That conflicts with ADR-0102's "identical content/dispositions" rule, and with the feature-union stability the previous commit enforced.
+  - The `write_field` refusal diagnostics contain serde line/column positions inside a synthesized document. Those positions shift with the same float spelling.
+- **Why tests miss it:** they only use values that are exact in both formats (12.0, 0.0, 1.0, 4.0, 3.5). So the feature-union runs added to `crate_boundary.rs` cannot detect it.
+
+**2. Low: `SelectedField::requested()` returns the rewritten target, not the authored request** (`native_values.rs:150, 233-236, 252-254`)
+
+- **Delay:** a V1 `Time(v)` request is recorded as `TimeLeft(v)` on one field and `TimeRight(v)` on the other.
+- **MSEG:** a request for segment slot 255 is recorded as slot 15, and only the assignment-level `normalized_slot` flag says anything changed.
+- **No alias flag:** nothing marks the Delay expansion, so the "Report each address normalization" step has no signal for it.
+- **Lost information:** the original address appears nowhere in the returned record. A report built from this record would show a request that was never authored, labelled `AuthoredRequest`. ADR-0102 requires reporting the original value.
+
+## Test gaps against the frame's declared controls
+
+- **Constructor replay doesn't check canonicalization** (`tests/native_conversion_values.rs:55-60`). It asserts the origin and that there are no refusals, but not `!canonicalized()`. `new` silently canonicalizes the seeds through `convert_native_parameters`, so any canonicalization of a constructor value would go unreported and the falsifier "native canonicalization is hidden" isn't tested for seeds.
+- **The alias and slot fallbacks are untested.** No test sends an invalid or nonfinite Delay `Time` to check that both channels fall back independently to their own constructor default. No test covers an in-range MSEG slot, where `normalized_slot` should be false. The falsifier "an alias loses a target" is only tested on the path where the authored request is accepted.
+
+## Checked, no defect
+
+- **Field types:** apart from MSEG's duplicate-slot check, no native type has a rule spanning several fields. Inverted or inactive loop addresses are explicitly valid. So a refusal in `write_field` really does mean that one value is out of range; one field's value can't be refused because of another's. MSEG sorts its segments by slot, so the array index always equals the slot.
+- **Native default:** it is read from the frozen constructor snapshot, not from the preceding edit.
+- **Mapping coverage:** every descriptor template in `catalogue.json` has a native mapping. Delay `Time` is the only template missing from the constructors, and it is handled.
+- **Poisoning:** any `Err` sets `failed`, and both `finish` and later `apply` calls then refuse.
+- **Foreign sample identity:** it bypasses the source state, matching `ModuleValues`.
+- **Gate list:** the six test names and the "6 passed" summary in `crate_boundary.rs` match the new test file.
+- **Formats:** no persisted native format or meaning changes.

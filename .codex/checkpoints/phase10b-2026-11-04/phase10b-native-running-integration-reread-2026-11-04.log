@@ -1,0 +1,36 @@
+I found no blocking defects. The repairs hold up, and four low-severity gaps remain, mostly in test precision. This was a static read with Read/Grep/Glob only: I ran no tests, made no edits and used no subagents.
+
+## Remaining defects
+
+**1. The control half's epoch is not checked (low)** — `owned_patch_runtime_family.rs:24-28`
+- `NativeBinding::matches` compares the control plan, the audio plan and the audio epoch. It never compares `core.control.epoch()`, even though that getter exists (`transfer.rs:315`).
+- The repair claims "both Core halves/epoch", and the policy names the control and audio plan plus the prepared epoch. Only the audio half's epoch is actually compared.
+- I found no reachable mismatch today. `collect_replacement` swaps in `candidate.control` (`replacement.rs:466`), and its `origin.epoch` is the value `prepared_epoch()` returns. Its audio half comes from the same `prepare_pair` origin. A one-term fix: add `&& self.epoch == core.control.epoch()`.
+
+**2. The CrossingGateShare witness doesn't actually pin CrossingGateShare (low)** — `owned_patch_runtime_running_tests.rs:408-412`
+- The test only checks that the message contains `"crossing"`.
+- `ActivationBuildError::CrossingGateLayout` would pass that check too, because its message is "crossing gate expansion has invalid admitted group geometry" (`stream.rs:160`). So would any other diagnostic that uses the word.
+- The claim "actual position-dependent CrossingGateShare" is therefore not established by this check. Match `"compiled event share"`, the text unique to `stream.rs:162`, instead.
+
+**3. Nothing asserts that the carry witnesses really have carry (low, evidence gap)**
+- In `managed_running_reset_matches_actual_core_with_carry_and_every_callback_partition` with `carry_prefix = 7`, `reset_reference` computes `prefix` from `frames_until_running_boundary` but never checks that it is non-zero.
+- `ready_reset_with_unconsumed_carry_ignores_empty_callbacks_and_cancels_only_the_incoming_owner` has no carry assertion at all.
+- The carry is real today: `QUANTUM_FRAMES = 64`, so a 7-frame render leaves 57 frames. But if a regression removed the carry, both the "zero frames with carry" and the "Ready-with-carry end" witnesses would still pass, now proving nothing. Asserting `prefix == 57` in the reference for the carry case would close this.
+
+**4. The structural binding negative covers only the Initial arm (low, non-blocking)** — `owned_patch_runtime_family.rs:606-704`
+- The test swaps in a second real paid program and a real foreign epoch, but only against `NativeAcknowledgement::Initial`.
+- For the Replacement arm, `receipt.id == expected`, `receipt.plan == binding.plan` and the `incoming_binding` sealed from `prepared_epoch()` have only the positive Qualified path as evidence.
+- The policy asks for one small structural negative, so this is optional under the stopping rule. It does not block.
+
+## Checked, no defect
+
+- **Zero frames:** the early return sits after the layout/oversize and `begin_error` guards and before `packet.take()`, so it changes no clock, carry, packet, receipt or ledger state. Repeated 0-frame calls are tested with a Ready packet, both with and without carry, followed by bit-exact parity and actual cancellation.
+- **Binding seal:** `retain_running` seals `packet.plan_id()`/`prepared_epoch()` before any begin. That getter returns the prepared controller's `origin.epoch`. `finish_replacement` carries the saved binding forward rather than taking a new snapshot. `qualifies` also requires `matches_confirmation`, and the qualification compare checks the publication ID, the receipt plan, `Installed` and P's compiled plan ID. Plan IDs and epochs come from global counters, so the structural negatives are real, not vacuous.
+- **Byte-short denial before the token:** the first charge is `reserve_native` in `NativeRunningGrant::reserve`. The test asserts zero allocations, an unchanged ledger, prepared intent kept, no installing revision, qualification kept and non-zero old output.
+- **RoleFailure:** the error is the real `NotPending`, and `"pending"` (lowercase) matches only that variant's text. Both programs and both reservations stay under `unreconciled`. Fee equality excluding diagnostics, silenced rendering, `can_close()` refusal, a stuck ordinary end, and release only on whole-owner drop are all asserted. Field order still drops the Core before any program or lease.
+- **Receipts:** prefix 0 gives `Cancelled`, prefixes 1–63 give `Interrupted`, and 64 gives `Installed`, all asserted from `last_replacement`. Cancellation drops only the candidate's Core, then the incoming program and lease.
+- **Late begin:** confirmed unreachable on a healthy path. The layout and oversize bypasses fail in `validate_output` (oversize faults terminally) before the clock can pass B. Every other render while Ready drains carry only up to B and then begins.
+
+No native capture, production placement or phase exit acceptance is implied by this reread.
+
+REVIEW_EXIT_STATUS=0

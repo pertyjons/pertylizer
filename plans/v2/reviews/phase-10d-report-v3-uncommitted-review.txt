@@ -1,0 +1,26 @@
+No blocking defects. I checked the full final capture/report artifact against the accepted V3 design and CLAUDE.md, and I didn't run any gate commands.
+
+**Checked and consistent**
+- **Source capture** (`conversion/source/capture.rs`):
+  - Size limits (member count, name bytes, payload bytes) are charged before any copy. JSON value and pointer limits use the remaining quota and include the primary. The bundle primary is charged for both `project.json` and `project`.
+  - Any failed admit, `abort`, a wrong inventory count or a missing primary all prevent `finish`. The reserved name `project`, duplicate names and non-empty directories are refused.
+  - The safe-name rules match the design's §Source admission.
+  - Metadata is treated as JSON because of its name, with strict UTF-8, no BOM and no duplicate keys. Unknown entries stay opaque.
+- **Coordinates** are tied to one capture instance by `Arc::ptr_eq`. A missing field needs an existing parent object, as in V2. A missing member is accepted only in a bundle, only at the root, and only for `metadata.json` or the canonical `samples/N.wav` with no other spelling of the same ID. Plain captures refuse both.
+- **Wire format**: the V3 header appends `source_members` after the existing fields, sorted by key, with fields in the specified order. Directories get the empty-payload digest. Rows add `source_document` before `source_path`. The `blob` and `missing_member` shapes match the design. V1/V2 output is unaffected because both new fields are skipped when absent.
+- **Action restrictions**: blob and directory rows allow only `Omitted`/`Unqualified`. Missing members allow only `Omitted` or a default/absence normalization. A repeated owner/capability at a different coordinate is refused; the same coordinate is accepted again.
+- **Script destinations**:
+  - The census matches `ProjectDocument::for_each_script`: DSP roots, ModMatrix children and Mod Grid modules.
+  - A parameter ID must be reserved. Stored values are finite, so serializing them as binary32 cannot produce `null`. Null is accepted only for `Normalized{NativeAbsence}`.
+  - Native capture is charged once per node/parameter pair, including null. NodeIds are unique across the document, so keying by `NodeId` alone is safe.
+- **Excluding positional Script state**: `parameter_state` appears as a field only on `ScriptDefinition`. No other document structure stores Script values. The overlap check uses real index keys with a `/` boundary, so escaped keys don't match falsely.
+- **Error poisoning**: in V3, every fallible builder operation marks the builder failed, including `value_evidence`, `record`, `record_at` and primary coordinate creation. V1/V2 keep their existing behaviour, and both refuse `ScriptParameter` and `record_at`.
+- **Boundary registration**: the test counts are 8, 6 and 8, plus 9 parameter-object controls, which gives the 31 claimed.
+
+**Non-blocking findings**
+1. **Stale status in the work log** (`plans/v2/phase-10d-work.md`). The "Supporting source capture…" section still says that report V3 integration and logical Script resolution "remain due", and that a review "is running". Later paragraphs in the same active section say both were completed. Since the section is append-only, mark the earlier statements as superseded so the active record doesn't contradict itself.
+2. **The golden pins a Document-owned `pcm_decoding` row.** That ownership is fine for testing wire shape. However, the design requires a retained sample's `pcm_decoding` to be owned by its native Sample, and the builder doesn't enforce this. That is acceptable only because the design assigns this witness to the converter, which this change explicitly doesn't claim.
+3. **Possible slowdown.** `scripts::intersects_state` scans every indexed snapshot location on each V3 `SnapshotField`/`NodeField` record. This costs O(rows × indexed values) within the trusted limits. It is a cost concern, not a correctness one.
+4. **Changed error text.** The display message of `ReportError::Version` changed for every report version. It isn't part of the wire format; I mention it only for completeness.
+
+The unrelated `.codex/` checkpoints were ignored as requested.

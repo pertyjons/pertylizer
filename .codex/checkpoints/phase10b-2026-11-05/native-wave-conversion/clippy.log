@@ -1,0 +1,26 @@
+    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+warning: large size difference between variants
+  --> crates/synth_project_v2/tests/support/owned_patch_jobs.rs:83:1
+   |
+83 | /  enum NativeJobOptions {
+84 | |/     Audio {
+85 | ||         request: NativeJobRequest,
+86 | ||         host: HostProfile,
+87 | ||     },
+   | ||_____- the largest variant contains at least 576 bytes
+88 | |      WaveConversion(conversion::WaveConversionRequest),
+   | |      ------------------------------------------------- the second-largest variant contains at least 48 bytes
+89 | |  }
+   | |__^ the entire enum is at least 576 bytes
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#large_enum_variant
+   = note: `-W clippy::large-enum-variant` implied by `-W clippy::all`
+   = help: to override `-W clippy::all` add `#[allow(clippy::large_enum_variant)]`
+help: consider boxing the large fields or introducing indirection in some other way to reduce the total size of the enum
+   |
+86 -         host: HostProfile,
+86 +         host: Box<HostProfile>,
+   |
+
+error: `synth_project_v2` (test "sampler_runtime_bridge") generated 1 warning
+error: warnings are denied by `build.warnings` configuration

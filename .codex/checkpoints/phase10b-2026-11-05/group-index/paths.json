@@ -1,0 +1,16 @@
+[
+  "crates/synth_engine_v2/tests/render_loop_purity.rs",
+  "crates/synth_engine_v2/src/identity/groups.rs",
+  "crates/synth_engine_v2/src/identity/groups/hot.rs",
+  "crates/synth_engine_v2/src/identity/table.rs",
+  "crates/synth_engine_v2/src/identity/hot.rs",
+  "crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs",
+  "crates/synth_engine_v2/src/identity/storage.rs",
+  "crates/synth_engine_v2/src/identity/groups/tests.rs",
+  "crates/synth_engine_v2/tests/identity_storage.rs",
+  "crates/synth_engine_v2/src/host/session/transfer/storage.rs",
+  "crates/synth_engine_v2/src/stream/storage.rs",
+  "crates/synth_engine_v2/src/schedule/exact/storage.rs",
+  "crates/synth_engine_v2/src/identity/groups/index_tests.rs",
+  "crates/synth_engine_v2/src/schedule/exact/notes_storage.rs"
+]

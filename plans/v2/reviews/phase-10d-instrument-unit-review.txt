@@ -1,0 +1,26 @@
+**No blocking defect found.** This covers only the bounded repair, not 10D or the source law as a whole.
+
+**What I checked**
+
+- **V1 source law.** In `synth_engine/src/voice_allocator.rs:20,63`, `AllocationMode` and `StealingStrategy` are plain derived enums with no `rename` or `alias`. The current V1 loader deserializes them directly through `InstrumentState`'s private `Raw` struct (`crates/pertylizer/src/patch.rs:860-863`, `#[serde(default)]`). So V1 accepts both `"Mono"` and `{"Mono":null}`. The private `SourceAllocation` and `SourceStealing` enums list the same variants in the same order, also without attributes.
+- **Does serialization give the real key?** Yes, for these closed enums. serde_json reads the tag of an object-form enum with the main string deserializer, so the key must be a string and escapes are decoded first. The derived identifier visitor matches exact names only. An unknown key, a `"0"` key, a non-null payload or a second key all fail to decode. Derived `Serialize` writes the same variant name. The source indexer also decodes keys (`source.rs:439`, `next_key::<String>`) and rejects duplicates, so `Mon\u006f` binds to `/allocation_mode/Mono`.
+- **Fail-closed by construction.** If an alias were ever added, the serialized name would no longer match the key. `record_interpreted` would then fail to resolve the coordinate and reject the report (`report.rs:840-842`). That is a refusal, not false evidence.
+- **The other three `mapped` callers.** Category, channel and oversampling use `u8`. A `u8` can never decode from an object, and `to_value(u8)` is a number in any case, so they can never get a projection. A projection needs a present field, a successful decode, an object-shaped raw value and a string serialization. The raw value has no leading whitespace (it is a `RawValue` span), so the `starts_with('{')` check is sound.
+- **One interpreted value, not a blanket grant.** The single accepted shape is a one-key object with a null payload, so exactly one leaf exists, and exactly one row is emitted for it. `record_interpreted` explicitly does not grant a subtree. The value transferred is the checked `mapping(value)`, which `emit_checked` compares against the final native instrument through `capture(native) != self.values`. Native `document.rs:390-406` is snake_case, mapped one-to-one, and matches the test's hand-written table.
+- **Rejected input.** The `RejectedSource` row adds `InvalidValue` plus `DependentOmission` for the children, and no projection is emitted.
+- **Partial (non-complete) V4.** `TransferOrigin::emit` skips `ProjectProjection` there (`metadata.rs:72`), so that output is unchanged. Errors still go through `report.reject`. The policy for the new row resolves to `frozen_v1_instrument_controls_v1`, because `native_zero` holds only scalar entries.
+- **Scope claims.** The enums, `Reader` and `mapped` are private. I found no change to native, wire or report meaning, no public signature change and no new shipping edge.
+- **Controls.** They implement the stated falsifier as written: both source versions, whole-document equality between the string and object forms, a payload row with original `null`, the destination, `native_json` and `SourceType`, the rejected and dependent rows with no child transfer, and the escaped coordinate.
+
+**Non-blocking notes**
+
+1. `SourceRecordField::unit_variant_path<T>` (`records.rs:491`) already reads the actual decoded tag. The repair reaches the same coordinate through `Serialize` instead. That equality relies on derive defaults, but a divergence would fail closed, as described above.
+2. The negative controls leave out `{}`, `{"Mono":[]}` and two-key objects. serde rejects all of these, so this is optional extra coverage.
+
+**Not inspected**
+
+- I did not verify the hashes or diff the frozen tree against the patch beyond reading it. Without a shell, I compared only the first 40 lines of the new test file and did not open the frozen `tests.rs` declaration.
+- Full Model tests, Clippy and fmt, the V1 parser oracle and the 28-project corpus: I infer no result from any of them.
+- How report budgets and entry ordering work inside `record_at_owned`.
+- Tests for partial V4 output.
+- The other `ProjectProjection` users, beyond `key_range` and the text and record pattern.

@@ -1,0 +1,316 @@
+--- before/crates/synth_project_v2/tests/support/owned_patch.rs
++++ crates/synth_project_v2/tests/support/owned_patch.rs
+@@ -859,6 +859,11 @@
+             required: SourcePassCount::new(requests.len()),
+             limit: limits.passes,
+         });
++    }
++    if requests.is_empty() {
++        return Ok(CompilerBindings::Project(
++            project_graph::ProjectBindings::prepare(snapshot, requests, limits)?,
++        ));
+     }
+     let first = requests.first().ok_or(Fault::Project {
+         namespace: data.allocation.namespace(),
+--- before/crates/synth_project_v2/tests/support/owned_patch_project_graph.rs
++++ crates/synth_project_v2/tests/support/owned_patch_project_graph.rs
+@@ -49,12 +49,32 @@
+                 limit: limits.passes,
+             });
+         }
+-        let first = requests.first().ok_or(Fault::Project {
+-            namespace: snapshot.document().data().allocation.namespace(),
+-            field: "empty note source request",
+-        })?;
++        let first = requests.first();
++        if first.is_none() {
++            let data = snapshot.document().data();
++            if !data.instruments.is_empty() || !data.placements.is_empty() {
++                return Err(Fault::Project {
++                    namespace: data.allocation.namespace(),
++                    field: "empty note source request",
++                });
++            }
++            if !data.returns.is_empty()
++                || !data.automation.is_empty()
++                || data.tracks.iter().any(|track| match track {
++                    Track::Instrument(track) => {
++                        !track.automation.is_empty() || !track.sends.is_empty()
++                    }
++                    Track::Automation(track) => !track.automation.is_empty(),
++                })
++            {
++                return Err(Fault::Project {
++                    namespace: data.allocation.namespace(),
++                    field: "returns or automation execution",
++                });
++            }
++        }
+         for request in requests {
+-            if request.stop() != first.stop() {
++            if first.is_some_and(|first| request.stop() != first.stop()) {
+                 return Err(unsupported(
+                     request.placement(),
+                     "program stop disagreement",
+@@ -383,6 +403,35 @@
+             sum(count, 1, "master sum cables")?,
+             "master sum cables",
+         )?);
++        if count == 0 {
++            let effects = data.master.effect_order.len();
++            let limiter = usize::from(policy == MixPolicy::V1Saturation);
++            shape.nodes = IrStorageEntries::new(sum(
++                shape.nodes.get(),
++                sum(effects, 2 + limiter, "empty master nodes")?,
++                "empty master nodes",
++            )?);
++            shape.edges = IrStorageEntries::new(sum(
++                shape.edges.get(),
++                sum(effects, 1 + limiter, "empty master edges")?,
++                "empty master edges",
++            )?);
++            authored = sum(authored, effects, "empty master authored bindings")?;
++            derived = sum(derived, 2 + limiter, "empty master derived bindings")?;
++            dispositions = sum(
++                dispositions,
++                sum(effects, 2, "empty master dispositions")?,
++                "empty master dispositions",
++            )?;
++            construction = add(
++                construction,
++                effects::EffectStorageQuote::for_entries(entries(effects))?.backing,
++            )?;
++            construction = add(
++                construction,
++                amount::<effects::PreparedChain>(1, "empty prepared master effects")?,
++            )?;
++        }
+         // Physical address domains must fit before any merged or part owner is built.
+         if count > usize::from(u16::MAX) + 1 {
+             return Err(Fault::Overflow("project channel grouping key"));
+@@ -398,7 +447,8 @@
+         let core = NativeCompilationStorageQuote::for_shape(
+             NativeCompilationStorageShape::new(
+                 shape,
+-                VoiceCount::measured(voices),
++                // Core renders a note-free graph once without creating an identity.
++                VoiceCount::measured(voices.max(1)),
+                 PreparationEntries::new(1),
+                 PreparationEntries::new(0),
+                 NativeSamplerStorageShape::new(
+@@ -890,14 +940,26 @@
+             SignalDomain::Audio,
+         );
+     }
+-    builder = builder.connect(
+-        (sum_node, PortId::FIRST),
+-        (
+-            master_input.ok_or(Fault::ProjectGraph("missing project master input"))?,
+-            PortId::FIRST,
+-        ),
+-        SignalDomain::Audio,
+-    );
++    if let Some(master_input) = master_input {
++        builder = builder.connect(
++            (sum_node, PortId::FIRST),
++            (master_input, PortId::FIRST),
++            SignalDomain::Audio,
++        );
++    } else {
++        next = next
++            .checked_add(1)
++            .ok_or(Fault::Overflow("empty master address"))?;
++        builder = empty_master(
++            builder,
++            sum_node,
++            &mut next,
++            snapshot,
++            policy,
++            (&mut authored, &mut derived),
++            &mut dispositions,
++        )?;
++    }
+     if derived.insert(sum_identity, sum_node)?.is_some() {
+         return Err(Fault::ProjectGraph("duplicate project master sum"));
+     }
+@@ -960,6 +1022,83 @@
+     Ok(result)
+ }
+ 
++// An empty arrangement still has its real authored master. No voice, instrument
++// or note target is manufactured to keep the device clock and recording alive.
++fn empty_master(
++    builder: synth_engine_v2::ir::GraphIrBuilder,
++    input: CoreNode,
++    next: &mut u32,
++    snapshot: &ProjectSnapshot,
++    policy: MixPolicy,
++    bindings: (
++        &mut NativeBindings<NodeId, CoreNode>,
++        &mut NativeBindings<DerivedNodeIdentity, CoreNode>,
++    ),
++    dispositions: &mut Vec<Disposition>,
++) -> Result<synth_engine_v2::ir::GraphIrBuilder> {
++    let (authored, derived) = bindings;
++    let data = snapshot.document().data();
++    let owner = LogicalBusIdentity::new(namespace(snapshot), data.master.id.as_u64())?;
++    let chain = effects::PreparedChain::prepare(
++        &data.master.effects,
++        &data.master.effect_order,
++        ExecutionScope::Global,
++        namespace(snapshot),
++    )?;
++    let (mut builder, mut previous) = chain.emit(builder, input, next, authored)?;
++    let (gain, disposition) = master_gain(snapshot)?;
++    source_storage::push(
++        dispositions,
++        Disposition::UnqualifiedWholePerformance,
++        "empty master dispositions",
++    )?;
++    for item in chain.dispositions() {
++        source_storage::push(dispositions, item.clone(), "empty master dispositions")?;
++    }
++    if let Some(item) = disposition {
++        source_storage::push(dispositions, item, "empty master dispositions")?;
++    }
++    for stage in performance_stages(policy) {
++        let (role, kind) = match stage {
++            PerformanceStage::MasterFader => (
++                DerivedNodeRole::MasterFader { owner },
++                IrNodeKind::Trim { level: gain },
++            ),
++            PerformanceStage::MasterLimiter => (
++                DerivedNodeRole::MasterLimiter { owner },
++                IrNodeKind::HardClamp,
++            ),
++            PerformanceStage::Output => (
++                DerivedNodeRole::GraphOutput {
++                    owner: LogicalGraphIdentity::new(
++                        namespace(snapshot),
++                        data.master.effects.id.as_u64(),
++                    )?,
++                },
++                IrNodeKind::Output,
++            ),
++            _ => continue,
++        };
++        let id = CoreNode::new(*next);
++        *next = next
++            .checked_add(1)
++            .ok_or(Fault::Overflow("empty master node address"))?;
++        let identity = DerivedNodeIdentity::new(role)?;
++        builder = builder
++            .derived_node(id, identity, kind, ExecutionScope::Global)
++            .connect(
++                (previous, PortId::FIRST),
++                (id, PortId::FIRST),
++                SignalDomain::Audio,
++            );
++        if derived.insert(identity, id)?.is_some() {
++            return Err(Fault::ProjectGraph("duplicate empty master identity"));
++        }
++        previous = id;
++    }
++    Ok(builder)
++}
++
+ #[cfg(test)]
+ #[path = "owned_patch_project_graph_tests.rs"]
+ mod tests;
+--- before/crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs
++++ crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs
+@@ -776,6 +776,94 @@
+ }
+ 
+ #[test]
++fn first_recording_in_an_empty_project_activates_silence_then_the_real_recorded_instrument() {
++    let storage = ledger(u64::MAX);
++    let (mut data, _) = fixture();
++    data.instruments.clear();
++    data.placements.clear();
++    data.patterns.clear();
++    data.editor.layouts.clear();
++    data.editor.focused_instrument = None;
++    data.sampling = synth_project_v2::sampling::SamplingData::new(vec![], vec![]).unwrap();
++    for track in &mut data.tracks {
++        let synth_project_v2::document::Track::Instrument(track) = track else {
++            panic!("instrument input track")
++        };
++        track.instrument = None;
++    }
++    let service =
++        service_from_candidate(data, synth_project_v2::assets::CanonicalAssets::default());
++    let mut owner = RecordingOwner::new(
++        service,
++        NativeBackend::new(storage.clone(), configuration(MixPolicy::FloatHeadroom)).unwrap(),
++        recording_limits(),
++    )
++    .unwrap();
++    activate(&mut owner, 256);
++    assert!(
++        owner
++            .read()
++            .snapshot()
++            .document()
++            .data()
++            .instruments
++            .is_empty()
++    );
++    assert!(
++        render_owner(&mut owner, 256)
++            .iter()
++            .all(|sample| *sample == 0.0)
++    );
++    let context = audio_context(&owner, 32, 48);
++    let draft = context
++        .first_draft(recording_limits().pinned_bytes)
++        .unwrap();
++    let take = owner
++        .arm(context, pcm_input(400, true, ChannelLayout::Stereo))
++        .unwrap();
++    render_to_complete(&mut owner, &take, 64);
++    let reply = owner.commit(&take, draft).unwrap();
++    assert_eq!(reply.historical.effect(), OperationEffect::Complete);
++    let revision = reply.historical.result_revision();
++    let binding = reply.binding.clone();
++    let quality = reply.quality.version;
++    let committed = owner.read().snapshot().clone();
++    assert_eq!(committed.document().data().instruments.len(), 1);
++    assert_eq!(committed.document().data().patterns.len(), 1);
++    assert_eq!(committed.document().data().placements.len(), 1);
++    owner.acknowledge_result(&binding).unwrap();
++    owner.acknowledge_quality(take.capture(), quality).unwrap();
++    owner.dispose(&take.capture().disposal_identity()).unwrap();
++    assert!(matches!(
++        owner.compile_runtime().unwrap(),
++        Some(CompilationCompletion::Prepared)
++    ));
++    assert!(owner.prepare_runtime_activation().unwrap());
++    let mut heard = render_owner(&mut owner, 128)
++        .iter()
++        .any(|sample| *sample != 0.0);
++    assert!(matches!(
++        owner.collect_runtime().unwrap().activation,
++        RuntimeCollectionStatus::Applied(RuntimeQualification::Qualified)
++    ));
++    assert_eq!(owner.read().runtime().audible(), Some(revision));
++    for _ in 0..24 {
++        heard |= render_owner(&mut owner, 256)
++            .iter()
++            .any(|sample| *sample != 0.0);
++    }
++    assert!(heard, "the first committed PCM instrument never sounded");
++    owner.request_runtime_end().unwrap();
++    assert!(matches!(
++        owner.collect_runtime().unwrap().end,
++        RuntimeEndProgress::Ended
++    ));
++    owner.can_close().unwrap();
++    drop(owner);
++    assert!(storage.snapshot().is_empty());
++}
++
++#[test]
+ fn committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan() {
+     let audible = committed_pcm_window(pcm_input(400, true, ChannelLayout::Stereo));
+     let NativeArmInput::Pcm(mut silent) = pcm_input(400, true, ChannelLayout::Stereo) else {

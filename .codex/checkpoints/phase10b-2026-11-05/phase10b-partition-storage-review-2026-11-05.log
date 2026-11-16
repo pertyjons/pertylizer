@@ -1,0 +1,24 @@
+I found no blocking defects in the partition-storage slice. I checked the six files in `partition-storage-paths.json` against the frame and `CLAUDE.md` by reading the code only. I did not build, run any tests, or check the frozen source hashes, because this reader had no shell.
+
+**What holds up:**
+- **Same behaviour as the frozen original.** The new `build_partition` (`mixed_targets.rs:600-799`) matches `partition_original.rs` step by step:
+  - Duplicate nodes are still refused before anything is classified.
+  - Roles are still visited in sorted node order, and the node lists come out sorted and without duplicates.
+  - The declared-sum flags are looked up by position in the sorted role list, not by raw node number. A flag is only set after the role has been checked as `SharedSum`, so a final check over all roles is the same as the old set comparison.
+  - The restored-row flags are indexed by `row.index()` only after the row has been found in the compiled rows, so the index is always in range.
+  - The row, restoration-group and error order is unchanged.
+- **Sizing and the quote.**
+  - The quote is computed before any allocation.
+  - Every array is reserved through `StorageContext`, which refuses over-reservation, and every push checks capacity.
+  - Both sorts are `sort_unstable`, which does not allocate.
+  - Every array is sized to the quoted count, so the actual retained bytes equal the quote.
+- **Allocation failures.** There are 12 reservations, all with nonzero counts here, so each fault point is a real allocation. The fault sweep covers each one.
+- **Errors.** Storage failures come back as the typed `MixedTargetError::Storage`. In `admit_input` they still return the plan, stream and live slot to the caller, so nothing is swallowed.
+- **Test fixtures.** The two group fixtures still check that the public compile is refused with `VoiceGroupExecutionUnavailable` before they use the test-only lowerer (`identity/groups/tests.rs:158-162`). Only `grouped_mixed_groups_plan` was widened to plain `cfg(test)`; `grouped_live_plan` still needs `simulated-ingress`. Nothing on the real-time path changed.
+
+**Non-blocking findings:**
+1. **Error labels don't match.** All four row arrays are reserved under the same label, `"partition rows"`, so an allocation failure doesn't say which one failed. The push labels also differ from the reserve labels: `"partition node"` vs `"compiled partition nodes"` etc., `"partition row"`, and `"partition restoration group"` vs `"…groups"` (`mixed_targets.rs:619-622, 638-650, 694-697, 770-777`).
+2. **Shared-body size is computed by simple addition.** `storage.rs:41-44, 90` add two `usize` counters to `size_of::<Self>()`. The same work-in-progress uses `Layout::extend(...).pad_to_align()` elsewhere (`PcmCustody::body_backing_bound`, `RuntimeOwnerIdentity::backing_bytes`). The addition is exact for any alignment up to 16, which covers the current target, so this only matters for portability.
+3. **The "second alias pays full fee" test proves nothing.** `partition_storage_tests.rs:81-85` calls the getter on the same object through a cloned `Arc`, so the result must be equal. It doesn't show that anything that holds the `Arc` is charged. The claim is true only in the sense that the getter is defined per view.
+4. **The equivalence test doesn't pin outcomes.** `compare` (`partition_storage_tests.rs:14-18`) only requires the new and old builders to agree. Nothing asserts which splits succeed for `grouped_plan_for_tests()` (pool of 3). If a fixture change made every split fail the same way, the test would still pass. The mixed plan's (2,2) success is covered separately by the quote test.
+5. **Pre-existing, outside this slice: two different charges for one partition.** `MixedTargetAdmission::owned_heap_bytes` (`mixed_targets.rs:886-925`, `mixed-transfer-rehearsal` only) still charges the partition as `size_of` plus capacities, without the shared-pointer counters. That is two `usize` (16 bytes on 64-bit) less than the new `retained_view_backing_bytes()`, and it feeds continuation admission (`continuation.rs:396`). The frame lists the outer owners as open work; this is a concrete place where the two charges currently disagree.

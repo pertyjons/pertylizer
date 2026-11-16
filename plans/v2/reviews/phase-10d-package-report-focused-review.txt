@@ -1,0 +1,27 @@
+I found no defects in the three repairs. All three original findings are resolved as reported. A focused reread turned up one leftover V5 rule that standalone reports still don't follow, plus a small gap in the new test. I made no edits, ran no gates and delegated nothing.
+
+## Repair 1: source-presence rules
+**Resolved.**
+- **Same checks as the project path.** Standalone rows first check the same thing the project path checks before issuing a coordinate: there must be an actual value, or a missing field whose parent is an object (`source.rs:211-217` matches `capture.rs:163-169` and `capture.rs:210-212`). Both then run the same `validate_json_presence` (`report.rs:1148-1153`, `sources.rs:89-90`). That gives the same results for SourceRepair, defaults and NativeAbsence, absent or scalar parents, and ignored or shadowed sources. A failed check marks the report failed through `record_inner`.
+- **Typed version.** The `profile` field and `sources::validate` now take the typed `ReportVersion`. No policy check still reads `header.version`.
+- **V1/V2 project path.** The old no-coordinate branch is unchanged as the `else if` at `report.rs:1154-1167`.
+
+**Remaining defect (Low–Medium):** a repeated `Unqualified` diagnostic from a different source path is still checked differently.
+- `report.rs:1168-1181` compares a repeated `(owner, capability)` with its first coordinate only when a coordinate exists. `capability_sources` is only filled from rows that have one (`report.rs:1270-1273`).
+- A real project V5 report therefore rejects a repeat from a different source path with `Source`. A standalone report never has a coordinate, so it returns `Ok` and silently drops the row whatever the path.
+- This bug existed before the repair. But here standalone is more permissive than V5, not stricter. The frame's sentence "its actions use the existing V5 diagnostic rules" (`phase-10d-standalone-package-work.md:253`) is still not fully true.
+- Fix: keep the first path per capability for package targets and compare it on repeats, or narrow the frame.
+
+**Test gap (Low):** in `standalone_conversion_report.rs:541-561`, the ignored/shadowed loop runs only the standalone builder. Unlike the Normalized loop above it, it never compares against a project V5 report. The code is equivalent, but the claim that the control compares both for ignored/shadowed sources is broader than the test.
+
+## Repair 2: sample-evidence refusals
+**Resolved.**
+- **Real evidence.** The test takes genuine `DecodedSample` and `SamplerResource` actions from a real V5 report (`reported_sampler`) and checks that both kinds are present.
+- **Real package.** It builds a validated source-less instrument preset from the same converted sampler. A project-default tuning without source context is allowed (`standalone/validation.rs:215-217`).
+- **Both routes.** It calls both public methods (`record_sample_decode`, `record_sampler_resource`, which refuse at `report.rs:876-878` and `report.rs:1021-1023`). The direct route goes through `record` → `record_inner` → the guard in `record_checked` (`report.rs:1085-1092`).
+- **Refusal and failure.** Each case asserts `StandaloneCaptureRequired` and that `finish()` returns `Failed`.
+- **Earlier test kept.** The `bind_sample_mappings` test is still at `standalone_conversion_report.rs:433`.
+- One note: `record_at` can't reach `record_checked` on a standalone report, because it refuses first with `Version` when there is no capture. So `record` is the only direct route, and it is the one tested.
+
+## Repair 3: sample-map path
+**Resolved.** `report.rs:1189-1190` now calls `self.native.project()?` before building `/sampling/maps/{index}`. A package target therefore fails with `ProjectTargetRequired`, and the report is marked failed, even if the higher guard is relaxed. `NativeReportTarget` has no `sampling()` accessor left. The only other `/sampling/...` path (`sample_library/reporting.rs:95-107`) and `sampler_resource.rs:80,126` both go through `report.candidate()?`, so they are project-only too.

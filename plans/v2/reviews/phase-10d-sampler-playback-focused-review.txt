@@ -1,0 +1,21 @@
+I found no defects in the repair. I checked the new tests and the plan by hand against the sampler code in `crates/synth_engine_v2/src/node/kernels.rs`; I didn't build or run anything.
+
+**The new offsets give the stated start positions exactly.** 0.625, 0.875 and 0.25 have exact binary forms, and the bridge passes them through unchanged as f32 (`sampler_core_bridge.rs:501`). On crop [2,6) they give 4.5 and 5.5; on crop [1,7) they give 2.5. The offset is above 0.001, so the start position is used in both directions.
+
+**One-shot, crop [2,6), PCM[2..6] = 0.5, −0.75, 0, 0.25:**
+- **Forward from 4.5:** 4.5 reads samples 4 and 5, giving 0.125. 5.5 reaches the crop end, so it repeats sample 5 and gives 0.25. Then 6.5 stops the voice. That matches the golden `[0.125, 0.25]`.
+  - If the crop-end clamp were removed, 5.5 would blend in sample 6 (−0.5) and give −0.125, so the test would fail.
+- **Reverse from 5.5:** 5.5 → 0.25 (clamped), 4.5 → 0.125, 3.5 → −0.375, 2.5 → −0.125. Then 1.5 is before the crop start, so the voice stops. That matches the golden `[0.25, 0.125, -0.375, -0.125]`.
+  - Without the clamp, the first frame would be −0.125 and the test would fail.
+  - If one-shot wrongly obeyed the note-off at frame 2, frame 3 would be scaled by 511/512, so that also fails.
+
+**Loop, crop [1,7), loop [2,5), offset 0.25:**
+- **Forward:** 2.5 → −0.125, 3.5 → −0.375. At 4.5 the second read point wraps back to the loop start (sample 2 = 0.5), giving 0.25. 5.5 then wraps to 2.5. The repeating cycle `[-0.125, -0.375, 0.25]` matches.
+- **Reverse:** 2.5 → −0.125. 1.5 is before the loop start, so it wraps to 4.5 and gives 0.25 through the same wrap, then 3.5 → −0.375. The cycle `[-0.125, 0.25, -0.375]` matches.
+- **If the wrap at the loop end were removed,** 4.5 would read sample 5 (0.25) instead and give 0.125 in both directions. Sample 5 is inside the crop, so the crop clamp wouldn't hide this; the test fails either way.
+
+**Release goldens are exact.** The new `released` helper takes sample values, and applying it to the half-blend values gives the same f32 results as the kernel. That's because gain, level and velocity scaling are all exactly 1 and the fade is the same `n as f32 / 512.0` division. The 514-frame length and the loop continuing through the release are unchanged from my earlier read. The integer goldens now go through `PCM[index]` but have the same values as before.
+
+**The narrowed falsifier holds.** The second read point is always the current frame plus one. So at a crop boundary, only the crop end could pull in an outside frame, and the crop tests now check it in both directions. In loop mode, the second read point wraps to the loop start, which is always inside the crop.
+
+**Documentation repairs are in place.** The test is now `sustain_off_edge_has_the_specified_fade_before_natural_end`. The plan is linked from `phase-10d-work.md:7920`, and the plan's link to `reviews/phase-10d-sampler-playback-review.txt` resolves. `reviews/phase-10d-sampler-playback-focused-review.txt` already exists and is empty, and I didn't write to it.

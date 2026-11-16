@@ -1,0 +1,37 @@
+I found no blocking defects in the new standalone JSON envelopes (`format/package.rs`) or the native `format.rs` helper extraction. I read the code and tests only; I couldn't execute anything (I only had read and search tools), so no test or Clippy result is claimed here.
+
+## Falsifiers checked
+
+- **Unknown, missing, duplicate or extra fields.** `bounded_fields` runs the shared preflight (`json/preflight.rs:80-89`), which rejects duplicate keys at every depth before any map is built. Missing `format`/`version` gives `InvalidDispatch`. `BorrowedEnvelope` uses `deny_unknown_fields` with all four fields required, and both body types are strict and closed.
+- **Positional objects.** A top-level array fails when it is read as a map in `bounded_fields`. Body DTOs go through the `Strict` reader, so positional arrays are refused there too.
+- **Unknown kind or version.** `dispatch_package` runs before the envelope, manifest or body is decoded. The test matches the `Unsupported` error specifically, which only dispatch can produce, so it does pin the order. Versions written as `1.0`, `1e0` or `"1"` fail the strict `u64` read and also come back as `Unsupported`.
+- **Cross-kind or V1 confusion.**
+  - Any `file_type` key is refused with `InvalidDispatch`.
+  - A project format gets `Unsupported` from the package reader, and the native `dispatch_envelope` refuses both package format names (format ≠ `FORMAT`).
+  - A swapped preset/template format fails the strict body decode. Tests cover all three directions.
+- **Native project behaviour.** The extraction is behaviour-preserving. `bounded_fields` keeps the original check order (byte limit, `check_manifest(json, &[])`, depth preflight, strict map read). `validate_asset_records` and `asset_records` are moved verbatim, and the native closure check (referenced = declared = supplied) is unchanged.
+- **Body admission limits.** Packages get the same JSON byte and depth bounds as native project documents, and the manifest still goes through the existing step-by-step reader. Nothing is admitted beyond the existing trusted limits.
+- **Manifest bytes.**
+  - Declared IDs must equal supplied IDs.
+  - Each asset is looked up by both ID and encoding, so a mismatched encoding fails.
+  - Byte lengths and asset limits are checked per record.
+  - Body validation then rejects unreferenced assets (`UnexpectedAsset`), and `sampling.validate` requires every reference to be present.
+  
+  Together these make referenced = declared = supplied, as in the native path.
+- **Canonical representation.** Encoding serializes the typed body directly, like the native writer, with no `Value` step in between. Validation canonicalizes the same way the native project does (graph `canonicalize`, layout node sort, tuning sort); native also leaves the layout vector unsorted. The test checks byte-identical re-encoding after a real budgeted read.
+- **Digest claims.** The digest has its own prefix (`pertylizer-standalone-semantic\0`), then the kind string with a terminating NUL, then the version. It can't collide with the native project digest, whose input starts with `{`. Asset identities are covered because the field position in the body fixes each asset's encoding (`sampling.rs:657`).
+- **Authority.** The validated package types are not `Deserialize`, have no project/open/publication fields, and can only be built through `validate`. No ZIP or destination import is claimed.
+
+## Blocking defects
+
+None.
+
+## Optional test gaps (not code defects)
+
+1. **Duplicate-key control is weak.** The two duplicate-key inputs in `standalone_format.rs:157-161` have no `body`/`assets`, so they would fail even without duplicate detection. The code is correct (the preflight catches them), but asserting `PackageFormatError::Format(FormatError::Admission(CanonicalJsonError::DuplicateKey { .. }))` would make it a real control.
+2. **Envelope tests cover the template only.** The missing/null/extra/positional tests in `envelope_is_closed_required_object_…` use only the template encoding (`encoded()` returns `packages()[1]`). The preset reaches the same reader, so this is minor.
+3. **No file-level test for an extra unreferenced asset.** No test runs a manifest that consistently declares and supplies an unreferenced asset through `DecodedPackage::validate` to `Body(UnexpectedAsset)`. That case is covered at body level in `standalone_validation.rs:195`.
+
+## Scope note
+
+`lib.rs:56` declares `pub mod standalone;`, but `lib.rs` isn't in the change set you gave me. The untracked `standalone.rs` depends on it, so it needs to be staged together with this work.

@@ -1,0 +1,43 @@
+I found no false completeness grant in this scope. The new Script `source_ignored` row checks out: it reuses the existing execution meaning without redefining it. Six defects remain, all incomplete proof or refusal-only; none admits an uncovered leaf. I could not run anything (no shell), so this is a static read of the isolated snapshot compared against main. I made no edits and delegated nothing. Paths are relative to `crates/synth_project_v2/src/conversion/`.
+
+## The Mod Grid Script `params` row
+
+- **Meaning is unchanged.** `project/mod_grids/scripts.rs:195-205` adds a direct `record_interpreted(/params, Omitted{SourceIgnored})` only when `is_complete_project()`. That is the same "the fresh V1 host executes none of these requests" meaning the per-knob rows already use (`:280-288`), which the earlier Script focused review accepted. In complete mode `record_at_interpreted` only expands descendants when the builder is captured (`report.rs:882`), so this row cannot mark children omitted.
+- **Children keep their values.** Each retained knob is a numeric scalar with a `Normalized` row to `ScriptParameter` plus its own direct `SourceIgnored`. Only invalid entries go through `omit_interpreted_value`, and those really are dropped.
+- **Input status comes from the parser.** `params_input` is set by whether the field exists and whether the `BTreeMap` parse succeeds (`:76-85`).
+- **Generic rows are unchanged.** Compared with main `scripts.rs:181-196`, a map still gets `Exact` to the node, and a rejected value still reduces to one direct `Omitted{InvalidValue}`.
+- **The two-way test discriminates** (`scripts/tests.rs`). Changing the map-row call (`scripts.rs:199`) to `omit_interpreted_value` puts `DependentOmission` on `/params/Amount`, so the normal side fails. The fault side passes `finish()` and is detected by the test's assertion, not by the gate, as the plan intends.
+- **Still unproven:** the fixture is the real trace placed at a synthetic document-root body, not a complete conversion containing a Mod Grid Script. The plan's "paired knob rows in actual complete conversion fixtures" stays open until Mod Grids are migrated.
+
+## Status of A–H
+
+- **A — repaired.** All anchors now sit at `/file_type` (`complete/tests.rs:140-148`). If the anchor loop at `root_fields.rs:21-23` used owned recording, `/file_type` would be covered and the first missing address would move to another leaf.
+- **B — retained-content case repaired** by the Script test above. Still open from the old finding: there is no expansion control for the patch/instrument `Event::Unknown` path (`parameter_object.rs:775-777`).
+- **C — partly repaired.** Fallback, absent pool, empty pool and broken fallback now run through the real producer. Two gaps remain (defect 1).
+- **D — the previously named entries are repaired:** unknown author fields, `solo`, track/return unknown fields and the tag element are all exercised. New inventory entries have no case (defect 2).
+- **E — repaired.** `author:{}`, `patch.author:{}`, `song:{}` and `song:[]` get source projections at the container (`metadata.rs:246-255`). Projections are only emitted when `is_empty()` (`records.rs:594`), so the container really is a leaf.
+- **F — child rows exist, but their low/high ordering is untested** (defect 3).
+- **G — repaired.** The projection picks `/0..2` or `r/g/b` from the actual input shape (`mixer_controls.rs:148-153`). A wrong member would make `coordinate` fail and poison the report, so the passing both-shape test does discriminate.
+- **H — compound text, unknown credit values, tag elements and mixer colour now go through `RejectedSource`.** Two gaps remain (defect 4).
+- **`RejectedSource` provenance holds.** It is chosen by parse failure in `text`, `optional_text`, `color`, the author fallback, instrument `mapped/scalar/exact`, and mixer `scalar/mute/color`. It is never derived from a normalization reason.
+- **Generic and captured rows are unchanged.** Outside complete mode, `ProjectProjection` emits nothing. Outside project mode, `Transfer::emit` and `omit_interpreted_value` reduce to the old `record`/`record_interpreted` rows (compared with main `metadata.rs:69`, `instrument_controls.rs:187-190`, `patch_metadata.rs:117-120`). All added rows go through `record_checked`, so they are charged against the budget normally.
+
+## Defects
+
+1. **Focus tests leave two branches undiscriminated (low).**
+   - The empty-pool case only asserts that no `DependentOmission` appears. Falsifier: change the no-source-owner branch (`root_fields.rs:187-188`) to return `InvalidIdentity`; the test still passes, and the `v1_project_saved_focus_empty_source_v1` policy is never asserted.
+   - The broken-fallback case already gets `DependentOmission` from `resolve_focus` for a reserved owner that was dropped. Falsifier: delete the `used_fallback && focus.is_none()` override (`:191-195`); the test still passes.
+2. **New whole-value inventory entries have no complete-mode case (low; same class as old D).**
+   - The entries are: `scripts.rs:207`, `:236` and `:290` (rejected map, invalid name, invalid value), `arrangement/reporting.rs:71`, `:85` and `:90`, and `instrument_set.rs:98`. The two `song_transport.rs` entries belong to the known-open transport work.
+   - Falsifier: replace `scripts.rs:207` or `arrangement/reporting.rs:71` with a direct `record_interpreted(…, Omitted{InvalidValue})`. No test fails, because no complete conversion uses `"params":[1]` or `"arrangement":{"x":1}`.
+3. **Key-range child ordering is untested (low; a false row could pass).** `real_scalar_owners…` checks the constructor's native low/high and that coverage passes, not where the child rows point. Falsifier: hard-code `["low","high"]` at `instrument_controls.rs:494-498`. The `[100,20]` test still passes, while the report claims `/key_range/0` (100) maps to `low` (native 20). The RGB index mapping likewise has no destination assertion.
+4. **Two H cases remain.**
+   - **Non-array `tags` (refusal only).** `metadata.rs:355,391` gives a non-array `tags` the plain `Source` origin, and `rejected_compound` only acts in captured mode (`report.rs:964`). Falsifier: `patch.tags: {"x":"y"}` refuses at `.../patch/tags/x`. A scalar `tags` value gets only `NativeDefault`, whereas captured mode also emits `InvalidValue`.
+   - **Rejected mixer colour is untested.** Falsifier: delete `mixer_controls.rs:181-186`; no test fails, though `{"r":300,"g":0,"b":0}` would then refuse.
+5. **Invalid compound pools have no rejected-value decision (low; refusal only; new).** `pool_defaults.rs:161-178` gives an `Invalid` pool one owned `NativeDefault` row at the pool. No owner set handles that pool's children (`instrument_set.rs:153`, `track_set.rs:132`, `return_set.rs:101` only check entries). Falsifier: `"instruments":{"x":1}` refuses at `/instruments/x`. A scalar invalid pool is covered honestly under plan item 3.
+6. **One arrangement edge, for noting.** An occurrence omitted for `InvalidIdentity` marks its own bad `pattern_id`/`track_id` leaf as `DependentOmission`. The cause gets the dependent reason; the ancestor row does carry the true reason, so this is not a false claim.
+
+**Arrangement otherwise holds.** Field and list origins come from actual presence. Identity, absent-field and absent-pool rows stay unowned. Omitted occurrences and unknown fields use whole-value omissions, and rejected values get separate project-only decisions. Generic row sets match main.
+
+## Open, not accepted
+`rich_complete_source_requires_every_actual_leaf_disposition` calls `validate().unwrap()` with no `#[ignore]`. The model test target is therefore expected to stay red until the rich producer completes, which matches "eight of nine controls pass". Also still open and not accepted: the transport, patterns, graph, sections and other unmigrated emitters, the full corpus, the core and repository gates, and phase exit.

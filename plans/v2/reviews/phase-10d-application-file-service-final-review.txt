@@ -1,0 +1,29 @@
+**Verdict: no blocking defect found in the final Windows alias implementation or the scoped service, adapter, durable-writer and host code.** Two mechanical items should be fixed before acceptance: an overstated test claim and stale present-tense proposal text. Nothing was compiled or run; this is a read-only review I performed alone, and Windows behaviour is judged by reading only.
+
+## Defects
+
+1. **The identity-error test never reaches an identity comparison.** `file_identity_errors_propagate_instead_of_allowing_a_destination` (`tests.rs:438-448`) fails inside `resolved()` on the missing parent, before `metadata()` or `same_file::is_same_file` is called.
+   - The plan (`phase-10d-application-file-service-work.md:186-188`) says the cross-platform tests "propagate filesystem identity errors". What is actually tested is path-resolution failure, which predates the Windows change.
+   - The `?` on `is_same_file` at `io/native_project.rs:118` and the Unix `metadata()` error path have no test. Either narrow the plan wording or add a control that fails after both paths resolve.
+
+2. **Stale present tense in the approved proposal.** `phase-10d-windows-file-identity-proposal.md:5-8` still says the adapter "currently refuses comparisons between distinct existing paths" and that this "prevents opening a second existing document", under a status of "Approved … and applied". Line 16-17 still says "is proposed". This contradicts the applied code at `io/native_project.rs:115-119`; reword as history.
+
+3. **Low — both-missing case variants are not seen as aliases.** On a case-insensitive filesystem, `resolved()` joins the literal file name when the path does not exist. If an active file has been deleted externally, a Save As to a case variant of its name compares unequal and both `metadata()` calls return `None`, so `same_destination` returns `false`. The result is two sessions holding the same file. It requires external deletion, so I rate it a narrow hole rather than a blocker.
+
+4. **Non-blocking — nothing pins the new edge.** `crate_boundary.rs` has no control that `same-file` stays Windows-only. The proposal's "inspect the resulting graph before qualification" has no recorded result yet; that is a disclosed pending step, not a false claim.
+
+5. **Nit — stray whitespace hunk.** `app_services.rs:98` gains a blank line inside the inline `tests` module, left over from the removed stray declaration.
+
+## Checked, no defect found
+
+- **Windows alias path:** the patch in `reviews/phase-10d-windows-file-identity-proposal.patch` matches the applied manifest, adapter and lockfile edits exactly. I/O errors convert to `NativeFileError::Io` and refuse. `Cargo.lock` gains only the one `same-file` line under `pertylizer`; `same-file` 1.0.6 and `winapi-util` 0.1.11 on `windows-sys` 0.52.0 are unchanged.
+- **Manifest placement:** the `[target.'cfg(windows)'.dependencies]` table sits after `[build-dependencies]`, but it is its own table and is a normal edge. There is no duplicate Windows table.
+- **Cross-platform tests on Windows, by reading:**
+  - `failed_open_…` should now fail for the right reasons. A file-versus-directory comparison returns `false`, then `PKbroken` gives `Archive(Structure)` and the directory gives `NonRegular`.
+  - `distinct_existing_documents_…` should open two distinct files and refuse the hard-link alias as `DestinationOwned` on open and Save As, and `ActiveExportDestination` on export. All three refusals happen before `write_project`.
+  - No Windows-enabled test reaches the durable writer, so none passes or fails because of the disclosed parent-directory problem.
+- **Recovery policy:** it is sampled once in `SaveHost::new`. With it disabled, the request, offer, close-cleanup, publication, registration and `prepare_replace_new` branches all hold, and managed replacement goes through the same policy-aware registration. A disabled host cannot create a recovery row or offer, so the remaining backend recovery call sites are unreachable.
+- **`ProjectDocument::into_candidate`:** a plain move; `LoadedProject::new` revalidates.
+- **Durable writer:** the destination and permission check runs after flush and before the temp sync; every failure before `persist` leaves the destination untouched; directory-sync failure is never an outer `Err`.
+- **Service custody:** a failed `open`, `save` or `close` leaves the document row and handle in place. The handle exposes no application, backend or activation.
+- **Boundary inventory:** exactly three application source files name `synth_project_v2`, matching the sorted list in `crate_boundary.rs`, and the manifest contains the name twice on one line under `[dependencies]`.

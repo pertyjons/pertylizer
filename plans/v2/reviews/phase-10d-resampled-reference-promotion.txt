@@ -1,0 +1,26 @@
+Phase 10D resampled canonical PCM reference promotion
+Status: Two reviewed test paths promoted; subsequent complete 32-command gate passed.
+Frozen sources: phase-10d-resampled-reference-source.sha256
+Exact delta: phase-10d-resampled-reference.patch
+Design: phase-10d-resampled-reference-design-review.txt (no blocker)
+Implementation: phase-10d-resampled-reference-implementation-review.txt (one control blocker repaired)
+Focused reread: phase-10d-resampled-reference-focused-review.txt (no blocker)
+Checks: phase-10d-resampled-reference-tests.txt
+
+Corrected full Model: 1931 passed across 106 result suites, five ignored, zero
+failed. Mixed sampler bridge: 261 passed, three ignored. Default/mixed Clippy,
+formatting and all six actual corpus controls passed. The exact actual metadata
+artifact independently counts 18 compiled images (9 exact/9 resampled). Every
+compiled image is checked against the canonical numerical reference. V2 metadata
+is unchanged; new source hashes identify these stronger assertions. No exact
+resampled byte-identity or cryptographic source-uniqueness claim follows.
+
+Frozen source hashes checked; recomputed main-to-isolated delta matched review.
+Existing probe backed up, new helper absent; both copied hashes checked. No
+production Rust, native/persisted/protocol field, manifest or dependency changed.
+Nothing was staged, committed, merged or pushed. Earlier 19-command core excludes
+this new test harness; the subsequent 32-command run passed; see
+phase-10d-resampled-reference-complete-result.txt. The isolated placement-loop
+repair is excluded. Original
+10D app/recovery/source-law/phase-exit work and three approval questions remain.
+Backup: /home/per/.cache/pertylizer-10d-resampled-reference-promotion-63qql6tk

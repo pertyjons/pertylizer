@@ -1,0 +1,45 @@
+I found no remaining blocking defects. R1 is closed in the source, but its runtime check hasn't finished yet. R2 is closed.
+
+## R1: the JSON feature matrix (closed in source; runtime pending)
+
+- **`source_capture`:** the matrix entry at `crate_boundary.rs:2100-2112` now lists all 7 tests by name, including `json_leaf_inventory_preserves_empty_containers_escaped_paths_and_raw_numbers`. It expects `"test result: ok. 7 passed; 0 failed; 0 ignored"`.
+  - `source_capture.rs` has exactly those 7 `#[test]` functions, with no `#[ignore]`, `#[cfg]` or `#[path]` modules.
+  - The first run's log (`/tmp/pertylizer-10d-exit-audit-all-boundaries.log:35-43`) shows those same 7 names passing, with the summary text the matrix now expects.
+- **`sample_library`:** the entry at `:2041-2060` names all 14 tests and expects `14 passed; 0 failed; 0 ignored`. The 14 names match the 14 `#[test]` functions in `sample_library.rs`. Its one `#[path]` module, `support/note_rack_fixture.rs`, contains no tests.
+- **Matrix checks:** the runner (`:2846-2860`) still requires a successful exit, a `test <name> ... ok` line for every listed name, and the exact summary. Nothing was weakened.
+- **Dependency rules and include sites:**
+  - The inventory at `:1502-1527` lists both `best_effort_corpus.rs` and `captured_builtin_conversion.rs`.
+  - `captured_builtin_conversion.rs` is pinned to `native_builtin_projects.rs` (`:1534-1539`).
+  - `best_effort_corpus.rs` is pinned to `native_project_parameters.rs` (`:1540-1545`).
+  - The existing include pins for the other oracles are unchanged.
+  - I couldn't diff the normal/build dependency rules without a shell. In the live log, the tests that enforce them pass, including `nothing_that_ships_depends_on_the_experimental_crate` and `no_feature_of_any_crate_adds_a_second_dependent`.
+
+**Runtime status.** `/tmp/pertylizer-10d-exit-audit-boundaries-repaired.log` is not finished. 20 of 21 tests pass. Its last line says `project_tagged_tuning_reader_survives_json_feature_unions has been running for over 60 seconds`, with no result line yet.
+
+**Condition for closing the runtime check:** the run must end with that test `ok` and `test result: ok. 21 passed; 0 failed`.
+- If it fails on a later entry, R1 reopens as a new runtime finding. Those later entries are `standalone_conversion_source` onward and the six `native_project_parameters` oracles.
+- My earlier static count check found no other mismatched entry, but only a finished run confirms that.
+- Even a passing run does not count as G07 (`cargo test --workspace`), and both documents say so.
+
+## R2: the work document's tense (closed)
+
+- **`phase-10d-corpus-audit-work.md`:** the heading now reads "Findings at audit start". The earlier gaps are written in the past tense, and each is followed by what has since been fixed.
+  - Lines 13-14 say the earlier controls *did not* establish whole-project conversion, then that the new control "now supplies that scoped evidence".
+  - Line 19 says the source inventory has been repaired.
+  - Lines 20-22 describe the stale 13/14 and 6/7 counts as historical and now registered.
+  - None of this conflicts with the 28-input construction, or with rows W16 and E02 of the exit audit.
+- **No claim of source-field completeness:** lines 60-63 say the checkpoint doesn't prove an empty set of unexplained losses, and that a separate source-field audit is still required. The exit audit's lines 28-29, W05, W16f-g and E02 keep this open too.
+- **`phase-10d-exit-audit.md`:**
+  - Lines 17-21 match both logs: two stale matrix entries, plus the missing captured-builtin registration.
+  - The first run's log does show 20 passing tests and 1 failure.
+  - The text explicitly says "This is not a passing G07".
+  - Lines 125-127 still require the matrix check to finish.
+- **Other numbers I checked:** the 52 checker tests match the count of `def test_` methods in `scripts/test_check_v2_docs.py`. The 28 inputs, 18 ZIP assets and nine builtin controls match what the earlier review saw.
+
+## Optional points (not blocking)
+
+- The work document's lines 57-58 still mention only the fourteenth sample-library test, not the seventh `source_capture` test. It's an incomplete instruction, not a false claim.
+- The two documents describe the first run differently: "first full boundary run" versus "first refreshed boundary suite".
+- `plans/v2/reviews/phase-10d-corpus-audit-focused-review.txt` exists but is empty, and no document cites it.
+
+As you said, the complete repository gate, the product integration work, the original exit criteria and the three pending approvals are still open, and I'm not counting any of them as defects in this checkpoint.

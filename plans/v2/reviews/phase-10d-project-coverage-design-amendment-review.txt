@@ -1,0 +1,43 @@
+I found four defects. One of them blocks acceptance under the frame's own stopping rule: it leaves an implicit subtree shortcut open.
+
+The question you asked about: the deliberate co-located Omitted+Normalized rows are kept, but whole-value expansion has no testable stopping rule. The descendant-reason rule and the shipping-app reach claim hold. The ownership allow-list has a gap.
+
+## Blocking
+
+**1. Nothing in the frame decides which Omitted row expands, and today's operation expands every one.**
+- The current helper expands any `Omitted` it receives, whatever the reason and whatever happened to the value's contents (`report.rs:819-838`).
+- Rule 3 moves every source-owned row onto that operation. That includes the SourceIgnored and InvalidValue halves of the deliberate pairs, which today go through public `record` at `mod_grids/scripts.rs:271`, `sidechain.rs:114` and `root_fields.rs:20`.
+- Rule 5 bans telling the cases apart by reason. But SourceIgnored covers both "ignored owners", which rule 5 includes in expansion, and "runtime-only execution omission", which it says must not expand. So the interpreter has to declare the difference, and the frame never says how it does that.
+- **Falsifier:** an interpreter records a runtime-only SourceIgnored on a compound value whose children it kept but never reported. Expansion gives each of those children a false DependentOmission row, coverage passes, and `finish()` succeeds. The control "a source-owned transfer beneath a purported whole-value omission" only catches children that do have a transfer row. This case, where the child has no row, is the dangerous one.
+- "Test that distinction at the actual interpreter" names no set of call sites to test and no whole-producer observable. Every current pair sits on a scalar (or on a compound whose contents really were rejected), so a per-interpreter test passes without exercising anything.
+- The control also never says what result to expect: should `finish()` refuse, or should the interpreter test assert something?
+
+## Not blocking, but an implementer cannot fill them without guessing
+
+**2. The ownership allow-list leaves out decoded WAV members.**
+- In the project path, a decoded WAV blob is covered only by a `DecodedSample` row (`sample_library/reporting.rs:353`) plus an Unqualified `pcm_decoding` row, and Unqualified rows contribute nothing.
+- That row comes from `record_sample_decode`, a `pub fn` (`report.rs:1213`). Its evidence can be built through public calls (`SampleDecodeEvidence::capture` and `LegacyWaveCapture::decode`, both `pub`).
+- Rule 3 makes public record calls ineligible. Rule 4 lists "Exact/Normalized/value-change/resource", but "resource" is the separate SamplerResource action.
+- Read literally, every corpus project with a decoded sample therefore fails coverage. The alternative is an exemption the frame doesn't state.
+- The same applies to public `record_sampler_resource` (`report.rs:1060`) if a resource row is meant to cover a source leaf.
+
+**3. The consultation record overstates what was reviewed.**
+- Line 3 says "Design consultation completed", and lines 108-110 say the consultation found the method implementable "subject to the conditions above".
+- Those conditions now include this amendment, which neither earlier reader saw. Lines 151-153 themselves say the amendment still needs a fresh read.
+- So the status line and the consultation sentence attribute acceptance of the amended rule 5 to readers who never reviewed it.
+
+**4. The public-API reach is slightly understated.**
+- The API whose admission actually changes is `prepare_project_conversion(...).validate()` (`complete.rs:136,176`). `ImportOpenJob::convert` is one consumer of it.
+- `pertylizer` integration tests also call it directly (`tests/support/best_effort_corpus.rs:220`, `tests/native_builtin_projects.rs:128`).
+- The shipping-app claim is correct: `synth_project_v2` is only a dev-dependency (`crates/pertylizer/Cargo.toml:161-168`), and `crates/pertylizer/src` never references it. The gate choice stands.
+
+## Checked against the code and found accurate
+- **The co-located pairs are real:**
+  - Mod Grid knobs: `scripts.rs:260-283`.
+  - Sidechain: `sidechain.rs:103-115` with `:204-241`. A string ID gives NativeAbsence plus InvalidValue.
+  - Active instrument: `root_fields.rs:194-231`.
+  - The Script-node knobs at `scripts/nodes/reporting.rs:219-226` are another such pair, already on the interpreted operation.
+- **Descendant reasons:** using DependentOmission for children of an omitted owner fits ADR-0102:60-63 and :76-80. The control as now worded tests the right thing (a reason true of the ancestor but false of the descendant). The approved V4 meaning of `source_ignored` ("not consumed by the source loader") doesn't conflict, apart from the discriminator gap in finding 1.
+- **Stage list and order:** the stage list matches `Traces` (`complete.rs:117-132`), automation joins through `with_automation` (`:380-383`), and `finish` runs before `verify_candidate` and the allocation commit (`:162-164`).
+
+I made no edits and delegated nothing. The reviews file `plans/v2/reviews/phase-10d-project-coverage-design-amendment-review.txt` is still empty; I didn't write these findings into it.

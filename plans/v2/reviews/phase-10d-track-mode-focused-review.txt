@@ -1,0 +1,32 @@
+**No blocking defect remains.** The original blocker is fixed, the rejection claim is no weaker, and the new duplicate-owner test discriminates both failure modes you asked about. I didn't run any commands, so this says nothing about whether the tests pass.
+
+## The original blocker is closed
+In the invalid-mode test (`source_law_track_mode.rs:152-171`), an object-form mode now selects its single tag as a leaf. The expected rows are `/song/tracks/0/mode/Polyphonic` with original `125` and `/song/tracks/0/mode/Unknown` with original `null`. The producer emits exactly those rows:
+- `omit_at_interpreted_value` (`report.rs:921-947`) writes the owner row, then a `DependentOmission` row for each leaf that `leaf_descendants` returns (`source.rs:296-319`).
+- `leaf_descendants` returns only scalars and empty containers, so the two payloads are the leaves.
+- `original()` is the raw source slice (`report.rs:514-522`), so the compact strings `125` and `null` match.
+
+The `null` and `"Mono"` cases still check the `/mode` path with the raw value.
+
+I compared this with `phase-10d-track-mode-repair-initial.patch`. The only change in this test is how the expected path and value are chosen. These checks are unchanged:
+- the owner row with its original and `InvalidTopology`;
+- exactly one surviving track, named `Retained sibling`;
+- the binding to the sole instance;
+- `Legato` allocation kept.
+
+The two failure modes that matter are still caught: if the invalid track is kept, there are two tracks; if its mode is defaulted, the leaf or owner row is missing.
+
+## The duplicate-owner test discriminates
+- **The census never picks a winner.** When two entries share a key, both are marked `Ambiguous` (`census.rs:284-293`). `track_set.rs:134-143` then records `InvalidIdentity` for each, and sends skip both (`sends.rs:179-181`). The leaf rows for `name`, `mode` and `color/b` follow the same leaf rules as above. The two `name` values differ, so each duplicate's own rows are checked separately.
+- **Keeping a duplicate winner fails the test.** Two native tracks would trip the single-track `let`-`else`. The `InvalidIdentity` owner row for that index would also be missing.
+- **Losing the valid sibling fails the test.** Zero tracks trips the same `let`-`else`. The name and instance-binding checks also pin the sibling's data.
+- **The false-loss check matches actual semantics.** A kept track's only omission sources are `solo` (`SourceIgnored`, `track_controls.rs:276-280`) and unknown fields, and the fixture has none. Its empty `sends` and `description` produce no omission: `sends.rs` has none, and metadata only omits on invalid tags or values. So excluding just `/solo` is accurate, and the check would catch an unexpected omission on track 2.
+
+## Optional (not blocking)
+- The invalid-mode test still doesn't check that the kept sibling has no false omissions. The duplicate test now covers that pattern.
+
+## Not inspected
+- Whether the tests, Clippy or fmt pass, and the SHA-256 lists against the frozen files.
+- That `rich_source`'s first instrument has ID 7 (the earlier review relied on this).
+- Whether the report rejects repeated paths in complete mode. I saw no source of a second row for the omitted tracks' leaves.
+- The captured-mode report path, component and corpus tests, golden digests outside `complete/`, and everything you excluded from scope.

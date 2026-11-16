@@ -1,0 +1,60 @@
+I read the frame, the canonical validators (`document.rs`, `graph.rs`, `editor.rs`, `parameter_reference/project.rs`, `mod_matrix.rs`, `script_bindings.rs`, `tuning.rs`, `sampling.rs`, `format.rs`) and the copy machinery. I didn't change any files.
+
+## Verdict
+
+Acceptance is blocked. Reusing the canonical types works and needs no fake entity. What blocks it is three contract holes in the source-context contract and three in partial-template selection. Separately, the frame's own import path contradicts its "no fake master" rule.
+
+**What already works:**
+- **Preset:** one `InstrumentInstance` (patch graph, channel graph, Instrument-scoped layouts) fits through `DocumentWalk`/`IdentityTable` with a one-instrument slice. No master or track is needed.
+- **Template:** a DSP `GraphId` declared at the document root has a precedent in Note Grids (`note_grid.rs:503`).
+- **Graph-local checks:** Script bindings (`validate_in_graph`) and Mod Matrix references (owned by the graph, `mod_matrix.rs:231-248`) only resolve inside their own graph. A partial template therefore refuses references to anything outside it.
+- **Dispatch:** `dispatch_envelope` already rejects any format string other than the project one (`format.rs:199`).
+
+## Blockers and contract holes
+
+1. **The import path needs a project.** The frame says import uses the existing copy machinery. That machinery's source is a `ProjectSnapshot` (`authoring/copy.rs:43,84`), which wraps a validated `ProjectDocument` with revision and owner. A `ProjectCandidate` requires `master`, `transport`, `editor.row_grid`, `metadata` and `default_tuning`.
+   - So reusing it as written means building a fake project. That contradicts both "no fake master" and "admission grants no `OpenInstance`".
+   - Native copy also has no operation that inserts a node subset into an existing destination graph, which template instantiation needs.
+   - The frame needs to name a package copy source (census, closure and typed graph access) rather than say "existing machinery".
+
+2. **`default_tuning` is neither clearly closed nor clearly external.** It is a `TuningId`, and the frame doesn't say whether it must resolve inside the package or is an ID from the source project. Both readings break:
+   - **(a) Treated as an opaque source value:** a preset with `ProjectDefault` tuning and `default_tuning = T`, where T is not packaged, validates. Its selection can never be resolved.
+   - **(b) Treated as a required reference, as the project walk does (`document.rs:744`):** a preset that selects a specific tuning must still package an unused default tuning. A template has no `TuningSelection` at all, yet would always have to package an unreachable `TuningDefinition`. This contradicts "unrelated … not packaged".
+   - What's needed: a rule for when the field is present (for example, only when a retained `ProjectDefault` selection exists) and that it always resolves to a packaged tuning.
+
+3. **Seed context cannot keep its meaning.** No package field selects the project seed. DSP Script randomness is derived from the project seed plus namespace, node ordinal and state ordinal (`synth_engine_v2/src/script.rs:65-73`).
+   - Import remaps those IDs in a new allocation batch, so carrying the seed does not reproduce behaviour.
+   - Applying it via `RootProjectIntentCopy::CopySource` changes all seed-based rendering in the destination (`copy/composite.rs:17,232`).
+   - As written, the falsifier "changed default-context meaning" cannot be satisfied for the seed. The frame must say whether the seed is provenance only, and must state that randomness tied to IDs is not preserved across import.
+
+4. **Glide has no per-instrument translation.** For tuning, existing copy offers per-instrument choices (`DefaultTuningCopy`, `bind_default_to_copied_tuning`, `copy/model.rs:23,112-150`). For `glide_override: None` there are only two root-level options:
+   - `KeepDestination`, which silently reinterprets the glide.
+   - `CopySource`, which overwrites the default for every destination instrument.
+
+   "Deliberately applied or translated with a report" therefore needs a new glide policy that the frame doesn't specify, for example materialising the source default versus following the destination's default.
+
+5. **A group can span two graphs.** An Instrument-scoped layout accepts group members from both the patch graph and the channel inserts graph (`editor.rs:107-111,171-178`).
+   - A template owns one `GraphDefinition`, so exporting such a group means merging two graphs. That merge validates but invents meaning.
+   - "Reports layout-scope projection" doesn't cover this case. It needs a named refusal.
+
+6. **Effect-chain order and graph role are lost.** Channel, master and return processing order lives outside `GraphDefinition`, in `insert_order` and `effect_order` (`document.rs:462-463,552,561`).
+   - A template made from a chain group keeps neither its order nor its `DspGraphRole`, so authored order is lost without a report.
+   - Without a role, the template's `output` field has no defined meaning; output and exposed outputs become two competing interfaces.
+   - The required real-compilation check of the 12 group templates has no specified host role.
+   - The template needs to carry its role (plus an ordered subsequence for chain roles), or chain groups must be refused.
+
+7. **Unused resources pass validation.** The shared validator accepts tunings, sample maps and samples that nothing references. The asset-closure check only compares asset records against sample references (`format.rs:268-281`), and `SamplingData::validate` checks no reachability (`sampling.rs:991-1009`).
+   - So a package carrying unrelated samples and their asset bytes validates. Selection is bypassed, private bytes leak, and import would publish them with every other declaration.
+   - Admission needs an exact reachability check from the selected objects and required context. That check is package-specific and does not exist in the project validator.
+
+8. **Built-in patches have no defined shape.** The 10D gate requires round trips of all 68 built-in patches. A built-in is a bare `PatchDefinition`: no `ChannelStrip`, no `PerformanceSettings`, no source project.
+   - With only an instrument-shaped preset, every built-in needs an invented instrument shell and an invented source context (tuning definition, glide, seed).
+   - The frame needs to say whether context may be explicitly "no source project", and what built-ins carry.
+
+## Optional implementation details (not blocking)
+
+- Groups in Note Grid or Mod Grid layouts can't become a `GraphDefinition`; name that refusal.
+- An external sidechain could be refused at export or handled with the existing `omit_sidechain` policy. Either is consistent; pick one.
+- Projecting the template's `viewport` and layout entries for non-member nodes.
+- Template category vocabulary, and whether to reuse the existing structured `PatchMetadata.author`.
+- The package's `AllocationState` reveals the source project's namespace. Consider it under the privacy policy.

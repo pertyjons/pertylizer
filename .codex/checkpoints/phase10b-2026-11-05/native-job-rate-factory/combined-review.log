@@ -1,0 +1,36 @@
+I found one concrete defect. It's minor and doesn't change behaviour, but it will probably make the clippy step in the gate fail. Apart from that, the six scoped paths meet the CLAUDE.md invariants and the JOB contract on every point you listed. I reviewed everything myself, changed nothing, and didn't run anything; my clippy finding is based on reading the code.
+
+## Defect
+
+**1. A clippy `needless_borrow` warning in `run` (likely gate failure)**, at `crates/synth_project_v2/tests/support/owned_patch_jobs.rs:367`. The rate-factory change made `options` a plain reference (`let options = &admitted.request;`, line 352). So `selected_sources(snapshot, &options)` now passes a reference to a reference. Before, `options` was an `Arc<NativeJobOptions>`, and clippy doesn't flag borrowing through an `Arc`. The workspace sets `clippy::all = "warn"`, and this pattern is the lint's own documentation example. There is no clippy log for the rate-factory change; the last clean one (`native-wav/after-durability-clippy.log`) predates this edit. The fix is `selected_sources(snapshot, options)`. Line 294 in `admit` is correct as written, because `options` there is owned. Please check the concurrent gate's `cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal` output.
+
+## Checked and found clean
+
+- **Rate checking order (JOB-INV-020):** the request holds only host settings. `NativeHostSettings::prepare` checks the requested integer rate against `SampleRateRange::engine_supported()` and the stereo format before it constructs anything. The `LIMIT-0004` refusal names both the requested rate and the supported range. The zero-block-size control shows the rate refusal comes first. The host profile is built once at admission and the worker reuses it (`admitted.host`). The requested rate is never replaced with 44100.
+- **ADR-0026 (no resampling):**
+  - `check_source_rates` covers the same four graph sets as `document.rs:671` (patch, inserts, master, returns), and no node type nests another graph. It runs before registration, and the test confirms `jobs.list()` stays empty.
+  - The compile-time bridge check (`sampler_core_bridge.rs:232`) remains a second guard. It also means a non-silent 48 kHz WAV can only come from a 48 kHz host.
+  - The alternate-rate tests use explicitly generated PCM recorded at each rate. The original 44100 fixture test is unchanged.
+- **Sources and pinning:** non-pattern placements are refused, nothing is skipped, and the pass limit is checked. The captured revision, mix and qualifications (with capacity bound) are kept. The PCM digest is checked against an independent SHA-256 of the samples. Each job renders on a fresh session starting at `SampleTime::ZERO`, with no invented epochs.
+- **Budgets:** the result reservation covers PCM, qualifications and the fixed struct size. The RIFF size is checked against `u32` before admission. All of this is logical accounting; there is no allocator or RSS claim.
+- **WAV writing (JOB-INV-008):** the real `hound` writer is finalized and flushed, the file is synced, then read back and hashed. The length comes from file metadata. All of this happens before `begin_publication`, which checks cancellation and switches to Publishing in one atomic step. Cancellation checkpoints sit in the write loop and the hash loop.
+- **Rename and durability journal (JOB-INV-009/010):**
+  - A failed rename is recorded as failed and the owned temporary is cleaned up.
+  - Once the rename has happened, a later journal error leaves the outcome marked unknown rather than claiming nothing was written.
+  - Directory durability goes through None → InFlight → Synced/Failed, recorded only in Publishing and only after the file is marked Published. Other transitions are refused, and failure messages are length-bounded.
+  - Success requires every output to be Published with durability unset or Synced.
+  - An in-flight durability step counts as unknown in both `resolve` and `forget`, so it needs explicit acknowledgement.
+  - If the sync fails after the rename, the result is Failed but the replaced file, its digest and the Removed temporary are all kept.
+- **Generic test controls:** the panic-after-replacement case leaves durability InFlight and blocks forgetting until acknowledged. The failed-durability case uses a real OS error (ENOTDIR) after a real rename. The typed failure stage overrides the last progress stage.
+- **Contracts:** no manifest, dependency, persisted, wire, v1-receipt or `unsafe` change. `JobDiagnostic.stage` and `JobError::Execution` are public API changes covered by the standing approval, and every consumer is updated (only the five scoped files use them).
+
+## Optional (not blockers)
+
+- **Sync failure drops the payload:** when the directory sync fails after the rename, the worker returns an error with no failure payload. The WAV digest and size, revision and options are still kept, which satisfies JOB-INV-009's "known artifact/digest". But the PCM digest and qualifications for a file that is now on disk are lost. Calling `retain_failure_result` before the error would keep them.
+- **No way to declare a required durability step:** the registry treats "durability unset" as acceptable success, so it can't tell "this worker has no durability step" from "this worker's step never ran". Today only the WAV worker's own code and the test's `Some(Synced)` assertion enforce the step.
+- **Path bytes undercounted:** `NativeJobOptions::retained_bytes` counts the destination path's length, not its capacity. The result side counts capacity.
+- **Platform note:** opening a directory with `File::open` fails on Windows. That's harmless here, because this is test-support code and the quality workflow runs only on Ubuntu.
+- **Start-before-check ordering:** `publication_durability_started` is recorded before the `output.parent()` lookup. The parent always exists for a canonical output, so this can't misfire today.
+- **Rate refusal is untyped:** it's a `Preparation(String)` error, not a typed limit error carrying the rates. That's acceptable for a test-only consumer.
+
+I'm not claiming acceptance of the whole Phase 10B or of job conversion.

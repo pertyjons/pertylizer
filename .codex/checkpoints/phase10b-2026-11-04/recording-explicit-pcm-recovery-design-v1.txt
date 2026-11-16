@@ -1,0 +1,118 @@
+AUTHOR DESIGN V1 — proposed explicit in-memory PCM recovery, NOT implemented.
+Scope only checked original PCM subrange recovery and necessary typed application
+request. All note-source/recovery, arbitrary audio-replace, production placement,
+other10B work and8 exits remain required. No persisted/wire/shipping/unsafe change.
+
+Authorities: ADR-0103 and TAKE-INV-005: incomplete material never auto-commits;
+explicit recovery names observed quality and selected material; original map/
+timestamps/residuals immutable, complete candidate before final source cut; first
+attempt stays exact arm, successor after known-no-effect ack; armed mode/source/
+quantization never silently change. Full armed replace interval must be explicitly
+previewed, never inferred from a shorter recovered prefix. Replace design is a
+separate REQUIRED boundary decision, not claimed by this recovery slice.
+
+Problem and asymmetry:
+Current Core projection() correctly demands Complete. Raw interrupted PCM retains
+qualified published descriptors plus possibly TENTATIVE failed quantum data. The
+existing RecoverySelection {quality, musical SourceInterval} cannot name all exact
+retained trimmed-frame ranges without either losing an edge or silently clamping:
+a raw start369 maps nearest tick16 whose forward frame368 is outside raw. We must
+not call an Interrupted take Complete, expose tentative bytes as qualified, or
+pretend that round-trip through musical ticks preserves that exact frame boundary.
+
+Selected API, before implementation:
+1. Clean-break transient RecoverySelection into closed typed selectors:
+   Notes { observed_quality: QualityVersion, interval: SourceInterval }
+   AudioFrames { observed_quality: QualityVersion, interval: RecordedFrameInterval }
+   RecordedFrameInterval uses existing application RecordedNominalFrame endpoints,
+   first<last, last EXCLUSIVE. These are selector values only, not source/epoch
+   capabilities and not Core SampleTime types. Existing first drafts remain None.
+   This is in-memory only; no recovery serialization/file/native meaning changes.
+   Every local consumer/test updated together. No compatibility shim/default.
+2. Sealed RecordingContext exposes recovery(draft) so owner can validate its
+   actual attempt. Introduce closed RecordingProjectionSelection::Complete or
+   Recovery(RecoverySelection) to CaptureBackend.project(take, selection, limits).
+   The backend receives this only from the serial owner, not a frontend shortcut.
+   Native code must independently verify the selected range against actual raw.
+3. Preparation AND final reservation require no armed/active sources, actual
+   sources_quiescent, no saturated/unavailable observation, exact observed_quality
+   == current row.version. Partial/Interrupted document change is allowed ONLY for
+   an explicit matching recovery selector and sealed context that supports it.
+   Automatic None path still requires Complete. A known-no-effect first attempt
+   must be acknowledged before explicit successor carrying AudioFrames; existing
+   stable attempt/replay/target/base/source/mode/quantization laws remain unchanged.
+   Stale quality before preparation or after prepared candidate refuses/preserves
+   raw; backend final source cut still independently compares actual quality.
+
+Core checked prefix view (distinct from existing ordinary projection):
+4. Factor shared validation of PUBLISHED descriptor chain: exact original source
+   generation/epoch/format, strictly contiguous nominal/input-frame chain starting
+   at original capture start, positive bounded frames, sum==qualified sample count,
+   count within slabs and finite qualified values. Prefix end <=original window end.
+   Any mismatch refuses ALL recovery, no searching for a plausible later chain.
+   Complete validator additionally keeps current Complete, no tentative and full
+   end/slab checks, so ordinary projection() behavior does not weaken.
+5. New explicitly named qualified_prefix_projection() only accepts terminal
+   Complete/Interrupted, nonempty validated PUBLISHED prefix and original stored
+   musical table. Returns borrowed view over qualified_samples ONLY, original map/
+   anchor, prefix frame bounds and project(at) only inside those bounds. It never
+   exposes pending/tentative bytes through samples, never changes raw status or
+   loses raw fault/quality, and adds no source authority. Native caller still must
+   validate its original registered view/work/plan/epoch/source/own ledger.
+   A terminal Interrupted owner cannot emit more qualified frames by existing
+   Core API, and borrowing excludes concurrent native mutation. No callback work.
+
+Private native recovery projection and canonical transaction:
+6. Native backend requires original registered slot provenance exactly as for
+   complete projection, plus terminal actual source and explicit AudioFrames.
+   Selected native first/last must lie ENTIRELY inside certified prefix; NO clamp,
+   padding, duration repair or automatic salvage. Select exact borrowed interleaved
+   sample subrange using checked channel/frame arithmetic. Selected original
+   nominal endpoints project through SAME retained table/anchor; signed Core error
+   convention unchanged. First trimmed sample369 can be selected AS369 rather than
+   converted to rounded frame368 through musical tick16.
+7. Before any canonical copy, price selected canonical shape through existing
+   CanonicalPcmStorageQuote, full source snapshot/read-view/E backing and common
+   boxed projection overhead against original row projection grant. Raw full
+   original source+slab+map and selected canonical copy remain independently paid.
+   Build private NativePcmEvidence carrying original source/view, selected mapping/
+   canonical PCM, and exact recovery selector (including observed quality).
+8. RecordedPcmEvidence explicitly exposes its optional recovery selector; all
+   local implementations updated, no default that fabricates support. Common
+   AudioArmContext requires exact draft selector==evidence selector and matching
+   kind, source remains original ARMED SourceInterval, original mapping/frame
+   count/format checks remain, no retarget to current status. Selected exact frame
+   subrange is deliberate omission under caller selection; entire raw stays owned.
+9. Successful recovered transaction must retain original source fault/overflow/
+   quality in ordinary receipt diagnostics with explicit recovery selection,
+   independent of committed Complete EFFECT. Do not label the RAW take Complete
+   or remove its quality warnings. Stable result/replay identity and separate
+   result/current-quality acknowledgements/disposal remain. No general history/
+   dirty/save/recovery format or 10C implementation is introduced.
+
+For armed Replace (later required design): AudioFrames cannot on its own authorize
+shortened deletion or become overdub. Native recovery data may be reusable but no
+replace transaction is accepted until its FULL ARMED destination cut membership,
+left/right survivors/crop residuals/identity/references/one atomic undo unit and
+explicit interrupted-replace preview have been separately selected and reviewed.
+This scope does not redefine whole10B completion around overdub-only behavior.
+Notes selector also remains refused until actual paired-note recovery is qualified;
+this frame never promotes a fixture recorder into real source authority.
+
+Falsifiers/stopping rule:
+- Any None/automatic partial commit, status changed to Complete, tentative/unfenced
+  sample included, noncontiguous chain salvaged, out-of-prefix frame clamped,
+  first trimmed raw sample unrecoverable due to tick roundtrip, or original map/
+  view replaced by current A2 is a blocker.
+- Foreign take/ledger/source/plan/epoch accepted, stale observed quality accepted
+  before/after candidate, reference/ID consumed on refusal, replay duplicate,
+  data/fee lost on recovery failure/end/drop, or allocation after final source
+  cut blocks. Optional implementation detail does not.
+Required controls: interrupted source with qualified prefix AND tentative failing
+quantum, exact full prefix and interior frame slice, first-frame369 case, one-byte
+short conversion, missing projection/foreign map/invalid descriptor chain, all
+outside/empty/reversed/overflow selections, quality change at preparation and cut,
+old A1 data after A2/end, retained refusal then explicit successor success, lost-
+response replay, original diagnostics and raw custody through explicit disposal.
+Design consultation only. Do not author constraints or implementation for author.
+Finish ALL10B, then stop before10C-E. No implementation delegation.

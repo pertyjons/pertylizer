@@ -1,0 +1,1627 @@
+--- a/crates/synth_project_v2/src/conversion/sample_library/metadata.rs
++++ b/crates/synth_project_v2/src/conversion/sample_library/metadata.rs
+@@ -149,6 +149,7 @@
+     trace.rows.push(TraceRow {
+         dependency: None,
+         anchor_only: false,
++        rejected_compound: false,
+         coordinate: trace.capture.coordinate(member, path)?,
+         target: None,
+         disposition: Disposition::Omitted(reason),
+@@ -216,6 +217,9 @@
+         )?;
+         out.typed = false;
+         return Ok(out);
++    }
++    if member.value(&path.member("0")).is_none() {
++        trace.empty_metadata = Some((trace.capture.coordinate(&name, path.clone())?, out.typed));
+     }
+     for index in 0usize.. {
+         let row_path = path.member(&index.to_string());
+@@ -258,11 +262,12 @@
+     id: SampleId,
+     field: Field,
+     disposition: Disposition,
+-    present: bool,
++    source: LeafSource,
+ ) -> Result<(), LibraryConversionError> {
+     trace.rows.push(TraceRow {
+         dependency: None,
+-        anchor_only: !present,
++        anchor_only: !source.present,
++        rejected_compound: source.rejected_compound,
+         coordinate: trace.capture.coordinate(member, path)?,
+         target: Some((id, field)),
+         disposition,
+@@ -276,6 +281,7 @@
+ struct LeafSource {
+     typed: bool,
+     present: bool,
++    rejected_compound: bool,
+ }
+ fn leaf(
+     trace: &mut LibraryTrace,
+@@ -294,7 +300,10 @@
+             id,
+             field,
+             normalized(Normalization::SourceRepair, "v1_metadata_leaf_salvage_v1"),
+-            source.present,
++            LeafSource {
++                rejected_compound: false,
++                ..source
++            },
+         )?;
+     }
+     let disposition = match disposition {
+@@ -304,7 +313,7 @@
+         }
+         other => other,
+     };
+-    row(trace, member, path, id, field, disposition, source.present)
++    row(trace, member, path, id, field, disposition, source)
+ }
+ fn scalar_disposition(valid: bool, present: bool) -> Disposition {
+     if valid {
+@@ -333,6 +342,7 @@
+         expected: Vec::new(),
+         decoded: Vec::new(),
+         rows: Vec::new(),
++        empty_metadata: None,
+         source_records: std::collections::BTreeMap::new(),
+     };
+     let metadata = census(&capture, &mut trace, limit)?;
+@@ -367,6 +377,7 @@
+         trace.rows.push(TraceRow {
+             dependency: None,
+             anchor_only: false,
++            rejected_compound: false,
+             coordinate: capture.coordinate(
+                 &SourceMemberName::parse("metadata.json".into())?,
+                 JsonPointer::root(),
+@@ -379,6 +390,7 @@
+         trace.rows.push(TraceRow {
+             dependency: None,
+             anchor_only: false,
++            rejected_compound: false,
+             coordinate: omission.coordinate,
+             target: None,
+             disposition: Disposition::Omitted(omission.reason),
+@@ -404,6 +416,7 @@
+             target: None,
+             disposition: Disposition::Omitted(dependency.reason()),
+             anchor_only: false,
++            rejected_compound: false,
+             dependency: Some(dependency),
+         });
+     }
+@@ -486,7 +499,11 @@
+                 Normalization::SourceDefault,
+                 "v1_imported_sample_constructor_v1",
+             ),
+-            false,
++            LeafSource {
++                typed: true,
++                present: false,
++                rejected_compound: false,
++            },
+         )?;
+     }
+     Ok(())
+@@ -538,6 +555,7 @@
+         LeafSource {
+             typed,
+             present: true,
++            rejected_compound: false,
+         },
+         Disposition::Exact,
+     )?;
+@@ -553,6 +571,10 @@
+         LeafSource {
+             typed,
+             present: fields.contains_key("name"),
++            rejected_compound: name.is_none()
++                && fields
++                    .get("name")
++                    .is_some_and(|v| v.get().starts_with(['{', '['])),
+         },
+         if name.is_some() {
+             Disposition::Exact
+@@ -587,6 +609,10 @@
+         LeafSource {
+             typed,
+             present: fields.contains_key("root_note"),
++            rejected_compound: !valid
++                && fields
++                    .get("root_note")
++                    .is_some_and(|v| v.get().starts_with(['{', '['])),
+         },
+         disposition,
+     )?;
+@@ -633,7 +659,11 @@
+                 Normalization::SourceDefault,
+                 "v1_imported_sample_constructor_v1",
+             ),
+-            false,
++            LeafSource {
++                typed: true,
++                present: false,
++                rejected_compound: false,
++            },
+         )?;
+     }
+     Ok(SampleAsset::new(
+@@ -649,6 +679,7 @@
+     value: Option<SampleRegion>,
+     crossfade: SampleFrameLength,
+     bounded: bool,
++    decoded: bool,
+ }
+ fn region(
+     raw: Option<&str>,
+@@ -660,6 +691,7 @@
+         value: None,
+         crossfade: SampleFrameLength::new(0),
+         bounded: false,
++        decoded: false,
+     };
+     let Some(fields) = raw.and_then(|text| region_fields(text, looping)) else {
+         return out;
+@@ -676,6 +708,7 @@
+         };
+         out.crossfade = SampleFrameLength::new(fade);
+     }
++    out.decoded = true;
+     let low = crop.map_or(0, |v| v.start().as_u64());
+     let high = crop.map_or(frames.as_u64(), |v| v.end().as_u64());
+     if start < end && end <= high && start >= low {
+@@ -720,6 +753,8 @@
+         LeafSource {
+             typed,
+             present: raw.is_some(),
++            rejected_compound: raw
++                .is_some_and(|raw| raw.starts_with(['{', '[']) && !choice.decoded),
+         },
+         disposition,
+     )?;
+@@ -771,6 +806,9 @@
+                 LeafSource {
+                     typed,
+                     present: fields.contains_key(key),
++                    rejected_compound: fields.get(key).is_some_and(|raw| {
++                        raw.get().starts_with(['{', '[']) && integer(raw.get()).is_none()
++                    }),
+                 },
+                 reason,
+             )?;
+--- a/crates/synth_project_v2/src/conversion/sample_library/reporting.rs
++++ b/crates/synth_project_v2/src/conversion/sample_library/reporting.rs
+@@ -51,6 +51,7 @@
+     pub target: Option<(SampleId, Field)>,
+     pub disposition: Disposition,
+     pub anchor_only: bool,
++    pub rejected_compound: bool,
+     pub dependency: Option<MetadataDependency>,
+ }
+ #[derive(Debug, Clone, Copy)]
+@@ -138,6 +139,7 @@
+     pub(super) expected: Vec<SampleAsset>,
+     pub(super) decoded: Vec<(SampleId, SampleDecodeEvidence)>,
+     pub(super) rows: Vec<TraceRow>,
++    pub(super) empty_metadata: Option<(SourceCoordinate, bool)>,
+     pub(super) source_records: std::collections::BTreeMap<SampleId, SourceCoordinate>,
+ }
+ impl LibraryTrace {
+@@ -259,21 +261,7 @@
+                     CapturedOrigin::Library
+                 };
+                 report.with_captured_origin(origin, |report| {
+-                    if !row.anchor_only
+-                        && matches!(
+-                            &action,
+-                            ReportAction::Normalized {
+-                                reason: Normalization::NativeDefault,
+-                                ..
+-                            }
+-                        )
+-                        && row
+-                            .coordinate
+-                            .capture()
+-                            .member(row.coordinate.member())
+-                            .and_then(|member| member.value(row.coordinate.pointer()))
+-                            .is_some_and(|raw| raw.starts_with(['{', '[']))
+-                    {
++                    if row.rejected_compound {
+                         report.record_at_interpreted(
+                             row.coordinate.clone(),
+                             ReportAction::Omitted {
+@@ -339,6 +327,32 @@
+                 return Err(ReportError::Destination);
+             }
+             locations.insert(actual.id(), format!("/sampling/samples/{index}"));
++        }
++        if let Some((coordinate, typed)) = self.empty_metadata {
++            // Captured reports already use their EmptySourceContainer evidence.
++            // A complete project instead binds this empty source pool to the
++            // native pool, which may also contain independently decoded WAVs.
++            let destination = ReportDestination::SnapshotField {
++                field: SnapshotFieldPath::parse("/sampling/samples".into())?,
++            };
++            let action = if !typed {
++                ReportAction::Normalized {
++                    destination,
++                    reason: Normalization::SourceRepair,
++                    policy: PolicyId::new("v1_metadata_empty_pool_salvage_v1".into())?,
++                    evidence: None,
++                }
++            } else if report.candidate()?.data().sampling.samples().is_empty() {
++                ReportAction::Exact { destination }
++            } else {
++                ReportAction::Normalized {
++                    destination,
++                    reason: Normalization::SourceType,
++                    policy: PolicyId::new("v1_empty_metadata_pool_then_decoded_samples_v1".into())?,
++                    evidence: None,
++                }
++            };
++            report.record_at_interpreted(coordinate, action)?;
+         }
+         let pairs = self
+             .decoded
+@@ -386,7 +400,17 @@
+                     }
+                 }
+             };
+-            report.record_at_interpreted(row.coordinate, action)?;
++            if let ReportAction::Omitted { reason } = action {
++                report.omit_at_interpreted_value(row.coordinate, reason)?;
++            } else {
++                if row.rejected_compound {
++                    report.omit_at_interpreted_value(
++                        row.coordinate.clone(),
++                        Omission::InvalidValue,
++                    )?;
++                }
++                report.record_at_interpreted(row.coordinate, action)?;
++            }
+         }
+         Ok(())
+     }
+--- a/crates/synth_project_v2/src/conversion/sampler/nodes.rs
++++ b/crates/synth_project_v2/src/conversion/sampler/nodes.rs
+@@ -520,6 +520,16 @@
+             .emit_report(report)?;
+         for (index, event) in self.events.iter().enumerate() {
+             report.record_sampler_resource(SamplerResourceEvidence::capture(&self, index)?)?;
++            if event.input().route() == SamplerReferenceRoute::NativeDefault
++                && event
++                    .coordinate()
++                    .capture()
++                    .member(event.coordinate().member())
++                    .and_then(|member| member.value(event.coordinate().pointer()))
++                    .is_some_and(|raw| raw.starts_with(['{', '[']))
++            {
++                omit_reference_value(report, event.coordinate().clone(), Omission::InvalidValue)?;
++            }
+             match event.outcome() {
+                 SamplerReferenceOutcome::Mapped(resource) => {
+                     self.emit_mapping(report, index, event, resource)?;
+@@ -538,15 +548,9 @@
+                 omit_reference_value(report, coordinate.clone(), Omission::UnknownField)?;
+             }
+         }
++        self.emit_common_qualifications(report)?;
+         let capability = |name: &str| CapabilityId::new(name.to_owned());
+         let node = ReportOwner::entity(self.target.node);
+-        report.record_at(
+-            owner.clone(),
+-            ReportAction::Unqualified {
+-                owner: node,
+-                capability: capability("v1_sampler_execution")?,
+-            },
+-        )?;
+         if self
+             .hydration
+             .map(SamplerHydrationRequest::source)
+@@ -584,6 +588,30 @@
+                 },
+             )?;
+         }
++        Ok(())
++    }
++    /// Shared diagnostics for retained samplers; hydration remains profile-specific.
++    pub(super) fn emit_common_qualifications(
++        &self,
++        report: &mut crate::conversion::report::ReportBuilder<'_>,
++    ) -> Result<(), crate::conversion::report::ReportError> {
++        use crate::conversion::report::{CapabilityId, ReportAction, ReportError, ReportOwner};
++        if self.expected.is_none() {
++            return Ok(());
++        }
++        let owner = self
++            .capture
++            .coordinate(&self.capture.primary_member_name(), self.path.clone())
++            .map_err(|_| ReportError::Source)?;
++        let capability = |name: &str| CapabilityId::new(name.to_owned());
++        let node = ReportOwner::entity(self.target.node);
++        report.record_at(
++            owner.clone(),
++            ReportAction::Unqualified {
++                owner: node,
++                capability: capability("v1_sampler_execution")?,
++            },
++        )?;
+         if self.events.last().is_some_and(|event|matches!(event.outcome(),SamplerReferenceOutcome::Mapped(resource) if resource.root_changed())) {
+             report.record_at(owner.clone(),ReportAction::Unqualified{owner:node,capability:capability("v1_sampler_metadata_root_repair")?})?;
+         }
+--- a/crates/synth_project_v2/src/conversion/sampler/standalone.rs
++++ b/crates/synth_project_v2/src/conversion/sampler/standalone.rs
+@@ -133,6 +133,7 @@
+             if let Some(scalars) = self.replay.take_captured_scalars()? {
+                 scalars.emit_report(report)?;
+             }
++            self.replay.emit_common_qualifications(report)?;
+             Ok(())
+         })
+     }
+--- a/crates/synth_project_v2/tests/support/project_complete_conversion.rs
++++ b/crates/synth_project_v2/tests/support/project_complete_conversion.rs
+@@ -374,3 +374,453 @@
+ 
+ #[path = "project_file_root.rs"]
+ mod file_root;
++
++#[test]
++fn resource_review_metadata_compound_unknown_fields_have_complete_dispositions() {
++    for version in ["1.0", "1.1"] {
++        let mut project = source_fixture::project();
++        project["version"] = json!(version);
++        let mut builder = SourceCaptureBuilder::bundle(
++            SourceMemberCount::new(2),
++            CaptureLimits {
++                members: SourceMemberCount::new(2),
++                names: SourceNameBytes::new(100),
++                payload: SourcePayloadBytes::new(2_000_000),
++                values: JsonValueCount::new(100_000),
++                pointers: JsonPointerBytes::new(5_000_000),
++                depth: CanonicalJsonDepth::MAX,
++                primary: FormatReadLimits::DEFAULT,
++            },
++        )
++        .unwrap();
++        builder
++            .admit_member(
++                &SourceMemberName::parse("project.json".into()).unwrap(),
++                &serde_json::to_vec(&project).unwrap(),
++            )
++            .unwrap();
++        builder
++            .admit_member(
++                &SourceMemberName::parse("metadata.json".into()).unwrap(),
++                br#"{"samples":[],"future":{"a":1}}"#,
++            )
++            .unwrap();
++        let converted = prepare_project_conversion(
++            Arc::new(builder.finish().unwrap()),
++            ProjectNamespace::from_bytes([93; 16]),
++            Arc::new(Catalogue::builtin().unwrap()),
++            limits(),
++        )
++        .unwrap()
++        .validate()
++        .unwrap();
++        converted
++            .report()
++            .verify_candidate(converted.document())
++            .unwrap();
++        assert!(
++            converted
++                .report()
++                .entries()
++                .any(|row| row.path().as_str() == "/future/a")
++        );
++    }
++}
++
++#[test]
++fn resource_review_mod_grid_compound_sampler_reference_has_complete_dispositions() {
++    for version in ["1.0", "1.1"] {
++        let mut project = source_fixture::project();
++        project["version"] = json!(version);
++        project["song"]["mod_graphs"][0]["nodes"]["13"]["Module"]["params"]["sample_select"] =
++            json!({"sample_id":1});
++        let converted = prepare(project, limits()).unwrap().validate().unwrap();
++        converted
++            .report()
++            .verify_candidate(converted.document())
++            .unwrap();
++        assert!(converted.report().entries().any(|row| row.path().as_str()
++            == "/song/mod_graphs/0/nodes/13/Module/params/sample_select/sample_id"));
++    }
++}
++
++fn resource_review_metadata(version: &str, metadata: &Value) -> ValidatedProjectConversion {
++    resource_review_metadata_with_wave(version, metadata, true)
++}
++
++fn resource_review_metadata_with_wave(
++    version: &str,
++    metadata: &Value,
++    include_wave: bool,
++) -> ValidatedProjectConversion {
++    let mut project = source_fixture::project();
++    project["version"] = json!(version);
++    let mut wave = std::io::Cursor::new(Vec::new());
++    let mut writer = hound::WavWriter::new(
++        &mut wave,
++        hound::WavSpec {
++            channels: 1,
++            sample_rate: 48_000,
++            bits_per_sample: 32,
++            sample_format: hound::SampleFormat::Float,
++        },
++    )
++    .unwrap();
++    for value in [0.25f32, -0.25] {
++        writer.write_sample(value).unwrap();
++    }
++    writer.finalize().unwrap();
++    let mut builder = SourceCaptureBuilder::bundle(
++        SourceMemberCount::new(if include_wave { 3 } else { 2 }),
++        CaptureLimits {
++            members: SourceMemberCount::new(3),
++            names: SourceNameBytes::new(1000),
++            payload: SourcePayloadBytes::new(2_000_000),
++            values: JsonValueCount::new(100_000),
++            pointers: JsonPointerBytes::new(5_000_000),
++            depth: CanonicalJsonDepth::MAX,
++            primary: FormatReadLimits::DEFAULT,
++        },
++    )
++    .unwrap();
++    for (name, bytes) in [
++        ("project.json", serde_json::to_vec(&project).unwrap()),
++        ("metadata.json", serde_json::to_vec(metadata).unwrap()),
++        ("samples/1.wav", wave.into_inner()),
++    ] {
++        if name == "samples/1.wav" && !include_wave {
++            continue;
++        }
++        builder
++            .admit_member(&SourceMemberName::parse(name.into()).unwrap(), &bytes)
++            .unwrap();
++    }
++    let converted = prepare_project_conversion(
++        Arc::new(builder.finish().unwrap()),
++        ProjectNamespace::from_bytes([94; 16]),
++        Arc::new(Catalogue::builtin().unwrap()),
++        limits(),
++    )
++    .unwrap()
++    .validate()
++    .unwrap();
++    converted
++        .report()
++        .verify_candidate(converted.document())
++        .unwrap();
++    converted
++}
++
++#[test]
++fn resource_review_metadata_omissions_keep_native_values_and_exact_child_originals() {
++    let row = json!({"id":1,"name":"Selected","sample_rate":48000,"channels":1,
++        "frame_count":2,"root_note":60,"crop":null,"loop_region":null});
++    for version in ["1.0", "1.1"] {
++        let baseline = resource_review_metadata(version, &json!({"samples":[row.clone()]}));
++        let mut missing = row.clone();
++        missing["id"] = json!(2);
++        let mut zero = row.clone();
++        zero["id"] = json!(0);
++        let mut unknown = row.clone();
++        unknown["source"] = json!({"Imported":{"original_path":null}});
++        for include_wave in [false, true] {
++            for (metadata, path, typed) in [
++                (json!({"samples":[]}), "/samples", true),
++                (json!([[]]), "/0", true),
++                (json!([[], 5]), "/0", false),
++            ] {
++                let converted =
++                    resource_review_metadata_with_wave(version, &metadata, include_wave);
++                let rows: Vec<_> = converted
++                    .report()
++                    .entries()
++                    .filter(|entry| {
++                        entry.source_document() == Some("metadata.json")
++                            && entry.path().as_str() == path
++                    })
++                    .collect();
++                assert!(
++                    rows.iter().any(|entry| match entry.action() {
++                        ReportAction::Exact { .. } => typed && !include_wave,
++                        ReportAction::Normalized { reason, .. } =>
++                            *reason
++                                == if !typed {
++                                    Normalization::SourceRepair
++                                } else {
++                                    Normalization::SourceType
++                                }
++                                && (!typed || include_wave),
++                        _ => false,
++                    }),
++                    "{version} {metadata} wave={include_wave}"
++                );
++                assert!(
++                    !rows
++                        .iter()
++                        .any(|entry| matches!(entry.action(), ReportAction::Exact { .. })
++                            && (!typed || include_wave))
++                );
++                assert!(!rows.iter().any(|entry| matches!(
++                    entry.action(),
++                    ReportAction::Normalized {
++                        reason: Normalization::SourceType,
++                        ..
++                    }
++                ) && !typed));
++            }
++        }
++        for (metadata, path, original) in [
++            (
++                json!({"samples":[row.clone()],"future":{"a":1}}),
++                "/future/a",
++                "1",
++            ),
++            (
++                json!({"samples":[row.clone(),missing]}),
++                "/samples/1/id",
++                "2",
++            ),
++            (
++                json!({"samples":[row.clone(),row.clone()]}),
++                "/samples/0/id",
++                "1",
++            ),
++            (json!({"samples":[zero,row.clone()]}), "/samples/0/id", "0"),
++            (
++                json!({"samples":[unknown]}),
++                "/samples/0/source/Imported/original_path",
++                "null",
++            ),
++        ] {
++            let converted = resource_review_metadata(version, &metadata);
++            assert_eq!(
++                serde_json::to_value(converted.document().data()).unwrap(),
++                serde_json::to_value(baseline.document().data()).unwrap(),
++                "{version} {path}"
++            );
++            assert_eq!(
++                converted
++                    .assets()
++                    .iter()
++                    .map(|asset| asset.bytes())
++                    .collect::<Vec<_>>(),
++                baseline
++                    .assets()
++                    .iter()
++                    .map(|asset| asset.bytes())
++                    .collect::<Vec<_>>()
++            );
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|entry| entry.path().as_str() == path
++                        && entry.source_document() == Some("metadata.json")
++                        && entry.original() == Some(original)
++                        && matches!(
++                            entry.action(),
++                            ReportAction::Omitted {
++                                reason: Omission::DependentOmission
++                            }
++                        )),
++                "{version} {path}"
++            );
++        }
++    }
++}
++
++#[test]
++fn resource_review_invalid_metadata_compounds_and_empty_tables_have_leaf_dispositions() {
++    let row = json!({"id":1,"name":"Selected","sample_rate":48000,"channels":1,
++        "frame_count":2,"root_note":60,"crop":null,"loop_region":null});
++    for version in ["1.0", "1.1"] {
++        for (field, invalid, path, original) in [
++            ("name", json!({"a":1}), "/samples/0/name/a", "1"),
++            (
++                "sample_rate",
++                json!([48000]),
++                "/samples/0/sample_rate/0",
++                "48000",
++            ),
++            (
++                "crop",
++                json!({"start":{"x":1},"end":3}),
++                "/samples/0/crop/start/x",
++                "1",
++            ),
++        ] {
++            let mut invalid_row = row.clone();
++            invalid_row[field] = invalid;
++            let converted = resource_review_metadata(version, &json!({"samples":[invalid_row]}));
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|entry| entry.path().as_str() == path
++                        && entry.original() == Some(original)
++                        && matches!(
++                            entry.action(),
++                            ReportAction::Omitted {
++                                reason: Omission::DependentOmission
++                            }
++                        )),
++                "{version} {path}"
++            );
++        }
++        for (metadata, path, original) in [
++            (json!({"samples":{"a":1}}), "/samples/a", "1"),
++            (json!({"samples":[]}), "/samples", "[]"),
++            (json!([[]]), "/0", "[]"),
++        ] {
++            let converted = resource_review_metadata(version, &metadata);
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|entry| entry.path().as_str() == path
++                        && entry.original() == Some(original)
++                        && if original == "[]" {
++                            matches!(
++                                entry.action(),
++                                ReportAction::Normalized {
++                                    reason: Normalization::SourceType,
++                                    ..
++                                }
++                            )
++                        } else {
++                            matches!(
++                                entry.action(),
++                                ReportAction::Omitted {
++                                    reason: Omission::DependentOmission
++                                }
++                            )
++                        }),
++                "{version} {path}"
++            );
++        }
++    }
++}
++
++#[test]
++fn resource_review_invalid_root_and_grid_sampler_compounds_preserve_fallback_and_originals() {
++    for version in ["1.0", "1.1"] {
++        for root in [false, true] {
++            let mut source = source_fixture::project();
++            source["version"] = json!(version);
++            let path = if root {
++                source["instruments"][0]["patch"]["modules"].as_array_mut().unwrap().push(json!({
++                    "id":format!("{}-99",synth_core::ModuleType::Sampler.prefix()),
++                    "type":synth_core::ModuleType::Sampler,"position":[0,0],"parameters":{"sample_select":0}
++                }));
++                "/instruments/0/patch/modules/4/parameters/sample_select"
++            } else {
++                "/song/mod_graphs/0/nodes/13/Module/params/sample_select"
++            };
++            let baseline = prepare(source.clone(), limits())
++                .unwrap()
++                .validate()
++                .unwrap();
++            for (invalid, suffix, original) in [
++                (json!({"sample_id":"7"}), "/sample_id", "\"7\""),
++                (json!({"sample_id":-1}), "/sample_id", "-1"),
++                (json!({"sample_id":1.5}), "/sample_id", "1.5"),
++                (json!({"x":1}), "/x", "1"),
++                (json!([1]), "/0", "1"),
++            ] {
++                let mut changed = source.clone();
++                *changed.pointer_mut(path).unwrap() = invalid;
++                let converted = prepare(changed, limits()).unwrap().validate().unwrap();
++                converted
++                    .report()
++                    .verify_candidate(converted.document())
++                    .unwrap();
++                assert_eq!(
++                    serde_json::to_value(converted.document().data()).unwrap(),
++                    serde_json::to_value(baseline.document().data()).unwrap()
++                );
++                let leaf = format!("{path}{suffix}");
++                assert!(
++                    converted
++                        .report()
++                        .entries()
++                        .any(|entry| entry.path().as_str() == leaf
++                            && entry.original() == Some(original)
++                            && matches!(
++                                entry.action(),
++                                ReportAction::Omitted {
++                                    reason: Omission::DependentOmission
++                                }
++                            )),
++                    "{version} {leaf}"
++                );
++                assert!(
++                    converted
++                        .report()
++                        .entries()
++                        .any(|entry| entry.path().as_str() == path
++                            && matches!(
++                                entry.action(),
++                                ReportAction::Omitted {
++                                    reason: Omission::InvalidValue
++                                }
++                            ))
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn resource_review_v1_typed_unrepresentable_regions_are_normalized_not_invalid() {
++    let row = json!({"id":1,"name":"Selected","sample_rate":48000,"channels":1,"frame_count":2,
++        "root_note":60,"crop":null,"loop_region":null});
++    for version in ["1.0", "1.1"] {
++        for (crop, looping, field) in [
++            (json!({"start":5,"end":3}), Value::Null, "crop"),
++            (json!([5, 3, 9]), Value::Null, "crop"),
++            (json!([0, 1]), json!([1, 2, 0, 7]), "loop_region"),
++            (json!({"start":3,"end":3}), Value::Null, "crop"),
++            (json!({"start":10,"end":20}), Value::Null, "crop"),
++            (
++                json!({"start":0,"end":1}),
++                json!({"start":1,"end":2,"crossfade":0}),
++                "loop_region",
++            ),
++        ] {
++            let mut metadata_row = row.clone();
++            metadata_row["crop"] = crop;
++            metadata_row["loop_region"] = looping;
++            let mut expected = metadata_row.clone();
++            expected[field] = Value::Null;
++            let baseline = resource_review_metadata(version, &json!({"samples":[expected]}));
++            let converted = resource_review_metadata(version, &json!({"samples":[metadata_row]}));
++            assert_eq!(
++                serde_json::to_value(converted.document().data()).unwrap(),
++                serde_json::to_value(baseline.document().data()).unwrap()
++            );
++            let path = format!("/samples/0/{field}");
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|entry| entry.path().as_str() == path
++                        && matches!(
++                            entry.action(),
++                            ReportAction::Normalized {
++                                reason: Normalization::NativeDefault,
++                                ..
++                            }
++                        ))
++            );
++            assert!(!converted.report().entries().any(|entry| {
++                entry.path().as_str().starts_with(&path)
++                    && matches!(
++                        entry.action(),
++                        ReportAction::Omitted {
++                            reason: Omission::InvalidValue
++                        }
++                    )
++            }));
++        }
++    }
++}
+--- a/crates/synth_project_v2/tests/support/captured_standalone_report_controls.rs
++++ b/crates/synth_project_v2/tests/support/captured_standalone_report_controls.rs
+@@ -506,3 +506,224 @@
+         ));
+     }
+ }
++
++#[test]
++fn resource_review_captured_empty_metadata_has_only_empty_container_evidence() {
++    for kind in [
++        StandaloneSourceKind::Patch,
++        StandaloneSourceKind::GroupTemplate,
++    ] {
++        for metadata in [
++            serde_json::json!({"samples":[]}),
++            serde_json::json!([[]]),
++            serde_json::json!([[], 5]),
++        ] {
++            let bytes = serde_json::to_vec(&metadata).unwrap();
++            let (capture, _, _) = fixture_source(kind, &root(8), &[("metadata.json", &bytes)]);
++            let (package, report) = converted(kind, capture);
++            report.verify_package(&package).unwrap();
++            let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
++            let path = if metadata.is_array() {
++                "/0"
++            } else {
++                "/samples"
++            };
++            let rows: Vec<_> = json["entries"]
++                .as_array()
++                .unwrap()
++                .iter()
++                .filter(|entry| {
++                    entry["source_document"] == "metadata.json" && entry["source_path"] == path
++                })
++                .collect();
++            assert!(
++                rows.iter()
++                    .any(|row| row["action"]["kind"] == "empty_source_container")
++            );
++            assert!(!rows.iter().any(|row| row["action"]["kind"] == "omitted"));
++            assert!(
++                !rows.iter().any(|row| matches!(
++                    row["action"]["kind"].as_str(),
++                    Some("exact" | "normalized")
++                ))
++            );
++            if metadata == serde_json::json!([[], 5]) {
++                assert!(json["entries"].as_array().unwrap().iter().any(
++                    |row| row["source_document"] == "metadata.json"
++                        && row["source_path"] == ""
++                        && row["action"]["kind"] == "unqualified"
++                        && row["action"]["capability"] == "v1_metadata_table_repair"
++                ));
++            }
++        }
++    }
++}
++
++#[test]
++fn resource_review_captured_regions_distinguish_type_rejection_from_native_absence() {
++    for kind in [
++        StandaloneSourceKind::Patch,
++        StandaloneSourceKind::GroupTemplate,
++    ] {
++        for (crop, invalid) in [
++            (serde_json::json!({"start":5,"end":3}), false),
++            (serde_json::json!([5, 3, 9]), false),
++            (serde_json::json!([0, 1, 9]), false),
++            (serde_json::json!({"start":10,"end":20}), false),
++            (serde_json::json!({"start":{"x":1},"end":3}), true),
++        ] {
++            let metadata = serde_json::json!({"samples":[{"id":8,"name":"Selected","sample_rate":48000,"channels":1,"frame_count":2,"root_note":60,"crop":crop,"loop_region":null}]});
++            let bytes = serde_json::to_vec(&metadata).unwrap();
++            let (capture, _, _) = fixture_source(kind, &root(8), &[("metadata.json", &bytes)]);
++            let (package, report) = converted(kind, capture);
++            report.verify_package(&package).unwrap();
++            let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
++            assert_eq!(
++                json["entries"]
++                    .as_array()
++                    .unwrap()
++                    .iter()
++                    .any(|row| row["source_document"] == "metadata.json"
++                        && row["source_path"] == "/samples/0/crop"
++                        && row["action"]["reason"] == "invalid_value"),
++                invalid
++            );
++        }
++    }
++}
++
++#[test]
++fn captured_samplers_name_playback_differences_without_claiming_project_hydration() {
++    for kind in [
++        StandaloneSourceKind::Patch,
++        StandaloneSourceKind::GroupTemplate,
++    ] {
++        for (direction, mode, offset, reverse_end, loop_advance) in [
++            ("forward", "sustain", 0.0, false, false),
++            ("reverse", "sustain", 1.0, true, false),
++            ("forward", "loop", 0.0, false, true),
++            ("reverse", "loop", 1.0, true, true),
++            ("ping_pong", "loop", 1.0, false, false),
++        ] {
++            let mut source = root(8);
++            source["modules"][0]["parameters"] = serde_json::json!({
++                "sample_select":{"sample_id":8}, "direction":direction,
++                "play_mode":mode, "start_offset":offset
++            });
++            let (package, report) = converted(kind, pair(kind, &source));
++            report.verify_package(&package).unwrap();
++            let graph = match &package {
++                ValidatedPackage::Preset(preset) => match &preset.body().content {
++                    synth_project_v2::standalone::PresetContent::Patch(patch) => &patch.graph,
++                    synth_project_v2::standalone::PresetContent::Instrument(instrument) => {
++                        &instrument.patch.graph
++                    }
++                },
++                ValidatedPackage::Template(template) => &template.body().graph,
++            };
++            let sampler = graph
++                .nodes
++                .iter()
++                .find_map(|node| match &node.definition {
++                    synth_project_v2::graph::NodeDefinition::Sampler(value) => Some(value),
++                    _ => None,
++                })
++                .unwrap();
++            assert_eq!(sampler.start_offset.as_normalized().as_f32(), offset);
++            assert_eq!(
++                sampler.direction,
++                match direction {
++                    "reverse" => synth_core::params::PlayDirection::Reverse,
++                    "ping_pong" => synth_core::params::PlayDirection::PingPong,
++                    _ => synth_core::params::PlayDirection::Forward,
++                }
++            );
++            assert_eq!(
++                sampler.play_mode,
++                if mode == "loop" {
++                    synth_core::params::SamplerPlayMode::Loop
++                } else {
++                    synth_core::params::SamplerPlayMode::Sustain
++                }
++            );
++            let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
++            let capabilities: Vec<_> = json["entries"]
++                .as_array()
++                .unwrap()
++                .iter()
++                .filter(|row| {
++                    row["source_path"] == "/modules/0" && row["action"]["kind"] == "unqualified"
++                })
++                .filter_map(|row| row["action"]["capability"].as_str())
++                .collect();
++            for (name, expected) in [
++                ("v1_sampler_execution", true),
++                ("v1_sampler_reverse_end", reverse_end),
++                ("v1_sampler_loop_advance", loop_advance),
++                ("v1_sampler_project_hydration", false),
++                ("v1_mod_grid_sampler_selection_without_hydration", false),
++                ("v1_sampler_hydration_root", false),
++            ] {
++                assert_eq!(
++                    capabilities.contains(&name),
++                    expected,
++                    "{direction} {mode} {offset}: {name}"
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn captured_sampler_repair_diagnostics_follow_retained_metadata_and_parameters() {
++    for kind in [
++        StandaloneSourceKind::Patch,
++        StandaloneSourceKind::GroupTemplate,
++    ] {
++        for repaired in [false, true] {
++            for selected in [8, 333] {
++                let mut source = root(selected);
++                source["modules"][0]["parameters"] =
++                    serde_json::json!({"sample_select":{"sample_id":selected},"level":0.25});
++                if repaired {
++                    source["modules"][0]["parameters"]["level"] =
++                        serde_json::json!({"invalid":true});
++                }
++                let name = if repaired {
++                    serde_json::json!({"invalid":true})
++                } else {
++                    serde_json::json!("Selected")
++                };
++                let metadata = serde_json::json!({"samples":[{"id":8,"name":name,"sample_rate":48000,"channels":1,"frame_count":2,"root_note":48,"crop":null,"loop_region":null}]});
++                let bytes = serde_json::to_vec(&metadata).unwrap();
++                let (capture, _, _) = fixture_source(kind, &source, &[("metadata.json", &bytes)]);
++                let (package, report) = converted(kind, capture);
++                report.verify_package(&package).unwrap();
++                let json: serde_json::Value = serde_json::from_str(report.export_json()).unwrap();
++                let capabilities: Vec<_> = json["entries"]
++                    .as_array()
++                    .unwrap()
++                    .iter()
++                    .filter(|row| {
++                        row["source_path"] == "/modules/0" && row["action"]["kind"] == "unqualified"
++                    })
++                    .filter_map(|row| row["action"]["capability"].as_str())
++                    .collect();
++                for name in [
++                    "v1_sampler_metadata_root_repair",
++                    "v1_sampler_parameter_repair",
++                ] {
++                    assert_eq!(
++                        capabilities.contains(&name),
++                        repaired && selected == 8,
++                        "{name} repaired={repaired} sample={selected}"
++                    );
++                }
++                assert_eq!(
++                    capabilities.contains(&"v1_sampler_execution"),
++                    selected == 8
++                );
++            }
++        }
++    }
++}
+--- a/crates/synth_engine_v2/tests/crate_boundary.rs
++++ b/crates/synth_engine_v2/tests/crate_boundary.rs
+@@ -1511,6 +1511,7 @@
+             "src/app_services/native_project/tests.rs",
+             "src/io/native_project.rs",
+             "src/io/native_recovery.rs",
++            "src/io/native_recovery/retained.rs",
+             "src/io/native_recovery/types.rs",
+             "src/native_test_support.rs",
+             "tests/native_archive.rs",
+@@ -2443,8 +2444,14 @@
+                 "complete_conversion::file_root::conversion_failure_retains_source_and_reservation_until_explicit_cancel",
+                 "complete_conversion::file_root::post_mint_staging_refusal_keeps_job_reservation_and_never_registers_the_successor",
+                 "complete_corpus::bundled_plain_projects_convert_and_round_trip_with_verified_mandatory_reports",
+-            ][..],
+-            "test result: ok. 26 passed; 0 failed; 0 ignored",
++                "complete_conversion::resource_review_metadata_compound_unknown_fields_have_complete_dispositions",
++                "complete_conversion::resource_review_mod_grid_compound_sampler_reference_has_complete_dispositions",
++                "complete_conversion::resource_review_metadata_omissions_keep_native_values_and_exact_child_originals",
++                "complete_conversion::resource_review_invalid_metadata_compounds_and_empty_tables_have_leaf_dispositions",
++                "complete_conversion::resource_review_invalid_root_and_grid_sampler_compounds_preserve_fallback_and_originals",
++                "complete_conversion::resource_review_v1_typed_unrepresentable_regions_are_normalized_not_invalid",
++            ][..],
++            "test result: ok. 32 passed; 0 failed; 0 ignored",
+         ),
+         (
+             "project_sections",
+--- a/crates/pertylizer/src/io/native_recovery.rs
++++ b/crates/pertylizer/src/io/native_recovery.rs
+@@ -1,6 +1,7 @@
+ //! Native recovery storage. All operations are cold and use nonblocking locks.
+ //! The cache is private to cooperating processes; external namespace mutation
+ //! during an operation is outside its exclusion contract.
++pub(crate) mod retained;
+ mod types;
+ use super::atomic::{self, DurableWriteOutcome};
+ use super::native_recovery_root::{NativeRecoveryRoot, RecoveryRootError};
+@@ -611,10 +612,20 @@
+     /// catalogue grant without allocating a vector proportional to cache size.
+     /// The operation lock is released between entries, so callers can claim a
+     /// line before advancing. Each step revalidates the retained cache identity.
+-    pub(crate) fn lines(&self) -> Result<RecoveryLines<'_>, RecoveryError> {
++    pub(crate) fn lines(&self) -> Result<RecoveryLines, RecoveryError> {
+         let _operation = self.operation()?;
+         Ok(RecoveryLines {
+-            store: self,
++            // Retain an independent identity anchor, not an operation lock.
++            // This lets a backend retain discovery across calls without borrowing
++            // itself or materializing an unbounded catalogue of line IDs.
++            store: Self {
++                root: self.root.clone(),
++                generation: self.generation,
++                coordination: self.coordination.try_clone()?,
++                limits: self.limits,
++                #[cfg(test)]
++                sync_directory: self.sync_directory,
++            },
+             entries: fs::read_dir(&self.root)?,
+             stopped: false,
+         })
+@@ -623,6 +634,17 @@
+         &self,
+         line: RecoveryLineId,
+     ) -> Result<(LineClaim, ObservedHead), RecoveryError> {
++        let (claim, head) = self.claim_for_inspection(line)?;
++        Ok((claim, head?))
++    }
++    /// Hold the line even when its metadata or selected archive is invalid.
++    /// A failed inspection returns no observed-head capability. A consumer must
++    /// retain it as an inspection diagnostic or abandon it, without acquiring
++    /// replacement/deletion authority through a separate observation.
++    pub(crate) fn claim_for_inspection(
++        &self,
++        line: RecoveryLineId,
++    ) -> Result<(LineClaim, Result<ObservedHead, RecoveryError>), RecoveryError> {
+         let _operation = self.operation()?;
+         let path = self.line_path(line);
+         directory(&path)?;
+@@ -633,11 +655,14 @@
+             line,
+             lock: file,
+         };
+-        let head = self.read_head(&path, &claim)?;
+-        if matches!(head.body, HeadState::Live { .. }) {
+-            let _validated = self.decode_head(&path, &head)?;
+-        }
+-        Ok((claim, ObservedHead(head)))
++        let head = (|| {
++            let head = self.read_head(&path, &claim)?;
++            if matches!(head.body, HeadState::Live { .. }) {
++                let _validated = self.decode_head(&path, &head)?;
++            }
++            Ok(ObservedHead(head))
++        })();
++        Ok((claim, head))
+     }
+     /// Resolve an explicitly requested retirement after an uncertain head cut.
+     /// Even a visible retired attempt is freshly written and synchronized.
+@@ -768,12 +793,12 @@
+     }
+ }
+ 
+-pub(crate) struct RecoveryLines<'a> {
+-    store: &'a RecoveryStore,
++pub(crate) struct RecoveryLines {
++    store: RecoveryStore,
+     entries: fs::ReadDir,
+     stopped: bool,
+ }
+-impl Iterator for RecoveryLines<'_> {
++impl Iterator for RecoveryLines {
+     type Item = Result<RecoveryLineId, RecoveryError>;
+ 
+     fn next(&mut self) -> Option<Self::Item> {
+--- a/crates/pertylizer/src/io/native_recovery/tests.rs
++++ b/crates/pertylizer/src/io/native_recovery/tests.rs
+@@ -901,3 +901,109 @@
+         .collect();
+     assert_eq!(entries, vec![std::ffi::OsString::from("coordination.lock")]);
+ }
++
++#[test]
++fn discovery_owns_its_anchor_after_the_original_store_is_dropped() {
++    let dir = tempfile::tempdir().unwrap();
++    let original = store(&dir);
++    let claim = original
++        .new_line(RecoveryLineSeed::generate().unwrap())
++        .unwrap();
++    let id = claim.id();
++    let mut lines = original.lines().unwrap();
++    drop(original);
++    drop(claim);
++    let reopened = store(&dir);
++    assert_eq!(lines.next().unwrap().unwrap(), id);
++    let (_claim, head) = reopened.claim(id).unwrap();
++    assert!(!head.is_live());
++    assert!(lines.next().is_none());
++}
++
++#[test]
++fn owned_discovery_rejects_a_replaced_cache_after_its_creator_is_dropped() {
++    let parent = tempfile::tempdir().unwrap();
++    let path = parent.path().join("cache");
++    fs::create_dir(&path).unwrap();
++    let original = RecoveryStore::open(path.clone(), ArchiveLimits::DEFAULT).unwrap();
++    let mut lines = original.lines().unwrap();
++    drop(original);
++    fs::rename(&path, parent.path().join("old-cache")).unwrap();
++    fs::create_dir(&path).unwrap();
++    fs::copy(
++        parent.path().join("old-cache/coordination.lock"),
++        path.join("coordination.lock"),
++    )
++    .unwrap();
++    let _replacement = RecoveryStore::open(path, ArchiveLimits::DEFAULT).unwrap();
++    assert!(matches!(
++        lines.next(),
++        Some(Err(RecoveryError::StaleCapability))
++    ));
++    assert!(lines.next().is_none());
++}
++
++#[test]
++fn dropping_owned_discovery_does_not_release_another_operation_lock() {
++    let dir = tempfile::tempdir().unwrap();
++    let first = store(&dir);
++    let second = store(&dir);
++    let cursor = first.lines().unwrap();
++    let operation = first.operation().unwrap();
++    drop(cursor);
++    assert!(matches!(second.operation(), Err(RecoveryError::Busy)));
++    drop(operation);
++    assert!(second.operation().is_ok());
++}
++
++#[test]
++fn failed_inspection_retains_the_line_claim_without_repairing_corrupt_metadata() {
++    let dir = tempfile::tempdir().unwrap();
++    let first = store(&dir);
++    let second = store(&dir);
++    let claim = first
++        .new_line(RecoveryLineSeed::generate().unwrap())
++        .unwrap();
++    let id = claim.id();
++    let path = first.line_path(id).join("head.json");
++    drop(claim);
++    let corrupt = br#"{"format":"pertylizer-recovery-head","version":99}"#;
++    fs::write(&path, corrupt).unwrap();
++    let (inspection, head) = first.claim_for_inspection(id).unwrap();
++    assert!(matches!(head, Err(RecoveryError::UnsupportedHead)));
++    assert!(matches!(
++        second.claim_for_inspection(id),
++        Err(RecoveryError::Busy)
++    ));
++    assert_eq!(fs::read(&path).unwrap(), corrupt);
++    drop(inspection);
++    let (inspection, head) = second.claim_for_inspection(id).unwrap();
++    assert!(matches!(head, Err(RecoveryError::UnsupportedHead)));
++    drop(inspection);
++    assert_eq!(fs::read(&path).unwrap(), corrupt);
++}
++
++#[test]
++fn failed_archive_inspection_retains_claim_and_never_manufactures_a_valid_head() {
++    let dir = tempfile::tempdir().unwrap();
++    let first = store(&dir);
++    let second = store(&dir);
++    let claim = first
++        .new_line(RecoveryLineSeed::generate().unwrap())
++        .unwrap();
++    let observed = first.observe(&claim).unwrap();
++    let live = publish(&first, &claim, &observed);
++    let HeadState::Live { location, .. } = live.0.body else {
++        panic!("expected live head")
++    };
++    let id = claim.id();
++    let archive = RecoveryStore::archive_path(&first.line_path(id), location);
++    drop(claim);
++    fs::write(&archive, b"corrupt archive").unwrap();
++    let (inspection, head) = first.claim_for_inspection(id).unwrap();
++    assert!(head.is_err());
++    assert!(matches!(second.claim(id), Err(RecoveryError::Busy)));
++    assert_eq!(fs::read(&archive).unwrap(), b"corrupt archive");
++    drop(inspection);
++    assert!(second.claim(id).is_err());
++}
+--- a/plans/v2/phase-10d-sample-library-work.md
++++ b/plans/v2/phase-10d-sample-library-work.md
+@@ -63,6 +63,21 @@
+ their separate diagnostics as well. This expressly reports the difference from
+ V1 instead of describing salvaged values as V1-applied values.
+ 
++A complete-project empty metadata pool follows the same salvage distinction:
++a rejected parent table yields SourceRepair, never Exact. An accepted empty
++pool maps Exactly only when the final native sample pool is empty; independent
++decoded WAV resources instead require SourceType normalization. This container
++rule does not change which WAV assets or metadata values are retained.
++
++Captured standalone reports have no corresponding native metadata pool. Their
++existing EmptySourceContainer evidence observes only that the interpreted source
++field is an empty container; it asserts neither V1 acceptance of the enclosing
++table nor a native transfer. This also applies to the salvaged empty field in
++`[[],5]`: the root still requires `v1_metadata_table_repair`, and the extra field
++still has its own omission. The existing `v1_empty_metadata_pool_v1` policy names
++the source schema field, not a claim that V1 accepted or applied its enclosing
++document. No existing wire action or policy meaning changes.
++
+ Absent metadata uses the actual source constructor defaults. A root or row that
+ is neither an object nor a struct sequence, or a missing/non-array samples member,
+ is an omitted optional metadata container/row with InvalidValue; WAV assets still use no-metadata defaults.
+--- a/plans/v2/phase-10d-standalone-sampler-report-work.md
++++ b/plans/v2/phase-10d-standalone-sampler-report-work.md
+@@ -158,7 +158,9 @@
+   receive a captured-only typed empty_source_container observation, issued by
+   the actual field interpreter (for example an empty metadata samples table
+   or parameter map). It verifies the empty raw container and its schema field
+-  role, and describes no native entity or execution. It cannot be minted from
++  role, and describes no native entity or execution. It does not establish
++  acceptance of the enclosing V1 record: a salvaged empty metadata field retains
++  its structural observation alongside the enclosing table's repair diagnostic. It cannot be minted from
+   an arbitrary coordinate or standalone root. Existing truthful empty-array
+   native mappings can still cover their addressed empty leaf directly.
+ 
+--- /dev/null
++++ b/crates/pertylizer/src/io/native_recovery/retained.rs
+@@ -0,0 +1,313 @@
++//! Translate native storage cuts into the model's exact recovery custody results.
++use super::*;
++use synth_project_v2::authoring::{operations::CanonicalCapture, save::RecoveryMutation};
++
++#[must_use]
++pub(crate) struct RetainedLine {
++    claim: LineClaim,
++    initial: ObservedHead,
++}
++
++#[derive(Debug)]
++#[must_use]
++pub(crate) enum RetainedHead {
++    Confirmed(Box<ObservedHead>),
++    Uncertain(Box<UncertainHead>),
++}
++
++type Mutation = RecoveryMutation<RetainedHead, RecoveryError>;
++
++fn mutation(result: Result<ObservedHead, RecoveryError>) -> Result<Mutation, RecoveryError> {
++    match result {
++        Ok(head) => Ok(RecoveryMutation::Durable(RetainedHead::Confirmed(
++            Box::new(head),
++        ))),
++        Err(RecoveryError::UncertainHead {
++            uncertainty,
++            source,
++        }) => Ok(RecoveryMutation::Uncertain {
++            head: RetainedHead::Uncertain(uncertainty),
++            error: RecoveryError::Durability(source),
++        }),
++        Err(error) => Err(error),
++    }
++}
++
++impl RecoveryStore {
++    pub(crate) fn allocate_retained(
++        &self,
++        seed: RecoveryLineSeed,
++    ) -> Result<RetainedLine, RecoveryError> {
++        let claim = self.new_line(seed)?;
++        // This is admission of a newly created, exclusively held line, not a
++        // refresh of stale or uncertain authority. All later cuts carry heads.
++        let initial = self.observe(&claim)?;
++        Ok(RetainedLine { claim, initial })
++    }
++
++    pub(crate) fn write_retained(
++        &self,
++        line: &RetainedLine,
++        head: Option<&RetainedHead>,
++        capture: &CanonicalCapture,
++        association: Association,
++    ) -> Result<Mutation, RecoveryError> {
++        let snapshot = capture.snapshot();
++        mutation(match head {
++            Some(RetainedHead::Uncertain(uncertainty)) => self.publish_uncertain(
++                &line.claim,
++                uncertainty,
++                snapshot.document(),
++                snapshot.assets(),
++                association,
++            ),
++            Some(RetainedHead::Confirmed(head)) => self.publish(
++                &line.claim,
++                head,
++                snapshot.document(),
++                snapshot.assets(),
++                association,
++            ),
++            None => self.publish(
++                &line.claim,
++                &line.initial,
++                snapshot.document(),
++                snapshot.assets(),
++                association,
++            ),
++        })
++    }
++
++    pub(crate) fn retire_retained(
++        &self,
++        line: &RetainedLine,
++        head: &RetainedHead,
++    ) -> Result<Mutation, RecoveryError> {
++        let retired = match mutation(match head {
++            RetainedHead::Confirmed(head) => self.retire(&line.claim, head),
++            RetainedHead::Uncertain(uncertainty) => self.retire_uncertain(&line.claim, uncertainty),
++        })? {
++            RecoveryMutation::Durable(RetainedHead::Confirmed(head)) => head,
++            other => return Ok(other),
++        };
++        match self.collect(&line.claim, &retired) {
++            Ok(head) => Ok(RecoveryMutation::Durable(RetainedHead::Confirmed(
++                Box::new(head),
++            ))),
++            Err(CollectionFailure::Cleanup { confirmed, source }) => {
++                Ok(RecoveryMutation::CleanupPending {
++                    head: RetainedHead::Confirmed(confirmed),
++                    error: source,
++                })
++            }
++            Err(CollectionFailure::Unconfirmed(error)) => match mutation(Err(error)) {
++                Ok(uncertain) => Ok(uncertain),
++                Err(error) => Ok(RecoveryMutation::CleanupPending {
++                    head: RetainedHead::Confirmed(retired),
++                    error,
++                }),
++            },
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use synth_project_v2::{
++        authoring::{
++            copy::{CopyChoiceCount, CopyEntityCount},
++            operations::*,
++            revision::{OpenInstanceCount, OpenInstanceRegistry},
++        },
++        snapshot_storage::SnapshotStorageBytes,
++    };
++
++    fn capture() -> CanonicalCapture {
++        let (candidate, assets) = crate::native_test_support::sample_fixture::fixture();
++        let mut instances = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
++        let owner = instances.open(candidate, assets).unwrap();
++        let core = ApplicationCore::new(
++            owner,
++            ApplicationLimits {
++                operations: OperationCount::new(8),
++                document_bytes: DocumentByteCount::new(1_000_000),
++                history_units: HistoryUnitCount::new(8),
++                history_bytes: HistoryByteCount::new(128 * 1024 * 1024),
++                restoration_bytes: HistoryByteCount::new(128 * 1024 * 1024),
++                retained_asset_bytes: RetainedAssetByteCount::new(32 * 1024 * 1024),
++                preparation_bytes: PreparationByteCount::new(128 * 1024 * 1024),
++                copy_entities: CopyEntityCount::new(4096),
++                copy_choices: CopyChoiceCount::new(4096),
++            },
++        )
++        .unwrap();
++        core.capture(
++            core.snapshot().revision().expected(),
++            SnapshotStorageBytes::new(128 * 1024 * 1024),
++        )
++        .unwrap()
++    }
++
++    #[test]
++    fn initial_and_uncertain_mutations_keep_exact_custody_without_refreshing() {
++        let dir = tempfile::tempdir().unwrap();
++        let mut store = RecoveryStore::open(dir.path().into(), ArchiveLimits::DEFAULT).unwrap();
++        let line = store
++            .allocate_retained(RecoveryLineSeed::generate().unwrap())
++            .unwrap();
++        let capture = capture();
++        let RecoveryMutation::Durable(first) = store
++            .write_retained(&line, None, &capture, Association::Untitled {})
++            .unwrap()
++        else {
++            panic!("expected durable capture")
++        };
++        assert!(matches!(
++            store.write_retained(&line, None, &capture, Association::Untitled {}),
++            Err(RecoveryError::StaleCapability)
++        ));
++        store.sync_directory = |kind, file| match kind {
++            RecoveryWrite::Head => Err(io::Error::other("injected uncertain head")),
++            RecoveryWrite::Archive => file.sync_all(),
++        };
++        let RecoveryMutation::Uncertain {
++            head: uncertain,
++            error: RecoveryError::Durability(_),
++        } = store
++            .write_retained(&line, Some(&first), &capture, Association::Untitled {})
++            .unwrap()
++        else {
++            panic!("expected exact uncertainty")
++        };
++        assert!(matches!(uncertain, RetainedHead::Uncertain(_)));
++        store.sync_directory = |_, file| file.sync_all();
++        let RecoveryMutation::Durable(latest) = store
++            .write_retained(&line, Some(&uncertain), &capture, Association::Untitled {})
++            .unwrap()
++        else {
++            panic!("expected resolved write")
++        };
++        assert!(matches!(
++            store.retire_retained(&line, &first),
++            Err(RecoveryError::StaleCapability)
++        ));
++        let RecoveryMutation::Durable(RetainedHead::Confirmed(retired)) =
++            store.retire_retained(&line, &latest).unwrap()
++        else {
++            panic!("expected durable retirement")
++        };
++        assert!(!retired.is_live());
++        assert!(matches!(
++            store.load(&line.claim, &retired),
++            Err(RecoveryError::NoCapture)
++        ));
++    }
++
++    #[test]
++    fn cleanup_pending_returns_the_confirmed_replacement_for_exact_retry() {
++        let dir = tempfile::tempdir().unwrap();
++        let store = RecoveryStore::open(dir.path().into(), ArchiveLimits::DEFAULT).unwrap();
++        let line = store
++            .allocate_retained(RecoveryLineSeed::generate().unwrap())
++            .unwrap();
++        let RecoveryMutation::Durable(live) = store
++            .write_retained(&line, None, &capture(), Association::Untitled {})
++            .unwrap()
++        else {
++            panic!("expected durable capture")
++        };
++        let obstacle = RecoveryStore::archive_path(
++            &store.line_path(line.claim.id()),
++            ArchiveLocation::generate().unwrap(),
++        );
++        fs::create_dir(&obstacle).unwrap();
++        let RecoveryMutation::CleanupPending {
++            head,
++            error: RecoveryError::NonRegular(path),
++        } = store.retire_retained(&line, &live).unwrap()
++        else {
++            panic!("expected confirmed cleanup failure")
++        };
++        assert_eq!(path, obstacle);
++        assert!(matches!(&head, RetainedHead::Confirmed(head) if !head.is_live()));
++        assert!(matches!(
++            store.retire_retained(&line, &live),
++            Err(RecoveryError::StaleCapability)
++        ));
++        fs::remove_dir(&obstacle).unwrap();
++        let RecoveryMutation::Durable(RetainedHead::Confirmed(retired)) =
++            store.retire_retained(&line, &head).unwrap()
++        else {
++            panic!("expected exact cleanup retry")
++        };
++        assert!(!retired.is_live());
++        assert_eq!(
++            fs::read_dir(store.line_path(line.claim.id()))
++                .unwrap()
++                .count(),
++            2
++        );
++    }
++
++    #[test]
++    fn uncertain_retirement_and_collection_cuts_return_exact_retry_authority() {
++        thread_local! {
++            static HEAD_WRITES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++            static FAIL_AT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++        }
++        for fail_at in [1, 2] {
++            let dir = tempfile::tempdir().unwrap();
++            let mut store = RecoveryStore::open(dir.path().into(), ArchiveLimits::DEFAULT).unwrap();
++            let line = store
++                .allocate_retained(RecoveryLineSeed::generate().unwrap())
++                .unwrap();
++            let RecoveryMutation::Durable(live) = store
++                .write_retained(&line, None, &capture(), Association::Untitled {})
++                .unwrap()
++            else {
++                panic!("expected durable capture")
++            };
++            HEAD_WRITES.set(0);
++            FAIL_AT.set(fail_at);
++            store.sync_directory = |kind, file| {
++                if matches!(kind, RecoveryWrite::Head) {
++                    HEAD_WRITES.set(HEAD_WRITES.get() + 1);
++                    if HEAD_WRITES.get() == FAIL_AT.get() {
++                        return Err(io::Error::other(
++                            "injected retirement/collection uncertainty",
++                        ));
++                    }
++                }
++                file.sync_all()
++            };
++            let RecoveryMutation::Uncertain {
++                head: head @ RetainedHead::Uncertain(_),
++                error: RecoveryError::Durability(_),
++            } = store.retire_retained(&line, &live).unwrap()
++            else {
++                panic!("expected uncertain cut {fail_at}")
++            };
++            let RetainedHead::Uncertain(uncertainty) = &head else {
++                unreachable!()
++            };
++            assert!(matches!(
++                store.load_uncertain(&line.claim, uncertainty),
++                Err(RecoveryError::NoCapture)
++            ));
++            store.sync_directory = |_, file| file.sync_all();
++            let RecoveryMutation::Durable(RetainedHead::Confirmed(retired)) =
++                store.retire_retained(&line, &head).unwrap()
++            else {
++                panic!("expected exact retry")
++            };
++            assert!(!retired.is_live());
++            assert_eq!(
++                fs::read_dir(store.line_path(line.claim.id()))
++                    .unwrap()
++                    .count(),
++                2
++            );
++        }
++    }
++}

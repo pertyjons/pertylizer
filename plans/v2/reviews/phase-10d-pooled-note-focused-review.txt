@@ -1,0 +1,49 @@
+I found one medium-severity defect and three low-severity ones in the six repairs. Five of the six original findings are closed in code. The fix for finding 1 works, but only its Source-fallback outcome is pinned by a test. I didn't run any tests; this is from reading the current source and V1's `rebuild_note_graphs`, `sanitize_connections` and `rebuild_derived`.
+
+## Defects
+
+### 1. (Medium) An earlier Value/Gate writer comes back when the last writer's `from` can't be decoded
+- **Where:** `pooled/topology.rs:344-355`.
+- **Cause:** An edge only claims its `(to, index)` input when all four of `from`, `to`, `port` and `index` decode. V1's key is only `(to, to_input)`, so `from` shouldn't matter. The contract says the last raw writer wins before endpoint filtering.
+- **Trigger:** nodes `{"0":NoteLfo,"1":StepLfo,"2":ProbabilityGate}` with connections `[{"from":0,"to":2,"port":"Value"},{"from":"x","to":2,"port":"Gate"}]`.
+  - Connection 1 is omitted as `InvalidIdentity`, and connection 0 is kept as the threshold writer.
+  - With `"from":99` instead, connection 0 is correctly `SourceShadowed` and no edge survives.
+  - `"from":-1` and `"from":4294967296` behave like `"x"`.
+- **Test gap:** the no-resurrection loop at `project_note_graphs.rs:834-837` only covers a decodable missing key (99) and a role failure. It has no case with an undecodable `from`.
+
+### 2. (Low) The `to_input` repair row is emitted even when the edge is then omitted
+- **Where:** `topology.rs:329-343`.
+- **Cause:** The SourceRepair row (destination `/edges`, policy `native_invalid_ignored_note_stream_input_zero_before_topology_v1`) is pushed before endpoint and role filtering, and is never withdrawn.
+- **Trigger:** nodes `{"0":ProbabilityGate}` with connections `[{"from":0,"to":99,"port":"NoteStream","to_input":256}]`.
+  - The report has `Omitted InvalidIdentity` at `/connections/0`.
+  - It also has `Normalized SourceRepair` at `/connections/0/to_input`, pointing into `/note_graphs/0/edges`.
+- **Why it's wrong:** for an omitted edge that wasn't shadowed, the repaired leaf adds nothing to the final collection, so the repair claim is false. The row is only meaningful when the edge is kept, or when it is collapsed against a kept duplicate.
+
+### 3. (Low) "Omitted terminal" is reported when no terminal ever existed
+- **Where:** `pooled.rs:218-236`.
+- **Cause:** Any omission, plus a `Source` output, gives `NativeDefault` with `native_omitted_note_terminal_source_output_v1`.
+- **Trigger:** nodes `{"0":NoteLfo,"1":NoteLfo}` with connections `[{"from":0,"to":1,"port":"Value"}]`.
+  - The edge is omitted as `InvalidTopology` because NoteLfo has no value input.
+  - The graph has no stream-output node, so `Source` is what V1's own rule gives, with or without the edge.
+  - Without the edge the same output is reported as `SourceType v1_note_grid_drawn_spine_terminal_v1`.
+- **Effect:** the native value is correct; only the classification and policy are wrong.
+
+### 4. (Low, test adequacy) The repaired node-terminal outcome isn't pinned
+- **Gap:** no test references `native_note_graph_retained_authored_terminal_after_omissions_v1`, and none references `v1_note_grid_drawn_spine_terminal_v1`.
+  - Only the Source fallback is pinned (`project_note_graphs.rs:409`).
+  - The tie test at `:195-238` checks the native output but not its classification.
+- **Missing scenario:** nodes `{0:PG,1:PG,2:Future,5:PG}` with `[0→1, 1→2]` should give `Node(5)` with SourceRepair. Nothing exercises this, so dropping or misnaming that branch would go unnoticed.
+
+## Repairs that hold
+- **Terminal exclusion:** nodes with an authored downstream stream edge are no longer promoted to the output (`topology.rs:283`, `295-310`). The original finding-1 trigger now falls back to `Source` with an explicit native-default row.
+- **Invalid stream `to_input`:** the edge survives with declared zero (one gap: the leftover repair row in defect 2).
+- **Sanitization law:** this matches V1 apart from defect 1.
+  - Exact duplicates collapse to the last occurrence.
+  - The last writer wins per `(to, to_input)` across Value and Gate, before endpoint and role filtering.
+  - Kept stream edges that still conflict all omit, with no winner.
+  - The ignored-index identity case matches V1 too.
+- **Wrong-shaped collections:** nested node, edge, port, position and description records are bounded before shape and identity filtering. Cases 7–10 cover this.
+- **Note-book ordering:** the guard is in place (`pooled.rs:93-95`). The retyped omitted-note ordinal is refused by `reporting.rs:28`.
+- **Pool defaults:** `pool_defaults.rs:70-84` now uses SourceRepair for absent or invalid pools when derived graphs coexist. The test pins the exact reason, policy and single row.
+- **Self-audit:** extra positional config entries give SourceRepair, checked against the actual V1 decoder (`:328-345`). Accepted additive object fields give SourceType (`:105`, `:161-178`).
+- **Driver and composition:** the driver names all ten tests. Root composition installs note reservations before graph preparation.

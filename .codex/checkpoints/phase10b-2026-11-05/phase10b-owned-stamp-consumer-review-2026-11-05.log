@@ -1,0 +1,25 @@
+I found no defects in the consumer change. I read the code only; I didn't run or re-run any gate commands.
+
+**What I checked in `crates/pertylizer/src/lowering/mixed/recording.rs`**
+
+- **No behaviour change:**
+  - `prepare` (`recording.rs:65-70`) passes the same `epoch` argument both to `SimulatedNoteRecorder::prepare_software` and to the parent's `self.epoch`. Nothing in `recording/` assigns either field again.
+  - So `software_stamp(at, origin)` (`notes.rs:959-968`) builds the same `CaptureStamp::software_arrival(epoch, at, origin)` the old inline call built.
+  - The raw owner's epoch now governs publication, which is what the frame intends.
+- **Call order is unchanged:** the interrupted check, then `service(at)`, then the stamp, then `publish`, with the same connection, input and `AuditionTrace::SoftwarePending(packet)`. The stamp is built after `service`, as before, and making it allocates nothing and changes no recorder state.
+- **Errors are propagated, not discarded:**
+  - The new failure, `Provenance`, goes through the same `map_err(preparation)?` as the other recorder calls.
+  - It can't happen in practice, because this owner is only ever built through `prepare_software`, which always sets `software_sources`.
+  - The success path is unchanged, so it adds nothing new to the real-time path.
+- **The feature is available everywhere this module compiles:** `lowering::mixed` is compiled only under `v2-mixed-app` (`lowering/mod.rs:46-47`). That feature enables `synth_engine_v2/mixed-transfer-rehearsal` (`Cargo.toml:50`), which is what gates the impl containing `software_stamp` (`notes.rs:906`). No new dependency or feature was added.
+- **Imports:** dropping `CaptureStamp` is correct. Nothing else in the app crate uses `CaptureStamp` or `software_arrival`.
+- **Struct, fees and serialization:** the struct layout, byte fees, take, trace and source IDs are unchanged, and nothing touches serialization.
+
+**What this resolves from the previous review**
+
+- **API surface:** `software_stamp` now has a real caller outside its crate (`recording.rs:200`), so its `pub` visibility is justified. That clears the earlier note that `pub(crate)` would have been enough.
+- **Compiled-minter wording:** the frame's corrected scope (`owned-stamp-consumer-frame.txt:22-26`) now matches what the test checks.
+
+**One non-blocking observation**
+
+`MixedRecording` keeps its own copy of the epoch, which it uses for the arm window and fences, while the recorder holds the epoch used to stamp publications. The two are the same value from the same argument and neither is ever reassigned, so nothing is wrong today. It does leave two copies that a later edit could let drift apart.

@@ -24,7 +24,7 @@ impl CopyContext {
         bindings: &CopyModelBindings<'_>,
     ) -> Result<Vec<ModGridDefinition>, CopyModelError> {
         bindings.check_plan(self)?;
-        let source = &self.source.document().data().mod_grids;
+        let source = &self.source.project()?.data().mod_grids;
         let generated = source
             .iter()
             .filter(|grid| self.closure.contains(grid.data().id))

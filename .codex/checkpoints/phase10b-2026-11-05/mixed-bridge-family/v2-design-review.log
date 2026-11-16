@@ -1,0 +1,51 @@
+I read both files in full and checked the frame against the code myself. Two blocking defects remain. Most of the six initial findings are resolved, but continuation ownership still has a gap, and the frame's ledger claim does not hold against the current code. I made no edits and delegated nothing.
+
+## Status of the six initial findings
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | Queue sized only after it exists | **Resolved.** There is now a size-only quote before `HeapRb::new`, a check of the real queue before `split`, and pricing for `split`'s own allocation. The nine adapters listed match the nine `MixedTransferQueue` impls. ringbuf 0.5.1's cache-padded layout (`rb/shared.rs:51-57`, `:159-160`) is described correctly. |
+| 2 | Ownership moves at reset commit | **Resolved.** The F/G/X split matches `commit_reset`: the original lanes stay with the live bridge, the successor's lanes are dropped at commit, the pending-command and handle tables move into the retired control, the old bridge's boundary-clock reference is dropped, and the extra successor halt-flag reference is stored in the retired control. |
+| 3 | No finite up-front budget | **Resolved.** Grants are taken per operation, and the evidence now requires two retired generations held at once. |
+| 4 | No getter covers the reset seal; failures had nowhere to go | **Resolved.** New lifecycle-aware getters are required, and failures fall into the three outcome categories (a), (b) and (c). |
+| 5 | Joined teardown allocates its reports | **Resolved.** Report buffers are reserved before the join, the bounds match the actual buffers in `transfer.rs:2397-2490` and `bridge.rs:3726-3763` and `:3991-4031`, and reports keep their fee until dropped. |
+| 6 | Owners that are never collected | **Resolved for activation offers.** Orphaned offers and the swap at `hot.rs:978-980` are handled without releasing anything early. **Not resolved for continuation:** see blocker 1. |
+
+The frame does not narrow the lifecycle for offers or reset. It does not claim the initial-only getters are enough. It keeps the public group fence. It separates pre-fence component evidence from the actual whole-project PCM positive, which is still mandatory. It keeps this budget separate from `NativeFamilyOwners`.
+
+## Blocking defects
+
+### 1. Continuation install swaps state just like activation adoption, but has no rule for moving the fee
+- **What the code does.** Installation exchanges the audio renderer's state and partition with the packet's: `continuation/hot.rs:199-202` and `render/continuation.rs:182-189`. Collection then swaps the control's metadata with the prepared metadata and stores the old metadata in the packet (`continuation.rs:598-601`). So after a successful install, the retired packet holds the *old* state, and the new renderer state, partition and metadata are live in audio and control. This is the same pattern as the swap at `hot.rs:978-980`.
+- **Why it under-charges.** The frame spells out how the fee moves for offers (line 34) but gives no such rule for continuation (line 35). The frame's own rules would release the packet's fee when the retired packet is dropped:
+  - line 16: a returned report keeps its fee "until its actual cold destruction";
+  - line 17: each externally held owner "carries its own cold reservation".
+
+  The new live state would then be uncharged.
+- **Recovery has the same gap.** The host may destroy an installed packet without collecting it (`continuation.rs:622-678`). The packet's fee then ends while the new state stays in audio, and only later does recovery swap the metadata.
+- **The generation's own fee doesn't cover it.** That fee was priced on the plan at arm time, and a structural continuation can change the plan's size. Line 38 forbids any discount.
+
+### 2. "Existing Project RuntimeStorage is the real host ledger integration" is not backed by any ledger API that fits this lifecycle
+The existing API offers three kinds of reservation, and none fits:
+- **Program reservations.** At most 3 (`RuntimeProgramLimit`). A second Pending reservation is refused (`runtime_storage.rs:403-409`), as is any beyond the limit (`:410-413`). That cannot hold a live generation, two retired ones, a sealed successor and an unbounded number of offers and reports at once.
+- **Add-on reservations (`reserve_native`/`supplement`).** Each is tied to a program slot and keeps that slot alive (`:192-227`). Promotion refuses while any slot is Retiring (`:476-482`). So a long-held mixed fee on such a slot would block `NativeFamilyOwners` from promoting its next program, which ties this generic budget to that native ownership family's lifecycle.
+- **Diagnostic and confirmation reservations.** These are the only ones not tied to a program slot. But they are accounted as reader payloads: `programs_released()` (`:97-106`) treats their bytes as acceptable leftovers, so engine fees booked there could leak while a "programs released" check still passes.
+
+Two related gaps:
+- `synth_project_v2` reaches Core only as a dev-dependency (`Cargo.toml:35`), and the Project mixed fixture uses no `RuntimeStorage` today.
+- Core cannot import Project, yet line 12 says each allocating Core operation requires "an already-obtained grant". The frame never says what grant type those Core entry points accept.
+
+So the frame doesn't say which reservation kind each fee class (F/G/X/Q/U) uses, or whether a new loan API is intended. Every choice available to an implementer either narrows the lifecycle, ties the budget to `NativeFamilyOwners`, or books engine memory as diagnostics.
+
+## Non-blocking (optional detail)
+- **Activation preparation has no stated pre-construction quote.** `prepare_activation` and `prepare_loop_activation` build data-dependent intermediates (`mixed.rs:3754-3769`, `:3686-3727`, `:3831`). The existing staged quotes (`MixedHistoryStorageQuote::for_control`, `MixedSuffixStorageQuote::for_candidate`) look composable, so this is fillable. Similarly, continuation builds its proof before checking it against the allowance (`continuation.rs:385-399`). The frame should also say how the existing `metadata_allowance` relates to the new grants.
+- **One teardown allocation isn't named.** `held_handles()` builds its own `Vec`, which teardown then re-collects (`occurrence.rs:988-1003`, `transfer.rs:2468-2483`). The general "no uncontrolled `collect`" rule covers it, but only the snapshot path is named.
+- **Orphaned offers keep the old activation counter alive.** The offer's `ActivationCustody` keeps that counter's allocation alive after the generation is gone (`activation.rs:761-781`). The orphan-offer fee (U) must price that whole allocation; the full-alias rule implies this, but a test should check it.
+- **The persistent fee (F) has two parts that die at different times.** The pair's fade scratch is freed at `into_owners`; the lanes are freed at bridge join.
+- **ringbuf details for the queue factory:**
+  - `try_new` uses `try_reserve_exact` followed by `into_boxed_slice`, which can over-allocate or reallocate, so the check must compare actual capacity with the request;
+  - `new(0)` panics, so the factory must refuse zero;
+  - the `Arc` block's layout is a model, not a std guarantee, so it needs the physical test the frame already requires.
+- **Transfer serial.** To make outcome (b) fully unchanged, the frame could say preparation runs before `issue_transfer()` (`transfer.rs:1609`) as well, so a refused arm doesn't use up a serial.
+
+Stopping rule: blockers 1 and 2 are a fee-lifetime hole and an unsupported ledger claim, so the method cannot be accepted as written. Everything in the non-blocking list is implementation detail.

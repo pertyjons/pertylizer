@@ -1,0 +1,52 @@
+I found one blocking defect. The other items are needed before delivery or are optional. I read `return_set.rs`, `project_return_set.rs`, the `project.rs` export, the mixer fixture, and the `return_controls.rs`, `census.rs` and `reservations.rs` contracts, plus V1 `Song` and the report builder. I made no edits.
+
+## Acceptance blocker
+
+**1. The final report accepts a reordered return set, though this stage says it keeps source order.**
+- `return_set.rs:89-90` says the row order "is retained only as authored display/processing order". That makes return order a value this stage owns. The phase 10A mixer-join record also says authored native collection order is preserved.
+- But `emit_checked` (`return_set.rs:57-64`) only checks that the final returns are the same set, with the same bus-to-effects pairs. `retained` is a `BTreeMap`, so it doesn't record order. No report row is written for order when the pool has entries.
+- The test makes this worse. `project_return_set.rs:53-56` reverses `f.candidate.returns` and expects the report to finish with every row `Exact`. A later stage could reorder the returns and the report would still complete.
+- No downstream stage catches it either: the global-effects tests also accept reordered buses, and sends don't own return order.
+- Stable-ID coordinates are already tested separately: test 1 checks reports follow reordered IDs, and `return_controls` has its own reordering test. So this stage could keep the order and check `native[i]` against it, and treat a reversed set as a poisoning case.
+- If you decide instead that return order isn't an authored value, the doc comment is wrong and has to say so. As written, the code and its claim contradict each other.
+
+## Required before delivery (not code defects)
+
+**2. The new test file isn't registered in the JSON-feature driver.** `crate_boundary.rs:1925-2148` (`run_legacy_conversion_feature_controls`) lists every sibling stage, including `project_return_controls`, `project_sends` and `project_global_effects`. It has no entry for `project_return_set`, so its four tests never run under the JSON feature combinations. The plan already says the stage isn't delivered, so this blocks delivery, not this stage.
+
+## Optional improvements
+
+**3. Case 3 uses a `Song` that V1 itself rejects.** `project_return_set.rs:118` builds `song` as six nulls.
+- V1 `Song` (`synth_sequencer/src/song.rs:360-400`) needs fields 0-13 in sequence form, and `name` can't be null. So V1 rejects this input.
+- The test still expects a `SourceDefault` row (a claim about V1's default) anchored at `/song`. That contradicts the test's own name ("required_song_failure_never_fabricates_a_pool").
+- The anchor logic is fine. A 14- or 15-element sequence that V1 accepts would test the same branch honestly.
+
+**4. The empty-pool assertions are loose.** `project_return_set.rs:131-141` uses `any` on the path and reason only. It doesn't check:
+- the `/returns` destination;
+- the `v1_return_pool_empty_v1` policy;
+- that no conflicting row exists at that path.
+
+`SourceDefault` and `NativeDefault` also share one policy ID, so the test name's "policies are distinct" only holds for the reason.
+
+**5. Some stated or reachable cases have no control test.** The code handles each, but nothing tests:
+- an added or resurrected final owner: the plan lists it as a falsifier, and only `pop` is tested (the same length-check branch);
+- a `MissingIdentity` row (`{}` or `[]`), which maps to `InvalidIdentity`;
+- positional (array) return rows inside a sequence-form `Song`;
+- a changed `mix` value at the set level;
+- a stale-authority `AllocationContext` on an empty pool (only `BatchContext` is tested).
+
+**6. Small code points in `return_set.rs`:**
+- Line 124 uses a catch-all `_` that sends `MissingParent`, `InvalidParent` and the unreachable `MissingRequired` to `PoolParent`. Listing them explicitly would stop a future disposition from silently becoming `PoolParent`.
+- The `PoolParent` message at line 23 says "requires an admitted source song record", but the stage only checks the `Song` shape. Admission is left to the containing producer, as the doc says at line 91.
+- Nothing in the types enforces that the whole-root producer admits `Song` first. Consider requiring a typed admission witness when that producer lands.
+
+## Checked and correct
+
+- **Allocation check:** the original batch and allocation are checked first, before the pool lookup, so empty pools are covered. Tested with a foreign batch on an empty pool.
+- **No positional identity:** native IDs come only from reservations, and report coordinates are found by bus ID.
+- **Collisions:** every member of a collision group is omitted with one row-level omission. Later siblings are kept, and no winner is picked.
+- **Pool policies:** absent gives `SourceDefault` (matching V1's `#[serde(default)]`), invalid gives `NativeDefault`, and present-but-empty gives `Exact`. A short sequence-form `Song` anchors at the existing `/song` record.
+- **Missing or unreadable `Song`:** fails with `PoolParent` and builds nothing.
+- **Field limit:** too many fields in a record aborts preparation.
+- **Final checks:** a changed set, effects role, metadata, source or budget poisons the report, and effects and sends start empty for their later producers.
+- **Export:** `pub use return_set::*` exposes only the error, the prepared set, the trace (whose fields are private) and the function.

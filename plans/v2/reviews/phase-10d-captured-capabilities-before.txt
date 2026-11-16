@@ -1,0 +1,24 @@
+   Compiling synth_project_v2 v0.1.0 (/tmp/pertylizer-10d-completion/resource-source-probe/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.20s
+     Running tests/standalone_sampler_nodes.rs (target/debug/build/synth_project_v2/869eed8ba82dcd8d/out/standalone_sampler_nodes-869eed8ba82dcd8d)
+
+running 1 test
+test captured_report_controls::captured_samplers_name_playback_differences_without_claiming_project_hydration ... FAILED
+
+failures:
+
+---- captured_report_controls::captured_samplers_name_playback_differences_without_claiming_project_hydration stdout ----
+
+thread 'captured_report_controls::captured_samplers_name_playback_differences_without_claiming_project_hydration' (888624) panicked at crates/synth_project_v2/tests/support/captured_standalone_report_controls.rs:624:17:
+assertion `left == right` failed: Forward Sustain 0: v1_sampler_execution
+  left: false
+ right: true
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    captured_report_controls::captured_samplers_name_playback_differences_without_claiming_project_hydration
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 23 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --test standalone_sampler_nodes`

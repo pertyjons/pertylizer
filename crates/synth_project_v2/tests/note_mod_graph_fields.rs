@@ -122,6 +122,10 @@ fn mod_cases() -> BTreeMap<String, Value> {
             json!({"audio_tap":{"source":{"track_source_channel":{"track":"200","position":"pre_fader"}}}}),
         ),
         (
+            "mod.audio_tap.master",
+            json!({"audio_tap":{"source":{"point":{"owner":{"bus":"300"},"position":"pre_fader"}}}}),
+        ),
+        (
             "mod.target",
             json!({"target":{"target":{"relative":"this_track_pitch"},"amount":-12.5,"combine":"add"}}),
         ),

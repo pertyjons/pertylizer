@@ -1,0 +1,141 @@
+--- .codex/checkpoints/phase10b-2026-11-05/whole-project-before-owned-patch.rs.txt
++++ crates/synth_project_v2/tests/support/owned_patch.rs
+@@ -31,7 +31,7 @@
+         AllocationMode, InstrumentInstance, InstrumentTrack, Oversampling, StealingStrategy, Track,
+     },
+     graph::{GraphDefinition, NodeDefinition},
+-    identity::{GraphId, NodeId, NoteId, PersistentId, ProjectNamespace},
++    identity::{GraphId, InstrumentId, NodeId, NoteId, PersistentId, ProjectNamespace},
+     identity_table::EntityIdentity,
+     note_clock::NoteClockSegmentCount,
+     note_sources::NoteSourceCount,
+@@ -49,6 +49,8 @@
+ mod effects;
+ #[path = "owned_patch_modulation.rs"]
+ mod modulation;
++#[path = "owned_patch_project_graph.rs"]
++pub(super) mod project_graph;
+ #[path = "owned_patch_sources.rs"]
+ mod sources;
+ #[path = "owned_patch_timing_sites.rs"]
+@@ -117,6 +119,20 @@
+ }
+ #[derive(Debug, Error)]
+ pub enum Fault {
++    #[error("native project IR assembly failed: {0}")]
++    ProjectGraph(&'static str),
++    #[error(transparent)]
++    SnapshotStorage(#[from] synth_project_v2::snapshot_storage::SnapshotStorageError),
++    #[error("project authored PCM payload upper bound requires {required:?}, limit {limit:?}")]
++    ProjectPcmUpperBound {
++        required: PreparedBytes,
++        limit: PreparedBytes,
++    },
++    #[error("project decoded PCM requires {required:?}, limit {limit:?}")]
++    ProjectPcmLimit {
++        required: PreparedBytes,
++        limit: PreparedBytes,
++    },
+     #[error(transparent)]
+     Quantity(#[from] synth_engine_v2::quantities::QuantityError),
+     #[error(transparent)]
+@@ -131,6 +147,8 @@
+     SampleStorage(#[from] synth_engine_v2::sample::SampleStorageError),
+     #[error(transparent)]
+     Ir(#[from] synth_engine_v2::ir::IrError),
++    #[error(transparent)]
++    VoiceGroup(#[from] synth_engine_v2::ir::VoiceGroupError),
+     #[error(transparent)]
+     Tempo(#[from] synth_engine_v2::tempo::TempoError),
+     #[error(transparent)]
+@@ -830,6 +848,10 @@
+         namespace: data.allocation.namespace(),
+         field: "missing instance",
+     })?;
++    bind_instance(snapshot, id)
++}
++fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Binding<'_>> {
++    let data = snapshot.document().data();
+     let instance = data
+         .instruments
+         .iter()
+@@ -1206,6 +1228,45 @@
+             snapshot, binding, host, limits, policy, ownership,
+         );
+     }
++    let ready = lower_graph_ir(snapshot, binding, host, limits, policy, ownership)?;
++    #[cfg(test)]
++    core_storage::hooks::core_entry();
++    let plan = compile_core(&ready.ir, &RenderConfig::new(host)).into_plan()?;
++    let target = plan
++        .resolve_note(ready.gate)
++        .ok_or_else(|| unsupported(ready.gate_source, "compiled note address"))?;
++    Ok(GraphProduct {
++        plan,
++        target,
++        authored: ready.authored,
++        derived: ready.derived,
++        lowered_nodes: ready.lowered_nodes,
++        lowered_edges: ready.lowered_edges,
++        modulations: ready.modulations,
++        dispositions: ready.dispositions,
++    })
++}
++
++/// Canonical IR and metadata before any Core compiler or renderer is constructed.
++struct GraphIrProduct {
++    ir: GraphIr,
++    gate: CoreNode,
++    gate_source: NodeId,
++    authored: NativeBindings<NodeId, CoreNode>,
++    derived: NativeBindings<DerivedNodeIdentity, CoreNode>,
++    lowered_nodes: Vec<IrNode>,
++    lowered_edges: Vec<synth_engine_v2::ir::IrEdge>,
++    modulations: Vec<LoweredModulation>,
++    dispositions: Vec<Disposition>,
++}
++fn lower_graph_ir(
++    snapshot: &ProjectSnapshot,
++    binding: &Binding<'_>,
++    host: HostProfile,
++    limits: &NativeLimits,
++    policy: MixPolicy,
++    ownership: VoiceOwnership,
++) -> Result<GraphIrProduct> {
+     let data = snapshot.document().data();
+     let instance = binding.instance;
+     let graph = &instance.patch.graph;
+@@ -1520,9 +1581,6 @@
+             .build(),
+     )?;
+     core_quote.check_graph(&ir)?;
+-    #[cfg(test)]
+-    core_storage::hooks::core_entry();
+-    let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;
+     let mut lowered_nodes = source_storage::reserve(graph_quote.node_entries(), "lowered nodes")?;
+     for node in ir.nodes() {
+         source_storage::push(&mut lowered_nodes, *node, "lowered nodes")?;
+@@ -1550,9 +1608,6 @@
+     for route in &routes {
+         matrices.insert(route.matrix)?;
+     }
+-    let target = plan
+-        .resolve_note(gate_address)
+-        .ok_or_else(|| unsupported(gate, "compiled note address"))?;
+     let mut dispositions =
+         source_storage::reserve(graph_quote.disposition_entries(), "graph dispositions")?;
+     source_storage::push(
+@@ -1588,9 +1643,10 @@
+             "graph dispositions",
+         )?;
+     }
+-    Ok(GraphProduct {
+-        plan,
+-        target,
++    Ok(GraphIrProduct {
++        ir,
++        gate: gate_address,
++        gate_source: gate,
+         authored,
+         derived,
+         lowered_nodes,

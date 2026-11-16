@@ -1,0 +1,19 @@
+--- pre-slice/stream
++++ current/stream
+@@ -90,11 +90,11 @@
+     MixedTransferTeardown,
+ };
+ pub use mixed::{
+-    MixedEffectiveTimeError, MixedEffectiveTiming, MixedHistoryCandidate, MixedHistoryPrepareError,
+-    MixedHistoryStorageQuote, MixedInitialPrepareError, MixedInitialStorageQuote,
+-    MixedJoinedPrepared, MixedJoinedStream, MixedStampPrepareError, MixedStampStorageQuote,
+-    MixedStampedCandidate, MixedStreamAudio, MixedStreamControl, MixedStreamOpenError,
+-    MixedStreamStorageQuote, MixedSuffixCandidate, MixedSuffixPrepareError,
++    MixedArmStorageQuote, MixedEffectiveTimeError, MixedEffectiveTiming, MixedHistoryCandidate,
++    MixedHistoryPrepareError, MixedHistoryStorageQuote, MixedInitialPrepareError,
++    MixedInitialStorageQuote, MixedJoinedPrepared, MixedJoinedStream, MixedStampPrepareError,
++    MixedStampStorageQuote, MixedStampedCandidate, MixedStreamAudio, MixedStreamControl,
++    MixedStreamOpenError, MixedStreamStorageQuote, MixedSuffixCandidate, MixedSuffixPrepareError,
+     MixedSuffixStorageQuote,
+ };
+ 

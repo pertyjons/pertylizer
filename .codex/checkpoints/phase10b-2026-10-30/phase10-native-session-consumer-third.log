@@ -1,0 +1,11 @@
+   Compiling synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 3.75s
+     Running tests/sampler_runtime_bridge.rs (target/debug/deps/sampler_runtime_bridge-5d084f43cd0d8882)
+
+running 3 tests
+test owned_patch::pcm::tests::native_session_grant_byte_refusal_precedes_owned_native_construction ... ok
+test owned_patch::pcm::tests::native_session_foreign_grant_returns_both_original_owners_without_preparation ... ok
+test owned_patch::pcm::tests::native_session_uses_the_same_ledger_and_actual_shared_plan_until_cold_drop ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 139 filtered out; finished in 0.00s
+

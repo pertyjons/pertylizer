@@ -1,0 +1,12 @@
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+warning: unused import: `Ring`
+  --> crates/pertylizer/src/lowering/mixed/mod.rs:59:21
+   |
+59 | use queue::{Reader, Ring, Writer};
+   |                     ^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+error: `pertylizer` (lib) generated 1 warning (run `cargo fix --lib -p pertylizer` to apply 1 suggestion)
+error: warnings are denied by `build.warnings` configuration

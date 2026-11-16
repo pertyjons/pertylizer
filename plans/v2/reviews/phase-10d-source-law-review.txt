@@ -1,0 +1,39 @@
+I found one blocking defect, in scope 4. Scopes 1–3 discriminate wrong behaviour. I read the code only; I ran nothing and did not rely on the receipt for any conclusion.
+
+## Blocking
+
+**D1. Scope 4's "event-source ownership" check can't fail with this fixture (`source_law.rs:309-335`).**
+- `pattern_input` (`tests.rs:968-972`) has no `song.tracks`, arrangement or placements. So there is nothing that `note.track` could wrongly bind to.
+- Placement owns routing (`phase-10d-project-converter-work.md:184`), so a wrong `note.track` would show up as a binding to an existing track.
+- **Falsifier:** a converter that binds `note.track = N` to the track with id N when it exists, and ignores it otherwise, passes all four raw cases (null/0/7/object). Every document and digest stays equal to the baseline.
+- The lane and note-identity parts are discriminated: track 0 and 7 against an explicit lane 3 would change the document.
+- The test name (`…_or_native_ownership`) and the declared scope still claim more than the fixture can prove. Either narrow the claim, or add a fixture that contains a candidate owner track.
+
+## Checked, no blocking defect
+
+**Scope 1 (category).** V1 truth matches:
+- `InstrumentCategory::from_u8` maps 1..7 to names and everything else to Uncategorized (`synth_osc_protocol/src/lib.rs:169-180`).
+- `#[serde(default)] category: u8` (`patch.rs:789-790`) feeds `project_apply.rs:983`.
+
+The test's `names` table is written out by hand, not taken from the converter's `category()` (`instrument_controls.rs:395-406`). It checks the native document value for all 256 codes under both versions, plus `original`, `native_json` and SourceType.
+- **Missing:** SourceDefault, no original, no Omitted row.
+- **Invalid (256 / "keys" / null / object):** InvalidValue plus NativeDefault. These `native_json` values are resolved from the real document (`report.rs:1559-1563`), so they are backed by the document, not a mirror.
+
+**Scope 2 (color).** The expected RGBA values match `parse_color` (`saved_metadata.rs:286-297`): trim, strip `#`, six/eight hex digits, alpha 255 by default. The four dispositions match `patch_metadata::color` (`patch_metadata.rs:313-326`): absent → SourceDefault, null → Exact, rejected → NativeAbsence, valid → SourceType. The test checks the actual destination (including the `/patch/metadata/color` mapping), the native value, the reason, the presence or absence of InvalidValue, and the DependentOmission child.
+
+**Scope 3 (counters).** The only read paths emit SourceIgnored (`root_fields.rs:107-118`, `patterns.rs:527-531`). The baseline omits all seven fields, so "no loss row when absent" is actually tested. The native allocation state is one namespace plus a high-water mark (`identity.rs:338-341`) inside the compared document (`document.rs:640`). Feeding any counter into allocation would therefore shift IDs or the high-water mark even when the fixture has no entities of that kind.
+
+## Non-blocking
+1. **Lane 3 is never positively asserted to survive into the native document (`source_law.rs:313`).** If lane conversion were also broken, only the track=7 case would catch a track-as-lane bug.
+2. **The color raw-original check (`:221-229`) is a separate `any`, not tied to the destination/reason row.** For rejected input the original may sit only on the InvalidValue row.
+3. **The invalid-category cases don't check the raw original, the destination, or the object's DependentOmission child.** Scope 1 doesn't declare these.
+4. **`u32::MAX` doesn't fit two of the counters.** `next_track_id` and `next_return_bus_id` are u16 (`saved_legacy_project/source.rs:112,114`), so the value is out of range there rather than "max"; V1 would refuse to load such a file. The scope makes no V1-parity claim, so this is only imprecise wording.
+5. **Lines `:191-205` are longer than the line limit.** They are inside an `assert!`, where rustfmt silently gives up. So "formatting clean" is technically true, but those lines were not formatted.
+6. **The counter and track tests compare only `document()`.** They don't compare `assets` or `instrument_outputs` (`complete.rs:96-101`). This is harmless for a fixture with no instruments.
+
+## Not inspected
+- How a RejectedSource origin turns into the InvalidValue and DependentOmission rows (I relied on the tests asserting them).
+- Any difference between V1 1.0 and 1.1 in which category or color fields exist.
+- The template-metadata category path (`template_metadata.rs:122`).
+- The text of the project-source-fields register.
+- `assets` and `instrument_outputs` equality.

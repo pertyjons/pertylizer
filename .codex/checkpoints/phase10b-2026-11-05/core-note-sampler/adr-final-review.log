@@ -1,0 +1,8 @@
+I found no remaining defects in this correction.
+
+- **The false claim is gone.** `ADR-0026-minimum-sample-map-and-zone-model.md:279` now reads "An envelope plus `NoteSampler`, or two `NoteSampler` nodes in one connected island, still refuses as `AmbiguousNoteScope`." The phrase "in one scope", which the focused review flagged, no longer appears.
+- **It matches the code.** `ir/resources.rs:213-239` groups nodes into islands only through cables and modulations within the same scope (lines 229-231), and refusal follows those islands. The island qualifier sits at the end of both clauses, so it covers the envelope-plus-`NoteSampler` case as well as the two-`NoteSampler` case. That is what the code does.
+- **The ADR is consistent with itself.** Lines 273, 278 and 279 all say "connected island" now.
+- **It matches the spec.** In SOUND-INV-026's direct note address paragraph (`spec-sound-core-render-contract.md:1257-1266`), the sampler is "the sole playable node in its connected voice island; two playable nodes still refuse." The ADR now says the same thing.
+
+Outside this correction: "scope" still appears in the original Phase 6 text, at ADR lines 96, 132, 137 and the stopping rule at 383 ("a second address in a scope"). Those lines are older content that the focused review did not cite, and I did not review them here.

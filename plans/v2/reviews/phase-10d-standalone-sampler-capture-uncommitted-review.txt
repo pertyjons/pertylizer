@@ -1,0 +1,47 @@
+I found one defect that blocks acceptance. It is a false claim in the plan document, not a safety hole. Everything else in the declared scope checks out. I made no edits and delegated nothing.
+
+## Defect
+
+**The plan says the export is rejected "before staging", but the code only pre-checks the member count.**
+
+- **Claim:** `plans/v2/phase-10d-standalone-sampler-capture-work.md:54-55` says "Reject before staging if remaining allowances cannot admit the supplied export." The focused design review relied on this, citing "Line 55 also requires a pre-check of the remaining allowances", as part of why it judged the byte-ordering issue resolved.
+- **Code:** In `standalone_capture.rs:33-37`, the only up-front check is `SourceCaptureBuilder::bundle(expected = export member count, remaining)`, which compares member count against `remaining.members` (`capture.rs:381`). Names, payload bytes, values and pointers are only checked one member at a time during the replay loop (`standalone_capture.rs:43-50` → `capture.rs:442-443, 480-481`).
+- **Impact:** If an export goes over the remaining name, payload, value or pointer allowance, the fresh builder first copies, indexes and hashes members (`Arc::from(bytes)`, `JsonIndex::decode`, `Sha256`) until one is refused. The budget is never bypassed: each member is charged before it is copied, and nothing is returned on failure. But the stated "reject before staging" does not hold, and under the stopping rule a false claim blocks acceptance.
+- **Fix, either way:**
+  - Pre-sum the export's name cost (including the extra `project` charge for the primary), its payload bytes, and its value and pointer counts, and compare them with `remaining` before building anything.
+  - Or reword lines 54-55 to describe the per-member charge-before-copy behaviour that actually exists.
+
+## Checked and sound
+
+- **Source authority, no fabricated project:**
+  - `from_library_export` only accepts a completed `ProjectBundle` whose primary is a project (`standalone_capture.rs:27-31`). Tests show both a plain capture and a standalone capture are refused.
+  - The replayed export decodes its own original `project.json` through `decode_bytes` and project dispatch.
+  - The standalone primary goes only through `decode_standalone_bytes`. It refuses non-object roots and roots carrying `file_type` or `format`. Real V1 `Patch` and `GroupTemplate` (`crates/pertylizer/src/patch.rs:72`, `:278`) have neither field.
+- **Reusing a standalone capture elsewhere:** `StandaloneSamplerCapture::source()` can now be fed into existing project consumers, but each one refuses it:
+  - the project census (`census.rs:261`);
+  - project reports (`report.rs:893`);
+  - library staging (the new `sample_library.rs:231` check, which also covers `convert_sample_library`);
+  - Sampler node conversion, which requires `Arc::ptr_eq` with library-derived bindings (`sampler/nodes.rs:233`).
+- **Byte and manifest checks before allocation:** `decode_standalone_bytes` runs `check_bytes` (length plus `check_manifest`) before `Arc::from` (`source.rs:159-160`). In `admit`, the name and payload charges come before `capture_payload` (`capture.rs:442-443`).
+- **Depth:** Both primaries use `min(primary.depth, capture.depth)` (`capture.rs:496-499`), and `metadata.json` uses `limits.depth`. The depth-1 controls cover both the standalone primary and the export's supporting JSON.
+- **Cumulative counters:** `remaining_limits` subtracts the committed members, names, payload, values and pointers with checked arithmetic. Byte and depth limits for each primary stay independent, as the plan says. The exact and one-below counts in the test match my own arithmetic: 7 values, and pointer bytes of 8+10+8+2.
+- **Exact replay and aliases:**
+  - Ordinals are contiguous admission indexes (`capture.rs:473`), so sorting by ordinal and readmitting reproduces them.
+  - Logical `project` can only have come from physical `project.json` (`capture.rs:405-411`).
+  - Bytes, digests, kinds, the `source` blob in the export, and both alias members are preserved. Alias staging still omits both members without picking a winner.
+- **Old project behaviour is unchanged:**
+  - Plain captures still add no extra name charge and justify no missing members.
+  - Bundles still charge both `project.json` and `project`.
+  - `is_bundle` is true only for `ProjectBundle`.
+  - The census skip still resolves to `project` for project captures.
+  - The poisoning, `Duplicate` and `Incomplete` paths are the same.
+- **Coordinate separation:** Coordinates and bindings are tied to the `Arc` they came from. Tests confirm that the standalone capture, the replayed export and the original export never accept each other's coordinates or bindings, and that the standalone capture justifies no missing `metadata.json` or wave.
+- **Library and map test coverage:** Both root kinds run through real WAV plus metadata conversion, map preparation and `verify_sampling` against the export, and resolving through the wrong capture is refused.
+- **Plan document claims:**
+  - The existing `MissingSamplerResources` and `StandaloneCaptureRequired` guards are untouched.
+  - The text no longer claims node or report joins, parity, or any version, manifest or shipping change.
+  - The `Patch.version` wording correction is applied.
+  - The rule against unwrap/expect in production code is respected.
+- **Optional, not blocking:**
+  - The one-below budget and depth controls only assert `is_err()`. Matching `CaptureError::Budget` (or the depth error) would prove each one fails for the intended reason.
+  - The plan document has a double blank line at lines 108-109.

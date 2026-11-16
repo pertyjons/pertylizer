@@ -1,0 +1,50 @@
+I found one low-severity defect, a test coverage gap. The repaired successor logic itself is correct. I only read the code and ran nothing, so I can't confirm the 9 tests pass or the golden comparison matches.
+
+## Defect
+
+**1. The "multi-target Delay alias" control only checks the first target. (low, coverage)**
+
+`phase-10d-work.md` says the controls cover "multi-target Delay aliases". The only alias history control, `{"TIME":null,"Time":0.75,"time":0.375}` (`parameter_objects.rs:275-280`), filters rows to `/delay/time_left` only (`:292`).
+
+- `time_right` has its own history in that input: 0.5 → 0.75 → 0.375. None of it is asserted.
+- So a regression that indexes successors only for the first field of a multi-field event would still pass. Examples: an early `break`, or keying successors per event instead of per `(event, field)`.
+- No control covers an alias that is only partly superseded. In `{"TIME":0.75,"time_left":0.2}`, `TIME` should get a key-order row for `time_left` and an `exact` row for `time_right`.
+- The three-key cases also never assert that the final key gets `exact`, or what the final native value is. Only the version 2 golden pins a final `exact`, and only for a two-key history.
+
+The code is correct for these cases today: `register` runs for every field of every write (`parameter_object.rs:333-348`). The gap is that the documented claim is not falsifiable by the current test.
+
+## Checked and correct
+
+- **Successor indexing:**
+  - The reverse pass keeps the latest later write per native field. Each `(event index, field)` maps to the JSON written by the next write to that field, never by value comparison.
+  - Both passes enumerate the same `self.events`, so the indices match.
+  - Unknown fields and ignored foreign sample-id values are not writes and are correctly not registered.
+  - Within one event no field repeats: the Delay `Time` alias writes `time_left` and `time_right`, and MSEG slot clamping writes one field.
+- **Every write is preserved:**
+  - Applied writes register `native_json()`, the value after that write (`native_values.rs:402`). Invalid restores register `RestoredField.json`, the value after the restore (`:240`). So `before_json`/`after_json` are true intermediate values, with the same native number spelling on both sides.
+  - Equal writes, such as `false` → `false` or a restored default followed by another invalid restore, still produce a `source_key_order` row.
+  - An A-to-B-to-A history gives two rows (A→B and B→A). Only the last write can be `exact`.
+- **No overwritten write is labelled `exact`:** `exact` needs both no normalization and no successor (`parameter_object.rs:468-486`). Nothing changes a field after its last write: `write_field` replaces one pointer and `finish` returns `self.native` unchanged. So the last write is the final value.
+- **Alias targets:**
+  - `restore_defaults` restores every target of a parameter (`native_values.rs:229-243`).
+  - A partly superseded alias gets key-order rows only for the fields that were overwritten.
+- **Source-default distinctions:**
+  - A missing `parameters` object or `{}` gives `source_default` rows.
+  - A wrong-shaped object gives `native_default` value changes whose `after_json` is the final node field. Nothing was written, so that is the default.
+  - Fields that were written are left out of the defaults through `touched`, which includes fields written by overwritten events.
+- **V1/V2 wire behaviour:**
+  - `new` still writes version 1 and refuses `ValueChange` before anything else, which poisons the builder.
+  - The version 2 golden `v1_report_export_v2.json` matches the code for `{"LIMIT":null,"limit":false}`:
+    - `LIMIT` gets a `native_default` row (null → true) and a `source_key_order` row (true → false).
+    - `limit` gets `exact`.
+    - The four untouched fields get `source_default` rows.
+    - There is one `unqualified` row.
+- **Docs:** the contract text in `phase-10d-report-export-v2.md:54-56` now matches the code: no `exact` row for any overwritten assignment, including equal writes, and the immediate successor value is recorded. The cross-field value-comparison rule the previous focused review flagged has been removed.
+- **Expanded `decoded_v1_key_order_and_shadowed_values_are_reported`:**
+  - The BTreeMap order of `LIMIT`/`Limit`/`limit`, `MODE`/`Mode`/`mode` and `TIME`/`Time`/`time` is upper-case first, as assumed.
+  - The expected before/after pairs match the producer's results.
+  - Each overwritten key is checked for exactly one key-order row and no `exact` row on that field.
+- **CLAUDE.md invariants:**
+  - No `unwrap`/`expect` in production code.
+  - The event index is internal ordering only, not persisted identity.
+  - The 9 test names in `crate_boundary.rs` match the 9 tests in `parameter_objects.rs`.

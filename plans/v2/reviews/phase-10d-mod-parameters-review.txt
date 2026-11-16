@@ -1,0 +1,22 @@
+I found one defect in the declared Mod Grid scalar scope; the other falsifiers you listed hold. I read the code only and ran nothing (this session has only Read/Grep/Glob), so whether the five tests pass is not something I checked.
+
+## Defect
+
+**1. The public `convert_mod_grid_parameters` cannot handle a missing `params` element in a positional record that V1 accepts. It aborts with `Location` instead of applying source defaults.**
+
+- **Where:** `crates/synth_project_v2/src/conversion/parameter_object.rs:154-165` always passes `positional_owner: None`. Then `convert_with_values` (`:284-298`) computes `missing_positional = raw.is_none() && !source.missing_member(&path)`. `missing_member` (`source.rs:155`) is true only when the parent is an object, so a missing array element reaches `positional_owner.ok_or(ParameterObjectError::Location)`.
+- **V1 behavior:** `ModuleNode` (`synth_sequencer/src/mod_grid.rs:90`) is a plain derived struct. Inside the externally tagged `ModNodeConfig::Module`, serde_derive's sequence visitor uses the field default for a missing `#[serde(default)] params` element. So `{"Module":["lfo"]}` loads in V1 with empty params, meaning constructor defaults.
+- **Why it matters:** a future parent has no way to express "the params member is a missing positional element of this record". It must either abort the whole conversion or invent a coordinate. That is the contract hole the "real source coordinates" falsifier targets, and the earlier transport and section repairs in the work record treat short positional parents as required coverage.
+- **Repair shape:** mirror `convert_module_parameters`. Let the caller pass the containing record, validate it as a `ModuleNode` sequence, and report `SourceDefault` at that record's anchor. Add a short-positional control using the actual `ModuleNode` decoder.
+
+## What holds
+
+- **Lookup:** exact `type_id` only (`catalogue.rs:292`), which matches V1's runtime rule `descriptor.parameters.find(|p| p.type_id == *type_id)` (`pertylizer/src/mod_grid_build.rs:119`). The `"RATE"` control pins the case-mismatch miss.
+- **Decoding:** `decode_mod_grid` uses the same `serde_json` f32 path as V1's `BTreeMap<String, f32>`. Neither `Song` nor `ProjectFile` buffers through untagged or flattened content, so `arbitrary_precision` and `float_roundtrip` affect both sides the same way. Underflow goes to 0, `1e100` goes to infinity in both, and `1e400` is rejected by both. Infinity then goes through the existing nonfinite refusal and setter/default chain.
+- **Non-numeric values:** Boolean, string, `sample_id` object, `null` and array values become `Invalid` and get reported native defaults, with no choice fallback.
+- **Member limit:** the raw member count is checked before `NativeModuleValues::new` and before any key lookup.
+- **Report destination:** `prepare_destination` finds the final grid and node by ID, requires `ModGridConfig::Module`, and compares the full definition before building `SnapshotField` paths. It runs before `binds_source`/`binds_catalogue`, and any failure goes through `report.reject`.
+- **Test case coverage:** cases 0, 1, 2, 3 and 7 cover the removed node, the changed value, equal IDs moved into a DSP graph, the foreign capture, and a non-module node. Cases 4–6 cover the three budget failures; the native-capture and native-index budgets are spent lazily, so those cases test something real.
+- **Other constraints:** no report wire change (only new policy strings, with no registry to update), no persisted format change, no `unsafe`, and no new shipping dependency. `synth_sequencer` stays a dev-dependency, and the allowlist entry and the five driver test names match the file.
+- **Legacy behavior:** after the refactor, Patch and GlobalEffect still use the same lookups, the `binds_node` check, the `NodeField` destination, the numeric policy and the ignored-global classification.
+- **Resource-bearing modules:** Sampler, Script, AudioScript and ModMatrix fail in `convert_native_parameters` (`native_parameters.rs:148`), so this scalar path never builds them.

@@ -1,0 +1,25 @@
+I found three defects: one report label is wrong, one disposition from the frame isn't emitted, and the tests leave several new paths unexercised. The project wrappers behave the same as before (checks, error variants, policy and capability strings, paths, and the owner of the unqualified rows), and the Serde matrix inventory matches the file's 15 tests. I read the code only; I didn't run any gate or test.
+
+### 1. Standalone settings rows carry the project-file policy ID
+`patch_settings.rs:321`: `BoundSettings::emit_rows` hardcodes `PolicyId "v1_embedded_patch_settings_and_order_v1"` and is shared by both wrappers. Every standalone preview and insert-order row with a `Normalized` disposition therefore names a policy for a patch embedded in a project file.
+
+The outputs kernel already avoids this. It takes the admission string as a parameter (`outputs.rs:163` vs `:295`), and the test at `standalone_conversion_report.rs:1240-1244` checks that the project string is absent from the standalone report.
+
+The frame (lines 301-306) treats the standalone patch-load surface as distinct: `apply_global = false`, the GUI restores effect order and `session::apply_patch` doesn't. A report row that names the wrong source surface is a false source-context claim, which is one of the frame's blocking conditions.
+
+The fix belongs in the shared kernel: pass the policy ID in, as `emit_rows` already does for admission. The project bytes must stay unchanged.
+
+### 2. `settings.bpm` gets no "tempo not materialized" qualification
+The frame table (line 322) says to report a present value as omitted, then "qualify that standalone tempo is not materialized, including the known constructor default when relevant".
+
+`prepare_settings` (`patch_settings.rs:497-506`) emits only `Omitted { SourceIgnored }` for a present `bpm`, which is the project law. It emits nothing when `settings` is missing entirely, even though the design review records that this case defaults to `Some(120)` (`phase-10d-standalone-construction-design-review.txt:54`). The standalone path adds no `Unqualified` row.
+
+If this is meant for the later constructor, neither the code nor the plan says so. Otherwise the kernel the frame assigns to "settings" drops a required disposition without saying so.
+
+### 3. Test gaps in the new scope
+- **Settings report failures are never exercised.** No test makes `ConvertedStandalonePatchSettings::emit_report` fail and then checks that `finish()` fails. Unexercised failures include a foreign report source, a package whose `preview_octave` or `insert_order` differs, a changed effect set, and a template target. Every settings emission in the four new tests succeeds, so failure poisoning (in scope) is checked only on the outputs side.
+- **No test hands either standalone `apply_to` a foreign graph pair.** `ConvertedStandalonePatchSettings::apply_to` is never called with a mismatch. The outputs negative case (`:1214-1216`) clears the nodes, which trips the graph-equality check rather than the voice/effects pair check in `matches_graphs`.
+- **The source-kind and root-scope guards in `bind_standalone_outputs` are untested** (`outputs.rs:304-306`). `analyze_source_voice_outputs` accepts any source kind and scope (`output_source.rs:177`), so these guards are the only barrier. No test uses a `GroupTemplate` source or a non-root scope.
+- **A test name overstates its coverage.** `standalone_settings_defaults_limits_and_foreign_graphs_are_explicit` checks a foreign source document at `bind_graph` (`:1149-1155`), not a foreign graph pair.
+- **The ignored-globals assertions are weak.** `:935-948` checks only `entry.original().is_some()` for `master_volume`, `glide_time`, `bpm` and `canvas_size`. The frame requires the exact original source for audit (e.g. `Some("0.2")`). The same test also skips the `/settings/extra` UnknownField row and the destination of the exact insert-order row 0 (`/content/instrument/channel/insert_order/0`).
+- **Only one output case is covered.** Both output tests use a single mono patch: no stereo split, no omitted selector, no repaired-row capability. Nothing checks that those capability rows bind to the standalone voice graph owner at `/content/instrument` paths.

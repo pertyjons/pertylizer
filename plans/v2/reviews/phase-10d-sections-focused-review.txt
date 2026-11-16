@@ -1,0 +1,34 @@
+I found no blocking defects. All six prior findings are fixed, and one new non-blocking test-claim problem remains. I only read the files; I didn't run anything or assume any test passes.
+
+## Prior findings: all fixed
+1. **Entity row vs. test 1.** The code at `sections.rs:68-73` emits `Exact { Entity }` and `fields.rs:126-133` adds a `SourceType` row at `/transport/sections/{i}/id`. Test 1 (`project_sections.rs:101-108`) now expects exactly these two rows. Fixed.
+2. **`InvalidValue` vs. `InvalidTopology`.** `draft()` (`sections.rs:142-153`) now returns `InvalidValue` when kind, start or length can't be read. It returns `InvalidTopology` only for zero length (`SectionLength::try_from` fails only on zero) and for an overflowing end. Test 3 pins all six reasons, including the separate `"future"` case. Invalid owners still map to `InvalidTopology`, the same as `track_set.rs`, `return_set.rs` and `instrument_set.rs`. Fixed.
+3. **Color parent row.** `fields.rs:80-92` gives `SourceType` when 3 channels are valid, `SourceRepair` for 1–2 and `NativeDefault` for 0. The per-channel rows are still emitted in every case. Test 2 pins both the partial case (`[1,142,3,255]`, `SourceRepair`) and the all-invalid case (chorus palette, `NativeDefault`). Fixed.
+4. **Section-record limit before filtering.** Test 5 (`:389-405`) puts a 7-field section record on an ambiguous owner and on an invalid-identity owner (`id: null`, which `census.rs:383` marks `InvalidIdentity`), and pins `Record(Limit)`. Fixed.
+5. **Weak pins.** The stale case now pins `Reservation(Allocation(StaleBatch))`. Test 3 now pins the actual reasons. Fixed.
+6. **Resurrection.** The new test reuses the omitted id-3 reservation and pins `ReportError::Destination`, then checks that `finish()` fails. Fixed.
+
+**Boundary pin:** `crate_boundary.rs:2112-2124` lists all 9 test names in file order and pins `9 passed`. Correct.
+
+## New finding (non-blocking)
+
+**The "absent" positional Song fixture can't load in V1, so the "V1 admission" claim covers only the "present" case.** In `project_sections.rs:541`, the Song is `["Song","Author","",[],0,[],0,[]]`, which has 8 elements.
+- In the V1 `Song` struct (`synth_sequencer/src/song.rs:360-390`), `sections` (index 8) and `next_section_id` (9) have `#[serde(default)]`.
+- But `tempo_changes` (10), `time_signature_changes` (11), `default_tempo` (12) and `default_time_signature` (13) do not. When a positional Song runs out of elements before a field without a default, serde's derived deserializer fails with `invalid_length`.
+- So V1 rejects this fixture. In fact, any positional Song that lacks index 8 also lacks the required indices 10–13, so V1 can never load one.
+- The present case checks V1 admission at `:528`; the absent case has no such check.
+
+The `SourceDefault` anchor at `/song` therefore names a V1 default that V1 never applies to a file it can load. This comes from the shared rule in `pool_defaults.rs:132-135` (`Absent if parent_array`), not from these section repairs, so it shouldn't block this slice. Either:
+- assert that V1 rejects the fixture and document why `SourceDefault` is still the chosen reason, or
+- revisit the shared rule; `short_positional_*` in `project_transport.rs` relies on the same pattern.
+
+## Minor gaps (optional)
+- **Whole-collection row.** No test asserts the new nonempty-pool `SourceType` row at `/song/sections`. That includes a nonempty pool where every owner is omitted and the native value is `[]`, which the single-`"future"` case in test 3 produces. Only `finish()`/`verify_candidate`, if they require coverage, would catch its removal.
+- **Limit attribution.** In both limit cases the unique `section(1, 0)` has exactly 6 fields at limit 6. A control case without `"extra"` that succeeds would prove the `Limit` error comes from the oversized record and not from the boundary record.
+
+## Invariants checked
+- **Final candidate:** the trace checks `report.candidate().data().transport.sections` against `expected` before writing any row.
+- **Source and version:** a foreign source or a version below 4 is rejected, and `emit_report` poisons the report on every error.
+- **Records bounded first:** section and color records are captured in `bounded_records` before owners are filtered.
+- **Batch preflight:** `check_allocation` runs before anything else, including for an empty pool.
+- **Empty pools:** the empty projection returns `None` for a nonempty Present pool, so it never duplicates the new whole-collection row.

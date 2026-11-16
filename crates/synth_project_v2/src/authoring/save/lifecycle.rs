@@ -1,8 +1,7 @@
 use super::*;
 
-struct ClosePreparation<E: std::error::Error + 'static> {
+pub(super) struct ClosePreparation<E: std::error::Error + 'static> {
     cleanup: Vec<RecoveryCleanup<E>>,
-    inherited: Option<RecoveryIncarnation>,
     warning: Option<SaveError<E>>,
 }
 
@@ -139,16 +138,36 @@ impl<B: SaveBackend> SaveHost<B> {
                 }
             }
         }
-        for row in self.recovery.iter().flatten() {
-            if self
-                .backend
-                .same_destination(path, row.slot.project_path())
-                .map_err(SaveError::Backend)?
-            {
-                return Err(SaveError::RecoveryDestination);
-            }
-        }
+        self.backend
+            .admit_project_path(path)
+            .map_err(SaveError::Backend)?;
         Ok(())
+    }
+    /// Ordinary file-registration checks independent of a new application.
+    /// Run before minting a new lifetime; preparation reuses this same policy.
+    pub(super) fn preflight_registration(
+        &mut self,
+        active: Option<&SavePath>,
+        replace: Option<usize>,
+    ) -> HostResult<(usize, SessionOrdinal), B> {
+        if let Some(path) = active {
+            self.check_destination(path, replace, false)?;
+        }
+        let index = replace
+            .or_else(|| self.sessions.iter().position(|slot| slot.state.is_none()))
+            .ok_or(SaveError::Capacity)?;
+        let ordinal = SessionOrdinal(
+            self.last_session
+                .0
+                .checked_add(1)
+                .ok_or(SaveError::CounterExhausted)?,
+        );
+        let mut extra = arc_body::<()>()?.add(arc_body::<()>()?)?;
+        if let Some(path) = active {
+            extra = extra.add(path.storage()?)?;
+        }
+        self.check_extra(extra)?;
+        Ok((index, ordinal))
     }
     pub(super) fn prepare_registration<P>(
         &mut self,
@@ -158,33 +177,15 @@ impl<B: SaveBackend> SaveHost<B> {
         replace: Option<usize>,
     ) -> HostResult<(usize, SessionState), B> {
         let read = application.read();
-        for (index, slot) in self.sessions.iter().enumerate() {
-            if let Some(state) = &slot.state {
-                if state.lifetime.matches(read.snapshot()) {
-                    return Err(SaveError::AlreadyRegistered);
-                }
-                if active.is_none() && state.active.is_none() && Some(index) != replace {
-                    return Err(SaveError::UntitledSessionOwned);
-                }
-            }
+        if self
+            .sessions
+            .iter()
+            .filter_map(|slot| slot.state.as_ref())
+            .any(|state| state.lifetime.matches(read.snapshot()))
+        {
+            return Err(SaveError::AlreadyRegistered);
         }
-        if let Some(path) = &active {
-            self.check_destination(path, replace, false)?;
-        }
-        let index = replace
-            .or_else(|| self.sessions.iter().position(|s| s.state.is_none()))
-            .ok_or(SaveError::Capacity)?;
-        let ordinal = SessionOrdinal(
-            self.last_session
-                .0
-                .checked_add(1)
-                .ok_or(SaveError::CounterExhausted)?,
-        );
-        let mut extra = arc_body::<()>()?.add(arc_body::<()>()?)?;
-        if let Some(path) = &active {
-            extra = extra.add(path.storage()?)?;
-        }
-        self.check_extra(extra)?;
+        let (index, ordinal) = self.preflight_registration(active.as_ref(), replace)?;
         let state = SessionState {
             id: SaveSessionId {
                 root: Arc::clone(&self.root),
@@ -197,7 +198,21 @@ impl<B: SaveBackend> SaveHost<B> {
             } else {
                 None
             },
+            saved_marker_validity: if saved {
+                SavedMarkerValidity::Current
+            } else {
+                SavedMarkerValidity::NoMarker
+            },
+            saved_publication: None,
+            recovery_base_publication: None,
             last_sequence: SaveSequence::ZERO,
+            recovery_allocation_failed: false,
+            failed_recovery_seed: None,
+            recovery_seed: if self.recovery_policy == RecoveryPolicy::Enabled {
+                Some(RecoveryLineSeed::generate()?)
+            } else {
+                None
+            },
         };
         Ok((index, state))
     }
@@ -228,24 +243,35 @@ impl<B: SaveBackend> SaveHost<B> {
     pub fn open_saved<P>(
         &mut self,
         path: SavePath,
+        instances: &mut OpenInstanceRegistry,
+        limits: ApplicationLimits,
     ) -> HostResult<(SaveSessionId, ApplicationService<P>), B> {
-        self.check_destination(&path, None, false)?;
-        if !self.sessions.iter().any(|s| s.state.is_none()) {
-            return Err(SaveError::Capacity);
-        }
-        self.check_extra(
-            path.storage()?
-                .add(arc_body::<()>()?)?
-                .add(arc_body::<()>()?)?,
-        )?;
-        let core = self
+        let _registration = self.preflight_registration(Some(&path), None)?;
+        let loaded = self
             .backend
             .load_project(&path)
             .map_err(SaveError::Backend)?;
-        let application = Self::loaded_application(core)?;
-        let (index, state) = self.prepare_registration(&application, Some(path), true, None)?;
+        let publication = loaded.publication();
+        let application = Self::open_loaded(loaded, instances, limits)?;
+        let (index, mut state) = self.prepare_registration(&application, Some(path), true, None)?;
+        state.saved_publication = publication;
+        state.recovery_base_publication = publication;
         let id = self.install_registration(index, state)?;
         Ok((id, application))
+    }
+    /// Native and recovered opens mint through the registry supplied by their
+    /// trusted caller; the backend cannot choose a token. ProjectFileRoot shares
+    /// this mint with its initial and imported opens; standalone trusted callers
+    /// must retain that same application-wide ownership rule.
+    pub(super) fn open_loaded<P>(
+        loaded: LoadedProject,
+        instances: &mut OpenInstanceRegistry,
+        limits: ApplicationLimits,
+    ) -> HostResult<ApplicationService<P>, B> {
+        let owner = instances.open_prepared(loaded.0, getrandom::fill)?;
+        Ok(ApplicationService::new(ApplicationCore::new(
+            owner, limits,
+        )?))
     }
     pub(super) fn loaded_application<P>(
         core: super::super::operations::ApplicationCore,
@@ -255,7 +281,7 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         Ok(ApplicationService::new(core))
     }
-    fn check_close<P>(
+    pub(super) fn check_close<P>(
         &self,
         index: usize,
         application: &ApplicationService<P>,
@@ -272,103 +298,83 @@ impl<B: SaveBackend> SaveHost<B> {
         }
         Ok(())
     }
-    fn prepare_close_cleanup(
+    pub(super) fn prepare_close_cleanup(
         &mut self,
-        index: usize,
-        disposition: CloseDisposition,
+        _index: usize,
+        _disposition: CloseDisposition,
     ) -> HostResult<ClosePreparation<B::Error>, B> {
-        let cleanup = self.receipt::<SaveSessionClosure<B::Error>>()?;
-        let mut warning = None;
-        let inherited = if disposition == CloseDisposition::Discard {
-            let discovered = (|| {
-                let original = self
-                    .sessions
-                    .get(index)
-                    .and_then(|s| s.state.as_ref())
-                    .and_then(|s| s.active.as_ref());
-                let key = self
-                    .backend
-                    .recovery_slot(original)
-                    .map_err(SaveError::Backend)?;
-                if let Some(row_index) = self.discover_recovery(key)? {
-                    let row = self.row(row_index)?;
-                    let owner = self.state(index)?.id.ordinal;
-                    if row.owner.is_some_and(|current| current != owner) && !row.retiring {
-                        return Err(SaveError::RecoverySlotOwned);
-                    }
-                    Ok(Some(row.incarnation))
-                } else {
-                    Ok(None)
-                }
-            })();
-            match discovered {
-                Ok(id) => id,
-                Err(error) => {
-                    warning = Some(error);
-                    None
-                }
-            }
-        } else {
-            None
-        };
         Ok(ClosePreparation {
-            cleanup,
-            inherited,
-            warning,
+            cleanup: self.receipt::<SaveSessionClosure<B::Error>>()?,
+            warning: None,
         })
     }
-
-    fn finish_close(
+    pub(super) fn finish_close(
         backend: &mut B,
         root: &Arc<()>,
-        offer_pending: bool,
-        recovery: &mut [Option<RecoveryRow>],
+        _offer_pending: bool,
+        recovery: &mut [Option<RecoveryRow<B>>],
         closed: SessionState,
-        disposition: CloseDisposition,
+        _disposition: CloseDisposition,
         preparation: ClosePreparation<B::Error>,
+    ) -> SaveSessionClosure<B::Error> {
+        Self::finish_close_with(root, recovery, closed, preparation, |row, id| {
+            Self::retire_row(backend, row, id)
+        })
+    }
+    /// No backend operation occurs at the managed publication cut. Existing
+    /// claimed rows already reserve their cleanup slots and retain lifetime locks.
+    pub(super) fn finish_close_deferred(
+        root: &Arc<()>,
+        _offer_pending: bool,
+        recovery: &mut [Option<RecoveryRow<B>>],
+        closed: SessionState,
+        _disposition: CloseDisposition,
+        preparation: ClosePreparation<B::Error>,
+    ) -> SaveSessionClosure<B::Error> {
+        Self::finish_close_with(root, recovery, closed, preparation, |_, id| {
+            RecoveryCleanup::Deferred(id)
+        })
+    }
+    fn finish_close_with(
+        root: &Arc<()>,
+        recovery: &mut [Option<RecoveryRow<B>>],
+        closed: SessionState,
+        preparation: ClosePreparation<B::Error>,
+        mut retire: impl FnMut(&mut RecoveryRow<B>, RecoveryId) -> RecoveryCleanup<B::Error>,
     ) -> SaveSessionClosure<B::Error> {
         let mut cleanup = preparation.cleanup;
         for entry in recovery {
-            if let Some(row) = entry {
-                if row.owner != Some(closed.id.ordinal)
-                    && Some(row.incarnation) != preparation.inherited
-                {
-                    continue;
-                }
-                row.owner = None;
-                if disposition == CloseDisposition::Discard {
-                    row.retiring = true;
-                    row.frontier = None;
-                }
-                if !row.retiring {
-                    // Persistence already transferred durable asset ownership
-                    // to the backend; the inactive cache must not pin RAM.
-                    let _durable = row.capture.take();
-                    row.producer = None;
-                    row.sequence = None;
-                    continue;
-                }
-                let id = RecoveryId {
-                    root: Arc::clone(root),
-                    incarnation: row.incarnation,
-                };
-                if !row.retirement_current() {
-                    row.cancel_retirement();
-                    cleanup.push(RecoveryCleanup::Superseded(id));
-                } else if offer_pending {
-                    cleanup.push(RecoveryCleanup::Deferred(id));
-                } else {
-                    match backend.retire_recovery(&row.slot) {
-                        Ok(()) => {
-                            let _retired = entry.take();
-                            cleanup.push(RecoveryCleanup::Removed(id));
-                        }
-                        Err(error) => cleanup.push(RecoveryCleanup::Failed { id, error }),
-                    }
-                }
+            let Some(row) = entry else {
+                continue;
+            };
+            if row.owner != Some(closed.id.ordinal) {
+                continue;
             }
+            row.owner = None;
+            if !row.present && !row.retiring {
+                let _empty = entry.take();
+                continue;
+            }
+            // Clean close also retires an autosave left by an edit followed by
+            // undo. A different line's unanswered offer cannot own this head.
+            row.retiring = true;
+            let id = RecoveryId {
+                root: Arc::clone(root),
+                incarnation: row.incarnation,
+            };
+            let outcome = retire(row, id);
+            if matches!(outcome, RecoveryCleanup::Removed(_)) {
+                let _retired = entry.take();
+            }
+            cleanup.push(outcome);
         }
         SaveSessionClosure {
+            abandoned_allocation: closed.failed_recovery_seed.map(|seed| {
+                RecoveryAllocationAbandonment {
+                    session: closed.id.clone(),
+                    seed,
+                }
+            }),
             session: closed.id,
             cleanup,
             warning: preparation.warning,
@@ -438,11 +444,6 @@ impl<B: SaveBackend> SaveHost<B> {
     ) -> HostResult<PreparedSaveReplacement<'_, B, Q>, B> {
         let index = self.session_index(id)?;
         self.check_close(index, incumbent, disposition)?;
-        if self.sessions.iter().enumerate().any(|(other, slot)| {
-            other != index && slot.state.as_ref().is_some_and(|s| s.active.is_none())
-        }) {
-            return Err(SaveError::UntitledSessionOwned);
-        }
         let preparation = self.prepare_close_cleanup(index, disposition)?;
         let core = create().map_err(SaveError::Backend)?;
         let application = Self::loaded_application(core)?;

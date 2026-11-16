@@ -1,0 +1,1012 @@
+--- a/crates/synth_project_v2/src/conversion/parameter_object.rs
++++ b/crates/synth_project_v2/src/conversion/parameter_object.rs
+@@ -804,12 +804,18 @@
+                     path,
+                     assignment: NativeAssignment::IgnoredForeignSampleIdentity(_),
+                     ..
+-                } => report.record_interpreted(
+-                    path.clone(),
+-                    ReportAction::Omitted {
+-                        reason: Omission::UnsupportedKind,
+-                    },
+-                )?,
++                } => {
++                    if report.is_complete_project() {
++                        report.omit_interpreted_value(path.clone(), Omission::UnsupportedKind)?;
++                    } else {
++                        report.record_interpreted(
++                            path.clone(),
++                            ReportAction::Omitted {
++                                reason: Omission::UnsupportedKind,
++                            },
++                        )?;
++                    }
++                }
+                 Event::Applied {
+                     path,
+                     assignment:
+--- a/crates/synth_project_v2/src/conversion/matrix/nodes/reporting.rs
++++ b/crates/synth_project_v2/src/conversion/matrix/nodes/reporting.rs
+@@ -127,39 +127,63 @@
+         let mut touched = BTreeSet::new();
+         for event in self.values.events() {
+             if event.shadowed() {
+-                report.record_interpreted(
+-                    event.path().clone(),
+-                    ReportAction::Omitted {
+-                        reason: Omission::SourceShadowed,
+-                    },
+-                )?;
+-                continue;
+-            }
+-            match event.disposition() {
+-                MatrixValueDisposition::UnknownField => {
++                if report.is_complete_project() {
++                    report
++                        .omit_interpreted_value(event.path().clone(), Omission::SourceShadowed)?;
++                } else {
+                     report.record_interpreted(
+                         event.path().clone(),
+                         ReportAction::Omitted {
+-                            reason: Omission::UnknownField,
++                            reason: Omission::SourceShadowed,
+                         },
+                     )?;
++                }
++                continue;
++            }
++            match event.disposition() {
++                MatrixValueDisposition::UnknownField => {
++                    if report.is_complete_project() {
++                        report
++                            .omit_interpreted_value(event.path().clone(), Omission::UnknownField)?;
++                    } else {
++                        report.record_interpreted(
++                            event.path().clone(),
++                            ReportAction::Omitted {
++                                reason: Omission::UnknownField,
++                            },
++                        )?;
++                    }
+                     continue;
+                 }
+                 MatrixValueDisposition::ForeignSampleIdentity => {
+-                    report.record_interpreted(
+-                        event.path().clone(),
+-                        ReportAction::Omitted {
+-                            reason: Omission::SourceIgnored,
+-                        },
+-                    )?;
++                    if report.is_complete_project() {
++                        report.omit_interpreted_value(
++                            event.path().clone(),
++                            Omission::SourceIgnored,
++                        )?;
++                    } else {
++                        report.record_interpreted(
++                            event.path().clone(),
++                            ReportAction::Omitted {
++                                reason: Omission::SourceIgnored,
++                            },
++                        )?;
++                    }
+                     continue;
+                 }
+-                MatrixValueDisposition::DeclaredDefault => report.record_interpreted(
+-                    event.path().clone(),
+-                    ReportAction::Omitted {
+-                        reason: Omission::InvalidValue,
+-                    },
+-                )?,
++                MatrixValueDisposition::DeclaredDefault => {
++                    if report.is_complete_project() {
++                        report
++                            .omit_interpreted_value(event.path().clone(), Omission::InvalidValue)?;
++                    } else {
++                        report.record_interpreted(
++                            event.path().clone(),
++                            ReportAction::Omitted {
++                                reason: Omission::InvalidValue,
++                            },
++                        )?;
++                    }
++                }
+                 MatrixValueDisposition::Applied => {}
+             }
+             let parameter = *event.effective().ok_or(ReportError::Destination)?;
+--- a/crates/synth_project_v2/src/conversion/scripts/nodes/reporting.rs
++++ b/crates/synth_project_v2/src/conversion/scripts/nodes/reporting.rs
+@@ -201,12 +201,19 @@
+         let mut touched = BTreeSet::new();
+         for event in self.prepared.events() {
+             if event.shadowed {
+-                report.record_interpreted(
+-                    event.path.clone(),
+-                    ReportAction::Omitted {
+-                        reason: Omission::SourceShadowed,
+-                    },
+-                )?;
++                // Carried defaults refer to source code; discard only request values here.
++                if report.is_complete_project()
++                    && event.disposition != ScriptValueDisposition::AliasDefaultCarryover
++                {
++                    report.omit_interpreted_value(event.path.clone(), Omission::SourceShadowed)?;
++                } else {
++                    report.record_interpreted(
++                        event.path.clone(),
++                        ReportAction::Omitted {
++                            reason: Omission::SourceShadowed,
++                        },
++                    )?;
++                }
+                 continue;
+             }
+             if matches!(
+@@ -214,19 +221,23 @@
+                 ScriptValueDisposition::ForeignSampleIdentity
+                     | ScriptValueDisposition::UnrepresentableName
+             ) {
+-                report.record_interpreted(
+-                    event.path.clone(),
+-                    ReportAction::Omitted {
+-                        reason: if event.disposition
+-                            == ScriptValueDisposition::ForeignSampleIdentity
+-                        {
+-                            Omission::SourceIgnored
+-                        } else {
+-                            Omission::InvalidIdentity
+-                        },
+-                    },
+-                )?;
++                let reason = if event.disposition == ScriptValueDisposition::ForeignSampleIdentity {
++                    Omission::SourceIgnored
++                } else {
++                    Omission::InvalidIdentity
++                };
++                if report.is_complete_project() {
++                    report.omit_interpreted_value(event.path.clone(), reason)?;
++                } else {
++                    report
++                        .record_interpreted(event.path.clone(), ReportAction::Omitted { reason })?;
++                }
+                 continue;
++            }
++            if report.is_complete_project()
++                && event.disposition == ScriptValueDisposition::InvalidValue
++            {
++                report.omit_interpreted_value(event.path.clone(), Omission::InvalidValue)?;
+             }
+             let parameter = event.parameter.ok_or(ReportError::Destination)?;
+             let target = ReportDestination::ScriptParameter {
+--- a/crates/synth_project_v2/src/conversion/report/project/tests.rs
++++ b/crates/synth_project_v2/src/conversion/report/project/tests.rs
+@@ -398,6 +398,8 @@
+     visit(&root, &root, &mut actual);
+     let expected = BTreeMap::from([
+         (PathBuf::from("conversion/report.rs"), 3),
++        (PathBuf::from("conversion/scripts/nodes/reporting.rs"), 3),
++        (PathBuf::from("conversion/matrix/nodes/reporting.rs"), 4),
+         (PathBuf::from("conversion/project/sidechain.rs"), 1),
+         (PathBuf::from("conversion/project/sections.rs"), 1),
+         (PathBuf::from("conversion/project/groups/reporting.rs"), 1),
+@@ -425,7 +427,7 @@
+             PathBuf::from("conversion/project/arrangement/reporting.rs"),
+             3,
+         ),
+-        (PathBuf::from("conversion/parameter_object.rs"), 4),
++        (PathBuf::from("conversion/parameter_object.rs"), 5),
+         (PathBuf::from("conversion/project/metadata.rs"), 2),
+         (
+             PathBuf::from("conversion/project/instrument_controls.rs"),
+--- a/crates/synth_project_v2/src/conversion/project/mod_grids.rs
++++ b/crates/synth_project_v2/src/conversion/project/mod_grids.rs
+@@ -126,6 +126,7 @@
+         JsonPointer,
+         crate::identity_table::EntityIdentity,
+         &'static str,
++        FieldOrigin,
+     ),
+ }
+ #[derive(Debug)]
+@@ -303,11 +304,25 @@
+             self.omitted(path.clone(), Omission::UnknownField);
+         }
+     }
++    fn project_capability<I: PersistentId>(
++        &mut self,
++        path: JsonPointer,
++        id: I,
++        capability: &'static str,
++    ) {
++        self.rows.push(Row::Capability(
++            path,
++            crate::identity_table::EntityIdentity::of(id),
++            capability,
++            FieldOrigin::ProjectProjection,
++        ));
++    }
+     fn capability<I: PersistentId>(&mut self, path: JsonPointer, id: I, capability: &'static str) {
+         self.rows.push(Row::Capability(
+             path,
+             crate::identity_table::EntityIdentity::of(id),
+             capability,
++            FieldOrigin::DefaultAnchor,
+         ));
+     }
+ }
+--- a/crates/synth_project_v2/src/conversion/project/mod_grids/reporting.rs
++++ b/crates/synth_project_v2/src/conversion/project/mod_grids/reporting.rs
+@@ -133,13 +133,13 @@
+                 },
+                 FieldOrigin::DefaultAnchor,
+             ),
+-            Row::Capability(path, id, capability) => (
++            Row::Capability(path, id, capability, origin) => (
+                 path,
+                 ReportAction::Unqualified {
+                     owner: ReportOwner::Entity(id),
+                     capability: CapabilityId::new(capability.into())?,
+                 },
+-                FieldOrigin::DefaultAnchor,
++                origin,
+             ),
+             Row::Field {
+                 origin,
+--- a/crates/synth_project_v2/src/conversion/project/mod_grids/topology.rs
++++ b/crates/synth_project_v2/src/conversion/project/mod_grids/topology.rs
+@@ -205,6 +205,38 @@
+             continue;
+         };
+         let id = allocation.allocate()?;
++        if let Some((from_kind, to_kind)) = kinds.get(from_id).zip(kinds.get(to_id))
++            && from_kind.is_voice_module()
++            && to_kind.is_voice_module()
++        {
++            let source_module = catalogue
++                .module(state.source.version(), *from_kind)
++                .ok_or(ProjectModGridError::Context)?;
++            let target_module = catalogue
++                .module(state.source.version(), *to_kind)
++                .ok_or(ProjectModGridError::Context)?;
++            let source_port = source_module
++                .ports()
++                .find(|port| {
++                    port.name().as_str() == from_native.as_str()
++                        && *port.direction() == PortDirection::Output
++                })
++                .ok_or(ProjectModGridError::Context)?;
++            let target_port = target_module
++                .ports()
++                .find(|port| {
++                    port.name().as_str() == to_native.as_str()
++                        && *port.direction() == PortDirection::Input
++                })
++                .ok_or(ProjectModGridError::Context)?;
++            if !source_port.port_type().can_drive(*target_port.port_type()) {
++                state.project_capability(
++                    path.clone(),
++                    id,
++                    "v1_mod_grid_hosted_cable_types_rejected",
++                );
++            }
++        }
+         let index = result.len();
+         state.rows.push(Row::CreatedIdentity(
+             path.clone(),
+--- a/crates/synth_project_v2/src/conversion/project/complete/tests.rs
++++ b/crates/synth_project_v2/src/conversion/project/complete/tests.rs
+@@ -1988,3 +1988,9 @@
+ 
+ #[path = "source_law_unit_discriminators.rs"]
+ mod source_law_unit_discriminators;
++
++#[path = "source_law_foreign_samples.rs"]
++mod source_law_foreign_samples;
++
++#[path = "source_law_cable_types.rs"]
++mod source_law_cable_types;
+--- a/crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs
++++ b/crates/synth_project_v2/src/conversion/project/complete/source_law_foreign_samples.rs
+@@ -0,0 +1,359 @@
++//! Falsifier: an explicitly ignored foreign sample identity refuses the whole
++//! project instead of reporting its actual payload leaf as lost.
++use super::*;
++use serde_json::{Value, json};
++use synth_core::ModuleType;
++
++fn patch_input(version: &str, kind: ModuleType, key: &str, value: Value) -> Value {
++    let mut input = single_instrument_input(version);
++    input["instruments"][0]["patch"]["modules"].as_array_mut().unwrap().push(json!({
++        "id":format!("{}-8",kind.prefix()),"type":kind,"position":{"x":0.0,"y":0.0},"parameters":{key:value}
++    }));
++    input
++}
++fn check(input: Value, parent: &str) {
++    let converted = prepare_text(&input.to_string()).validate().unwrap();
++    let leaf = format!("{parent}/sample_id");
++    assert!(
++        converted
++            .report()
++            .entries()
++            .any(|row| row.path().as_str() == leaf
++                && row.original() == Some("3")
++                && row.native_json().is_none()
++                && matches!(row.action(), ReportAction::Omitted { .. })),
++        "unreported foreign identity: {leaf}"
++    );
++}
++#[test]
++fn foreign_sample_identity_on_filter_cutoff_is_reported_without_a_project_refusal() {
++    for version in ["1.0", "1.1"] {
++        let _baseline = prepare_text(
++            &patch_input(version, ModuleType::Filter, "cutoff", json!(1000.0)).to_string(),
++        )
++        .validate()
++        .unwrap();
++        check(
++            patch_input(
++                version,
++                ModuleType::Filter,
++                "cutoff",
++                json!({"sample_id":3}),
++            ),
++            "/instruments/0/patch/modules/4/parameters/cutoff",
++        );
++    }
++}
++#[test]
++fn foreign_sample_identity_on_master_delay_mix_is_reported_without_a_project_refusal() {
++    for version in ["1.0", "1.1"] {
++        let mut input = json!({"file_type":"project","version":version,"global":{"master_effects":[{
++            "id":format!("{}-8",ModuleType::Delay.prefix()),"type":"delay","position":{"x":0.0,"y":0.0},"parameters":{"mix":0.25}
++        }]}});
++        let _baseline = prepare_text(&input.to_string()).validate().unwrap();
++        input["global"]["master_effects"][0]["parameters"]["mix"] = json!({"sample_id":3});
++        check(input, "/global/master_effects/0/parameters/mix");
++    }
++}
++#[test]
++fn foreign_sample_identity_on_matrix_amount_is_reported_without_a_project_refusal() {
++    for version in ["1.0", "1.1"] {
++        let _baseline = prepare_text(
++            &patch_input(version, ModuleType::ModMatrix, "slot_1_amount", json!(0.25)).to_string(),
++        )
++        .validate()
++        .unwrap();
++        check(
++            patch_input(
++                version,
++                ModuleType::ModMatrix,
++                "slot_1_amount",
++                json!({"sample_id":3}),
++            ),
++            "/instruments/0/patch/modules/4/parameters/slot_1_amount",
++        );
++    }
++}
++#[test]
++fn unknown_matrix_sample_identity_is_reported_without_a_project_refusal() {
++    for version in ["1.0", "1.1"] {
++        let _baseline = prepare_text(
++            &patch_input(version, ModuleType::ModMatrix, "future", json!(0.25)).to_string(),
++        )
++        .validate()
++        .unwrap();
++        check(
++            patch_input(
++                version,
++                ModuleType::ModMatrix,
++                "future",
++                json!({"sample_id":3}),
++            ),
++            "/instruments/0/patch/modules/4/parameters/future",
++        );
++    }
++}
++#[test]
++fn foreign_sample_identity_on_script_knob_is_reported_without_a_project_refusal() {
++    for version in ["1.0", "1.1"] {
++        let _baseline = prepare_text(
++            &patch_input(version, ModuleType::Script, "Amount", json!(0.25)).to_string(),
++        )
++        .validate()
++        .unwrap();
++        check(
++            patch_input(
++                version,
++                ModuleType::Script,
++                "Amount",
++                json!({"sample_id":3}),
++            ),
++            "/instruments/0/patch/modules/4/parameters/Amount",
++        );
++    }
++}
++
++#[test]
++fn ignored_filter_identity_preserves_constructor_data_and_assets() {
++    for version in ["1.0", "1.1"] {
++        let mut baseline = patch_input(
++            version,
++            ModuleType::Filter,
++            "cutoff",
++            json!({"sample_id":3}),
++        );
++        baseline["instruments"][0]["patch"]["modules"][4]["parameters"] = json!({});
++        let expected = prepare_text(&baseline.to_string()).validate().unwrap();
++        let converted = prepare_text(
++            &patch_input(
++                version,
++                ModuleType::Filter,
++                "cutoff",
++                json!({"sample_id":3}),
++            )
++            .to_string(),
++        )
++        .validate()
++        .unwrap();
++        assert_eq!(converted.document(), expected.document());
++        assert_same_assets(converted.assets(), expected.assets());
++    }
++}
++
++#[test]
++fn matrix_unknown_and_invalid_compounds_report_each_actual_child() {
++    for version in ["1.0", "1.1"] {
++        for (key, value, leaves) in [
++            (
++                "future",
++                json!({"nested":{"x":1},"items":[true,2]}),
++                vec!["nested/x", "items/0", "items/1"],
++            ),
++            ("slot_1_amount", json!({"sample_id":-1}), vec!["sample_id"]),
++        ] {
++            let converted =
++                prepare_text(&patch_input(version, ModuleType::ModMatrix, key, value).to_string())
++                    .validate()
++                    .unwrap();
++            for suffix in leaves {
++                let path = format!("/instruments/0/patch/modules/4/parameters/{key}/{suffix}");
++                assert!(
++                    converted
++                        .report()
++                        .entries()
++                        .any(|row| row.path().as_str() == path
++                            && row.original().is_some()
++                            && row.native_json().is_none()
++                            && matches!(
++                                row.action(),
++                                ReportAction::Omitted {
++                                    reason: Omission::DependentOmission
++                                }
++                            ))
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn invalid_script_parameter_name_discards_its_whole_compound_without_a_false_value() {
++    for version in ["1.0", "1.1"] {
++        let converted = prepare_text(
++            &patch_input(version, ModuleType::Script, "", json!({"nested":{"x":1}})).to_string(),
++        )
++        .validate()
++        .unwrap();
++        let path = "/instruments/0/patch/modules/4/parameters//nested/x";
++        assert!(
++            converted
++                .report()
++                .entries()
++                .any(|row| row.path().as_str() == path
++                    && row.original() == Some("1")
++                    && row.native_json().is_none()
++                    && matches!(
++                        row.action(),
++                        ReportAction::Omitted {
++                            reason: Omission::DependentOmission
++                        }
++                    ))
++        );
++    }
++}
++
++#[test]
++fn ignored_script_identity_preserves_carried_program_defaults() {
++    for version in ["1.0", "1.1"] {
++        let mut input = patch_input(version, ModuleType::Script, "drive", json!({"sample_id":3}));
++        input["instruments"][0]["patch"]["modules"][4]["scripts"] = json!({
++            "01":"param drive = 2\nout = drive", "1":"param drive = 7\nout = drive"
++        });
++        let converted = prepare_text(&input.to_string()).validate().unwrap();
++        input["instruments"][0]["patch"]["modules"][4]["parameters"] = json!({});
++        let expected = prepare_text(&input.to_string()).validate().unwrap();
++        assert_eq!(converted.document(), expected.document());
++        assert_same_assets(converted.assets(), expected.assets());
++    }
++}
++
++#[test]
++fn partial_v4_preserves_the_existing_parent_only_foreign_identity_reports() {
++    for version in ["1.0", "1.1"] {
++        for (kind, key) in [
++            (ModuleType::Filter, "cutoff"),
++            (ModuleType::ModMatrix, "slot_1_amount"),
++            (ModuleType::ModMatrix, "future"),
++            (ModuleType::Script, "Amount"),
++        ] {
++            let mut prepared =
++                prepare_text(&patch_input(version, kind, key, json!({"sample_id":3})).to_string());
++            prepared.candidate.allocation = prepared
++                .allocation
++                .candidate_snapshot(&prepared.authority)
++                .unwrap();
++            let document = prepared.candidate.validate(&prepared.assets).unwrap();
++            let mut report = ReportBuilder::new_v4(
++                prepared.capture,
++                &document,
++                &prepared.catalogue,
++                prepared.report_limits,
++            )
++            .unwrap();
++            let _outputs = prepared
++                .traces
++                .instruments
++                .emit_report(&mut report)
++                .unwrap();
++            let report = report.finish().unwrap();
++            report.verify_candidate(&document).unwrap();
++            let parent = format!("/instruments/0/patch/modules/4/parameters/{key}");
++            let child = format!("{parent}/sample_id");
++            assert!(report.entries().any(|row| row.path().as_str() == parent
++                && matches!(row.action(), ReportAction::Omitted { .. })));
++            assert!(!report.entries().any(|row| row.path().as_str() == child));
++        }
++    }
++}
++
++fn assert_same_assets(
++    actual: &crate::assets::CanonicalAssets,
++    expected: &crate::assets::CanonicalAssets,
++) {
++    assert_eq!(actual.iter().count(), expected.iter().count());
++    for asset in expected.iter() {
++        assert_eq!(
++            actual.get(asset.id(), asset.encoding()).unwrap().bytes(),
++            asset.bytes()
++        );
++    }
++}
++
++#[test]
++fn shadowed_invalid_compounds_report_loss_and_keep_the_actual_last_writer() {
++    for version in ["1.0", "1.1"] {
++        for (kind, alias, canonical, value) in [
++            (
++                ModuleType::ModMatrix,
++                "SLOT_1_AMOUNT",
++                "slot_1_amount",
++                0.75,
++            ),
++            (ModuleType::Script, "DRIVE", "drive", 9.0),
++        ] {
++            let mut input = patch_input(version, kind, canonical, json!(value));
++            if kind == ModuleType::Script {
++                input["instruments"][0]["patch"]["modules"][4]["scripts"] =
++                    json!({"1":"param drive = 2\nout = drive"});
++            }
++            input["instruments"][0]["patch"]["modules"][4]["parameters"][alias] = json!(0.25);
++            let expected = prepare_text(&input.to_string()).validate().unwrap();
++            input["instruments"][0]["patch"]["modules"][4]["parameters"][alias] =
++                json!({"sample_id":-1});
++            let converted = prepare_text(&input.to_string()).validate().unwrap();
++            assert_eq!(converted.document(), expected.document());
++            assert_same_assets(converted.assets(), expected.assets());
++            let parent = format!("/instruments/0/patch/modules/4/parameters/{alias}");
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|row| row.path().as_str() == parent
++                        && matches!(
++                            row.action(),
++                            ReportAction::Omitted {
++                                reason: Omission::SourceShadowed
++                            }
++                        ))
++            );
++            let child = format!("{parent}/sample_id");
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|row| row.path().as_str() == child
++                        && row.original() == Some("-1")
++                        && row.native_json().is_none()
++                        && matches!(
++                            row.action(),
++                            ReportAction::Omitted {
++                                reason: Omission::DependentOmission
++                            }
++                        ))
++            );
++        }
++    }
++}
++
++#[test]
++fn invalid_final_script_compounds_report_active_and_inactive_payloads() {
++    for version in ["1.0", "1.1"] {
++        for active in [false, true] {
++            for value in [json!({"sample_id":-1}), json!({"x":1})] {
++                let mut input = patch_input(version, ModuleType::Script, "drive", value.clone());
++                if active {
++                    input["instruments"][0]["patch"]["modules"][4]["scripts"] =
++                        json!({"1":"param drive = 2\nout = drive"});
++                }
++                let converted = prepare_text(&input.to_string()).validate().unwrap();
++                for (key, raw) in value.as_object().unwrap() {
++                    let path = format!("/instruments/0/patch/modules/4/parameters/drive/{key}");
++                    let original = raw.to_string();
++                    assert!(
++                        converted
++                            .report()
++                            .entries()
++                            .any(|row| row.path().as_str() == path
++                                && row.original() == Some(original.as_str())
++                                && matches!(
++                                    row.action(),
++                                    ReportAction::Omitted {
++                                        reason: Omission::DependentOmission
++                                    }
++                                ))
++                    );
++                }
++            }
++        }
++    }
++}
+--- a/crates/synth_project_v2/src/conversion/project/complete/source_law_cable_types.rs
++++ b/crates/synth_project_v2/src/conversion/project/complete/source_law_cable_types.rs
+@@ -0,0 +1,324 @@
++//! Falsifier: known V1 hosted type rejection lacks its exact edge warning,
++//! or qualification changes authored data, replay or partial reports.
++use super::*;
++use serde_json::{Value, json};
++use synth_core::{ModuleType, PortDirection};
++const CAPABILITY: &str = "v1_mod_grid_hosted_cable_types_rejected";
++
++fn input(version: &str, source: ModuleType, target: ModuleType, target_port: &str) -> Value {
++    json!({"file_type":"project","version":version,"song":{"mod_graphs":[{
++        "id":200,"name":"Cable","scope":"Global","assigned_tracks":[],"nodes":{
++            "0":{"Module":{"module_type":source,"params":{}}},
++            "1":{"Module":{"module_type":target,"params":{}}},
++            "2":{"Target":{"target":{"Global":"MasterVolume"},"amount":1.0}}
++        },"connections":[
++            {"from":0,"from_port":"out","to":1,"to_port":target_port},
++            {"from":1,"from_port":"out","to":2,"to_port":"in"}
++        ]
++    }]}})
++}
++fn has_warning(report: &ConversionReport, path: &str) -> bool {
++    report.entries().any(|row| {
++        row.path().as_str() == path
++            && matches!(row.action(),
++        ReportAction::Unqualified { capability, .. } if capability.as_str() == CAPABILITY)
++    })
++}
++#[test]
++fn incompatible_hosted_cable_has_its_exact_warning_and_retains_authored_endpoints() {
++    for version in ["1.0", "1.1"] {
++        let prepared = prepare_text(
++            &input(
++                version,
++                ModuleType::Oscillator,
++                ModuleType::Envelope,
++                "gate",
++            )
++            .to_string(),
++        );
++        let catalogue = Catalogue::builtin().unwrap();
++        let oscillator = catalogue
++            .module(prepared.capture.primary().version(), ModuleType::Oscillator)
++            .unwrap();
++        let envelope = catalogue
++            .module(prepared.capture.primary().version(), ModuleType::Envelope)
++            .unwrap();
++        let output = oscillator
++            .ports()
++            .find(|port| {
++                port.name().as_str() == "out" && *port.direction() == PortDirection::Output
++            })
++            .unwrap();
++        let input = envelope
++            .ports()
++            .find(|port| {
++                port.name().as_str() == "gate" && *port.direction() == PortDirection::Input
++            })
++            .unwrap();
++        assert!(!output.port_type().can_drive(*input.port_type()));
++        let converted = prepared.validate().unwrap();
++        let graph = converted.document().data().mod_grids[0].data();
++        assert_eq!(graph.edges.len(), 2);
++        let edge = &graph.edges[0];
++        assert_eq!(edge.from.node, graph.nodes[0].id);
++        assert_eq!(edge.to.node, graph.nodes[1].id);
++        assert_eq!(edge.from.port.as_str(), "out");
++        assert_eq!(edge.to.port.as_str(), "gate");
++        assert!(converted.report().entries().any(|row| row.path().as_str()
++            == "/song/mod_graphs/0/connections/0"
++            && matches!(row.action(), ReportAction::Unqualified { capability, owner }
++                if capability.as_str() == CAPABILITY && matches!(owner,
++                    crate::conversion::report::ReportOwner::Entity(id)
++                    if *id == crate::identity_table::EntityIdentity::of(edge.id)))));
++        assert!(!has_warning(
++            converted.report(),
++            "/song/mod_graphs/0/connections/1"
++        ));
++    }
++}
++#[test]
++fn compatible_hosted_and_cheap_source_cables_have_no_false_type_warning() {
++    for version in ["1.0", "1.1"] {
++        for source in [ModuleType::Oscillator, ModuleType::Envelope] {
++            let converted =
++                prepare_text(&input(version, source, ModuleType::Amplifier, "in").to_string())
++                    .validate()
++                    .unwrap();
++            assert_eq!(
++                converted.document().data().mod_grids[0].data().edges.len(),
++                2
++            );
++            assert!(!has_warning(
++                converted.report(),
++                "/song/mod_graphs/0/connections/0"
++            ));
++        }
++        for cheap in [
++            json!({"Macro":{"name":"Value","value":0.5}}),
++            json!({"AudioTap":{"source":"Master"}}),
++        ] {
++            let mut input = input(
++                version,
++                ModuleType::Oscillator,
++                ModuleType::Envelope,
++                "gate",
++            );
++            input["song"]["mod_graphs"][0]["nodes"]["0"] = cheap;
++            let converted = prepare_text(&input.to_string()).validate().unwrap();
++            assert_eq!(
++                converted.document().data().mod_grids[0].data().edges.len(),
++                2
++            );
++            assert!(!has_warning(
++                converted.report(),
++                "/song/mod_graphs/0/connections/0"
++            ));
++        }
++    }
++}
++#[test]
++fn qualified_cable_keeps_first_writer_and_source_cycle_history() {
++    for version in ["1.0", "1.1"] {
++        let mut input = input(
++            version,
++            ModuleType::Oscillator,
++            ModuleType::Envelope,
++            "gate",
++        );
++        input["song"]["mod_graphs"][0]["nodes"]["3"] =
++            json!({"Module":{"module_type":"lfo","params":{}}});
++        let context = prepare_text(&input.to_string());
++        let catalogue = Catalogue::builtin().unwrap();
++        let oscillator = catalogue
++            .module(context.capture.primary().version(), ModuleType::Oscillator)
++            .unwrap();
++        let envelope = catalogue
++            .module(context.capture.primary().version(), ModuleType::Envelope)
++            .unwrap();
++        let output = envelope
++            .ports()
++            .find(|port| {
++                port.name().as_str() == "out" && *port.direction() == PortDirection::Output
++            })
++            .unwrap();
++        let cycle_port = oscillator
++            .ports()
++            .find(|port| {
++                *port.direction() == PortDirection::Input
++                    && output.port_type().can_drive(*port.port_type())
++            })
++            .unwrap()
++            .name()
++            .as_str()
++            .to_owned();
++        input["song"]["mod_graphs"][0]["connections"]
++            .as_array_mut()
++            .unwrap()
++            .extend([
++                json!({"from":3,"from_port":"out","to":1,"to_port":"gate"}),
++                json!({"from":1,"from_port":"out","to":0,"to_port":cycle_port}),
++            ]);
++        let converted = prepare_text(&input.to_string()).validate().unwrap();
++        assert_eq!(
++            converted.document().data().mod_grids[0].data().edges.len(),
++            2
++        );
++        assert!(has_warning(
++            converted.report(),
++            "/song/mod_graphs/0/connections/0"
++        ));
++        for index in [2, 3] {
++            let path = format!("/song/mod_graphs/0/connections/{index}");
++            assert!(
++                converted
++                    .report()
++                    .entries()
++                    .any(|row| row.path().as_str() == path
++                        && matches!(
++                            row.action(),
++                            ReportAction::Omitted {
++                                reason: Omission::InvalidTopology
++                            }
++                        ))
++            );
++            assert!(!has_warning(converted.report(), &path));
++        }
++    }
++}
++#[test]
++fn partial_v4_keeps_the_existing_cable_report_without_the_new_project_warning() {
++    let mut prepared = prepare_text(
++        &input("1.1", ModuleType::Oscillator, ModuleType::Envelope, "gate").to_string(),
++    );
++    prepared.candidate.allocation = prepared
++        .allocation
++        .candidate_snapshot(&prepared.authority)
++        .unwrap();
++    let document = prepared.candidate.validate(&prepared.assets).unwrap();
++    let mut report = ReportBuilder::new_v4(
++        prepared.capture,
++        &document,
++        &prepared.catalogue,
++        prepared.report_limits,
++    )
++    .unwrap();
++    prepared.traces.mods.emit_report(&mut report).unwrap();
++    let report = report.finish().unwrap();
++    report.verify_candidate(&document).unwrap();
++    assert!(!has_warning(&report, "/song/mod_graphs/0/connections/0"));
++    assert!(
++        report
++            .entries()
++            .any(|row| row.path().as_str() == "/song/mod_graphs/0/connections/0/from_port")
++    );
++}
++
++#[test]
++fn v1_unhostable_modules_never_claim_a_hosted_type_rejection() {
++    assert!(!ModuleType::Compressor.is_voice_module());
++    let catalogue = Catalogue::builtin().unwrap();
++    for version in ["1.0", "1.1"] {
++        let prepared = prepare_text(
++            &input(
++                version,
++                ModuleType::Compressor,
++                ModuleType::Envelope,
++                "gate",
++            )
++            .to_string(),
++        );
++        let source_version = prepared.capture.primary().version();
++        let compressor = catalogue
++            .module(source_version, ModuleType::Compressor)
++            .unwrap();
++        let envelope = catalogue
++            .module(source_version, ModuleType::Envelope)
++            .unwrap();
++        let output = compressor
++            .ports()
++            .find(|port| {
++                port.name().as_str() == "out_l" && *port.direction() == PortDirection::Output
++            })
++            .unwrap();
++        let input_port = envelope
++            .ports()
++            .find(|port| {
++                port.name().as_str() == "gate" && *port.direction() == PortDirection::Input
++            })
++            .unwrap();
++        assert!(!output.port_type().can_drive(*input_port.port_type()));
++
++        // The reverse guard has no incompatible pair in this frozen catalogue.
++        // Enumerate its actual domain instead of claiming a false counterexample.
++        let modules: Vec<_> = ModuleType::all()
++            .filter_map(|kind| catalogue.module(source_version, kind))
++            .collect();
++        assert_eq!(modules.len(), 26);
++        assert!(
++            catalogue
++                .module(source_version, ModuleType::RandomGates)
++                .is_none()
++        );
++        assert!(
++            catalogue
++                .module(source_version, ModuleType::Euclidean)
++                .is_none()
++        );
++        let mut compared = 0;
++        for target in modules
++            .iter()
++            .filter(|module| !module.kind().is_voice_module())
++        {
++            for input_port in target
++                .ports()
++                .filter(|port| *port.direction() == PortDirection::Input)
++            {
++                for source in modules
++                    .iter()
++                    .filter(|module| module.kind().is_voice_module())
++                {
++                    for output in source
++                        .ports()
++                        .filter(|port| *port.direction() == PortDirection::Output)
++                    {
++                        assert!(
++                            output.port_type().can_drive(*input_port.port_type()),
++                            "unexpected incompatible hosted source {:?} into unhostable {:?}",
++                            source.kind(),
++                            target.kind()
++                        );
++                        compared += 1;
++                    }
++                }
++            }
++        }
++        assert!(compared > 0);
++        let mut source_effect = input(
++            version,
++            ModuleType::Compressor,
++            ModuleType::Envelope,
++            "gate",
++        );
++        source_effect["song"]["mod_graphs"][0]["connections"][0]["from_port"] = json!("out_l");
++        let converted = prepare_text(&source_effect.to_string()).validate().unwrap();
++        assert_eq!(
++            converted.document().data().mod_grids[0].data().edges.len(),
++            2
++        );
++        assert!(!has_warning(
++            converted.report(),
++            "/song/mod_graphs/0/connections/0"
++        ));
++        let target_effect = input(
++            version,
++            ModuleType::Oscillator,
++            ModuleType::Compressor,
++            "in_l",
++        );
++        let converted = prepare_text(&target_effect.to_string()).validate().unwrap();
++        assert!(!has_warning(
++            converted.report(),
++            "/song/mod_graphs/0/connections/0"
++        ));
++    }
++}
+--- a/crates/pertylizer/tests/native_project_parameters.rs
++++ b/crates/pertylizer/tests/native_project_parameters.rs
+@@ -14167,6 +14167,13 @@
+ mod mod_grid_unhosted_source;
+ #[test]
+ fn unhosted_mod_grid_fixture_matches_production_factory_refusal_and_standalone_setter_laws() {
++    for kind in ModuleType::all() {
++        assert_eq!(
++            module_factory::create_voice_module(kind).is_some(),
++            kind.is_voice_module(),
++            "{kind:?}"
++        );
++    }
+     for version in ["1.0", "1.1"] {
+         let mut source = root_composition_source::project();
+         source["version"] = json!(version);

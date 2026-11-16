@@ -15,7 +15,7 @@ use synth_core::{PortDescriptor, PortDirection, params::ModuleType};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(transparent)]
 #[must_use]
-struct SourceGroupId(u32);
+pub(crate) struct SourceGroupId(u32);
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -1,0 +1,69 @@
+**No blocking findings in the declared scope.** The concrete ledger is correct and meaningfully tested, and V3 explicitly resolves both V2 blockers in a way an implementer can build. Four minor findings follow. This is not an acceptance claim for the family, the bridge, or 10B as a whole.
+
+## Concrete ledger (`runtime_storage.rs` and its tests)
+
+What I checked, and why it holds:
+
+- **Arithmetic and refusal leave state untouched.** `reserve_backing` (`runtime_storage.rs:418-442`) runs every check before changing anything: the header addition (pre-lock), the member count, the category bytes, and the total and limit check via `add_bytes`. Lock failure (poisoned or inconsistent) also returns before any change.
+- **Every loan is visible.** A zero payload still charges a positive header (16 bytes), so the existing `(members==0) != (bytes==0)` consistency check is valid for this category too.
+- **Corruption fails closed.** `Drop` (`:790-815`) commits only after all checked subtractions pass. On any mismatch it sets `inconsistent` instead of partially refunding. Poison stays visible because `snapshot` reports the poisoned mutex rather than repairing it.
+- **Owner lifetime.** The loan cannot be cloned and holds its own `Arc<Shared>`, so the last loan keeps the ledger alive. The test checks this with a `Weak` probe.
+- **Program promotion is unaffected.** The loan holds no `SlotToken` and does not touch `slots`. `check_pending` and `promote` ignore it. The test promotes four generations with eight loans live at program limit 3.
+- **Release observation.** `is_empty` and `programs_released` both require zero backing bytes and zero backing loans (`:104-105`, `:115-116`). The `charged == diagnostics + confirmations` check already excluded backing anyway.
+- **Exported.** The new types reach callers through the existing `pub use runtime_storage::*` (`recording.rs:17`).
+
+What the tests exercise:
+
+- all four categories at an exact shared limit;
+- exact limit, one byte short, and a zero payload;
+- header overflow, aggregate overflow, and member-count overflow, each with no state change;
+- real owned output dropped before its loan;
+- arbitrary drop order across a subset of loans;
+- corrupt credit and a poisoned mutex.
+
+I did not rerun the tests. The 26 passing tests are taken from `focused-tests.log`.
+
+**Minor 1: no payload accessor; `charged_bytes()` includes the inline header.** The design frame says the Core allowance is derived from "a successfully obtained loan's payload budget". The loan only exposes `charged_bytes()` (`runtime_storage.rs:779`), which is payload plus `size_of::<RuntimeBackingReservation>()`. A host that passes this value as the Core `PreparedBytes` allowance overstates heap credit by exactly the header, which lives inline in the wrapper. That is a small but real way to underprice an owner. A `payload_bytes()` accessor, or a doc rule, would close it.
+
+**Minor 2: the native end check now waits on independent backing loans.** `programs_released()` gates the native host's `released()` check (`tests/support/owned_patch_runtime.rs:214`). Nothing creates backing loans today, so there is no behavior change now. But if a mixed bridge host ever shares a `RuntimeStorage` with `NativeFamilyOwners`, native end and close would wait on unrelated mixed owners. The frame's falsifiers only rule out blocking promotion. It should state whether one ledger may be shared across both families, or whether release checks stay per host.
+
+## V3 method against the two V2 blockers
+
+**Blocker 1 (continuation credit): resolved.** I checked V3 against the actual owner moves:
+
+- Install exchanges renderer state and the partition (`continuation/hot.rs:199-202`, `render/continuation.rs:155-189`, `:242-264`).
+- Collection exchanges control metadata and takes the released copy into the packet (`continuation.rs:598-603`).
+- Recovery exchanges metadata, keeps the expired `Weak` custody, and allocates nothing (`continuation.rs:629-678`).
+
+V3 lines 36-41 cover each of these:
+
+- Unew is held by the generation wrapper, outside the packet, so dropping or abandoning a packet cannot release it.
+- On both `InstalledRendered` and `InstalledFaulted`, Unew becomes the current-state fee, and the old-state fee moves with the old state, partition and released metadata.
+- On refusal or cancellation, the old-state credit stays.
+- If an installed packet is destroyed before collection, Unew survives and becomes current state at `InstalledUnconfirmed`.
+- Displaced metadata and custody keep their fee until the next preparation has actually destroyed them.
+- Unused incoming credit is never inferred from the initial G fee, which addresses structural growth.
+
+The reset path is also consistent: reset refuses only while `continuation_pending` is set (`bridge.rs:1832`), so displaced post-recovery metadata can retire with the old control. Line 41 keeps those loans with the generation wrapper.
+
+**Blocker 2 (which ledger API): resolved.**
+
+- F, G, X, Q and U all use the new independent backing category, which holds no program role and is not masked as a diagnostic or confirmation.
+- Core receives only a declared `PreparedBytes` allowance that is not proof of credit, and no Project import is added.
+- V3 openly says current mixed fixtures do not use the ledger yet, and that real `RuntimeStorage` integration on fixtures is separate evidence.
+
+That honesty matters because `synth_project_v2` reaches Core only as a dev-dependency, and `pertylizer` reaches Project only as a dev-dependency (`Cargo.toml:165`). The app `Ring` adapter can therefore be qualified only through the factory and quote, not through the Project ledger. V3 does not claim more than that ("No claim that every arbitrary downstream host is forced…").
+
+**Minor 3: V3 is internally inconsistent about where the control-side custody and metadata fee lives.**
+
+- Line 36 puts "custody/metadata-transition" in Ut.
+- Line 37 attaches Ut to the packet wrapper.
+- Line 40 then requires the expired `Weak` custody and displaced metadata to keep their fee after the packet is abandoned.
+
+In code, the `Weak` created at `continuation.rs:517` keeps the `Arc<()>` allocation alive after the packet's strong reference drops, until the next preparation (`:675-677`). A wrapper's `Drop` cannot hand its loan to another holder. So the control-side `Weak` view and the non-live metadata copy must be charged by a loan the generation wrapper holds from the moment of preparation, moving into the retired wrapper only at owning collection or cancellation. The correct reading can be derived from line 40 and the full-alias rule on line 45, so this is fillable rather than blocking. A literal reading of lines 36-37 would release that fee too early.
+
+**Minor 4: "program grant" wording on line 34.** "Active program's grant" and "old program grant" refer to mixed activation programs (events and loop), but the same words name the ledger's program-slot reservations. Line 12 places U in the backing category, so this should read along the lines of "active-program U loan" to avoid booking it as a program reservation.
+
+## Out-of-scope confirmations
+
+The delta changes no wire, persisted, or `unsafe` code, adds no dependency, and does not bypass the group fence. V3 keeps the public group fence and the mandatory whole-project PCM positive unchanged. I edited nothing and delegated nothing.

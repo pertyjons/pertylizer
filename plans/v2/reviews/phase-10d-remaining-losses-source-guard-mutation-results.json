@@ -1,0 +1,9 @@
+{
+  "removed_source_guard_exit": 101,
+  "restored_guard_exit": 0,
+  "source_restored_sha256": "ca72a12b75e848232e1e84cd8bb6f9e0e30db34fe86c8a459512dcb8eaa6bcb0",
+  "logs": [
+    "/tmp/pertylizer-10d-remaining-losses-source-guard-mutation.log",
+    "/tmp/pertylizer-10d-remaining-losses-source-guard-restored.log"
+  ]
+}

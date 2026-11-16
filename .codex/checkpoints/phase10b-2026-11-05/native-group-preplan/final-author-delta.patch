@@ -1,0 +1,143 @@
+--- before/crates/synth_project_v2/tests/support/owned_patch_source_storage.rs
++++ current/crates/synth_project_v2/tests/support/owned_patch_source_storage.rs
+@@ -6,6 +6,8 @@
+ use super::*;
+ use std::{alloc::Layout, collections::TryReserveError};
+ use synth_engine_v2::{
++    compile::storage::PreparationEntries,
++    identity::{IdentityGroupStorageQuote, IdentityProducerCount, IdentityStorageError},
+     schedule::{ScheduleStorageError, exact::notes::ProjectedNoteStorageQuote},
+     tempo::{
+         MusicalTick, TempoChange, TempoMapStorageQuote, TempoStorageError,
+@@ -54,6 +56,8 @@
+     Tempo(#[from] TempoStorageError),
+     #[error(transparent)]
+     Notes(#[from] ScheduleStorageError),
++    #[error(transparent)]
++    Identity(#[from] IdentityStorageError),
+ }
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ #[must_use]
+@@ -118,14 +122,33 @@
+             .and_then(|n| n.checked_add(1))
+             .and_then(|n| n.checked_add(timing.global_entries().get()))
+             .ok_or(SourceStorageError::Layout("project source dispositions"))?;
+-        Self::for_shape(
++        let shape = VoiceOwnership::Exclusive.producer_shape(graph.voices);
++        let mut quote = Self::for_shape(
+             snapshot,
+             requests,
+             limits,
+             timing,
+-            VoiceOwnership::Exclusive.producer_shape(graph.voices),
++            shape,
+             SourceStorageEntries::new(dispositions),
+-        )
++        )?;
++        if graph.groups.get() != 0 {
++            // Producer-only projected pricing excludes the fresh policy used by
++            // exact admission. A playable IR node creates at most one target;
++            // instrument count alone would miss additional playable islands.
++            let policy = IdentityGroupStorageQuote::for_shape(
++                PreparationEntries::new(graph.shape.nodes.get()),
++                PreparationEntries::new(graph.groups.get()),
++                IdentityProducerCount::new(shape.ranges().len()),
++            )
++            .map_err(SourceStorageError::from)?;
++            // Exact admission drops its fresh table before returning the event
++            // stream, so neither policy arrays nor scratch survive in sources.
++            quote.construction = add(
++                quote.construction,
++                RuntimeBytes::new(policy.construction_backing_bound().get()),
++            )?;
++        }
++        Ok(quote)
+     }
+     fn for_shape(
+         snapshot: &ProjectSnapshot,
+--- before/crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs
++++ current/crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs
+@@ -651,6 +651,83 @@
+ }
+ 
+ #[test]
++fn project_source_preplan_pays_fresh_group_policy_without_retaining_it() {
++    use synth_engine_v2::identity::{
++        IdentityGroupStorageQuote, IdentityProducerCount, IdentityStorageError,
++    };
++    let snapshot = grouped();
++    let selected = requests(&snapshot);
++    let limits = limits();
++    let input = ProjectBindings::prepare(&snapshot, &selected, &limits).unwrap();
++    let timing = TimingSiteStorageQuote::for_requests(&snapshot, &selected, &limits).unwrap();
++    for mix in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
++        let graph = ProjectGraphQuote::prepare(input, &limits, mix).unwrap();
++        let raw = prepare(&snapshot, &selected, profile(), &limits, mix).unwrap();
++        assert!(graph.shape.nodes.get() >= raw.ir.nodes().len());
++        assert_eq!(
++            graph.groups.get(),
++            raw.ir.declarations().voice_group_grants.len()
++        );
++        assert_eq!(graph.groups.get(), 2);
++        assert!(graph.shape.nodes.get() > graph.groups.get());
++        let expected = IdentityGroupStorageQuote::for_shape(
++            PreparationEntries::new(graph.shape.nodes.get()),
++            PreparationEntries::new(graph.groups.get()),
++            IdentityProducerCount::new(raw.ir.declarations().note_producers.len()),
++        )
++        .unwrap();
++        // Isolate the previously omitted fee without changing any other source
++        // inputs. This layout counterfactual never constructs or admits a plan.
++        let mut without_groups = graph;
++        without_groups.groups = SourceStorageEntries::new(0);
++        let baseline = SourceAssemblyStorageQuote::for_project(
++            &snapshot,
++            &selected,
++            &limits,
++            timing,
++            without_groups,
++        )
++        .unwrap();
++        let mut priced = None;
++        let measured = allocation_counter::measure(|| {
++            priced = Some(SourceAssemblyStorageQuote::for_project(
++                &snapshot, &selected, &limits, timing, graph,
++            ));
++        });
++        assert_eq!(measured.count_total, 0);
++        let priced = priced.unwrap().unwrap();
++        assert_eq!(
++            priced.construction_backing_bound().as_u64()
++                - baseline.construction_backing_bound().as_u64(),
++            expected.construction_backing_bound().get()
++        );
++        assert_eq!(
++            priced.retained_backing_bound(),
++            baseline.retained_backing_bound()
++        );
++        // An impossible target-array layout must fail during quotation, before
++        // any native buffers, serials, or compiler inputs can be consumed.
++        let mut overflowing = graph;
++        overflowing.shape.nodes = IrStorageEntries::new(usize::MAX);
++        let measured = allocation_counter::measure(|| {
++            assert!(matches!(
++                SourceAssemblyStorageQuote::for_project(
++                    &snapshot,
++                    &selected,
++                    &limits,
++                    timing,
++                    overflowing,
++                ),
++                Err(Fault::SourceStorage(
++                    source_storage::SourceStorageError::Identity(IdentityStorageError::Layout)
++                ))
++            ));
++        });
++        assert_eq!(measured.count_total, 0);
++    }
++}
++
++#[test]
+ fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_compiler_once() {
+     use synth_project_v2::authoring::recording::{
+         RuntimeProgramLimit, RuntimeStorage, RuntimeStorageLimits,

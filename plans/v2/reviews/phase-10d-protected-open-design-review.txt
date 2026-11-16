@@ -1,0 +1,68 @@
+**Verdict: blocked as written.** I read the frame and the code myself, without delegating, editing files or opening `.codex`. I found five blocking issues: two contradict the existing contracts and three leave out a required fence or custody step. Three more points are fillable but need to be stated in the frame.
+
+## Blocking findings
+
+**B1. The native read happens outside file authority, so the stale-read falsifier is not covered.**
+- Step 2 decodes the native file before step 3 takes the guard.
+- The existing contract requires the read to happen behind exclusive file authority:
+  - `SaveBackend::load_project` says the host "alone invokes this behind its file authority" (`save/types.rs:339-345`).
+  - `open_saved` notes that holding the root borrow "fences all other host reads, writes and binds through completion" (`save/lifecycle.rs:231-232`).
+- The recheck tuple (revision, history state, session ID) cannot detect writes made through the file host:
+  - Save, Save As and Autosave change only the saved marker, active path or recovery rows, never revision or history (`save/publication.rs:147-152`).
+  - `check_destination` protects only *active* destinations and recovery slots (`save/lifecycle.rs:121-152`). A path that is waiting to be opened can still be overwritten by any session's Export Copy, or by the incumbent's own Save (the revert case).
+- Result: the successor binds `Current` and Clean to a file whose bytes no longer match what was loaded.
+- The frame must do one of two things: read inside the exclusive guard (as `open_saved` does), or fence the pending path host-wide against Save, Save As and Export.
+- Related: `open_saved` calls `check_destination(&path, None, …)` (`lifecycle.rs:237`), which refuses reopening the incumbent's own path. Replacement needs `own = Some(index)`.
+
+**B2. The frame guards the wrong custody unit, and its retirement witness can be faked.**
+- In the product, the incumbent `ApplicationService` is owned by value inside `RecordingOwner` (`recording/owner.rs:82-90`).
+  - It is reachable only by shared reference (`recording/runtime.rs:20-22`).
+  - It is released only by `RecordingOwner::close(self)`, and only when `can_close` passes (`owner.rs:537-560`).
+  - The same owner exposes `edit` and `arm` (`owner.rs:201-252`).
+- So step 4's "exclusively borrows the incumbent application" cannot be built. The guard must take custody of `RecordingOwner` plus its backend, expose only `request_runtime_end`/`collect_runtime`, and hand both back if it refuses.
+- The witness should be `can_close`/`RecordingClose::Closed` after the session-ended observation, not the SaveHost-only `!has_runtime_claims()` check (`lifecycle.rs:116`):
+  - `ApplicationService::observe_session_ended` is `pub` and needs no retirement at all (`application.rs:309-311`, `compilation.rs:821-831`).
+  - `has_runtime_claims` ignores `runtime_release_ready` (`compilation.rs:209-214`).
+- For non-managed backends, `can_close` skips the claims check (`owner.rs:539`) and `observe_session_ended` is only a trusted-observer assertion (`runtime.rs:76-86`). The frame must either limit protected replacement to managed runtimes or state this trust boundary explicitly.
+
+**B3. Capture custody is missing from the pre-retirement checks.**
+- After the runtime ends, an interrupted take blocks `can_close` until someone calls `acknowledge_quality` and `dispose` (`tests/support/owned_patch_runtime_capture_tests.rs:236-251`).
+- Step 3's preflight list leaves this out, and step 5 places "capture owners require fences" *after* retirement starts.
+- As written, that means either an ordinary refusal after audio has already stopped, or pressure to discard a recorded take.
+- Required before retirement: no retained slot rows, backend `retained_count` is 0, no armed or active capture, and arm/input blocked while the guard exists.
+
+**B4. Binding the successor to the runtime after retirement can fail, which APP-INV-005 forbids.**
+- APP-INV-005 says to reserve all required resources before retirement, with "no fallible allocation, token minting or content publication" afterwards (`spec-application-operations.md:90-100`).
+- `RecordingOwner::new` performs `try_reserve_exact`, capacity checks and `preflight_runtime_bind` (`owner.rs:114-194`). Steps 6–7 never say who holds the backend between closing the incumbent and binding the successor.
+- The frame must choose one:
+  - a successor owner prepared before retirement, with a fresh owner `Arc` (capabilities resolve by owner `Arc` plus generation, `owner.rs:561-568`) and an infallible `bind_runtime` after preflight; or
+  - an explicitly named outcome where the successor is published without a runtime owner and custody comes back through `RecordingBuildError`.
+
+**B5. Step 7 contradicts APP-INV-005 on when compilation runs.**
+- The spec says "Capture compilation/admission outcomes during preparation; their failure selects the editing-only outcome" (`spec-application-operations.md:93-94`).
+- Step 7 says compilation "runs separately".
+- The spec's version is also hard to build: the managed `compile_runtime` needs a backend bound to that owner (`runtime.rs:117-129`), and during preparation the backend is still bound to the incumbent.
+- Either define a compile/admission path that works during preparation, or amend the normative spec. Amending it needs its own semantic review.
+
+## Required clarifications (fillable)
+
+1. **When the recheck happens.** Step 3's recheck must run while the step 4 exclusive borrows are already held. Today `prepare_replace_new` only takes `&ApplicationService` (`lifecycle.rs:437-468`), which is exactly why its `commit` has to recheck.
+2. **Namespace rules.** "Distinct from other live/pending jobs" is narrower than PID-INV-006, which excludes namespaces of all *currently admitted documents*, including the incumbent (`spec-project-stable-identity.md:81-85`).
+   - Native reloads and file copies may legitimately share a namespace (`:61-63`). So "distinct" holds only at generation time.
+   - Promoting a reservation to the admitted set, and admitting a native file's persisted namespace, must happen before retirement or be allocation-free.
+   - `prepare_project_conversion` accepts any namespace the caller passes, and `ValidatedProjectConversion` carries no proof of which reservation it used (`conversion/project/complete.rs:94-116, 174-181`). The link has to come from the private job owning the conversion, not from comparing namespace values.
+3. **Who owns the instance registry.** `load_project` mints inside the backend, and the test backends create a fresh registry for every load (`tests/support/canonical_save.rs:99-102`). Import would mint through the handler's own registry. The registry doc says "keep one registry for all its opens" (`revision.rs:158-159`).
+   - The frame should name the single registry.
+   - It should also say when minting happens. Tokens are never released, so minting in step 2 means every discarded pending result permanently uses up registry capacity.
+
+## Parts of the frame that hold up
+
+- **SaveHost commit:** it can be made infallible. Cleanup receipts are preallocated, and recovery I/O after retirement is already reported as a receipt.
+- **Fresh history and authority:**
+  - `loaded_application` enforces revision zero and empty history.
+  - `prepare_registration` already separates a native open (path plus saved marker) from an Unsaved import with no path.
+  - The single-untitled-session refusal happens before retirement.
+- **No old audio:** a fresh `CompilationCoordinator` lifetime stops the successor from inheriting an old plan.
+- **Factual claims:** the frame's statements about the existing mechanisms are accurate.
+
+I did not review the earlier converter or atomic-write changes. This consultation adds no dependency edges, and full Phase 10D remains open.

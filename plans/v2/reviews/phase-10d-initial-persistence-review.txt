@@ -1,0 +1,42 @@
+I found one blocking defect, in the save outcome. The digest repair from part 1 holds, and I found nothing else blocking. I only read code; I didn't build or run anything.
+
+## Part 1: digest repair — resolved
+- `encode_envelope` (`format.rs:339-344`) and `SemanticProjectDigest::of` (`format.rs:356`) now serialize the typed model directly. No `serde_json::Value` or `Map` is left in `format.rs`.
+- Writing an f32 directly always uses the short form, whatever serde_json features are on. So the `arbitrary_precision` dependence is gone.
+- No serialized type in the document uses `HashMap`, `HashSet`, `Value` or `Map`. The only `HashMap` is in `authoring/copy/legacy_sampler.rs`, which is not part of the document. The custom `Serialize` impls I checked are deterministic. So the comment at `format.rs:336-338` is accurate.
+- `tests/format.rs:58-68` is a real check: `GlideTime` is an f32 (`values.rs:137`). It asserts that the envelope contains exactly the direct document text, including `0.1`.
+
+## Part 2: defects
+
+**1. Blocking: after Save fails post-replacement, the old saved marker still claims the old bytes are on disk.**
+- **The rule.** FORMAT-INV-007 (`spec-project-format-envelope.md:132-134`) says to keep the saved marker unchanged, and also to "never claim the old bytes survived a completed replacement". These two clauses conflict when the destination is the active path.
+- **What the code does.** `publication.rs:121-129` returns before touching `state.saved`. That is correct for Save As to a new path and for Export Copy, where the old file is untouched.
+- **What goes wrong.** For `SaveIntent::Save`, or Save As onto the active path or an alias of it:
+  - The active file now holds the new state S1, possibly not durably.
+  - `state.saved` still says S0.
+  - If the user undoes back to S0, `observe` reports `Clean`. The existing test at `tests.rs:288-325` shows undo returns to `Clean`.
+  - `close(.., CloseDisposition::Clean)` is then allowed (`lifecycle.rs:268-272`). The S0 document is discarded while the disk holds S1.
+  - That is exactly the claim the spec forbids, and the 10D falsifier for "a clean saved marker after failed durability".
+- **Why the test misses it.** `tests.rs:414-482` checks only `Dirty` right after the failure. It never goes back to the saved history state, and never covers Save As onto the active path.
+- **Same problem in the work record.** `phase-10d-work.md:72-73` describes the same behaviour ("leaves the active path, saved marker … unchanged").
+- **Needs a decision.** Unlike the other items, the fix isn't mechanical: the spec has to say what the marker becomes when the replaced file is the active one, since keeping it unchanged contradicts its next clause.
+
+**2. Minor: `FileBackend` returns `Durable` without any durability step.**
+- `canonical_save.rs:245-246` always returns `ProjectWriteOutcome::Durable`.
+- `atomic::write_with` (`io/atomic.rs:192-210`) syncs the temporary file and renames it, but never syncs the parent directory. On Linux, the rename is therefore not durable.
+- Its `Err` meaning is truthful: every `Err` happens before or at a failed rename. But `Durable` has no doc comment (`types.rs:201`), so it reads as "durable" while this backend can only mean "no failure reported".
+- `phase-10d-work.md:76-77` does disclaim crash durability, so this isn't a false claim in the record. It is a weak spot for any product backend that reuses `atomic`.
+
+**3. Minor: `NOW.md` contradicts the work record.**
+- `NOW.md` "Next actions" still says to "review and implement … post-replacement save outcomes".
+- `phase-10d-work.md:70-79` presents that outcome as implemented, and the paragraph above "Next actions" says this slice includes it.
+
+**4. Nit: the new diagnostic prints its cause twice.**
+- `SaveError::ReplacedWithoutDurability` (`types.rs:250-255`) puts `{source}` in its message and also marks the field `#[source]`.
+- An error-chain reporter will print the cause twice.
+- The existing `Backend(E)` variant includes `{0}` in its message without `#[source]`, so the two variants are inconsistent.
+
+## Confirmed without defects
+- **Ordinary `Err` meaning.** `MemoryBackend` returns `Err` only before it changes `files` (`tests.rs:109-111`). `FileBackend` errors only before replacement or on a failed rename. Recovery writes keep their old contract, as `types.rs` and the work record say.
+- **On the new outcome.** The function returns before `state.active`, `state.saved` and every recovery `retiring`/`frontier` change, and before any `retire_recovery` call. The test checks that the actual new bytes reached the destination, that recovery and retired files are unchanged, that the failed request is dequeued, and that a later Save succeeds.
+- **Implementations.** Only two `SaveBackend` implementations exist, `MemoryBackend` and `FileBackend`, and both were updated.

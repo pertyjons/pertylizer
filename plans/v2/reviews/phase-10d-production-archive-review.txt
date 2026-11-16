@@ -1,0 +1,43 @@
+## Review findings — production archive promotion
+
+I reviewed this myself, read-only, and ran no commands, so the test failures below are predicted from the code and lockfiles rather than observed.
+
+### Defects
+
+1. **The `sample_map_editor_probe` lockfile resolves versions the workspace does not have (blocking).**
+   - `crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.lock:221,345` adds `equivalent 1.0.3` and `indexmap 2.14.2`.
+   - The root `Cargo.lock` only has `equivalent 1.0.2` and `indexmap 2.14.0`; the `serialization_probe` lockfile correctly uses those.
+   - `native_sample_map_widget_uses_normal_project_data_without_an_engine` (`crates/synth_engine_v2/tests/crate_boundary.rs:1899-1905`) requires every probe package/version to exist in the workspace graph, so `cargo test --workspace` should fail there.
+   - This also contradicts the work-record claim that "Fixture lockfiles use the main workspace's existing library versions. No new external version … is selected."
+
+2. **`pertylizer` keeps two dev-dependencies it no longer uses.**
+   - `crates/pertylizer/Cargo.toml:162-164` still declares `flate2` and `crc32fast` under the comment "Non-shipping bounded native archive codec qualification."
+   - The codec and its tests moved out, and nothing under `crates/pertylizer` references either crate any more.
+   - The declared scope includes "its Cargo dependencies", but this manifest was not updated.
+
+3. **The approved dependency proposal now contains false and contradictory statements** (`plans/v2/phase-10d-archive-dependency-proposal.md`).
+   - Lines 38-39 say all twenty-four tests pass with `cargo test -p pertylizer --no-default-features --test native_archive`. That target now holds one test.
+   - Lines 31-36 say "25 current controls" and "twenty-four tests" for the same set. `src/archive/tests.rs` has 25.
+   - Line 40 says "Promotion still needs source changes", while the status header says the promotion is implemented.
+   - This is a normative document, so the false claims block acceptance under the review protocol.
+
+4. **`NOW.md` still presents the pre-promotion state as current.**
+   - Line 37 says the "native archive development host has passed its slice gate", but that host no longer exists as such.
+   - The next-actions text still says to "Implement the approved production `synth_project_v2` edges … integrate the codec", which this slice has already done.
+
+5. **No boundary control pins the new production edges** (weaker; evidence gap rather than a false claim).
+   - The `crate_boundary` changes only remove the old `support/native_archive/*` entries.
+   - `assert_headless_serialization_graph` and the model-manifest checks neither require nor constrain `zip`, `flate2` or `crc32fast` as normal model dependencies, and nothing asserts a system-library-free closure for them.
+   - The proposal's "no system-library backend" claim therefore rests on inspection only.
+
+### Checked, no defect found
+
+- The `synth_project_v2/Cargo.toml` hunk is byte-identical to the approved patch, and the root `Cargo.lock` adds exactly the three edges.
+- The `serialization_probe` lockfile matches workspace versions.
+- The sorted-name lookup in `codec.rs` is sound: manifest admission enforces strictly increasing `AssetId`, and the canonical path is fixed-length lowercase hex of that digest, so path order equals ID order.
+- The closure check is equivalent to the old count check, given `validate_native`'s unique-name guarantee.
+- The native envelope format, dispatch and encoder options are unchanged.
+- All 25 tests are present in `src/archive/tests.rs`, and the bundled-ZIP `include_bytes!` path still resolves from the new crate.
+- The `canonical_fixture` alias in `lib.rs` is used, by `sample_map_fixture.rs` via `super::`.
+- I found no `unsafe`, and no `unwrap`/`expect` outside tests.
+- The `pertylizer` `native_archive.rs` consumer compiles against the public API as written.

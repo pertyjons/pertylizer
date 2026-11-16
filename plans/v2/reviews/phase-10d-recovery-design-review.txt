@@ -1,0 +1,81 @@
+# Design review: `plans/v2/phase-10d-recovery-work.md` (Phase 10D durable recovery)
+
+This is a review of the proposed design only. I checked it against `CLAUDE.md`, P10C-R003 (`plans/v2/master-plan.md:2196`), FORMAT-INV-007 (`plans/v2/specs/spec-project-format-envelope.md:128-145`), `SaveBackend` (`crates/synth_project_v2/src/authoring/save/types.rs:348-393`) and the coordinator (`save/publication.rs`, `save/recovery.rs`, `save/lifecycle.rs`). I did not edit any files.
+
+**What holds:**
+- Within one slot and one process, the A, B, A argument works. Save of A publishes a later A head before the manual write. A failed write, an unconfirmed replacement or a failed retirement each leave at worst a redundant A offer.
+- The doc correctly describes the V1 modification-time test (`crates/pertylizer/src/recovery.rs:138-144`).
+- The doc correctly says that a cache-owned path alone cannot identify a durable head.
+
+## Blockers
+
+**B1. Explicit-Save staging overwrites, or is blocked by, a head left by another session in the same slot.**
+- The untitled slot is shared: `recovery_slot(None)` returns one slot. Named slots are derived from the path.
+- Today, manual Save and Save As go ahead while an offer is unanswered; their cleanup is only deferred (`tests.rs:748-773`). Autosave refuses in that state (`publication.rs:226`).
+- The design does not say whether staging refuses or overwrites:
+  - If it refuses, that regresses current behaviour and the existing test.
+  - If it overwrites, it loses the offered capture.
+- **Counterexample (offered head):** an untitled head from a previous process is on offer and unanswered. A new untitled document is saved with Save As. Staging into the untitled slot overwrites the offered head.
+- **Counterexample (head never offered):** process P1 crashes, leaving B in slot(/a). Only one slot is offered per start, and it is not this one. P2 opens /a normally, presses Save, and the manual write fails.
+  - Today B survives, because retirement happens only after a durable write (`publication.rs:131-163`).
+  - Under the proposal, B has already been replaced by a capture with a higher slot order.
+  - That order counter treats B, a separate line of edits from another process, as simply "older".
+- A Discard close also retires such an unseen head (`lifecycle.rs:319-336`). The design's "observed head" does not say whether that is allowed.
+- Under the doc's own stopping rule, this loses the latest eligible capture.
+
+**B2. Making manual Save depend on the recovery cache is an unapproved policy change.**
+- In V1, an unusable recovery directory only disables autosave (`autosave_flow.rs:66-76`).
+- The proposal says "failure to secure the recovery head prevents the manual replacement", which turns any cache fault into "cannot save". Counterexamples:
+  - The cache volume is full, read-only or missing.
+  - A project with large assets fits at its destination but not in the cache. Each capture owns its complete asset closure, so every Save writes a full second copy.
+  - The sidecar was written by a newer version (or is corrupt). It is refused by strict parsing, so no observed-head capability can ever be issued. Save of that project is then permanently blocked, and the design gives no way to retire an unparseable sidecar.
+- P10C-R003 requires the existing recovery policy to be preserved. This needs explicit approval, or the claim has to be narrowed.
+
+**B3. Save As target slot: the "never resurrect B" claim fails across associations.**
+- Today, Save As discovers the target's existing slot and retires it after a durable write (`publication.rs:77-96, 154-163`).
+- The proposal publishes only in the incumbent slot and retires only the incumbent head, so the target slot's order never advances.
+- **Counterexample:** an earlier session left head H_T in slot(T), never offered, or its cleanup failed. Document A is saved with Save As to T, T is durable, and the incumbent head is retired. The design allows three readings and picks none:
+  1. **H_T is left alone.** On restart, H_T is offered with original path T while T holds newer content, and nothing orders the two. This is exactly the asymmetry the design closes for Save.
+  2. **"Differently owned target head" refuses.** Save As to T is then refused indefinitely, because the single offer may never select slot(T). It is also unclear whether a head with no owner, left by a previous process, counts as "differently owned".
+  3. **H_T is retired.** Retiring before the manual write loses H_T if the write fails. Retiring after it leaves a crash window that resurrects H_T.
+- "Must also fence stale target cleanup and target offers" states a requirement, not a mechanism. An implementer cannot fill this hole without new design.
+
+**B4. Path-keyed slots make "never resurrect B" false through aliases.**
+- Atomic replacement changes the inode on every save, so slots can only be keyed by path, and paths have aliases.
+- **Counterexample:** P1 opens /x/p.ptz.zip, autosaves B and crashes. P2 opens the same file through a symlink or hard link /y/p, presses Save, and retires slot(/y/p). slot(/x/p) still offers B over the newer manual A.
+- The same happens if the user renames the file or its directory outside the app.
+- `slot_index` only compares cache paths of rows already in memory (`recovery.rs:26-44`). It never finds durable slots belonging to aliased originals.
+- The claim has to be narrowed, or the alias case designed and tested.
+
+**B5. The ordering and conditional retirement both depend on cross-process exclusion, which is not designed.**
+- The repository has no inter-process lock (no flock or lock-file use anywhere in `crates/`).
+- Replacing a file by rename is not a compare-and-swap.
+- **Counterexample (two live processes):** both read order n and both publish n+1. If the two captures have identical bytes (the design's own repeated-state case), one process's conditional retirement of (n+1, digest) retires the other's head.
+- **Counterexample (orphan collection):** one process collects an archive that another process has written but not yet published. The second process then publishes a head whose asset closure is missing, which is a stopping-rule violation.
+- Crash recovery always involves more than one process, and the earlier process may be hung rather than dead. Clearing a stale lock is itself a stale-deletion problem.
+- "The eventual platform qualification must establish the actual cross-process exclusion" postpones the central mechanism rather than designing it.
+
+**B6. Uncertain durability is not closed for orphan collection.**
+- "Requires revalidation" cannot work by re-reading the sidecar, because the read is served from the page cache.
+- On Linux, a failed fsync can mark pages clean, and a later fsync can succeed without the earlier data ever reaching disk.
+- **Counterexample (losing B):** S is published over B, and the sidecar fsync (or the parent-directory fsync after the rename) fails. The coordinator re-reads S, treats B's archive as unreferenced and collects it. After a crash, the durable sidecar still names B, B's archive is gone, and S was never durable.
+- **Counterexample (losing S):** the opposite decision, "publication failed, B remains", followed by collecting S's archive, loses S if the rename did persist.
+- **Counterexample (archive):** retrying an archive fsync after EIO and then publishing produces a head whose assets are not durable.
+- The design must state:
+  - which archives stay protected while durability is uncertain;
+  - when the uncertainty ends;
+  - that "synchronize the sidecar" includes the parent directory after the rename.
+
+**B7. Slot recreation: the "refuse until coordination proves old capabilities dead" branch cannot be achieved without B5.**
+- **Counterexample:** P1 holds the token (slot a, order 5, digest X). Retention removes the slot, and the slot is recreated starting from order 1. It later reaches order 5 with the same bytes X. P1's cleanup then retires the new head.
+- The existing seam contract "removal is idempotent; an already absent slot is success" (`types.rs:391`) contradicts conditional retirement. A stale token against an absent or recreated sidecar must not report success.
+- The seam change is required, not merely "if necessary", and only the persistent-identity option survives.
+
+## Non-blocking (decide or clarify)
+
+- **O1.** Crash after T is durable but before the incumbent head is retired: the recovered document attaches to A. A later Save then overwrites A, which Save As semantics had deliberately left unchanged. The design should say whether the outcome reports that T may already hold this capture.
+- **O2.** The original path and the intended destination stored in the sidecar are future overwrite targets. A tampered sidecar sets the recovered document's active path, which is checked only by `check_destination` (`recovery.rs:219-229`). Save then atomically replaces that path. The stopping rule only covers deletion targets; whether replacement counts as deletion should be decided explicitly. V1 has the same exposure.
+- **O3.** "Explicit discard" is ambiguous: it could mean `discard_offer` or a Discard close, and the latter currently also retires an inherited head (see B1).
+- **O4.** Cost: every autosave and every Save writes the complete asset set, and Save now writes it twice. V1 skips identical snapshots (`autosave_flow.rs:32`). This is not a correctness problem, but it feeds B2.
+- **O5.** Tombstones accumulate without bound until a retention policy is qualified.
+- **O6.** The required-controls list has no case for B1 (offer pending, or another session's head in the incumbent slot), B4 (alias), B5 (concurrent live process), B6 (injected fsync or directory-sync failure, as opposed to a process stop), or B2 (newer-version or unparseable sidecar).

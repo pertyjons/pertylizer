@@ -1,0 +1,1581 @@
+ M crates/pertylizer/examples/support/v2_plan_transfer.rs
+ M crates/pertylizer/examples/v2_cpal_output.rs
+ M crates/pertylizer/src/lowering/live.rs
+ M crates/pertylizer/src/lowering/live_observation.rs
+ M crates/pertylizer/src/lowering/mixed/mod.rs
+ M crates/pertylizer/src/lowering/mixed/queue.rs
+ M crates/pertylizer/src/lowering/mixed/recording.rs
+ M crates/pertylizer/src/lowering/mixed/reset.rs
+ M crates/pertylizer/src/lowering/mixed/resources.rs
+ M crates/synth_engine_v2/src/compile.rs
+ M crates/synth_engine_v2/src/compile/compilation_storage.rs
+ M crates/synth_engine_v2/src/compile/compilation_storage/native.rs
+ M crates/synth_engine_v2/src/compile/compilation_storage/native/tests.rs
+ M crates/synth_engine_v2/src/compile/compilation_storage/tests.rs
+ M crates/synth_engine_v2/src/compile/input_work.rs
+ M crates/synth_engine_v2/src/compile/lookup_original.rs
+ M crates/synth_engine_v2/src/compile/lowering_schedule.rs
+ M crates/synth_engine_v2/src/compile/lowering_tables.rs
+ M crates/synth_engine_v2/src/compile/modulation_work.rs
+ M crates/synth_engine_v2/src/compile/modulation_work/tests.rs
+ M crates/synth_engine_v2/src/compile/note_binding.rs
+ M crates/synth_engine_v2/src/compile/post_lowering.rs
+ M crates/synth_engine_v2/src/compile/post_lowering_original.rs
+ M crates/synth_engine_v2/src/compile/sample_selection.rs
+ M crates/synth_engine_v2/src/compile/sample_selection/tests.rs
+ M crates/synth_engine_v2/src/compile/sampler_selection.rs
+ M crates/synth_engine_v2/src/compile/storage.rs
+ M crates/synth_engine_v2/src/compile/warning_storage.rs
+ M crates/synth_engine_v2/src/compile/warning_storage/tests.rs
+ M crates/synth_engine_v2/src/compile/warning_storage_original.rs
+ M crates/synth_engine_v2/src/diagnostics.rs
+ M crates/synth_engine_v2/src/host/live.rs
+ M crates/synth_engine_v2/src/host/mixed_targets.rs
+ M crates/synth_engine_v2/src/host/mixed_targets/input.rs
+ M crates/synth_engine_v2/src/host/pulse.rs
+ M crates/synth_engine_v2/src/host/session.rs
+ M crates/synth_engine_v2/src/host/session/transfer.rs
+ M crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/observation.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
+ M crates/synth_engine_v2/src/host/session/transfer/tests.rs
+ M crates/synth_engine_v2/src/host/session/types.rs
+ M crates/synth_engine_v2/src/identity.rs
+ M crates/synth_engine_v2/src/identity/copy_original.rs
+ M crates/synth_engine_v2/src/identity/hot.rs
+ M crates/synth_engine_v2/src/identity/storage.rs
+ M crates/synth_engine_v2/src/identity/storage_original.rs
+ M crates/synth_engine_v2/src/identity/table.rs
+ M crates/synth_engine_v2/src/ingress.rs
+ M crates/synth_engine_v2/src/ingress/offers.rs
+ M crates/synth_engine_v2/src/ir.rs
+ M crates/synth_engine_v2/src/ir/resource_original.rs
+ M crates/synth_engine_v2/src/ir/resources.rs
+ M crates/synth_engine_v2/src/ir/storage_original.rs
+ M crates/synth_engine_v2/src/latency.rs
+ M crates/synth_engine_v2/src/node.rs
+ M crates/synth_engine_v2/src/node/kernels.rs
+ M crates/synth_engine_v2/src/node/metadata_original.rs
+ M crates/synth_engine_v2/src/plan.rs
+ M crates/synth_engine_v2/src/plan/continuation.rs
+ M crates/synth_engine_v2/src/plan/continuation/structural.rs
+ M crates/synth_engine_v2/src/plan/continuation/voice.rs
+ M crates/synth_engine_v2/src/plan/sampler_hot.rs
+ M crates/synth_engine_v2/src/profile.rs
+ M crates/synth_engine_v2/src/publish.rs
+ M crates/synth_engine_v2/src/quantities.rs
+ M crates/synth_engine_v2/src/recording/notes.rs
+ M crates/synth_engine_v2/src/recording/notes/software_tests.rs
+ M crates/synth_engine_v2/src/recording/pcm.rs
+ M crates/synth_engine_v2/src/recording/pcm/custody.rs
+ M crates/synth_engine_v2/src/recording/pcm/projection.rs
+ M crates/synth_engine_v2/src/recording/pcm/source.rs
+ M crates/synth_engine_v2/src/recording/pcm/tests.rs
+ M crates/synth_engine_v2/src/render/hot.rs
+ M crates/synth_engine_v2/src/render/migration/tests.rs
+ M crates/synth_engine_v2/src/render/storage.rs
+ M crates/synth_engine_v2/src/render/storage/tests.rs
+ M crates/synth_engine_v2/src/sample.rs
+ M crates/synth_engine_v2/src/sample/prepared.rs
+ M crates/synth_engine_v2/src/sample/prepared/pitch_tests.rs
+ M crates/synth_engine_v2/src/sample/prepared/tests.rs
+ M crates/synth_engine_v2/src/sample/selection.rs
+ M crates/synth_engine_v2/src/sample/selection/tests.rs
+ M crates/synth_engine_v2/src/schedule.rs
+ M crates/synth_engine_v2/src/schedule/exact.rs
+ M crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
+ M crates/synth_engine_v2/src/schedule/exact/storage.rs
+ M crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
+ M crates/synth_engine_v2/src/schedule/storage.rs
+ M crates/synth_engine_v2/src/script.rs
+ M crates/synth_engine_v2/src/script/cost.rs
+ M crates/synth_engine_v2/src/stream.rs
+ M crates/synth_engine_v2/src/stream/crossing.rs
+ M crates/synth_engine_v2/src/stream/mixed.rs
+ M crates/synth_engine_v2/src/stream/mixed/history_tests.rs
+ M crates/synth_engine_v2/src/stream/mixed/occurrence.rs
+ M crates/synth_engine_v2/src/stream/mixed/timeline_tests.rs
+ M crates/synth_engine_v2/src/stream/mixed/transfer.rs
+ M crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests.rs
+ M crates/synth_engine_v2/src/tests/sampler.rs
+ M crates/synth_engine_v2/src/validate.rs
+ M crates/synth_engine_v2/src/validate/storage_original.rs
+ M crates/synth_engine_v2/tests/admission.rs
+ M crates/synth_engine_v2/tests/crate_boundary.rs
+ M crates/synth_engine_v2/tests/graph_validation.rs
+ M crates/synth_engine_v2/tests/identity_storage.rs
+ M crates/synth_engine_v2/tests/node_representation.rs
+ M crates/synth_engine_v2/tests/note_magnitudes.rs
+ M crates/synth_engine_v2/tests/render_loop_purity.rs
+ M crates/synth_engine_v2/tests/scripts.rs
+ M crates/synth_engine_v2/tests/support/schedule_storage_fixture.rs
+ M crates/synth_project_v2/src/assets.rs
+ M crates/synth_project_v2/src/authoring/application.rs
+ M crates/synth_project_v2/src/authoring/application_tests.rs
+ M crates/synth_project_v2/src/authoring/compilation.rs
+ M crates/synth_project_v2/src/authoring/recording/audio.rs
+ M crates/synth_project_v2/src/authoring/recording/audio_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/backend.rs
+ M crates/synth_project_v2/src/authoring/recording/commit.rs
+ M crates/synth_project_v2/src/authoring/recording/mixed_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/notes.rs
+ M crates/synth_project_v2/src/authoring/recording/retention_tests.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+ M crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+ M crates/synth_project_v2/src/authoring/recording/test_support.rs
+ M crates/synth_project_v2/src/authoring/recording/types.rs
+ M crates/synth_project_v2/src/authoring/revision.rs
+ M crates/synth_project_v2/src/authoring/saved_legacy_project/open/receipts.rs
+ M crates/synth_project_v2/src/authoring/saved_parameters/sampler.rs
+ M crates/synth_project_v2/src/snapshot_storage.rs
+ M crates/synth_project_v2/tests/compilation_coordinator.rs
+ M crates/synth_project_v2/tests/recording_runtime.rs
+ M crates/synth_project_v2/tests/sampler_runtime_bridge.rs
+ M crates/synth_project_v2/tests/support/exact_recording_backend.rs
+ M crates/synth_project_v2/tests/support/owned_patch.rs
+ M crates/synth_project_v2/tests/support/owned_patch_application.rs
+ M crates/synth_project_v2/tests/support/owned_patch_cases.rs
+ M crates/synth_project_v2/tests/support/owned_patch_core_storage.rs
+ M crates/synth_project_v2/tests/support/owned_patch_mixed.rs
+ M crates/synth_project_v2/tests/support/owned_patch_program_storage.rs
+ M crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+ M crates/synth_project_v2/tests/support/owned_patch_source_storage.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_aux_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_ir_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_original.rs
+ M crates/synth_project_v2/tests/support/owned_patch_sources_sampler_original.rs
+ M crates/synth_project_v2/tests/support/recording_fixture.rs
+ M crates/synth_project_v2/tests/support/sampler_bank_storage_tests.rs
+ M crates/synth_project_v2/tests/support/sampler_core_bridge.rs
+ M plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md
+ M plans/v2/specs/spec-sound-core-render-contract.md
+?? .codex/checkpoints/phase10b-2026-10-30/RESUME.txt
+?? .codex/checkpoints/phase10b-2026-10-30/git-status.txt
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-activation-parent-crossing.rs
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-activation-parent-extractions.json
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-activation-parent-stream.rs
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-activation-library-smoke.log
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-activation-project-smoke.log
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-activation-storage-second.log
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-backend-next-notes.txt
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-backend-ownership-design.md
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-diagnostic-ledger-first.log
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-diagnostic-lifetime-design.md
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-program-next-notes.txt
+?? .codex/checkpoints/phase10b-2026-10-30/phase10-native-session-consumer-third.log
+?? .codex/checkpoints/phase10b-2026-10-30/untracked-source/crates/synth_engine_v2/src/host/session/transfer/storage.rs
+?? .codex/checkpoints/phase10b-2026-10-30/untracked-source/crates/synth_engine_v2/src/stream/storage.rs
+?? .codex/checkpoints/phase10b-2026-10-30/untracked-source/crates/synth_engine_v2/src/stream/storage/parent.rs
+?? .codex/checkpoints/phase10b-2026-10-30/untracked-source/crates/synth_engine_v2/src/stream/storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-10-30/untracked-source/crates/synth_project_v2/tests/support/owned_patch_pcm.rs
+?? .codex/checkpoints/phase10b-2026-10-30/untracked-source/crates/synth_project_v2/tests/support/owned_patch_pcm_tests.rs
+?? .codex/checkpoints/phase10b-2026-10-30/worktree.patch
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-group-books-cold-admission-source-lifecycle-next.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-group-source-lifecycle-split-fees-next.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-confirmation-and-source-id.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-group-declarations-reviewed-source-policy-next.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-group-identity-minters-reviewed-source-books-next.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-instrument-voice-scopes-and-design-v3.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-pcm-managed-and-multi-instrument-gap.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-reset-and-unavailability.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-running-and-pcm-quote.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME-native-voice-group-declarations-and-source-enforcement-next.txt
+?? .codex/checkpoints/phase10b-2026-11-04/RESUME.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-books-final-self-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-books-repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-books-slice-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/group-books-slice-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-books-slice-paths.json
+?? .codex/checkpoints/phase10b-2026-11-04/group-minter-slice-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/group-minter-slice-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-minter-slice-paths.json
+?? .codex/checkpoints/phase10b-2026-11-04/group-source-final-self-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-source-lifecycle-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/group-source-lifecycle-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/group-source-lifecycle-slice-paths.json
+?? .codex/checkpoints/phase10b-2026-11-04/group-source-repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/instrument-voice-scopes-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/instrument-voice-scopes-review-before.json
+?? .codex/checkpoints/phase10b-2026-11-04/instrument-voice-scopes-review.diff
+?? .codex/checkpoints/phase10b-2026-11-04/native-capture-confirmation-sharing-design-v2.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-capture-confirmation-sharing-design-v3.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-capture-confirmation-sharing-design.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-confirmation-intermediate-check-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/native-integration-first-review.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-integration-fourth-review.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-integration-second-review.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-integration-third-review.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-multi-instrument-one-plan-design-v1.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-multi-instrument-one-plan-design-v2.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-multi-instrument-one-plan-design-v3.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-pcm-integration-next-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-pcm-managed-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/native-pcm-managed-implementation-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-pcm-preparation-quote-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-recorded-asset-multi-instrument-gap.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-reset-and-unavailability-intermediate-checks.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-first-design-review.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-design-v2.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-design-v3.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-design-v4.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-design-v5.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-design-v6.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-design.txt
+?? .codex/checkpoints/phase10b-2026-11-04/native-running-reset-implementation-policy.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-core-running-reset-code-reread-2026-11-04.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-core-running-reset-code-review-2026-11-04.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-core-running-reset-final-reread-2026-11-04.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-cargo-clean.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-code-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-final-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-final-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-final-lib.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-final-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-final-python-tests.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-focused-reread-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-product-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-project-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-python-tests.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-repair-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-repair-tests.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-books-tests.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-minter-slice-code-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-cleanup-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-cleanup-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-cleanup-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-cleanup-group.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-cleanup-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-cleanup-python-tests.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-code-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-final-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-group-source-focused-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-instrument-voice-scopes-code-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-capture-confirmation-design-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-capture-confirmation-design-v2-reread-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-capture-confirmation-design-v3-reread-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-confirmation-code-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-confirmation-codex-waiver-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-confirmation-gemini-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-multi-instrument-design-focused-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-multi-instrument-design-focused-v3-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-multi-instrument-design-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-pcm-managed-checks-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-pcm-managed-code-waiver-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-pcm-quote-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-running-design-v4-reread-2026-11-04.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-running-design-v5-reread-2026-11-04.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-running-epoch-reread-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-running-integration-reread-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-running-integration-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-unavailability-code-review-2026-11-04.txt
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-native-unavailability-silence-reread-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-pcm-explicit-recovery-design-waiver-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-pcm-source-generation-codex-waiver-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-voice-group-declarations-code-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/phase10b-voice-group-declarations-focused-review-2026-11-04.log
+?? .codex/checkpoints/phase10b-2026-11-04/production-application-manifest-proposal.patch
+?? .codex/checkpoints/phase10b-2026-11-04/production-application-placement-proposal-v1.txt
+?? .codex/checkpoints/phase10b-2026-11-04/recorded-audibility-witness-before.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-04/recorded-audibility-witness-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/recording-explicit-pcm-recovery-design-v1.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-group-minter-investigation.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-books-final-all-rust.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-books-final.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-books-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-books-slice.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-minter-slice.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-minters-current-all-rust.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-source-final-all-rust.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-source-final.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-source-lifecycle.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-group-source-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-instrument-voice-scopes.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-intermediate.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-native-confirmation-and-source-id.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-native-pcm-managed-current.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-native-pcm-managed-review.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-native-reset-and-faults-intermediate.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-native-running-and-pcm-quote.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-recorded-audibility-witness.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-voice-group-declarations.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-voice-groups-current-all-rust.txt
+?? .codex/checkpoints/phase10b-2026-11-04/source-hashes-voice-scope-classification.txt
+?? .codex/checkpoints/phase10b-2026-11-04/voice-group-declarations-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/voice-group-declarations-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-04/voice-group-declarations-repair-disposition.txt
+?? .codex/checkpoints/phase10b-2026-11-04/voice-group-declarations-review-before.json
+?? .codex/checkpoints/phase10b-2026-11-04/voice-group-declarations-review.diff
+?? .codex/checkpoints/phase10b-2026-11-04/voice-scope-classification-before.json
+?? .codex/checkpoints/phase10b-2026-11-04/voice-scope-classification-results.json
+?? .codex/checkpoints/phase10b-2026-11-04/voice-scope-classification.diff
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-arm-storage-pending-review.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-bridge-family-v2-reader-live.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-command-capture-review-and-fees-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-core-note-sampler-wip.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-first-arm-and-native-whole-project-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-group-index-complete-and-bridge-family-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-independent-backing-ledger-reviewed-and-queue-factory-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-ingress-and-one-shot-owner-ledger-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-ingress-storage-pending-review.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-mixed-history-and-ingress-fees-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-mixed-history-storage-pending-review.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-mixed-initial-and-history-owner-fees-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-mixed-stream-storage-and-plan-views-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-native-compiler-integrated-and-core-sampler-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-native-group-preplan-complete-and-bridge-family-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-native-view-reconciliation-and-mixed-owner-ledger-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-native-whole-project-raw-ir.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-occurrence-and-whole-arm-budget-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-occurrence-storage-pending-review.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-partition-storage-and-full-binding-fees-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-plan-views-and-native-ledger-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/RESUME-target-binding-storage-and-stream-owners-next.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-host-live.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-host-live.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-host-pulse.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-host-pulse.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-mixed.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-mixed.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-publish.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-publish.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-stream.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-stream.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-transfer.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-before-transfer.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-host-live-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-host-pulse-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-mixed-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-publish-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-stream-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/arm-storage-transfer-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/app-mixed-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/author-self-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/pertylizer/src/lowering/mixed/mod.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/pertylizer/src/lowering/mixed/queue.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/pertylizer/src/lowering/mixed/reset.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/pertylizer/src/lowering/mixed/resources.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/synth_engine_v2/src/stream.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/synth_engine_v2/src/stream/mixed.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/before/crates/synth_engine_v2/src/stream/mixed/transfer.rs
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/current-results.json
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/final-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/final-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/focused-review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/focused-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/focused-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/07.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/08.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/09.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/10.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/11.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/12.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/13.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/14.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/15.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/16.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/17.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/18.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/19.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/20.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/21.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/22.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/23.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/24.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/25.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/26.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/27.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/28.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/29.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/30.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/31.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/32.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/initial-check.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/initial-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/repair-hashes.json
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/repaired-app-mixed-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/repaired-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review-hashes.json
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review-response.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review-staged.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review-unstaged.txt
+?? .codex/checkpoints/phase10b-2026-11-05/budgeted-queue-factory/review.log
+?? .codex/checkpoints/phase10b-2026-11-05/command-capture-consumer-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/command-capture-current-results.json
+?? .codex/checkpoints/phase10b-2026-11-05/command-capture-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/command-capture-repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/command-capture-repair-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/command-capture-slice-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/adr-final-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/author-start-investigation.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/admit.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/arena.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/arena/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/arena/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/arena/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/authored.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/authored/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/authored/qualification.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/authored/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/compilation_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/compilation_storage/ir_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/compilation_storage/native.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/compilation_storage/native/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/compilation_storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/input_work.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/input_work/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lookup.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lookup/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lookup_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lowering_schedule.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lowering_schedule/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lowering_schedule_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lowering_tables.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lowering_tables/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/lowering_tables_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/modulation_work.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/modulation_work/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/note_binding.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/note_binding/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/note_binding_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/post_lowering.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/post_lowering_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/post_lowering_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/report_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/report_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/resource_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/routing.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/routing/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/routing_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sample_selection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sample_selection/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sampler_bank_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sampler_map_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sampler_owner_matrix.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sampler_preparation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/sampler_selection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/step_input_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/warning_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/warning_storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/compile/warning_storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/controller.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/controller/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/diagnostics.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/diagnostics/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/dynamics.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/audio_input.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/audio_input/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/capture.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/capture/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/live.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/live/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/live/parameter.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/live/parameter_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/live/swap.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/live/swap_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_input.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_input/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/admission_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/admission_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/input.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/input_placement_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/partition_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/partition_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/mixed_targets/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/pulse.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/pulse/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/capture.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/capture/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/source.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/source/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/source/types.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/timeline.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/continuation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/exact_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/observation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/pcm.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/pcm/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/pcm/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/relocation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/continuation/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/observation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/observation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/pcm_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/quiescent_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/stopped_observation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/replacement/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/transfer/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/session/types.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/software_input.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/host/types.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/copy_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/copy_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/groups.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/groups/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/groups/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/identity/table.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/group_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/offers.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/release.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ingress/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/producer_programs.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/producer_programs/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/resource_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/resource_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/resources.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/voice_groups.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/ir/voice_groups/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/issuer_controls.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/latency.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/latency/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/latency/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/latency/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/lib.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/logical.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/logical/derived.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/exact_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/journal.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/journal/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/journal/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/prepare.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/looping/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/node.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/node/kernels.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/node/metadata.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/node/metadata_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/node/metadata_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/observe.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/observe/handoff.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/observe/handoff/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/observe/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/offline.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/output.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/binding.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/continuation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/continuation/structural.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/continuation/voice.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/note_binding.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/note_binding/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/producer_proof_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/prospective_binding.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/prospective_binding/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/sampler_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/sampler_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/step_input_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/step_input_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/step_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/plan/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/producer_programs.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/producer_programs/preparation_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/producer_programs/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/producer_programs/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/profile.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/profile/capture.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/publish.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/publish/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/quantities.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/finalize.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/admission.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/capture.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/capture/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/capture/transfer.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/capture/transfer/recovery.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/clock.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/input/types.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/transfer.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/transfer/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/ordered/transfer/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/boundaries.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/input.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/input/threads.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/input/threads/continuous.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/input/threads/continuous/actors.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/scheduled.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/ordered/transfer.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/loop_capture/tests/projection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/projection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/projection/loops.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/projection/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/session.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/session/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/session/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/software_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/notes/types.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/custody.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/projection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/projection/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/source.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/source/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/pcm/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/projection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/projection/table.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/recording/types.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/bindings.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/continuation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/idle_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/migration.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/migration/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/migration/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/producer_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/producer_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/rehearsal.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/rehearsal/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/rehearsal_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/slot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/render/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/report.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/report/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/preparation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/prepared.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/prepared/context_matrix.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/prepared/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/prepared/pitch_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/prepared/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/selection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/selection/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/selection/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/sample/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/notes.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/notes_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/notes_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/exact_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/groups.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/groups/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/schedule/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/cost.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/history.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/metadata_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/metadata_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/preparation_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/script/preparation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/session.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/crossing.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/crossing/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/group_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/live.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/arm_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/arm_storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/controller.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/exact_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/group_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/history_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/history_storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/history_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/history_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/initial_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/initial_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/ledger_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/loop_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/tests/bend.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/tests/bend_places.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/tests/controller.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/tests/panic.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/occurrence/tests/sustain.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/offer_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/panic_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/host.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/host/continuation_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/host/publication_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/running_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/reset/transfer_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/source_set.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/stage_bend_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/stage_outcome_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/stage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/stop_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/subsequent_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/timeline_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/tokenize_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/activation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/bridge.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/bridge/continuation_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/bridge/controller_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests/group_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/continuation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/continuation/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests/controller_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests/producer_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/continuation/tests/structural_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/endurance_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/publication.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/publication/errors.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/publication/mailbox.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer/publication/mailbox/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transfer_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/mixed/transport_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/storage/parent.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/stream/table_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/projection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/projection_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/projection_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/projection_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tempo/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/admit.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/arena_reuse.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/feedback.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/identity.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/inserts.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/kernels.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/live_allocation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/live_observation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/mixed_restoration.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/modulation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/observation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/parameter_slot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/plan_identity_exhaustion.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/publication.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/render_allocation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/render_scratch.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler/control_run.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler/first_match.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler/first_match/retirement.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler/loop_bound.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler/pitch_state.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/sampler/selection_budget.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/session.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/taps.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/tempo.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/transport.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/tuning.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tests/voices.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/time.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/time/timeline.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/time/timeline/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/transport.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/tuning.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/validate.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/validate/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/validate/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/src/validate/storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/tests/graph_validation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_engine_v2/tests/node_representation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_project_v2/src/authoring/saved_legacy_project/open/receipts.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_project_v2/src/authoring/saved_parameters/sampler.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_project_v2/tests/support/owned_patch.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/crates/synth_project_v2/tests/support/owned_patch_project_graph.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/before/plans/v2/specs/spec-sound-core-render-contract.md
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-repair-gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-repair-gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-repair-gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-repair-gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-repair-gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/boundary-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/clippy-mixed.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/clippy-project.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/core-lib-before-start-test-repair.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/crate_boundary.rs.before-allowlist
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/doc-final.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-core-lib.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-native-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-project-lib.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/final-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/focused-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/focused-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/07.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/08.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/09.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/10.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/11.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/12.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/13.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/14.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/15.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/16.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/17.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/18.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/19.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/20.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/21.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/22.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/23.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/24.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/25.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/26.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/27.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/28.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/29.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/full-gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-review-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/compilation_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/compilation_storage/native.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/compilation_storage/native/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/compilation_storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/lookup_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/note_binding.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/sample_selection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/sample_selection/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/sampler_selection.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/compile/warning_storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/diagnostics.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/ir.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/ir/resource_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/ir/resources.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/ir/storage_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/node.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/node/kernels.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/node/metadata_original.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/plan.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/plan/sampler_hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/quantities.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/render/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/sample.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/sample/prepared/pitch_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/sample/prepared/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/stream/mixed/timeline_sampler_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/stream/mixed/timeline_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/tests/sampler.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/src/tests/sampler/note_sampler.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/tests/graph_validation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_engine_v2/tests/node_representation.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_project_v2/src/authoring/saved_legacy_project/open/receipts.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_project_v2/src/authoring/saved_parameters/sampler.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_project_v2/tests/support/owned_patch.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/crates/synth_project_v2/tests/support/owned_patch_project_graph.rs
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/plans/v2/decisions/ADR-0026-minimum-sample-map-and-zone-model.md
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/initial-reviewed/plans/v2/specs/spec-sound-core-render-contract.md
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/native-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/node.rs.before-forward-format-repair
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/node_representation.rs.before-scan-repair
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/project-lib.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/python-final.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/python.log
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/repair-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/repair-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/review-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/review-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/review-prompt.txt
+?? .codex/checkpoints/phase10b-2026-11-05/core-note-sampler/verification-status.json
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/compile.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/diagnostics.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/ingress/group_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/ir.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/ir/voice_groups.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/ir/voice_groups/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/schedule/exact/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/before/crates/synth_engine_v2/src/stream/group_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/comment-only-repair.patch
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/core-group-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/current-results.json
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/doc-repair.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/final-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/07.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/08.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/09.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/10.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/11.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/12.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/13.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/14.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/15.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/16.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/17.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/18.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/19.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/20.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/21.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/22.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/23.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/24.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/25.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/26.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/27.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/28.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/29.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/30.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/31.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/32.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/initial-native.log
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/priority-correction.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review-hashes.json
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review-response.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review-staged.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review-unstaged.txt
+?? .codex/checkpoints/phase10b-2026-11-05/exclusive-group-public-admission/review.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/author-consumer-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/host/session/transfer/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/identity/groups.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/identity/groups/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/identity/groups/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/identity/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/identity/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/identity/table.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/schedule/exact/notes_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/schedule/exact/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/src/stream/storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/tests/identity_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/before/crates/synth_engine_v2/tests/render_loop_purity.rs
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/clippy-mixed.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/code-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/core-lib.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/current-results.json
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/design-frame-v2.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/design-frame-v3.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/design-v2-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/final-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/final-core-lib.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/final-docs.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/final-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/final-self-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/initial-design-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/mixed-lib.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/purity.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/python.log
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/review-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/review-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/group-index/workspace.log
+?? .codex/checkpoints/phase10b-2026-11-05/history-storage-before-root.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/history-storage-before-root.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/author-self-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/before/crates/synth_project_v2/src/authoring/recording/runtime_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/before/crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/07.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/08.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/09.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/10.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/11.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/12.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/13.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/14.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/15.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/16.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/17.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/18.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/19.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/20.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/core-gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/current-results.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-method-acceptance.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-tests/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-tests/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-tests/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-tests/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-tests/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/final-tests/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/focused-review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/focused-review-response.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/focused-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/focused-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repair-hashes.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/repaired-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review-hashes.json
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review-response.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review-staged.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review-unstaged.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/review.log
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/v5-focused-review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/independent-backing-ledger/v5-focused-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/ingress-storage-before-root.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/ingress-storage-before-root.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/ingress-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/ingress-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/ingress-storage-root-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/design-frame-v2.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/design-frame-v3.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/design-frame-v4.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/design-frame-v5.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/initial-design-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-adapter-inventory.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-observation.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe-build-attempts.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe-native-build-attempts.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.log
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/queue-layout-probe.rs
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/v2-design-review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/v2-design-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/v2-frame-sha256.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-bridge-family/v2-review-observation.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-history-root-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-history-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-history-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-initial-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-initial-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-stream-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-stream-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/mixed-stream-storage-repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/before-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/check.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/core-sampler-author-followup-observations.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/core-sampler-design-consult.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/core-sampler-design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/custody-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/docs.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/final-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/final-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/final-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/final-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/focused-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/focused-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/frame.before-custody-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/initial-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/next-core-sampler-investigation.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_core_storage.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_core_storage.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_mixed.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_mixed.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_program_storage.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_program_storage.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_project_graph.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_project_graph.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_project_graph_tests.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_project_graph_tests.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_source_storage.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_source_storage.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_aux_original.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_aux_original.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_ir_original.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_ir_original.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_original.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_original.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_sampler_original.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/owned_patch_sources_sampler_original.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/python.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/review-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/review-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_bank_storage_tests.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_bank_storage_tests.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_core_bridge.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_core_bridge.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_runtime_bridge.rs.before
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/sampler_runtime_bridge.rs.delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-compiler-integration/tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/author-self-audit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/before/crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/before/crates/synth_project_v2/tests/support/owned_patch_source_storage.rs
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/current-results.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/design-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/final-author-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/final-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/focused-test.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/05.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/06.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/07.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/repair-gate/00.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/repair-gate/01.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/repair-gate/02.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/repair-gate/03.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/repair-gate/04.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/repair-gate/results.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/review-exit.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/review-hashes.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/review-response.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/review.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/uncommitted-staged.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/uncommitted-status.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-group-preplan/uncommitted-unstaged.patch
+?? .codex/checkpoints/phase10b-2026-11-05/native-view-reconciliation-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-view-reconciliation-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-final-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-final-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-final-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-final-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-focused-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-focused-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-initial-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-pre-review-hashes.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-repaired-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-repaired-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-repaired-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-repairs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/native-whole-project-root-delta.patch
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-before-mixed.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-before-mixed.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-before-occurrence.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-before-occurrence.sha256
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-mixed-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-occurrence-slice.diff
+?? .codex/checkpoints/phase10b-2026-11-05/occurrence-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/owned-stamp-consumer-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/partition-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/partition-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/partition-storage-repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-check-final.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-check.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-default-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-diff-check.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-doc-repair.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-format.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-simulated.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-arm-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-focused-2026-11-05.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-repair-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-repair-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-repair-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-repair-python-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-repair-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-repair-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-review-2026-11-05.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-stamp-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-group-command-capture-stamp-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-default-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-diff-check.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-format.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-simulated-before-factory-fix.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-simulated.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-ingress-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-diff-check.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-format.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-history-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-initial-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-final-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-final-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-final-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-final-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-final-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-final-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-repair-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-mixed-stream-storage-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-docs.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-full-bridge.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-recording-exact.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-native-view-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-default-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-diff-check.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-format.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-simulated.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-occurrence-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-owned-stamp-consumer-review-2026-11-05.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-owned-stamp-product-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-owned-stamp-product-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-owned-stamp-product-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-final-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-final-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-final-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-final-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-final-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-final-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-python-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-repair-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-repair-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-review-2026-11-05.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-partition-storage-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-accepted-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-final-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-final-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-final-storage.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-measurements.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-storage-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-plan-view-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-accepted-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-accepted-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-accepted-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-accepted-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-accepted-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-final-evidence.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-final-featureless.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-final-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-final-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-final-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-invalid-fix-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-invalid-fix-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-invalid-fix-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-msrv.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-python.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-regressions.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-repair-clippy.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-repair-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-repair-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-review.log
+?? .codex/checkpoints/phase10b-2026-11-05/phase10b-target-binding-tests.log
+?? .codex/checkpoints/phase10b-2026-11-05/plan-view-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/plan-view-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/before/crates/synth_engine_v2/src/host/session/transfer/replacement/running/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/before/crates/synth_engine_v2/src/identity/groups.rs
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/before/crates/synth_engine_v2/src/identity/groups/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/before/crates/synth_engine_v2/src/identity/hot.rs
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/before/crates/synth_engine_v2/src/identity/table.rs
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/before/crates/synth_engine_v2/tests/render_loop_purity.rs
+?? .codex/checkpoints/phase10b-2026-11-05/rt-region-integration/paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-arm-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-arm-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-command-capture-consumer.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-command-capture-final-all-rust.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-command-capture-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-command-capture-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-command-capture.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-ingress-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-ingress-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-history-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-history-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-initial-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-initial-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-stream-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-stream-storage-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-mixed-stream-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-native-view-reconciliation-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-native-view-reconciliation.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-occurrence-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-occurrence-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-partition-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-partition-storage-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-partition-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-plan-view-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-plan-view-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-target-binding-invalid-fix.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-target-binding-storage-final.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-target-binding-storage-repair.txt
+?? .codex/checkpoints/phase10b-2026-11-05/source-hashes-target-binding-storage.txt
+?? .codex/checkpoints/phase10b-2026-11-05/target-binding-invalid-fix-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/target-binding-storage-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/target-binding-storage-paths.json
+?? .codex/checkpoints/phase10b-2026-11-05/target-binding-storage-repair-frame.txt
+?? .codex/checkpoints/phase10b-2026-11-05/whole-project-before-owned-patch.rs.txt
+?? .codex/checkpoints/phase10b-2026-11-05/whole-project-before-owned-patch.sha256
+?? crates/synth_engine_v2/src/host/mixed_targets/admission_original.rs
+?? crates/synth_engine_v2/src/host/mixed_targets/admission_storage_tests.rs
+?? crates/synth_engine_v2/src/host/mixed_targets/input_placement_original.rs
+?? crates/synth_engine_v2/src/host/mixed_targets/partition_original.rs
+?? crates/synth_engine_v2/src/host/mixed_targets/partition_storage_tests.rs
+?? crates/synth_engine_v2/src/host/mixed_targets/storage.rs
+?? crates/synth_engine_v2/src/host/session/transfer/replacement/running/pcm_tests.rs
+?? crates/synth_engine_v2/src/host/session/transfer/replacement/running/quiescent_tests.rs
+?? crates/synth_engine_v2/src/host/session/transfer/replacement/running/storage.rs
+?? crates/synth_engine_v2/src/host/session/transfer/storage.rs
+?? crates/synth_engine_v2/src/identity/groups.rs
+?? crates/synth_engine_v2/src/identity/groups/hot.rs
+?? crates/synth_engine_v2/src/identity/groups/index_tests.rs
+?? crates/synth_engine_v2/src/identity/groups/tests.rs
+?? crates/synth_engine_v2/src/ingress/group_tests.rs
+?? crates/synth_engine_v2/src/ingress/storage.rs
+?? crates/synth_engine_v2/src/ingress/storage_original.rs
+?? crates/synth_engine_v2/src/ingress/storage_tests.rs
+?? crates/synth_engine_v2/src/ir/voice_groups.rs
+?? crates/synth_engine_v2/src/ir/voice_groups/tests.rs
+?? crates/synth_engine_v2/src/plan/storage.rs
+?? crates/synth_engine_v2/src/recording/pcm/storage.rs
+?? crates/synth_engine_v2/src/recording/pcm/storage/tests.rs
+?? crates/synth_engine_v2/src/schedule/groups.rs
+?? crates/synth_engine_v2/src/schedule/groups/tests.rs
+?? crates/synth_engine_v2/src/stream/group_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/arm_storage.rs
+?? crates/synth_engine_v2/src/stream/mixed/arm_storage/tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/group_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/history_storage.rs
+?? crates/synth_engine_v2/src/stream/mixed/history_storage_original.rs
+?? crates/synth_engine_v2/src/stream/mixed/history_storage_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/initial_storage.rs
+?? crates/synth_engine_v2/src/stream/mixed/initial_storage_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/occurrence/storage.rs
+?? crates/synth_engine_v2/src/stream/mixed/occurrence/storage_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/storage.rs
+?? crates/synth_engine_v2/src/stream/mixed/storage_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/timeline_sampler_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/tokenize_original.rs
+?? crates/synth_engine_v2/src/stream/mixed/transfer/bridge_tests/group_tests.rs
+?? crates/synth_engine_v2/src/stream/mixed/transfer/queue_storage.rs
+?? crates/synth_engine_v2/src/stream/storage.rs
+?? crates/synth_engine_v2/src/stream/storage/parent.rs
+?? crates/synth_engine_v2/src/stream/storage/tests.rs
+?? crates/synth_engine_v2/src/tests/sampler/note_sampler.rs
+?? crates/synth_project_v2/src/assets/pcm_storage.rs
+?? crates/synth_project_v2/src/authoring/compilation/confirmation.rs
+?? crates/synth_project_v2/src/authoring/compilation/confirmation/tests.rs
+?? crates/synth_project_v2/src/authoring/compilation/diagnostics.rs
+?? crates/synth_project_v2/src/authoring/compilation/unavailable_tests.rs
+?? crates/synth_project_v2/tests/support/native_recorded_audio_fixture.rs
+?? crates/synth_project_v2/tests/support/owned_patch_pcm.rs
+?? crates/synth_project_v2/tests/support/owned_patch_pcm_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_project_graph.rs
+?? crates/synth_project_v2/tests/support/owned_patch_project_graph_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_capture.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_capture_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_family.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_running_tests.rs
+?? crates/synth_project_v2/tests/support/owned_patch_runtime_tests.rs

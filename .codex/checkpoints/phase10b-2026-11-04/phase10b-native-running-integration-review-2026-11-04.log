@@ -1,0 +1,46 @@
+I read the current source rather than a diff: the four frames (v3–v6), all five untracked files, and the Core APIs they call (`running/hot.rs`, `replacement.rs`, `running.rs`, the session close, render and ledger code). I ran no tests or commands, since I only had Read/Grep/Glob, so this is a static read of current source only.
+
+## Defects
+
+**1. A zero-frame callback before a pending reset permanently kills a healthy family (medium)**
+- **Where:** `owned_patch_runtime_family.rs:510-537`.
+- **How it happens:** Suppose the outgoing renderer still has carry, so `frames_until_running_boundary` returns `Ok(n>0)`, and the callback is `AudioBlockMut` with `frames() == 0`. Zero frames is a valid shape: `AudioBlockMut::new` accepts it and `validate_output` does not reject it.
+  - `prefix = min(n, 0) = 0`, so the "render the whole block with old audio" guard (`prefix != 0 && …`) is skipped.
+  - `begin_running_replacement` is then called before the boundary. Core returns `Err((packet, State))`, and its own comment says this case is retryable: "a timely host can wait without re-preparing" (`running/hot.rs:188-193`).
+  - The host stores that error in `begin_error`. From then on `render()` returns `Err(Transition)` and `render_runtime` records a persistent fault (`owned_patch_runtime.rs:590-603`).
+- **Result:** a timely, healthy Ready packet turns into a dead family plus an Unavailable report, even though the old sound is healthy. The frame says a begin-time failure must be a real refusal, and that pre-adoption refusals keep the old real sound.
+
+**2. Ending a Ready reset before its carry drains: path and preservation not checked (low, test gap)**
+- **Where:** `ending_a_ready_or_partial_reset_uses_actual_cancellation_or_fenced_collection` (`owned_patch_runtime_running_tests.rs:225`).
+- **What's missing:** The test only asserts `Refused`. It doesn't check:
+  - which path ran (cancel for prefix 0, fenced interrupt for 1/17/63, installed-then-retired for 64);
+  - that the old audible label and old PCM survive the Ready-cancel case;
+  - that the ledger roles are correct between collections.
+- Every case also starts at a carry-free boundary. Nothing covers end, or a zero-length callback, while a Ready packet is still waiting for carry to drain (see defect 1).
+
+**3. The qualification binding is compared with itself, so the plan/epoch is not actually sealed (low)**
+- **Where:** `owned_patch_runtime_family.rs:269-274, 325-329, 391-401`.
+- **How it happens:**
+  - The `NativeBinding` is taken from `core.audio` at collection time and later checked against that same `core`, so `binding.matches(core)` is always true.
+  - No binding is sealed at preparation time. `NativeRunningGrant` keeps only `plan`, and only `prepare_running` checks it.
+  - At qualification nothing ties the promoted `self.program`'s compiled plan ID to the installed plan or receipt. `matches_confirmation` only checks owner, session, sequence and revision.
+- **Result:** V3 §4 requires matching against a sealed "control/audio plan/epoch", and this check is weaker than that. Current construction keeps them consistent, so I found no reachable mis-qualification today.
+
+**4. Required managed-host witnesses are missing (low, evidence gap)**
+V3 "Verification" and §2 require these, and neither new test file has them:
+- a managed-host running reservation refused before the token (byte-short ledger or role busy), with zero allocation, the queue untouched, and old real PCM/qualification intact;
+- a managed preparation refusal after the token, returning the same P/token with old PCM unchanged. The Core-level tests reportedly cover this, but the managed `prepare_running` → `RuntimePreparationRefusal` path is unwitnessed;
+- the promotion-failure path (`NativeCollected::RoleFailure`, `unreconciled`), showing both P owners and leases retained and released only on whole-owner drop;
+- a healthy Late/Refused begin collected as `RefusedBeforeAdoption` with qualification preserved. This may be unreachable in this serial host; if so, nothing records that.
+
+## Checked, no defect found
+- **Drop order:** `NativeFamilyOwners` fields (core → packet → cold cells → current/incoming P → leases) and `release_runtime` both destroy every Core owner before any P or native lease. That holds in every reset stage, including whole-owner drop while fading.
+- **No callback ownership changes:** the render path does no allocation, free, token change or role change. The owning packet box is put back on every error path (render, collect, cancel, interrupt), and failed outer blocks are silenced.
+- **Pre-token preflight and sealed boundary:** the preflight and grant run before the token, B is sealed as the current render clock, and preparation re-checks it. The carry prefix is drained before begin.
+- **Settlement:** Installed and Interrupted both settle by promoting the incoming P. The old Core dies in `collect_replacement` before the old P and lease are dropped. Refused and Cancelled drop only the new owners.
+- **End ordering:** outcome is checked before stage in `close()`, and the fence comes from `ending` being set before `close()`.
+- **Health rule:** the fault checks are the same for initial and replacement work. Ending → `RefusedAfterAdoption` with no fault. A fault while a packet is Ready emits Unavailable before the refusal.
+- **Retention predicates:** `runtime_released` ignores cold cells, and `preflight_runtime_bind` refuses while takes are retained.
+- **Capture stays shut:** the capture type is still uninhabited, so no captured source can enter the managed host.
+
+REVIEW_EXIT_STATUS=0

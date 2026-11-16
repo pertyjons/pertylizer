@@ -1,0 +1,34 @@
+I found one blocking defect and two low ones. Both original findings are otherwise repaired. I could only read code, so I ran no tests, Clippy or feature drivers.
+
+## Blocking
+
+### 1. A missing required pool still answers `Undeclared`
+`census.rs:337-338` marks any missing pool member as `Absent`, and `resolve` (`census.rs:306-311`) treats `Absent` as a readable pool, so the answer is `Undeclared`. V1 does not treat all of these pools as optional:
+- **Required:** `ProjectFile.instruments` (`crates/pertylizer/src/project.rs:25`), `Song.patterns` (`synth_sequencer/src/song.rs:370`) and `Song.tracks` (`song.rs:374`). None of them has `#[serde(default)]`.
+- **Positional Song:** an array shorter than position 4 or 6 fails V1 with `invalid_length`.
+
+This leaves two inconsistent answers. A missing `song` gives `MissingParent`, which returns `UnavailablePool`. A missing `song.tracks` breaks V1 in the same way, but gives `Absent`, which returns `Undeclared`. So the class of false source claim behind finding 2 is still there.
+
+The plan sentence "optional absent pools remain distinct" is therefore false: the code has no required/optional distinction. Two tests pin the conflation:
+- `project_census.rs:238-241` expects a missing `instruments` to be `Absent`.
+- `project_census.rs:462-474` expects `"song":[]` to make the Track pool `Absent`, although V1 rejects that Song.
+
+The repaired test only checks that optional Note Grid and Mod Grid pools are absent (`project_census.rs:515-529`).
+
+## Low (does not block)
+
+- **Stale status text in the plan:** the first census section (`plans/v2/phase-10d-work.md`, about lines 1755-1757) still says "Eight census … tests pass" and "The JSON feature driver now requires all eight census controls". The driver now requires ten (`crate_boundary.rs:2035-2050`), and the repair paragraph below it says ten. The two paragraphs contradict each other.
+- **Helper include not pinned:** `tests/support/best_effort_project.rs` is correctly listed among the dev-only sources (`crate_boundary.rs:1425`). Unlike its sibling oracles (graph_parts, sample_library and sampler, `crate_boundary.rs:1439-1471`), nothing asserts that `tests/native_project_parameters.rs` is its only includer. A second test target could include it without the boundary test noticing.
+
+## Checked, no defect
+- **Song positions:** 3 patterns, 5 tracks, 8 sections, 15 return_busses, 17 note_graphs and 19 mod_graphs match V1's derived `Song` sequence order. `#[serde(skip)]` fields are excluded, and default-only trailing fields may be left out.
+- **`id` comes first in all seven owner records:** this holds for `Pattern`, `SequencerTrack`, `ArrangementSection`, `ReturnBus`, `NoteGraph` and `ModGraph`, and for the `Raw` record behind `InstrumentState`. None of them has a container attribute that would change sequence handling.
+- **Identity leaves:** object rows use `/id` and sequence rows use `/0`. Leaves are kept only when present, so `[]` and `{}` give `MissingIdentity`, scalar or null rows give `InvalidOwner`, and invalid leaves keep their exact path.
+- **Collisions:** mixed object and sequence declarations collide by typed key across all seven pools, nothing is filtered first, and source order is kept.
+- **`UnavailablePool`:** `Invalid`, `MissingParent` and `InvalidParent` are separate from `Undeclared` for all seven kinds, with the source check (`Arc::ptr_eq`) applied first. The `pools()` doc correctly says paths are readonly observations of the held source, not authorization.
+- **The ten model controls:** the names in the driver match the test functions exactly, and the summary line `10 passed` is correct.
+- **Application control:** each record and the Song go through the real V1 `Deserialize` types and round-trip back. Omitted object-only fields get their defaults, and any unexpected field panics.
+  - The complete `ProjectFile` is deserialized for 1.0 and 1.1 before any source coordinate is checked.
+  - Each row's `id` equals its Song position, so `normalized["song"][name][0]["id"] == index` proves each position against V1 itself, not against the census constants.
+  - It uses `from_value` rather than V1's `from_str` loader, which is equivalent for these types.
+- **Regression:** the `bounded_array` extraction is unchanged from the accepted read.

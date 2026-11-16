@@ -1,0 +1,173 @@
+    Checking linux-raw-sys v0.12.1
+    Checking libloading v0.8.9
+    Checking bitflags v2.13.1
+    Checking downcast-rs v1.2.1
+    Checking scoped-tls v1.0.1
+    Checking bytemuck v1.25.2
+   Compiling wayland-backend v0.3.16
+    Checking smallvec v1.15.2
+    Checking polycool v0.4.0
+    Checking euclid v0.22.14
+    Checking simd-adler32 v0.3.10
+    Checking linebender_resource_handle v0.1.1
+    Checking ahash v0.8.12
+    Checking uuid v1.24.0
+    Checking synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Checking synth_project_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_project_v2)
+    Checking fearless_simd v0.4.1
+    Checking cursor-icon v1.2.0
+    Checking xcursor v0.3.10
+    Checking adler2 v2.0.1
+    Checking linux-raw-sys v0.4.15
+    Checking either v1.16.0
+    Checking xkeysym v0.2.1
+    Checking thiserror v1.0.69
+    Checking typeid v1.0.3
+    Checking memmap2 v0.9.11
+    Checking unicode-ident v1.0.24
+    Checking epaint_default_fonts v0.35.0
+    Checking nohash-hasher v0.2.0
+    Checking dlib v0.5.3
+    Checking self_cell v1.3.0
+    Checking miniz_oxide v0.8.9
+    Checking unicode-segmentation v1.13.3
+    Checking profiling v1.0.18
+    Checking ron v0.12.2
+    Checking arrayref v0.3.9
+    Checking parking_lot_core v0.9.12
+    Checking kurbo v0.13.1
+    Checking wayland-sys v0.31.11
+    Checking color v0.3.3
+    Checking font-types v0.11.3
+    Checking emath v0.35.0
+    Checking icu_normalizer v2.2.0
+    Checking hyper v1.11.0
+    Checking ttf-parser v0.25.1
+    Checking strict-num v0.1.1
+    Checking x11-dl v2.21.0
+    Checking fdeflate v0.3.7
+    Checking itertools v0.14.0
+    Checking accesskit v0.24.1
+    Checking tiny-skia-path v0.11.4
+    Checking pxfm v0.1.30
+    Checking parking_lot v0.12.5
+    Checking rustix v0.38.44
+    Checking as-raw-xcb-connection v1.0.1
+    Checking ab_glyph_rasterizer v0.1.10
+    Checking synth_sequencer v0.1.0 (/home/per/github/pertylizer/crates/synth_sequencer)
+    Checking x11rb-protocol v0.13.2
+    Checking idna_adapter v1.2.2
+    Checking flate2 v1.1.9
+    Checking raw-window-handle v0.6.2
+    Checking byteorder-lite v0.1.0
+    Checking idna v1.1.0
+    Checking xkbcommon-dl v0.4.2
+    Checking guillotiere v0.7.0
+    Checking ecolor v0.35.0
+    Checking minimal-lexical v0.2.1
+    Checking read-fonts v0.39.2
+    Checking smol_str v0.2.2
+    Checking tiny-skia v0.11.4
+    Checking time-core v0.1.9
+    Checking url v2.5.8
+    Checking deranged v0.5.8
+    Checking powerfmt v0.2.0
+    Checking num-conv v0.2.2
+    Checking png v0.18.1
+    Checking dpi v0.1.2
+    Checking nom v7.1.3
+    Checking glutin_egl_sys v0.7.1
+    Checking byteorder v1.5.0
+    Checking rmcp v3.1.2
+    Checking alsa v0.11.0
+    Checking memoffset v0.9.1
+    Checking glow v0.17.0
+    Checking web-time v1.1.0
+    Checking rustix v1.1.4
+    Checking unicase v2.9.0
+    Checking webbrowser v1.2.1
+    Checking mime_guess2 v2.3.1
+    Checking peniko v0.6.1
+    Checking hyper-util v0.1.20
+    Checking zopfli v0.8.3
+    Checking enum-map v2.7.3
+   Compiling pertylizer v0.317.0 (/home/per/github/pertylizer/crates/pertylizer)
+    Checking directories v6.0.0
+    Checking sysinfo v0.39.6
+    Checking dunce v1.0.5
+    Checking home v0.5.12
+    Checking rayon v1.12.0
+    Checking tower-http v0.6.11
+    Checking zip v8.6.0
+    Checking time v0.3.54
+    Checking referencing v0.49.5
+    Checking jsonschema-value v0.49.5
+    Checking synth_config v0.1.0 (/home/per/github/pertylizer/crates/synth_config)
+    Checking synth_modules v0.1.0 (/home/per/github/pertylizer/crates/synth_modules)
+    Checking synth_script v0.1.0 (/home/per/github/pertylizer/crates/synth_script)
+    Checking cpal v0.18.2
+    Checking midir v0.11.0
+    Checking synth_dsp v0.1.0 (/home/per/github/pertylizer/crates/synth_dsp)
+    Checking synth_core v0.1.0 (/home/per/github/pertylizer/crates/synth_core)
+    Checking synth_osc_protocol v0.1.0 (/home/per/github/pertylizer/crates/synth_osc_protocol)
+    Checking owned_ttf_parser v0.25.1
+    Checking ab_glyph v0.2.32
+    Checking axum v0.8.9
+    Checking hyper-rustls v0.27.9
+    Checking reqwest v0.13.4
+    Checking moxcms v0.8.1
+    Checking glutin_glx_sys v0.6.1
+    Checking rosc v0.11.4
+    Checking glutin v0.32.3
+    Checking jsonschema v0.49.5
+    Checking vello_common v0.0.9
+    Checking polling v3.11.0
+    Checking gethostname v1.1.0
+    Checking tempfile v3.27.0
+    Checking calloop v0.13.0
+    Checking calloop v0.14.4
+    Checking synth_sampler v0.1.0 (/home/per/github/pertylizer/crates/synth_sampler)
+    Checking synth_engine v0.1.0 (/home/per/github/pertylizer/crates/synth_engine)
+    Checking vello_cpu v0.0.9
+    Checking wayland-client v0.31.15
+    Checking wayland-csd-frame v0.3.0
+    Checking image v0.25.10
+    Checking wayland-protocols v0.32.13
+    Checking wayland-cursor v0.31.14
+    Checking calloop-wayland-source v0.3.0
+    Checking calloop-wayland-source v0.4.1
+    Checking synth_osc v0.1.0 (/home/per/github/pertylizer/crates/synth_osc)
+    Checking harfrust v0.7.0
+    Checking skrifa v0.42.1
+    Checking epaint v0.35.0
+    Checking wayland-protocols-wlr v0.3.12
+    Checking wayland-protocols-plasma v0.3.12
+    Checking wayland-protocols-misc v0.3.12
+    Checking wayland-protocols-experimental v20250721.0.1
+    Checking x11rb v0.13.2
+    Checking smithay-client-toolkit v0.19.2
+    Checking smithay-client-toolkit v0.20.0
+    Checking arboard v3.6.1
+    Checking sctk-adwaita v0.10.1
+    Checking egui v0.35.0
+    Checking smithay-clipboard v0.7.3
+    Checking winit v0.30.13
+    Checking synth_mcp v0.1.0 (/home/per/github/pertylizer/crates/synth_mcp)
+    Checking glutin-winit v0.5.0
+error[E0609]: no field `target` on type `&owned_patch::NativeProgram`
+  --> crates/synth_project_v2/tests/support/owned_patch_program_storage_tests.rs:78:25
+   |
+78 |         assert!(program.target.is_some());
+   |                         ^^^^^^ unknown field
+   |
+   = note: available fields are: `snapshot`, `plan`, `notes`, `contexts`, `authored` ... and 5 others
+
+    Checking egui_glow v0.35.0
+    Checking egui-winit v0.35.0
+    Checking egui-file-dialog v0.14.1
+    Checking egui_extras v0.35.0
+    Checking egui-remixicon v0.34.0 (/home/per/github/pertylizer/third_party/egui-remixicon)
+    Checking eframe v0.35.0
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `synth_project_v2` (test "sampler_runtime_bridge") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

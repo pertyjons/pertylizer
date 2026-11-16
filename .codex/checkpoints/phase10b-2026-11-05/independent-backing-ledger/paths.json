@@ -1,0 +1,4 @@
+[
+  "crates/synth_project_v2/src/authoring/recording/runtime_storage.rs",
+  "crates/synth_project_v2/src/authoring/recording/runtime_storage/tests.rs"
+]

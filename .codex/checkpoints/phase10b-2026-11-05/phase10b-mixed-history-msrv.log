@@ -1,0 +1,14 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 39.44s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-20383ec2b08b31b7)
+
+running 6 tests
+test stream::mixed::history_storage_tests::pure_gate_price_matches_independently_measured_rows_and_shape_overflows_allocate_nothing ... ok
+test stream::mixed::history_storage_tests::semantic_suffix_refusal_prices_live_working_arrays_and_returns_original_history ... ok
+test stream::mixed::history_storage_tests::stage_quotes_are_pure_and_cover_physical_peaks_and_all_retained_candidate_arrays ... ok
+test stream::mixed::history_storage_tests::every_suffix_and_stamp_allocation_failure_preserves_consumed_candidate_custody ... ok
+test stream::mixed::history_storage_tests::every_history_allocation_failure_leaves_control_unchanged_and_frees_all_new_backing ... ok
+test stream::mixed::history_storage_tests::bounded_history_suffix_and_stamp_match_frozen_scopes_values_indices_and_first_errors ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1515 filtered out; finished in 0.01s
+

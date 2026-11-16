@@ -1,0 +1,26 @@
+I found one defect, and it blocks acceptance. Defects 2 and 3 are fixed. Defect 1 is fixed only when the steps run in one particular order, and nothing enforces that order. I only read code; I ran no tests or checks.
+
+### Defect: note IDs are protected only if notes are reserved before tracks are prepared
+**Where:** `reservations.rs:186-188`, `track_set.rs:125` and `track_set.rs:78`
+
+- `ReservedProjectOwners::reserved_ordinals` adds note ordinals only `if let Some(notes) = &self.notes`.
+- `prepare_project_tracks` stores that set in `TrackSetTrace::source_reserved` at the moment it runs. `emit_checked` later checks automation tracks against that stored copy.
+- Nothing stops a caller from running the steps in this order:
+  1. `reserve_project_owners`
+  2. `prepare_project_tracks`, while `notes` is still `None`
+  3. `reserve_project_note_owners(owners, allocation, …)`
+
+  Step 3 still passes `check_allocation`, because the batch identity matches and the high-water mark has only gone up.
+- In that order the track trace's guard set has no note ordinals. A derived automation track that reuses the NoteId of a reserved note that was later omitted gets through `emit_checked` without being caught. That is the original defect 1 again.
+
+The code also treats `None` (notes not reserved yet) as if the note book were empty. That is the kind of silent default CLAUDE.md forbids, even though the code already keeps the two apart: an empty preparation installs `Some`.
+
+The work record says the repair "includes every reserved note ordinal in the existing aggregate guard" (`phase-10d-work.md:3598`). That is only true in the order `project_root_composition.rs` and the strengthened `automation_cannot_reuse_any_omitted_owner_ordinal_across_all_reserved_kinds` happen to use. Neither test fails if notes are reserved after tracks are prepared.
+
+**Expected:** `reserved_ordinals` (or `prepare_project_tracks`) should refuse when `notes` is `None`, and a test should show that preparing tracks before reserving notes is rejected.
+
+### Repairs that hold
+- **Single assignment (defect 2):** `reserve_project_note_owners` now takes the owner book by value and returns it. `ReservedProjectOwners` is not `Clone`, and `notes` can only be set inside the module. The `AlreadyReserved` check runs after the batch and authority check, and an empty preparation still sets `Some`. That gives one stable source-to-NoteId mapping, and `note_reservations_are_single_assignment_even_when_no_note_ids_are_minted` covers both an empty pool and a non-empty one.
+- **Unavailable parent pattern pool (defect 3):** `AbsentPool | UnavailablePool` now resolves to `UnavailablePatternPool(pool)`, which carries the census disposition, so it no longer collapses into `Undeclared`. Because `patterns` is a required pool, the census never reports `AbsentPool` for it, so merging the two arms loses nothing. The new test checks a missing Song, a null Song, a missing pool and a null pool against the census disposition, and checks that a present empty pool still resolves to `Undeclared`.
+- **Note ordinals in the guard:** the set includes exactly the reserved note targets (unique notes under unique patterns), so a note that is reserved and then omitted is covered. The strengthened track test adds that note ordinal and counts 13.
+- **Empty composition step:** the fixture has `"patterns":[]`, so asserting `pools().is_empty()` is correct.

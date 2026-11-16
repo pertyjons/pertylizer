@@ -280,23 +280,22 @@ fn author_member(
 /// The same six/eight-digit law as the shared V1 GUI/MCP color parser.
 /// Original source text remains in the separate resolution record.
 pub(crate) fn color(instrument: InstrumentId, text: &str) -> Result<ProjectColor> {
+    parse_color(text).map_err(|reason| input(instrument, "color", reason))
+}
+/// Owner-independent color law shared by project and standalone conversion.
+pub(crate) fn parse_color(text: &str) -> std::result::Result<ProjectColor, &'static str> {
     let digits = text.trim().trim_start_matches('#');
     if !matches!(digits.len(), 6 | 8) || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(input(
-            instrument,
-            "color",
-            "expected six or eight ASCII hex digits",
-        ));
+        return Err("expected six or eight ASCII hex digits");
     }
     let mut rgba = [0, 0, 0, 255];
     for (slot, pair) in rgba.iter_mut().zip(digits.as_bytes().as_chunks::<2>().0) {
-        let pair = std::str::from_utf8(pair)
-            .map_err(|_| input(instrument, "color", "invalid ASCII hex pair"))?;
-        *slot = u8::from_str_radix(pair, 16)
-            .map_err(|_| input(instrument, "color", "invalid ASCII hex pair"))?;
+        let pair = std::str::from_utf8(pair).map_err(|_| "invalid ASCII hex pair")?;
+        *slot = u8::from_str_radix(pair, 16).map_err(|_| "invalid ASCII hex pair")?;
     }
     Ok(ProjectColor::new(rgba))
 }
+
 impl SavedPatchMetadata {
     /// Owner is diagnostic context, not a verified destination/custody capability.
     /// Accepts exactly a metadata fragment, never an entire legacy Patch object.

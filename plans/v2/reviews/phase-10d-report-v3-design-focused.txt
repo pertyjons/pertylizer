@@ -1,0 +1,43 @@
+I found no blocking defects. The revised frame resolves all nine findings from the rejected design, and every remaining issue below is something an implementer can settle without guessing. None of them is a false claim, an internal contradiction or an unfillable hole.
+
+I read the frame, the prior review, ADR-0102, `conversion/{source,report}.rs`, `bundle.rs`, `script_parameters.rs`, `scripts.rs`, the Script traversal in `document.rs`/`graph.rs`/`mod_matrix.rs`/`mod_grid.rs`, the v2 export contract, and the member-admission and archive-host sections of `phase-10d-work.md`. I did not open the entries of `echoing.ptz.zip`, because I had no shell.
+
+## Blocking
+
+None.
+
+**How the prior findings were resolved**
+- **Member binding and ambiguity (#1):** sample IDs are counted across every spelling, aliases make the ID ambiguous and lead to omission rather than a "last one wins" choice, and inventory and ordinals are complete.
+- **Kind and metadata (#2):** the bundle layout decides each member's kind, malformed metadata refuses the import as ADR-0102 requires, and an absent `metadata.json` gets a `missing_member` root.
+- **Blob actions (#3):** blob rows allow only `Omitted` or `Unqualified`.
+- **Positional Script values (#4):** paths at, below or containing `parameter_state` are refused. I checked that `for_each_script` reaches every `ScriptDefinition` owner: DSP Script nodes, ModMatrix children and Mod Grid modules (`document.rs:709`).
+- **Null resolution (#5):** null is allowed only for `NativeAbsence`.
+- **#6 to #9:** exact decompressed bytes with strict UTF-8, cumulative budgets that include the primary and name bytes, the header position and the decimal-string `parameter`, and poisoning on every failed operation.
+
+## Optional (clarifications; none blocks)
+
+1. **`source_document` has no stated wire type.** The frame never says whether it is the logical member key string or an object. It also leaves room to read the `missing_member` and `blob` shapes as values of `source_document` rather than new variants of the existing `source` field; the natural reading is `source`. Exact-byte goldens need both fixed. Separately, directory rows use `"kind":"blob"` while their header entry says `"directory"`. That is deterministic but worth stating on purpose.
+
+2. **"Exact name" has more than one meaning in a ZIP.** An entry can carry a raw (CP437 or UTF-8) name, a local-header name and a Unicode Path override. The existing development host follows the pinned reader's effective name for V1 root selection (`phase-10d-work.md:228-230`). The frame should tie the inventory name to that same rule. Otherwise primary selection and the inventory count could see different names, which is exactly the frame's own "wrong member attribution" falsifier.
+
+3. **Spelling of a missing WAV.** Several spellings parse to the same ID, so the frame should name the canonical decimal form `samples/N.wav` for a missing member. It should also say whether plain (non-bundle) input may name layout members as missing at all. "Only recognized layout members" combined with "plain input has one logical member" suggests it may not, in which case the loss goes on the declaration.
+
+4. **How the per-member witness shows up in the export.** "A successful sample mapping must witness … exact chosen inventory member" has no defined place in the export.
+   - The link can only be expressed as a blob-sourced row (for example `Unqualified{owner: Sample, capability: pcm_decoding}`) sharing the native Sample owner with the declaration row. The frame does not require the decoding row to be sourced at the blob.
+   - The existing `Unqualified` deduplication is keyed on (owner, capability) and ignores the source (`report.rs:692-696`). A same-owner row from JSON recorded first silently absorbs the blob row.
+   - Without a stated rule, "account for every inventory member" and "wrong member attribution" cannot be checked from the export alone.
+
+5. **Outcomes left unstated:**
+   - an entry literally named `project` ("the logical reserved key rejects" it, but is that a container refusal or an unsupported member?);
+   - a directory entry with a non-empty payload ("must be empty", but with what result?);
+   - the omission reason for ambiguous sample members (`InvalidAsset` versus `MissingAsset`).
+
+6. **The sample parser should be named once.** Line 36's "`samples/<positive-u64>.wav`" should explicitly mean the same pinned `u64::from_str > 0` parser as lines 52-53, so that `+1` and `01` are recognized layout members. Read as canonical decimal only, line 41 ("cannot be interpreted as … samples") would conflict with the alias-ambiguity rule.
+
+7. **Refusing unsafe names sits awkwardly with best-effort.** The whole import is refused for names V1 simply ignores, such as a backslash or colon in a stray entry. Names are never used as I/O authority here. This is defensible as "malformed container" under the ZIP format specification (APPNOTE), but the frame should give that as the reason, or treat such names as observations of unsupported members unless they collide with a recognized name.
+
+8. **The v2 reader rule is not carried forward.** The v2 contract states that it has no reader and that any future reader must reject unknown, missing and invalid fields (`phase-10d-report-export-v2.md:65-66`). The v3 frame drops that statement.
+
+9. **Naming overlap.** The wire value `missing` means an absent JSON object member, the existing `SourceDocument::missing_member` means the same thing, and the new `missing_member` kind means an absent archive member. A short glossary line would prevent confusion.
+
+The design can proceed to implementation framing; any of the items above can be closed during building without another design read.

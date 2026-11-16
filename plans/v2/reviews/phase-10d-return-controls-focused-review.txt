@@ -1,0 +1,27 @@
+The repaired test closes the evidence hole. One work-log claim is still a defect. I couldn't run anything (I only had Read, Grep and Glob), so all of this comes from reading the code.
+
+## Remaining defect
+
+**1. The work log claims a pass that can't have happened (`plans/v2/phase-10d-work.md`, new paragraph 2).** It says "All 23 selected return/track/send controls passed before and after the corrected test." That can't be true for "before". The original assertions looked for entries at `/song/return_busses/0/4`, `/0/6` and `/0/7`. `field_path` (`metadata.rs:210`) and `text` (`metadata.rs:193`) never write those paths for a positional record. They write `/song/return_busses/0`. So the uncorrected test must have failed, which is exactly the review's blocker. Either "before" means something narrower than it says, such as before the track regression was added, or the claim is false. Fix the wording so it claims only what was actually run green. The 23 = 7 + 7 + 9 count does match the three files and the `crate_boundary.rs` strings.
+
+## Blocker closed
+
+- **Positional repair:** `project_return_controls.rs:399-405` now expects a `SourceDefault` at `/song/return_busses/0` for each of `/returns/0/mix/mute`, `/returns/0/metadata/color` and `/returns/0/metadata/description`. This matches the converter:
+  - Description goes through `text` with `anchor = record.path()` (`mixer_controls.rs:106-124`).
+  - Color and mute go through `row` → `field_path`, which gives the record path for a sequence (`mixer_controls.rs:154,171`).
+  - The final `/returns/{index}` prefix is looked up by stable bus ID (`return_controls.rs:102-127`).
+- **The falsifier is now tested:** if any of the three missing fields became `NativeDefault` or `Exact` (for example, a wrong or inverted `MixerSourceKind::Return` gate), its `SourceDefault` entry for that destination would disappear and the test would fail.
+- **The report builder accepts these entries:** `SourceDefault` and `NativeDefault` rows are allowed on present paths (`report/sources.rs:75-83`). The send tests already rely on the same record-level convention.
+- **Boundary count:** `crate_boundary.rs:2081-2092` lists seven names, and the file has exactly seven tests.
+
+## Track regression is adequate
+
+- `project_track_controls.rs:450-476` removes `color` and `mute` from an object track and expects exactly one `NativeDefault` row at each member path.
+- `track_controls.rs:249` passes `MixerSourceKind::Track`. If that kind were wrong, or the `Return` condition at `mixer_controls.rs:131,175` were inverted, the rows would become `SourceDefault` and this test would fail.
+- The V1 check here (`is_err` with both fields removed) only proves that at least one of them is required. But `synth_sequencer/src/track.rs:186,190` declares both `mute` and `color` without `#[serde(default)]`, so the expectation is correct.
+- The test count stays at 7 because the check was added inside an existing test. The work log correctly says its reruns are still pending.
+
+## Other work-log claims check out
+
+- Both private callers pass their matching source kind (`return_controls.rs:181`, `track_controls.rs:249`).
+- The log claims no return delivery and no whole-project acceptance.

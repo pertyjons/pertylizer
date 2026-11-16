@@ -1,0 +1,67 @@
+I found no blocking defect in the declared scope. There's one non-blocking gap: two rejection paths in graph_parts.rs have no test that would fail if their omission row were deleted. This was a static read only: I ran nothing, edited nothing and delegated nothing. The pending Model tests and Clippy run are not treated as passed.
+
+## Scope 1: the three earlier findings are repaired
+
+- **Pooled Note Grid metadata** (`patterns/pooled.rs`):
+  - **Description strings:** a valid string now gets an Exact row with Source origin (`:292-303`).
+  - **Non-string descriptions:** these use RejectedSource, which records the `InvalidValue` omission and expands it, plus a NativeDefault row (`:304-312`).
+  - **Non-map containers:** `node_descriptions` and `node_positions` get a `RejectedValue`, which expands their children (`:380-386`). Preflight never collects children from a container of the wrong shape (`source.rs:229-241`), so nothing else claims those children.
+  - **Empty maps:** an empty `node_descriptions` with no retained node gets a projection row (`:387-401`). The position-collection row now takes its origin from whether the field is present (`:439-451`).
+  - **Native values:** these match main.
+- **Mod Grid:** `{}` descriptions with no retained node now get a projection row (`mod_grids.rs:632-644`). Retained nodes still go through `config::description`.
+- **Exponential curve** (`automation_points.rs:338-413`):
+  - **Bare string:** the curve gets a Source-origin SourceRepair row. The strength gets a DefaultAnchor NativeDefault row, which does not grant coverage. There is no omission.
+  - **Invalid payload:** only an actually invalid payload is omitted.
+  - **Native value:** `Exponential(0)` is unchanged from main. The `{"exponential":0}` the test expects matches the snake_case external tagging (`automation.rs:40-47`). V1 has no bare-string form (`synth_sequencer/src/automation.rs:138-151`), so SourceRepair is the right label.
+- **The two new tests catch regressions** (`complete/tests.rs:1727-1914`):
+  - **Note Grid metadata:** `validate().unwrap()` fails if any of these rows falls back to an unowned origin. The checks for `bad/0` and `0/bad` fail if the rejection omissions are removed.
+  - **Exponential:** the `!Omitted` check fails if main's omission comes back. The removal helper (`patterns.rs:165-173`) matches `ends_with("/curve")`, so it removes the curve row and leaves the strength row (`/curve/exponential`). The expected count of 1 stops the check from passing vacuously. If the missing-strength default were promoted to Source, validation would succeed and the `expect` would fail, so a missing strength default cannot stand in for the deleted curve row.
+
+## Scope 2: graph_parts.rs, effect_chain.rs, reporting.rs
+
+There is no false completeness, wrong native path, unowned source leaf granted coverage, or authority inferred from labels.
+
+- **Generic and captured reports:** these emit the same rows as before. `ProjectOnlySource` rows and the DefaultAnchor-to-unowned change only apply in complete-project mode (`reporting.rs:384-431`).
+- **Row origins:** they come from actual field presence (`graph_parts.rs:1107-1111`, `:1210-1214`). They never come from the normalization label.
+- **Empty arrays and empty positions:** their destinations are checked against native graphs that are actually empty (`reporting.rs:241-251`).
+- **Whole-value omissions:** every `Disposition::Omitted` site discards its value fully. That covers the patch scope, module, unknown field, `scripts`, connection, and the description or position omissions. Patch-scope omission is consistent with the parent's instrument omission (`instruments.rs:132`). Output rows anchor on the patch scope container, not on module or connection leaves (`outputs.rs:197-246`).
+- **effect_chain.rs:** the only change is routing through `emit_structural_row`. Its `locations` cover the description and position destinations.
+
+**Control gap (non-blocking).** Two rejection paths for actual scalar input have no test:
+
+| Rejected value | Code |
+|---|---|
+| Scalar `description` | `graph_parts.rs:1091-1100` |
+| Scalar position axis | `graph_parts.rs:1195-1200` |
+
+- **Why validation can't catch it:** each site pairs its omission with a Source-origin NativeDefault row on the same leaf. If the omission push were deleted, coverage would still complete, and the rejected value would be reported as normalized without the loss.
+- **Falsifier:** delete `:1096-1099`, then set modules/0 `"description":5` in `single_instrument_input`. `validate()` still succeeds, with no `InvalidValue` row at `/instruments/0/patch/modules/0/description`.
+- **What existing tests catch:** the test at `:1153-1194` only uses container descriptions and container axes, and both of those go through `captured_omission`. A scalar *whole* position (`5`) is protected, because its default rows are DefaultAnchor.
+- **Elsewhere:** I found no other complete-mode control for these inputs. `best_effort_project.rs:1632` only checks output analysis.
+- **Fix:** an assertion of `Omitted{InvalidValue}` on a scalar description and a scalar axis, in both a patch module and an effect-chain module, would close the gap. Nothing here is a false claim, so it doesn't block.
+
+## Scope 3: inventory counts
+
+I recounted both lexical inventories in `report/project/tests.rs` for every changed file, with substring overlaps counted the way `str::matches` counts them. All match:
+
+| File | Dispatch-input count |
+|---|---|
+| `graph_parts.rs` | 39 |
+| `effect_chain.rs` | 16 |
+| `graph_parts/reporting.rs` | 3 |
+| `pooled.rs` | 11 |
+| `mod_grids.rs` | 11 |
+| `automation_points.rs` | 11 |
+| `patterns.rs` | 9 |
+
+The whole-value inventory also matches: `graph_parts/reporting.rs` 1, `patterns.rs` 2, `metadata.rs` 2, `report.rs` 3. `pooled.rs`, `automation_points.rs`, `graph_parts.rs` and `effect_chain.rs` correctly have no entries.
+
+## Not read
+
+- `graph_parts/standalone.rs`
+- The parameter, sampler, script and matrix traces that graph_parts calls
+- `NativeReportTarget::graph_location`
+- `ReportBuilder::record` for nonexistent paths
+- The extracted-lane mapping in `automation_join/reporting.rs`, beyond its origin and destination lines
+
+I am not accepting the full 10D work, the corpus as a source-law proof, or any gate.

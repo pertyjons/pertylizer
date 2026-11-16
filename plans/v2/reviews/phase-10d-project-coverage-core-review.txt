@@ -1,0 +1,50 @@
+## Scoped review: Phase 10D complete-project coverage (isolated snapshot)
+
+I didn't find a false completeness grant, budget hole, V1–V5 component wire change, new format or dependency edge, or new `unsafe` in the declared scope. I read the code statically and compared it with the main worktree. I ran no commands, because this reader has no shell.
+
+**What holds up:**
+- **Ownership:** A row counts toward coverage only if it was recorded through `record_at_interpreted` in project mode, outside a `Creation` or `LibraryAnchor` origin (`report.rs:864-880`). Public `record`/`record_at` rows always count for nothing, even inside an origin closure. `Unqualified` rows are skipped (`report/project.rs:70-74`).
+- **Direct versus whole-value omission:** In project mode, `record_at_interpreted` never expands to children, because `captured` is `None`. Only `omit_at_interpreted_value` expands, and its children get `DependentOmission`.
+- **Root guard:** An omission at the primary root is rejected before any child row is written.
+- **Capture binding:** Coverage is checked by Arc identity and by member plus pointer.
+- **Budget:** The finish step borrows the existing rows, its scratch space is capped at the row count with `try_reserve_exact`, and every expanded child row is charged normally.
+- **Component modes unchanged:** In plain V5 builders the new operations fall back to `record`, so global controls and effects emit the same rows as before. The row `origin` and `ownership` fields are never serialized. Standalone version-2 expansion is unchanged.
+- **Typed evidence:** `record_sample_decode` and `record_sampler_resource` only count after their existing evidence checks, and only at their own coordinate. A duplicate decode adds no new row.
+- **Stages:** The 14 stage markers match the `Traces` fields one to one, and a missing or duplicate marker refuses the result.
+
+## Findings
+
+**1. The root trace doesn't separate the active-instrument decision from unknown-field omissions, which the reviewed design requires (medium).**
+- The plan (lines 150–152) says the root owner must keep unknown fields (whole-value omission) apart from the active-instrument omission/fallback pairs (direct rows).
+- `complete/root_fields.rs:197-201` pushes the active-instrument omission into `omitted_values`, the same list as unknown fields, so it goes through `omit_interpreted_value`.
+- Falsifier: `"active_instrument_id": [3]` or `{"id":3}`. The conversion records `InvalidValue` on the field, `DependentOmission` on `/active_instrument_id/0` (or `/id`), plus the `NativeAbsence` focus row, and then completes. Under the design, that child is still unexplained.
+- The resulting rows are arguably honest, but the code or the plan has to change so they agree.
+- The lexical inventory counts `root_fields.rs` as one reference, so it can't catch this.
+
+**2. An actual empty `global` object gets no source-owned row (low; the conversion refuses, nothing is falsely granted).**
+- Input `{"file_type":"project","version":"1.1","global":{}}`: global controls only write `DefaultAnchor` rows at the missing `/global/master_volume` and `/global/glide_time`.
+- `global_effects/source.rs:29-33` likewise only anchors at the missing list paths.
+- `/global` itself is an empty-container leaf, so `validate` fails with `ProjectCoverage /global`.
+- This is the same gap that was just fixed for empty parameter maps, and plan item 10 requires an honest row for empty containers.
+
+**3. Rows that interpret a present invalid value are labelled as defaults (low; the conversion refuses).**
+Plan item 3 says to classify by actual origin, and a `NativeDefault` row can interpret a present invalid value.
+- `parameter_object.rs:924-957`: for a hosted module with `"parameters": 5` or `"parameters": []`, the `NativeDefault` rows sit at that present path (`native: invalid_object`). They are emitted inside the `Creation` closure, so they don't count. Nothing else covers the leaf, so the conversion refuses. (Unhosted modules are covered by their `IgnoredModGrid` row.)
+- `global_effects/source.rs:29-33`: for `"global": 5` or `null`, the `NativeDefault` order rows at `/global` are marked `DefaultAnchor`. `global_controls.rs:292-296` marks the identical case `Source`. `/global` is covered today only because global controls happens to emit a source row there.
+
+**4. The empty-map negative control can't detect the risk it is named for (low).**
+In `report/project/tests.rs:481-499`, the creation defaults for an empty map are written at the missing `/module/parameters/<key>` paths, not at the map path. Deleting the real rows therefore refuses whether or not creation anchors count, so the test doesn't show they stay excluded. A generic version of that check exists in `missing_leaf_creation_anchor…`, but this test's comment claims more than it shows.
+
+**5. Required controls from the plan are missing in scope.**
+None of the following exists among the scoped tests:
+- **Foreign member, same pointer:** a multi-member capture where an identical pointer in a different member must not cover. The code keys on member plus pointer correctly, but nothing tests it.
+- **Transfer beneath a whole-value omission:** a source-owned transfer underneath a declared whole-value omission, tested at a real interpreter. The plan rules out a blanket cross-action rule, so this has to be tested at the interpreter.
+- **Real root anchors as a shortcut:** the actual `root_fields` default anchors used as a coverage shortcut.
+- **Active-instrument pair:** the fallback/omission pair from the real producer. The current test only uses synthetic rows.
+- **`song: 5`:** a present invalid song scalar.
+
+## Not reported as defects
+- As you noted, `rich_complete_source_requires_every_actual_leaf_disposition` still fails while unmigrated emitters refuse.
+- Out of scope but on the migration path: `sampler/nodes.rs` still writes its event and extra-field omissions through public `record_at`, so those rows don't count.
+- Out of scope: other emitters (`graph_parts/reporting.rs` under the `Graph` origin, the sample library and others) still need their source rows and anchors classified before any corpus claim.
+- In complete-project reports only, the root rows are now emitted in a different order: anchors first, whole-value omissions last. This doesn't change what any row means.

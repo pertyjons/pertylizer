@@ -1,0 +1,31 @@
+I found one blocking defect in the follow-up and two smaller ones. The core logic in `parameter_object.rs` is correct.
+
+**What checks out:** Patch and GlobalEffect lookups now run the same untagged-shape check (`source_parameter_value_is_v1`). It matches the real V1 `ParamValue` (`crates/pertylizer/src/patch.rs:370`), and an existing test elsewhere pins that declaration. The global policy string, ignored-key dispositions and `omitted_global_values` are unchanged from the root snapshot. A recovered value gets `SourceRepair` and sets `normalized`, so it can never also be reported as `Exact`. The repair rows use the same path and field destination as the value they recover. Repair only applies to values that actually become native fields, so foreign sample identities and invalid leaves are unaffected. Sampler scalars also get the Patch policy.
+
+**Defects**
+
+1. **Blocking: the only run that tests a real rejection will fail.** In the default build, V1 accepts every value both new tests use: `0.875`, `1`, `true`, `1e-40` and `-0.0` all decode. A V1 rejection, and so a repair, only happens under serde_json's `arbitrary_precision` feature. That feature is only switched on by the matrix driver in `crate_boundary.rs` (around lines 2270–2284).
+   - That driver's `parameter_objects` entry still lists 10 test names and expects `"test result: ok. 10 passed; 0 failed; 0 ignored"`.
+   - `tests/parameter_objects.rs` now has 11 `#[test]`s, and the new `patch_wire_rejection_preserves_authored_values_with_repair_evidence` isn't in the list.
+   - That driver test isn't `#[ignore]`d, so `cargo test --workspace` in the core gate will fail on the summary line.
+   - Until the pin is fixed, the trace test's report-row checks never run in a configuration where V1 rejects the value. The default run can only catch a spurious repair, not a missing one. The plan's own rule (`plans/v2/phase-10d-work.md:3067-3068`) says the report rows must be checked; that isn't true yet.
+   - The `crate_boundary.rs` diff doesn't fix this, because the root snapshot has the same 10-test pin.
+
+2. **The app oracle checks only the count, not the report.** In `crates/pertylizer/tests/native_project_parameters.rs:13957-13984`, the active `0.875` check covers both lookups. It compares the stored value with the real V1 decoder's verdict and checks `source_wire_recoveries().count()`. It never builds or reads a report. So in the one test tied to the real V1 decoder, these regressions would still pass:
+   - Patch values reported under the global policy string, or the reverse.
+   - An `Exact` row emitted next to a recovery.
+
+   Only the duplicated shape in `parameter_objects` checks the rows, and finding 1 means that check never runs under rejection.
+
+3. **Stale doc comment.** `parameter_object.rs:372-373` says `source_wire_recoveries` returns "Active global inputs". It now returns Patch recoveries too.
+
+**Scope check (no false coverage claim, but the falsifier wording is wider than the change)**
+
+The plan entry (`phase-10d-work.md:3060-3068`) limits its claim to "parameter-object lookups". That is accurate: the change covers only `convert_with_values`. The falsifier is wider: "an active Patch scalar rejected by the actual V1 decoder survives without repair evidence". These Patch-lookup paths still bypass the new check:
+- **Matrix non-reference scalars** (`matrix/values.rs:164,193`) call `InterpretedParameter::decode` directly with no repair stage.
+- **Sampler sample-select keys** (`sampler/nodes.rs:178,201`) do the same.
+- **Script and AudioScript** go through `ScriptNodeTrace::stage` (`graph_parts.rs:458-469`) and the separate prepared-values path. They are untouched.
+
+The separate Script dynamic/resource preparation is still pending, and nothing in this change says otherwise. The falsifier should be narrowed to parameter objects, or Matrix and sample-select should be listed as not yet covered.
+
+I didn't run any commands. The finding 1 conclusion comes from comparing the test count with the pinned summary string, not from a gate run.

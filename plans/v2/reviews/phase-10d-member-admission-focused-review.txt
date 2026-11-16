@@ -1,0 +1,35 @@
+I found no defects. All four earlier findings are repaired, and the repairs don't open any allocation, quota, error-propagation or byte-meaning holes. This was a read-only review: I had only read and search tools, so I did not compile or run any tests.
+
+**1. Errors keep the asset identity once it is known: repaired.**
+- `add_record_bytes` (`limits.rs:85-105`) now returns `AssetReadError` with `record.id()` for the asset-size, address-space, overflow and total-decoded-bytes failures.
+- Manifest admission (`manifest.rs:55`) and the writer's final `check_manifest` (`format.rs:367`) both pass that named error up through `FormatError::AssetRead`.
+- A failure to reserve room for a record is also named (`manifest.rs:63-68`).
+- `validate` (`format.rs:286-291`) and `encode_envelope` (`format.rs:340-343`) name the asset for `check_asset` failures, including a `payload_bytes` failure.
+- Refusals that stay unnamed are only those where no identity exists yet: the entry-count check runs before the record is parsed, and strict-parse and package-level checks have no single asset. That is correct.
+- `manifest_and_owned_bank_limit_errors_keep_the_known_asset_identity` and the updated writer test cover the manifest, owned-bank and writer paths.
+
+**2. Short PCM header and payload reads give the same error: repaired.**
+- A declared length under 24 returns `MemberLength` before any read (`read.rs:118-120`).
+- The header loop returns `MemberLength` on a zero-byte read (`read.rs:123-130`), the same as the payload loop (`read.rs:142-143`).
+- Both still poison the budget through `finish`.
+- The test covers sizes 0, 23, 24 and len−1, checks the consumed count and the poisoning, and the `read_asset` helper confirms the asset is named.
+
+**3. Impossible `Read` return counts: repaired.**
+- `read_checked` (`read.rs:165-174`) refuses `count > buffer.len()` with `ReaderContract` before any slicing.
+- Every caller passes a buffer already cut to the allowed size: `header[offset..]`, `scratch[..count]` with `count ≤ expected − len`, and `scratch[..1]` for the end-of-input probe. So `offset += read`, `&scratch[..read]` and `append` cannot panic, overrun `expected` or copy stale scratch bytes.
+- The test covers both JSON and PCM members and checks that the budget is poisoned afterwards.
+
+**4. Limit and running count are separate types: repaired.**
+- The public `ArchiveEntryLimit` (`limits.rs:24`) is the trusted maximum.
+- The running count is a separate private `RemainingEntryCount` (`read.rs:161-163`), created only from the limit and only decreased with a checked subtraction.
+- No references to the old name remain.
+
+**Other checks**
+- **Budget order:** the read checks the poisoned state, then the per-member maximum, then address space, then the entry and byte quotas, all before any read or reservation.
+- **Buffer capacity:** buffer growth never exceeds `expected` (`.min(expected)`), so a completed read always has `len == capacity` before `into_boxed_slice`.
+- **Manifest totals:** manifest admission counts the JSON member plus records (`len + 2`), which matches `check_manifest` (`len + 1` for the JSON member), and the running total starts at the JSON byte count.
+- **Owned-bank validation:** it runs `check_asset` before the length-equality check, so the total is still covered by the manifest total.
+- **PCM bytes:** byte meaning is unchanged; `pcm_header_shape` and `validate_pcm` match the earlier review.
+- **Scope:** the work record's new claims match the code, and nothing touches ZIP, decompression or native recovery.
+
+**Non-blocking wording note (not one of the four, no change required):** `MemberLength { declared }` is also returned when the PCM header's implied length differs from the manifest (`read.rs:133`) and when a PCM declares fewer than 24 bytes. In those cases no decoded length was actually seen, so the message "decoded length differs from its declared length" is slightly imprecise. The refusal and the poisoning are still correct.

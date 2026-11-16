@@ -1,0 +1,386 @@
+--- a/crates/synth_project_v2/src/conversion/project.rs
++++ b/crates/synth_project_v2/src/conversion/project.rs
+@@ -23,6 +23,7 @@
+ mod patch_metadata;
+ mod patch_settings;
+ mod patterns;
++mod placement_window;
+ mod pool_defaults;
+ mod records;
+ mod reservations;
+--- a/crates/synth_project_v2/src/conversion/project/placement_window.rs
++++ b/crates/synth_project_v2/src/conversion/project/placement_window.rs
+@@ -0,0 +1,45 @@
++//! Shared best-effort clock interpretation for pattern and automation occurrences.
++use super::{ProjectSourceRecord, SourceRecordError};
++use crate::{automation::SongTick, notes::TickSpan, patterns::ClipLength};
++
++#[derive(Debug, Clone, Copy)]
++#[must_use]
++pub(super) struct PlacementWindow {
++    decoded_start: Option<SongTick>,
++    decoded_length: Option<Option<TickSpan>>,
++}
++impl PlacementWindow {
++    pub(super) fn capture(record: &ProjectSourceRecord) -> Result<Self, SourceRecordError> {
++        Ok(Self {
++            decoded_start: record
++                .field("start")?
++                .and_then(|field| serde_json::from_str(field.raw()).ok()),
++            decoded_length: record
++                .field("length_override")?
++                .and_then(|field| serde_json::from_str(field.raw()).ok()),
++        })
++    }
++    pub(super) const fn decoded_start(self) -> Option<SongTick> {
++        self.decoded_start
++    }
++    pub(super) const fn decoded_length(self) -> Option<Option<TickSpan>> {
++        self.decoded_length
++    }
++    /// Missing or rejected source clocks use the arrangement's explicit zero repair.
++    pub(super) fn start(self) -> SongTick {
++        self.decoded_start.unwrap_or(SongTick::new(0))
++    }
++    /// Missing, null or rejected overrides retain the pattern's natural length.
++    pub(super) const fn length_override(self) -> Option<TickSpan> {
++        self.decoded_length.flatten()
++    }
++    pub(super) fn end_is_representable(self, length: ClipLength) -> bool {
++        self.start()
++            .as_u64()
++            .checked_add(
++                self.length_override()
++                    .map_or(length.as_u64(), TickSpan::as_u64),
++            )
++            .is_some()
++    }
++}
+--- a/crates/synth_project_v2/src/conversion/project/arrangement/fields.rs
++++ b/crates/synth_project_v2/src/conversion/project/arrangement/fields.rs
+@@ -1,8 +1,6 @@
+ use super::*;
+ use crate::{
+-    automation::SongTick,
+     conversion::parameters::decimal_changed,
+-    notes::TickSpan,
+     timeline::LoopMode,
+     values::{LinearGain, Transpose},
+ };
+@@ -99,20 +97,12 @@
+         length: ClipLength,
+         allocation: &mut AllocationBatch,
+     ) -> Result<Option<PatternPlacement>, ProjectArrangementError> {
+-        let start = record
+-            .field("start")?
+-            .and_then(|field| serde_json::from_str::<SongTick>(field.raw()).ok());
++        let window = super::super::placement_window::PlacementWindow::capture(record)?;
+         let override_field = record.field("length_override")?;
+-        let decoded = override_field
+-            .as_ref()
+-            .and_then(|field| serde_json::from_str::<Option<TickSpan>>(field.raw()).ok());
+-        let length_override = decoded.flatten();
+-        let start = start.unwrap_or(SongTick::new(0));
+-        if start
+-            .as_u64()
+-            .checked_add(length_override.map_or(length.as_u64(), TickSpan::as_u64))
+-            .is_none()
+-        {
++        let decoded = window.decoded_length();
++        let length_override = window.length_override();
++        let start = window.start();
++        if !window.end_is_representable(length) {
+             self.rows.push(Row::OmittedValue(
+                 record.path().clone(),
+                 Omission::InvalidTopology,
+@@ -145,9 +135,7 @@
+             Some(Normalization::SourceType),
+             "v1_arrangement_instrument_track_binding_v1".into(),
+         )?;
+-        let valid_start = record
+-            .field("start")?
+-            .is_some_and(|field| serde_json::from_str::<SongTick>(field.raw()).is_ok());
++        let valid_start = window.decoded_start().is_some();
+         if !valid_start && record.field("start")?.is_some() {
+             self.rows
+                 .push(Row::RejectedValue(metadata::field_path(record, "start")?));
+--- a/crates/synth_project_v2/src/conversion/project/automation_join/occurrences.rs
++++ b/crates/synth_project_v2/src/conversion/project/automation_join/occurrences.rs
+@@ -187,25 +187,13 @@
+     order: usize,
+     host: Option<TrackId>,
+ ) -> Result<Result<Occurrence, Omission>, ProjectAutomationJoinError> {
+-    let Some(start) = record
+-        .field("start")?
+-        .and_then(|field| serde_json::from_str::<SongTick>(field.raw()).ok())
+-    else {
+-        return Ok(Err(Omission::InvalidValue));
+-    };
++    let window = super::super::placement_window::PlacementWindow::capture(record)?;
++    let start_field = record.field("start")?;
++    let start = window.start();
+     let override_field = record.field("length_override")?;
+-    let decoded = match &override_field {
+-        None => Some(None),
+-        Some(field) => serde_json::from_str::<Option<TickSpan>>(field.raw()).ok(),
+-    };
+-    let Some(length_override) = decoded else {
+-        return Ok(Err(Omission::InvalidValue));
+-    };
+-    if start
+-        .as_u64()
+-        .checked_add(length_override.map_or(length.as_u64(), TickSpan::as_u64))
+-        .is_none()
+-    {
++    let decoded = window.decoded_length();
++    let length_override = window.length_override();
++    if !window.end_is_representable(length) {
+         return Ok(Err(Omission::InvalidTopology));
+     }
+     let loop_field = record.field("loop_mode")?;
+@@ -223,6 +211,7 @@
+     };
+     let override_reason = match &override_field {
+         None => Some(Normalization::SourceDefault),
++        Some(_) if decoded.is_none() => Some(Normalization::NativeAbsence),
+         Some(field)
+             if length_override.is_some() && serde_json::from_str::<u32>(field.raw()).is_err() =>
+         {
+@@ -239,18 +228,37 @@
+         order: Order::Source(order),
+         fields: vec![
+             (
+-                metadata::TransferOrigin::field(record, "start")?,
++                if start_field.is_some() && window.decoded_start().is_none() {
++                    metadata::TransferOrigin::RejectedSource
++                } else {
++                    metadata::TransferOrigin::field(record, "start")?
++                },
+                 metadata::field_path(record, "start")?,
+                 "/start",
+-                None,
+-                "v1_automation_occurrence_start_v1",
++                window
++                    .decoded_start()
++                    .is_none()
++                    .then_some(Normalization::NativeDefault),
++                if window.decoded_start().is_none() {
++                    "native_automation_occurrence_start_zero_v1"
++                } else {
++                    "v1_automation_occurrence_start_v1"
++                },
+             ),
+             (
+-                metadata::TransferOrigin::field(record, "length_override")?,
++                if override_field.is_some() && decoded.is_none() {
++                    metadata::TransferOrigin::RejectedSource
++                } else {
++                    metadata::TransferOrigin::field(record, "length_override")?
++                },
+                 metadata::field_path(record, "length_override")?,
+                 "/length_override",
+                 override_reason,
+-                "v1_automation_occurrence_length_v1",
++                if decoded.is_none() && override_field.is_some() {
++                    "native_automation_occurrence_invalid_length_absence_v1"
++                } else {
++                    "v1_automation_occurrence_length_v1"
++                },
+             ),
+             (
+                 if loop_field.is_some() && loop_mode.is_none() {
+--- a/crates/synth_project_v2/src/conversion/project/complete/tests.rs
++++ b/crates/synth_project_v2/src/conversion/project/complete/tests.rs
+@@ -1994,3 +1994,6 @@
+ 
+ #[path = "source_law_cable_types.rs"]
+ mod source_law_cable_types;
++
++#[path = "source_law_automation_windows.rs"]
++mod source_law_automation_windows;
+--- a/crates/synth_project_v2/src/conversion/project/complete/source_law_automation_windows.rs
++++ b/crates/synth_project_v2/src/conversion/project/complete/source_law_automation_windows.rs
+@@ -0,0 +1,142 @@
++//! Falsifier: extracted automation loses an occurrence retained by the pattern
++//! arrangement after an explicit best-effort start/length repair.
++use super::*;
++use serde_json::{Value, json};
++
++fn input(version: &str) -> Value {
++    let mut input = pattern_input(version);
++    input["song"]["tracks"] = json!([{"id":0,"name":"Host","instrument":null,"mode":"Polyphonic"}]);
++    input["song"]["patterns"][0]["automation"] = json!([
++        {"target":{"Track":{"param":"Volume"}},"points":[[0,0.25,"Linear"]]},
++        {"target":{"Track":{"param":"Volume"}},"points":[[0,0.75,"Step"]]},
++        {"target":{"Global":"MasterVolume"},"points":[[0,0.5,"Linear"]]}
++    ]);
++    input["song"]["arrangement"] = json!([{"pattern_id":4,"track_id":0,"start":0}]);
++    input
++}
++
++fn occurrence(start: Option<Value>, length: Option<Value>, positional: bool) -> Value {
++    if positional {
++        return if let Some(start) = start {
++            json!([
++                4,
++                0,
++                start,
++                0.0,
++                1.0,
++                length.unwrap_or(Value::Null),
++                "repeat"
++            ])
++        } else {
++            json!([4, 0])
++        };
++    }
++    let mut value = json!({"pattern_id":4,"track_id":0});
++    if let Some(start) = start {
++        value["start"] = start;
++    }
++    if let Some(length) = length {
++        value["length_override"] = length;
++    }
++    value
++}
++
++#[test]
++fn extracted_automation_uses_the_same_repaired_window_as_the_retained_pattern() {
++    use crate::timeline::Placement;
++    for version in ["1.0", "1.1"] {
++        for positional in [false, true] {
++            for (start, length, repaired_start) in [
++                (None, None, 0),
++                (Some(json!("bad")), None, 0),
++                (Some(Value::Null), None, 0),
++                (Some(json!({"unexpected":[1]})), None, 0),
++                (Some(json!(960)), Some(json!("bad")), 960),
++                (Some(json!(960)), Some(json!({"unexpected":[1]})), 960),
++            ] {
++                let mut baseline_source = input(version);
++                baseline_source["song"]["arrangement"][0] =
++                    occurrence(Some(json!(repaired_start)), None, positional);
++                let baseline = prepare_text(&baseline_source.to_string())
++                    .validate()
++                    .unwrap();
++                assert_eq!(baseline.document().data().placements.len(), 4);
++                let mut source = baseline_source;
++                source["song"]["arrangement"][0] = occurrence(start, length, positional);
++                let converted = prepare_text(&source.to_string()).validate().unwrap();
++                let placements = &converted.document().data().placements;
++                assert_eq!(placements.len(), 4, "lost repaired occurrence: {version}");
++                let Placement::Pattern(pattern) = &placements[0] else {
++                    panic!("pattern")
++                };
++                for placement in &placements[1..] {
++                    let Placement::Automation(automation) = placement else {
++                        panic!("automation")
++                    };
++                    assert_eq!(automation.start, pattern.start);
++                    assert_eq!(automation.length_override, pattern.length_override);
++                    assert_eq!(automation.loop_mode, pattern.loop_mode);
++                }
++                assert_eq!(converted.document(), baseline.document());
++                assert!(
++                    !converted
++                        .report()
++                        .entries()
++                        .any(|row| row.path().as_str() == "/song/arrangement/0"
++                            && matches!(row.action(), ReportAction::Omitted { .. })),
++                    "retained placement cannot be wholly omitted"
++                );
++            }
++        }
++    }
++}
++
++#[test]
++fn extracted_windows_keep_valid_zero_absent_wide_and_overflow_decisions() {
++    use crate::timeline::Placement;
++    for version in ["1.0", "1.1"] {
++        for positional in [false, true] {
++            for (start, length) in [
++                (0, None),
++                (960, Some(1920)),
++                (u64::from(u32::MAX) + 1, Some(960)),
++                (u64::MAX, Some(0)),
++            ] {
++                let mut source = input(version);
++                source["song"]["arrangement"][0] = occurrence(
++                    Some(json!(start)),
++                    length.map(|value| json!(value)),
++                    positional,
++                );
++                let converted = prepare_text(&source.to_string()).validate().unwrap();
++                assert_eq!(converted.document().data().placements.len(), 4);
++                for placement in &converted.document().data().placements {
++                    let (at, span) = match placement {
++                        Placement::Pattern(value) => (value.start, value.length_override),
++                        Placement::Automation(value) => (value.start, value.length_override),
++                    };
++                    assert_eq!(at.as_u64(), start);
++                    assert_eq!(span.map(crate::notes::TickSpan::as_u64), length);
++                }
++            }
++            let mut source = input(version);
++            source["song"]["arrangement"][0] = occurrence(Some(json!(u64::MAX)), None, positional);
++            let converted = prepare_text(&source.to_string()).validate().unwrap();
++            let placements = &converted.document().data().placements;
++            assert_eq!(placements.len(), 1);
++            let Placement::Automation(generated) = &placements[0] else {
++                panic!("generated fixed target")
++            };
++            assert_eq!(generated.start.as_u64(), 0);
++            assert_eq!(generated.length_override.unwrap().as_u64(), 0);
++            assert!(converted.report().entries().any(|row| row.path().as_str()
++                == "/song/arrangement/0"
++                && matches!(
++                    row.action(),
++                    ReportAction::Omitted {
++                        reason: crate::conversion::report::Omission::InvalidTopology
++                    }
++                )));
++        }
++    }
++}
+--- a/crates/synth_project_v2/tests/support/project_automation_join.rs
++++ b/crates/synth_project_v2/tests/support/project_automation_join.rs
+@@ -208,7 +208,7 @@
+     let mut f = Fixture::from_source(source);
+     let patterns = prepare_patterns(&mut f);
+     let prepared = join(&mut f, patterns.automation, limits()).unwrap();
+-    assert_eq!(prepared.placements.len(), 2);
++    assert_eq!(prepared.placements.len(), 5);
+     for (index, placement) in prepared.placements.iter().enumerate() {
+         let Placement::Automation(placement) = placement else {
+             panic!("automation");
+@@ -237,15 +237,22 @@
+                 }
+             )));
+     }
++    for (path, reason) in [
++        ("/song/arrangement/2/start", Normalization::NativeDefault),
++        ("/song/arrangement/3", Normalization::NativeDefault),
++        (
++            "/song/arrangement/4/length_override",
++            Normalization::NativeAbsence,
++        ),
++    ] {
++        assert!(report.entries().any(|row| row.path().as_str() == path
++            && matches!(row.action(), ReportAction::Normalized { reason: actual, .. }
++                if *actual == reason)));
++    }
+     for index in [2, 3, 4] {
+-        assert!(report.entries().any(|row| row.path().as_str()
++        assert!(!report.entries().any(|row| row.path().as_str()
+             == format!("/song/arrangement/{index}")
+-            && matches!(
+-                row.action(),
+-                ReportAction::Omitted {
+-                    reason: Omission::InvalidValue
+-                }
+-            )));
++            && matches!(row.action(), ReportAction::Omitted { .. })));
+     }
+ }
+ 

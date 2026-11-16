@@ -1,0 +1,24 @@
+I found no defects in the follow-up. I only read code; I ran nothing, changed nothing, delegated nothing and didn't open `.codex/`.
+
+**The producer uses the same decoder as V1.**
+- V1's `ModuleNode.params` is a `BTreeMap<String, f32>` (`synth_sequencer/src/mod_grid.rs:97`). Nothing on the load path buffers it: no untagged, flatten, internally tagged, `serde(from)` or custom deserializer in `synth_sequencer`, and `ModNodeConfig` is externally tagged.
+- `load_file` (`project.rs:257-261`) parses into a `Value` first, but only to read `file_type`. It then decodes `ProjectFile` straight from the text. So each param goes through serde_json's own `deserialize_f32`, which under `float_roundtrip` parses directly as f32.
+- `scripts.rs:95` calls `serde_json::from_str::<f32>(raw.get())` on the same text, in the same build. It therefore admits, refuses or overflows exactly as V1 does.
+- In the default build, `1e100` is a finite f64 and becomes ±infinity when narrowed to f32. Under `float_roundtrip` the direct f32 parse returns "number out of range". `1e400` is refused in every configuration, and the producer treats that as InvalidNumeric too.
+- The pre-parse into `Value` can't change an outcome. If it fails, the patch fallback also fails, so the source refuses the value either way.
+
+**The four outcomes are classified correctly.**
+- A non-numeric JSON value can only start with `"`, `t`, `f`, `n`, `{` or `[`. So when the decode fails, a first byte of `-` or a digit (`scripts.rs:98-101`) correctly separates InvalidNumeric from Invalid.
+- `ScriptKnobValue::try_from` rejects only nonfinite values. So a value is stored exactly for Retained, and all three absence outcomes leave the knob empty.
+
+**Report rows follow the existing rules.**
+- Invalid, InvalidNumeric and Nonfinite all use NativeAbsence on an empty `ScriptParameter`. That satisfies both null checks in `report.rs:1074-1103`, and there is no wire change.
+- Nonfinite and Retained report SourceIgnored, and Invalid and InvalidValue-path InvalidNumeric report InvalidValue (`scripts.rs:274-281`). This matches the follow-up's rule: SourceIgnored where V1 accepted the value, InvalidValue where V1 refused it.
+- The `v1_mod_grid_nonfinite_script_request` diagnostic is written once per owner, and only when at least one knob is Nonfinite (`scripts.rs:197-205`, `:284`).
+
+**The test checks the right things.**
+- It works out each sign's outcome from a real `ModuleNode` decode, asserting either ±infinity or the out-of-range error.
+- For both signs it checks that the knob is empty, the policy, the omission reason and that the diagnostic count is `usize::from(nonfinite)`.
+- It still checks underflow: `1e-50` is stored as +0.0 under SourceNumeric. It also checks negative zero: `-0.0` keeps its bits under SourceType. Neither changes under `float_roundtrip`.
+
+**The final work-record paragraphs match the code and decoder behaviour above.** They correctly leave both affected configurations, and this focused reread, as still to do.

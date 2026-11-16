@@ -1,0 +1,43 @@
+I found three problems that block acceptance as written, plus one non-blocking weakness and one scope observation. I only read the code; I did not run any tests.
+
+## Blocking defects
+
+**1. The asset bytes never go through the codec, so the drop step doesn't show the reopened package stands on its own** (`captured_standalone_runtime.rs:205-213`)
+
+- `ValidatedPackage::encode` (`format/package.rs:175-190`) writes only the body and the asset records. The reopened package is then validated with `package.assets().clone()`.
+- `CanonicalAssets` is a `Vec<(AssetId, Arc<CanonicalAsset>)>` with derived `Clone` (`assets.rs:427-431`). So the reopened package shares the original package's asset objects, and `drop(package)` frees none of the PCM or source bytes.
+- `drop(capture)` drops only the local `Arc`. The report still holds the capture (`report.rs:660`), as the method intends.
+- Result: "survive native codec reopening" and "drop the original inputs/package" are true for the JSON body and manifest only. The falsifier "the reopened package loses assets" can catch a producer that leaves an asset out (`validate` checks declared ids against supplied ones), but nothing on this route could catch asset bytes lost in reopening.
+- `CanonicalAsset::from_bytes(asset.encoding(), asset.bytes().into())` exists and other tests use it (e.g. `tests/portable_package.rs:51`). Either rebuild the assets with it into a fresh store, or narrow the method's wording.
+
+**2. Nothing checks that the report is version 2** (method line 19)
+
+- No assertion reads the report version. The accessor is `pub(crate)` (`report.rs:873`), and the test never parses `export_json()`.
+- The claim "return report version 2" has no evidence behind it.
+
+**3. Nothing checks that both source scopes are retained** (method line 21; falsifier "source scopes merge")
+
+- The only scope check counts rows scoped `CapturedSourceScope::Standalone` (`:222-236`).
+- No assertion shows that `CapturedSourceScope::LibraryExport` rows exist or stay separate from the standalone rows, either before or after reopening.
+
+## Non-blocking
+
+**4. The history count only loosely identifies the reference rows** (`:222-236`)
+- The filter counts any `Captured` row whose path contains `/parameters/`. It never checks that those rows are the two Sampler reference coordinates (`sample_select`, then `velocity_sensitivity`), or that the overwrite from 7 to 8 is what was recorded.
+- The required "report history differs" claim is still covered by `assert_ne!(export_json…)`.
+
+## Scope observation
+
+**5.** The diff of `sampler_runtime_bridge.rs` also renames a test and changes its expectation (lines 240-271): it now expects the `"PCM decode budget"` refusal instead of `"source rate mismatch"`.
+- `support/sampler_core_bridge.rs` no longer refuses a sample-rate mismatch.
+- This fixture's 48 kHz WAVs only render on the 44.1 kHz host because of that change.
+- It is not in your declared delta. If it wasn't part of the earlier independent review, it is a dependency nobody has reviewed.
+
+## Your questions
+
+- **Does the selected PCM affect output?** Yes. The selected-change input differs only in sample 8's audio, and it changes the peak while frame counts match (`:319-322`). This also rules out the imported Sampler silently using the host's leftover two-tone sample map. The Patch host empties the host graph (`native_template_runtime_host.rs:123-129`), but that map stays in the host project.
+- **Does the overwritten/unused PCM stay out of the package and the observed metrics?** Yes for the package. Encoded bytes are identical, and they include the content-derived asset ids, while the reports differ. Identical metrics then follow from the identical package. One asset (`Selected`), one map and two asset records are asserted. The alias law holds: the parameter loop walks a `BTreeMap` (`sampler/nodes.rs:302-386`), so `velocity_sensitivity` comes after `sample_select` and its sample 8 wins.
+- **Do both source kinds compile through the reused hosts?** Yes. Both use let-else on `Compiled`, so a named exclusion panics.
+  - Preset: `authored_nodes == 2`, and the preset host adds no nodes.
+  - Template: exactly one Sampler and one Amplifier, `authored_template_nodes == 2`, and the endpoint is taken from the Amplifier found by node kind.
+  - The label policy addition (`standalone_template_runtime_probe.rs:241`) only selects the Amplifier/`out` validation. Both hosts' encode-before-and-after check, plus `assert_unchanged`, cover source immutability and copied fields.

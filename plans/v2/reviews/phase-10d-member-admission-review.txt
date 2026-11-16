@@ -1,0 +1,29 @@
+I found no blocking defects. The PCM parser extraction keeps the current byte behaviour, and every local consumer was updated. There are four low-to-medium findings below. I did not run any gate commands; this is a read-only review.
+
+**What I checked and found correct**
+- **PCM parser extraction:** `pcm_header_shape` plus `validate_pcm` (`assets.rs:371-416`) accept the same bytes, raise the same errors in the same order, and do the same checks as before. That covers the `InvalidHeader` cases, `EmptyShape` from the rate/channel/frame conversions, `LengthOverflow`, `LengthMismatch` and `NonFinitePcm`. `byte_length` only became `pub(crate)`.
+- **API consumers:** `dispatch_envelope`, `DecodedEnvelope::decode` and `encode_envelope` are called only from `tests/format.rs` and `tests/format_read.rs`, and both are updated. Nothing in `pertylizer`, the `serialization_probe` fixture or any other crate uses the `format` module.
+- **Default limits:** `FormatReadLimits::DEFAULT` matches FORMAT-INV-005: 100,000 entries, 64 MiB JSON, 8 GiB per asset, 32 GiB total, depth 128, 64 channels and 768,000 Hz.
+- **Manifest admission:** the entry count, per-asset length, checked running total and ID order are all checked before `try_reserve`/`push`. A refusal is captured outside serde, so its type is kept.
+- **Budget reads:** the declared size, the address-space check and the shared quotas are checked before any read. A PCM member reads at most 24 bytes before its shape, limits and exact length are checked. Buffers grow fallibly up to the expected length, a final EOF probe rejects extra data, and the `len == capacity` check comes before `into_boxed_slice`. Every error path goes through `finish()` and poisons the budget.
+- **Writer and validator:** both apply the same profile (`check_asset`, then `check_manifest` on the encoded output).
+
+**Defects**
+
+1. **Medium: limit refusals outside the budget path don't name the asset.** "Named asset failures" is in the declared scope, but only `FormatReadBudget::read_asset` returns an `AssetReadError` with the ID.
+   - `DecodedEnvelope::validate` (`format.rs:286`) and `encode_envelope` (`format.rs:335`) return a plain `FormatError::Read(Limit(..))` for a per-asset channel, rate or size refusal, though `record.id` / `asset.id()` is in hand.
+   - Manifest admission (`manifest.rs:55-62`) has the same gap for `AssetBytes`, `AddressSpace` and `TotalDecodedBytes`, after the record has already been parsed.
+   - The test `writer_and_validation_cannot_bypass_the_read_profile` locks in the unnamed form.
+   - The `FormatError::AssetRead` variant is never produced inside the crate.
+
+2. **Low: a truncated PCM header gives a different error than other short reads.** `read.rs:123` uses `read_exact`, so a PCM member that ends before 24 bytes returns `FormatReadError::Io(UnexpectedEof)`. A short JSON member or PCM payload returns `MemberLength { declared }`. The budget is still poisoned. However, the work record lists "short reads" and "missing/extra bytes" as one failure class, and no test covers an asset that ends early (header or payload). The missing-bytes cases are tested only on JSON.
+
+3. **Low: a reader that breaks the `Read` contract can cause a panic.** At `read.rs:141`, `&scratch[..read]` panics if a reader returns `n > buf.len()`. Safe code can do that, and this is production code that refuses untrusted input. A reader returning `count < n <= 8192` would also append stale scratch bytes. The digest check would catch those later, but only after they had been buffered. Using `scratch.get(..read)` and refusing on an oversized `n` would close both.
+
+4. **Low (naming):** `ArchiveEntryCount` is documented by the `limit!` macro as a "Trusted maximum". `FormatReadBudget::remaining_entries` (`read.rs:20`, `105-110`) reuses it as a running count of remaining entries. That gives one newtype two meanings, against the CLAUDE.md rule to keep counts and limits apart.
+
+**Work record and NOW.md**
+
+- The claims in `phase-10d-work.md#bounded-member-admission` are accurate, apart from defects 1 and 2. That covers the incremental manifest admission, size checks before any read or reservation, the ≤24-byte PCM header check, exact capacity and the one-byte EOF probe.
+- No ZIP, container or recovery claim is made, and there is no new dependency edge.
+- The NOW.md next actions match the record.

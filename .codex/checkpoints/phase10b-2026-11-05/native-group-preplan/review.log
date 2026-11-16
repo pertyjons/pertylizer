@@ -1,0 +1,32 @@
+I found no blocking defects in the declared two-file delta. This covers only that delta, not Phase 10B as a whole, generic mixed bridge lifecycle qualification, or grouped execution.
+
+## What I checked
+
+**When the fresh policy is built and freed.** In the source-assembly path, the group policy is built in exactly one place: `AdmittedExactCompiledStream::admit` (`schedule/exact.rs:676`). It is a local inside that function and is dropped before the retained event stream is returned. Adding the fee to `construction` only, and leaving `retained` alone, is therefore correct.
+
+**The engine quote covers the actual peak.** `IdentityGroupStorageQuote::for_shape` charges the shared body, targets, lookup and the grants scratch together. The real peak in `GroupPolicy::prepare` is either targets + grants + lookup, or targets + lookup + body after the scratch is dropped. The quote covers both.
+
+**The node, grant and producer bounds hold:**
+- **Targets:** `compile.rs:2316–2368` creates at most one `NoteTarget` per IR node that has a `note_control`. `graph.shape.nodes` is the sum of every part's IR nodes plus the master sum, so it bounds the merged IR. The test at line 666 checks this.
+- **Grants:** project lowering pushes exactly one producer-0 grant per instrument, which equals `graph.groups`. This is checked against the raw IR.
+- **Producers:** the project path is exclusive-only (mixed ownership is refused in `for_compiler`). It declares one producer, which matches `shape.ranges().len()`.
+
+**Lookup sizing.** The lookup is targets × producers, using exact reservations, so a larger target count only ever raises the price.
+
+**No double count.** The Core grant term in `with_voice_group_grants` prices the plan's copied grant array. The new term prices the identity policy built during exact admission. These are different allocations. The plain projected-note quote explicitly leaves group backing out.
+
+**Pricing happens before ownership.** In `price()`, the project branch adds `sources.construction_backing_bound()` before any captured input or compiler entry exists. Under `Exclusive`, the single-instrument `for_binding` path is unchanged.
+
+**Failure order is unchanged.** The new identity layout error can only occur after `for_shape` succeeds. In pricing it becomes the same retained `refused` outcome as other prefix errors. Since node addresses are already limited to `u32`, it is unreachable with a real one-producer project.
+
+**The public fence and the PCM test are untouched.** The delta does not touch `compile.rs`'s `VoiceGroupExecutionUnavailable` fence or the PCM audio-positive test. The managed test claims nothing about grouped admission.
+
+**Discriminating test.** The new test zeroes only `groups`, which affects nothing but the new branch. It requires the exact policy fee as the construction difference, unchanged retention, no allocation during quoting, and a typed overflow refusal.
+
+## Minor findings (non-blocking)
+
+1. **`owned_patch_project_graph_tests.rs:764` — the second deficit case can't fail.** The `for deficit in [1, policy_fee]` loop sizes the ledger as `required - deficit`, where `required` already includes the fee. Any positive deficit is refused, so the `policy_fee` case would still pass if the term were removed. The design frame says the managed compiler "must refuse … the complete missing policy term", but this test adds nothing beyond the one-byte case. The real protection against omission is the baseline comparison in the test at line 654.
+
+2. **The target bound is argued from the code, not measured.** The public fence stops any grouped plan from reaching `AdmittedExactCompiledStream::admit`, so no test compares a real `GroupPolicy` allocation, or real `note_targets().len()`, against the pre-plan bound. Line 666 checks nodes, not targets. The argument from `compile.rs` is sound, so this is not blocking.
+
+3. **Test evidence is incomplete.** `native-group-preplan/focused-test.log` shows only the new test running (1 passed, 200 filtered out). There is no checkpoint evidence that the modified `managed_whole_project_prices_before_ownership_and_enters_the_public_core_compiler_once` was run after the change.

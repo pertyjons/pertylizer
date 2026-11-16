@@ -1,0 +1,251 @@
+Isolated source coverage emitter checkpoint, 2026-11-09
+Source: /home/per/.cache/pertylizer-10d-coverage-85t_36s_
+Not a main-worktree or full repository gate.
+
+=== Complete-producer controls (rich completeness probe excluded from this targeted command) ===
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 14.30s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 13 tests
+test conversion::project::complete::tests::actual_root_creation_anchors_cannot_replace_deleted_source_dispositions ... ok
+test conversion::project::complete::tests::whole_value_decision_cannot_be_replaced_by_a_direct_execution_omission ... ok
+test conversion::project::complete::tests::real_transport_object_and_positional_values_have_complete_source_dispositions ... ok
+test conversion::project::complete::tests::actual_rejected_rgb_preserves_default_and_disposes_each_source_component ... ok
+test conversion::project::complete::tests::real_focus_rejection_keeps_scalar_pairs_and_explicitly_omits_invalid_compounds ... ok
+test conversion::project::complete::tests::real_transport_empty_records_and_rejected_compounds_do_not_use_creation_shortcuts ... ok
+test conversion::project::complete::tests::real_scalar_owners_cover_compound_omissions_key_range_and_both_rgb_shapes ... ok
+test conversion::project::complete::tests::real_empty_credit_and_song_records_and_unknown_credit_subtrees_are_accounted_for ... ok
+test conversion::project::complete::tests::real_hosted_parameter_container_rejection_covers_actual_scalar_and_compound_inputs ... ok
+test conversion::project::complete::tests::actual_rejected_tag_containers_and_owner_pools_report_every_discarded_child ... ok
+test conversion::project::complete::tests::real_focus_fallback_and_missing_or_empty_source_pool_keep_the_actual_decisions ... ok
+test conversion::project::complete::tests::real_empty_global_invalid_global_and_invalid_song_have_source_owned_dispositions ... ok
+test conversion::project::complete::tests::actual_send_fields_and_rejected_subtrees_have_complete_source_dispositions ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 342 filtered out; finished in 0.06s
+
+
+=== Private report-gate controls ===
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 12 tests
+test conversion::report::project::tests::missing_and_duplicate_real_stage_markers_refuse_completion ... ok
+test conversion::report::project::tests::execution_only_omission_never_explains_unreported_compound_children ... ok
+test conversion::report::project::tests::identical_pointers_in_other_members_cannot_complete_the_primary_source ... ok
+test conversion::report::project::tests::missing_leaf_creation_anchor_and_unqualified_notice_do_not_complete_a_project ... ok
+test conversion::report::project::tests::private_interpretation_preserves_empty_escaped_and_raw_number_leaves ... ok
+test conversion::report::project::tests::public_rows_never_gain_ownership_from_an_interpreter_origin ... ok
+test conversion::report::project::tests::real_parameter_interpreter_omits_only_unknown_contents_and_keeps_the_known_sibling ... ok
+test conversion::report::project::tests::exact_and_one_below_explicit_row_and_encoded_limits_are_enforced ... ok
+test conversion::report::project::tests::root_omission_and_equal_byte_foreign_capture_poison_the_builder ... ok
+test conversion::report::project::tests::rejected_original_and_native_absence_can_share_one_source_leaf ... ok
+test conversion::report::project::tests::whole_value_operation_references_stay_in_the_reviewed_source_inventory ... ok
+test conversion::report::project::tests::actual_empty_parameter_maps_have_explicit_source_default_rows_not_creation_coverage ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 343 filtered out; finished in 0.01s
+
+
+=== Model all-target Clippy ===
+    Checking synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 18.38s
+
+=== Nine affected existing integration targets ===
+   Compiling synth_project_v2 v0.1.0 (/home/per/.cache/pertylizer-10d-coverage-85t_36s_/crates/synth_project_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 5.09s
+     Running tests/instrument_controls.rs (target/debug/deps/instrument_controls-2071394e93dd1ad9)
+
+running 6 tests
+test stale_or_foreign_batches_bad_owners_limits_and_apply_mismatches_publish_nothing ... ok
+test malformed_siblings_missing_fields_and_unowned_context_are_preserved_explicitly ... ok
+test all_owned_fields_keep_values_and_original_object_or_sequence_paths ... ok
+test report_binds_source_owner_and_all_owned_values_and_poisoning_is_complete ... ok
+test source_u8_domains_clamps_and_native_authored_requests_are_separate ... ok
+test numeric_decode_type_setter_and_native_defaults_have_distinct_dispositions ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/patch_metadata.rs (target/debug/deps/patch_metadata-f02ddfd89ab11193)
+
+running 6 tests
+test owner_provenance_required_patch_and_nested_limits_refuse_without_committing ... ok
+test malformed_leaves_repair_independently_and_invalid_tag_rows_do_not_hide_valid_siblings ... ok
+test object_and_positional_patch_metadata_preserve_every_value_with_real_owner_paths ... ok
+test report_rejects_changed_metadata_foreign_source_missing_owner_and_budget_failure ... ok
+test missing_null_and_invalid_optional_fields_have_distinct_report_dispositions ... ok
+test patch_specific_report_dispositions_explain_each_repair_and_empty_tag_result ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/project_arrangement.rs (target/debug/deps/project_arrangement-c76bee5f6416281d)
+
+running 9 tests
+test referenced_pattern_slots_refuse_unjoined_bindings_but_unplaced_slots_remain_authored ... ok
+test raw_count_record_limits_and_foreign_or_stale_batches_fail_before_endpoint_filtering ... ok
+test omitted_source_ordinals_cannot_be_retyped_as_derived_placement_ids_or_track_roles ... ok
+test overflowing_ends_are_omitted_but_an_explicit_zero_window_at_maximum_start_survives ... ok
+test source_defaults_invalid_leaves_and_numeric_steps_preserve_representable_values ... ok
+test ambiguous_missing_omitted_and_invalid_endpoints_never_choose_a_replacement ... ok
+test both_versions_and_record_shapes_keep_second_endpoints_order_multiplicity_and_zero_windows ... ok
+test derived_automation_prefixes_use_final_field_coordinates_and_honest_empty_projection_origins ... ok
+test final_values_order_endpoints_source_version_and_budget_changes_poison_completion ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/project_metadata.rs (target/debug/deps/project_metadata-d9d90ca8e4233305)
+
+running 6 tests
+test nested_record_budget_failure_aborts_metadata_construction ... ok
+test missing_invalid_and_null_fields_get_explicit_distinct_repairs ... ok
+test object_and_sequence_metadata_keep_separate_song_and_project_authors ... ok
+test missing_object_fields_keep_missing_coordinates_without_embedding_large_parents ... ok
+test report_rejects_foreign_source_changed_metadata_and_budget_exhaustion ... ok
+test credit_absence_invalid_owner_and_unknown_fields_are_not_silently_conflated ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/project_mod_grids.rs (target/debug/deps/project_mod_grids-bb95161d99c7fc1d)
+
+running 31 tests
+test node_pools_above_the_source_editor_cap_are_retained_without_hidden_truncation ... ok
+test sampler_controls::hosted_grid_trace_cannot_follow_its_sampler_into_a_root_dsp_graph ... ok
+test raw_limits_precede_invalid_owner_filtering_and_pending_profiles_allocate_nothing ... ok
+test both_source_versions_keep_five_config_families_numeric_node_order_seed_metadata_and_layouts ... ok
+test matrix_controls::numeric_source_order_keeps_second_lfo_and_first_filter_without_program_children ... ok
+test matrix_controls::a_factory_in_another_grid_never_fills_an_undeclared_local_matrix_endpoint ... ok
+test signal_monitor_ports_and_unit_variant_map_forms_follow_the_actual_source_decoder ... ok
+test source_replay_precedes_native_filtering_and_never_resurrects_shadowed_cables ... ok
+test unhosted_controls::final_unhosted_values_and_raw_limits_refuse_without_unexplained_partial_publication ... ok
+test sampler_controls::an_omitted_sampler_identity_cannot_be_reused_as_a_cheap_grid_node ... ok
+test sampler_controls::omitted_sampler_keeps_matrix_factory_instance_addresses_and_mandatory_resource_evidence ... ok
+test sampler_controls::root_patch_sampler_trace_cannot_bind_a_hosted_grid_definition ... ok
+test sampler_controls::source_metadata_is_preserved_without_inventing_a_grid_hydration_observation ... ok
+test matrix_controls::modified_matrix_candidates_old_reports_and_exact_row_budgets_poison_completion ... ok
+test unhosted_controls::unhosted_effects_and_visualizers_keep_data_with_exact_and_explicit_catalogue_law_rows ... ok
+test changed_graph_layout_source_namespace_and_report_budgets_poison_completion ... ok
+test optional_pools_and_ambiguous_graphs_have_explicit_dispositions_and_omitted_ids_cannot_change_roles ... ok
+test omitted_target_bodies_invalid_metadata_and_variant_records_have_complete_dispositions ... ok
+test fresh_control_scripts_keep_inactive_requests_seed_and_fixed_ports_in_both_versions ... ok
+test unhosted_controls::unhosted_invalid_and_positional_parameters_use_native_defaults_at_real_source_coordinates ... ok
+test inactive_script_invalid_values_preserve_name_reservations_and_sparse_absence ... ok
+test malformed_writers_keep_conservative_history_without_claiming_unrelated_node_repairs ... ok
+test sampler_controls::resource_capture_batch_sampling_and_raw_limits_refuse_before_child_allocation ... ok
+test audio_taps_keep_master_intent_and_report_unqualified_laws_in_both_versions ... ok
+test invalid_or_unavailable_tap_sources_are_omitted_without_resurrecting_later_writers ... ok
+test unhosted_controls::unhosted_numeric_width_foreign_batch_and_late_budget_have_explicit_boundaries ... ok
+test sampler_controls::changed_resources_node_binding_report_version_and_budget_poison_completion ... ok
+test script_state_history_values_program_seed_and_report_budget_cannot_change_after_preparation ... ok
+test matrix_controls::source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_dispositions ... ok
+test sampler_controls::absent_or_invalid_numeric_requests_use_empty_map_but_missing_positive_assets_omit_the_node ... ok
+test sampler_controls::numeric_selection_uses_real_source_cast_and_checked_maps_without_hydration_in_both_versions ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running tests/project_return_controls.rs (target/debug/deps/project_return_controls-7c153595f5f4e10d)
+
+running 7 tests
+test return_controls_reject_ambiguous_owners_foreign_batches_and_trusted_field_overflow ... ok
+test return_reordering_and_apply_guards_preserve_stable_owners_and_unowned_sends ... ok
+test short_positional_return_defaults_and_explicit_invalid_optional_fields_have_distinct_evidence ... ok
+test return_final_value_role_source_and_budget_failures_poison_completion_and_unknown_fields_are_reported ... ok
+test return_scalar_goldens_pin_clamps_rounding_native_zero_and_rejected_exponents_per_path ... ok
+test return_controls_match_real_v1_objects_and_sequences_in_both_versions ... ok
+test optional_return_color_mute_and_description_are_source_defaults_while_required_leaves_are_native_defaults ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/project_sends.rs (target/debug/deps/project_sends-d166b73a2d95f3af)
+
+running 9 tests
+test raw_limits_fresh_batches_and_apply_preflight_refuse_before_any_send_mutation ... ok
+test active_return_cycles_survive_native_validation_with_diagnostics_and_inactive_cycles_stay_inactive ... ok
+test absent_empty_and_malformed_lists_and_bad_flags_have_explicit_field_dispositions ... ok
+test all_duplicate_targets_are_omitted_before_level_validation_and_valid_siblings_keep_source_order ... ok
+test derived_automation_tracks_can_precede_or_follow_send_preparation_without_becoming_send_owners ... ok
+test authored_send_lists_beyond_v1_runtime_capacity_are_kept_without_truncation ... ok
+test final_value_roles_retained_set_and_budget_changes_poison_send_reporting ... ok
+test object_and_positional_sends_match_real_v1_defaults_clamps_and_zero_target_identity ... ok
+test level_normalizations_are_exact_per_path_for_rounding_clamps_native_zero_and_invalid_values ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/project_track_controls.rs (target/debug/deps/project_track_controls-422394e7f88ae077)
+
+running 7 tests
+test shared_instance_bindings_keep_different_track_mix_values_and_reordering_preserves_report_targets ... ok
+test omitted_instrument_resurrection_and_changed_retained_roles_poison_track_reporting ... ok
+test invalid_required_mode_never_becomes_instance_allocation_and_bad_leaves_have_explicit_defaults ... ok
+test track_controls_match_actual_v1_object_and_positional_decoders_without_changing_instance_policy ... ok
+test foreign_batches_retained_roles_final_values_and_report_budget_fail_closed ... ok
+test source_numeric_clamps_rounding_and_native_zero_are_reported_against_real_v1_values ... ok
+test instrument_reference_defaults_invalid_identity_and_omitted_owner_dispositions_are_reported ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/project_transport.rs (target/debug/deps/project_transport-b9a379e195f706bb)
+
+running 12 tests
+test native_tempo_json_preserves_binary64_bits_and_rejects_invalid_values ... ok
+test raw_limits_and_omitted_nested_records_refuse_before_filtering ... ok
+test apply_and_reporting_preserve_sections_and_unrelated_editor_intent ... ok
+test invalid_and_duplicate_temporal_rows_are_omitted_and_unique_rows_keep_final_coordinates ... ok
+test malformed_present_pools_and_short_positional_defaults_keep_real_source_coordinates ... ok
+test required_defaults_optional_defaults_and_real_zero_domains_are_distinct ... ok
+test missing_or_unreadable_song_defaults_each_destination_at_the_real_parent ... ok
+test short_positional_parents_never_become_their_missing_signature_or_grid ... ok
+test object_and_positional_transport_match_actual_v1_records_in_both_versions ... ok
+test invalid_optional_loops_have_explicit_absence_while_disabled_valid_bounds_survive ... ok
+test tempo_scalar_goldens_use_direct_v1_bpm_decode_with_numeric_and_setter_evidence ... ok
+test changed_final_values_foreign_source_old_format_and_exhausted_budget_poison_reports ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+
+=== Rich completeness probe: expected current refusal, not acceptance ===
+    Finished `test` profile [optimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/debug/deps/synth_project_v2-ef04e419e7aaa804)
+
+running 1 test
+uncovered source: project /song/note_graphs/0/id
+uncovered source: project /song/note_graphs/0/name
+uncovered source: project /song/note_graphs/0/node_positions/40/x
+uncovered source: project /song/note_graphs/0/node_positions/40/y
+uncovered source: project /song/note_graphs/0/nodes/40/ProbabilityGate/probability
+uncovered source: project /song/note_graphs/0/nodes/40/ProbabilityGate/seed
+uncovered source: project /song/patterns/0/automation
+uncovered source: project /song/patterns/0/description
+uncovered source: project /song/patterns/0/id
+uncovered source: project /song/patterns/0/length
+uncovered source: project /song/patterns/0/name
+uncovered source: project /song/patterns/0/next_note_id
+uncovered source: project /song/patterns/0/note_graph
+uncovered source: project /song/patterns/0/notes/0/duration
+uncovered source: project /song/patterns/0/notes/0/expression/accent
+uncovered source: project /song/patterns/0/notes/0/glide/from/Semitones
+uncovered source: project /song/patterns/0/notes/0/glide/interp
+uncovered source: project /song/patterns/0/notes/0/glide/time
+uncovered source: project /song/patterns/0/notes/0/id
+uncovered source: project /song/patterns/0/notes/0/lane
+uncovered source: project /song/patterns/0/notes/0/note_graph
+uncovered source: project /song/patterns/0/notes/0/ornament
+uncovered source: project /song/patterns/0/notes/0/pitch
+uncovered source: project /song/patterns/0/notes/0/start
+uncovered source: project /song/patterns/0/notes/0/velocity
+uncovered source: project /song/patterns/0/processors/0/Humanize/gate
+uncovered source: project /song/patterns/0/processors/0/Humanize/seed
+uncovered source: project /song/patterns/0/processors/0/Humanize/velocity
+uncovered source: project /song/patterns/0/processors/1/Chord/count
+
+thread 'conversion::project::complete::tests::rich_complete_source_requires_every_actual_leaf_disposition' (2171326) panicked at crates/synth_project_v2/src/conversion/project/complete/tests.rs:100:6:
+called `Result::unwrap()` on an `Err` value: ProjectConversionError { stage: Report, source: ProjectCoverage { member: SourceMemberName("project"), pointer: JsonPointer("/song/note_graphs/0/id") } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test conversion::project::complete::tests::rich_complete_source_requires_every_actual_leaf_disposition ... FAILED
+
+failures:
+
+failures:
+    conversion::project::complete::tests::rich_complete_source_requires_every_actual_leaf_disposition
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 354 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p synth_project_v2 --lib`

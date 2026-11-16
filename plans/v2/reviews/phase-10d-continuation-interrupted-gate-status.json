@@ -1,0 +1,11 @@
+{
+  "status": "Intentionally interrupted at the maintainer-requested stop before native-format app integration. Not a test pass or failure.",
+  "completed_commands": 6,
+  "interrupted_command": [
+    "cargo",
+    "test",
+    "--workspace"
+  ],
+  "reason": "Pause checkpoint; long JSON feature-union matrix unfinished. No native-format app integration is authorized to proceed without a new explicit decision.",
+  "time": "2026-11-13T14:26:20.092582+00:00"
+}

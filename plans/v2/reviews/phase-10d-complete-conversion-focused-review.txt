@@ -1,0 +1,49 @@
+I found one blocking contradiction and one gate failure that is certain to happen. The Script parameter-state cache in `conversion/report.rs` has no defect. Nothing was compiled or run, so no gate result here is inferred, and the full Phase 10D remains open.
+
+## Blocking
+
+**1. The first-instrument focus fallback is labelled `SourceRepair`, which contradicts that tag's approved V4 meaning.**
+- `root_fields.rs:197-209` emits `Normalized { SourceRepair, "v1_project_focus_first_source_fallback_v1" }` whenever the requested ID is undeclared and the first source row has a key.
+- The V4 definition (`phase-10d-sample-library-work.md:168-169`) limits `source_repair` to retained values whose interpretation deliberately bypasses V1's whole-table rejection.
+- V1 rejects nothing here. `ProjectFile::resolved_active_instrument` (`crates/pertylizer/src/project.rs:97-107`) does this fallback itself on a successful load. Shared focus case 2 (`active_instrument_id: 999`, expected focus 7) is a case that V1 itself loads successfully.
+- This is the same kind of problem as the earlier review's finding #3 (`SourceIgnored` on consumed fields): it gives an existing serialized tag a different meaning. CLAUDE.md forbids that.
+- `project_complete_conversion.rs:183-193` asserts `SourceRepair` for mode 2, so the test currently locks the wrong classification in.
+- The same row also appears when the fallback target is omitted (converter mode 0, `patch: false`). There it sits next to a `NativeAbsence` row on the same null destination.
+
+**2. `cargo fmt --check` will fail on `tests/support/project_complete_corpus.rs`.**
+- There is no `rustfmt.toml`, so the 100-column default applies.
+- Line 73 (the `panic!` call) and line 84 (the `first_change` signature) are both over 100 columns, and rustfmt can wrap them.
+- Lines 87-91 are compressed single-line match arms that rustfmt would also re-lay out.
+- Every gate tier from the targeted Rust gate up runs `cargo fmt --check`, so this fails whichever gate is chosen.
+
+## Minor (not blocking)
+
+**3. One `InvalidIdentity` row is attributed to the wrong path.** This happens when the requested ID is well-formed but undeclared, and the first source row's key is unrecoverable (`root_fields.rs:175`) or colliding.
+- In that case, `resolve_focus`'s catch-all arm reports `Omitted { InvalidIdentity }` at `/active_instrument_id`.
+- The invalid identity is the fallback row's, not the request's.
+- No focus is promoted to a later row, so this is only a misattributed disposition, not data loss.
+
+## Checked, no defect
+
+**The claimed repairs are all present in the current files:**
+- Song unknown members get exact-path `UnknownField` rows.
+  - `SONG` in `records.rs:34-57` matches every serialized V1 `Song` field, so no known field is falsely reported.
+  - No other producer emits Song-level unknown rows, so there are no duplicates. The transport `unknown()` calls are on child records only.
+- `file_type`/`version` are reported as `UnsupportedKind`, and that is asserted.
+- Empty-source focus is distinct from fallback: there is no repair row, and it uses its own `SourceType` policy.
+- The four focus policies are split.
+- Missing `active_instrument_id` is correctly treated as required, since V1 has no `serde(default)` on it.
+
+**The shared fixture and test inventory match:**
+- `focus_case` is used by both the converter test and the real V1 oracle, for both versions and all four modes. Its expected values match V1's resolver.
+- The corpus `limits()` helper is `pub(super)`.
+- The 22 names in `crate_boundary.rs` equal the target's real 22 tests (2 inline + 20 across the support modules).
+- All 17 `.ptz` corpus files are plain JSON. `echoing.ptz.zip` is correctly excluded by the extension filter.
+
+**The report performance repair keeps prior behaviour:**
+- `snapshot_script_states` is filled in the same block, from the same immutable index, just before `snapshot_json` is set, and neither is reassigned afterwards. If `index_capture` fails, neither is set. The cache therefore cannot see a different snapshot.
+- `intersects_paths` is the unchanged predicate: equality or a `/`-bounded prefix, in both directions.
+- Candidate paths still come from indexed locations ending in `/parameter_state`. Pointer escaping (`~1`) prevents a key that merely contains that text from matching, and string values never appear as locations.
+- Per-node `NodeField` captures keep `intersects_state`. Refusal still returns `ReportError::Field`, so wire bytes and budget charging are unchanged.
+- The cached `Vec` is uncharged memory, but it is bounded by pointer bytes that the index budget has already charged.
+- Existing controls: `conversion_report_v3.rs:375-394` refuses the master-effects and Mod Grid ancestor/descendant snapshot paths on the cached path. Each case uses a fresh builder, so cross-row reuse is covered only by the corpus run, which uses the same predicate.

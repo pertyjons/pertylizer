@@ -1,0 +1,24 @@
+**No blocking defects found.** In the declared scope (byte ingress, full in-memory capture, cumulative quotas, digests and ordinals, strict metadata, poisoning, capture-issued coordinates), the code does what the design's source-admission and coordinate sections promise. Both the work record and the diff list report V3 integration and logical Script destinations as still due, so I have not reported them as gaps.
+
+I did not compile the change or run any test or gate. The findings come from reading the files only.
+
+## Checked and found sound
+- **Byte ingress:** `decode_bytes` checks the byte limit and manifest before strict UTF-8 conversion and before the copy, with no BOM stripping and no text repair. The new test overwrites the caller's buffer after admission, so the "admission copies the bytes" claim is tested.
+- **Quotas:** names and payload bytes are charged before any copy or clone. JSON members receive only the *remaining* value and pointer budget, so a member's index cannot grow past the shared total. The primary's depth and byte limits are capped by the capture limits. A primary in a bundle is charged for both `project.json` and `project`.
+- **Layout-selected kind:** `project`, `metadata.json`, directories (trailing `/`) and opaque blobs are chosen by name, not by the caller. A literal `project`, a repeated exact name, a nonempty directory and a missing primary all refuse.
+- **Poisoning:** every `admit_member` error and `abort()` sets `failed`, and `finish` refuses after either.
+- **Coordinates:**
+  - A coordinate can only be issued by a capture, and it is tied to that exact capture instance (`Arc::ptr_eq`).
+  - A missing JSON field needs an existing parent object, matching version 2.
+  - A missing member can only be `metadata.json` or the canonical `samples/N.wav`, only in a bundle, and only when no other spelling of the same ID exists. The ID check uses the shared `LegacyWaveKey::parse`.
+  - A blob or directory accepts only the root pointer.
+- **CLAUDE.md invariants:** no `unwrap`/`expect` in production code, errors use `thiserror`, there is no `unsafe`, and ordinals cannot be constructed outside the capture and are documented as not an identity.
+
+## Non-blocking defects
+1. **The work record contradicts itself** (`plans/v2/phase-10d-work.md`, new section). The first paragraph still says the frame "awaits a focused independent design reread before capture/report implementation". The third paragraph reports that reread as returned, and the fourth reports implementation in progress. The first sentence should be updated to past tense.
+2. **The design file is stale** (`phase-10d-report-export-v3.md:3` and `:199`). Its status still reads "revised after an independent design rejection", and line 199 says the reread "precedes building". Neither mentions the accepted focused reread. Nothing in it is false, but it is out of date.
+3. **One test does not pin which error each case produces** (`tests/source_capture.rs:90-103`). All three cases are checked with `matches!(error, Duplicate | Directory)`, and `expected` is only a message label. The nonempty-directory case would still pass if it returned `Duplicate`, and the reserved-`project` case would pass if it returned `Directory`. The test name claims more than it checks.
+4. **Running out of budget reports two different error kinds.** Name and payload exhaustion return `CaptureError::Budget`. Value and pointer exhaustion return `CaptureError::Source(SourceError::Index)`, although `Budget`'s message says "exceeds a trusted cumulative limit". The exhaustion test checks only `is_err()`. The cause is still correctly refused, but callers cannot distinguish cumulative capture exhaustion by error kind alone.
+5. **`Debug` output includes every payload.** `SourceCoordinate` and `CapturedMember` derive `Debug`, and the derived output prints the whole captured text and blob bytes. A coordinate in a log or error message would write out all the source material. A manual `Debug` that prints only member, pointer and digest would avoid this.
+6. **Ordinals cannot be checked by the builder.** An ordinal is assigned from the admission count (`self.members.len()`), not from a central-directory index the host supplies. That is correct only under the documented rule that the host admits every entry in order. The design accepts this as a trusted-host obligation, so this is not a defect now, but the future archive consumer's tests must cover it as the design states.
+7. **Minor style point:** `SourceCaptureBuilder` and its constructor lack `#[must_use]`, against CLAUDE.md's builder rule. The `Result` from the constructor already warns if it is discarded, so this has no practical effect.

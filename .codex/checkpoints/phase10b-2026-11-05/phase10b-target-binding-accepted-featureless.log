@@ -1,0 +1,19 @@
+   Compiling synth_engine_v2 v0.1.0 (/home/per/github/pertylizer/crates/synth_engine_v2)
+    Finished `test` profile [optimized + debuginfo] target(s) in 8.79s
+     Running unittests src/lib.rs (target/debug/deps/synth_engine_v2-40630298d809f252)
+
+running 11 tests
+test host::mixed_targets::admission_storage_tests::impossible_target_shapes_refuse_before_any_allocation ... ok
+test host::mixed_targets::admission_storage_tests::unsupported_writer_precedes_target_expansion_and_invalid_controller_routes ... ok
+test host::mixed_targets::admission_storage_tests::invalid_compiled_slots_preserve_sorted_semantic_error_and_later_writer_precedence ... ok
+test host::mixed_targets::admission_storage_tests::repeated_long_stream_retains_only_the_plans_target_capacity ... ok
+test host::mixed_targets::admission_storage_tests::target_quote_is_pure_and_covers_new_construction_retention_and_moved_controller_free ... ok
+test host::mixed_targets::partition_storage_tests::partition_quote_is_pure_and_covers_actual_construction_and_full_view_getter ... ok
+test host::mixed_targets::partition_storage_tests::every_partition_array_allocation_failure_releases_new_backing ... ok
+test host::mixed_targets::admission_storage_tests::bounded_controller_sort_preserves_order_and_first_duplicate_slot_refusal ... ok
+test host::mixed_targets::admission_storage_tests::every_outer_and_partition_array_failure_recovers_original_inputs_without_new_backing ... ok
+test host::mixed_targets::partition_storage_tests::bounded_partition_matches_frozen_roles_rows_restoration_and_first_errors ... ok
+test host::mixed_targets::admission_storage_tests::bounded_outer_admission_preserves_keyed_exact_targets_and_foreign_input_recovery ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 765 filtered out; finished in 0.01s
+

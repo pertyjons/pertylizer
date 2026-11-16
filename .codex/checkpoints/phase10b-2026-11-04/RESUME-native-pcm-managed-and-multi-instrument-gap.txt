@@ -1,0 +1,122 @@
+LATEST CHECKPOINT 2026-11-04. Goal ACTIVE: complete ALL10B, then stop BEFORE10C-E.
+THIS TURN MADE REAL IMPLEMENTATION PROGRESS. No commit/merge/push/release.
+Prior context: RESUME-native-confirmation-and-source-id.txt and earlier checkpoints.
+
+CURRENT KNOWN RED TEST (DO NOT HIDE):
+Read native-recorded-asset-multi-instrument-gap.txt FIRST for newly exposed full-
+project gap. Current captures subset has9 passes/1 failure: actual recorded asset
+successfully captures/commits, but subsequent whole-project compile refuses two
+instruments. Native binding() supports only ONE instrument, not merely equal
+policies. Leave committed_actual_pcm_asset_recompiles_and_sounds_through_the_real_managed_plan
+as required POSITIVE witness; it is not ignored. Do not filter/deactivate old track
+or weaken success into accepted refusal. Need whole-project multi-instrument native
+execution with truthful master/routing/identity/fee/atomic-adoption semantics.
+Inspect existing actual V1->Core project lowerer before choosing representation.
+Summing independently mastered per-instrument outputs misorders nonlinear master
+processing. Consult independently before building if asymmetry unresolved.
+
+IMPLEMENTED THIS TURN:
+1. New assets/pcm_storage.rs: pure CanonicalPcmStorageQuote for existing exact
+   PcmShape byte_length +supported Arc<CanonicalAsset> body; retained/construction
+   quotes, conservative extra encoded population. New pcm_lease_bounded preflights
+   limit, reuses same encoder and checks actual Vec capacity before writes. Normal
+   from_pcm unchanged in behavior/bytes. SnapshotStorageBytes.new explicit budget.
+   Exact/minus1/actual allocations/bits test across10 shapes passed.
+2. New private tests/support/owned_patch_runtime_capture.rs:
+   - NativeBackend now Context=RecordingIntent<private NativePcmEvidence>, actual
+     NativeTakeId/nonreused sequence, actual native quality/source-generation,
+     finite caller PCM input/rate/layout/trims only (no caller map/plan/view/epoch).
+   - Real2-slot registry inline in charged backend; actual Core PCM attach, source
+     generation seal; original source snapshot +original ConfirmationView +saved
+     native binding/window/format retained per slot. NO UNINHABITED PCM STUB now.
+   - prepare original source against actual Playing anchor, actual COMPILED map/
+     snapshot, future selected interval, finite geometry/rate/coverage. Core pure
+     construction quote +input capacity +full snapshot/read-view/header before
+     RecordingOwner row admission; copies/clones only after actual row grant.
+   - install rechecks exact scalar Work/session/native binding/clock/own ledger,
+     source_matches and no pending/physical transition. Same exclusive owner.arm
+     call prevents canonical/runtime change between prepare/install. No retarget.
+   - Actual Core prepare_projected_pcm_capture +attach. Raw() validates original
+     source generation/plan/epoch/window/format, not current A2 plan. Core owns raw
+     through callbacks. Cold collect always detaches terminal actual raw by SAME
+     generation into existing empty registry slot before runtime release. Validate
+     destination BEFORE moving raw; missing slot leaves raw attached, faults host,
+     blocks release. Removed unused NativeFamilyOwners.cold_pcm placeholder cells.
+   - Registry counts EVERY state, has_active reads actual raw state; any slot blocks
+     bind/reconstruction. Runtime end can release actual P/Core with independently
+     paid detached rows/view/snapshot/map retained. Explicit Stop interrupts same
+     source; no injected source/raw through input. All Core failures map cause-
+     specific static diagnostic, no pre-grant diagnostic allocation.
+   - Private evidence checks actual Complete descriptor chain and original slot
+     source/plan/epoch/window/format/view/revision +own ledger/owner/session; uses
+     raw ORIGINAL immutable projection map/anchor, prices selected canonical copy
+     BEFORE construction against reduced boxed audio projection grant. No A2 view
+     substitution. Exact signed Core residual convention retained.
+   - Final source cut checks exact actual quality and ALL sources quiescent,
+     returns exclusive &mut backend loan (no alloc or mutation/owner drop), held
+     through publish. Disposal drops raw/view/data before owner refunds row.
+3. Common recording retention: NEW retained_pin_bytes uses full supported-build
+   ProjectSnapshot.retained_storage_bytes for note/audio context/draft/evidence
+   pins and bounded audio attempt copies. Existing pin_bytes remains explicitly
+   LOGICAL encoded admission in candidate/minimum checks (not silently relabeled).
+   Full snapshot view charged independently each time, no Arc sharing discount.
+4. New native_recorded_audio_fixture.rs +capture tests. Real44.1kHz120BPM source
+   selected ticks16..32, trims1 =>nominal369..734,residual-1/+1 (forward-selected
+   position minus observed). Exact bit canonical PCM mono/stereo, bothmix policies,
+   callbacks1/17/64/256. Raw construction actual allocations<=raw row grant; final
+   canonical publish no allocation. Actual Stop/partial/reset/render fault/end,
+   complete A1 through same-revision A2/end then commit/lost-ack replay, invalid
+   values/geometry/rate/past/short input no-copy/no-credit/row mutation,2 retained
+   rows and exact/minus1 aggregate budget, whole Drop at5 source states. Genuine
+   PCM arm refused in Ready/Fading/Installed-before-collect; after A2 qualification
+   new capture/evidence uses only A2.9 actual PCM tests pass stable AND MSRV.
+   10th positive sound-after-recorded-commit test currently RED as above.
+
+VERIFICATION / REVIEW:
+See native-pcm-managed-current-results.json and copied full logs.
+- Before last2 new tests, stable AND MSRV1.98 six targets:185+13+14+1+24+182=419
+  passed each, mixed all-target Clippy clean,31 projectdocs passed,fmt/diff clean.
+- Then genuine transition test added: capture subset9 passes stable58099+MSRV92365,
+  Clippy/fmt/diff clean. Test-only addition uses author audit, no boundary repair.
+- Then required recorded-asset audible test added: latest subset9passed/1FAILED,
+  session79414 exit101; full source-native pipeline NOT qualified as whole host.
+- Latest Clippy/fmt/diff session26457 terminal0: mixed all-target Clippy clean,
+  fmt/diff clean. These checks do not erase the known RED runtime test.
+- Scoped fresh Codex review47401 terminal0 NO actionable defects; source/codec/
+  retention code accepted only under SAME-FAMILY fresh-reader WAIVER. Claude quota
+  unavailable until21:30 local; user forbids Gemini/agy (durable frame explicitly
+  records it). Do not repeat Gemini attempts or call waiver different-family.
+  Any commit using waiver must name/reason it; main/release cannot use waiver.
+- Code review preceded last2 test additions; no reviewed implementation changed.
+  source-hashes-native-pcm-managed-review.txt captures reviewed15 paths; CURRENT
+  full Rust hashes in source-hashes-native-pcm-managed-current.txt. Test file alone
+  differs due stronger witnesses; author audit and affected checks done.
+- No final COMPLETE repo gate or final phase audit. No whole10B exit claimed.
+
+RECOVERY DESIGN CONSULTATION (NOT IMPLEMENTED):
+recording-explicit-pcm-recovery-design-v1.txt selects closed transient
+RecoverySelection::Notes or AudioFrames(observedQuality, RecordedFrameInterval)
+plus explicit typed backend projection selection. Exact frames avoid impossible
+roundtrip (raw369 ->tick16 ->368 outside raw). Core new distinct terminal PUBLISHED
+prefix projection must validate exact contiguous descriptor chain, keep original
+map/anchor, exclude tentative failed quantum, preserve Interrupted status/fault.
+Selected frame range entirely inside prefix (no clamp/pad/auto salvage), original
+slot/view/ledger, canonical copy under grant, same context/mode/source/quantization,
+first known-no-effect ack then successor, quality both prep/final cut, explicit
+receipt diagnostics. Notes/recovery and arbitrary audio replace remain separate
+mandatory open work; this is not phase acceptance or persisted10C recovery.
+Fresh same-family design consultation78248 terminal0 NO blocking holes. Read it
+and author frame before implementing. No author constraints from reader, no
+implementation delegation. Strong source prefixes must not become fake Complete.
+
+REMAINING WHOLE GOAL:
+Resolve whole-project native multi-instrument execution and positive audible
+recorded-asset witness; actual note source/capture/mixed identity/lifecycle;
+explicit note/audio partial recovery; proper arbitrary audio replace design+code
+(including crop/tails/survivors/references/whole armed span), production placement
+reviewable specific shipping-edge approval proposal, concrete revision-pinned jobs,
+operation/read adapters +V1 projection +symbolic streams, all8 master exits, final
+complete gate+independent code/evidence/audit. Do not substitute tests/support host
+for production integration. No10C history/dirty/save,10D codec,10E protocol work.
+No unsafe/persisted/wire/shipping break without specific approval. Swedish chat,
+English artifacts, no implementation delegation. Goal stays ACTIVE, not blocked.
