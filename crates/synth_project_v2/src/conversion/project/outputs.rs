@@ -508,6 +508,7 @@ pub(super) fn native_kind(definition: &NodeDefinition) -> Option<ModuleType> {
         NodeDefinition::Chorus(_) => ModuleType::Chorus,
         NodeDefinition::Compressor(_) => ModuleType::Compressor,
         NodeDefinition::Delay(_) => ModuleType::Delay,
+        NodeDefinition::MidSide(_) => ModuleType::MidSide,
         NodeDefinition::TiltEq(_) => ModuleType::TiltEq,
         NodeDefinition::Distortion(_) => ModuleType::Distortion,
         NodeDefinition::Envelope(_) => ModuleType::Envelope,

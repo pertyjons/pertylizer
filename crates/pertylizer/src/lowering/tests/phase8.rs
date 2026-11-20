@@ -1102,6 +1102,48 @@ fn saved_master_tilt_eq_matches_v1_and_refuses_pivot_clamping() {
     }
 }
 
+#[test]
+fn saved_master_mid_side_matches_v1_and_refuses_gain_clamping() {
+    let saved = [instrument_with(0, 1.0)];
+    let song = four_note_song();
+    let dry = render(&saved, &song, &unity_master(), OutputPolicy::Headroom);
+    assert!(dry.is_audible());
+    for field in ["mid_gain", "side_gain"] {
+        let mut fx = module("mds-1", ModuleType::MidSide);
+        fx.parameters
+            .insert("rotation".into(), ParamValue::Float(-0.625));
+        fx.parameters.insert("mix".into(), ParamValue::Float(0.25));
+        for gain in [-20.0, -12.0, 2.5, 12.0, 20.0] {
+            fx.parameters.insert(field.into(), ParamValue::Float(gain));
+            let mut global = unity_master();
+            global.master_effects = vec![fx.clone()];
+            let actual = render(&saved, &song, &global, OutputPolicy::Headroom);
+            if !(-12.0..=12.0).contains(&gain) {
+                assert!(actual.diagnostics.iter().any(|d| d.severity()==Severity::Refused && matches!(d.subject(),ProjectSubject::MasterParameter{parameter,..} if parameter==field)));
+                continue;
+            }
+            assert!(actual.is_audible(), "{:?}", actual.diagnostics);
+            let (mut effect, descriptor) =
+                crate::module_factory::create_effect(ModuleType::MidSide).unwrap();
+            for (key, value) in &fx.parameters {
+                effect.set_param(value.to_param(descriptor.find_parameter(key).unwrap()));
+            }
+            let mut expected = vec![0.0; dry.samples.len()];
+            effect.process(
+                &dry.samples,
+                &mut expected,
+                &synth_core::ProcessContext {
+                    sample_rate: synth_core::SampleRate::DVD_QUALITY,
+                    samples: synth_core::SampleCount::new(dry.samples.len() / 2),
+                    ..Default::default()
+                },
+            );
+            assert_ne!(actual.samples, dry.samples);
+            assert_eq!(actual.samples, expected);
+        }
+    }
+}
+
 /// A mode V2 has not carried — a distortion type other than soft clip, a delay mode other
 /// than mono, a tempo-synced time — is refused naming the parameter.
 #[test]

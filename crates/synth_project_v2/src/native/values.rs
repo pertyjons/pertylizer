@@ -23,6 +23,41 @@ scalar_unit!(
     |v: f32| v >= 0.0,
     true
 );
+/// Authored mid or side gain, bounded to ±12 dB.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct MidSideGain(Decibels);
+crate::snapshot_storage::scalar!(MidSideGain);
+impl MidSideGain {
+    pub const fn as_decibels(self) -> Decibels {
+        self.0
+    }
+}
+impl TryFrom<Decibels> for MidSideGain {
+    type Error = ValueError;
+    fn try_from(value: Decibels) -> Result<Self, Self::Error> {
+        if (-12.0..=12.0).contains(&value.as_f32()) {
+            Ok(Self(value))
+        } else {
+            Err(ValueError::Range)
+        }
+    }
+}
+impl<'de> Deserialize<'de> for MidSideGain {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+        let text = raw.get().trim();
+        if super::decimal::compare_integer(text.strip_prefix('-').unwrap_or(text), b"12")
+            .map_err(de::Error::custom)?
+            .is_gt()
+        {
+            return Err(de::Error::custom(ValueError::Range));
+        }
+        let value = parse_scalar(text).map_err(de::Error::custom)?;
+        Self::try_from(Decibels::new(value)).map_err(de::Error::custom)
+    }
+}
 /// Authored pivot of the Tilt EQ in hertz.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(transparent)]

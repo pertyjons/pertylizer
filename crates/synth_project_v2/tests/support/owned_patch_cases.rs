@@ -1125,6 +1125,9 @@ mod converted_sampler_graph {
     }
     fn host(kind: ModuleType) -> ModuleHost {
         match kind {
+            ModuleType::MidSide => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::MidSide::new()))
+            }
             ModuleType::TiltEq => {
                 ModuleHost::Effect(Box::new(synth_modules::effects::TiltEq::new()))
             }

@@ -170,6 +170,7 @@ fn missing_empty_and_wrong_shaped_objects_have_distinct_default_policies() {
         ModuleType::Filter,
         ModuleType::Lfo,
         ModuleType::Limiter,
+        ModuleType::MidSide,
         ModuleType::Mixer,
         ModuleType::Mseg,
         ModuleType::Noise,
@@ -234,6 +235,44 @@ fn out_of_range_tilt_pivot_reports_the_v1_setter_repair() {
                     serde_json::to_value(actual).unwrap(),
                     serde_json::to_value(DiagnosticNumber::from_binary32(value)).unwrap()
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn out_of_range_mid_side_gains_report_the_v1_setter_repair() {
+    for key in ["mid_gain", "side_gain"] {
+        for (requested, selected) in [(-20_f32, -12_f32), (6.5, 6.5), (20.0, 12.0)] {
+            let input = source_document(Some(&format!(r#"{{"{key}":{requested}}}"#)));
+            let (document, trace) = prepare(ModuleType::MidSide, input.clone());
+            assert_eq!(native(&document)["mid_side"][key], selected);
+            let report = build_report(input, &document, trace);
+            let repairs: Vec<_> = report
+                .entries()
+                .filter(|row| row.path().as_str() == format!("/module/parameters/{key}"))
+                .filter_map(|row| match row.action() {
+                    ReportAction::Normalized {
+                        reason: Normalization::SourceSetter,
+                        evidence: Some(numbers),
+                        ..
+                    } => Some(numbers.clone()),
+                    _ => None,
+                })
+                .collect();
+            if requested == selected {
+                assert!(repairs.is_empty());
+            } else {
+                let [numbers] = repairs.as_slice() else {
+                    panic!("expected one gain repair")
+                };
+                use synth_project_v2::conversion::report::DiagnosticNumber;
+                for (actual, value) in [(&numbers.before, requested), (&numbers.after, selected)] {
+                    assert_eq!(
+                        serde_json::to_value(actual).unwrap(),
+                        serde_json::to_value(DiagnosticNumber::from_binary32(value)).unwrap()
+                    );
+                }
             }
         }
     }

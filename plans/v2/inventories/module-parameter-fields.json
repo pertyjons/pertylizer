@@ -933,16 +933,48 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "mid_side": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "mid_gain",
-        "mix",
-        "rotation",
-        "side_gain",
-        "width"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "mid_side",
+      "parameters": {
+        "mid_gain": {
+          "role": "value",
+          "targets": [
+            "/mid_gain"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "rotation": {
+          "role": "value",
+          "targets": [
+            "/rotation"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "side_gain": {
+          "role": "value",
+          "targets": [
+            "/side_gain"
+          ],
+          "note": "Authored Mid/Side parameter."
+        },
+        "width": {
+          "role": "value",
+          "targets": [
+            "/width"
+          ],
+          "note": "Authored Mid/Side parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "mixer": {
       "disposition": "retained",

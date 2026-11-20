@@ -15,7 +15,7 @@ use synth_project_v2::{
     identity::NodeId,
 };
 
-const KINDS: [ModuleType; 19] = [
+const KINDS: [ModuleType; 20] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -27,6 +27,7 @@ const KINDS: [ModuleType; 19] = [
     ModuleType::Filter,
     ModuleType::Lfo,
     ModuleType::Limiter,
+    ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
     ModuleType::Noise,
@@ -2303,8 +2304,8 @@ mod legacy_effect_settings {
         let parts = root.partition_instrument_modules(id).unwrap();
         assert_eq!(parts.instrument(), id);
         assert_eq!(parts.voice().bindings().len(), 11);
-        assert_eq!(parts.effects().bindings().len(), 8);
-        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 19);
+        assert_eq!(parts.effects().bindings().len(), 9);
+        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 20);
         assert_eq!(
             parts.voice().candidate_allocation(),
             root.candidate_allocation()
@@ -2357,11 +2358,11 @@ mod legacy_effect_settings {
             .unwrap();
         assert_eq!(
             topology.candidate_allocation().high_water().as_u64(),
-            base + 20
+            base + 21
         );
         assert_eq!(
             topology.edges()[0].id,
-            synth_project_v2::identity::EdgeId::try_from(base + 20).unwrap()
+            synth_project_v2::identity::EdgeId::try_from(base + 21).unwrap()
         );
         let source = root.qualify(&super::whole_modules::key("osc-1")).unwrap();
         assert!(parts.voice().remap(&source).is_err());
@@ -2389,7 +2390,7 @@ mod legacy_effect_settings {
             .filter(ModuleType::is_effect)
             .rev()
             .collect();
-        assert_eq!(kinds.len(), 8);
+        assert_eq!(kinds.len(), 9);
         let states: Vec<_> = kinds
             .iter()
             .map(|kind| declaration(&context(*kind, &format!("{}-1", kind.prefix()), 1), "{}"))
@@ -2458,7 +2459,7 @@ mod legacy_effect_settings {
             }
         }
         println!("legacy_effect_order cases={cases} kinds={}", kinds.len());
-        assert_eq!(cases, 4681);
+        assert_eq!(cases, 7381);
     }
     #[test]
     fn partial_order_keeps_arrival_intent_full_order_ignores_arrival_and_bad_references_refuse() {
@@ -3967,7 +3968,7 @@ mod bound_sampler_modules {
         let ctx = contexts(&plan);
         assert!(plan.prepare_modules(&ctx).is_err());
         let draft = batch(&plan, &owner, &ctx).unwrap();
-        assert_eq!(draft.modules().len(), 21);
+        assert_eq!(draft.modules().len(), 22);
         let raw = serde_json::to_string(&source).unwrap();
         let effective = loaded(&raw, &ctx);
         for module in draft.modules() {
@@ -4006,7 +4007,7 @@ mod bound_sampler_modules {
         draft.check_destination(&owner).unwrap();
         let admitted = draft.admit(&effective).unwrap();
         admitted.check_source(&plan).unwrap();
-        assert_eq!(admitted.modules().len(), 21);
+        assert_eq!(admitted.modules().len(), 22);
         for module in admitted.modules() {
             assert_eq!(
                 module.native_parameters().is_some(),

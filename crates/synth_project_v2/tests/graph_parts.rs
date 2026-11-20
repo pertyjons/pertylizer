@@ -919,7 +919,7 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
             )
         })
         .collect();
-    assert_eq!(kinds.len(), 23);
+    assert_eq!(kinds.len(), 24);
     let modules: Vec<_> = kinds
         .iter()
         .map(|kind| {
@@ -939,8 +939,8 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
         let (data, assets, trace, bindings) = prepare(source.clone());
         let bindings = bindings.unwrap();
         assert_eq!(data.instruments[0].patch.graph.nodes.len(), 12);
-        assert_eq!(data.instruments[0].channel.inserts.nodes.len(), 11);
-        assert_eq!(data.editor.layouts[0].nodes.len(), 23);
+        assert_eq!(data.instruments[0].channel.inserts.nodes.len(), 12);
+        assert_eq!(data.editor.layouts[0].nodes.len(), 24);
         for kind in &kinds {
             let binding = retained(
                 bindings

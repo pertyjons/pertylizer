@@ -2697,6 +2697,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
             &[
                 "public_parameter_paths_reject_missing_positional_members_without_internal_record_binding",
                 "missing_empty_and_wrong_shaped_objects_have_distinct_default_policies",
+                "out_of_range_mid_side_gains_report_the_v1_setter_repair",
                 "out_of_range_tilt_pivot_reports_the_v1_setter_repair",
                 "malformed_leaf_restores_constructor_and_alias_targets_after_edits",
                 "decoded_v1_key_order_and_shadowed_values_are_reported",
@@ -2708,7 +2709,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "version_two_wire_shape_and_exact_budget_are_pinned",
                 "patch_wire_rejection_preserves_authored_values_with_repair_evidence",
             ][..],
-            "test result: ok. 12 passed; 0 failed; 0 ignored",
+            "test result: ok. 13 passed; 0 failed; 0 ignored",
         ),
         (
             "sampler_resources",

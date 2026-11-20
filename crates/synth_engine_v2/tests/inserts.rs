@@ -846,6 +846,52 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
 }
 
 #[test]
+fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
+    use synth_engine_v2::node::kernels::{
+        InputBuffer, MAX_INPUTS, MID_SIDE, NodeIo, NodeState, PreparedNode,
+    };
+    use synth_engine_v2::time::QuantumTimeline;
+    let prepared = PreparedNode::MidSide {
+        width: 2.0,
+        mid_gain: synth_engine_v2::quantities::GainFactor::UNITY,
+        side_gain: synth_engine_v2::quantities::GainFactor::UNITY,
+        cos: 0.0,
+        sin: 1.0,
+        mix: level(1.0),
+    };
+    let input = [1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, -1.0, 0.0, 0.0];
+    let expected = [0.5, 1.5, -1.5, -0.5, -1.0, 1.0, 2.0, 2.0, 0.0, 0.0];
+    for in_place in [true, false] {
+        let mut output = if in_place { input } else { [0.0; 10] };
+        let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+        inputs[0] = if in_place {
+            InputBuffer::InPlace
+        } else {
+            InputBuffer::Patched(&input)
+        };
+        let mut state = NodeState::initial(&prepared);
+        let mut io = NodeIo {
+            out: &mut output,
+            channels: ChannelLayout::Stereo,
+            inputs,
+            timeline: QuantumTimeline::linear(None),
+            controls: &[],
+            ramps: &[],
+            history: &mut [],
+            samples: &[],
+            scripts: Default::default(),
+            sampler_maps: Default::default(),
+        };
+        assert_eq!(
+            allocation_counter::measure(|| MID_SIDE.run(&prepared, &mut state, &mut io))
+                .count_total,
+            0
+        );
+        assert_eq!(output, expected);
+    }
+}
+
+#[test]
 fn tilt_eq_declares_enough_frames_for_sixty_decibels_of_decay() {
     use synth_engine_v2::{controller::BipolarLevel, node::timing_of, quantities::CutoffFrequency};
     for center in [100.0, 1234.5, 8000.0] {

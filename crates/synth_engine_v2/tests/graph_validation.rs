@@ -475,6 +475,7 @@ catalog! {
         level: level(1.0),
     } => IrNodeKind::PostFaderSend { .. },
     IrNodeKind::SoftClip => IrNodeKind::SoftClip,
+    IrNodeKind::MidSide { width: NormalizedLevel::FULL, mid_gain: synth_engine_v2::quantities::GainFactor::UNITY, side_gain: synth_engine_v2::quantities::GainFactor::UNITY, rotation: synth_engine_v2::controller::BipolarLevel::ZERO, mix: NormalizedLevel::FULL } => IrNodeKind::MidSide { .. },
     IrNodeKind::TiltEq {
         tilt: synth_engine_v2::controller::BipolarLevel::ZERO,
         center: CutoffFrequency::new(800.0).expect("positive"),
@@ -615,6 +616,7 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::PostFaderSend { .. }
                 | IrNodeKind::SoftClip
                 | IrNodeKind::HardClamp
+                | IrNodeKind::MidSide { .. }
                 | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }
                 | IrNodeKind::HardClipDistortion { .. }

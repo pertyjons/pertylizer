@@ -17201,6 +17201,7 @@ mod native_configuration_conformance {
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
             | NodeDefinition::Delay(_)
+            | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
             | NodeDefinition::Envelope(_)
@@ -17249,7 +17250,7 @@ mod native_configuration_conformance {
         assets: CanonicalAssets,
     ) -> (ProjectCandidate, CanonicalAssets) {
         let definitions = definitions();
-        assert_eq!(definitions.len(), 21);
+        assert_eq!(definitions.len(), 22);
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(
@@ -17356,7 +17357,7 @@ mod native_configuration_conformance {
                 .filter(|n| is_native(&n.definition))
                 .map(|n| (&n.description, &n.definition))
                 .collect();
-            assert_eq!(old_values.len(), 21);
+            assert_eq!(old_values.len(), 22);
             assert_eq!(new_values, old_values);
             assert_eq!(
                 serde_json::to_vec(&new_values).unwrap(),
@@ -19351,6 +19352,7 @@ mod saved_script_graph {
             NodeDefinition::Chorus(_) => Some("chorus"),
             NodeDefinition::Compressor(_) => Some("compressor"),
             NodeDefinition::Delay(_) => Some("delay"),
+            NodeDefinition::MidSide(_) => Some("mid/side"),
             NodeDefinition::TiltEq(_) => Some("tilt EQ"),
             NodeDefinition::Distortion(_) => Some("distortion"),
             NodeDefinition::Envelope(_) => Some("envelope"),

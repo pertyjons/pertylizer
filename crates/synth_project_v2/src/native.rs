@@ -20,9 +20,9 @@ use synth_core::{
 use thiserror::Error;
 pub use values::{
     AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
-    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CurveShape, MsegActiveCount,
-    MsegSegmentSlot, PhaseCycle, QualityFactor, SignedAmplitude, TiltCenterFrequency,
-    TimeMultiplier,
+    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CurveShape, MidSideGain,
+    MsegActiveCount, MsegSegmentSlot, PhaseCycle, QualityFactor, SignedAmplitude,
+    TiltCenterFrequency, TimeMultiplier,
 };
 
 // Only explicitly reference-free values can enter the scalar copy helper.
@@ -62,6 +62,7 @@ plain!(
     PhaseCycle,
     QualityFactor,
     SignedAmplitude,
+    MidSideGain,
     TiltCenterFrequency,
     TimeMultiplier
 );
@@ -132,6 +133,13 @@ definition!(DelayDefinition {
     high_cut_position: UnitValue,
     tempo_sync: bool,
     sync_division: AuthoredBeatDivision
+});
+definition!(MidSideDefinition {
+    width: UnitValue,
+    mid_gain: MidSideGain,
+    side_gain: MidSideGain,
+    rotation: BipolarAmount,
+    mix: UnitValue
 });
 definition!(TiltEqDefinition {
     tilt: BipolarAmount,

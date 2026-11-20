@@ -429,6 +429,13 @@ fn read(configuration: &NodeDefinition) -> Vec<Param> {
             Param::Delay(DelayParam::TempoSync(v.tempo_sync)),
             Param::Delay(DelayParam::SyncDivision(exact(v.sync_division))),
         ],
+        NodeDefinition::MidSide(v) => vec![
+            Param::MidSide(MidSideParam::Width(v.width.as_normalized())),
+            Param::MidSide(MidSideParam::MidGain(v.mid_gain.as_decibels())),
+            Param::MidSide(MidSideParam::SideGain(v.side_gain.as_decibels())),
+            Param::MidSide(MidSideParam::Rotation(v.rotation.as_bipolar())),
+            Param::MidSide(MidSideParam::Mix(v.mix.as_normalized())),
+        ],
         NodeDefinition::TiltEq(v) => vec![
             Param::TiltEq(TiltEqParam::Tilt(v.tilt.as_bipolar())),
             Param::TiltEq(TiltEqParam::CenterFreq(v.center_freq.as_hertz())),
@@ -542,7 +549,8 @@ fn canonical_zero(parameter: Param) -> Param {
             | OscillatorParam::Octave(_)
             | OscillatorParam::UnisonDetune(_),
         )
-        | Param::WavetableOsc(WavetableParam::Detune(_)) => parameter,
+        | Param::WavetableOsc(WavetableParam::Detune(_))
+        | Param::MidSide(MidSideParam::MidGain(_) | MidSideParam::SideGain(_)) => parameter,
         _ if parameter.as_f32().to_bits() == (-0.0_f32).to_bits() => parameter.with_f32(0.0),
         _ => parameter,
     }
@@ -938,7 +946,7 @@ fn every_covered_unhosted_kind_admits_actual_constructor_data_in_both_source_ver
             ModuleType::SpectrumAnalyzer,
         ])
         .collect();
-    assert_eq!(kinds.len(), 11);
+    assert_eq!(kinds.len(), 12);
     let catalogue = Catalogue::builtin().unwrap();
     for version in ["1.0", "1.1"] {
         for &kind in &kinds {

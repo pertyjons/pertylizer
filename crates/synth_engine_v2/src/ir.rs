@@ -491,6 +491,19 @@ pub enum IrNodeKind {
         /// The dry/wet mix, `0` dry through `1` wet.
         mix: NormalizedLevel,
     },
+    /// V1 mid/side stereo field processor with independent gains and rotation.
+    MidSide {
+        /// Normalized width, with one half corresponding to normal stereo.
+        width: NormalizedLevel,
+        /// Linear mid gain.
+        mid_gain: crate::quantities::GainFactor,
+        /// Linear side gain.
+        side_gain: crate::quantities::GainFactor,
+        /// Signed fraction of a half turn.
+        rotation: crate::controller::BipolarLevel,
+        /// Wet proportion.
+        mix: NormalizedLevel,
+    },
     /// Stereo spectral tilt around the authored pivot frequency.
     TiltEq {
         /// Negative darkens and positive brightens the input.

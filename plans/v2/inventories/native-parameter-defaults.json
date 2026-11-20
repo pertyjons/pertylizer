@@ -414,6 +414,37 @@
       ]
     },
     {
+      "kind": "mid_side",
+      "parameters": [
+        {
+          "MidSide": {
+            "MidGain": 0.0
+          }
+        },
+        {
+          "MidSide": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "MidSide": {
+            "Rotation": 0.0
+          }
+        },
+        {
+          "MidSide": {
+            "SideGain": 0.0
+          }
+        },
+        {
+          "MidSide": {
+            "Width": 0.5
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
+    },
+    {
       "descriptor_default_differences": {},
       "kind": "mixer",
       "parameters": [

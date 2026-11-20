@@ -176,6 +176,12 @@ impl ModuleValues {
 fn normalize(kind: ModuleType, parameter: Param) -> Param {
     use synth_core::{Cents, Gain, Hertz, Milliseconds, NormalizedValue, Octaves, Seconds};
     match parameter {
+        Param::MidSide(MidSideParam::MidGain(value)) => Param::MidSide(MidSideParam::MidGain(
+            synth_core::Decibels::new(value.as_f32().clamp(-12.0, 12.0)),
+        )),
+        Param::MidSide(MidSideParam::SideGain(value)) => Param::MidSide(MidSideParam::SideGain(
+            synth_core::Decibels::new(value.as_f32().clamp(-12.0, 12.0)),
+        )),
         Param::TiltEq(TiltEqParam::CenterFreq(value)) => Param::TiltEq(TiltEqParam::CenterFreq(
             Hertz::new(value.as_f32().clamp(100.0, 8000.0)),
         )),

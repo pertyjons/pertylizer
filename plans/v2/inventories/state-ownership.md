@@ -690,7 +690,7 @@ the source census. These are different units of coverage, not competing totals.
 The map covers patch, master and return-effect module locations under the same
 accepted 0B-07 capability dispositions.
 
-After the Tilt EQ amendment, the 245 keys across the 23 retained kinds name actual canonical NodeDefinition
+After the Tilt EQ and Mid/Side amendments, the 250 keys across the 24 retained kinds name actual canonical NodeDefinition
 field addresses relative to the selected NodeDefinition payload; the source
 chain-to-canonical graph partition remains conversion work. The two Script kinds
 share one variant and the generated default-module schema lists no descriptor
@@ -721,7 +721,7 @@ slots demonstrates that their checked canonical role order supplies the selector
 Mutation controls exercise both source coverage and real target-shape failures.
 These controls run through the fast documentation gate and the Project Rust tests.
 
-The 48 deferred types retain named whole-capability conversion refusal; this
+The 47 deferred types retain named whole-capability conversion refusal; this
 strict development map neither removes their source fixtures nor implements
 product conversion. The separate product importer follows ADR-0102.
 The four observation replacements now have native authored definitions and real

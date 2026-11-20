@@ -9,17 +9,56 @@ fn effect(kind: ModuleType, ordinal: u16, parameters: serde_json::Value) -> serd
 }
 #[test]
 fn imported_tilt_edit_survives_native_reopen_and_matches_the_real_effect() {
-    use synth_project_v2::{
-        authoring::operations::{
-            AtomicEdit, GraphTarget, NativeNodeFactory, NodeTarget, ProjectOperation,
-        },
-        format::{DecodedEnvelope, FormatReadLimits, PublicationId, encode_envelope},
-    };
-    let mut fx = effect(
+    use synth_project_v2::authoring::operations::NativeNodeFactory;
+    let fx = effect(
         ModuleType::TiltEq,
         1,
         json!({"tilt":-0.75,"center_freq":1250.0,"mix":0.625}),
     );
+    check_reopened_effect(fx, "tilt", 0.375, |definition| {
+        let NodeDefinition::TiltEq(mut effect) = definition else {
+            panic!("imported Tilt EQ")
+        };
+        assert_eq!(effect.tilt.as_bipolar().as_f32(), -0.75);
+        assert_eq!(effect.center_freq.as_hertz().as_f32(), 1250.0);
+        assert_eq!(effect.mix.as_normalized().as_f32(), 0.625);
+        effect.tilt = 0.375.try_into().unwrap();
+        NativeNodeFactory::TiltEq(effect)
+    });
+}
+
+#[test]
+fn imported_mid_side_edit_survives_native_reopen_and_matches_the_real_effect() {
+    use synth_project_v2::authoring::operations::NativeNodeFactory;
+    let fx = effect(
+        ModuleType::MidSide,
+        1,
+        json!({"width":0.65,"mid_gain":0.0,"side_gain":2.0,"rotation":0.15,"mix":0.8}),
+    );
+    check_reopened_effect(fx, "rotation", -0.375, |definition| {
+        let NodeDefinition::MidSide(mut effect) = definition else {
+            panic!("imported Mid/Side")
+        };
+        assert_eq!(effect.width.as_normalized().as_f32(), 0.65);
+        assert_eq!(effect.side_gain.as_decibels().as_f32(), 2.0);
+        assert_eq!(effect.mid_gain.as_decibels().as_f32(), 0.0);
+        assert_eq!(effect.rotation.as_bipolar().as_f32(), 0.15);
+        assert_eq!(effect.mix.as_normalized().as_f32(), 0.8);
+        effect.rotation = (-0.375).try_into().unwrap();
+        NativeNodeFactory::MidSide(effect)
+    });
+}
+
+fn check_reopened_effect(
+    mut fx: serde_json::Value,
+    field: &str,
+    value: f32,
+    edit: impl FnOnce(NodeDefinition) -> synth_project_v2::authoring::operations::NativeNodeFactory,
+) {
+    use synth_project_v2::{
+        authoring::operations::{AtomicEdit, GraphTarget, NodeTarget, ProjectOperation},
+        format::{DecodedEnvelope, FormatReadLimits, PublicationId, encode_envelope},
+    };
     let mut source = source(vec![], vec![fx.clone()]);
     source.modules[4]["parameters"]["pan"] = json!(0.25);
     source.instrument_mix["pan"] = json!(-0.375);
@@ -41,20 +80,14 @@ fn imported_tilt_edit_survives_native_reopen_and_matches_the_real_effect() {
     let before = service.read();
     let graph = &before.snapshot().document().data().master.effects;
     let node = &graph.nodes[0];
-    let NodeDefinition::TiltEq(mut eq) = node.definition.clone() else {
-        panic!("imported Tilt EQ")
-    };
-    assert_eq!(eq.tilt.as_bipolar().as_f32(), -0.75);
-    assert_eq!(eq.center_freq.as_hertz().as_f32(), 1250.0);
-    assert_eq!(eq.mix.as_normalized().as_f32(), 0.625);
-    eq.tilt = 0.375.try_into().unwrap();
+    let configuration = edit(node.definition.clone());
     let result = service
         .execute(
             before.snapshot().revision().expected(),
             AtomicEdit::single(ProjectOperation::SetNodeConfiguration {
                 graph: GraphTarget::Existing(graph.id),
                 node: NodeTarget::Existing(node.id),
-                configuration: NativeNodeFactory::TiltEq(eq),
+                configuration,
             }),
         )
         .unwrap();
@@ -78,10 +111,10 @@ fn imported_tilt_edit_survives_native_reopen_and_matches_the_real_effect() {
         .unwrap();
     assert_eq!(&doc, snapshot.document());
     let reopened = capture(doc.candidate(), snapshot.assets().clone());
-    fx["parameters"]["tilt"] = json!(0.375);
+    fx["parameters"][field] = json!(value);
     let out = render(&compile(&reopened, MixPolicy::FloatHeadroom), 8192);
     different(&before_edit, &out);
-    same(&out, &v1_chain(&dry, &[fx], true), "reopened Tilt EQ");
+    same(&out, &v1_chain(&dry, &[fx], true), "reopened native effect");
 }
 
 fn distortion() -> serde_json::Value {
@@ -209,6 +242,11 @@ fn same(actual: &[f32], expected: &[f32], context: &str) {
 #[test]
 fn actual_saved_channel_and_master_effects_match_real_v1_processing_in_both_policies() {
     for fx in [
+        effect(
+            ModuleType::MidSide,
+            1,
+            json!({"width":0.65,"mid_gain":0.0,"side_gain":2.0,"rotation":0.15,"mix":0.8}),
+        ),
         distortion(),
         delay(),
         compressor(),

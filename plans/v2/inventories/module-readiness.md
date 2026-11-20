@@ -24,9 +24,9 @@ when module, catalogue, compiler-host or corpus inputs change.
 ## What the counts mean
 
 The current V1 ModuleType enum and parameter inventory both contain 75 types.
-The converter catalogue contains 27: 23 retained source types and four
-observation types. The other 48 have no corresponding catalogue entry. The
-native NodeDefinition has 26 variants because Script and AudioScript use one
+The converter catalogue contains 28: 24 retained source types and four
+observation types. The other 47 have no corresponding catalogue entry. The
+native NodeDefinition has 27 variants because Script and AudioScript use one
 Script definition with distinct domains. These numbers describe coverage, not
 completion percentages. Effects are included as modules; instrument inserts,
 master and return chains additionally need their own route qualification.
@@ -82,6 +82,7 @@ integrated and tested against those operations.
 | `level_meter` | O | Persisted observation intent exists; Core taps/monitoring do not prove a product view subscription. |
 | `lfo` | B | Sine/triangle/saw/square subset; no tempo sync or retrigger in the bridge; modulation route restrictions also apply. |
 | `limiter` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. Generic Core mix/limiting infrastructure is not equivalent module support. |
+| `mid_side` | B | Stateless stereo insert in the native channel/master bridge. Width, mid and side gain, rotation and mix take effect when a new plan is compiled. |
 | `mixer` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. Generic Core mix/limiting infrastructure is not equivalent module support. |
 | `mod_matrix` | B | Typed model and conversion exist; inspected bridge admits selected LFO-to-filter/oscillator parameter laws, not every hosted source or cable. |
 | `mseg` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
@@ -145,7 +146,6 @@ satisfy the missing model/conversion/mapping contract.
 | `ladder_filter` | Reported unsupported | Absent | D |
 | `math_oscillator` | Reported unsupported | Absent | D |
 | `mechanical_noise` | Reported unsupported | Absent | D |
-| `mid_side` | Reported unsupported | Absent | D |
 | `modal_resonator` | Reported unsupported | Absent | D |
 | `pad_synth` | Reported unsupported | Absent | D |
 | `phase_vocoder` | Reported unsupported | Absent | D |
@@ -214,7 +214,7 @@ and arrangement behavior; they are not certified by simple module presence.
 5. Prioritize first-project blockers before broad module expansion. Then close
    modulation/effect/Script routes and workflow-specific gaps. Return-bus admission/routing and Reverb are separate
    early mixer gaps; the inspected host refuses nonempty returns or automation
-   before executing the project. The remaining 48 types require individual product
+   before executing the project. The remaining 47 types require individual product
    priority or exclusion decisions, not an automatic rewrite before any GUI work.
 
 This selection changes no phase exit or approval boundary. Concrete recovery
@@ -239,4 +239,4 @@ remaining blocking defects after the return-bus and parameter prerequisites
 were made explicit. Final low-severity wording/citation corrections received
 author self-audit; they preserve the reviewed unsupported-playback conclusion.
 At the November 12 audit all 75 Markdown rows matched the source snapshot, and inspected source and
-project-file hashes were checked directly. The November 20 Tilt EQ pilot updates the live matrix above. The linked November 12 snapshot preserves the earlier census.
+project-file hashes were checked directly. The November 20 Tilt EQ and Mid/Side conversions update the live matrix above. The linked November 12 snapshot preserves the earlier census.

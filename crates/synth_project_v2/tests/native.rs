@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 21);
+    assert_eq!(cases.len(), 22);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -61,6 +61,7 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
                 assert_eq!(d.feedback.as_normalized().as_f32(), 0.99);
                 assert_eq!(d.sync_division.as_beat_division().as_f32(), 0.0625);
             }
+            NodeDefinition::MidSide(fx) => assert_eq!(fx.side_gain.as_decibels().as_f32(), 2.0),
             NodeDefinition::TiltEq(eq) => assert_eq!(eq.center_freq.as_hertz().as_f32(), 1234.5),
             NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),
             NodeDefinition::Envelope(e) => assert_eq!(e.time_scale.as_f32(), 0.005),
@@ -99,6 +100,26 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
         }
     }
 }
+#[test]
+fn mid_side_gain_checks_both_inclusive_bounds_before_narrowing() {
+    for (text, expected) in [
+        ("-12", -12.0_f32),
+        ("12", 12.0),
+        ("-2.5", -2.5),
+        ("-120e-1", -12.0),
+        ("-0", -0.0),
+    ] {
+        let gain: MidSideGain = serde_json::from_str(text).unwrap();
+        assert_eq!(gain.as_decibels().as_f32().to_bits(), expected.to_bits());
+    }
+    for bound in ["-12.00000000000001", "12.00000000000001", "-13", "13"] {
+        assert!(
+            serde_json::from_str::<MidSideGain>(bound).is_err(),
+            "{bound}"
+        );
+    }
+}
+
 #[test]
 fn tilt_pivot_rejects_out_of_range_decimal_before_rounding() {
     for text in ["99.99999999999", "8000.00000000001", "-100", "null"] {

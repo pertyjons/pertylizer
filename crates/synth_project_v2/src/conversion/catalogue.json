@@ -1710,6 +1710,120 @@
     {
       "constructor": [
         {
+          "MidSide": {
+            "Width": 0.5
+          }
+        },
+        {
+          "MidSide": {
+            "MidGain": 0.0
+          }
+        },
+        {
+          "MidSide": {
+            "SideGain": 0.0
+          }
+        },
+        {
+          "MidSide": {
+            "Rotation": 0.0
+          }
+        },
+        {
+          "MidSide": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "mid_side",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Width",
+          "response_curve": "Linear",
+          "template": {
+            "MidSide": {
+              "Width": 0.5
+            }
+          },
+          "type_id": "width"
+        },
+        {
+          "advertised_range_bits": [
+            3242196992,
+            1094713344,
+            0
+          ],
+          "choices": [],
+          "name": "Mid Gain",
+          "response_curve": "Linear",
+          "template": {
+            "MidSide": {
+              "MidGain": 0.0
+            }
+          },
+          "type_id": "mid_gain"
+        },
+        {
+          "advertised_range_bits": [
+            3242196992,
+            1094713344,
+            0
+          ],
+          "choices": [],
+          "name": "Side Gain",
+          "response_curve": "Linear",
+          "template": {
+            "MidSide": {
+              "SideGain": 0.0
+            }
+          },
+          "type_id": "side_gain"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Rotation",
+          "response_curve": "Linear",
+          "template": {
+            "MidSide": {
+              "Rotation": 0.0
+            }
+          },
+          "type_id": "rotation"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "MidSide": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "mid_side"
+    },
+    {
+      "constructor": [
+        {
           "Mixer": {
             "Master": 1.0
           }

@@ -117,6 +117,10 @@ pub fn convert_native_parameters(
             "delay",
             json!({"mode": null, "time_left": null, "time_right": null, "feedback": null, "mix": null, "high_cut_position": null, "tempo_sync": null, "sync_division": null}),
         ),
+        ModuleType::MidSide => (
+            "mid_side",
+            json!({"width":null,"mid_gain":null,"side_gain":null,"rotation":null,"mix":null}),
+        ),
         ModuleType::TiltEq => (
             "tilt_eq",
             json!({"tilt":null,"center_freq":null,"mix":null}),
@@ -497,6 +501,22 @@ pub(crate) fn native_parameter_assignment(
             "/sync_division".to_owned(),
             encoded(owner, "/sync_division", value)?,
         ),
+        (ModuleType::MidSide, Param::MidSide(MidSideParam::Width(value))) => {
+            ("/width".to_owned(), encoded(owner, "/width", value)?)
+        }
+        (ModuleType::MidSide, Param::MidSide(MidSideParam::MidGain(value))) => {
+            ("/mid_gain".to_owned(), encoded(owner, "/mid_gain", value)?)
+        }
+        (ModuleType::MidSide, Param::MidSide(MidSideParam::SideGain(value))) => (
+            "/side_gain".to_owned(),
+            encoded(owner, "/side_gain", value)?,
+        ),
+        (ModuleType::MidSide, Param::MidSide(MidSideParam::Rotation(value))) => {
+            ("/rotation".to_owned(), encoded(owner, "/rotation", value)?)
+        }
+        (ModuleType::MidSide, Param::MidSide(MidSideParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
         (ModuleType::TiltEq, Param::TiltEq(TiltEqParam::Tilt(value))) => {
             ("/tilt".to_owned(), encoded(owner, "/tilt", value)?)
         }

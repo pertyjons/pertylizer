@@ -1,7 +1,7 @@
 //! Actual V1 constructors/getters/setters shared by non-shipping conformance tests.
 use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
 use synth_modules::{self as legacy, effects};
-pub(crate) const KINDS: [ModuleType; 19] = [
+pub(crate) const KINDS: [ModuleType; 20] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -13,6 +13,7 @@ pub(crate) const KINDS: [ModuleType; 19] = [
     ModuleType::Filter,
     ModuleType::Lfo,
     ModuleType::Limiter,
+    ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
     ModuleType::Noise,
@@ -57,6 +58,7 @@ impl Legacy {
             ModuleType::Chorus => Self::Effect(Box::new(effects::Chorus::new())),
             ModuleType::Compressor => Self::Effect(Box::new(effects::Compressor::new())),
             ModuleType::Delay => Self::Effect(Box::new(effects::Delay::new())),
+            ModuleType::MidSide => Self::Effect(Box::new(effects::MidSide::new())),
             ModuleType::TiltEq => Self::Effect(Box::new(effects::TiltEq::new())),
             ModuleType::Distortion => Self::Effect(Box::new(effects::Distortion::new())),
             ModuleType::Eq => Self::Effect(Box::new(effects::Eq::new())),

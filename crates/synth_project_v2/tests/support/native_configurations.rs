@@ -15,6 +15,10 @@ pub fn cases() -> Vec<(&'static str, Value)> {
             "signal_monitor",
             json!({"time_scale":0.25,"gain":0.5,"trigger_level":0.625,"initially_frozen":false}),
         ),
+        (
+            "mid_side",
+            json!({"width":0.65,"mid_gain":0.0,"side_gain":2.0,"rotation":0.15,"mix":0.8}),
+        ),
         ("spectrum_analyzer", json!({"gain":1.75})),
         (
             "tilt_eq",

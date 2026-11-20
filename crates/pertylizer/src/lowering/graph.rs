@@ -1271,6 +1271,24 @@ pub(super) fn lower_insert(
         let value = v1_value(module, &declarations, key, &parameter, diagnostics)?;
         quantity(NormalizedLevel::new(value), parameter(key), diagnostics)
     };
+    let authored = |effect: &str, key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
+        let selected = v1_value(module, &declarations, key, &parameter, diagnostics)?;
+        if let SavedFloat::Value(saved) = float(module, key)
+            && saved != selected
+        {
+            diagnostics.push(LoweringDiagnostic::refused(
+                parameter(key),
+                LoweringReason::UnsupportedParameterValue {
+                    value: format!(
+                        "{effect} {key} {saved} exceeds its range; V1 would use {selected}"
+                    ),
+                },
+            ));
+            return None;
+        }
+        Some(selected)
+    };
+
     match module.module_type {
         ModuleType::Compressor => {
             if !audit_parameters(
@@ -1325,6 +1343,48 @@ pub(super) fn lower_insert(
             )?;
             Some(IrNodeKind::Compressor { settings })
         }
+        ModuleType::MidSide => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["width", "mid_gain", "side_gain", "rotation", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let gain = |key, diagnostics: &mut Vec<LoweringDiagnostic>| {
+                let db = synth_core::Decibels::new(authored("Mid/Side", key, diagnostics)?);
+                quantity(
+                    synth_engine_v2::quantities::GainFactor::new(db.to_linear()),
+                    parameter(key),
+                    diagnostics,
+                )
+            };
+            Some(IrNodeKind::MidSide {
+                width: quantity(
+                    NormalizedLevel::new(authored("Mid/Side", "width", diagnostics)?),
+                    parameter("width"),
+                    diagnostics,
+                )?,
+                mid_gain: gain("mid_gain", diagnostics)?,
+                side_gain: gain("side_gain", diagnostics)?,
+                rotation: quantity(
+                    synth_engine_v2::controller::BipolarLevel::new(authored(
+                        "Mid/Side",
+                        "rotation",
+                        diagnostics,
+                    )?),
+                    parameter("rotation"),
+                    diagnostics,
+                )?,
+                mix: quantity(
+                    NormalizedLevel::new(authored("Mid/Side", "mix", diagnostics)?),
+                    parameter("mix"),
+                    diagnostics,
+                )?,
+            })
+        }
         ModuleType::TiltEq => {
             if !audit_parameters(
                 module,
@@ -1335,25 +1395,8 @@ pub(super) fn lower_insert(
             ) {
                 return None;
             }
-            let authored = |key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
-                let selected = v1_value(module, &declarations, key, &parameter, diagnostics)?;
-                if let SavedFloat::Value(saved) = float(module, key)
-                    && saved != selected
-                {
-                    diagnostics.push(LoweringDiagnostic::refused(
-                        parameter(key),
-                        LoweringReason::UnsupportedParameterValue {
-                            value: format!(
-                                "Tilt EQ {key} {saved} exceeds its range; V1 would use {selected}"
-                            ),
-                        },
-                    ));
-                    return None;
-                }
-                Some(selected)
-            };
-            let tilt = authored("tilt", diagnostics)?;
-            let center = authored("center_freq", diagnostics)?;
+            let tilt = authored("Tilt EQ", "tilt", diagnostics)?;
+            let center = authored("Tilt EQ", "center_freq", diagnostics)?;
             Some(IrNodeKind::TiltEq {
                 tilt: quantity(
                     synth_engine_v2::controller::BipolarLevel::new(tilt),
@@ -1366,7 +1409,7 @@ pub(super) fn lower_insert(
                     diagnostics,
                 )?,
                 mix: quantity(
-                    NormalizedLevel::new(authored("mix", diagnostics)?),
+                    NormalizedLevel::new(authored("Tilt EQ", "mix", diagnostics)?),
                     parameter("mix"),
                     diagnostics,
                 )?,

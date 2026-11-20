@@ -59,8 +59,10 @@ rejection. Recovery cache qualification remains separate from this envelope.
    explicitly refuses without conversion. Document is the closed canonical
    10A schema. On 2026-11-20 the maintainer approved adding the `tilt_eq` node
    variant within version 3. Its required fields are `tilt`, `center_freq` (Hz)
-   and `mix`. Earlier readers reject this unknown variant. Existing node encodings
-   keep their meaning. Assets is an array sorted by ID.
+   and `mix`. The same day the maintainer approved the `mid_side` variant with required
+   normalized `width` and `mix`, bipolar `rotation`, and `mid_gain` and `side_gain` in dB
+   (−12 to +12 inclusive, preserving signed zero). Earlier readers reject either unknown variant.
+   Existing node encodings keep their meaning. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly
    optional, non-finite/out-of-domain numbers and unknown versions before document
    decode. Optional fields are explicit in their owning schema, never implicit

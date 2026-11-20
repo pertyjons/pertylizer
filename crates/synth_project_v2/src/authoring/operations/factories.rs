@@ -86,6 +86,7 @@ native_factories! {
     SignalMonitor(crate::native::SignalMonitorDefinition), SpectrumAnalyzer(crate::native::SpectrumAnalyzerDefinition),
     AudioInput(crate::native::AudioInputDefinition), Chorus(crate::native::ChorusDefinition),
     Compressor(crate::native::CompressorDefinition), Delay(crate::native::DelayDefinition),
+    MidSide(crate::native::MidSideDefinition),
     TiltEq(crate::native::TiltEqDefinition),
     Distortion(crate::native::DistortionDefinition), Envelope(crate::native::EnvelopeDefinition),
     Eq(crate::native::EqDefinition), Filter(crate::native::FilterDefinition), Lfo(crate::native::LfoDefinition),

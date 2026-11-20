@@ -15,6 +15,34 @@ fn parameter<T, E>(
 }
 fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
+        NodeDefinition::MidSide(fx) => (
+            IrNodeKind::MidSide {
+                width: unit(fx.width.as_normalized().as_f32())?,
+                mid_gain: parameter(
+                    node.id,
+                    "mid_gain",
+                    synth_engine_v2::quantities::GainFactor::new(
+                        fx.mid_gain.as_decibels().to_linear(),
+                    ),
+                )?,
+                side_gain: parameter(
+                    node.id,
+                    "side_gain",
+                    synth_engine_v2::quantities::GainFactor::new(
+                        fx.side_gain.as_decibels().to_linear(),
+                    ),
+                )?,
+                rotation: parameter(
+                    node.id,
+                    "rotation",
+                    synth_engine_v2::controller::BipolarLevel::new(
+                        fx.rotation.as_bipolar().as_f32(),
+                    ),
+                )?,
+                mix: unit(fx.mix.as_normalized().as_f32())?,
+            },
+            None,
+        ),
         NodeDefinition::TiltEq(fx) => (
             IrNodeKind::TiltEq {
                 tilt: parameter(

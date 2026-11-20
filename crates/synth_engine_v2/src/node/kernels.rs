@@ -172,6 +172,8 @@ pub const POST_FADER_SEND: Kernel = Kernel(post_fader_send);
 pub const SOFT_CLIP: Kernel = Kernel(soft_clip);
 /// V1's output clamp's kernel (`SOUND-INV-032`).
 pub const HARD_CLAMP: Kernel = Kernel(hard_clamp);
+/// Mid/side stereo field processing.
+pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
 pub const TILT_EQ: Kernel = Kernel(tilt_eq);
 /// V1's distortion insert, soft-clip mode (`SOUND-INV-033`).
@@ -415,6 +417,21 @@ pub enum PreparedNode {
         mix: NormalizedLevel,
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
+    },
+    /// Mid/side gains and rotation computed at preparation.
+    MidSide {
+        /// Physical side width.
+        width: f32,
+        /// Mid gain.
+        mid_gain: crate::quantities::GainFactor,
+        /// Side gain.
+        side_gain: crate::quantities::GainFactor,
+        /// Rotation cosine.
+        cos: f32,
+        /// Rotation sine.
+        sin: f32,
+        /// Wet proportion.
+        mix: NormalizedLevel,
     },
     /// Stereo Tilt EQ coefficients at the admitted sample rate.
     TiltEq {
@@ -884,9 +901,10 @@ impl NodeState {
                 filtered: 0.0,
                 previous: 0.0,
             },
-            PreparedNode::Trim { .. } | PreparedNode::SoftClip | PreparedNode::HardClamp => {
-                Self::Stateless
-            }
+            PreparedNode::MidSide { .. }
+            | PreparedNode::Trim { .. }
+            | PreparedNode::SoftClip
+            | PreparedNode::HardClamp => Self::Stateless,
             PreparedNode::Send { muted, .. } => Self::Send { muted: *muted },
             PreparedNode::PostFaderSend { muted, .. } => Self::PostFaderSend { muted: *muted },
             PreparedNode::Controller { .. } | PreparedNode::NoteSource => Self::Stateless,
@@ -1167,7 +1185,8 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::TiltEq { .. }
+        PreparedNode::MidSide { .. }
+        | PreparedNode::TiltEq { .. }
         | PreparedNode::SoftClip
         | PreparedNode::HardClamp
         | PreparedNode::Latency { .. } => None,
@@ -2909,6 +2928,36 @@ pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     *filters = states;
     *tone = last_tone;
     *coef = coefficient;
+}
+
+/// Read both dry channels before writing either output, including in-place operation.
+pub fn mid_side(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::MidSide {
+        width,
+        mid_gain,
+        side_gain,
+        cos,
+        sin,
+        mix,
+    } = prepared
+    else {
+        return;
+    };
+    let mix = mix.as_f32();
+    let source = io.inputs[0];
+    for frame in 0..io.out.len() / 2 {
+        let index = frame * 2;
+        let left = stage_input(source, io.out, index);
+        let right = stage_input(source, io.out, index + 1);
+        let mid = ((left + right) * 0.5) * mid_gain.as_f32();
+        let side = ((left - right) * 0.5) * side_gain.as_f32();
+        let wet_l = mid + side * width;
+        let wet_r = mid - side * width;
+        let rotated_l = wet_l * cos - wet_r * sin;
+        let rotated_r = wet_l * sin + wet_r * cos;
+        io.out[index] = left * (1.0 - mix) + rotated_l * mix;
+        io.out[index + 1] = right * (1.0 - mix) + rotated_r * mix;
+    }
 }
 
 /// Apply V1 spectral tilt independently to both stereo channels.

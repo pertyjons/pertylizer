@@ -93,6 +93,7 @@ pub enum NodeDefinition {
     Chorus(crate::native::ChorusDefinition),
     Compressor(crate::native::CompressorDefinition),
     Delay(crate::native::DelayDefinition),
+    MidSide(crate::native::MidSideDefinition),
     TiltEq(crate::native::TiltEqDefinition),
     Distortion(crate::native::DistortionDefinition),
     Envelope(crate::native::EnvelopeDefinition),
@@ -222,6 +223,7 @@ impl NodeDefinition {
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
             | NodeDefinition::Delay(_)
+            | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
             | NodeDefinition::Envelope(_)
@@ -265,6 +267,7 @@ impl NodeDefinition {
             | Self::Chorus(_)
             | Self::Compressor(_)
             | Self::Delay(_)
+            | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)
             | Self::Envelope(_)
@@ -299,6 +302,7 @@ impl NodeDefinition {
             | Self::Chorus(_)
             | Self::Compressor(_)
             | Self::Delay(_)
+            | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)
             | Self::Envelope(_)
