@@ -329,6 +329,173 @@ fn corpus_patch(waveform: &str) -> (Vec<ModuleState>, Vec<ConnectionState>) {
     )
 }
 
+/// Each authored voice kind reaches its own Core declaration through the application lowerer.
+#[test]
+fn ten_native_voice_modules_lower_from_saved_patch_fields() {
+    for kind in [
+        ModuleType::SubOscillator,
+        ModuleType::AdditiveOsc,
+        ModuleType::AmFormant,
+        ModuleType::MechanicalNoise,
+        ModuleType::RingMod,
+        ModuleType::LadderFilter,
+        ModuleType::FormantFilter,
+        ModuleType::BodyResonance,
+        ModuleType::EnvelopeFollower,
+        ModuleType::DriftGenerator,
+    ] {
+        let (mut modules, mut connections) = corpus_patch("sine");
+        let id = format!("{}-1", kind.prefix());
+        let mut new = module(&id, kind);
+        if kind == ModuleType::SubOscillator {
+            floats(&mut new, &[("level", 1.2)]);
+        }
+        if kind == ModuleType::BodyResonance {
+            floats(&mut new, &[("freq", 100_000.0)]);
+        }
+        if kind == ModuleType::LadderFilter {
+            floats(&mut new, &[("drive", 12.0)]);
+        }
+        if kind == ModuleType::MechanicalNoise {
+            floats(
+                &mut new,
+                &[
+                    ("level", 1.25),
+                    ("duration", 2_000.0),
+                    ("cutoff", 100_000.0),
+                ],
+            );
+            connections.push(ConnectionState {
+                from: ("env-1".into(), "out".into()),
+                to: (id.clone(), "trigger".into()),
+            });
+        }
+        let replace = match kind {
+            ModuleType::SubOscillator
+            | ModuleType::AdditiveOsc
+            | ModuleType::AmFormant
+            | ModuleType::MechanicalNoise => Some("osc-1"),
+            ModuleType::RingMod
+            | ModuleType::LadderFilter
+            | ModuleType::BodyResonance
+            | ModuleType::FormantFilter => Some("flt-1"),
+            _ => None,
+        };
+        if let Some(old) = replace {
+            modules.retain(|m| m.id != old);
+            for connection in &mut connections {
+                for endpoint in [&mut connection.from, &mut connection.to] {
+                    if endpoint.0 == old {
+                        endpoint.0 = id.clone();
+                    }
+                }
+            }
+        } else {
+            connections.push(ConnectionState {
+                from: (id.clone(), "out".into()),
+                to: ("amp-2".into(), "cv".into()),
+            });
+            modules.push(module("amp-2", ModuleType::Amplifier));
+            connections
+                .iter_mut()
+                .find(|c| c.to.0 == "out-1")
+                .unwrap()
+                .to
+                .0 = "amp-2".into();
+            connections.push(ConnectionState {
+                from: ("amp-2".into(), "out".into()),
+                to: ("out-1".into(), "in".into()),
+            });
+            if kind == ModuleType::EnvelopeFollower {
+                connections.push(ConnectionState {
+                    from: ("osc-1".into(), "out".into()),
+                    to: (id.clone(), "in".into()),
+                });
+            }
+        }
+        modules.push(new);
+        let lowered = lower_voice_patch(
+            instrument(),
+            &modules,
+            &connections,
+            synth_engine_v2::quantities::EventCount::NONE,
+        );
+        let ir = lowered
+            .ir
+            .unwrap_or_else(|| panic!("{kind:?} {:?}", lowered.diagnostics));
+        assert!(ir.nodes().iter().any(|node| matches!(
+            (kind, node.kind()),
+            (ModuleType::SubOscillator, IrNodeKind::SubOscillator { .. })
+                | (ModuleType::AdditiveOsc, IrNodeKind::AdditiveOsc { .. })
+                | (ModuleType::AmFormant, IrNodeKind::AmFormant { .. })
+                | (
+                    ModuleType::MechanicalNoise,
+                    IrNodeKind::MechanicalNoise { .. }
+                )
+                | (ModuleType::RingMod, IrNodeKind::RingMod { .. })
+                | (ModuleType::LadderFilter, IrNodeKind::LadderFilter { .. })
+                | (ModuleType::FormantFilter, IrNodeKind::FormantFilter { .. })
+                | (ModuleType::BodyResonance, IrNodeKind::BodyResonance { .. })
+                | (
+                    ModuleType::EnvelopeFollower,
+                    IrNodeKind::EnvelopeFollower { .. }
+                )
+                | (
+                    ModuleType::DriftGenerator,
+                    IrNodeKind::DriftGenerator { .. }
+                )
+        )));
+        for node in ir.nodes() {
+            match node.kind() {
+                IrNodeKind::MechanicalNoise { settings } => {
+                    assert_eq!(settings.duration.as_f32(), 2000.0);
+                    assert_eq!(settings.cutoff.as_f32(), 100_000.0);
+                    assert_eq!(settings.level.as_f32(), 1.25)
+                }
+                IrNodeKind::SubOscillator { settings } => assert_eq!(settings.level.as_f32(), 1.0),
+                IrNodeKind::BodyResonance { settings } => {
+                    assert_eq!(settings.freq.as_f32(), 100_000.0)
+                }
+                IrNodeKind::LadderFilter { settings } => assert_eq!(settings.drive.as_f32(), 12.0),
+                _ => {}
+            }
+        }
+        let nonnegative_fields: &[&str] = match kind {
+            ModuleType::MechanicalNoise => &["duration", "cutoff"],
+            ModuleType::BodyResonance => &["freq"],
+            _ => &[],
+        };
+        for &field in nonnegative_fields {
+            let mut invalid = modules.clone();
+            floats(invalid.last_mut().unwrap(), &[(field, -1.0)]);
+            let result = lower_voice_patch(
+                instrument(),
+                &invalid,
+                &connections,
+                synth_engine_v2::quantities::EventCount::NONE,
+            );
+            assert!(result.ir.is_none());
+            assert!(result.diagnostics.iter().any(|diagnostic| matches!(
+                diagnostic.subject(),
+                ProjectSubject::Parameter { parameter, .. } if parameter == field
+            )));
+        }
+        if matches!(kind, ModuleType::SubOscillator | ModuleType::AdditiveOsc) {
+            floats(modules.last_mut().unwrap(), &[("glide_time", 3.5)]);
+            let refused = lower_voice_patch(
+                instrument(),
+                &modules,
+                &connections,
+                synth_engine_v2::quantities::EventCount::NONE,
+            );
+            assert!(refused.ir.is_none());
+            assert!(refused.diagnostics.iter().any(|diagnostic| matches!(
+                diagnostic.subject(),
+                ProjectSubject::Parameter { parameter, .. } if parameter == "glide_time"
+            )));
+        }
+    }
+}
 /// `P04-R003` is discharged: the waveform the pinned corpus authors now lowers.
 #[test]
 fn the_corpus_fixtures_sawtooth_lowers_to_the_sawtooth_node() {

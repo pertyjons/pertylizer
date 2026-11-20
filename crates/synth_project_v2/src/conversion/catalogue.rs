@@ -141,7 +141,7 @@ impl Catalogue {
         if wire.source_revision != revision {
             return Err(CatalogueError::Invalid("source inventory revision"));
         }
-        if wire.modules.len() != 42 {
+        if wire.modules.len() != 52 {
             return Err(CatalogueError::Invalid("qualified module coverage"));
         }
         let mut kinds = BTreeSet::new();
@@ -170,6 +170,16 @@ impl Catalogue {
                 ModuleType::GranularFx => "granular_fx",
                 ModuleType::ShimmerReverb => "shimmer_reverb",
                 ModuleType::Vocoder => "vocoder",
+                ModuleType::SubOscillator => "sub_osc",
+                ModuleType::AdditiveOsc => "additive_osc",
+                ModuleType::AmFormant => "am_formant",
+                ModuleType::MechanicalNoise => "mechanical_noise",
+                ModuleType::RingMod => "ring_mod",
+                ModuleType::LadderFilter => "ladder_filter",
+                ModuleType::FormantFilter => "formant_filter",
+                ModuleType::BodyResonance => "body_resonance",
+                ModuleType::EnvelopeFollower => "envelope_follower",
+                ModuleType::DriftGenerator => "drift_generator",
                 ModuleType::MidSide => "mid_side",
                 ModuleType::TiltEq => "tilt_eq",
                 ModuleType::Distortion => "distortion",
@@ -259,6 +269,14 @@ impl Catalogue {
 fn parameter_belongs(kind: ModuleType, parameter: &Param) -> bool {
     use synth_core::params::{AmplifierParam, MixerParam};
     match kind {
+        ModuleType::LadderFilter => matches!(
+            parameter,
+            Param::Filter(
+                synth_core::FilterParam::Cutoff(_)
+                    | synth_core::FilterParam::Resonance(_)
+                    | synth_core::FilterParam::Drive(_)
+            )
+        ),
         ModuleType::AudioInput => matches!(parameter, Param::Amplifier(AmplifierParam::Level(_))),
         ModuleType::StereoOutput => matches!(
             parameter,

@@ -142,22 +142,54 @@ pub(super) fn lower_graph_original(
         if matches!(source.definition, NodeDefinition::StereoOutput(_)) {
             return Err(unsupported(edge.id, "terminating output source"));
         }
-        let domain = if matches!(source.definition, NodeDefinition::Envelope(_)) {
+        let domain = if matches!(
+            source.definition,
+            NodeDefinition::Envelope(_)
+                | NodeDefinition::EnvelopeFollower(_)
+                | NodeDefinition::DriftGenerator(_)
+        ) {
             SignalDomain::Control
         } else {
             SignalDomain::Audio
         };
         let port = match (&target.definition, edge.to.port.as_str(), domain) {
-            (
-                NodeDefinition::Amplifier(_)
-                | NodeDefinition::Filter(_)
-                | NodeDefinition::StereoOutput(_),
-                "in",
-                SignalDomain::Audio,
-            ) => PortId::FIRST,
             (NodeDefinition::Amplifier(_), "cv", SignalDomain::Control) => {
                 synth_engine_v2::node::AMPLIFIER_CONTROL
             }
+            (
+                NodeDefinition::SubOscillator(_) | NodeDefinition::AmFormant(_),
+                "pitch_cv",
+                SignalDomain::Control,
+            ) => PortId::new(0),
+            (
+                NodeDefinition::SubOscillator(_) | NodeDefinition::MechanicalNoise(_),
+                "level_cv",
+                SignalDomain::Control,
+            ) => PortId::new(1),
+            (NodeDefinition::AdditiveOsc(_), "freq_cv", SignalDomain::Control) => PortId::new(0),
+            (
+                NodeDefinition::AmFormant(_) | NodeDefinition::FormantFilter(_),
+                "vowel_cv",
+                SignalDomain::Control,
+            ) => PortId::new(1),
+            (NodeDefinition::MechanicalNoise(_), "trigger", SignalDomain::Control) => {
+                PortId::new(0)
+            }
+            (
+                NodeDefinition::RingMod(_)
+                | NodeDefinition::LadderFilter(_)
+                | NodeDefinition::FormantFilter(_)
+                | NodeDefinition::BodyResonance(_)
+                | NodeDefinition::EnvelopeFollower(_)
+                | NodeDefinition::Filter(_)
+                | NodeDefinition::Amplifier(_)
+                | NodeDefinition::StereoOutput(_),
+                "in",
+                SignalDomain::Audio,
+            ) => PortId::new(0),
+            (NodeDefinition::RingMod(_), "freq_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::LadderFilter(_), "cutoff_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
             _ => return Err(unsupported(edge.id, "target port/domain")),
         };
         builder = builder.connect(

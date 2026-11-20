@@ -1,7 +1,7 @@
 //! Actual V1 constructors/getters/setters shared by non-shipping conformance tests.
 use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
 use synth_modules::{self as legacy, effects};
-pub(crate) const KINDS: [ModuleType; 34] = [
+pub(crate) const KINDS: [ModuleType; 44] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -27,6 +27,16 @@ pub(crate) const KINDS: [ModuleType; 34] = [
     ModuleType::GranularFx,
     ModuleType::ShimmerReverb,
     ModuleType::Vocoder,
+    ModuleType::SubOscillator,
+    ModuleType::AdditiveOsc,
+    ModuleType::AmFormant,
+    ModuleType::MechanicalNoise,
+    ModuleType::RingMod,
+    ModuleType::LadderFilter,
+    ModuleType::FormantFilter,
+    ModuleType::BodyResonance,
+    ModuleType::EnvelopeFollower,
+    ModuleType::DriftGenerator,
     ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
@@ -44,6 +54,16 @@ pub(crate) enum Legacy {
 impl Legacy {
     pub(crate) fn new(kind: ModuleType) -> Self {
         match kind {
+            ModuleType::SubOscillator => Self::Module(Box::new(legacy::SubOscillator::new())),
+            ModuleType::AdditiveOsc => Self::Module(Box::new(legacy::AdditiveOsc::new())),
+            ModuleType::AmFormant => Self::Module(Box::new(legacy::AmFormant::new())),
+            ModuleType::MechanicalNoise => Self::Module(Box::new(legacy::MechanicalNoise::new())),
+            ModuleType::RingMod => Self::Module(Box::new(legacy::RingMod::new())),
+            ModuleType::LadderFilter => Self::Module(Box::new(legacy::LadderFilter::new())),
+            ModuleType::FormantFilter => Self::Module(Box::new(legacy::FormantFilter::new())),
+            ModuleType::BodyResonance => Self::Module(Box::new(legacy::BodyResonance::new())),
+            ModuleType::EnvelopeFollower => Self::Module(Box::new(legacy::EnvelopeFollower::new())),
+            ModuleType::DriftGenerator => Self::Module(Box::new(legacy::DriftGenerator::new())),
             ModuleType::Amplifier => Self::Module(Box::new(legacy::Amplifier::new())),
             ModuleType::AudioInput => Self::Module(Box::new(legacy::AudioInput::new())),
             ModuleType::Envelope => Self::Module(Box::new(legacy::Envelope::new())),

@@ -553,6 +553,77 @@ fn read(configuration: &NodeDefinition) -> Vec<Param> {
             Param::Vocoder(VocoderParam::WindowSize(x.window_size.as_milliseconds())),
             Param::Vocoder(VocoderParam::Mix(x.mix.as_normalized())),
         ],
+        NodeDefinition::SubOscillator(x) => vec![
+            Param::SubOsc(SubOscParam::Waveform(x.waveform)),
+            Param::SubOsc(SubOscParam::Octave(x.octave)),
+            Param::SubOsc(SubOscParam::Level(x.level.as_gain())),
+            Param::SubOsc(SubOscParam::GlideTime(x.glide_time.as_seconds())),
+        ],
+        NodeDefinition::AdditiveOsc(x) => vec![
+            Param::AdditiveOsc(AdditiveParam::Tilt(x.tilt.as_normalized())),
+            Param::AdditiveOsc(AdditiveParam::OddEven(x.odd_even.as_normalized())),
+            Param::AdditiveOsc(AdditiveParam::Brightness(x.brightness.as_normalized())),
+            Param::AdditiveOsc(AdditiveParam::Stretch(x.stretch.as_normalized())),
+            Param::AdditiveOsc(AdditiveParam::Randomize(x.randomize.as_normalized())),
+            Param::AdditiveOsc(AdditiveParam::Level(x.level.as_normalized())),
+            Param::AdditiveOsc(AdditiveParam::GlideTime(x.glide_time.as_seconds())),
+        ],
+        NodeDefinition::AmFormant(x) => vec![
+            Param::AmFormant(AmFormantParam::Vowel(x.vowel.as_normalized())),
+            Param::AmFormant(AmFormantParam::CarrierRatio(
+                x.carrier_ratio.as_normalized(),
+            )),
+            Param::AmFormant(AmFormantParam::Depth(x.depth.as_normalized())),
+            Param::AmFormant(AmFormantParam::Level(x.level.as_normalized())),
+        ],
+        NodeDefinition::MechanicalNoise(x) => vec![
+            Param::MechanicalNoise(MechanicalNoiseParam::NoiseType(x.noise_type)),
+            Param::MechanicalNoise(MechanicalNoiseParam::Duration(x.duration.as_milliseconds())),
+            Param::MechanicalNoise(MechanicalNoiseParam::Cutoff(x.cutoff.as_hertz())),
+            Param::MechanicalNoise(MechanicalNoiseParam::VelocitySens(
+                x.vel_sens.as_normalized(),
+            )),
+            Param::MechanicalNoise(MechanicalNoiseParam::Level(x.level.as_gain())),
+        ],
+        NodeDefinition::RingMod(x) => vec![
+            Param::RingMod(RingModParam::CarrierFreq(x.carrier_freq.as_hertz())),
+            Param::RingMod(RingModParam::CarrierWaveform(x.carrier_wave)),
+            Param::RingMod(RingModParam::Mix(x.mix.as_normalized())),
+            Param::RingMod(RingModParam::FreqRatio(x.freq_ratio.as_normalized())),
+            Param::RingMod(RingModParam::TrackKeyboard(x.key_track.as_normalized())),
+        ],
+        NodeDefinition::LadderFilter(x) => vec![
+            Param::Filter(FilterParam::Cutoff(x.cutoff.as_hertz())),
+            Param::Filter(FilterParam::Resonance(x.resonance.as_normalized())),
+            Param::Filter(FilterParam::Drive(x.drive.as_gain())),
+        ],
+        NodeDefinition::FormantFilter(x) => vec![
+            Param::FormantFilter(FormantFilterParam::Vowel(x.vowel.as_normalized())),
+            Param::FormantFilter(FormantFilterParam::Cutoff(x.cutoff.as_hertz())),
+            Param::FormantFilter(FormantFilterParam::Resonance(x.resonance.as_normalized())),
+            Param::FormantFilter(FormantFilterParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::BodyResonance(x) => vec![
+            Param::BodyResonance(BodyResonanceParam::Frequency(x.freq.as_hertz())),
+            Param::BodyResonance(BodyResonanceParam::Resonance(x.resonance.as_normalized())),
+            Param::BodyResonance(BodyResonanceParam::Size(x.size.as_normalized())),
+            Param::BodyResonance(BodyResonanceParam::Brightness(x.bright.as_normalized())),
+            Param::BodyResonance(BodyResonanceParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::EnvelopeFollower(x) => vec![
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Attack(x.attack.as_milliseconds())),
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Release(x.release.as_milliseconds())),
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Sensitivity(
+                x.sensitivity.as_normalized(),
+            )),
+        ],
+        NodeDefinition::DriftGenerator(x) => vec![
+            Param::DriftGenerator(DriftGeneratorParam::Rate(x.rate.as_hertz())),
+            Param::DriftGenerator(DriftGeneratorParam::Depth(x.depth.as_normalized())),
+            Param::DriftGenerator(DriftGeneratorParam::Smoothness(
+                x.smoothness.as_normalized(),
+            )),
+        ],
         NodeDefinition::MidSide(v) => vec![
             Param::MidSide(MidSideParam::Width(v.width.as_normalized())),
             Param::MidSide(MidSideParam::MidGain(v.mid_gain.as_decibels())),
@@ -681,6 +752,7 @@ fn canonical_zero(parameter: Param) -> Param {
         | Param::ReverseGateReverb(ReverseGateReverbParam::Threshold(_))
         | Param::ShimmerReverb(ShimmerReverbParam::PreDelay(_))
         | Param::ShimmerReverb(ShimmerReverbParam::PitchSemitones(_))
+        | Param::SubOsc(SubOscParam::Level(_))
         | Param::MidSide(MidSideParam::MidGain(_) | MidSideParam::SideGain(_))
         | Param::Phaser(PhaserParam::Feedback(_))
         | Param::Flanger(FlangerParam::Feedback(_))
@@ -783,7 +855,15 @@ fn live_oracle_catalogue_covers_every_retained_reference_free_kind() {
         .collect();
     let actual: std::collections::BTreeSet<_> = KINDS
         .into_iter()
-        .map(|kind| Legacy::new(kind).descriptor().type_id.as_str().to_owned())
+        .map(|kind| {
+            let descriptor = Legacy::new(kind).descriptor();
+            if kind == ModuleType::SubOscillator {
+                assert_eq!(descriptor.type_id.as_str(), "sub_osc");
+                "sub_oscillator".to_owned()
+            } else {
+                descriptor.type_id.as_str().to_owned()
+            }
+        })
         .collect();
     assert_eq!(actual, expected);
 }
@@ -942,7 +1022,7 @@ fn incomplete_duplicate_foreign_alias_and_reference_bearing_inputs_refuse_atomic
         ModuleType::ModMatrix,
         ModuleType::Script,
         ModuleType::AudioScript,
-        ModuleType::AdditiveOsc,
+        ModuleType::ChaoticOsc,
     ] {
         assert!(matches!(
             convert_native_parameters(owner(), kind, &[]),

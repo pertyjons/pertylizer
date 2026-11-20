@@ -252,13 +252,13 @@ fn competing_memberships_are_removed_everywhere_without_source_order_winner() {
 }
 #[test]
 fn duplicate_exposures_wrong_directions_missing_members_and_omitted_nodes_keep_valid_siblings() {
-    let body = format!("{}-1", ModuleType::BodyResonance.prefix());
-    let mut source = group(json!(3), json!(["amp-1", body, "unknown-1", false]));
+    let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
+    let mut source = group(json!(3), json!(["amp-1", source_only, "unknown-1", false]));
     source["exposed_outputs"] = json!([
         port("one", "amp-1", "left"),
         port("two", "amp-1", "out_l"),
         port("wrong", "amp-1", "in"),
-        port("source only", &body, "out"),
+        port("source only", &source_only, "out"),
         port("not member", "osc-2", "out"),
         port("kept", "amp-1", "out_r")
     ]);
@@ -267,7 +267,7 @@ fn duplicate_exposures_wrong_directions_missing_members_and_omitted_nodes_keep_v
         json!([
             node("amp-1", ModuleType::Amplifier),
             node("osc-2", ModuleType::Oscillator),
-            node(&body, ModuleType::BodyResonance)
+            node(&source_only, ModuleType::Fooglers)
         ]),
     );
     let (f, converted) = convert(f, &parts, limits());

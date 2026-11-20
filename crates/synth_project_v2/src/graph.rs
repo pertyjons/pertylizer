@@ -107,6 +107,16 @@ pub enum NodeDefinition {
     GranularFx(crate::native::GranularFxDefinition),
     ShimmerReverb(crate::native::ShimmerReverbDefinition),
     Vocoder(crate::native::VocoderDefinition),
+    SubOscillator(crate::native::SubOscillatorDefinition),
+    AdditiveOsc(crate::native::AdditiveOscDefinition),
+    AmFormant(crate::native::AmFormantDefinition),
+    MechanicalNoise(crate::native::MechanicalNoiseDefinition),
+    RingMod(crate::native::RingModDefinition),
+    LadderFilter(crate::native::LadderFilterDefinition),
+    FormantFilter(crate::native::FormantFilterDefinition),
+    BodyResonance(crate::native::BodyResonanceDefinition),
+    EnvelopeFollower(crate::native::EnvelopeFollowerDefinition),
+    DriftGenerator(crate::native::DriftGeneratorDefinition),
     MidSide(crate::native::MidSideDefinition),
     TiltEq(crate::native::TiltEqDefinition),
     Distortion(crate::native::DistortionDefinition),
@@ -251,6 +261,16 @@ impl NodeDefinition {
             | NodeDefinition::GranularFx(_)
             | NodeDefinition::ShimmerReverb(_)
             | NodeDefinition::Vocoder(_)
+            | NodeDefinition::SubOscillator(_)
+            | NodeDefinition::AdditiveOsc(_)
+            | NodeDefinition::AmFormant(_)
+            | NodeDefinition::MechanicalNoise(_)
+            | NodeDefinition::RingMod(_)
+            | NodeDefinition::LadderFilter(_)
+            | NodeDefinition::FormantFilter(_)
+            | NodeDefinition::BodyResonance(_)
+            | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::DriftGenerator(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -309,6 +329,16 @@ impl NodeDefinition {
             | Self::GranularFx(_)
             | Self::ShimmerReverb(_)
             | Self::Vocoder(_)
+            | Self::SubOscillator(_)
+            | Self::AdditiveOsc(_)
+            | Self::AmFormant(_)
+            | Self::MechanicalNoise(_)
+            | Self::RingMod(_)
+            | Self::LadderFilter(_)
+            | Self::FormantFilter(_)
+            | Self::BodyResonance(_)
+            | Self::EnvelopeFollower(_)
+            | Self::DriftGenerator(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)
@@ -358,6 +388,16 @@ impl NodeDefinition {
             | Self::GranularFx(_)
             | Self::ShimmerReverb(_)
             | Self::Vocoder(_)
+            | Self::SubOscillator(_)
+            | Self::AdditiveOsc(_)
+            | Self::AmFormant(_)
+            | Self::MechanicalNoise(_)
+            | Self::RingMod(_)
+            | Self::LadderFilter(_)
+            | Self::FormantFilter(_)
+            | Self::BodyResonance(_)
+            | Self::EnvelopeFollower(_)
+            | Self::DriftGenerator(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)

@@ -327,7 +327,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 56] = [
+    const DECLARED: [(&str, &str); 66] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -355,6 +355,16 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("GranularFx { .. }", "GRANULAR_FX"),
         ("ShimmerReverb { .. }", "SHIMMER_REVERB"),
         ("Vocoder { .. }", "VOCODER"),
+        ("BodyResonance { .. }", "BODY_RESONANCE"),
+        ("LadderFilter { .. }", "LADDER_FILTER"),
+        ("FormantFilter { .. }", "FORMANT_FILTER"),
+        ("DriftGenerator { .. }", "DRIFT_GENERATOR"),
+        ("SubOscillator { .. }", "SUB_OSCILLATOR"),
+        ("AdditiveOsc { .. }", "ADDITIVE_OSC"),
+        ("AmFormant { .. }", "AM_FORMANT"),
+        ("RingMod { .. }", "RING_MOD"),
+        ("MechanicalNoise { .. }", "MECHANICAL_NOISE"),
+        ("EnvelopeFollower { .. }", "ENVELOPE_FOLLOWER"),
         ("MidSide { .. }", "MID_SIDE"),
         ("TiltEq { .. }", "TILT_EQ"),
         ("HardClamp", "HARD_CLAMP"),
@@ -432,7 +442,11 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         let mut seen = 0;
         for (index, line) in production.lines().enumerate() {
             let trimmed = line.trim();
-            if trimmed.starts_with("//") || !trimmed.contains(&variant) {
+            let mentions_variant = trimmed.match_indices(&variant).any(|(start, _)| {
+                !trimmed[start + variant.len()..]
+                    .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+            });
+            if trimmed.starts_with("//") || !mentions_variant {
                 continue;
             }
             seen += 1;
@@ -718,6 +732,91 @@ fn discovery_and_validation_describe_the_same_ports() {
                     mix: synth_core::NormalizedValue::new(1.0),
                 },
             },
+            NodeKindId::BodyResonance => IrNodeKind::BodyResonance {
+                settings: synth_engine_v2::voice::BodyResonanceSettings {
+                    freq: synth_core::Hertz::new(200.0),
+                    resonance: synth_core::NormalizedValue::new(0.5),
+                    size: synth_core::NormalizedValue::new(0.5),
+                    bright: synth_core::NormalizedValue::new(0.5),
+                    mix: synth_core::NormalizedValue::new(0.3),
+                },
+            },
+            NodeKindId::LadderFilter => IrNodeKind::LadderFilter {
+                settings: synth_engine_v2::voice::LadderFilterSettings {
+                    cutoff: synth_core::Hertz::new(1000.0),
+                    resonance: synth_core::NormalizedValue::new(0.0),
+                    drive: synth_core::Gain::new(1.0),
+                },
+            },
+            NodeKindId::FormantFilter => IrNodeKind::FormantFilter {
+                settings: synth_engine_v2::voice::FormantFilterSettings {
+                    vowel: synth_core::NormalizedValue::new(0.0),
+                    cutoff: synth_core::Hertz::new(1000.0),
+                    resonance: synth_core::NormalizedValue::new(0.5),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            NodeKindId::DriftGenerator => IrNodeKind::DriftGenerator {
+                settings: synth_engine_v2::voice::DriftGeneratorSettings {
+                    seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
+                    rate: synth_core::Hertz::new(0.2),
+                    depth: synth_core::NormalizedValue::new(0.5),
+                    smoothness: synth_core::NormalizedValue::new(0.7),
+                },
+            },
+            NodeKindId::SubOscillator => IrNodeKind::SubOscillator {
+                settings: synth_engine_v2::voice::SubOscillatorSettings {
+                    waveform: synth_core::SubOscWaveform::Square,
+                    octave: synth_core::SubOscOctave::MinusOne,
+                    level: synth_core::Gain::new(0.5),
+                    glide_time: synth_core::Seconds::new(0.0),
+                },
+            },
+            NodeKindId::AdditiveOsc => IrNodeKind::AdditiveOsc {
+                settings: synth_engine_v2::voice::AdditiveOscSettings {
+                    tilt: synth_core::NormalizedValue::new(0.5),
+                    odd_even: synth_core::NormalizedValue::new(0.5),
+                    brightness: synth_core::NormalizedValue::new(0.7),
+                    stretch: synth_core::NormalizedValue::new(0.0),
+                    randomize: synth_core::NormalizedValue::new(0.1),
+                    level: synth_core::NormalizedValue::new(1.0),
+                    glide_time: synth_core::Seconds::new(0.0),
+                },
+            },
+            NodeKindId::AmFormant => IrNodeKind::AmFormant {
+                settings: synth_engine_v2::voice::AmFormantSettings {
+                    vowel: synth_core::NormalizedValue::new(0.0),
+                    carrier_ratio: synth_core::NormalizedValue::new(0.5),
+                    depth: synth_core::NormalizedValue::new(0.8),
+                    level: synth_core::NormalizedValue::new(0.8),
+                },
+            },
+            NodeKindId::RingMod => IrNodeKind::RingMod {
+                settings: synth_engine_v2::voice::RingModSettings {
+                    carrier_freq: synth_core::Hertz::new(440.0),
+                    carrier_wave: synth_core::Waveform::Sine,
+                    mix: synth_core::NormalizedValue::new(0.5),
+                    freq_ratio: synth_core::NormalizedValue::new(0.5),
+                    key_track: synth_core::NormalizedValue::new(0.0),
+                },
+            },
+            NodeKindId::MechanicalNoise => IrNodeKind::MechanicalNoise {
+                settings: synth_engine_v2::voice::MechanicalNoiseSettings {
+                    seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
+                    noise_type: synth_core::MechanicalNoiseType::KeyDown,
+                    duration: synth_core::Milliseconds::new(10.0),
+                    cutoff: synth_core::Hertz::new(3000.0),
+                    vel_sens: synth_core::NormalizedValue::new(0.5),
+                    level: synth_core::Gain::new(0.1),
+                },
+            },
+            NodeKindId::EnvelopeFollower => IrNodeKind::EnvelopeFollower {
+                settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
+                    attack: synth_core::Milliseconds::new(5.0),
+                    release: synth_core::Milliseconds::new(50.0),
+                    sensitivity: synth_core::NormalizedValue::new(0.5),
+                },
+            },
             NodeKindId::MidSide => IrNodeKind::MidSide {
                 width: synth_engine_v2::quantities::NormalizedLevel::FULL,
                 mid_gain: synth_engine_v2::quantities::GainFactor::UNITY,
@@ -835,7 +934,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        64,
+        74,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

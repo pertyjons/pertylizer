@@ -10,29 +10,99 @@
   "qualification": "field_addresses_only",
   "modules": {
     "additive_osc": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "brightness",
-        "glide_time",
-        "level",
-        "odd_even",
-        "randomize",
-        "stretch",
-        "tilt"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "additive_osc",
+      "parameters": {
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "odd_even": {
+          "role": "value",
+          "targets": [
+            "/odd_even"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "randomize": {
+          "role": "value",
+          "targets": [
+            "/randomize"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "stretch": {
+          "role": "value",
+          "targets": [
+            "/stretch"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored AdditiveOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "am_formant": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "carrier_ratio",
-        "depth",
-        "level",
-        "vowel"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "am_formant",
+      "parameters": {
+        "carrier_ratio": {
+          "role": "value",
+          "targets": [
+            "/carrier_ratio"
+          ],
+          "note": "Authored AmFormant parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored AmFormant parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored AmFormant parameter."
+        },
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored AmFormant parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "amplifier": {
       "disposition": "retained",
@@ -157,16 +227,48 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "body_resonance": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "bright",
-        "freq",
-        "mix",
-        "resonance",
-        "size"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "body_resonance",
+      "parameters": {
+        "bright": {
+          "role": "value",
+          "targets": [
+            "/bright"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "freq": {
+          "role": "value",
+          "targets": [
+            "/freq"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Authored BodyResonance parameter."
+        },
+        "size": {
+          "role": "value",
+          "targets": [
+            "/size"
+          ],
+          "note": "Authored BodyResonance parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "chaotic_osc": {
       "disposition": "deferred",
@@ -449,14 +551,34 @@
       "outside_static_keys": []
     },
     "drift_generator": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "depth",
-        "rate",
-        "smoothness"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "drift_generator",
+      "parameters": {
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored DriftGenerator parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored DriftGenerator parameter."
+        },
+        "smoothness": {
+          "role": "value",
+          "targets": [
+            "/smoothness"
+          ],
+          "note": "Authored DriftGenerator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "ensemble_chorus": {
       "disposition": "retained",
@@ -596,14 +718,34 @@
       "outside_static_keys": []
     },
     "envelope_follower": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "attack",
-        "release",
-        "sensitivity"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "envelope_follower",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Authored EnvelopeFollower parameter."
+        },
+        "release": {
+          "role": "value",
+          "targets": [
+            "/release"
+          ],
+          "note": "Authored EnvelopeFollower parameter."
+        },
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored EnvelopeFollower parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "eq": {
       "disposition": "retained",
@@ -828,15 +970,41 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "formant_filter": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "cutoff",
-        "mix",
-        "resonance",
-        "vowel"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "formant_filter",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Authored FormantFilter parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored FormantFilter parameter."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Authored FormantFilter parameter."
+        },
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored FormantFilter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "fractal_osc": {
       "disposition": "deferred",
@@ -1008,14 +1176,34 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "ladder_filter": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "cutoff",
-        "drive",
-        "resonance"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "ladder_filter",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Authored LadderFilter parameter."
+        },
+        "drive": {
+          "role": "value",
+          "targets": [
+            "/drive"
+          ],
+          "note": "Authored LadderFilter parameter."
+        },
+        "resonance": {
+          "role": "value",
+          "targets": [
+            "/resonance"
+          ],
+          "note": "Authored LadderFilter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "level_meter": {
       "disposition": "observation",
@@ -1143,16 +1331,48 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "mechanical_noise": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "cutoff",
-        "duration",
-        "level",
-        "type",
-        "vel_sens"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "mechanical_noise",
+      "parameters": {
+        "cutoff": {
+          "role": "value",
+          "targets": [
+            "/cutoff"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "duration": {
+          "role": "value",
+          "targets": [
+            "/duration"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "type": {
+          "role": "value",
+          "targets": [
+            "/noise_type"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        },
+        "vel_sens": {
+          "role": "value",
+          "targets": [
+            "/vel_sens"
+          ],
+          "note": "Authored MechanicalNoise parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "mid_side": {
       "disposition": "retained",
@@ -2624,16 +2844,48 @@
       "outside_static_keys": []
     },
     "ring_mod": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "carrier_freq",
-        "carrier_wave",
-        "freq_ratio",
-        "key_track",
-        "mix"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "ring_mod",
+      "parameters": {
+        "carrier_freq": {
+          "role": "value",
+          "targets": [
+            "/carrier_freq"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "carrier_wave": {
+          "role": "value",
+          "targets": [
+            "/carrier_wave"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "freq_ratio": {
+          "role": "value",
+          "targets": [
+            "/freq_ratio"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "key_track": {
+          "role": "value",
+          "targets": [
+            "/key_track"
+          ],
+          "note": "Authored RingMod parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored RingMod parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "sampler": {
       "disposition": "retained",
@@ -2959,15 +3211,41 @@
       "outside_static_keys": []
     },
     "sub_oscillator": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "glide_time",
-        "level",
-        "octave",
-        "waveform"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "sub_oscillator",
+      "parameters": {
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored SubOscillator parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored SubOscillator parameter."
+        },
+        "octave": {
+          "role": "value",
+          "targets": [
+            "/octave"
+          ],
+          "note": "Authored SubOscillator parameter."
+        },
+        "waveform": {
+          "role": "value",
+          "targets": [
+            "/waveform"
+          ],
+          "note": "Authored SubOscillator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "tilt_eq": {
       "disposition": "retained",

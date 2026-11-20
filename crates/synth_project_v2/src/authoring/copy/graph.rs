@@ -199,6 +199,34 @@ pub(super) fn node_definition(
             NodeDefinition::ShimmerReverb(definition.copy_authoring())
         }
         NodeDefinition::Vocoder(definition) => NodeDefinition::Vocoder(definition.copy_authoring()),
+        NodeDefinition::SubOscillator(definition) => {
+            NodeDefinition::SubOscillator(definition.copy_authoring())
+        }
+        NodeDefinition::AdditiveOsc(definition) => {
+            NodeDefinition::AdditiveOsc(definition.copy_authoring())
+        }
+        NodeDefinition::AmFormant(definition) => {
+            NodeDefinition::AmFormant(definition.copy_authoring())
+        }
+        NodeDefinition::MechanicalNoise(definition) => {
+            NodeDefinition::MechanicalNoise(definition.copy_authoring())
+        }
+        NodeDefinition::RingMod(definition) => NodeDefinition::RingMod(definition.copy_authoring()),
+        NodeDefinition::LadderFilter(definition) => {
+            NodeDefinition::LadderFilter(definition.copy_authoring())
+        }
+        NodeDefinition::FormantFilter(definition) => {
+            NodeDefinition::FormantFilter(definition.copy_authoring())
+        }
+        NodeDefinition::BodyResonance(definition) => {
+            NodeDefinition::BodyResonance(definition.copy_authoring())
+        }
+        NodeDefinition::EnvelopeFollower(definition) => {
+            NodeDefinition::EnvelopeFollower(definition.copy_authoring())
+        }
+        NodeDefinition::DriftGenerator(definition) => {
+            NodeDefinition::DriftGenerator(definition.copy_authoring())
+        }
         NodeDefinition::MidSide(definition) => NodeDefinition::MidSide(definition.copy_authoring()),
         NodeDefinition::TiltEq(definition) => NodeDefinition::TiltEq(definition.copy_authoring()),
         NodeDefinition::Distortion(definition) => {

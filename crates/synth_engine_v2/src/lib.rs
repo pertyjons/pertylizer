@@ -132,6 +132,7 @@ pub mod time;
 pub mod transport;
 pub mod tuning;
 pub mod validate;
+pub mod voice;
 
 #[cfg(test)]
 #[path = "tests/render_allocation.rs"]

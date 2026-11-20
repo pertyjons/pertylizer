@@ -90,6 +90,29 @@ rejection. Recovery cache qualification remains separate from this envelope.
      `shimmer` and `mix`.
    * `vocoder` stores `order`, `window_size` (5–50 ms) and `mix`. The analysis uses the whole number of samples in that
      duration at the rendering rate, bounded to 64–2048 samples as in V1.
+   The voice module amendment adds ten closed node variants. Their required fields are listed below.
+   * `sub_oscillator` stores `waveform`, `octave`, `level`, `glide_time`.
+   * `additive_osc` stores `tilt`, `odd_even`, `brightness`, `stretch`, `randomize`, `level`, `glide_time`.
+   * `am_formant` stores `vowel`, `carrier_ratio`, `depth`, `level`.
+   * `mechanical_noise` stores `noise_type`, `duration`, `cutoff`, `vel_sens`, `level`.
+   * `ring_mod` stores `carrier_freq`, `carrier_wave`, `mix`, `freq_ratio`, `key_track`.
+   * `ladder_filter` stores `cutoff`, `resonance`, `drive`.
+   * `formant_filter` stores `vowel`, `cutoff`, `resonance`, `mix`.
+   * `body_resonance` stores `freq`, `resonance`, `size`, `bright`, `mix`.
+   * `envelope_follower` stores `attack`, `release`, `sensitivity`.
+   * `drift_generator` stores `rate`, `depth`, `smoothness`.
+   Control amounts are unit values (0–1) unless specified below. Bounds are inclusive.
+   Sub waveform tokens are Sine, Triangle, Sawtooth, Square, Pulse25 and DsfSaw.
+   Sub octave is MinusOne or MinusTwo. Sub level spans 0–1 and preserves signed zero.
+   Per-oscillator glide is nonnegative seconds. Mechanical noise types are KeyDown, KeyUp, Pedal and Hammer.
+   Mechanical duration is nonnegative milliseconds. Mechanical cutoff and body frequency are nonnegative Hz.
+   Mechanical level and ladder drive are finite signed gains. Mechanical duration, cutoff and level, body frequency,
+   ladder drive and both glide fields canonicalize zero.
+   Ring carrier frequency spans 0.1–20000 Hz.
+   Its waveform tokens are Sine, Triangle, Sawtooth, Square, Pulse and DsfSaw.
+   Ladder cutoff spans 20–20000 Hz and formant cutoff 200–5000 Hz. Follower attack spans 0.1–100 ms,
+   release 1–1000 ms and drift rate 0.01–5 Hz. These bounded domains check decimal limits before binary32 rounding.
+   The V1 descriptor ID for the native `sub_oscillator` is `sub_osc`.
    Earlier readers reject unknown variants.
    Existing node encodings keep their meaning. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly

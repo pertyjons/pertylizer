@@ -32,7 +32,7 @@ maintainer-answer paragraphs record the selected scope and remaining work.
 | 0B-04 | Atomic canonical mutations and one revisioned operation result; explicitly non-atomic bulk work uses separate item results | Operation-result acceptance, then 10B; ADR-0035 | Direction approved 2026-10-21; initial contract/disposition reconciliation recorded below |
 | 0B-05 | Preserve authored layout, groups, analyzer intent and focus; retain the approved keyboard-octave and solo classifications | State-contract acceptance, then 10A/11; ADR-0013/0018 | Approved 2026-10-21; initial contract/disposition reconciliation recorded below |
 | 0B-06 | Keep source, instrument and channel distinct; do not use track order as their identity | 10A; ADR-0034 | Direction approved 2026-10-21; initial contract/disposition reconciliation recorded below |
-| 0B-07 | Migrate musical capabilities deliberately; approve a named initial catalog instead of requiring every V1 implementation | Capability dispositions before 0B exit; then 10A/10D | 22/4/49 approved 2026-10-21; [Tilt EQ](#tilt-eq-scope-amendment), [Mid/Side](#midside-scope-amendment), [five stereo inserts](#five-stereo-insert-amendment) and [nine stereo inserts](#nine-stereo-insert-amendment) update the selection to 38/4/33 |
+| 0B-07 | Migrate musical capabilities deliberately; approve a named initial catalog instead of requiring every V1 implementation | Capability dispositions before 0B exit; then 10A/10D | 22/4/49 approved 2026-10-21; [Tilt EQ](#tilt-eq-scope-amendment), [Mid/Side](#midside-scope-amendment), [five stereo inserts](#five-stereo-insert-amendment), [nine stereo inserts](#nine-stereo-insert-amendment) and [ten voice modules](#ten-voice-module-amendment) update the selection to 48/4/23 |
 | 0B-08 | One Note Grid model; legacy processor racks enter through explicit conversion only | 10A; P07-R001 | Approved 2026-10-21; model and conversion qualification pending |
 | 0B-09 | Replace broad engine exports and command batches with a small Application facade; omit the unused multi-client engine hub | 10E; ADR-0030/0039 | Audited API replacement direction approved 2026-10-21; initial contract/disposition reconciliation recorded below |
 | 0B-10 | Keep OSC/visualizer telemetry consumers behind one observation facade; decide retained control protocols explicitly | 10E; ADR-0027/0029/0030 | Shared observation direction approved 2026-10-21; exact OSC scope and protocol changes pending |
@@ -277,11 +277,24 @@ The maintainer approved nine further musical capabilities and their additive V3 
 The converted effects are Transient Shaper, Crossover Splitter, Frequency Shifter, Modal Resonator, BBD Delay,
 Reverse Gate Reverb, Granular FX, Shimmer Reverb and Vocoder.
 
+#### Ten voice module amendment
+
+The maintainer approved ten voice-module conversions and their new V3 variants on 2026-11-20.
+They cover pitched and percussive sources, filters, ring modulation and modulation signals.
+Native drift and mechanical noise derive their random streams from native node and voice identity.
+Converted V1 instances can consequently start with a different random sequence. Core voice resets restore the
+initial random stream, while the V1 drift generator continues its random stream across a reset. Per-oscillator glide
+is preserved on disk; the bounded host reports nonzero per-oscillator glide as unsupported.
+AM Formant samples vowel CV at the beginning of each processing block. Formant Filter accumulates vowel CV
+within the block and restores the authored vowel for the next block. Import reports the block-size sensitivity
+when either vowel input is connected.
+See the [readiness matrix](inventories/module-readiness.md) for execution coverage.
+
 | Selected disposition | Exact V1 ModuleType members | Consequence |
 |---|---|---|
-| Migrate capability (38) | `Amplifier`, `AudioInput`, `AudioScript`, `BbdDelay`, `Chorus`, `Compressor`, `CrossoverSplitter`, `Delay`, `Distortion`, `EnsembleChorus`, `Envelope`, `Eq`, `Filter`, `Flanger`, `FrequencyShifter`, `GranularFx`, `Lfo`, `Limiter`, `MidSide`, `Mixer`, `ModMatrix`, `ModalResonator`, `Mseg`, `Noise`, `Oscillator`, `Phaser`, `Reverb`, `ReverseGateReverb`, `Sampler`, `Script`, `ShimmerReverb`, `StereoOutput`, `TiltEq`, `TransientShaper`, `Univibe`, `Vocoder`, `Waveshaper`, `WavetableOsc` | Retain this synthesis/sampling/input/modulation/effect scope through declared native V2 nodes; qualify all accepted laws before supporting it |
+| Migrate capability (48) | `AdditiveOsc`, `AmFormant`, `Amplifier`, `AudioInput`, `AudioScript`, `BbdDelay`, `BodyResonance`, `Chorus`, `Compressor`, `CrossoverSplitter`, `Delay`, `Distortion`, `DriftGenerator`, `EnsembleChorus`, `Envelope`, `EnvelopeFollower`, `Eq`, `Filter`, `Flanger`, `FormantFilter`, `FrequencyShifter`, `GranularFx`, `LadderFilter`, `Lfo`, `Limiter`, `MechanicalNoise`, `MidSide`, `Mixer`, `ModMatrix`, `ModalResonator`, `Mseg`, `Noise`, `Oscillator`, `Phaser`, `Reverb`, `ReverseGateReverb`, `RingMod`, `Sampler`, `Script`, `ShimmerReverb`, `StereoOutput`, `SubOscillator`, `TiltEq`, `TransientShaper`, `Univibe`, `Vocoder`, `Waveshaper`, `WavetableOsc` | Retain this synthesis/sampling/input/modulation/effect scope through declared native V2 nodes; qualify all accepted laws before supporting it |
 | Replace observation implementation (4) | `LevelMeter`, `Oscilloscope`, `SignalMonitor`, `SpectrumAnalyzer` | Retain useful authored analyzer/monitor intent through taps/workers; do not keep a second engine mirror or promise the same node/wire representation |
-| Defer from initial product (33) | `AdditiveOsc`, `AmFormant`, `BeatDetector`, `BodyResonance`, `ChaoticOsc`, `Convolver`, `DriftGenerator`, `EnvelopeFollower`, `Euclidean`, `Fof`, `Fooglers`, `FormantFilter`, `FractalOsc`, `GranularOsc`, `KeyboardPanner`, `KineticModulator`, `LaSynth`, `LadderFilter`, `MathOscillator`, `MechanicalNoise`, `PadSynth`, `PhaseVocoder`, `PitchTracker`, `RandomGates`, `RingMod`, `SidOscillator`, `SpatialPanner`, `SpectralBlur`, `SubOscillator`, `TuringMachine`, `VectorMixer`, `VocalTract`, `VoiceSynth` | Explicit functionality reduction; projects requiring these receive named conversion refusal; no partial successful import |
+| Defer from initial product (23) | `BeatDetector`, `ChaoticOsc`, `Convolver`, `Euclidean`, `Fof`, `Fooglers`, `FractalOsc`, `GranularOsc`, `KeyboardPanner`, `KineticModulator`, `LaSynth`, `MathOscillator`, `PadSynth`, `PhaseVocoder`, `PitchTracker`, `RandomGates`, `SidOscillator`, `SpatialPanner`, `SpectralBlur`, `TuringMachine`, `VectorMixer`, `VocalTract`, `VoiceSynth` | Explicit functionality reduction; projects requiring these receive named conversion refusal; no partial successful import |
 
 Keep original preset/example sources as developer conversion/refusal fixtures.
 For production content, ship only explicitly selected patches/templates/examples
@@ -291,13 +304,13 @@ removing test corpus inputs or declare any of the 80 programmatic content items
 converted. The catalog source audit names each candidate and its direct module
 references; a helper reference is not a complete dependency or fidelity proof.
 
-The October selection was 22/4/49. The amended selection is 38/4/33. The ledger's catalog rows still
+The October selection was 22/4/49. The amended selection is 48/4/23. The ledger's catalog rows still
 require reconciliation with that selection. Import/export
 and content selections still need their explicit lists before the relevant
 consumer is enabled. **Remaining concrete selection:** approve shipping
 patch/template and import/export lists against the refreshed census; reconcile
 the approved module scope with the ledger.
-The 33 remaining excluded module types have disposition `Defer`; name their first future
+The 23 remaining excluded module types have disposition `Defer`; name their first future
 consumers. Existing experimental lowerer support is evidence of a subset, not a
 complete recommended product catalog.
 

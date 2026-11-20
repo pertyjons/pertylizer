@@ -530,6 +530,13 @@ fn primary_value(
             serde_json::from_str(&format!("{scalar:.0}"))?
         } else if matches!(
             typed_request,
+            Param::DriftGenerator(synth_core::DriftGeneratorParam::Rate(_))
+        ) {
+            serde_json::to_value(crate::native::DriftHertzToken(synth_core::Hertz::new(
+                scalar,
+            )))?
+        } else if matches!(
+            typed_request,
             Param::BbdDelay(synth_core::BbdDelayParam::Time(_))
         ) {
             serde_json::to_value(crate::native::BbdSecondsToken(synth_core::Seconds::new(

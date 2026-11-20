@@ -92,14 +92,14 @@ fn duplicate_voice_declarations_replace_descriptors_but_skipped_observations_do_
 }
 #[test]
 fn source_only_nodes_and_original_cable_order_decide_the_rejected_cycle_and_mono_sink() {
-    let body = format!("{}-1", ModuleType::BodyResonance.prefix());
+    let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
     let nodes = json!([
         node("amp-1", ModuleType::Amplifier),
-        node(&body, ModuleType::BodyResonance),
+        node(&source_only, ModuleType::Fooglers),
         node("amp-3", ModuleType::Amplifier)
     ]);
-    let ab = json!({"from":["amp-1","out"],"to":[body,"in"]});
-    let bc = json!({"from":[body,"out"],"to":["amp-3","in"]});
+    let ab = json!({"from":["amp-1","out"],"to":[source_only,"in"]});
+    let bc = json!({"from":[source_only,"out"],"to":["amp-3","in"]});
     let ca = json!({"from":["amp-3","out"],"to":["amp-1","in"]});
     let result = analyze(source(nodes.clone(), json!([ab, bc, ca])));
     assert_eq!(result.connections().len(), 2);
@@ -109,7 +109,7 @@ fn source_only_nodes_and_original_cable_order_decide_the_rejected_cycle_and_mono
     );
     assert_eq!(
         result.processing_order(),
-        [address("amp-1"), address(&body), address("amp-3")]
+        [address("amp-1"), address(&source_only), address("amp-3")]
     );
     let reversed = analyze(source(nodes, json!([ca, bc, ab])));
     assert_eq!(

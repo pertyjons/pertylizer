@@ -1022,6 +1022,9 @@ impl PreparedRenderer {
                 )
             {
                 *state = NodeState::initial(prepared);
+                if let crate::plan::NodeRole::Local(instance) = step.role() {
+                    state.initialize_noise_instance(prepared, instance);
+                }
                 if let (
                     crate::node::kernels::PreparedNode::Script { seed: initial, .. },
                     NodeState::Script {

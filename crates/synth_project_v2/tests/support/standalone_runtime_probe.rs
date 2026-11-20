@@ -123,6 +123,20 @@ fn nodes(
 /// Import, host, resource, binding, identity and capacity faults never enter it.
 fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
     match definition {
+        NodeDefinition::SubOscillator(v) => {
+            field == "glide_time" && v.glide_time.as_seconds().as_f32() != 0.0
+        }
+        NodeDefinition::AdditiveOsc(v) => {
+            field == "glide_time" && v.glide_time.as_seconds().as_f32() != 0.0
+        }
+        NodeDefinition::AmFormant(_) => false,
+        NodeDefinition::MechanicalNoise(_) => false,
+        NodeDefinition::RingMod(_) => false,
+        NodeDefinition::LadderFilter(_) => false,
+        NodeDefinition::FormantFilter(_) => false,
+        NodeDefinition::BodyResonance(_) => false,
+        NodeDefinition::EnvelopeFollower(_) => false,
+        NodeDefinition::DriftGenerator(_) => false,
         NodeDefinition::Oscillator(_) => matches!(
             field,
             "frequency"

@@ -24,7 +24,7 @@ fn snapshot(mapper: NativeModuleValues) -> serde_json::Value {
     serde_json::to_value(mapper.finish().unwrap()).unwrap()
 }
 
-fn kinds() -> [ModuleType; 34] {
+fn kinds() -> [ModuleType; 44] {
     [
         ModuleType::Amplifier,
         ModuleType::AudioInput,
@@ -45,6 +45,16 @@ fn kinds() -> [ModuleType; 34] {
         ModuleType::GranularFx,
         ModuleType::ShimmerReverb,
         ModuleType::Vocoder,
+        ModuleType::SubOscillator,
+        ModuleType::AdditiveOsc,
+        ModuleType::AmFormant,
+        ModuleType::MechanicalNoise,
+        ModuleType::RingMod,
+        ModuleType::LadderFilter,
+        ModuleType::FormantFilter,
+        ModuleType::BodyResonance,
+        ModuleType::EnvelopeFollower,
+        ModuleType::DriftGenerator,
         ModuleType::MidSide,
         ModuleType::TiltEq,
         ModuleType::Distortion,
@@ -94,7 +104,23 @@ fn every_frozen_constructor_is_a_valid_native_seed() {
             assert!(!field.canonicalized(), "{seconds}");
         }
     }
-    assert_eq!(count, 34);
+    let mut drift = mapper(ModuleType::DriftGenerator);
+    for field in fields(
+        drift
+            .apply(synth_core::Param::DriftGenerator(
+                synth_core::DriftGeneratorParam::Rate(synth_core::Hertz::new(0.01)),
+            ))
+            .unwrap(),
+    ) {
+        assert_eq!(field.origin(), ValueOrigin::AuthoredRequest);
+        assert!(field.refusals().is_empty());
+        assert!(!field.canonicalized());
+    }
+    assert_eq!(
+        snapshot(drift)["drift_generator"]["rate"],
+        serde_json::json!(0.01)
+    );
+    assert_eq!(count, 44);
 }
 
 #[test]
@@ -388,5 +414,5 @@ fn every_constructor_address_handles_extreme_typed_requests() {
             }
         }
     }
-    assert_eq!(observed, 2520);
+    assert_eq!(observed, 2950);
 }

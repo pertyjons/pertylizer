@@ -15,7 +15,7 @@ use synth_project_v2::{
     identity::NodeId,
 };
 
-const KINDS: [ModuleType; 34] = [
+const KINDS: [ModuleType; 44] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -41,6 +41,16 @@ const KINDS: [ModuleType; 34] = [
     ModuleType::GranularFx,
     ModuleType::ShimmerReverb,
     ModuleType::Vocoder,
+    ModuleType::SubOscillator,
+    ModuleType::AdditiveOsc,
+    ModuleType::AmFormant,
+    ModuleType::MechanicalNoise,
+    ModuleType::RingMod,
+    ModuleType::LadderFilter,
+    ModuleType::FormantFilter,
+    ModuleType::BodyResonance,
+    ModuleType::EnvelopeFollower,
+    ModuleType::DriftGenerator,
     ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
@@ -1627,7 +1637,7 @@ mod legacy_voice_graph {
             .into_iter()
             .filter(ModuleType::is_voice_module)
             .collect();
-        assert_eq!(kinds.len(), 11);
+        assert_eq!(kinds.len(), 21);
         let mut cases = 0;
         let mut admitted = 0;
         for from in &kinds {
@@ -1688,7 +1698,10 @@ mod legacy_voice_graph {
                 }
             }
         }
-        println!("legacy_voice_ports cases={cases} admitted={admitted} kinds=11");
+        println!(
+            "legacy_voice_ports cases={cases} admitted={admitted} kinds={}",
+            kinds.len()
+        );
         assert!(cases > 1000);
         assert!(admitted > 100);
     }
@@ -2317,9 +2330,9 @@ mod legacy_effect_settings {
         let root = plan(&owner, id, &states);
         let parts = root.partition_instrument_modules(id).unwrap();
         assert_eq!(parts.instrument(), id);
-        assert_eq!(parts.voice().bindings().len(), 11);
+        assert_eq!(parts.voice().bindings().len(), 21);
         assert_eq!(parts.effects().bindings().len(), 23);
-        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 34);
+        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 44);
         assert_eq!(
             parts.voice().candidate_allocation(),
             root.candidate_allocation()
@@ -2372,11 +2385,11 @@ mod legacy_effect_settings {
             .unwrap();
         assert_eq!(
             topology.candidate_allocation().high_water().as_u64(),
-            base + 35
+            base + 45
         );
         assert_eq!(
             topology.edges()[0].id,
-            synth_project_v2::identity::EdgeId::try_from(base + 35).unwrap()
+            synth_project_v2::identity::EdgeId::try_from(base + 45).unwrap()
         );
         let source = root.qualify(&super::whole_modules::key("osc-1")).unwrap();
         assert!(parts.voice().remap(&source).is_err());
@@ -3982,7 +3995,7 @@ mod bound_sampler_modules {
         let ctx = contexts(&plan);
         assert!(plan.prepare_modules(&ctx).is_err());
         let draft = batch(&plan, &owner, &ctx).unwrap();
-        assert_eq!(draft.modules().len(), 36);
+        assert_eq!(draft.modules().len(), 46);
         let raw = serde_json::to_string(&source).unwrap();
         let effective = loaded(&raw, &ctx);
         for module in draft.modules() {
@@ -4021,7 +4034,7 @@ mod bound_sampler_modules {
         draft.check_destination(&owner).unwrap();
         let admitted = draft.admit(&effective).unwrap();
         admitted.check_source(&plan).unwrap();
-        assert_eq!(admitted.modules().len(), 36);
+        assert_eq!(admitted.modules().len(), 46);
         for module in admitted.modules() {
             assert_eq!(
                 module.native_parameters().is_some(),
@@ -11280,7 +11293,7 @@ mod imported_instrument_shells {
                                     );
                                     count += 1;
                                 }
-                                assert_eq!(count, 11);
+                                assert_eq!(count, 21);
                             }
                             #[test]
                             fn wrong_kind_fidelity_ports_assignments_and_foreign_owner_fail_without_partial_state()
@@ -12819,7 +12832,7 @@ mod mod_grid_parameters {
             assert_eq!(encoded, serde_json::to_string(&reloaded).unwrap());
             voices += 1;
         }
-        assert_eq!(voices, 11);
+        assert_eq!(voices, 21);
     }
 
     #[test]

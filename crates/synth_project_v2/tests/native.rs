@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 36);
+    assert_eq!(cases.len(), 46);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -83,6 +83,30 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::GranularFx(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
             NodeDefinition::ShimmerReverb(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
             NodeDefinition::Vocoder(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
+            NodeDefinition::SubOscillator(fx) => {
+                assert_eq!(fx.glide_time.as_seconds().as_f32(), 3.5_f32)
+            }
+            NodeDefinition::AdditiveOsc(fx) => {
+                assert_eq!(fx.glide_time.as_seconds().as_f32(), 4.75_f32)
+            }
+            NodeDefinition::AmFormant(fx) => assert_eq!(fx.vowel.as_normalized().as_f32(), 0.0_f32),
+            NodeDefinition::MechanicalNoise(fx) => {
+                assert_eq!(fx.level.as_gain().as_f32(), 1.25_f32)
+            }
+            NodeDefinition::RingMod(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.5_f32),
+            NodeDefinition::LadderFilter(fx) => assert_eq!(fx.drive.as_gain().as_f32(), 4.75_f32),
+            NodeDefinition::FormantFilter(fx) => {
+                assert_eq!(fx.vowel.as_normalized().as_f32(), 0.0_f32)
+            }
+            NodeDefinition::BodyResonance(fx) => {
+                assert_eq!(fx.freq.as_hertz().as_f32(), 2200.0_f32)
+            }
+            NodeDefinition::EnvelopeFollower(fx) => {
+                assert_eq!(fx.sensitivity.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::DriftGenerator(fx) => {
+                assert_eq!(fx.depth.as_normalized().as_f32(), 0.5_f32)
+            }
             NodeDefinition::MidSide(fx) => assert_eq!(fx.side_gain.as_decibels().as_f32(), 2.0),
             NodeDefinition::TiltEq(eq) => assert_eq!(eq.center_freq.as_hertz().as_f32(), 1234.5),
             NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),
@@ -170,6 +194,44 @@ fn effect_parameters_refuse_outlying_decimals_before_binary32_rounding() {
         "-1000.0000000000000001",
         "1000.0000000000000001",
     );
+    bounds::<VoiceLevel>("0", "1", "-1E-16", "1.0000000000000001");
+    bounds::<RingFrequency>(
+        "0.1",
+        "20000",
+        "0.0999999999999999",
+        "20000.0000000000000001",
+    );
+    bounds::<LadderCutoff>(
+        "20",
+        "20000",
+        "19.9999999999999999",
+        "20000.0000000000000001",
+    );
+    bounds::<FormantCutoff>(
+        "200",
+        "5000",
+        "199.9999999999999999",
+        "5000.0000000000000001",
+    );
+    bounds::<FollowerAttack>("0.1", "100", "0.0999999999999999", "100.0000000000000001");
+    bounds::<FollowerRelease>("1", "1000", "0.9999999999999999", "1000.0000000000000001");
+    assert!(serde_json::from_str::<VoiceFrequency>("-1").is_err());
+    assert_eq!(
+        serde_json::from_str::<VoiceFrequency>("-0.0")
+            .unwrap()
+            .as_hertz()
+            .as_f32()
+            .to_bits(),
+        0
+    );
+    assert_eq!(
+        serde_json::from_str::<VoiceFrequency>("100000")
+            .unwrap()
+            .as_hertz()
+            .as_f32(),
+        100000.0
+    );
+    bounds::<DriftRate>("0.01", "5", "0.0099999999999999", "5.0000000000000001");
     bounds::<BbdTime>("0.01", "1", "0.0099999999999999", "1.0000000000000001");
     bounds::<ReverseWindow>(
         "100",

@@ -1734,7 +1734,7 @@ fn standalone_output_surface_guards_and_stereo_capabilities_are_source_bound() {
     }
 
     let node = |id: &str, kind: synth_core::ModuleType| serde_json::json!({"id":id,"type":kind,"position":[0,0]});
-    let source_only = format!("{}-1", synth_core::ModuleType::BodyResonance.prefix());
+    let source_only = format!("{}-1", synth_core::ModuleType::Fooglers.prefix());
     for (value, capability) in [
         (
             serde_json::json!({"modules":[node("out-1", synth_core::ModuleType::StereoOutput), node("out-01", synth_core::ModuleType::StereoOutput)],"connections":[]}),
@@ -1745,7 +1745,7 @@ fn standalone_output_surface_guards_and_stereo_capabilities_are_source_bound() {
             "v1_output_topology_repaired_rows",
         ),
         (
-            serde_json::json!({"modules":[node("amp-1", synth_core::ModuleType::Amplifier),node(&source_only, synth_core::ModuleType::BodyResonance)],"connections":[{"from":["amp-1","out"],"to":[source_only,"in"]}]}),
+            serde_json::json!({"modules":[node("amp-1", synth_core::ModuleType::Amplifier),node(&source_only, synth_core::ModuleType::Fooglers)],"connections":[{"from":["amp-1","out"],"to":[source_only,"in"]}]}),
             "v1_selected_output_kind_source_only",
         ),
     ] {

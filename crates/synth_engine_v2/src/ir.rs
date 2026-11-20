@@ -561,6 +561,56 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::inserts::VocoderSettings,
     },
+    /// Native BodyResonance voice module.
+    BodyResonance {
+        /// Authored controls.
+        settings: crate::voice::BodyResonanceSettings,
+    },
+    /// Native LadderFilter voice module.
+    LadderFilter {
+        /// Authored controls.
+        settings: crate::voice::LadderFilterSettings,
+    },
+    /// Native FormantFilter voice module.
+    FormantFilter {
+        /// Authored controls.
+        settings: crate::voice::FormantFilterSettings,
+    },
+    /// Native DriftGenerator voice module.
+    DriftGenerator {
+        /// Authored controls.
+        settings: crate::voice::DriftGeneratorSettings,
+    },
+    /// Native SubOscillator voice module.
+    SubOscillator {
+        /// Authored controls.
+        settings: crate::voice::SubOscillatorSettings,
+    },
+    /// Native AdditiveOsc voice module.
+    AdditiveOsc {
+        /// Authored controls.
+        settings: crate::voice::AdditiveOscSettings,
+    },
+    /// Native AmFormant voice module.
+    AmFormant {
+        /// Authored controls.
+        settings: crate::voice::AmFormantSettings,
+    },
+    /// Native RingMod voice module.
+    RingMod {
+        /// Authored controls.
+        settings: crate::voice::RingModSettings,
+    },
+    /// Native MechanicalNoise voice module.
+    MechanicalNoise {
+        /// Authored controls.
+        settings: crate::voice::MechanicalNoiseSettings,
+    },
+    /// Native EnvelopeFollower voice module.
+    EnvelopeFollower {
+        /// Authored controls.
+        settings: crate::voice::EnvelopeFollowerSettings,
+    },
     /// V1 mid/side stereo field processor with independent gains and rotation.
     MidSide {
         /// Normalized width, with one half corresponding to normal stereo.

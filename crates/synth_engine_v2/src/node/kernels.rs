@@ -200,6 +200,26 @@ pub const GRANULAR_FX: Kernel = Kernel(granular_fx);
 pub const SHIMMER_REVERB: Kernel = Kernel(shimmer_reverb);
 /// Stereo Vocoder kernel.
 pub const VOCODER: Kernel = Kernel(vocoder);
+/// Native BodyResonance signal processor.
+pub const BODY_RESONANCE: Kernel = Kernel(body_resonance);
+/// Native LadderFilter signal processor.
+pub const LADDER_FILTER: Kernel = Kernel(ladder_filter);
+/// Native FormantFilter signal processor.
+pub const FORMANT_FILTER: Kernel = Kernel(formant_filter);
+/// Native DriftGenerator signal processor.
+pub const DRIFT_GENERATOR: Kernel = Kernel(drift_generator);
+/// Native SubOscillator signal processor.
+pub const SUB_OSCILLATOR: Kernel = Kernel(sub_oscillator);
+/// Native AdditiveOsc signal processor.
+pub const ADDITIVE_OSC: Kernel = Kernel(additive_osc);
+/// Native AmFormant signal processor.
+pub const AM_FORMANT: Kernel = Kernel(am_formant);
+/// Native RingMod signal processor.
+pub const RING_MOD: Kernel = Kernel(ring_mod);
+/// Native MechanicalNoise signal processor.
+pub const MECHANICAL_NOISE: Kernel = Kernel(mechanical_noise);
+/// Native EnvelopeFollower signal processor.
+pub const ENVELOPE_FOLLOWER: Kernel = Kernel(envelope_follower);
 /// Mid/side stereo field processing.
 pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
@@ -560,6 +580,76 @@ pub enum PreparedNode {
         /// Reserved history frames, per side.
         line: usize,
     },
+    /// Prepared BodyResonance controls and stream rate.
+    BodyResonance {
+        /// Authored settings.
+        settings: crate::voice::BodyResonanceSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared LadderFilter controls and stream rate.
+    LadderFilter {
+        /// Authored settings.
+        settings: crate::voice::LadderFilterSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared FormantFilter controls and stream rate.
+    FormantFilter {
+        /// Authored settings.
+        settings: crate::voice::FormantFilterSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared DriftGenerator controls and stream rate.
+    DriftGenerator {
+        /// Authored settings.
+        settings: crate::voice::DriftGeneratorSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared SubOscillator controls and stream rate.
+    SubOscillator {
+        /// Authored settings.
+        settings: crate::voice::SubOscillatorSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared AdditiveOsc controls and stream rate.
+    AdditiveOsc {
+        /// Authored settings.
+        settings: crate::voice::AdditiveOscSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared AmFormant controls and stream rate.
+    AmFormant {
+        /// Authored settings.
+        settings: crate::voice::AmFormantSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared RingMod controls and stream rate.
+    RingMod {
+        /// Authored settings.
+        settings: crate::voice::RingModSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared MechanicalNoise controls and stream rate.
+    MechanicalNoise {
+        /// Authored settings.
+        settings: crate::voice::MechanicalNoiseSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared EnvelopeFollower controls and stream rate.
+    EnvelopeFollower {
+        /// Authored settings.
+        settings: crate::voice::EnvelopeFollowerSettings,
+        /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
     /// Mid/side gains and rotation computed at preparation.
     MidSide {
         /// Physical side width.
@@ -879,6 +969,26 @@ pub enum NodeState {
         dry_env: f32,
         wet_env: f32,
     },
+    /// BodyResonance signal history.
+    BodyResonance(crate::voice::BodyResonanceState),
+    /// LadderFilter signal history.
+    LadderFilter(crate::voice::LadderFilterState),
+    /// FormantFilter signal history.
+    FormantFilter(crate::voice::FormantFilterState),
+    /// DriftGenerator signal history.
+    DriftGenerator(crate::voice::DriftGeneratorState),
+    /// SubOscillator signal history.
+    SubOscillator(crate::voice::SubOscillatorState),
+    /// AdditiveOsc signal history.
+    AdditiveOsc(crate::voice::AdditiveOscState),
+    /// AmFormant signal history.
+    AmFormant(crate::voice::AmFormantState),
+    /// RingMod signal history.
+    RingMod(crate::voice::RingModState),
+    /// MechanicalNoise signal history.
+    MechanicalNoise(crate::voice::MechanicalNoiseState),
+    /// EnvelopeFollower signal history.
+    EnvelopeFollower(crate::voice::EnvelopeFollowerState),
     /// Tilt EQ low-pass memory, independently for each side.
     TiltEq([f32; 2]),
     /// A distortion's tone filter, one state per side, and the tone and coefficient last
@@ -1191,6 +1301,20 @@ impl NodeState {
                 dry_env: 0.0,
                 wet_env: 0.0,
             },
+            PreparedNode::BodyResonance { .. } => Self::BodyResonance(Default::default()),
+            PreparedNode::LadderFilter { .. } => Self::LadderFilter(Default::default()),
+            PreparedNode::FormantFilter { .. } => Self::FormantFilter(Default::default()),
+            PreparedNode::DriftGenerator { settings, .. } => Self::DriftGenerator(
+                crate::voice::DriftGeneratorState::for_seed(settings.seed.as_u32()),
+            ),
+            PreparedNode::SubOscillator { .. } => Self::SubOscillator(Default::default()),
+            PreparedNode::AdditiveOsc { .. } => Self::AdditiveOsc(Default::default()),
+            PreparedNode::AmFormant { .. } => Self::AmFormant(Default::default()),
+            PreparedNode::RingMod { .. } => Self::RingMod(Default::default()),
+            PreparedNode::MechanicalNoise { settings, .. } => Self::MechanicalNoise(
+                crate::voice::MechanicalNoiseState::for_seed(settings.seed.as_u32()),
+            ),
+            PreparedNode::EnvelopeFollower { .. } => Self::EnvelopeFollower(Default::default()),
             PreparedNode::TiltEq { .. } => Self::TiltEq([0.0; 2]),
             PreparedNode::Distortion { tone, rate, .. }
             | PreparedNode::HardClipDistortion { tone, rate, .. }
@@ -1245,6 +1369,29 @@ impl NodeState {
         }
     }
 
+    /// Decorrelate native stochastic nodes by stable node identity and local voice instance.
+    pub(crate) fn initialize_noise_instance(
+        &mut self,
+        prepared: &PreparedNode,
+        instance: crate::plan::VoiceInstanceIndex,
+    ) {
+        // Instance indices are bounded by the plan's u16 voice count.
+        let ordinal = u32::try_from(instance.as_usize()).unwrap_or(u32::MAX);
+        let offset = ordinal.wrapping_mul(0x9E37_79B1);
+        match (self, prepared) {
+            (Self::MechanicalNoise(state), PreparedNode::MechanicalNoise { settings, .. }) => {
+                *state = crate::voice::MechanicalNoiseState::for_seed(
+                    settings.seed.as_u32().wrapping_add(offset),
+                )
+            }
+            (Self::DriftGenerator(state), PreparedNode::DriftGenerator { settings, .. }) => {
+                *state = crate::voice::DriftGeneratorState::for_seed(
+                    settings.seed.as_u32().wrapping_add(offset),
+                )
+            }
+            _ => {}
+        }
+    }
     /// What this state holds for one of its sample-positioned controls, for a test that
     /// reads the kernel's own record of the last write it applied.
     ///
@@ -1323,6 +1470,59 @@ impl NodeState {
                 SAMPLER_VELOCITY => ParameterValue::new(velocity.as_f32()).ok(),
                 _ => None,
             },
+            Self::SubOscillator(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
+            Self::RingMod(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
+            Self::AdditiveOsc(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
+            Self::AmFormant(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
+            Self::MechanicalNoise(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_VELOCITY => ParameterValue::new(value.velocity.as_f32()).ok(),
+                _ => None,
+            },
+            Self::EnvelopeFollower(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                _ => None,
+            },
             Self::Filter { .. }
             | Self::Sum { .. }
             | Self::Lfo { .. }
@@ -1340,6 +1540,10 @@ impl NodeState {
             | Self::GranularFx { .. }
             | Self::ShimmerReverb { .. }
             | Self::Vocoder { .. }
+            | Self::BodyResonance(_)
+            | Self::LadderFilter(_)
+            | Self::FormantFilter(_)
+            | Self::DriftGenerator(_)
             | Self::TiltEq(_)
             | Self::Distortion { .. }
             | Self::Delay { .. }
@@ -1358,6 +1562,7 @@ impl NodeState {
 #[must_use]
 pub fn history_frames(prepared: &PreparedNode) -> usize {
     match prepared {
+        PreparedNode::AdditiveOsc { .. } => 32,
         PreparedNode::ModalResonator { line, .. }
         | PreparedNode::BbdDelay { line, .. }
         | PreparedNode::ReverseGateReverb { line, .. }
@@ -1519,6 +1724,11 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
+        PreparedNode::SubOscillator { .. }
+        | PreparedNode::RingMod { .. }
+        | PreparedNode::AdditiveOsc { .. } => {
+            (control == SAMPLER_PITCH).then_some(ParameterValue::from_frequency(Frequency::A4))
+        }
         PreparedNode::TransientShaper { .. }
         | PreparedNode::CrossoverSplitter { .. }
         | PreparedNode::FrequencyShifter { .. }
@@ -1533,6 +1743,13 @@ pub(crate) fn authored_value(
         | PreparedNode::Univibe { .. }
         | PreparedNode::Flanger { .. }
         | PreparedNode::EnsembleChorus { .. }
+        | PreparedNode::BodyResonance { .. }
+        | PreparedNode::LadderFilter { .. }
+        | PreparedNode::FormantFilter { .. }
+        | PreparedNode::DriftGenerator { .. }
+        | PreparedNode::AmFormant { .. }
+        | PreparedNode::MechanicalNoise { .. }
+        | PreparedNode::EnvelopeFollower { .. }
         | PreparedNode::MidSide { .. }
         | PreparedNode::TiltEq { .. }
         | PreparedNode::SoftClip
@@ -5538,5 +5755,576 @@ pub fn voice_output(prepared: &PreparedNode, _state: &mut NodeState, io: &mut No
         if let Some(sample) = io.out.get_mut(index) {
             *sample = result;
         }
+    }
+}
+
+/// Process the four saturating stages of the native ladder filter.
+pub fn ladder_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::LadderFilter { settings, rate }, NodeState::LadderFilter(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let resonance = settings.resonance.as_f32().min(0.99) * 4.0;
+    // Feedback uses the previous integrator delay of the last stage.
+    let mut next = 0;
+    for index in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, index) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+        }
+        let input = stage_input(io.inputs[0], io.out, index);
+        let cutoff = if matches!(io.inputs[1], InputBuffer::Unpatched) {
+            settings.cutoff.as_f32()
+        } else {
+            let cv = stage_input(io.inputs[1], io.out, index);
+            let cv = if cv.is_finite() { cv } else { 0.0 };
+            crate::voice::ladder_cutoff(settings.cutoff, cv).as_f32()
+        };
+        let g = synth_core::Hertz::to_tan_coeff(
+            synth_core::Hertz::new(cutoff.max(20.0).min(rate.as_f32() * 0.49)),
+            *rate,
+        );
+        let mut signal =
+            rational_tanh(input * settings.drive.as_f32()) - resonance * memory.0[3].as_f32();
+        for delay in &mut memory.0 {
+            let previous = delay.as_f32();
+            let saturated = rational_tanh((signal - previous) * g / (1.0 + g) + previous);
+            signal = synth_core::FilterState::new(saturated).as_f32();
+            *delay = synth_core::FilterState::new(2.0 * saturated - previous);
+        }
+        io.out[index] = signal;
+    }
+}
+
+/// Three parallel bandpass resonators with V1's weighted wet/dry mix.
+pub fn body_resonance(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::BodyResonance { settings, rate }, NodeState::BodyResonance(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let freq = settings.freq.as_f32();
+    let size = settings.size.as_f32();
+    let q = 0.5 + settings.resonance.as_f32() * 10.0;
+    let modes = [
+        (freq * (1.0 - size * 0.3), q),
+        (freq * (1.0 + settings.bright.as_f32() * 0.5), q * 0.7),
+        (freq * (1.5 + size * 0.5), q * 0.5),
+    ];
+    let mut coefficients = [[0.0; 3]; 3];
+    for (band, &(freq, q)) in modes.iter().enumerate() {
+        let omega = std::f32::consts::TAU * freq.min(rate.as_f32() * 0.49) / rate.as_f32();
+        let alpha = omega.sin() / (2.0 * q.max(0.5));
+        let a0 = 1.0 + alpha;
+        coefficients[band] = [alpha / a0, (-2.0 * omega.cos()) / a0, (1.0 - alpha) / a0];
+    }
+    let mut next = 0;
+    for index in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, index) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+        }
+        let dry = stage_input(io.inputs[0], io.out, index);
+        let mut modes = [0.0; 3];
+        for band in 0..3 {
+            let [b0, a1, a2] = coefficients[band];
+            let state = &mut memory.0[band];
+            let y = b0 * dry + state[0].as_f32();
+            state[0] = synth_core::FilterState::new(-b0 * dry - a1 * y + state[1].as_f32());
+            state[1] = synth_core::FilterState::new(-a2 * y);
+            modes[band] = y;
+        }
+        let wet = modes[0] * 0.5 + modes[1] * 0.3 + modes[2] * 0.2;
+        io.out[index] = dry * (1.0 - settings.mix.as_f32()) + wet * settings.mix.as_f32();
+    }
+}
+
+fn formant_coefficients(
+    settings: crate::voice::FormantFilterSettings,
+    vowel: f32,
+    rate: f32,
+) -> [[f32; 4]; 3] {
+    let scale = settings.cutoff.as_f32() / 1000.0;
+    let width = 1.0 - settings.resonance.as_f32() * 0.8;
+    crate::voice::vowel_bands(vowel).map(|[freq, bw, gain]| {
+        let center = (freq * scale).max(20.0).min(rate * 0.45);
+        let bandwidth = (bw * width).max(10.0);
+        let omega = std::f32::consts::TAU * center / rate;
+        let alpha = omega.sin() * (bandwidth * std::f32::consts::PI / rate).tanh();
+        let inv = 1.0 / (1.0 + alpha);
+        [
+            alpha * inv,
+            -2.0 * omega.cos() * inv,
+            (1.0 - alpha) * inv,
+            gain,
+        ]
+    })
+}
+/// Vowel filter bank; cable modulation starts from the authored vowel each quantum.
+pub fn formant_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::FormantFilter { settings, rate }, NodeState::FormantFilter(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let mut vowel = settings.vowel.as_f32();
+    let mut coefficients = formant_coefficients(*settings, vowel, rate.as_f32());
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                vowel = settings.vowel.as_f32();
+                coefficients = formant_coefficients(*settings, vowel, rate.as_f32());
+            }
+        }
+        let input = stage_input(io.inputs[0], io.out, i);
+        let cv = voice_cv(io.inputs[1], io.out, i);
+        let next = (vowel + cv * 0.5).clamp(0.0, 1.0);
+        if (next - vowel).abs() > 0.001 {
+            vowel = next;
+            coefficients = formant_coefficients(*settings, vowel, rate.as_f32());
+        }
+        let mut wet = 0.0;
+        for band in 0..3 {
+            let [b0, a1, a2, gain] = coefficients[band];
+            let [x1, x2, y1, y2] = memory.0[band];
+            let y = b0 * (input - x2) - a1 * y1 - a2 * y2;
+            memory.0[band] = [input, x1, y, y1];
+            wet += y * gain;
+        }
+        io.out[i] = input * (1.0 - settings.mix.as_f32()) + (wet * 0.7) * settings.mix.as_f32();
+    }
+}
+
+/// Deterministic drift with per-sample rate CV and one-pole smoothing.
+pub fn drift_generator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::DriftGenerator { settings, rate, .. }, NodeState::DriftGenerator(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let slew = 1.0 - settings.smoothness.as_f32() * 0.999;
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = crate::voice::DriftGeneratorState::for_seed(memory.seed);
+            }
+        }
+        let frequency = if matches!(io.inputs[0], InputBuffer::Unpatched) {
+            settings.rate
+        } else {
+            let cv = stage_input(io.inputs[0], io.out, i);
+            synth_core::Hertz::apply_fm(
+                settings.rate,
+                synth_core::BipolarValue::new(if cv.is_finite() { cv } else { 0.0 }),
+            )
+        };
+        let old = memory.phase.as_f32();
+        memory.phase = memory
+            .phase
+            .advance(synth_core::Hertz::phase_increment(frequency, *rate));
+        if memory.phase.as_f32() < old {
+            memory.random ^= memory.random << 13;
+            memory.random ^= memory.random >> 17;
+            memory.random ^= memory.random << 5;
+            let r = (memory.random as f32 / u32::MAX as f32) * 2.0 - 1.0;
+            memory.target = (r * std::f32::consts::FRAC_PI_2).sin();
+        }
+        let coefficient = (slew * frequency.as_f32() / rate.as_f32() * 100.0).clamp(0.0001, 1.0);
+        memory.current += (memory.target - memory.current) * coefficient;
+        io.out[i] = memory.current * settings.depth.as_f32();
+    }
+}
+
+/// Consume only scalar writes due at this frame, preserving their scheduler order.
+fn voice_control(events: &[TimedControl], next: &mut usize, frame: usize) -> Option<ScalarControl> {
+    while let Some(event) = events.get(*next) {
+        if event.offset.as_usize() != frame {
+            return None;
+        }
+        *next += 1;
+        if let Some(value) = event.scalar() {
+            return Some(value);
+        }
+    }
+    None
+}
+fn voice_cv(input: InputBuffer<'_>, out: &[f32], index: usize) -> f32 {
+    let value = stage_input(input, out, index);
+    if value.is_finite() { value } else { 0.0 }
+}
+
+/// Render the native SubOscillator across sample-positioned note changes.
+pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::SubOscillator { settings, rate }, NodeState::SubOscillator(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                continue;
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32().max(0.0));
+            }
+            if event.control == SAMPLER_TRIGGER {
+                let raised = event.value.as_f32() > 0.0;
+                if raised {
+                    memory.phase = synth_core::Phase::ZERO;
+                }
+                memory.held = raised;
+            }
+        }
+
+        let base = synth_core::Hertz::new(
+            memory.pitch.as_f32() / synth_core::SubOscOctave::divisor(settings.octave),
+        );
+        let freq = synth_core::Hertz::apply_cv(
+            base,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        );
+        let phase = memory.phase.as_f32();
+        let sample = match settings.waveform {
+            synth_core::SubOscWaveform::Sine => (phase * std::f32::consts::TAU).sin(),
+            synth_core::SubOscWaveform::Triangle => synth_core::Phase::triangle(memory.phase),
+            synth_core::SubOscWaveform::Sawtooth => synth_core::Phase::sawtooth(memory.phase),
+            synth_core::SubOscWaveform::Square => {
+                if phase < 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            synth_core::SubOscWaveform::Pulse25 => {
+                if phase < 0.25 {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            synth_core::SubOscWaveform::DsfSaw => {
+                // Band-limited sawtooth (harmonic sum) — alias-free even though
+                // the other shapes are naive; cheap here because sub frequencies
+                // are low so the harmonic count stays small.
+                #[allow(clippy::cast_possible_truncation)]
+                let num_harmonics = (rate.as_f32() / (2.0 * freq.as_f32())).max(1.0) as u32;
+                crate::voice::dsf_sawtooth(
+                    memory.phase,
+                    num_harmonics,
+                    synth_core::NormalizedValue::new(0.95),
+                )
+            }
+        };
+        memory.phase = memory
+            .phase
+            .advance(synth_core::Hertz::phase_increment(freq, *rate));
+        io.out[i] =
+            sample * (settings.level.as_f32() + voice_cv(io.inputs[1], io.out, i)).clamp(0.0, 1.0);
+    }
+}
+
+/// Render the native RingMod across sample-positioned note changes.
+pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::RingMod { settings, rate }, NodeState::RingMod(memory)) = (prepared, state)
+    else {
+        return;
+    };
+    let ratio = crate::voice::carrier_ratio(settings.freq_ratio);
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                continue;
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32().max(0.0));
+            }
+            if event.control == SAMPLER_TRIGGER {
+                let raised = event.value.as_f32() > 0.0;
+                if raised {
+                    memory.phase = synth_core::Phase::ZERO;
+                }
+                memory.held = raised;
+            }
+        }
+
+        let dry = stage_input(io.inputs[0], io.out, i);
+        let track = settings.key_track.as_f32();
+        let base = synth_core::Hertz::new(
+            settings.carrier_freq.as_f32() * ratio * (1.0 - track)
+                + memory.pitch.as_f32() * ratio * track,
+        );
+        let freq = synth_core::Hertz::apply_cv(
+            base,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[1], io.out, i)),
+        );
+        let dt = synth_core::Hertz::phase_increment(freq, *rate);
+        let p = memory.phase.as_f32();
+        let carrier = match settings.carrier_wave {
+            synth_core::Waveform::Sine => (p * std::f32::consts::TAU).sin(),
+            synth_core::Waveform::Triangle => crate::voice::triangle_wave(p),
+            synth_core::Waveform::Sawtooth => {
+                let mut saw = 2.0 * p - 1.0;
+                saw -= crate::voice::poly_blep(p, dt);
+                saw
+            }
+            synth_core::Waveform::Square | synth_core::Waveform::Pulse => {
+                let mut sq = if p < 0.5 { 1.0 } else { -1.0 };
+                sq += crate::voice::poly_blep(p, dt);
+                sq -= crate::voice::poly_blep((p + 0.5).rem_euclid(1.0), dt);
+                sq
+            }
+            synth_core::Waveform::DsfSaw => {
+                // DSF saw approximation: fall back to naive saw for ring mod carrier
+                2.0 * p - 1.0
+            }
+        };
+        memory.phase = memory.phase.advance(dt);
+        io.out[i] = dry * (1.0 - settings.mix.as_f32()) + (dry * carrier) * settings.mix.as_f32();
+    }
+}
+
+/// Render the native AmFormant across sample-positioned note changes.
+pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::AmFormant { settings, rate }, NodeState::AmFormant(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+
+    let inv = 1.0 / rate.as_f32();
+    let vowel = (settings.vowel.as_f32() + voice_cv(io.inputs[1], io.out, 0)).clamp(0.0, 1.0);
+    let bands = crate::voice::vowel_bands(vowel);
+    let ratio = crate::voice::carrier_ratio(settings.carrier_ratio);
+    let sum = bands[0][2] + bands[1][2] + bands[2][2];
+    let norm = if sum > 0.0 { 1.0 / sum } else { 1.0 };
+
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                continue;
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32().max(0.0));
+            }
+            if event.control == SAMPLER_TRIGGER {
+                let raised = event.value.as_f32() > 0.0;
+                if raised {
+                    memory.phase = synth_core::Phase::ZERO;
+                    memory.carriers.fill(synth_core::Phase::ZERO);
+                }
+                memory.held = raised;
+            }
+        }
+
+        if memory.pitch.as_f32() <= 0.0 {
+            io.out[i] = 0.0;
+            continue;
+        }
+        let modulator = crate::voice::fast_sin_turns(memory.phase.as_f32());
+        let depth = settings.depth.as_f32();
+        let envelope = 1.0 - depth + depth * (modulator * 0.5 + 0.5);
+        let mut sample = 0.0;
+        for (band, phase) in bands.iter().zip(&mut memory.carriers) {
+            sample += crate::voice::fast_sin_turns(phase.as_f32()) * band[2] * envelope;
+            *phase = synth_core::Phase::new(f32::fract(phase.as_f32() + band[0] * ratio * inv));
+        }
+        io.out[i] = sample * norm * settings.level.as_f32();
+        let pitch = synth_core::Hertz::apply_cv(
+            memory.pitch,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        );
+        memory.phase =
+            synth_core::Phase::new(f32::fract(memory.phase.as_f32() + pitch.as_f32() * inv));
+    }
+}
+
+/// Render the native AdditiveOsc across sample-positioned note changes.
+pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::AdditiveOsc { settings, rate }, NodeState::AdditiveOsc(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+
+    let Some(phases) = io.history.get_mut(..32) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let mut amplitudes = [0.0; 32];
+    for (h, amp) in amplitudes.iter_mut().enumerate() {
+        let n = (h + 1) as f32;
+        *amp = (crate::voice::spectral_rolloff(n, settings.tilt.as_f32() * 2.0)
+            * crate::voice::odd_even_balance(h, settings.odd_even.as_f32())
+            * crate::voice::brightness_boost(n, settings.brightness.as_f32()))
+        .clamp(0.0, 1.0);
+    }
+    let inv = 1.0 / rate.as_f32();
+
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                phases.fill(0.0);
+                continue;
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32().max(0.0));
+            }
+            if event.control == SAMPLER_TRIGGER {
+                let raised = event.value.as_f32() > 0.0;
+                if raised {
+                    for (h, phase) in phases.iter_mut().enumerate() {
+                        *phase = if settings.randomize.as_f32() < 0.001 {
+                            0.0
+                        } else {
+                            ((h as u32).wrapping_mul(2654435761) as f32 / u32::MAX as f32)
+                                * settings.randomize.as_f32()
+                        };
+                    }
+                }
+                memory.held = raised;
+            }
+        }
+
+        let base = synth_core::Hertz::apply_cv(
+            memory.pitch,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        );
+        let mut active = 0usize;
+        let mut sample = 0.0;
+        for (h, phase) in phases.iter_mut().enumerate() {
+            let amp = amplitudes[h];
+            if amp < 0.001 {
+                continue;
+            }
+            let n = (h + 1) as f32;
+            let frequency = base.as_f32()
+                * n
+                * (1.0 + settings.stretch.as_f32() * 0.01 * (n - 1.0) * (n - 1.0));
+            if frequency >= rate.as_f32() * 0.5 {
+                break;
+            }
+            active += 1;
+            sample += crate::voice::fast_sin_turns(*phase) * amp;
+            *phase = (*phase + frequency * inv).rem_euclid(1.0);
+        }
+        io.out[i] = sample * (1.0 / (active.max(1) as f32).sqrt()) * settings.level.as_f32();
+    }
+}
+
+/// Render the native EnvelopeFollower across sample-positioned note changes.
+pub fn envelope_follower(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::EnvelopeFollower { settings, rate }, NodeState::EnvelopeFollower(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let attack = synth_core::Milliseconds::to_exp_coeff(settings.attack, *rate);
+    let release = synth_core::Milliseconds::to_exp_coeff(settings.release, *rate);
+    let scale = settings.sensitivity.as_f32() * 4.0;
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                continue;
+            }
+            if event.control == SAMPLER_TRIGGER {
+                let raised = event.value.as_f32() > 0.0;
+                if raised {
+                    memory.envelope = synth_core::FilterState::ZERO;
+                }
+                memory.held = raised;
+            }
+        }
+
+        let rectified = stage_input(io.inputs[0], io.out, i).abs();
+        let current = memory.envelope.as_f32();
+        let coeff = if rectified > current { attack } else { release };
+        let envelope = coeff * current + (1.0 - coeff) * rectified;
+        memory.envelope = synth_core::FilterState::new(envelope);
+        io.out[i] = (envelope * scale).clamp(0.0, 1.0);
+    }
+}
+
+fn start_burst(
+    state: &mut crate::voice::MechanicalNoiseState,
+    settings: crate::voice::MechanicalNoiseSettings,
+    rate: synth_core::SampleRate,
+    velocity: synth_core::Velocity,
+) {
+    state.strength = synth_core::NormalizedValue::new(
+        1.0 - settings.vel_sens.as_f32() * (1.0 - velocity.as_f32()),
+    );
+    state.length = synth_core::Milliseconds::to_samples(settings.duration, rate).max(1);
+    state.position = 0;
+    state.filtered = synth_core::FilterState::ZERO;
+}
+/// Generate a deterministic burst on the selected key edge or the trigger cable.
+pub fn mechanical_noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    use synth_core::MechanicalNoiseType;
+    let (PreparedNode::MechanicalNoise { settings, rate, .. }, NodeState::MechanicalNoise(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let alpha = (settings.cutoff.as_f32() / rate.as_f32()).min(0.5);
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = crate::voice::MechanicalNoiseState::for_seed(memory.seed);
+                continue;
+            }
+            if event.control == SAMPLER_VELOCITY {
+                memory.velocity = synth_core::Velocity::new(event.value.as_f32());
+            }
+            if event.control == SAMPLER_TRIGGER {
+                let raised = event.value.as_f32() > 0.0;
+                if raised
+                    && matches!(
+                        settings.noise_type,
+                        MechanicalNoiseType::KeyDown | MechanicalNoiseType::Hammer
+                    )
+                {
+                    start_burst(memory, *settings, *rate, memory.velocity);
+                } else if !raised && settings.noise_type == MechanicalNoiseType::KeyUp {
+                    start_burst(memory, *settings, *rate, synth_core::Velocity::new(0.5));
+                }
+                memory.held = raised;
+            }
+        }
+        let gate = voice_cv(io.inputs[0], io.out, i);
+        if gate > 0.5 && memory.last_trigger <= 0.5 {
+            start_burst(memory, *settings, *rate, synth_core::Velocity::new(gate));
+        }
+        memory.last_trigger = gate;
+        let level = (settings.level.as_f32() + voice_cv(io.inputs[1], io.out, i)).clamp(0.0, 1.0);
+        if memory.position >= memory.length {
+            io.out[i] = 0.0;
+            continue;
+        }
+        let noise = synth_core::hash::RtRng::next_bipolar(&mut memory.random);
+        memory.filtered =
+            synth_core::FilterState::new(memory.filtered.as_f32() * (1.0 - alpha) + noise * alpha);
+        let envelope =
+            crate::voice::mechanical_envelope(settings.noise_type, memory.position, memory.length);
+        memory.position += 1;
+        io.out[i] = memory.filtered.as_f32() * envelope * memory.strength.as_f32() * level;
     }
 }

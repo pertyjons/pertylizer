@@ -178,16 +178,16 @@ fn native_output_keeps_mono_meaning_while_both_channel_bindings_remain_inspectab
 }
 #[test]
 fn source_cycle_selection_survives_native_filtering_and_does_not_recompute_a_sink() {
-    let body = format!("{}-1", ModuleType::BodyResonance.prefix());
+    let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
     let (fixture, parts) = build(
         json!([
             node("amp-1", ModuleType::Amplifier),
-            node(&body, ModuleType::BodyResonance),
+            node(&source_only, ModuleType::Fooglers),
             node("amp-3", ModuleType::Amplifier)
         ]),
         json!([
-            edge("amp-1", &body),
-            edge(&body, "amp-3"),
+            edge("amp-1", &source_only),
+            edge(&source_only, "amp-3"),
             edge("amp-3", "amp-1")
         ]),
     );
@@ -218,14 +218,14 @@ fn source_cycle_selection_survives_native_filtering_and_does_not_recompute_a_sin
 }
 #[test]
 fn source_only_and_ambiguous_selections_keep_native_absence_without_replacement() {
-    let body = format!("{}-1", ModuleType::BodyResonance.prefix());
+    let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
     let cases = [
         (
             json!([
                 node("amp-1", ModuleType::Amplifier),
-                node(&body, ModuleType::BodyResonance)
+                node(&source_only, ModuleType::Fooglers)
             ]),
-            json!([edge("amp-1", &body)]),
+            json!([edge("amp-1", &source_only)]),
             OutputLoss::SourceOnlyKind,
             "v1_selected_output_kind_source_only",
         ),

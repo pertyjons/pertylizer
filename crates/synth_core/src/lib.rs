@@ -18,6 +18,7 @@
 
 pub mod audio;
 pub mod display;
+pub mod formant;
 pub mod hash;
 pub mod module_traits;
 pub mod params;

@@ -85,6 +85,23 @@ bounded_effect_value!(
 );
 // JSON Value may widen binary32 before serialization. Encode the decimal minimum
 // explicitly and retain native binary32 serialization for every other request.
+fn serialize_drift_hertz<S: serde::Serializer>(
+    value: &synth_core::Hertz,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if value.as_f32().to_bits() == 0.01_f32.to_bits() {
+        serializer.serialize_f64(0.01)
+    } else {
+        serializer.serialize_f32(value.as_f32())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+pub(crate) struct DriftHertzToken(
+    #[serde(serialize_with = "serialize_drift_hertz")] pub(crate) synth_core::Hertz,
+);
+
 fn serialize_bbd_seconds<S: serde::Serializer>(
     value: &Seconds,
     serializer: S,
@@ -146,6 +163,39 @@ bounded_effect_value!(
     as_semitones,
     -12.0,
     24.0
+);
+scalar_unit!(
+    VoiceFrequency,
+    synth_core::Hertz,
+    as_hertz,
+    |v: f32| v >= 0.0,
+    true
+);
+bounded_effect_value!(VoiceLevel, synth_core::Gain, as_gain, 0.0, 1.0);
+bounded_effect_value!(RingFrequency, synth_core::Hertz, as_hertz, 0.1, 20000.0);
+bounded_effect_value!(LadderCutoff, synth_core::Hertz, as_hertz, 20.0, 20000.0);
+bounded_effect_value!(FormantCutoff, synth_core::Hertz, as_hertz, 200.0, 5000.0);
+bounded_effect_value!(
+    FollowerAttack,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    0.1,
+    100.0
+);
+bounded_effect_value!(
+    FollowerRelease,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    1.0,
+    1000.0
+);
+bounded_effect_value!(
+    DriftRate,
+    synth_core::Hertz,
+    as_hertz,
+    0.01,
+    5.0,
+    "serialize_drift_hertz"
 );
 bounded_effect_value!(SweepRate, synth_core::Hertz, as_hertz, 0.05, 5.0);
 bounded_effect_value!(

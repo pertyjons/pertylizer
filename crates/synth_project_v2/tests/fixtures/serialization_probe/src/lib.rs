@@ -118,6 +118,16 @@ mod tests {
             NodeDefinition::GranularFx(_) => "granular_fx",
             NodeDefinition::ShimmerReverb(_) => "shimmer_reverb",
             NodeDefinition::Vocoder(_) => "vocoder",
+            NodeDefinition::SubOscillator(_) => "sub_oscillator",
+            NodeDefinition::AdditiveOsc(_) => "additive_osc",
+            NodeDefinition::AmFormant(_) => "am_formant",
+            NodeDefinition::MechanicalNoise(_) => "mechanical_noise",
+            NodeDefinition::RingMod(_) => "ring_mod",
+            NodeDefinition::LadderFilter(_) => "ladder_filter",
+            NodeDefinition::FormantFilter(_) => "formant_filter",
+            NodeDefinition::BodyResonance(_) => "body_resonance",
+            NodeDefinition::EnvelopeFollower(_) => "envelope_follower",
+            NodeDefinition::DriftGenerator(_) => "drift_generator",
             NodeDefinition::MidSide(_) => "mid_side",
             NodeDefinition::TiltEq(_) => "tilt_eq",
             NodeDefinition::Distortion(_) => "distortion",
@@ -216,9 +226,9 @@ mod tests {
             )
             .unwrap(),
         );
-        assert_eq!(definitions.len(), 41);
+        assert_eq!(definitions.len(), 51);
         let names: std::collections::BTreeSet<_> = definitions.iter().map(kind).collect();
-        assert_eq!(names.len(), 41);
+        assert_eq!(names.len(), 51);
         for definition in definitions {
             let node = mint(&mut batch);
             candidate.master.effect_order.push(node);
@@ -255,7 +265,7 @@ mod tests {
     #[test]
     fn captured_authoring_serializes_after_its_asset_bank_is_destroyed() {
         let (document, assets) = fixture();
-        assert_eq!(document.data().master.effects.nodes.len(), 41);
+        assert_eq!(document.data().master.effects.nodes.len(), 51);
         let before = serde_json::to_vec(&document).unwrap();
         drop(assets);
         let after = serde_json::to_vec(&document).unwrap();

@@ -1183,6 +1183,16 @@ mod converted_sampler_graph {
             _ => ModuleHost::Voice(match kind {
                 ModuleType::Sampler => Box::new(synth_modules::Sampler::new()),
                 ModuleType::Envelope => Box::new(synth_modules::Envelope::new()),
+                ModuleType::SubOscillator => Box::new(synth_modules::SubOscillator::new()),
+                ModuleType::AdditiveOsc => Box::new(synth_modules::AdditiveOsc::new()),
+                ModuleType::AmFormant => Box::new(synth_modules::AmFormant::new()),
+                ModuleType::MechanicalNoise => Box::new(synth_modules::MechanicalNoise::new()),
+                ModuleType::RingMod => Box::new(synth_modules::RingMod::new()),
+                ModuleType::LadderFilter => Box::new(synth_modules::LadderFilter::new()),
+                ModuleType::FormantFilter => Box::new(synth_modules::FormantFilter::new()),
+                ModuleType::BodyResonance => Box::new(synth_modules::BodyResonance::new()),
+                ModuleType::EnvelopeFollower => Box::new(synth_modules::EnvelopeFollower::new()),
+                ModuleType::DriftGenerator => Box::new(synth_modules::DriftGenerator::new()),
                 ModuleType::Amplifier => Box::new(synth_modules::Amplifier::new()),
                 ModuleType::Oscillator => Box::new(synth_modules::Oscillator::new()),
                 ModuleType::Filter => Box::new(synth_modules::Filter::new()),
@@ -1982,6 +1992,15 @@ mod converted_sampler_graph {
         }
         module
     }
+    pub(super) fn loaded_voice(
+        kind: ModuleType,
+        parameters: &serde_json::Value,
+    ) -> Box<dyn PolyModule> {
+        match load_module(kind, parameters, false) {
+            ModuleHost::Voice(voice) => voice,
+            ModuleHost::Effect(_) => panic!("expected voice module"),
+        }
+    }
     pub(super) fn loaded_effect(
         raw: &serde_json::Value,
         global: bool,
@@ -2277,7 +2296,9 @@ mod converted_sampler_graph {
                 },
                 connections: LegacyConnectionLimits {
                     bytes: LegacyConnectionBytes::new(4096),
-                    connections: LegacyConnectionCount::new(if dsp.is_some() { 4 } else { 2 }),
+                    connections: LegacyConnectionCount::new(
+                        dsp.map_or(2, |dsp| dsp.connections.as_array().unwrap().len()),
+                    ),
                 },
                 library: LegacyLibraryLimits {
                     entries: LegacyLibraryEntries::new(1),
@@ -3159,6 +3180,8 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
 
 #[path = "owned_patch_effect_cases.rs"]
 mod effect_cases;
+#[path = "owned_patch_voice_cases.rs"]
+mod voice_cases;
 // Shared actual saved effect-chain input for pre-IR compiler storage witnesses.
 pub(crate) fn effect_storage_fixture() -> ProjectSnapshot {
     converted_sampler_graph::captured_dsp_source(&effect_cases::storage_source())

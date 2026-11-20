@@ -75,6 +75,46 @@ pub fn cases() -> Vec<(&'static str, Value)> {
             "vocoder",
             json!({"order": 0.5, "window_size": 20.0, "mix": 0.65}),
         ),
+        (
+            "sub_oscillator",
+            json!({"waveform": "Square", "octave": "MinusOne", "level": 0.5, "glide_time": 3.5}),
+        ),
+        (
+            "additive_osc",
+            json!({"tilt": 0.5, "odd_even": 0.5, "brightness": 0.699999988079071, "stretch": 0.0, "randomize": 0.10000000149011612, "level": 1.0, "glide_time": 4.75}),
+        ),
+        (
+            "am_formant",
+            json!({"vowel": 0.0, "carrier_ratio": 0.5, "depth": 0.800000011920929, "level": 0.800000011920929}),
+        ),
+        (
+            "mechanical_noise",
+            json!({"noise_type": "KeyDown", "duration": 150, "cutoff": 12000, "vel_sens": 0.5, "level": 1.25}),
+        ),
+        (
+            "ring_mod",
+            json!({"carrier_freq": 440.0, "carrier_wave": "Sine", "mix": 0.5, "freq_ratio": 0.5, "key_track": 0.0}),
+        ),
+        (
+            "ladder_filter",
+            json!({"cutoff": 1000.0, "resonance": 0.0, "drive": 4.75}),
+        ),
+        (
+            "formant_filter",
+            json!({"vowel": 0.0, "cutoff": 1000.0, "resonance": 0.5, "mix": 1.0}),
+        ),
+        (
+            "body_resonance",
+            json!({"freq": 2200, "resonance": 0.5, "size": 0.5, "bright": 0.5, "mix": 0.30000001192092896}),
+        ),
+        (
+            "envelope_follower",
+            json!({"attack": 5.0, "release": 50.0, "sensitivity": 0.5}),
+        ),
+        (
+            "drift_generator",
+            json!({"rate": 0.20000000298023224, "depth": 0.5, "smoothness": 0.699999988079071}),
+        ),
         ("spectrum_analyzer", json!({"gain":1.75})),
         (
             "tilt_eq",

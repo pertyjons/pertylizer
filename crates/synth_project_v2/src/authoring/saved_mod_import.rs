@@ -427,6 +427,16 @@ impl ModImportPlan {
                     | ModuleType::Noise
                     | ModuleType::Oscillator
                     | ModuleType::StereoOutput
+                    | ModuleType::SubOscillator
+                    | ModuleType::AdditiveOsc
+                    | ModuleType::AmFormant
+                    | ModuleType::MechanicalNoise
+                    | ModuleType::RingMod
+                    | ModuleType::LadderFilter
+                    | ModuleType::FormantFilter
+                    | ModuleType::BodyResonance
+                    | ModuleType::EnvelopeFollower
+                    | ModuleType::DriftGenerator
                     | ModuleType::WavetableOsc
                     | ModuleType::Sampler
                     | ModuleType::Script

@@ -18,17 +18,18 @@ use synth_core::{
     },
 };
 use thiserror::Error;
-pub(crate) use values::BbdSecondsToken;
 pub use values::{
     AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds, BbdTime,
     ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CrossoverFrequency, CurveShape,
-    EnsembleDelay, EnsembleDepth, EnsembleRate, EnsembleVoices, FlangerDelay, GateTime,
-    GrainBufferTime, GrainSize, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
-    MsegSegmentSlot, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow,
-    ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SweepFeedback, SweepRate,
-    TiltCenterFrequency, TimeMultiplier, TransientGain, TransientWindow, VibeFeedback, VibeRate,
-    VocoderWindow,
+    DriftRate, EnsembleDelay, EnsembleDepth, EnsembleRate, EnsembleVoices, FlangerDelay,
+    FollowerAttack, FollowerRelease, FormantCutoff, GateTime, GrainBufferTime, GrainSize,
+    LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount, MsegSegmentSlot, PhaseCycle,
+    PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow, RingFrequency, ShiftFrequency,
+    ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SweepFeedback, SweepRate, TiltCenterFrequency,
+    TimeMultiplier, TransientGain, TransientWindow, VibeFeedback, VibeRate, VocoderWindow,
+    VoiceFrequency, VoiceLevel,
 };
+pub(crate) use values::{BbdSecondsToken, DriftHertzToken};
 
 // Only explicitly reference-free values can enter the scalar copy helper.
 // A later persistent ID/reference field must acquire its own classified walker.
@@ -95,6 +96,18 @@ plain!(
     VocoderWindow,
     synth_core::ReverseGateMode,
     synth_core::ReverseGateTrigger,
+    VoiceFrequency,
+    VoiceLevel,
+    RingFrequency,
+    LadderCutoff,
+    FormantCutoff,
+    FollowerAttack,
+    FollowerRelease,
+    DriftRate,
+    synth_core::SubOscWaveform,
+    synth_core::SubOscOctave,
+    synth_core::MechanicalNoiseType,
+    synth_core::Waveform,
     MidSideGain,
     TiltCenterFrequency,
     TimeMultiplier
@@ -270,6 +283,69 @@ definition!(VocoderDefinition {
     order: UnitValue,
     window_size: VocoderWindow,
     mix: UnitValue
+});
+definition!(SubOscillatorDefinition {
+    waveform: synth_core::SubOscWaveform,
+    octave: synth_core::SubOscOctave,
+    level: VoiceLevel,
+    glide_time: GlideTime
+});
+definition!(AdditiveOscDefinition {
+    tilt: UnitValue,
+    odd_even: UnitValue,
+    brightness: UnitValue,
+    stretch: UnitValue,
+    randomize: UnitValue,
+    level: UnitValue,
+    glide_time: GlideTime
+});
+definition!(AmFormantDefinition {
+    vowel: UnitValue,
+    carrier_ratio: UnitValue,
+    depth: UnitValue,
+    level: UnitValue
+});
+definition!(MechanicalNoiseDefinition {
+    noise_type: synth_core::MechanicalNoiseType,
+    duration: AuthoredMilliseconds,
+    cutoff: VoiceFrequency,
+    vel_sens: UnitValue,
+    level: SignedAmplitude
+});
+definition!(RingModDefinition {
+    carrier_freq: RingFrequency,
+    carrier_wave: synth_core::Waveform,
+    mix: UnitValue,
+    freq_ratio: UnitValue,
+    key_track: UnitValue
+});
+definition!(LadderFilterDefinition {
+    cutoff: LadderCutoff,
+    resonance: UnitValue,
+    drive: SignedAmplitude
+});
+definition!(FormantFilterDefinition {
+    vowel: UnitValue,
+    cutoff: FormantCutoff,
+    resonance: UnitValue,
+    mix: UnitValue
+});
+definition!(BodyResonanceDefinition {
+    freq: VoiceFrequency,
+    resonance: UnitValue,
+    size: UnitValue,
+    bright: UnitValue,
+    mix: UnitValue
+});
+definition!(EnvelopeFollowerDefinition {
+    attack: FollowerAttack,
+    release: FollowerRelease,
+    sensitivity: UnitValue
+});
+definition!(DriftGeneratorDefinition {
+    rate: DriftRate,
+    depth: UnitValue,
+    smoothness: UnitValue
 });
 definition!(MidSideDefinition {
     width: UnitValue,

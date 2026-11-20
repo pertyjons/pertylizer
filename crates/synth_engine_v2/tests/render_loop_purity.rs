@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 74] = [
+const REGION: [&str; 75] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -125,6 +125,7 @@ const REGION: [&str; 74] = [
     "src/host/pulse/hot.rs",
     "src/node/kernels.rs",
     "src/inserts.rs",
+    "src/voice.rs",
     "src/sample/prepared/hot.rs",
     "src/sample/selection/hot.rs",
     "src/plan/sampler_hot.rs",
@@ -1236,6 +1237,21 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // Justified on its own terms as well as by not being reached: it compares two
     // function addresses. It cannot allocate, lock, panic, or reach a device.
     let qualified_calls = [
+        // Fixed-width byte reinterpretation for the authored noise seed.
+        "u64::to_le_bytes",
+        "u32::from_le_bytes",
+        // Pure V1 waveform, unit conversion and frequency laws on concrete scalar types.
+        "synth_core::Hertz::apply_fm",
+        "synth_core::Hertz::apply_cv",
+        "synth_core::Hertz::phase_increment",
+        "synth_core::Phase::triangle",
+        "synth_core::Phase::sawtooth",
+        "synth_core::SubOscOctave::divisor",
+        "synth_core::Milliseconds::to_exp_coeff",
+        "synth_core::Milliseconds::to_samples",
+        "synth_core::Hertz::to_tan_coeff",
+        "f32::fract",
+        "f32::log2",
         // Two multiply/add operations with two inline history samples. Pin the
         // concrete synth_core receiver so unrelated process methods stay visible.
         "synth_core::AllpassState::process",
@@ -1248,6 +1264,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "synth_core::Phase::advance",
         "synth_core::BufferIndex::advance",
         "synth_core::NoiseState::next_bipolar",
+        // Inline SplitMix64 RNG used by Mechanical Noise.
+        "synth_core::hash::RtRng::next_bipolar",
         "std::ptr::fn_addr_eq",
         // Borrowed selector identity only: compares addresses without dereferencing,
         // allocating, changing ownership, locking, or invoking user equality code.
@@ -1477,7 +1495,7 @@ fn the_render_loop_imports_no_free_function() {
 /// them. Adding a name here without adding its file to [`REGION`] would be the whole
 /// check going quietly hollow, and
 /// [`the_region_modules_are_all_scanned`] is what stops that.
-const REGION_MODULES: [&str; 4] = ["kernels", "hot", "bytecode", "hash"];
+const REGION_MODULES: [&str; 5] = ["voice", "kernels", "hot", "bytecode", "hash"];
 
 #[test]
 fn the_region_modules_are_all_scanned() {

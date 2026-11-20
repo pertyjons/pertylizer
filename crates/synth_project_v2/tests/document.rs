@@ -17215,6 +17215,16 @@ mod native_configuration_conformance {
             | NodeDefinition::GranularFx(_)
             | NodeDefinition::ShimmerReverb(_)
             | NodeDefinition::Vocoder(_)
+            | NodeDefinition::SubOscillator(_)
+            | NodeDefinition::AdditiveOsc(_)
+            | NodeDefinition::AmFormant(_)
+            | NodeDefinition::MechanicalNoise(_)
+            | NodeDefinition::RingMod(_)
+            | NodeDefinition::LadderFilter(_)
+            | NodeDefinition::FormantFilter(_)
+            | NodeDefinition::BodyResonance(_)
+            | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::DriftGenerator(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -17264,7 +17274,7 @@ mod native_configuration_conformance {
         assets: CanonicalAssets,
     ) -> (ProjectCandidate, CanonicalAssets) {
         let definitions = definitions();
-        assert_eq!(definitions.len(), 36);
+        assert_eq!(definitions.len(), 46);
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(
@@ -17371,7 +17381,7 @@ mod native_configuration_conformance {
                 .filter(|n| is_native(&n.definition))
                 .map(|n| (&n.description, &n.definition))
                 .collect();
-            assert_eq!(old_values.len(), 36);
+            assert_eq!(old_values.len(), 46);
             assert_eq!(new_values, old_values);
             assert_eq!(
                 serde_json::to_vec(&new_values).unwrap(),
@@ -19380,6 +19390,16 @@ mod saved_script_graph {
             NodeDefinition::GranularFx(_) => Some("granular FX"),
             NodeDefinition::ShimmerReverb(_) => Some("shimmer reverb"),
             NodeDefinition::Vocoder(_) => Some("vocoder"),
+            NodeDefinition::SubOscillator(_) => Some("sub oscillator"),
+            NodeDefinition::AdditiveOsc(_) => Some("additive osc"),
+            NodeDefinition::AmFormant(_) => Some("am formant"),
+            NodeDefinition::MechanicalNoise(_) => Some("mechanical noise"),
+            NodeDefinition::RingMod(_) => Some("ring mod"),
+            NodeDefinition::LadderFilter(_) => Some("ladder filter"),
+            NodeDefinition::FormantFilter(_) => Some("formant filter"),
+            NodeDefinition::BodyResonance(_) => Some("body resonance"),
+            NodeDefinition::EnvelopeFollower(_) => Some("envelope follower"),
+            NodeDefinition::DriftGenerator(_) => Some("drift generator"),
             NodeDefinition::MidSide(_) => Some("mid/side"),
             NodeDefinition::TiltEq(_) => Some("tilt EQ"),
             NodeDefinition::Distortion(_) => Some("distortion"),

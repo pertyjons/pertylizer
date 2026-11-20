@@ -284,6 +284,34 @@ fn normalize(kind: ModuleType, parameter: Param) -> Param {
                 synth_core::Semitones::new(value.as_f32().clamp(-12.0, 24.0)),
             ))
         }
+        Param::SubOsc(SubOscParam::Level(value)) => Param::SubOsc(SubOscParam::Level(
+            synth_core::Gain::new(value.as_f32().clamp(0.0, 1.0)),
+        )),
+        Param::SubOsc(SubOscParam::GlideTime(value)) => Param::SubOsc(SubOscParam::GlideTime(
+            synth_core::Seconds::new(value.as_f32().max(0.0)),
+        )),
+        Param::AdditiveOsc(AdditiveParam::GlideTime(value)) => Param::AdditiveOsc(
+            AdditiveParam::GlideTime(synth_core::Seconds::new(value.as_f32().max(0.0))),
+        ),
+        Param::RingMod(RingModParam::CarrierFreq(value)) => Param::RingMod(
+            RingModParam::CarrierFreq(synth_core::Hertz::new(value.as_f32().clamp(0.1, 20000.0))),
+        ),
+        Param::FormantFilter(FormantFilterParam::Cutoff(value)) => Param::FormantFilter(
+            FormantFilterParam::Cutoff(synth_core::Hertz::new(value.as_f32().clamp(200.0, 5000.0))),
+        ),
+        Param::EnvelopeFollower(EnvelopeFollowerParam::Attack(value)) => {
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Attack(
+                synth_core::Milliseconds::new(value.as_f32().clamp(0.1, 100.0)),
+            ))
+        }
+        Param::EnvelopeFollower(EnvelopeFollowerParam::Release(value)) => {
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Release(
+                synth_core::Milliseconds::new(value.as_f32().clamp(1.0, 1000.0)),
+            ))
+        }
+        Param::DriftGenerator(DriftGeneratorParam::Rate(value)) => Param::DriftGenerator(
+            DriftGeneratorParam::Rate(synth_core::Hertz::new(value.as_f32().clamp(0.01, 5.0))),
+        ),
         Param::MidSide(MidSideParam::MidGain(value)) => Param::MidSide(MidSideParam::MidGain(
             synth_core::Decibels::new(value.as_f32().clamp(-12.0, 12.0)),
         )),

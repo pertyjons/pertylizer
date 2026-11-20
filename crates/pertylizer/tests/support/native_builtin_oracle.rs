@@ -113,17 +113,16 @@ pub(super) fn check_graph_dispositions(
             if matches!(
                 patch.name.as_str(),
                 "Chorus + Reverb" | "Delay + Reverb" | "Distortion + EQ"
-            ) {
+            ) || (patch.name == "AM Synthesis" && index < 2)
+            {
                 assert!(matches!(reason, Omission::InvalidTopology));
-            } else if patch.name == "AM Synthesis" && index < 3 {
-                assert!(matches!(reason, Omission::DependentOmission));
             }
         }
     }
     let expected_group_losses: Option<&[usize]> = match patch.name.as_str() {
         "Chorus + Reverb" | "Delay + Reverb" => Some(&[0, 1]),
         "Distortion + EQ" => Some(&[0]),
-        "AM Synthesis" => Some(&[0, 1, 2]),
+        "AM Synthesis" => Some(&[0, 1]),
         _ => None,
     };
     if let Some(expected) = expected_group_losses {

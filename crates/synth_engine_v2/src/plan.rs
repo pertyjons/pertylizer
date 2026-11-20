@@ -2146,6 +2146,19 @@ impl CompiledPlan {
             // zone. Read from the prepared record the plan already holds, so the audio
             // thread decides it with two comparisons and no lookup elsewhere.
             NoteMagnitude::Trigger => {
+                let prepared = self.prepared_nodes.get(magnitude.prepared.slot().index())?;
+                if matches!(
+                    prepared,
+                    crate::node::kernels::PreparedNode::SubOscillator { .. }
+                        | crate::node::kernels::PreparedNode::AdditiveOsc { .. }
+                        | crate::node::kernels::PreparedNode::AmFormant { .. }
+                        | crate::node::kernels::PreparedNode::RingMod { .. }
+                        | crate::node::kernels::PreparedNode::MechanicalNoise { .. }
+                        | crate::node::kernels::PreparedNode::EnvelopeFollower { .. }
+                ) {
+                    return (parameter.control == crate::node::kernels::SAMPLER_TRIGGER)
+                        .then_some(crate::quantities::ParameterValue::ONE);
+                }
                 let (crate::node::kernels::PreparedNode::Sampler { map, .. }
                 | crate::node::kernels::PreparedNode::NoteSampler { map, .. }) =
                     self.prepared_nodes.get(magnitude.prepared.slot().index())?

@@ -312,8 +312,7 @@ fn every_programmatic_group_converts_with_members_and_explicit_port_dispositions
             "duplicate template name"
         );
         let expected_name = template.name.clone();
-        let expected_members =
-            template.modules.len() - usize::from(expected_name == "AM Synthesis");
+        let expected_members = template.modules.len();
         // These built-in effect boundaries name ports absent from the frozen
         // V1 descriptor. Pin their explicit losses rather than claiming parity.
         let omitted: (&[usize], &[usize]) = match expected_name.as_str() {
@@ -355,30 +354,12 @@ fn every_programmatic_group_converts_with_members_and_explicit_port_dispositions
         }
         let converted = check_project(template_patch(template), &catalogue);
         if expected_name == "AM Synthesis" {
-            // RingMod has no native conversion law. Its group membership must
-            // be reported as a dependent loss, not rebound to another node.
-            let module = converted
-                .report()
-                .entries()
-                .find(|row| row.path().as_str() == "/instruments/0/patch/modules/2")
-                .unwrap();
-            assert!(matches!(
-                module.action(),
-                ReportAction::Omitted {
-                    reason: Omission::UnsupportedKind
-                }
-            ));
             let member = converted
                 .report()
                 .entries()
                 .find(|row| row.path().as_str() == "/instruments/0/patch/groups/0/members/2")
                 .unwrap();
-            assert!(matches!(
-                member.action(),
-                ReportAction::Omitted {
-                    reason: Omission::DependentOmission
-                }
-            ));
+            assert!(!matches!(member.action(), ReportAction::Omitted { .. }));
             assert_eq!(member.original(), Some("\"rng-1\""));
         }
         let mut losses = BTreeSet::new();
@@ -898,7 +879,7 @@ fn explicit_template_runtime_host(name: &str) -> template_runtime_protocol::Temp
             json!({"kind":"patch_output","output":endpoint("6","out")})
         }
         "Dual Oscillator Voice" => json!({"kind":"patch_output","output":endpoint("8","out")}),
-        "AM Synthesis" => json!({"kind":"patch_output","output":endpoint("7","out")}),
+        "AM Synthesis" => json!({"kind":"patch_output","output":endpoint("8","out")}),
         "Chorus + Reverb" | "Delay + Reverb" | "Distortion + EQ" => {
             json!({"kind":"channel_end","order":["4","5"]})
         }

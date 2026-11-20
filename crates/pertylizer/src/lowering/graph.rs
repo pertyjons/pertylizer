@@ -878,7 +878,7 @@ pub(super) fn lower_instrument_into(
             continue;
         }
 
-        match lower_module(instrument, id, module, &patched, &mut diagnostics) {
+        match lower_module(instrument, id, node, module, &patched, &mut diagnostics) {
             Some((mut kind, scope)) => {
                 if stages.headroom
                     && let IrNodeKind::VoiceOutput { limiting, .. } = &mut kind
@@ -2232,6 +2232,7 @@ fn delay_time(
 fn lower_module(
     instrument: InstrumentId,
     id: ModuleId,
+    node: NodeId,
     module: &ModuleState,
     patched: &[(ModuleId, String)],
     diagnostics: &mut Vec<LoweringDiagnostic>,
@@ -2259,6 +2260,28 @@ fn lower_module(
         return None;
     };
 
+    let voice_value = |key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
+        // These five setters keep the scalar even outside the advertised knob range.
+        if matches!(
+            (module.module_type, key),
+            (ModuleType::MechanicalNoise, "duration" | "cutoff" | "level")
+                | (ModuleType::BodyResonance, "freq")
+                | (ModuleType::LadderFilter, "drive")
+        ) && let SavedFloat::Value(value) = float(module, key)
+        {
+            if value < 0.0 && matches!(key, "duration" | "cutoff" | "freq") {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter(key),
+                    LoweringReason::UnsupportedParameterValue {
+                        value: value.to_string(),
+                    },
+                ));
+                return None;
+            }
+            return Some(value);
+        }
+        v1_value(module, &declarations, key, &parameter, diagnostics)
+    };
     let lowered = match module.module_type {
         ModuleType::Oscillator => {
             if !audit_parameters(
@@ -2329,6 +2352,384 @@ fn lower_module(
             )
         }
 
+        ModuleType::BodyResonance => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["freq", "resonance", "size", "bright", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::BodyResonance {
+                    settings: synth_engine_v2::voice::BodyResonanceSettings {
+                        freq: synth_core::Hertz::new(voice_value("freq", diagnostics)?),
+                        resonance: synth_core::NormalizedValue::new(voice_value(
+                            "resonance",
+                            diagnostics,
+                        )?),
+                        size: synth_core::NormalizedValue::new(voice_value("size", diagnostics)?),
+                        bright: synth_core::NormalizedValue::new(voice_value(
+                            "bright",
+                            diagnostics,
+                        )?),
+                        mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::LadderFilter => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["cutoff", "resonance", "drive"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::LadderFilter {
+                    settings: synth_engine_v2::voice::LadderFilterSettings {
+                        cutoff: synth_core::Hertz::new(voice_value("cutoff", diagnostics)?),
+                        resonance: synth_core::NormalizedValue::new(voice_value(
+                            "resonance",
+                            diagnostics,
+                        )?),
+                        drive: synth_core::Gain::new(voice_value("drive", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::FormantFilter => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["vowel", "cutoff", "resonance", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::FormantFilter {
+                    settings: synth_engine_v2::voice::FormantFilterSettings {
+                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                        cutoff: synth_core::Hertz::new(voice_value("cutoff", diagnostics)?),
+                        resonance: synth_core::NormalizedValue::new(voice_value(
+                            "resonance",
+                            diagnostics,
+                        )?),
+                        mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::DriftGenerator => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["rate", "depth", "smoothness"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::DriftGenerator {
+                    settings: synth_engine_v2::voice::DriftGeneratorSettings {
+                        seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(u64::from(
+                            node.as_raw(),
+                        )),
+                        rate: synth_core::Hertz::new(voice_value("rate", diagnostics)?),
+                        depth: synth_core::NormalizedValue::new(voice_value("depth", diagnostics)?),
+                        smoothness: synth_core::NormalizedValue::new(voice_value(
+                            "smoothness",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::SubOscillator => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["waveform", "octave", "level", "glide_time"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "waveform",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(waveform) = synth_core::SubOscWaveform::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("waveform"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "octave",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(octave) = (match key.as_str() {
+                "minus1" => Some(synth_core::SubOscOctave::MinusOne),
+                "minus2" => Some(synth_core::SubOscOctave::MinusTwo),
+                _ => None,
+            }) else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("octave"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let glide = voice_value("glide_time", diagnostics)?;
+            if glide != 0.0 {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("glide_time"),
+                    LoweringReason::UnsupportedParameterValue {
+                        value: glide.to_string(),
+                    },
+                ));
+                return None;
+            }
+            (
+                IrNodeKind::SubOscillator {
+                    settings: synth_engine_v2::voice::SubOscillatorSettings {
+                        waveform,
+                        octave,
+                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                        glide_time: synth_core::Seconds::new(glide),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::AdditiveOsc => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "tilt",
+                    "odd_even",
+                    "brightness",
+                    "stretch",
+                    "randomize",
+                    "level",
+                    "glide_time",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let glide = voice_value("glide_time", diagnostics)?;
+            if glide != 0.0 {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("glide_time"),
+                    LoweringReason::UnsupportedParameterValue {
+                        value: glide.to_string(),
+                    },
+                ));
+                return None;
+            }
+            (
+                IrNodeKind::AdditiveOsc {
+                    settings: synth_engine_v2::voice::AdditiveOscSettings {
+                        tilt: synth_core::NormalizedValue::new(voice_value("tilt", diagnostics)?),
+                        odd_even: synth_core::NormalizedValue::new(voice_value(
+                            "odd_even",
+                            diagnostics,
+                        )?),
+                        brightness: synth_core::NormalizedValue::new(voice_value(
+                            "brightness",
+                            diagnostics,
+                        )?),
+                        stretch: synth_core::NormalizedValue::new(voice_value(
+                            "stretch",
+                            diagnostics,
+                        )?),
+                        randomize: synth_core::NormalizedValue::new(voice_value(
+                            "randomize",
+                            diagnostics,
+                        )?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        glide_time: synth_core::Seconds::new(glide),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::AmFormant => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["vowel", "carrier_ratio", "depth", "level"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::AmFormant {
+                    settings: synth_engine_v2::voice::AmFormantSettings {
+                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                        carrier_ratio: synth_core::NormalizedValue::new(voice_value(
+                            "carrier_ratio",
+                            diagnostics,
+                        )?),
+                        depth: synth_core::NormalizedValue::new(voice_value("depth", diagnostics)?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::RingMod => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "carrier_freq",
+                    "carrier_wave",
+                    "mix",
+                    "freq_ratio",
+                    "key_track",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "carrier_wave",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(carrier_wave) = synth_core::Waveform::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("carrier_wave"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::RingMod {
+                    settings: synth_engine_v2::voice::RingModSettings {
+                        carrier_freq: synth_core::Hertz::new(voice_value(
+                            "carrier_freq",
+                            diagnostics,
+                        )?),
+                        carrier_wave,
+                        mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
+                        freq_ratio: synth_core::NormalizedValue::new(voice_value(
+                            "freq_ratio",
+                            diagnostics,
+                        )?),
+                        key_track: synth_core::NormalizedValue::new(voice_value(
+                            "key_track",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::MechanicalNoise => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["type", "duration", "cutoff", "vel_sens", "level"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key =
+                choice_or_declared_default(module, &declarations, "type", &parameter, diagnostics)?;
+            let Some(noise_type) = synth_core::MechanicalNoiseType::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("type"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::MechanicalNoise {
+                    settings: synth_engine_v2::voice::MechanicalNoiseSettings {
+                        seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(u64::from(
+                            node.as_raw(),
+                        )),
+                        noise_type,
+                        duration: synth_core::Milliseconds::new(voice_value(
+                            "duration",
+                            diagnostics,
+                        )?),
+                        cutoff: synth_core::Hertz::new(voice_value("cutoff", diagnostics)?),
+                        vel_sens: synth_core::NormalizedValue::new(voice_value(
+                            "vel_sens",
+                            diagnostics,
+                        )?),
+                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::EnvelopeFollower => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["attack", "release", "sensitivity"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::EnvelopeFollower {
+                    settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
+                        attack: synth_core::Milliseconds::new(voice_value("attack", diagnostics)?),
+                        release: synth_core::Milliseconds::new(voice_value(
+                            "release",
+                            diagnostics,
+                        )?),
+                        sensitivity: synth_core::NormalizedValue::new(voice_value(
+                            "sensitivity",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
         ModuleType::Filter => {
             if !audit_parameters(
                 module,
@@ -2635,7 +3036,10 @@ fn lower_connection(
 
     // The source's domain is its kind's: an envelope's only output is a control stream and
     // every other supported source's is audio.
-    let from_domain = if from_id.module_type == ModuleType::Envelope {
+    let from_domain = if matches!(
+        from_id.module_type,
+        ModuleType::Envelope | ModuleType::EnvelopeFollower | ModuleType::DriftGenerator
+    ) {
         SignalDomain::Control
     } else {
         SignalDomain::Audio
@@ -2755,9 +3159,31 @@ fn destination_port(module_type: ModuleType, name: &str) -> Option<(PortId, Sign
             synth_engine_v2::node::AMPLIFIER_CONTROL,
             SignalDomain::Control,
         )),
-        (ModuleType::Filter | ModuleType::Amplifier | ModuleType::StereoOutput, "in") => {
-            Some((PortId::FIRST, SignalDomain::Audio))
+        (ModuleType::SubOscillator | ModuleType::AmFormant, "pitch_cv") => {
+            Some((PortId::new(0), SignalDomain::Control))
         }
+        (ModuleType::SubOscillator | ModuleType::MechanicalNoise, "level_cv") => {
+            Some((PortId::new(1), SignalDomain::Control))
+        }
+        (ModuleType::AdditiveOsc, "freq_cv") => Some((PortId::new(0), SignalDomain::Control)),
+        (ModuleType::AmFormant | ModuleType::FormantFilter, "vowel_cv") => {
+            Some((PortId::new(1), SignalDomain::Control))
+        }
+        (ModuleType::MechanicalNoise, "trigger") => Some((PortId::new(0), SignalDomain::Control)),
+        (
+            ModuleType::RingMod
+            | ModuleType::LadderFilter
+            | ModuleType::FormantFilter
+            | ModuleType::BodyResonance
+            | ModuleType::EnvelopeFollower
+            | ModuleType::Filter
+            | ModuleType::Amplifier
+            | ModuleType::StereoOutput,
+            "in",
+        ) => Some((PortId::new(0), SignalDomain::Audio)),
+        (ModuleType::RingMod, "freq_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::LadderFilter, "cutoff_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::DriftGenerator, "rate_cv") => Some((PortId::new(0), SignalDomain::Control)),
         _ => None,
     }
 }

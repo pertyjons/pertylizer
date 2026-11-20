@@ -5,7 +5,10 @@ use super::super::report::{
     ReportOwner, SnapshotFieldPath,
 };
 use super::*;
-use crate::{document::ProjectDocument, graph::GraphDefinition};
+use crate::{
+    document::ProjectDocument,
+    graph::{GraphDefinition, NodeDefinition},
+};
 
 pub(super) struct Locations {
     pub(super) empty_nodes: BTreeMap<GraphId, JsonPointer>,
@@ -64,7 +67,40 @@ impl GraphTrace {
             emit_structural_row(row, locations.as_ref(), report)?;
         }
         let unhosted = self.targets.instrument().is_none();
+        // A different execution block size can change these two vowel-CV laws.
+        let vowel_inputs: std::collections::BTreeSet<_> = self
+            .edges
+            .iter()
+            .filter(|edge| edge.to.port.as_str() == "vowel_cv")
+            .map(|edge| edge.to.node)
+            .collect();
         for module in self.modules {
+            let playback_difference = match &module.node.definition {
+                NodeDefinition::AmFormant(_) | NodeDefinition::FormantFilter(_)
+                    if vowel_inputs.contains(&module.node.id) =>
+                {
+                    Some("v1_vowel_cv_depends_on_processing_block_size")
+                }
+                NodeDefinition::MechanicalNoise(_) | NodeDefinition::DriftGenerator(_) => {
+                    Some("v1_noise_sequence_uses_native_voice_identity")
+                }
+                NodeDefinition::AdditiveOsc(v) if v.glide_time.as_seconds().as_f32() != 0.0 => {
+                    Some("native_per_oscillator_glide_playback_unqualified")
+                }
+                NodeDefinition::SubOscillator(v) if v.glide_time.as_seconds().as_f32() != 0.0 => {
+                    Some("native_per_oscillator_glide_playback_unqualified")
+                }
+                _ => None,
+            };
+            if let Some(capability) = playback_difference {
+                report.record_interpreted(
+                    module.path.clone(),
+                    ReportAction::Unqualified {
+                        owner: ReportOwner::entity(module.node.id),
+                        capability: CapabilityId::new(capability.into())?,
+                    },
+                )?;
+            }
             if module.source_kind.is_visualizer() || module.source_kind == ModuleType::SignalMonitor
             {
                 report.record_interpreted(

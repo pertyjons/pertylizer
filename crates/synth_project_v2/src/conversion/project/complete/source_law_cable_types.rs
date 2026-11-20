@@ -253,7 +253,7 @@ fn v1_unhostable_modules_never_claim_a_hosted_type_rejection() {
         let modules: Vec<_> = ModuleType::all()
             .filter_map(|kind| catalogue.module(source_version, kind))
             .collect();
-        assert_eq!(modules.len(), 42);
+        assert_eq!(modules.len(), 52);
         assert!(
             catalogue
                 .module(source_version, ModuleType::RandomGates)

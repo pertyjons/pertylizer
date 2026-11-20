@@ -49,16 +49,16 @@ fn basic(kind: ModuleType, id: &str) -> String {
 }
 #[test]
 fn authored_cable_retained_after_source_cycle_rejection_is_explicitly_normalized() {
-    let body = format!("{}-1", ModuleType::BodyResonance.prefix());
+    let panner = format!("{}-1", ModuleType::KeyboardPanner.prefix());
     let source = graph(
         &[
             basic(ModuleType::Amplifier, "amp-1"),
-            basic(ModuleType::BodyResonance, &body),
+            basic(ModuleType::KeyboardPanner, &panner),
             basic(ModuleType::Amplifier, "amp-3"),
         ],
         &json!([
-            {"from":["amp-1","out"],"to":[body,"in"]},
-            {"from":[body,"out"],"to":["amp-3","in"]},
+            {"from":["amp-1","out"],"to":[panner,"in"]},
+            {"from":[panner,"out_l"],"to":["amp-3","in"]},
             {"from":["amp-3","out"],"to":["amp-1","in"]}
         ])
         .to_string(),
@@ -919,7 +919,7 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
             )
         })
         .collect();
-    assert_eq!(kinds.len(), 38);
+    assert_eq!(kinds.len(), 48);
     let modules: Vec<_> = kinds
         .iter()
         .map(|kind| {
@@ -938,9 +938,9 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
         );
         let (data, assets, trace, bindings) = prepare(source.clone());
         let bindings = bindings.unwrap();
-        assert_eq!(data.instruments[0].patch.graph.nodes.len(), 12);
+        assert_eq!(data.instruments[0].patch.graph.nodes.len(), 22);
         assert_eq!(data.instruments[0].channel.inserts.nodes.len(), 26);
-        assert_eq!(data.editor.layouts[0].nodes.len(), 38);
+        assert_eq!(data.editor.layouts[0].nodes.len(), 48);
         for kind in &kinds {
             let binding = retained(
                 bindings
@@ -1554,18 +1554,40 @@ fn pending_kinds_binding_states_and_foreign_instrument_pairs_refuse_false_report
 }
 
 #[test]
+fn vowel_cv_reports_block_size_sensitivity_only_for_a_connected_input() {
+    for kind in [ModuleType::AmFormant, ModuleType::FormantFilter] {
+        let id = format!("{}-1", kind.prefix());
+        for connected in [false, true] {
+            let edges = if connected {
+                serde_json::json!([{"from":["env-1","out"], "to":[id,"vowel_cv"]}])
+            } else {
+                serde_json::json!([])
+            };
+            let captured = graph(
+                &[basic(ModuleType::Envelope, "env-1"), basic(kind, &id)],
+                &edges.to_string(),
+            );
+            let (candidate, assets, trace, _) = prepare(captured.clone());
+            let native = candidate.validate(&assets).unwrap();
+            let report = report(captured, &native, trace);
+            assert_eq!(report.entries().any(|entry|matches!(entry.action(),ReportAction::Unqualified {capability,..} if capability.as_str()=="v1_vowel_cv_depends_on_processing_block_size")),connected,"{kind:?}");
+        }
+    }
+}
+
+#[test]
 fn known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_native_consumers() {
     let captured = graph(
         &[
             basic(
-                ModuleType::BodyResonance,
-                &format!("{}-1", ModuleType::BodyResonance.prefix()),
+                ModuleType::KeyboardPanner,
+                &format!("{}-1", ModuleType::KeyboardPanner.prefix()),
             ),
             basic(ModuleType::Amplifier, "amp-1"),
         ],
         &format!(
-            r#"[{{"from":["{}-1","out"],"to":["amp-1","in"]}}]"#,
-            ModuleType::BodyResonance.prefix()
+            r#"[{{"from":["{}-1","out_l"],"to":["amp-1","in"]}}]"#,
+            ModuleType::KeyboardPanner.prefix()
         ),
     );
     let (candidate, assets, trace, bindings) = prepare(captured.clone());
@@ -1575,7 +1597,7 @@ fn known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_nati
             .resolve(
                 &captured,
                 &pointer("/patch"),
-                &format!("{}-1", ModuleType::BodyResonance.prefix())
+                &format!("{}-1", ModuleType::KeyboardPanner.prefix())
             )
             .unwrap(),
         ModuleResolution::Omitted

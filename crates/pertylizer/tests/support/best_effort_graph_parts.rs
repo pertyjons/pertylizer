@@ -46,7 +46,7 @@ fn frozen_pool_connections_match_actual_v1_port_direction_and_signal_admission()
         .into_iter()
         .filter(ModuleType::is_voice_module)
         .collect();
-    assert_eq!(kinds.len(), 11);
+    assert_eq!(kinds.len(), 21);
     let mut cases = 0;
     let mut accepted = 0;
     for from in &kinds {

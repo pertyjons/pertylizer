@@ -176,19 +176,38 @@ fn modified_matrix_candidates_old_reports_and_exact_row_budgets_poison_completio
 }
 
 #[test]
+fn both_envelope_follower_sources_retain_the_selected_native_signal() {
+    for version in ["1.0", "1.1"] {
+        for instance in [0, 1] {
+            let mut data = source(version);
+            let nodes = &mut data["song"]["mod_graphs"][0]["nodes"];
+            for key in ["3", "4"] {
+                nodes[key] = json!({"Module":{"module_type":"envelope_follower","params":{}}});
+            }
+            nodes["20"]["Module"]["params"]["slot_1_source"] =
+                json!(ModSource::EnvFollower(instance).index());
+            let mut f = setup(data);
+            let trace = install(&mut f);
+            let selected=f.candidate.mod_grids[0].data().nodes.iter().filter(|node| matches!(&node.config,
+                ModGridConfig::Module{definition,..} if matches!(definition.as_ref(),NodeDefinition::EnvelopeFollower(_))
+            )).nth(usize::from(instance)).unwrap().id;
+            assert!(
+                matches!(&matrix(&f).slots()[0].source,Some(ModulationSource::Signal{node,port}) if *node==selected && port.as_str()=="out")
+            );
+            roundtrip(&f);
+            assert!(
+                !emit(&f, trace)
+                    .export_json()
+                    .contains("v1_matrix_omitted_reference_owner")
+            );
+        }
+    }
+}
+
+#[test]
 fn source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_dispositions() {
     for version in ["1.0", "1.1"] {
         for (selected, capability, reason) in [
-            (
-                ModSource::EnvFollower(0),
-                "v1_matrix_omitted_reference_owner",
-                "dependent_omission",
-            ),
-            (
-                ModSource::EnvFollower(1),
-                "v1_matrix_omitted_reference_owner",
-                "dependent_omission",
-            ),
             (
                 ModSource::KineticPos,
                 "v1_matrix_omitted_reference_owner",
@@ -207,8 +226,6 @@ fn source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_disp
         ] {
             let mut data = source(version);
             let nodes = &mut data["song"]["mod_graphs"][0]["nodes"];
-            nodes["3"] = json!({"Module":{"module_type":"envelope_follower","params":{}}});
-            nodes["4"] = json!({"Module":{"module_type":"envelope_follower","params":{}}});
             nodes["5"] = json!({"Module":{"module_type":"kinetic_modulator","params":{}}});
             nodes["20"]["Module"]["params"]["slot_1_source"] = json!(selected.index());
             let mut f = setup(data);

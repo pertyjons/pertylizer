@@ -878,6 +878,281 @@
       ]
     },
     {
+      "descriptor_default_differences": {},
+      "kind": "sub_osc",
+      "parameters": [
+        {
+          "SubOsc": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "SubOsc": {
+            "Level": 0.5
+          }
+        },
+        {
+          "SubOsc": {
+            "Octave": "MinusOne"
+          }
+        },
+        {
+          "SubOsc": {
+            "Waveform": "Square"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "additive_osc",
+      "parameters": [
+        {
+          "AdditiveOsc": {
+            "Brightness": 0.699999988079071
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Level": 1.0
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "OddEven": 0.5
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Randomize": 0.10000000149011612
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Stretch": 0.0
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Tilt": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "am_formant",
+      "parameters": [
+        {
+          "AmFormant": {
+            "CarrierRatio": 0.5
+          }
+        },
+        {
+          "AmFormant": {
+            "Depth": 0.800000011920929
+          }
+        },
+        {
+          "AmFormant": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "AmFormant": {
+            "Vowel": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "mechanical_noise",
+      "parameters": [
+        {
+          "MechanicalNoise": {
+            "Cutoff": 3000.0
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "Duration": 10.0
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "Level": 0.10000000149011612
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "NoiseType": "KeyDown"
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "VelocitySens": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "ring_mod",
+      "parameters": [
+        {
+          "RingMod": {
+            "CarrierFreq": 440.0
+          }
+        },
+        {
+          "RingMod": {
+            "CarrierWaveform": "Sine"
+          }
+        },
+        {
+          "RingMod": {
+            "FreqRatio": 0.5
+          }
+        },
+        {
+          "RingMod": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "RingMod": {
+            "TrackKeyboard": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "ladder_filter",
+      "parameters": [
+        {
+          "Filter": {
+            "Cutoff": 1000.0
+          }
+        },
+        {
+          "Filter": {
+            "Drive": 1.0
+          }
+        },
+        {
+          "Filter": {
+            "Resonance": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "formant_filter",
+      "parameters": [
+        {
+          "FormantFilter": {
+            "Cutoff": 1000.0
+          }
+        },
+        {
+          "FormantFilter": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "FormantFilter": {
+            "Resonance": 0.5
+          }
+        },
+        {
+          "FormantFilter": {
+            "Vowel": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "body_resonance",
+      "parameters": [
+        {
+          "BodyResonance": {
+            "Brightness": 0.5
+          }
+        },
+        {
+          "BodyResonance": {
+            "Frequency": 200.0
+          }
+        },
+        {
+          "BodyResonance": {
+            "Mix": 0.30000001192092896
+          }
+        },
+        {
+          "BodyResonance": {
+            "Resonance": 0.5
+          }
+        },
+        {
+          "BodyResonance": {
+            "Size": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "envelope_follower",
+      "parameters": [
+        {
+          "EnvelopeFollower": {
+            "Attack": 5.0
+          }
+        },
+        {
+          "EnvelopeFollower": {
+            "Release": 50.0
+          }
+        },
+        {
+          "EnvelopeFollower": {
+            "Sensitivity": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "drift_generator",
+      "parameters": [
+        {
+          "DriftGenerator": {
+            "Depth": 0.5
+          }
+        },
+        {
+          "DriftGenerator": {
+            "Rate": 0.20000000298023224
+          }
+        },
+        {
+          "DriftGenerator": {
+            "Smoothness": 0.699999988079071
+          }
+        }
+      ]
+    },
+    {
       "kind": "mid_side",
       "parameters": [
         {

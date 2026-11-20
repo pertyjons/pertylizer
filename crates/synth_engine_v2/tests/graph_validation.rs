@@ -565,6 +565,91 @@ catalog! {
             mix: synth_core::NormalizedValue::new(1.0),
         },
     } => IrNodeKind::Vocoder { .. },
+    IrNodeKind::BodyResonance {
+        settings: synth_engine_v2::voice::BodyResonanceSettings {
+            freq: synth_core::Hertz::new(200.0),
+            resonance: synth_core::NormalizedValue::new(0.5),
+            size: synth_core::NormalizedValue::new(0.5),
+            bright: synth_core::NormalizedValue::new(0.5),
+            mix: synth_core::NormalizedValue::new(0.3),
+        },
+    } => IrNodeKind::BodyResonance { .. },
+    IrNodeKind::LadderFilter {
+        settings: synth_engine_v2::voice::LadderFilterSettings {
+            cutoff: synth_core::Hertz::new(1000.0),
+            resonance: synth_core::NormalizedValue::new(0.0),
+            drive: synth_core::Gain::new(1.0),
+        },
+    } => IrNodeKind::LadderFilter { .. },
+    IrNodeKind::FormantFilter {
+        settings: synth_engine_v2::voice::FormantFilterSettings {
+            vowel: synth_core::NormalizedValue::new(0.0),
+            cutoff: synth_core::Hertz::new(1000.0),
+            resonance: synth_core::NormalizedValue::new(0.5),
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::FormantFilter { .. },
+    IrNodeKind::DriftGenerator {
+        settings: synth_engine_v2::voice::DriftGeneratorSettings {
+            seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
+            rate: synth_core::Hertz::new(0.2),
+            depth: synth_core::NormalizedValue::new(0.5),
+            smoothness: synth_core::NormalizedValue::new(0.7),
+        },
+    } => IrNodeKind::DriftGenerator { .. },
+    IrNodeKind::SubOscillator {
+        settings: synth_engine_v2::voice::SubOscillatorSettings {
+            waveform: synth_core::SubOscWaveform::Square,
+            octave: synth_core::SubOscOctave::MinusOne,
+            level: synth_core::Gain::new(0.5),
+            glide_time: synth_core::Seconds::new(0.0),
+        },
+    } => IrNodeKind::SubOscillator { .. },
+    IrNodeKind::AdditiveOsc {
+        settings: synth_engine_v2::voice::AdditiveOscSettings {
+            tilt: synth_core::NormalizedValue::new(0.5),
+            odd_even: synth_core::NormalizedValue::new(0.5),
+            brightness: synth_core::NormalizedValue::new(0.7),
+            stretch: synth_core::NormalizedValue::new(0.0),
+            randomize: synth_core::NormalizedValue::new(0.1),
+            level: synth_core::NormalizedValue::new(1.0),
+            glide_time: synth_core::Seconds::new(0.0),
+        },
+    } => IrNodeKind::AdditiveOsc { .. },
+    IrNodeKind::AmFormant {
+        settings: synth_engine_v2::voice::AmFormantSettings {
+            vowel: synth_core::NormalizedValue::new(0.0),
+            carrier_ratio: synth_core::NormalizedValue::new(0.5),
+            depth: synth_core::NormalizedValue::new(0.8),
+            level: synth_core::NormalizedValue::new(0.8),
+        },
+    } => IrNodeKind::AmFormant { .. },
+    IrNodeKind::RingMod {
+        settings: synth_engine_v2::voice::RingModSettings {
+            carrier_freq: synth_core::Hertz::new(440.0),
+            carrier_wave: synth_core::Waveform::Sine,
+            mix: synth_core::NormalizedValue::new(0.5),
+            freq_ratio: synth_core::NormalizedValue::new(0.5),
+            key_track: synth_core::NormalizedValue::new(0.0),
+        },
+    } => IrNodeKind::RingMod { .. },
+    IrNodeKind::MechanicalNoise {
+        settings: synth_engine_v2::voice::MechanicalNoiseSettings {
+            seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
+            noise_type: synth_core::MechanicalNoiseType::KeyDown,
+            duration: synth_core::Milliseconds::new(10.0),
+            cutoff: synth_core::Hertz::new(3000.0),
+            vel_sens: synth_core::NormalizedValue::new(0.5),
+            level: synth_core::Gain::new(0.1),
+        },
+    } => IrNodeKind::MechanicalNoise { .. },
+    IrNodeKind::EnvelopeFollower {
+        settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
+            attack: synth_core::Milliseconds::new(5.0),
+            release: synth_core::Milliseconds::new(50.0),
+            sensitivity: synth_core::NormalizedValue::new(0.5),
+        },
+    } => IrNodeKind::EnvelopeFollower { .. },
     IrNodeKind::MidSide { width: NormalizedLevel::FULL, mid_gain: synth_engine_v2::quantities::GainFactor::UNITY, side_gain: synth_engine_v2::quantities::GainFactor::UNITY, rotation: synth_engine_v2::controller::BipolarLevel::ZERO, mix: NormalizedLevel::FULL } => IrNodeKind::MidSide { .. },
     IrNodeKind::TiltEq {
         tilt: synth_engine_v2::controller::BipolarLevel::ZERO,

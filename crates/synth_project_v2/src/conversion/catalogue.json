@@ -3621,6 +3621,1187 @@
     {
       "constructor": [
         {
+          "SubOsc": {
+            "Waveform": "Square"
+          }
+        },
+        {
+          "SubOsc": {
+            "Octave": "MinusOne"
+          }
+        },
+        {
+          "SubOsc": {
+            "Level": 0.5
+          }
+        },
+        {
+          "SubOsc": {
+            "GlideTime": 0.0
+          }
+        }
+      ],
+      "kind": "sub_oscillator",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            1077936128
+          ],
+          "choices": [
+            "sine",
+            "triangle",
+            "sawtooth",
+            "square",
+            "pulse25",
+            "dsf_saw"
+          ],
+          "name": "Waveform",
+          "response_curve": "Linear",
+          "template": {
+            "SubOsc": {
+              "Waveform": "Square"
+            }
+          },
+          "type_id": "waveform"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [
+            "minus1",
+            "minus2"
+          ],
+          "name": "Octave",
+          "response_curve": "Linear",
+          "template": {
+            "SubOsc": {
+              "Octave": "MinusOne"
+            }
+          },
+          "type_id": "octave"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "SubOsc": {
+              "Level": 0.5
+            }
+          },
+          "type_id": "level"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [],
+          "name": "Glide",
+          "response_curve": "Linear",
+          "template": {
+            "SubOsc": {
+              "GlideTime": 0.0
+            }
+          },
+          "type_id": "glide_time"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "pitch_cv",
+          "port_type": "Control",
+          "value_domain": "Octaves"
+        },
+        {
+          "direction": "Input",
+          "name": "level_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "sub_osc"
+    },
+    {
+      "constructor": [
+        {
+          "AdditiveOsc": {
+            "Tilt": 0.5
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "OddEven": 0.5
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Brightness": 0.699999988079071
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Stretch": 0.0
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Randomize": 0.10000000149011612
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "Level": 1.0
+          }
+        },
+        {
+          "AdditiveOsc": {
+            "GlideTime": 0.0
+          }
+        }
+      ],
+      "kind": "additive_osc",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Tilt",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "Tilt": 0.5
+            }
+          },
+          "type_id": "tilt"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Odd/Even",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "OddEven": 0.5
+            }
+          },
+          "type_id": "odd_even"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Brightness",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "Brightness": 0.699999988079071
+            }
+          },
+          "type_id": "brightness"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Stretch",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "Stretch": 0.0
+            }
+          },
+          "type_id": "stretch"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Randomize",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "Randomize": 0.10000000149011612
+            }
+          },
+          "type_id": "randomize"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "Level": 1.0
+            }
+          },
+          "type_id": "level"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [],
+          "name": "Glide",
+          "response_curve": "Linear",
+          "template": {
+            "AdditiveOsc": {
+              "GlideTime": 0.0
+            }
+          },
+          "type_id": "glide_time"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "freq_cv",
+          "port_type": "Control",
+          "value_domain": "Octaves"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "additive_osc"
+    },
+    {
+      "constructor": [
+        {
+          "AmFormant": {
+            "Vowel": 0.0
+          }
+        },
+        {
+          "AmFormant": {
+            "CarrierRatio": 0.5
+          }
+        },
+        {
+          "AmFormant": {
+            "Depth": 0.800000011920929
+          }
+        },
+        {
+          "AmFormant": {
+            "Level": 0.800000011920929
+          }
+        }
+      ],
+      "kind": "am_formant",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Vowel",
+          "response_curve": "Linear",
+          "template": {
+            "AmFormant": {
+              "Vowel": 0.0
+            }
+          },
+          "type_id": "vowel"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Carrier",
+          "response_curve": "Linear",
+          "template": {
+            "AmFormant": {
+              "CarrierRatio": 0.5
+            }
+          },
+          "type_id": "carrier_ratio"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "AmFormant": {
+              "Depth": 0.800000011920929
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1061997773
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "AmFormant": {
+              "Level": 0.800000011920929
+            }
+          },
+          "type_id": "level"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "pitch_cv",
+          "port_type": "Control",
+          "value_domain": "Octaves"
+        },
+        {
+          "direction": "Input",
+          "name": "vowel_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "am_formant"
+    },
+    {
+      "constructor": [
+        {
+          "MechanicalNoise": {
+            "NoiseType": "KeyDown"
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "Duration": 10.0
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "Cutoff": 3000.0
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "VelocitySens": 0.5
+          }
+        },
+        {
+          "MechanicalNoise": {
+            "Level": 0.10000000149011612
+          }
+        }
+      ],
+      "kind": "mechanical_noise",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1077936128,
+            0
+          ],
+          "choices": [
+            "key_down",
+            "key_up",
+            "pedal",
+            "hammer"
+          ],
+          "name": "Type",
+          "response_curve": "Linear",
+          "template": {
+            "MechanicalNoise": {
+              "NoiseType": "KeyDown"
+            }
+          },
+          "type_id": "type"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1120403456,
+            1092616192
+          ],
+          "choices": [],
+          "name": "Duration",
+          "response_curve": "Linear",
+          "template": {
+            "MechanicalNoise": {
+              "Duration": 10.0
+            }
+          },
+          "type_id": "duration"
+        },
+        {
+          "advertised_range_bits": [
+            1120403456,
+            1176256512,
+            1161527296
+          ],
+          "choices": [],
+          "name": "Cutoff",
+          "response_curve": "Logarithmic",
+          "template": {
+            "MechanicalNoise": {
+              "Cutoff": 3000.0
+            }
+          },
+          "type_id": "cutoff"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Vel Sens",
+          "response_curve": "Linear",
+          "template": {
+            "MechanicalNoise": {
+              "VelocitySens": 0.5
+            }
+          },
+          "type_id": "vel_sens"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Level",
+          "response_curve": "Linear",
+          "template": {
+            "MechanicalNoise": {
+              "Level": 0.10000000149011612
+            }
+          },
+          "type_id": "level"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "trigger",
+          "port_type": "Gate",
+          "value_domain": "Gate"
+        },
+        {
+          "direction": "Input",
+          "name": "level_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "mechanical_noise"
+    },
+    {
+      "constructor": [
+        {
+          "RingMod": {
+            "CarrierFreq": 440.0
+          }
+        },
+        {
+          "RingMod": {
+            "CarrierWaveform": "Sine"
+          }
+        },
+        {
+          "RingMod": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "RingMod": {
+            "FreqRatio": 0.5
+          }
+        },
+        {
+          "RingMod": {
+            "TrackKeyboard": 0.0
+          }
+        }
+      ],
+      "kind": "ring_mod",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1184645120,
+            1138491392
+          ],
+          "choices": [],
+          "name": "Carrier Freq",
+          "response_curve": "Logarithmic",
+          "template": {
+            "RingMod": {
+              "CarrierFreq": 440.0
+            }
+          },
+          "type_id": "carrier_freq"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            0
+          ],
+          "choices": [
+            "sine",
+            "triangle",
+            "sawtooth",
+            "square",
+            "pulse",
+            "dsf_saw"
+          ],
+          "name": "Carrier Wave",
+          "response_curve": "Linear",
+          "template": {
+            "RingMod": {
+              "CarrierWaveform": "Sine"
+            }
+          },
+          "type_id": "carrier_wave"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "RingMod": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Freq Ratio",
+          "response_curve": "Linear",
+          "template": {
+            "RingMod": {
+              "FreqRatio": 0.5
+            }
+          },
+          "type_id": "freq_ratio"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Key Track",
+          "response_curve": "Linear",
+          "template": {
+            "RingMod": {
+              "TrackKeyboard": 0.0
+            }
+          },
+          "type_id": "key_track"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "freq_cv",
+          "port_type": "Control",
+          "value_domain": "Octaves"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "ring_mod"
+    },
+    {
+      "constructor": [
+        {
+          "Filter": {
+            "Cutoff": 1000.0
+          }
+        },
+        {
+          "Filter": {
+            "Resonance": 0.0
+          }
+        },
+        {
+          "Filter": {
+            "Drive": 1.0
+          }
+        }
+      ],
+      "kind": "ladder_filter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1184645120,
+            1148846080
+          ],
+          "choices": [],
+          "name": "Cutoff",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Filter": {
+              "Cutoff": 1000.0
+            }
+          },
+          "type_id": "cutoff"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Resonance",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Resonance": 0.0
+            }
+          },
+          "type_id": "resonance"
+        },
+        {
+          "advertised_range_bits": [
+            1056964608,
+            1082130432,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Drive",
+          "response_curve": "Linear",
+          "template": {
+            "Filter": {
+              "Drive": 1.0
+            }
+          },
+          "type_id": "drive"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "cutoff_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "ladder_filter"
+    },
+    {
+      "constructor": [
+        {
+          "FormantFilter": {
+            "Vowel": 0.0
+          }
+        },
+        {
+          "FormantFilter": {
+            "Cutoff": 1000.0
+          }
+        },
+        {
+          "FormantFilter": {
+            "Resonance": 0.5
+          }
+        },
+        {
+          "FormantFilter": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "formant_filter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Vowel",
+          "response_curve": "Linear",
+          "template": {
+            "FormantFilter": {
+              "Vowel": 0.0
+            }
+          },
+          "type_id": "vowel"
+        },
+        {
+          "advertised_range_bits": [
+            1128792064,
+            1167867904,
+            1148846080
+          ],
+          "choices": [],
+          "name": "Cutoff",
+          "response_curve": "Logarithmic",
+          "template": {
+            "FormantFilter": {
+              "Cutoff": 1000.0
+            }
+          },
+          "type_id": "cutoff"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Resonance",
+          "response_curve": "Linear",
+          "template": {
+            "FormantFilter": {
+              "Resonance": 0.5
+            }
+          },
+          "type_id": "resonance"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "FormantFilter": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "vowel_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "formant_filter"
+    },
+    {
+      "constructor": [
+        {
+          "BodyResonance": {
+            "Frequency": 200.0
+          }
+        },
+        {
+          "BodyResonance": {
+            "Resonance": 0.5
+          }
+        },
+        {
+          "BodyResonance": {
+            "Size": 0.5
+          }
+        },
+        {
+          "BodyResonance": {
+            "Brightness": 0.5
+          }
+        },
+        {
+          "BodyResonance": {
+            "Mix": 0.30000001192092896
+          }
+        }
+      ],
+      "kind": "body_resonance",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1112014848,
+            1157234688,
+            1128792064
+          ],
+          "choices": [],
+          "name": "Freq",
+          "response_curve": "Logarithmic",
+          "template": {
+            "BodyResonance": {
+              "Frequency": 200.0
+            }
+          },
+          "type_id": "freq"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Resonance",
+          "response_curve": "Linear",
+          "template": {
+            "BodyResonance": {
+              "Resonance": 0.5
+            }
+          },
+          "type_id": "resonance"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Size",
+          "response_curve": "Linear",
+          "template": {
+            "BodyResonance": {
+              "Size": 0.5
+            }
+          },
+          "type_id": "size"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Bright",
+          "response_curve": "Linear",
+          "template": {
+            "BodyResonance": {
+              "Brightness": 0.5
+            }
+          },
+          "type_id": "bright"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "BodyResonance": {
+              "Mix": 0.30000001192092896
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "body_resonance"
+    },
+    {
+      "constructor": [
+        {
+          "EnvelopeFollower": {
+            "Attack": 5.0
+          }
+        },
+        {
+          "EnvelopeFollower": {
+            "Release": 50.0
+          }
+        },
+        {
+          "EnvelopeFollower": {
+            "Sensitivity": 0.5
+          }
+        }
+      ],
+      "kind": "envelope_follower",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1120403456,
+            1084227584
+          ],
+          "choices": [],
+          "name": "Attack",
+          "response_curve": "Logarithmic",
+          "template": {
+            "EnvelopeFollower": {
+              "Attack": 5.0
+            }
+          },
+          "type_id": "attack"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1148846080,
+            1112014848
+          ],
+          "choices": [],
+          "name": "Release",
+          "response_curve": "Logarithmic",
+          "template": {
+            "EnvelopeFollower": {
+              "Release": 50.0
+            }
+          },
+          "type_id": "release"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Sensitivity",
+          "response_curve": "Linear",
+          "template": {
+            "EnvelopeFollower": {
+              "Sensitivity": 0.5
+            }
+          },
+          "type_id": "sensitivity"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Control",
+          "value_domain": "Unipolar"
+        }
+      ],
+      "type_id": "envelope_follower"
+    },
+    {
+      "constructor": [
+        {
+          "DriftGenerator": {
+            "Rate": 0.20000000298023224
+          }
+        },
+        {
+          "DriftGenerator": {
+            "Depth": 0.5
+          }
+        },
+        {
+          "DriftGenerator": {
+            "Smoothness": 0.699999988079071
+          }
+        }
+      ],
+      "kind": "drift_generator",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1008981770,
+            1084227584,
+            1045220557
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Logarithmic",
+          "template": {
+            "DriftGenerator": {
+              "Rate": 0.20000000298023224
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "DriftGenerator": {
+              "Depth": 0.5
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Smooth",
+          "response_curve": "Linear",
+          "template": {
+            "DriftGenerator": {
+              "Smoothness": 0.699999988079071
+            }
+          },
+          "type_id": "smoothness"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "rate_cv",
+          "port_type": "Control",
+          "value_domain": "Control"
+        },
+        {
+          "direction": "Output",
+          "name": "out",
+          "port_type": "Control",
+          "value_domain": "Bipolar"
+        }
+      ],
+      "type_id": "drift_generator"
+    },
+    {
+      "constructor": [
+        {
           "MidSide": {
             "Width": 0.5
           }
@@ -9462,8 +10643,9 @@
     "crates/synth_core/src/audio/traits.rs": "b2b009eac617fda2929a1f1261296609738b85fd3d0ab2d75291be839df67865",
     "crates/synth_core/src/audio/types.rs": "f77c9328970cad34612253354f0c4ae92c0dd5cd70bd9055d78974e52eb59ae2",
     "crates/synth_core/src/display.rs": "41b057ad36a9e1a027e9f1f1e2e15e9a40a4944841ff5576cb3ef3fa62bd8750",
+    "crates/synth_core/src/formant.rs": "1a2213018127cc135077fef68eb4e9e79ab056d561744e573f22e79421cf09ce",
     "crates/synth_core/src/hash.rs": "aacee1ebaaa8228a3e73963861c7d83b2499b97b79dd920e2de132a2d1ee6de5",
-    "crates/synth_core/src/lib.rs": "3d89f41ece977e65ecfaa7efb4f92b5049d86b3cd44c06a22b982f28569ea326",
+    "crates/synth_core/src/lib.rs": "e5edb11f42e305291d375915886203b24710c55fe31bb5bba63a31e2f8ee571d",
     "crates/synth_core/src/module_traits.rs": "3f8f49cc837f1926ce4c7785f60e176ff6dffcb311c527863b6fdf80a90a2bc9",
     "crates/synth_core/src/params/additive.rs": "7f0daf769d170fffcd6e3e3e44a08722de331b972fb82a80d3617b9ea2decacc",
     "crates/synth_core/src/params/am_formant.rs": "30827dd1cb7427c3e67a42da1427f3920ffc8924ddbf43245b76fea9b52a9781",
@@ -9600,7 +10782,7 @@
     "crates/synth_modules/src/fof.rs": "b55aaa9b54f4a16170d879fb927d682b8a0b4c17c28dd9a3fdd9706002dea2e8",
     "crates/synth_modules/src/fooglers.rs": "0c4e78c77cce22fc2ca4f1ccbc7cd18e52b2f6dbe5c3959f6832938d5c499302",
     "crates/synth_modules/src/formant_filter.rs": "df908cc5801ced8697117d87ea6273385a1cf59eb67b68ccafa4777d7c82406c",
-    "crates/synth_modules/src/formant_tables.rs": "d68b2cb530272d33d87ae32e59987502a96d77a69f5ac3711b3fc82bd9b3e6ff",
+    "crates/synth_modules/src/formant_tables.rs": "a44bec4c8d5365edc0dd02db02bf5ecf46bbad9e8a1ec224b7b85641470a942e",
     "crates/synth_modules/src/fractal_osc.rs": "9c2f7bb2426dc5acfaf886eeaed7ade2a6f6163598b44ca47d48e6f206a2a152",
     "crates/synth_modules/src/granular_osc.rs": "04b0816a382ed5beedb6fb232c94af791a503a2307f104e196bb9945e9305a0e",
     "crates/synth_modules/src/keyboard_panner.rs": "83b632a2a479cb8c1cdf31757901ae44d9a7424cc1e1699897fe565d02860742",
@@ -9669,7 +10851,7 @@
     "crates/synth_script/src/symbols.rs": "235498597ea74487c80f2772bef8066c9cc730d6d4850568f17a7bc6bc0f7320",
     "crates/synth_script/tests/portable_note.rs": "3d10c94948564ecb33d42f2febe8dc5f3d9e87afc25dfb3713e86991d7867f06"
   },
-  "source_revision": "9b0dba812d52457ea3ddd7a9413768b8fde01350a06e0d52827747925cc497b3",
+  "source_revision": "2c92ee95770dca94b3b1ff2c647e44b393815e15bf3f2fafa333d90a2bb9cc43",
   "source_versions": [
     "1.0",
     "1.1"

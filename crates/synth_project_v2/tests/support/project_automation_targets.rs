@@ -28,7 +28,7 @@ fn data(version: &str, targets: Vec<Value>, omitted_first: bool) -> Value {
         (ModuleType::Envelope, 3),
     ] {
         let actual = if omitted_first && kind == ModuleType::Filter && instance == 2 {
-            ModuleType::EnvelopeFollower
+            ModuleType::Fooglers
         } else {
             kind
         };

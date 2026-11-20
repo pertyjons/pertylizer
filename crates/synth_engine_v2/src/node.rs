@@ -1462,6 +1462,26 @@ pub enum NodeKindId {
     ShimmerReverb,
     /// Stereo Vocoder insert.
     Vocoder,
+    /// Native BodyResonance module.
+    BodyResonance,
+    /// Native LadderFilter module.
+    LadderFilter,
+    /// Native FormantFilter module.
+    FormantFilter,
+    /// Native DriftGenerator module.
+    DriftGenerator,
+    /// Native SubOscillator module.
+    SubOscillator,
+    /// Native AdditiveOsc module.
+    AdditiveOsc,
+    /// Native AmFormant module.
+    AmFormant,
+    /// Native RingMod module.
+    RingMod,
+    /// Native MechanicalNoise module.
+    MechanicalNoise,
+    /// Native EnvelopeFollower module.
+    EnvelopeFollower,
     /// Mid/side stereo field processor.
     MidSide,
     /// Stereo tilt equalizer.
@@ -2220,6 +2240,12 @@ pub(crate) static IMPULSE: NodeDeclaration = NodeDeclaration {
 };
 
 /// The mono audio input on the first port, for the kinds that take one.
+const VOICE_CV_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::FIRST,
+    PortDirection::Input,
+    SignalDomain::Control,
+    ChannelLayout::Mono,
+);
 const AUDIO_IN: PortSpec = PortSpec::new(
     crate::ir::PortId::FIRST,
     PortDirection::Input,
@@ -2460,7 +2486,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 64] = [
+static DECLARED: [&NodeDeclaration; 74] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2502,6 +2528,16 @@ static DECLARED: [&NodeDeclaration; 64] = [
     &GRANULAR_FX,
     &SHIMMER_REVERB,
     &VOCODER,
+    &BODY_RESONANCE,
+    &LADDER_FILTER,
+    &FORMANT_FILTER,
+    &DRIFT_GENERATOR,
+    &SUB_OSCILLATOR,
+    &ADDITIVE_OSC,
+    &AM_FORMANT,
+    &RING_MOD,
+    &MECHANICAL_NOISE,
+    &ENVELOPE_FOLLOWER,
     &MID_SIDE,
     &TILT_EQ,
     &DISTORTION,
@@ -3691,6 +3727,475 @@ static VOCODER: NodeDeclaration = NodeDeclaration {
     )>() as u64,
     state_bytes: size_of::<(usize, f32, f32, f32)>() as u64,
 };
+fn prepare_bodyresonance(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::BodyResonance { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !settings.freq.as_f32().is_finite() || settings.freq.as_f32() < 0.0 {
+        return Err(insert_range(node, "freq"));
+    }
+    if !(0.0..=1.0).contains(&settings.resonance.as_f32()) {
+        return Err(insert_range(node, "resonance"));
+    }
+    if !(0.0..=1.0).contains(&settings.size.as_f32()) {
+        return Err(insert_range(node, "size"));
+    }
+    if !(0.0..=1.0).contains(&settings.bright.as_f32()) {
+        return Err(insert_range(node, "bright"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::BodyResonance {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static BODY_RESONANCE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::BodyResonance,
+    name: "body_resonance",
+    kernel: kernels::BODY_RESONANCE,
+    ports: &[AUDIO_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_bodyresonance,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::BodyResonanceSettings, synth_core::SampleRate)>()
+        as u64,
+    state_bytes: size_of::<crate::voice::BodyResonanceState>() as u64,
+};
+fn prepare_ladderfilter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::LadderFilter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(20.0..=20000.0).contains(&settings.cutoff.as_f32()) {
+        return Err(insert_range(node, "cutoff"));
+    }
+    if !(0.0..=1.0).contains(&settings.resonance.as_f32()) {
+        return Err(insert_range(node, "resonance"));
+    }
+    if !settings.drive.as_f32().is_finite() {
+        return Err(insert_range(node, "drive"));
+    }
+    if !(41.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::LadderFilter {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static LADDER_FILTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::LadderFilter,
+    name: "ladder_filter",
+    kernel: kernels::LADDER_FILTER,
+    ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_ladderfilter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::LadderFilterSettings, synth_core::SampleRate)>()
+        as u64,
+    state_bytes: size_of::<crate::voice::LadderFilterState>() as u64,
+};
+fn prepare_formantfilter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::FormantFilter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=1.0).contains(&settings.vowel.as_f32()) {
+        return Err(insert_range(node, "vowel"));
+    }
+    if !(200.0..=5000.0).contains(&settings.cutoff.as_f32()) {
+        return Err(insert_range(node, "cutoff"));
+    }
+    if !(0.0..=1.0).contains(&settings.resonance.as_f32()) {
+        return Err(insert_range(node, "resonance"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if ctx.rate.as_f32() * 0.45 < 20.0
+        || !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32())
+    {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::FormantFilter {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static FORMANT_FILTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FormantFilter,
+    name: "formant_filter",
+    kernel: kernels::FORMANT_FILTER,
+    ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_formantfilter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::FormantFilterSettings, synth_core::SampleRate)>()
+        as u64,
+    state_bytes: size_of::<crate::voice::FormantFilterState>() as u64,
+};
+fn prepare_driftgenerator(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::DriftGenerator { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.01..=5.0).contains(&settings.rate.as_f32()) {
+        return Err(insert_range(node, "rate"));
+    }
+    if !(0.0..=1.0).contains(&settings.depth.as_f32()) {
+        return Err(insert_range(node, "depth"));
+    }
+    if !(0.0..=1.0).contains(&settings.smoothness.as_f32()) {
+        return Err(insert_range(node, "smoothness"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::DriftGenerator {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static DRIFT_GENERATOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::DriftGenerator,
+    name: "drift_generator",
+    kernel: kernels::DRIFT_GENERATOR,
+    ports: &[VOICE_CV_IN, CONTROL_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_driftgenerator,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::DriftGeneratorSettings, synth_core::SampleRate)>()
+        as u64,
+    state_bytes: size_of::<crate::voice::DriftGeneratorState>() as u64,
+};
+const VOICE_TRIGGER: ControlSpec = ControlSpec {
+    controller: false,
+    parameter: parameters::SAMPLER_TRIGGER,
+    name: "trigger",
+    default: ParameterDefault::Gate(crate::quantities::ParameterValue::ZERO),
+    law: ModulationLaw::ThresholdedBoolean,
+    smoothing: Smoothing::None,
+    control: kernels::SAMPLER_TRIGGER,
+    rate: ControlRate::Sample,
+    magnitude: Some(NoteMagnitude::Trigger),
+};
+const VOICE_PITCH: ControlSpec = ControlSpec {
+    controller: false,
+    parameter: parameters::SAMPLER_PITCH,
+    name: "pitch",
+    default: ParameterDefault::Hertz(crate::quantities::Frequency::ZERO),
+    law: ModulationLaw::SemitoneAdditive,
+    smoothing: Smoothing::None,
+    control: kernels::SAMPLER_PITCH,
+    rate: ControlRate::Sample,
+    magnitude: Some(NoteMagnitude::Pitch),
+};
+const VOICE_VELOCITY: ControlSpec = ControlSpec {
+    controller: false,
+    parameter: parameters::SAMPLER_VELOCITY,
+    name: "velocity",
+    default: ParameterDefault::NormalizedLevel(crate::quantities::NormalizedLevel::FULL),
+    law: ModulationLaw::NormalizedAdditive,
+    smoothing: Smoothing::None,
+    control: kernels::SAMPLER_VELOCITY,
+    rate: ControlRate::Sample,
+    magnitude: Some(NoteMagnitude::Velocity),
+};
+fn timing_additiveosc(_: IrNodeKind, _: SampleRate) -> NodeTiming {
+    NodeTiming {
+        history: FrameCount::new(32),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_suboscillator(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::SubOscillator { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=1.0).contains(&settings.level.as_f32()) {
+        return Err(insert_range(node, "level"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    if settings.glide_time.as_f32() != 0.0 {
+        return Err(insert_range(node, "per-oscillator glide_time"));
+    }
+    Ok(PreparedNode::SubOscillator {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static SUB_OSCILLATOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::SubOscillator,
+    name: "sub_oscillator",
+    kernel: kernels::SUB_OSCILLATOR,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_suboscillator,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::SubOscillatorSettings, synth_core::SampleRate)>()
+        as u64,
+    state_bytes: size_of::<crate::voice::SubOscillatorState>() as u64,
+};
+fn prepare_additiveosc(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::AdditiveOsc { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=1.0).contains(&settings.tilt.as_f32()) {
+        return Err(insert_range(node, "tilt"));
+    }
+    if !(0.0..=1.0).contains(&settings.odd_even.as_f32()) {
+        return Err(insert_range(node, "odd_even"));
+    }
+    if !(0.0..=1.0).contains(&settings.brightness.as_f32()) {
+        return Err(insert_range(node, "brightness"));
+    }
+    if !(0.0..=1.0).contains(&settings.stretch.as_f32()) {
+        return Err(insert_range(node, "stretch"));
+    }
+    if !(0.0..=1.0).contains(&settings.randomize.as_f32()) {
+        return Err(insert_range(node, "randomize"));
+    }
+    if !(0.0..=1.0).contains(&settings.level.as_f32()) {
+        return Err(insert_range(node, "level"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    if settings.glide_time.as_f32() != 0.0 {
+        return Err(insert_range(node, "per-oscillator glide_time"));
+    }
+    Ok(PreparedNode::AdditiveOsc {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static ADDITIVE_OSC: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::AdditiveOsc,
+    name: "additive_osc",
+    kernel: kernels::ADDITIVE_OSC,
+    ports: &[VOICE_CV_IN, AUDIO_OUT],
+    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_additiveosc,
+    timing: timing_additiveosc,
+    prepared_bytes: size_of::<(crate::voice::AdditiveOscSettings, synth_core::SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::AdditiveOscState>() as u64,
+};
+fn prepare_amformant(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::AmFormant { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=1.0).contains(&settings.vowel.as_f32()) {
+        return Err(insert_range(node, "vowel"));
+    }
+    if !(0.0..=1.0).contains(&settings.carrier_ratio.as_f32()) {
+        return Err(insert_range(node, "carrier_ratio"));
+    }
+    if !(0.0..=1.0).contains(&settings.depth.as_f32()) {
+        return Err(insert_range(node, "depth"));
+    }
+    if !(0.0..=1.0).contains(&settings.level.as_f32()) {
+        return Err(insert_range(node, "level"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::AmFormant {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static AM_FORMANT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::AmFormant,
+    name: "am_formant",
+    kernel: kernels::AM_FORMANT,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_amformant,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::AmFormantSettings, synth_core::SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::AmFormantState>() as u64,
+};
+fn prepare_ringmod(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::RingMod { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.1..=20000.0).contains(&settings.carrier_freq.as_f32()) {
+        return Err(insert_range(node, "carrier_freq"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(0.0..=1.0).contains(&settings.freq_ratio.as_f32()) {
+        return Err(insert_range(node, "freq_ratio"));
+    }
+    if !(0.0..=1.0).contains(&settings.key_track.as_f32()) {
+        return Err(insert_range(node, "key_track"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::RingMod {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static RING_MOD: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::RingMod,
+    name: "ring_mod",
+    kernel: kernels::RING_MOD,
+    ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_ringmod,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::RingModSettings, synth_core::SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::RingModState>() as u64,
+};
+fn prepare_mechanicalnoise(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::MechanicalNoise { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !settings.duration.as_f32().is_finite() || settings.duration.as_f32() < 0.0 {
+        return Err(insert_range(node, "duration"));
+    }
+    if !settings.cutoff.as_f32().is_finite() || settings.cutoff.as_f32() < 0.0 {
+        return Err(insert_range(node, "cutoff"));
+    }
+    if !(0.0..=1.0).contains(&settings.vel_sens.as_f32()) {
+        return Err(insert_range(node, "vel_sens"));
+    }
+    if !settings.level.as_f32().is_finite() {
+        return Err(insert_range(node, "level"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::MechanicalNoise {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static MECHANICAL_NOISE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::MechanicalNoise,
+    name: "mechanical_noise",
+    kernel: kernels::MECHANICAL_NOISE,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[VOICE_VELOCITY, VOICE_TRIGGER],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_mechanicalnoise,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::voice::MechanicalNoiseSettings,
+        synth_core::SampleRate,
+    )>() as u64,
+    state_bytes: size_of::<crate::voice::MechanicalNoiseState>() as u64,
+};
+fn prepare_envelopefollower(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::EnvelopeFollower { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.1..=100.0).contains(&settings.attack.as_f32()) {
+        return Err(insert_range(node, "attack"));
+    }
+    if !(1.0..=1000.0).contains(&settings.release.as_f32()) {
+        return Err(insert_range(node, "release"));
+    }
+    if !(0.0..=1.0).contains(&settings.sensitivity.as_f32()) {
+        return Err(insert_range(node, "sensitivity"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::EnvelopeFollower {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static ENVELOPE_FOLLOWER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::EnvelopeFollower,
+    name: "envelope_follower",
+    kernel: kernels::ENVELOPE_FOLLOWER,
+    ports: &[AUDIO_IN, CONTROL_OUT],
+    controls: &[VOICE_TRIGGER],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_envelopefollower,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::voice::EnvelopeFollowerSettings,
+        synth_core::SampleRate,
+    )>() as u64,
+    state_bytes: size_of::<crate::voice::EnvelopeFollowerState>() as u64,
+};
 fn prepare_midside(
     node: NodeId,
     kind: IrNodeKind,
@@ -4533,6 +5038,16 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::GranularFx { .. } => Some(&GRANULAR_FX),
         IrNodeKind::ShimmerReverb { .. } => Some(&SHIMMER_REVERB),
         IrNodeKind::Vocoder { .. } => Some(&VOCODER),
+        IrNodeKind::BodyResonance { .. } => Some(&BODY_RESONANCE),
+        IrNodeKind::LadderFilter { .. } => Some(&LADDER_FILTER),
+        IrNodeKind::FormantFilter { .. } => Some(&FORMANT_FILTER),
+        IrNodeKind::DriftGenerator { .. } => Some(&DRIFT_GENERATOR),
+        IrNodeKind::SubOscillator { .. } => Some(&SUB_OSCILLATOR),
+        IrNodeKind::AdditiveOsc { .. } => Some(&ADDITIVE_OSC),
+        IrNodeKind::AmFormant { .. } => Some(&AM_FORMANT),
+        IrNodeKind::RingMod { .. } => Some(&RING_MOD),
+        IrNodeKind::MechanicalNoise { .. } => Some(&MECHANICAL_NOISE),
+        IrNodeKind::EnvelopeFollower { .. } => Some(&ENVELOPE_FOLLOWER),
         IrNodeKind::MidSide { .. } => Some(&MID_SIDE),
         IrNodeKind::TiltEq { .. } => Some(&TILT_EQ),
         IrNodeKind::HardClamp => Some(&HARD_CLAMP),
@@ -4632,6 +5147,16 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::GranularFx { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::ShimmerReverb { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Vocoder { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::BodyResonance { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::LadderFilter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FormantFilter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::DriftGenerator { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::SubOscillator { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AdditiveOsc { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AmFormant { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::RingMod { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::MechanicalNoise { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::EnvelopeFollower { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MidSide { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::TiltEq { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor),
@@ -4923,6 +5448,16 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::GranularFx { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::ShimmerReverb { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::BodyResonance { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::LadderFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FormantFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::DriftGenerator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::SubOscillator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AdditiveOsc { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AmFormant { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::RingMod { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::MechanicalNoise { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::EnvelopeFollower { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.prepared_bytes),
@@ -5051,6 +5586,16 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::GranularFx { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::ShimmerReverb { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::BodyResonance { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::LadderFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FormantFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::DriftGenerator { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::SubOscillator { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AdditiveOsc { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AmFormant { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::RingMod { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::MechanicalNoise { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::EnvelopeFollower { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.state_bytes),
@@ -5405,6 +5950,16 @@ mod tests {
                 | IrNodeKind::GranularFx { .. }
                 | IrNodeKind::ShimmerReverb { .. }
                 | IrNodeKind::Vocoder { .. }
+                | IrNodeKind::BodyResonance { .. }
+                | IrNodeKind::LadderFilter { .. }
+                | IrNodeKind::FormantFilter { .. }
+                | IrNodeKind::DriftGenerator { .. }
+                | IrNodeKind::SubOscillator { .. }
+                | IrNodeKind::AdditiveOsc { .. }
+                | IrNodeKind::AmFormant { .. }
+                | IrNodeKind::RingMod { .. }
+                | IrNodeKind::MechanicalNoise { .. }
+                | IrNodeKind::EnvelopeFollower { .. }
                 | IrNodeKind::Phaser { .. }
                 | IrNodeKind::Univibe { .. }
                 | IrNodeKind::Flanger { .. }
@@ -5434,6 +5989,7 @@ mod tests {
                     | IrNodeKind::EnsembleChorus { .. }
                     | IrNodeKind::Delay { .. }
                     | IrNodeKind::Latency { .. }
+                    | IrNodeKind::AdditiveOsc { .. }
                     | IrNodeKind::FeedbackDelay
             );
             assert_eq!(timing.history > FrameCount::ZERO, keeps_history, "{kind:?}");
@@ -5704,6 +6260,91 @@ mod tests {
                     mix: synth_core::NormalizedValue::new(1.0),
                 },
             },
+            IrNodeKind::BodyResonance {
+                settings: crate::voice::BodyResonanceSettings {
+                    freq: synth_core::Hertz::new(200.0),
+                    resonance: synth_core::NormalizedValue::new(0.5),
+                    size: synth_core::NormalizedValue::new(0.5),
+                    bright: synth_core::NormalizedValue::new(0.5),
+                    mix: synth_core::NormalizedValue::new(0.3),
+                },
+            },
+            IrNodeKind::LadderFilter {
+                settings: crate::voice::LadderFilterSettings {
+                    cutoff: synth_core::Hertz::new(1000.0),
+                    resonance: synth_core::NormalizedValue::new(0.0),
+                    drive: synth_core::Gain::new(1.0),
+                },
+            },
+            IrNodeKind::FormantFilter {
+                settings: crate::voice::FormantFilterSettings {
+                    vowel: synth_core::NormalizedValue::new(0.0),
+                    cutoff: synth_core::Hertz::new(1000.0),
+                    resonance: synth_core::NormalizedValue::new(0.5),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            IrNodeKind::DriftGenerator {
+                settings: crate::voice::DriftGeneratorSettings {
+                    seed: crate::voice::VoiceNoiseSeed::from_identity(1),
+                    rate: synth_core::Hertz::new(0.2),
+                    depth: synth_core::NormalizedValue::new(0.5),
+                    smoothness: synth_core::NormalizedValue::new(0.7),
+                },
+            },
+            IrNodeKind::SubOscillator {
+                settings: crate::voice::SubOscillatorSettings {
+                    waveform: synth_core::SubOscWaveform::Square,
+                    octave: synth_core::SubOscOctave::MinusOne,
+                    level: synth_core::Gain::new(0.5),
+                    glide_time: synth_core::Seconds::new(0.0),
+                },
+            },
+            IrNodeKind::AdditiveOsc {
+                settings: crate::voice::AdditiveOscSettings {
+                    tilt: synth_core::NormalizedValue::new(0.5),
+                    odd_even: synth_core::NormalizedValue::new(0.5),
+                    brightness: synth_core::NormalizedValue::new(0.7),
+                    stretch: synth_core::NormalizedValue::new(0.0),
+                    randomize: synth_core::NormalizedValue::new(0.1),
+                    level: synth_core::NormalizedValue::new(1.0),
+                    glide_time: synth_core::Seconds::new(0.0),
+                },
+            },
+            IrNodeKind::AmFormant {
+                settings: crate::voice::AmFormantSettings {
+                    vowel: synth_core::NormalizedValue::new(0.0),
+                    carrier_ratio: synth_core::NormalizedValue::new(0.5),
+                    depth: synth_core::NormalizedValue::new(0.8),
+                    level: synth_core::NormalizedValue::new(0.8),
+                },
+            },
+            IrNodeKind::RingMod {
+                settings: crate::voice::RingModSettings {
+                    carrier_freq: synth_core::Hertz::new(440.0),
+                    carrier_wave: synth_core::Waveform::Sine,
+                    mix: synth_core::NormalizedValue::new(0.5),
+                    freq_ratio: synth_core::NormalizedValue::new(0.5),
+                    key_track: synth_core::NormalizedValue::new(0.0),
+                },
+            },
+            IrNodeKind::MechanicalNoise {
+                settings: crate::voice::MechanicalNoiseSettings {
+                    seed: crate::voice::VoiceNoiseSeed::from_identity(1),
+                    noise_type: synth_core::MechanicalNoiseType::KeyDown,
+                    duration: synth_core::Milliseconds::new(10.0),
+                    cutoff: synth_core::Hertz::new(3000.0),
+                    vel_sens: synth_core::NormalizedValue::new(0.5),
+                    level: synth_core::Gain::new(0.1),
+                },
+            },
+            IrNodeKind::EnvelopeFollower {
+                settings: crate::voice::EnvelopeFollowerSettings {
+                    attack: synth_core::Milliseconds::new(5.0),
+                    release: synth_core::Milliseconds::new(50.0),
+                    sensitivity: synth_core::NormalizedValue::new(0.5),
+                },
+            },
             IrNodeKind::MidSide {
                 width: NormalizedLevel::FULL,
                 mid_gain: crate::quantities::GainFactor::UNITY,
@@ -5956,7 +6597,76 @@ mod tests {
     }
 
     #[test]
-    fn stereo_modulation_inserts_refuse_out_of_range_settings_before_rendering() {
+    fn stochastic_nodes_keep_their_instance_stream_across_a_reset() {
+        use crate::{
+            plan::VoiceInstanceIndex,
+            time::{QuantumOffset, QuantumTimeline},
+            voice::VoiceNoiseSeed,
+        };
+        use kernels::{ControlIndex, InputBuffer, MAX_INPUTS, NodeIo, NodeState, TimedControl};
+        let low = VoiceNoiseSeed::from_identity(9);
+        let high = VoiceNoiseSeed::from_identity((1_u64 << 48) | 9);
+        assert_ne!(low, high);
+        let rate = synth_core::SampleRate::CD_QUALITY;
+        for kind in every_kind() {
+            let (node, kernel) = match kind {
+                IrNodeKind::MechanicalNoise { mut settings } => {
+                    settings.seed = high;
+                    (
+                        PreparedNode::MechanicalNoise { settings, rate },
+                        kernels::MECHANICAL_NOISE,
+                    )
+                }
+                IrNodeKind::DriftGenerator { mut settings } => {
+                    settings.seed = high;
+                    (
+                        PreparedNode::DriftGenerator { settings, rate },
+                        kernels::DRIFT_GENERATOR,
+                    )
+                }
+                _ => continue,
+            };
+            let original = NodeState::initial(&node);
+            let mut voice = original;
+            voice.initialize_noise_instance(&node, VoiceInstanceIndex::measured(1));
+            assert_ne!(voice, original);
+            let fresh = voice;
+            let render = |state: &mut NodeState, control| {
+                kernel.run(
+                    &node,
+                    state,
+                    &mut NodeIo {
+                        out: &mut [0.0; 8],
+                        inputs: [InputBuffer::Unpatched; MAX_INPUTS],
+                        channels: crate::quantities::ChannelLayout::Mono,
+                        history: &mut [],
+                        timeline: QuantumTimeline::linear(None),
+                        controls: &[TimedControl::parameter(
+                            QuantumOffset::ZERO,
+                            control,
+                            crate::quantities::ParameterValue::ONE,
+                        )],
+                        ramps: &[],
+                        samples: &[],
+                        scripts: Default::default(),
+                        sampler_maps: Default::default(),
+                    },
+                );
+            };
+            render(&mut voice, kernels::SAMPLER_TRIGGER);
+            assert_ne!(voice, fresh);
+            let mut reference = fresh;
+            render(&mut reference, ControlIndex::RESET);
+            render(&mut voice, ControlIndex::RESET);
+            assert_eq!(voice, reference);
+            let mut other = original;
+            render(&mut other, ControlIndex::RESET);
+            assert_ne!(voice, other);
+        }
+    }
+
+    #[test]
+    fn voice_modules_and_inserts_refuse_out_of_range_settings_before_rendering() {
         let ir = sampler_fixture();
         let rate = SampleRate::new(48_000.0).expect("sample rate");
         let mut context = PrepareContext {
@@ -5997,6 +6707,85 @@ mod tests {
         }
         for kind in every_kind() {
             match kind {
+                IrNodeKind::SubOscillator { mut settings } => {
+                    refuses_field!(SubOscillator, settings, level, synth_core::Gain::new(1.1));
+                    settings.glide_time = synth_core::Seconds::new(0.1);
+                    refuses(
+                        IrNodeKind::SubOscillator { settings },
+                        rate,
+                        "per-oscillator glide_time",
+                    );
+                }
+                IrNodeKind::AdditiveOsc { mut settings } => {
+                    settings.glide_time = synth_core::Seconds::new(0.1);
+                    refuses(
+                        IrNodeKind::AdditiveOsc { settings },
+                        rate,
+                        "per-oscillator glide_time",
+                    );
+                }
+                IrNodeKind::RingMod { settings } => {
+                    refuses_field!(RingMod, settings, carrier_freq, synth_core::Hertz::new(0.0))
+                }
+                IrNodeKind::BodyResonance { settings } => {
+                    refuses_field!(BodyResonance, settings, freq, synth_core::Hertz::new(-1.0))
+                }
+                IrNodeKind::MechanicalNoise { settings } => {
+                    refuses_field!(
+                        MechanicalNoise,
+                        settings,
+                        duration,
+                        synth_core::Milliseconds::new(-1.0)
+                    );
+                    refuses_field!(
+                        MechanicalNoise,
+                        settings,
+                        cutoff,
+                        synth_core::Hertz::new(-1.0)
+                    );
+                    refuses_field!(
+                        MechanicalNoise,
+                        settings,
+                        level,
+                        synth_core::Gain::new(f32::NAN)
+                    );
+                }
+                IrNodeKind::LadderFilter { settings } => {
+                    refuses_field!(LadderFilter, settings, cutoff, synth_core::Hertz::new(19.0));
+                    refuses_field!(
+                        LadderFilter,
+                        settings,
+                        drive,
+                        synth_core::Gain::new(f32::INFINITY)
+                    );
+                    refuses(kind, low_rate, "sample rate");
+                }
+                IrNodeKind::FormantFilter { settings } => {
+                    refuses_field!(
+                        FormantFilter,
+                        settings,
+                        cutoff,
+                        synth_core::Hertz::new(199.0)
+                    );
+                    refuses(kind, low_rate, "sample rate");
+                }
+                IrNodeKind::EnvelopeFollower { settings } => {
+                    refuses_field!(
+                        EnvelopeFollower,
+                        settings,
+                        attack,
+                        synth_core::Milliseconds::new(0.0)
+                    );
+                    refuses_field!(
+                        EnvelopeFollower,
+                        settings,
+                        release,
+                        synth_core::Milliseconds::new(0.0)
+                    );
+                }
+                IrNodeKind::DriftGenerator { settings } => {
+                    refuses_field!(DriftGenerator, settings, rate, synth_core::Hertz::new(0.0))
+                }
                 IrNodeKind::Phaser { settings } => {
                     refuses_field!(Phaser, settings, rate, synth_core::Hertz::new(0.01));
                     refuses_field!(Phaser, settings, feedback, invalid_feedback);
@@ -6165,7 +6954,7 @@ mod tests {
                 _ => {}
             }
         }
-        assert_eq!(checked, 44);
+        assert_eq!(checked, 60);
     }
 
     /// `P05-S001`, extended by `P05-S002`: every registry fact about a declared kind is the
@@ -6335,6 +7124,40 @@ mod tests {
                         PreparedNode::ShimmerReverb { .. }
                     )
                     | (IrNodeKind::Vocoder { .. }, PreparedNode::Vocoder { .. })
+                    | (
+                        IrNodeKind::BodyResonance { .. },
+                        PreparedNode::BodyResonance { .. }
+                    )
+                    | (
+                        IrNodeKind::LadderFilter { .. },
+                        PreparedNode::LadderFilter { .. }
+                    )
+                    | (
+                        IrNodeKind::FormantFilter { .. },
+                        PreparedNode::FormantFilter { .. }
+                    )
+                    | (
+                        IrNodeKind::DriftGenerator { .. },
+                        PreparedNode::DriftGenerator { .. }
+                    )
+                    | (
+                        IrNodeKind::SubOscillator { .. },
+                        PreparedNode::SubOscillator { .. }
+                    )
+                    | (
+                        IrNodeKind::AdditiveOsc { .. },
+                        PreparedNode::AdditiveOsc { .. }
+                    )
+                    | (IrNodeKind::AmFormant { .. }, PreparedNode::AmFormant { .. })
+                    | (IrNodeKind::RingMod { .. }, PreparedNode::RingMod { .. })
+                    | (
+                        IrNodeKind::MechanicalNoise { .. },
+                        PreparedNode::MechanicalNoise { .. }
+                    )
+                    | (
+                        IrNodeKind::EnvelopeFollower { .. },
+                        PreparedNode::EnvelopeFollower { .. }
+                    )
                     | (IrNodeKind::MidSide { .. }, PreparedNode::MidSide { .. })
                     | (IrNodeKind::TiltEq { .. }, PreparedNode::TiltEq { .. })
                     | (IrNodeKind::HardClamp, PreparedNode::HardClamp)
@@ -6448,6 +7271,16 @@ mod tests {
                 | IrNodeKind::GranularFx { .. }
                 | IrNodeKind::ShimmerReverb { .. }
                 | IrNodeKind::Vocoder { .. }
+                | IrNodeKind::BodyResonance { .. }
+                | IrNodeKind::LadderFilter { .. }
+                | IrNodeKind::FormantFilter { .. }
+                | IrNodeKind::DriftGenerator { .. }
+                | IrNodeKind::SubOscillator { .. }
+                | IrNodeKind::AdditiveOsc { .. }
+                | IrNodeKind::AmFormant { .. }
+                | IrNodeKind::RingMod { .. }
+                | IrNodeKind::MechanicalNoise { .. }
+                | IrNodeKind::EnvelopeFollower { .. }
                 | IrNodeKind::Phaser { .. }
                 | IrNodeKind::Univibe { .. }
                 | IrNodeKind::Flanger { .. }

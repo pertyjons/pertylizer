@@ -173,6 +173,46 @@ pub fn convert_native_parameters(
             "vocoder",
             json!({"order": null, "window_size": null, "mix": null}),
         ),
+        ModuleType::SubOscillator => (
+            "sub_oscillator",
+            json!({"waveform": null, "octave": null, "level": null, "glide_time": null}),
+        ),
+        ModuleType::AdditiveOsc => (
+            "additive_osc",
+            json!({"tilt": null, "odd_even": null, "brightness": null, "stretch": null, "randomize": null, "level": null, "glide_time": null}),
+        ),
+        ModuleType::AmFormant => (
+            "am_formant",
+            json!({"vowel": null, "carrier_ratio": null, "depth": null, "level": null}),
+        ),
+        ModuleType::MechanicalNoise => (
+            "mechanical_noise",
+            json!({"noise_type": null, "duration": null, "cutoff": null, "vel_sens": null, "level": null}),
+        ),
+        ModuleType::RingMod => (
+            "ring_mod",
+            json!({"carrier_freq": null, "carrier_wave": null, "mix": null, "freq_ratio": null, "key_track": null}),
+        ),
+        ModuleType::LadderFilter => (
+            "ladder_filter",
+            json!({"cutoff": null, "resonance": null, "drive": null}),
+        ),
+        ModuleType::FormantFilter => (
+            "formant_filter",
+            json!({"vowel": null, "cutoff": null, "resonance": null, "mix": null}),
+        ),
+        ModuleType::BodyResonance => (
+            "body_resonance",
+            json!({"freq": null, "resonance": null, "size": null, "bright": null, "mix": null}),
+        ),
+        ModuleType::EnvelopeFollower => (
+            "envelope_follower",
+            json!({"attack": null, "release": null, "sensitivity": null}),
+        ),
+        ModuleType::DriftGenerator => (
+            "drift_generator",
+            json!({"rate": null, "depth": null, "smoothness": null}),
+        ),
         ModuleType::MidSide => (
             "mid_side",
             json!({"width":null,"mid_gain":null,"side_gain":null,"rotation":null,"mix":null}),
@@ -838,6 +878,171 @@ pub(crate) fn native_parameter_assignment(
         (ModuleType::Vocoder, Param::Vocoder(VocoderParam::Mix(value))) => {
             ("/mix".to_owned(), encoded(owner, "/mix", value)?)
         }
+        (ModuleType::SubOscillator, Param::SubOsc(SubOscParam::Waveform(value))) => {
+            ("/waveform".to_owned(), encoded(owner, "/waveform", value)?)
+        }
+        (ModuleType::SubOscillator, Param::SubOsc(SubOscParam::Octave(value))) => {
+            ("/octave".to_owned(), encoded(owner, "/octave", value)?)
+        }
+        (ModuleType::SubOscillator, Param::SubOsc(SubOscParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::SubOscillator, Param::SubOsc(SubOscParam::GlideTime(value))) => (
+            "/glide_time".to_owned(),
+            encoded(owner, "/glide_time", value)?,
+        ),
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::Tilt(value))) => {
+            ("/tilt".to_owned(), encoded(owner, "/tilt", value)?)
+        }
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::OddEven(value))) => {
+            ("/odd_even".to_owned(), encoded(owner, "/odd_even", value)?)
+        }
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::Brightness(value))) => (
+            "/brightness".to_owned(),
+            encoded(owner, "/brightness", value)?,
+        ),
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::Stretch(value))) => {
+            ("/stretch".to_owned(), encoded(owner, "/stretch", value)?)
+        }
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::Randomize(value))) => (
+            "/randomize".to_owned(),
+            encoded(owner, "/randomize", value)?,
+        ),
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::AdditiveOsc, Param::AdditiveOsc(AdditiveParam::GlideTime(value))) => (
+            "/glide_time".to_owned(),
+            encoded(owner, "/glide_time", value)?,
+        ),
+        (ModuleType::AmFormant, Param::AmFormant(AmFormantParam::Vowel(value))) => {
+            ("/vowel".to_owned(), encoded(owner, "/vowel", value)?)
+        }
+        (ModuleType::AmFormant, Param::AmFormant(AmFormantParam::CarrierRatio(value))) => (
+            "/carrier_ratio".to_owned(),
+            encoded(owner, "/carrier_ratio", value)?,
+        ),
+        (ModuleType::AmFormant, Param::AmFormant(AmFormantParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (ModuleType::AmFormant, Param::AmFormant(AmFormantParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (
+            ModuleType::MechanicalNoise,
+            Param::MechanicalNoise(MechanicalNoiseParam::NoiseType(value)),
+        ) => (
+            "/noise_type".to_owned(),
+            encoded(owner, "/noise_type", value)?,
+        ),
+        (
+            ModuleType::MechanicalNoise,
+            Param::MechanicalNoise(MechanicalNoiseParam::Duration(value)),
+        ) => ("/duration".to_owned(), encoded(owner, "/duration", value)?),
+        (
+            ModuleType::MechanicalNoise,
+            Param::MechanicalNoise(MechanicalNoiseParam::Cutoff(value)),
+        ) => ("/cutoff".to_owned(), encoded(owner, "/cutoff", value)?),
+        (
+            ModuleType::MechanicalNoise,
+            Param::MechanicalNoise(MechanicalNoiseParam::VelocitySens(value)),
+        ) => ("/vel_sens".to_owned(), encoded(owner, "/vel_sens", value)?),
+        (
+            ModuleType::MechanicalNoise,
+            Param::MechanicalNoise(MechanicalNoiseParam::Level(value)),
+        ) => ("/level".to_owned(), encoded(owner, "/level", value)?),
+        (ModuleType::RingMod, Param::RingMod(RingModParam::CarrierFreq(value))) => (
+            "/carrier_freq".to_owned(),
+            encoded(owner, "/carrier_freq", value)?,
+        ),
+        (ModuleType::RingMod, Param::RingMod(RingModParam::CarrierWaveform(value))) => (
+            "/carrier_wave".to_owned(),
+            encoded(owner, "/carrier_wave", value)?,
+        ),
+        (ModuleType::RingMod, Param::RingMod(RingModParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::RingMod, Param::RingMod(RingModParam::FreqRatio(value))) => (
+            "/freq_ratio".to_owned(),
+            encoded(owner, "/freq_ratio", value)?,
+        ),
+        (ModuleType::RingMod, Param::RingMod(RingModParam::TrackKeyboard(value))) => (
+            "/key_track".to_owned(),
+            encoded(owner, "/key_track", value)?,
+        ),
+        (ModuleType::LadderFilter, Param::Filter(FilterParam::Cutoff(value))) => {
+            ("/cutoff".to_owned(), encoded(owner, "/cutoff", value)?)
+        }
+        (ModuleType::LadderFilter, Param::Filter(FilterParam::Resonance(value))) => (
+            "/resonance".to_owned(),
+            encoded(owner, "/resonance", value)?,
+        ),
+        (ModuleType::LadderFilter, Param::Filter(FilterParam::Drive(value))) => {
+            ("/drive".to_owned(), encoded(owner, "/drive", value)?)
+        }
+        (ModuleType::FormantFilter, Param::FormantFilter(FormantFilterParam::Vowel(value))) => {
+            ("/vowel".to_owned(), encoded(owner, "/vowel", value)?)
+        }
+        (ModuleType::FormantFilter, Param::FormantFilter(FormantFilterParam::Cutoff(value))) => {
+            ("/cutoff".to_owned(), encoded(owner, "/cutoff", value)?)
+        }
+        (ModuleType::FormantFilter, Param::FormantFilter(FormantFilterParam::Resonance(value))) => {
+            (
+                "/resonance".to_owned(),
+                encoded(owner, "/resonance", value)?,
+            )
+        }
+        (ModuleType::FormantFilter, Param::FormantFilter(FormantFilterParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::BodyResonance, Param::BodyResonance(BodyResonanceParam::Frequency(value))) => {
+            ("/freq".to_owned(), encoded(owner, "/freq", value)?)
+        }
+        (ModuleType::BodyResonance, Param::BodyResonance(BodyResonanceParam::Resonance(value))) => {
+            (
+                "/resonance".to_owned(),
+                encoded(owner, "/resonance", value)?,
+            )
+        }
+        (ModuleType::BodyResonance, Param::BodyResonance(BodyResonanceParam::Size(value))) => {
+            ("/size".to_owned(), encoded(owner, "/size", value)?)
+        }
+        (
+            ModuleType::BodyResonance,
+            Param::BodyResonance(BodyResonanceParam::Brightness(value)),
+        ) => ("/bright".to_owned(), encoded(owner, "/bright", value)?),
+        (ModuleType::BodyResonance, Param::BodyResonance(BodyResonanceParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (
+            ModuleType::EnvelopeFollower,
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Attack(value)),
+        ) => ("/attack".to_owned(), encoded(owner, "/attack", value)?),
+        (
+            ModuleType::EnvelopeFollower,
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Release(value)),
+        ) => ("/release".to_owned(), encoded(owner, "/release", value)?),
+        (
+            ModuleType::EnvelopeFollower,
+            Param::EnvelopeFollower(EnvelopeFollowerParam::Sensitivity(value)),
+        ) => (
+            "/sensitivity".to_owned(),
+            encoded(owner, "/sensitivity", value)?,
+        ),
+        (ModuleType::DriftGenerator, Param::DriftGenerator(DriftGeneratorParam::Rate(value))) => (
+            "/rate".to_owned(),
+            encoded(owner, "/rate", crate::native::DriftHertzToken(value))?,
+        ),
+        (ModuleType::DriftGenerator, Param::DriftGenerator(DriftGeneratorParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (
+            ModuleType::DriftGenerator,
+            Param::DriftGenerator(DriftGeneratorParam::Smoothness(value)),
+        ) => (
+            "/smoothness".to_owned(),
+            encoded(owner, "/smoothness", value)?,
+        ),
         (ModuleType::MidSide, Param::MidSide(MidSideParam::Width(value))) => {
             ("/width".to_owned(), encoded(owner, "/width", value)?)
         }
