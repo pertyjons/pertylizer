@@ -182,6 +182,24 @@ pub const UNIVIBE: Kernel = Kernel(univibe);
 pub const FLANGER: Kernel = Kernel(flanger);
 /// Stereo EnsembleChorus processing.
 pub const ENSEMBLE_CHORUS: Kernel = Kernel(ensemble_chorus);
+/// Stereo TransientShaper kernel.
+pub const TRANSIENT_SHAPER: Kernel = Kernel(transient_shaper);
+/// Stereo CrossoverSplitter kernel.
+pub const CROSSOVER_SPLITTER: Kernel = Kernel(crossover_splitter);
+/// Stereo FrequencyShifter kernel.
+pub const FREQUENCY_SHIFTER: Kernel = Kernel(frequency_shifter);
+/// Stereo ModalResonator kernel.
+pub const MODAL_RESONATOR: Kernel = Kernel(modal_resonator);
+/// Stereo BbdDelay kernel.
+pub const BBD_DELAY: Kernel = Kernel(bbd_delay);
+/// Stereo ReverseGateReverb kernel.
+pub const REVERSE_GATE_REVERB: Kernel = Kernel(reverse_gate_reverb);
+/// Stereo GranularFx kernel.
+pub const GRANULAR_FX: Kernel = Kernel(granular_fx);
+/// Stereo ShimmerReverb kernel.
+pub const SHIMMER_REVERB: Kernel = Kernel(shimmer_reverb);
+/// Stereo Vocoder kernel.
+pub const VOCODER: Kernel = Kernel(vocoder);
 /// Mid/side stereo field processing.
 pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
@@ -465,6 +483,83 @@ pub enum PreparedNode {
         /// History frames per channel.
         line: usize,
     },
+    /// Prepared TransientShaper insert.
+    TransientShaper {
+        /// Authored settings.
+        settings: crate::inserts::TransientShaperSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared CrossoverSplitter insert.
+    CrossoverSplitter {
+        /// Authored settings.
+        settings: crate::inserts::CrossoverSplitterSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared FrequencyShifter insert.
+    FrequencyShifter {
+        /// Authored settings.
+        settings: crate::inserts::FrequencyShifterSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared ModalResonator insert.
+    ModalResonator {
+        /// Authored settings.
+        settings: crate::inserts::ModalResonatorSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Reserved history frames, per side.
+        line: usize,
+    },
+    /// Prepared BbdDelay insert.
+    BbdDelay {
+        /// Authored settings.
+        settings: crate::inserts::BbdDelaySettings,
+        /// Tone-controlled feedback filter cutoff.
+        feedback_cutoff: synth_core::Hertz,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Reserved history frames, per side.
+        line: usize,
+    },
+    /// Prepared ReverseGateReverb insert.
+    ReverseGateReverb {
+        /// Authored settings.
+        settings: crate::inserts::ReverseGateReverbSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Reserved history frames, per side.
+        line: usize,
+    },
+    /// Prepared GranularFx insert.
+    GranularFx {
+        /// Authored settings.
+        settings: crate::inserts::GranularFxSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Reserved history frames, per side.
+        line: usize,
+    },
+    /// Prepared ShimmerReverb insert.
+    ShimmerReverb {
+        /// Authored settings.
+        settings: crate::inserts::ShimmerReverbSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Reserved history frames, per side.
+        line: usize,
+    },
+    /// Prepared Vocoder insert.
+    Vocoder {
+        /// Authored settings.
+        settings: crate::inserts::VocoderSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Reserved history frames, per side.
+        line: usize,
+    },
     /// Mid/side gains and rotation computed at preparation.
     MidSide {
         /// Physical side width.
@@ -728,6 +823,62 @@ pub enum NodeState {
         /// Deterministic noise stream.
         noise: synth_core::NoiseState,
     },
+    /// Mutable TransientShaper state.
+    TransientShaper { envelopes: [f32; 2] },
+    /// Mutable CrossoverSplitter state.
+    CrossoverSplitter { stages: [[[f32; 4]; 4]; 2] },
+    /// Mutable FrequencyShifter state.
+    FrequencyShifter {
+        stages: [[[[f32; 2]; 4]; 2]; 2],
+        phase: synth_core::Phase,
+    },
+    /// Mutable ModalResonator state.
+    ModalResonator {
+        seed: synth_core::NoiseState,
+        dirty: bool,
+    },
+    /// Mutable BbdDelay state.
+    BbdDelay {
+        cursor: usize,
+        phase: f32,
+        noise: u32,
+        input_filter: [f32; 2],
+        feedback_filter: [f32; 2],
+    },
+    /// Mutable ReverseGateReverb state.
+    ReverseGateReverb {
+        capture: usize,
+        snapshot: usize,
+        play: usize,
+        playing: bool,
+        rms: f32,
+        count: usize,
+        period: usize,
+    },
+    /// Mutable GranularFx state.
+    GranularFx {
+        cursor: usize,
+        spawn: f32,
+        noise: synth_core::NoiseState,
+    },
+    /// Mutable ShimmerReverb state.
+    ShimmerReverb {
+        cursors: [usize; 8],
+        phases: [synth_core::Phase; 8],
+        low: [f32; 8],
+        high: [f32; 8],
+        pre: usize,
+        shift: usize,
+        read: f32,
+        feedback: f32,
+    },
+    /// Mutable Vocoder state.
+    Vocoder {
+        pos: usize,
+        gain: f32,
+        dry_env: f32,
+        wet_env: f32,
+    },
     /// Tilt EQ low-pass memory, independently for each side.
     TiltEq([f32; 2]),
     /// A distortion's tone filter, one state per side, and the tone and coefficient last
@@ -989,6 +1140,57 @@ impl NodeState {
                 noise: synth_core::NoiseState::DEFAULT,
             },
             PreparedNode::Waveshaper { .. } => Self::Stateless,
+            PreparedNode::TransientShaper { .. } => Self::TransientShaper {
+                envelopes: [0.0; 2],
+            },
+            PreparedNode::CrossoverSplitter { .. } => Self::CrossoverSplitter {
+                stages: [[[0.0; 4]; 4]; 2],
+            },
+            PreparedNode::FrequencyShifter { .. } => Self::FrequencyShifter {
+                stages: [[[[0.0; 2]; 4]; 2]; 2],
+                phase: synth_core::Phase::ZERO,
+            },
+            PreparedNode::ModalResonator { .. } => Self::ModalResonator {
+                seed: synth_core::NoiseState::DEFAULT,
+                dirty: true,
+            },
+            PreparedNode::BbdDelay { .. } => Self::BbdDelay {
+                cursor: 0,
+                phase: 0.0,
+                noise: 0x5EED_CAFE,
+                input_filter: [0.0; 2],
+                feedback_filter: [0.0; 2],
+            },
+            PreparedNode::ReverseGateReverb { .. } => Self::ReverseGateReverb {
+                capture: 0,
+                snapshot: 0,
+                play: 0,
+                playing: false,
+                rms: 0.0,
+                count: 0,
+                period: 0,
+            },
+            PreparedNode::GranularFx { .. } => Self::GranularFx {
+                cursor: 0,
+                spawn: 0.0,
+                noise: synth_core::NoiseState::DEFAULT,
+            },
+            PreparedNode::ShimmerReverb { .. } => Self::ShimmerReverb {
+                cursors: [0; 8],
+                phases: [synth_core::Phase::ZERO; 8],
+                low: [0.0; 8],
+                high: [0.0; 8],
+                pre: 0,
+                shift: 0,
+                read: 0.0,
+                feedback: 0.0,
+            },
+            PreparedNode::Vocoder { .. } => Self::Vocoder {
+                pos: 0,
+                gain: 1.0,
+                dry_env: 0.0,
+                wet_env: 0.0,
+            },
             PreparedNode::TiltEq { .. } => Self::TiltEq([0.0; 2]),
             PreparedNode::Distortion { tone, rate, .. }
             | PreparedNode::HardClipDistortion { tone, rate, .. }
@@ -1129,6 +1331,15 @@ impl NodeState {
             | Self::Univibe { .. }
             | Self::Flanger { .. }
             | Self::EnsembleChorus { .. }
+            | Self::TransientShaper { .. }
+            | Self::CrossoverSplitter { .. }
+            | Self::FrequencyShifter { .. }
+            | Self::ModalResonator { .. }
+            | Self::BbdDelay { .. }
+            | Self::ReverseGateReverb { .. }
+            | Self::GranularFx { .. }
+            | Self::ShimmerReverb { .. }
+            | Self::Vocoder { .. }
             | Self::TiltEq(_)
             | Self::Distortion { .. }
             | Self::Delay { .. }
@@ -1147,7 +1358,13 @@ impl NodeState {
 #[must_use]
 pub fn history_frames(prepared: &PreparedNode) -> usize {
     match prepared {
-        PreparedNode::Flanger { line, .. }
+        PreparedNode::ModalResonator { line, .. }
+        | PreparedNode::BbdDelay { line, .. }
+        | PreparedNode::ReverseGateReverb { line, .. }
+        | PreparedNode::GranularFx { line, .. }
+        | PreparedNode::ShimmerReverb { line, .. }
+        | PreparedNode::Vocoder { line, .. }
+        | PreparedNode::Flanger { line, .. }
         | PreparedNode::EnsembleChorus { line, .. }
         | PreparedNode::Delay { line, .. } => *line,
         PreparedNode::Latency { frames } => *frames,
@@ -1302,7 +1519,16 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::Waveshaper { .. }
+        PreparedNode::TransientShaper { .. }
+        | PreparedNode::CrossoverSplitter { .. }
+        | PreparedNode::FrequencyShifter { .. }
+        | PreparedNode::ModalResonator { .. }
+        | PreparedNode::BbdDelay { .. }
+        | PreparedNode::ReverseGateReverb { .. }
+        | PreparedNode::GranularFx { .. }
+        | PreparedNode::ShimmerReverb { .. }
+        | PreparedNode::Vocoder { .. }
+        | PreparedNode::Waveshaper { .. }
         | PreparedNode::Phaser { .. }
         | PreparedNode::Univibe { .. }
         | PreparedNode::Flanger { .. }
@@ -3059,6 +3285,16 @@ fn stereo_insert_frames(
     mix: f32,
     mut render_wet_frame: impl FnMut([f32; 2], bool, &mut [f32], &mut [f32]) -> [f32; 2],
 ) {
+    stereo_insert_frames_counted(io, mix, |dry, count, left, right| {
+        render_wet_frame(dry, count != 0, left, right)
+    });
+}
+/// Preserve every reset at an offset for effects whose reset advances a random stream.
+fn stereo_insert_frames_counted(
+    io: &mut NodeIo<'_>,
+    mix: f32,
+    mut render_wet_frame: impl FnMut([f32; 2], usize, &mut [f32], &mut [f32]) -> [f32; 2],
+) {
     let source = io.inputs[0];
     let Some((left_line, right_line)) = io.history.split_at_mut_checked(io.history.len() / 2)
     else {
@@ -3066,25 +3302,771 @@ fn stereo_insert_frames(
     };
     let mut due = 0;
     for frame in 0..io.out.len() / 2 {
-        let mut reset = false;
+        let mut reset_count = 0;
         while let Some(event) = io.controls.get(due) {
             if event.offset.as_usize() != frame {
                 break;
             }
             due += 1;
-            reset |= event
-                .scalar()
-                .is_some_and(|c| c.control == ControlIndex::RESET);
+            reset_count += usize::from(
+                event
+                    .scalar()
+                    .is_some_and(|c| c.control == ControlIndex::RESET),
+            );
         }
         let i = frame * 2;
         let dry = [
             stage_input(source, io.out, i),
             stage_input(source, io.out, i + 1),
         ];
-        let [left, right] = render_wet_frame(dry, reset, left_line, right_line);
+        let [left, right] = render_wet_frame(dry, reset_count, left_line, right_line);
         io.out[i] = dry[0] * (1.0 - mix) + left * mix;
         io.out[i + 1] = dry[1] * (1.0 - mix) + right * mix;
     }
+}
+
+fn transient_coefficient(seconds: f32, sample_rate: f32) -> f32 {
+    (-1.0 / (seconds * sample_rate).max(1.0)).exp()
+}
+/// Stereo transient/body envelope comparison.
+pub fn transient_shaper(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::TransientShaper { settings, rate },
+        NodeState::TransientShaper { envelopes },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let window = settings.window.as_f32() / 1000.0;
+    let fast = transient_coefficient(0.0005, rate.as_f32());
+    let body = transient_coefficient(window, rate.as_f32());
+    let release = transient_coefficient(window * 4.0, rate.as_f32());
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
+        if reset {
+            *envelopes = [0.0; 2];
+        }
+        let x = dry[0].abs().max(dry[1].abs());
+        let fc = if x > envelopes[0] { fast } else { body };
+        let sc = if x > envelopes[1] { body } else { release };
+        envelopes[0] = fc * envelopes[0] + (1.0 - fc) * x;
+        envelopes[1] = sc * envelopes[1] + (1.0 - sc) * x;
+        let transient = if envelopes[0] > 1e-6 {
+            ((envelopes[0] - envelopes[1]) / envelopes[0]).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let db = settings.sensitivity.as_f32()
+            * (settings.attack.as_f32() * transient
+                + settings.sustain.as_f32() * (1.0 - transient));
+        let gain = synth_core::Decibels::new(db).to_linear();
+        [dry[0] * gain, dry[1] * gain]
+    });
+}
+fn crossover_stage(state: &mut [f32; 4], input: f32, b0: f32, b1: f32, a1: f32, a2: f32) -> f32 {
+    let y = b0 * input + b1 * state[0] + b0 * state[1] - a1 * state[2] - a2 * state[3];
+    *state = [input, state[0], y, state[2]];
+    y
+}
+/// Fourth-order Linkwitz–Riley split and band recombination.
+pub fn crossover_splitter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::CrossoverSplitter { settings, rate },
+        NodeState::CrossoverSplitter { stages },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let omega = std::f32::consts::TAU * settings.frequency.as_f32() / rate.as_f32();
+    let cs = omega.cos();
+    let alpha = omega.sin() / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
+    let inv = 1.0 / (1.0 + alpha);
+    let a1 = (-2.0 * cs) * inv;
+    let a2 = (1.0 - alpha) * inv;
+    let lp = ((1.0 - cs) * 0.5) * inv;
+    let lp1 = (1.0 - cs) * inv;
+    let hp = ((1.0 + cs) * 0.5) * inv;
+    let hp1 = -(1.0 + cs) * inv;
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
+        if reset {
+            *stages = [[[0.0; 4]; 4]; 2];
+        }
+        let mut wet = [0.0; 2];
+        for ch in 0..2 {
+            let s = &mut stages[ch];
+            let low = crossover_stage(&mut s[0], dry[ch], lp, lp1, a1, a2);
+            let low = crossover_stage(&mut s[1], low, lp, lp1, a1, a2);
+            let high = crossover_stage(&mut s[2], dry[ch], hp, hp1, a1, a2);
+            let high = crossover_stage(&mut s[3], high, hp, hp1, a1, a2);
+            wet[ch] = low * settings.low_gain.as_f32() + high * settings.high_gain.as_f32();
+        }
+        wet
+    });
+}
+/// Two cascaded Hilbert all-pass branches per channel feed single-sideband modulation.
+pub fn frequency_shifter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::FrequencyShifter { settings, rate },
+        NodeState::FrequencyShifter { stages, phase },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let shift = settings.shift.as_f32();
+    let increment = shift.abs() / rate.as_f32();
+    let coefficients = [
+        [0.6923878, 0.9360654, 0.9882295, 0.9987488],
+        [0.4021921, 0.856_171, 0.9722909, 0.9952884],
+    ];
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
+        if reset {
+            *phase = synth_core::Phase::ZERO;
+            *stages = [[[[0.0; 2]; 4]; 2]; 2];
+        }
+        let angle = phase.as_f32() * std::f32::consts::TAU;
+        *phase = synth_core::Phase::advance(*phase, increment);
+        let mut wet = [0.0; 2];
+        for ch in 0..2 {
+            let mut branches = [dry[ch]; 2];
+            for branch in 0..2 {
+                for stage in 0..4 {
+                    let c = coefficients[branch][stage];
+                    let mem = &mut stages[ch][branch][stage];
+                    let input = branches[branch];
+                    let y = c * input + mem[0] - c * mem[1];
+                    *mem = [input, y];
+                    branches[branch] = y;
+                }
+            }
+            let a = branches[0] * angle.cos();
+            let b = branches[1] * angle.sin() * shift.signum();
+            let mode = settings.mode.as_f32();
+            wet[ch] = if mode < 0.33 || (mode >= 0.66 && ch == 0) {
+                a - b
+            } else {
+                a + b
+            };
+        }
+        wet
+    });
+}
+/// Resonant modes retain their biquad history and restart with the next deterministic detuning.
+pub fn modal_resonator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::ModalResonator {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::ModalResonator { seed, dirty },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line != 64 || io.history.len() != 128 {
+        io.out.fill(0.0);
+        return;
+    }
+    let count = usize::from(settings.modes.as_u8()).min(16);
+    let root = synth_core::MidiNote::to_frequency(settings.base_note).as_f32();
+    let brightness = settings.brightness.as_f32();
+    stereo_insert_frames_counted(io, settings.mix.as_f32(), |dry, resets, coeff, mem| {
+        if resets != 0 {
+            // Construction and each reset consume a full detuning set. Only the last set sounds.
+            let discarded = if *dirty { resets } else { resets - 1 };
+            for _ in 0..discarded {
+                for _ in 0..16 {
+                    let _draw = synth_core::NoiseState::next_bipolar(seed);
+                }
+            }
+
+            mem.fill(0.0);
+            *dirty = true;
+        }
+        if *dirty {
+            for i in 0..16 {
+                let detune = 1.0
+                    + settings.spread.as_f32() * synth_core::NoiseState::next_bipolar(seed) * 0.02;
+                let freq = root * ((i + 1) as f32) * detune;
+                let start = i * 4;
+                if freq >= rate.as_f32() * 0.5 * 0.95 {
+                    coeff[start..start + 4].fill(0.0);
+                } else {
+                    let q = (0.5 + settings.decay.as_f32() * 20.0)
+                        * (1.0 - i as f32 / 16.0 * (1.0 - brightness));
+                    let omega = std::f32::consts::TAU * freq / rate.as_f32();
+                    let alpha = omega.sin() / (2.0 * q.max(0.5));
+                    let a0 = 1.0 + alpha;
+                    coeff[start] = alpha / a0;
+                    coeff[start + 1] = -alpha / a0;
+                    coeff[start + 2] = -2.0 * omega.cos() / a0;
+                    coeff[start + 3] = (1.0 - alpha) / a0;
+                }
+            }
+            *dirty = false;
+        }
+        let x = (dry[0] + dry[1]) * 0.5;
+        let mut y = 0.0;
+        for i in 0..count {
+            let k = i * 4;
+            let h = i * 2;
+            let out = coeff[k] * x + mem[h];
+            mem[h] = 0.0 * x - coeff[k + 2] * out + mem[h + 1];
+            mem[h + 1] = coeff[k + 1] * x - coeff[k + 3] * out;
+            y += out * (1.0 - i as f32 / count as f32 * (1.0 - brightness));
+        }
+        [y / (count as f32).sqrt(); 2]
+    });
+}
+fn bbd_noise(seed: &mut u32) -> f32 {
+    *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    ((*seed >> 1) as f32 / (u32::MAX >> 1) as f32) * 2.0 - 1.0
+}
+/// Companded bucket-brigade delay with independent band-limiting and feedback filters.
+pub fn bbd_delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::BbdDelay {
+            feedback_cutoff,
+            settings,
+            rate,
+            line,
+        },
+        NodeState::BbdDelay {
+            cursor,
+            noise,
+            phase,
+            input_filter,
+            feedback_filter,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line < 2 || *cursor >= *line || io.history.len() != line.saturating_mul(2) {
+        io.out.fill(0.0);
+        return;
+    }
+    let sr = rate.as_f32();
+    let t = settings.time.as_f32();
+    let time = ((t - 0.01) / (1.0 - 0.01)).clamp(0.0, 1.0);
+    let bw = exp_coefficient(10000.0 * (1.0 - time) + 3000.0 * time, sr);
+    let tone = exp_coefficient(feedback_cutoff.as_f32(), sr);
+    let wow = settings.wow_flutter.as_f32();
+    let inc = (0.3 + wow * 0.2) / sr;
+    let span = 0.0005 * sr * wow;
+    let max = (*line - 1) as f32;
+    let base = (t * sr).min(max);
+    let noise_scale = settings.clock_noise.as_f32() * 0.003 * t;
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *cursor = 0;
+            *phase = 0.0;
+            *input_filter = [0.0; 2];
+            *feedback_filter = [0.0; 2];
+        }
+        let delay = (base + (*phase * std::f32::consts::TAU).sin() * span)
+            .max(1.0)
+            .min(max);
+        *phase = (*phase + inc).rem_euclid(1.0);
+        let delayed = [
+            read_delayed(left, *cursor, delay),
+            read_delayed(right, *cursor, delay),
+        ];
+        let mut write = [0.0; 2];
+        let mut wet = [0.0; 2];
+        for ch in 0..2 {
+            let input = feedback_low_pass(&mut input_filter[ch], (dry[ch] * 1.5).tanh(), bw);
+            let fb = feedback_low_pass(&mut feedback_filter[ch], delayed[ch], tone)
+                + bbd_noise(noise) * noise_scale;
+            write[ch] = (input + fb * settings.feedback.as_f32()).tanh();
+            let x = delayed[ch].clamp(-0.99, 0.99);
+            wet[ch] = x / (1.0 - x * x * 0.33);
+        }
+        left[*cursor] = write[0];
+        right[*cursor] = write[1];
+        *cursor = (*cursor + 1) % left.len();
+        wet
+    });
+}
+/// Capture/playback windows for reverse, gated and repeated stereo audio.
+pub fn reverse_gate_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::ReverseGateReverb {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::ReverseGateReverb {
+            capture,
+            snapshot,
+            play,
+            playing,
+            rms,
+            count,
+            period,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let window = *line / 2;
+    if window == 0
+        || *capture >= *line
+        || *snapshot >= *line
+        || *play >= window
+        || *period >= window
+        || *count >= 64
+        || io.history.len() != line.saturating_mul(2)
+    {
+        io.out.fill(0.0);
+        return;
+    }
+    let threshold = settings.threshold.to_linear();
+    let gate = ((settings.gate_time.as_f32() / 1000.0 * rate.as_f32()).round() as usize).max(1);
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, l, r| {
+        if reset {
+            l.fill(0.0);
+            r.fill(0.0);
+            *capture = 0;
+            *snapshot = 0;
+            *play = 0;
+            *playing = false;
+            *rms = 0.0;
+            *count = 0;
+            *period = 0;
+        }
+        // Two windows retain a triggered snapshot for its whole playback without copying it.
+        // Threshold-triggered stutter loops that snapshot until reset and never retriggers.
+        if !(*playing
+            && settings.trigger == synth_core::ReverseGateTrigger::Threshold
+            && settings.mode == synth_core::ReverseGateMode::Stutter)
+        {
+            l[*capture] = dry[0];
+            r[*capture] = dry[1];
+            *capture = (*capture + 1) % *line;
+        }
+        let trigger = match settings.trigger {
+            synth_core::ReverseGateTrigger::Periodic => {
+                *period += 1;
+                if *period == window {
+                    *period = 0;
+                    true
+                } else {
+                    false
+                }
+            }
+            synth_core::ReverseGateTrigger::Threshold => {
+                let x = (dry[0] + dry[1]) * 0.5;
+                *rms += x * x;
+                *count += 1;
+                if *count == 64 {
+                    let hit = !*playing && (*rms / 64.0).sqrt() > threshold;
+                    *rms = 0.0;
+                    *count = 0;
+                    hit
+                } else {
+                    false
+                }
+            }
+        };
+        if trigger {
+            *snapshot = (*capture + window) % *line;
+            *play = 0;
+            *playing = true;
+        }
+        if !*playing {
+            return [0.0; 2];
+        }
+        let env = match settings.mode {
+            synth_core::ReverseGateMode::Reverse => (*play as f32 / gate as f32).min(1.0),
+            synth_core::ReverseGateMode::Gate => (-(*play as f32) / gate as f32).exp(),
+            synth_core::ReverseGateMode::Stutter => 1.0,
+        };
+        let offset = if settings.mode == synth_core::ReverseGateMode::Reverse {
+            window - 1 - *play
+        } else {
+            *play
+        };
+        let index = (*snapshot + offset) % *line;
+        let wet = [l[index] * env, r[index] * env];
+        *play += 1;
+        if *play == window {
+            *play = 0;
+            *playing = settings.mode == synth_core::ReverseGateMode::Stutter;
+        }
+        wet
+    });
+}
+fn interpolate_ring(buffer: &[f32], pos: f32) -> f32 {
+    if buffer.is_empty() {
+        return 0.0;
+    }
+    let len = buffer.len();
+    let wrapped = pos.rem_euclid(len as f32);
+    let i = (wrapped as usize) % len;
+    let frac = wrapped - wrapped.floor();
+    buffer[i] * (1.0 - frac) + buffer[(i + 1) % len] * frac
+}
+/// A bounded 64-grain pool reads the stereo capture ring.
+pub fn granular_fx(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::GranularFx {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::GranularFx {
+            cursor,
+            spawn,
+            noise,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line < 32 + 192
+        || *cursor >= line.saturating_sub(192)
+        || io.history.len() != line.saturating_mul(2)
+    {
+        io.out.fill(0.0);
+        return;
+    }
+    // Each side ends with three scalars per grain. The left side holds active, start and speed.
+    // The right side holds position and stereo gains. The stream rate bounds the start frame
+    // below 768001, so the integer start is represented exactly in the preallocated f32 slab.
+    let len = *line - 192;
+    let sr = rate.as_f32();
+    let interval = sr / (1.0 + settings.density.as_f32() * 59.0);
+    let length = ((settings.grain_size.as_f32() / 1000.0 * sr) as usize)
+        .max(16)
+        .min(len);
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, l, r| {
+        if reset {
+            l.fill(0.0);
+            r.fill(0.0);
+            *cursor = 0;
+            *spawn = 0.0;
+        }
+        let (Some((left, grains)), Some((right, positions))) =
+            (l.split_at_mut_checked(len), r.split_at_mut_checked(len))
+        else {
+            return [0.0; 2];
+        };
+        if !settings.freeze {
+            left[*cursor] = dry[0];
+            right[*cursor] = dry[1];
+            *cursor = (*cursor + 1) % len;
+        }
+        *spawn += 1.0;
+        if *spawn >= interval {
+            *spawn -= interval;
+            for i in 0..64 {
+                let j = i * 3;
+                if grains[j] == 0.0 {
+                    let pos = (settings.position.as_f32()
+                        + synth_core::NoiseState::next_bipolar(noise)
+                            * settings.pos_spread.as_f32()
+                            * 0.5)
+                        .clamp(0.0, 1.0);
+                    let start = (pos * (len - length) as f32) as usize;
+                    let speed = settings.next_grain_speed(noise);
+                    let pan =
+                        synth_core::NoiseState::next_bipolar(noise) * settings.pan_spread.as_f32();
+                    grains[j] = 1.0;
+                    grains[j + 1] = start as f32;
+                    grains[j + 2] = speed;
+                    positions[j] = 0.0;
+                    positions[j + 1] = (0.5 - pan * 0.5).sqrt();
+                    positions[j + 2] = (0.5 + pan * 0.5).sqrt();
+                    break;
+                }
+            }
+        }
+        let mut wet = [0.0; 2];
+        for i in 0..64 {
+            let j = i * 3;
+            if grains[j] == 0.0 {
+                continue;
+            }
+            let t = positions[j] / length as f32;
+            if t >= 1.0 {
+                grains[j] = 0.0;
+                continue;
+            }
+            let env = 0.5 * (1.0 - (t * std::f32::consts::TAU).cos());
+            let idx = grains[j + 1] + positions[j] * grains[j + 2];
+            wet[0] += interpolate_ring(left, idx) * env * positions[j + 1];
+            wet[1] += interpolate_ring(right, idx) * env * positions[j + 2];
+            positions[j] += 1.0;
+        }
+        wet
+    });
+}
+/// Bounded autocorrelation and Levinson–Durbin recursion over one captured window.
+fn vocoder_analysis(samples: &[f32], order: usize, out: &mut [f32]) -> f32 {
+    if order > 32 || out.len() < 32 {
+        return 1.0;
+    }
+    let mut r = [0.0_f32; 33];
+    for lag in 0..=order {
+        for i in 0..samples.len().saturating_sub(lag) {
+            r[lag] += samples[i] * samples[i + lag];
+        }
+    }
+    out.fill(0.0);
+    let energy = r[0];
+    if energy.abs() < 1e-10 || !energy.is_finite() {
+        return 1.0;
+    }
+    let mut prev = [0.0_f32; 32];
+    let mut err = energy;
+    for i in 0..order {
+        let mut sum = 0.0;
+        for j in 0..i {
+            sum += prev[j] * r[i - j];
+        }
+        let raw = -(r[i + 1] + sum) / err;
+        if !raw.is_finite() {
+            out.fill(0.0);
+            return 1.0;
+        }
+        let k = raw.clamp(-0.95, 0.95);
+        out[i] = k;
+        for j in 0..i {
+            out[j] = prev[j] + k * prev[i - 1 - j];
+        }
+        err *= 1.0 - k * k;
+        if err.abs() < 1e-10 || !err.is_finite() {
+            break;
+        }
+        prev[..=i].copy_from_slice(&out[..=i]);
+    }
+    if energy > 1e-10 && err.is_finite() && err >= 0.0 {
+        (err / energy).sqrt().clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
+}
+/// LPC analysis, all-pole synthesis and dry/wet loudness matching.
+pub fn vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Vocoder {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::Vocoder {
+            pos,
+            gain,
+            dry_env,
+            wet_env,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line < 64 || *pos >= *line || io.history.len() != line.saturating_mul(2) {
+        io.out.fill(0.0);
+        return;
+    }
+    let order = ((4.0 + settings.order.as_f32() * 28.0) as usize).min(32);
+    let coeff = (-1.0 / (0.010 * rate.as_f32()).max(1.0)).exp();
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, samples, memory| {
+        if reset {
+            samples.fill(0.0);
+            memory.fill(0.0);
+            *pos = 0;
+            *gain = 1.0;
+            *dry_env = 0.0;
+            *wet_env = 0.0;
+        }
+        let x = (dry[0] + dry[1]) * 0.5;
+        let Some((taps, filter)) = memory.split_at_mut_checked(32) else {
+            return dry;
+        };
+        samples[*pos] = x;
+        *pos += 1;
+        if *pos == samples.len() {
+            *pos = 0;
+            *gain = vocoder_analysis(samples, order, taps);
+        }
+        let mut y = *gain * x;
+        for i in 0..order {
+            y -= taps[i] * filter[i];
+        }
+        if !y.is_finite() {
+            filter.fill(0.0);
+            taps.fill(0.0);
+            *gain = 1.0;
+            y = x;
+        } else {
+            for i in (1..order).rev() {
+                filter[i] = filter[i - 1];
+            }
+            filter[0] = y;
+        }
+        *dry_env += (1.0 - coeff) * (x.abs() - *dry_env);
+        *wet_env += (1.0 - coeff) * (y.abs() - *wet_env);
+        let level = if *wet_env > 1e-4 {
+            (*dry_env / *wet_env).min(1.0)
+        } else {
+            1.0
+        };
+        [y * level; 2]
+    });
+}
+/// FDN delay lengths and cursor wrap match the original eight delay lines.
+pub(crate) const SHIMMER_BASE: [usize; 8] = [2039, 2311, 2543, 2719, 2917, 3109, 3301, 3511];
+pub(crate) fn shimmer_bank_len(side: usize) -> usize {
+    let mut size = 0;
+    for ch in 0..8 {
+        if ch % 2 == side {
+            size += SHIMMER_BASE[ch] * 48 + 16;
+        }
+    }
+    size
+}
+/// Eight modulated feedback lines, a mono pre-delay and a two-head granular pitch shifter.
+pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::ShimmerReverb {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::ShimmerReverb {
+            cursors,
+            phases,
+            low,
+            high,
+            pre,
+            shift,
+            read,
+            feedback,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let pre_len = ((0.5 * rate.as_f32()) as usize).max(1);
+    let a = shimmer_bank_len(0);
+    let b = shimmer_bank_len(1);
+    if *pre >= pre_len
+        || *shift >= 4096
+        || *line < a.saturating_add(pre_len).max(b + 4096)
+        || io.history.len() != line.saturating_mul(2)
+    {
+        io.out.fill(0.0);
+        return;
+    }
+    let pre_samples = ((settings.pre_delay.as_f32() * rate.as_f32()) as usize).min(pre_len - 1);
+    let scale = rate.as_f32() / 44100.0;
+    let room = 0.5 + settings.room_size.as_f32() * 1.5;
+    let gain = 0.3 + settings.decay.as_f32() * 0.67;
+    let damping = settings.damping.as_f32() * 0.9;
+    let ratio = synth_core::Semitones::to_ratio(settings.pitch).clamp(0.25, 4.0);
+    let reciprocal = 1.0 / rate.as_f32();
+    let lfo = [0.27, 0.31, 0.29, 0.33, 0.26, 0.34, 0.28, 0.32];
+    let mut offsets = [0; 8];
+    let mut next = [0; 2];
+    let mut delays = [0; 8];
+    for ch in 0..8 {
+        let side = ch % 2;
+        if cursors[ch] >= SHIMMER_BASE[ch] * 48 + 16 {
+            io.out.fill(0.0);
+            return;
+        }
+        offsets[ch] = next[side];
+        next[side] += SHIMMER_BASE[ch] * 48 + 16;
+        delays[ch] = ((SHIMMER_BASE[ch] as f32 * scale * room) as usize).max(1);
+    }
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *cursors = [0; 8];
+            *phases = [synth_core::Phase::ZERO; 8];
+            *low = [0.0; 8];
+            *high = [0.0; 8];
+            *pre = 0;
+            *shift = 0;
+            *read = 0.0;
+            *feedback = 0.0;
+        }
+        let mono = (dry[0] + dry[1]) * 0.5;
+        let delayed = if pre_samples > 0 {
+            let sample = left[a + (*pre + pre_len - pre_samples) % pre_len];
+            left[a + *pre] = mono;
+            *pre = (*pre + 1) % pre_len;
+            sample
+        } else {
+            mono
+        };
+        let input = delayed + *feedback;
+        let mut taps = [0.0; 8];
+        for ch in 0..8 {
+            let len = SHIMMER_BASE[ch] * 48 + 16;
+            let offset = offsets[ch];
+            let buffer = if ch % 2 == 0 {
+                &left[offset..offset + len]
+            } else {
+                &right[offset..offset + len]
+            };
+            let d = (delays[ch] as f32
+                + (phases[ch].as_f32() * std::f32::consts::TAU).sin() * (0.3 * 3.0))
+                .max(1.0)
+                .min((len - 2) as f32);
+            taps[ch] = read_delayed(buffer, cursors[ch], d);
+        }
+        for ch in 0..8 {
+            let mut sum = 0.0;
+            for j in 0..8 {
+                let sign = if usize::count_ones(ch & j) & 1 == 0 {
+                    0.353_553_39
+                } else {
+                    -0.353_553_39
+                };
+                sum += sign * taps[j];
+            }
+            let lp = feedback_low_pass(&mut low[ch], sum * gain, damping);
+            let hp = lp - feedback_low_pass(&mut high[ch], lp, 0.0);
+            let at = offsets[ch] + cursors[ch];
+            if ch % 2 == 0 {
+                left[at] = hp + input;
+            } else {
+                right[at] = hp + input;
+            }
+            cursors[ch] = (cursors[ch] + 1) % (SHIMMER_BASE[ch] * 48 + 16);
+            phases[ch] = synth_core::Phase::advance(phases[ch], lfo[ch] * reciprocal);
+        }
+        let mut wet = [0.0; 2];
+        for ch in 0..8 {
+            wet[ch % 2] += taps[ch];
+        }
+        wet[0] *= 0.25;
+        wet[1] *= 0.25;
+        let mid = (wet[0] + wet[1]) * 0.5;
+        wet = [mid + (wet[0] - mid), mid + (wet[1] - mid)];
+        let mono = (wet[0] + wet[1]) * 0.5;
+        let ring = &mut right[b..b + 4096];
+        ring[*shift] = mono;
+        *shift = (*shift + 1) % 4096;
+        let p1 = *read;
+        let p2 = (*read + 512.0).rem_euclid(4096.0);
+        let w1 = 0.5 * (1.0 - ((p1.rem_euclid(1024.0) / 1024.0) * std::f32::consts::TAU).cos());
+        let w2 = 0.5 * (1.0 - ((p2.rem_euclid(1024.0) / 1024.0) * std::f32::consts::TAU).cos());
+        let total = w1 + w2;
+        let shifted = if total > 0.001 {
+            (interpolate_ring(ring, p1) * w1 + interpolate_ring(ring, p2) * w2) / total
+        } else {
+            0.0
+        };
+        *read = (*read + ratio).rem_euclid(4096.0);
+        let shimmer = settings.shimmer.as_f32();
+        *feedback = rational_tanh(mono * (1.0 - shimmer) + shifted * shimmer);
+        wet
+    });
 }
 
 /// Apply the selected V1 waveshaping curve to each sample.

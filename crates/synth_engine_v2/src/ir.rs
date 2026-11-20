@@ -516,6 +516,51 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::inserts::EnsembleChorusSettings,
     },
+    /// Stereo TransientShaper insert.
+    TransientShaper {
+        /// Authored controls.
+        settings: crate::inserts::TransientShaperSettings,
+    },
+    /// Stereo CrossoverSplitter insert.
+    CrossoverSplitter {
+        /// Authored controls.
+        settings: crate::inserts::CrossoverSplitterSettings,
+    },
+    /// Stereo FrequencyShifter insert.
+    FrequencyShifter {
+        /// Authored controls.
+        settings: crate::inserts::FrequencyShifterSettings,
+    },
+    /// Stereo ModalResonator insert.
+    ModalResonator {
+        /// Authored controls.
+        settings: crate::inserts::ModalResonatorSettings,
+    },
+    /// Stereo BbdDelay insert.
+    BbdDelay {
+        /// Authored controls.
+        settings: crate::inserts::BbdDelaySettings,
+    },
+    /// Stereo ReverseGateReverb insert.
+    ReverseGateReverb {
+        /// Authored controls.
+        settings: crate::inserts::ReverseGateReverbSettings,
+    },
+    /// Stereo GranularFx insert.
+    GranularFx {
+        /// Authored controls.
+        settings: crate::inserts::GranularFxSettings,
+    },
+    /// Stereo ShimmerReverb insert.
+    ShimmerReverb {
+        /// Authored controls.
+        settings: crate::inserts::ShimmerReverbSettings,
+    },
+    /// Stereo Vocoder insert.
+    Vocoder {
+        /// Authored controls.
+        settings: crate::inserts::VocoderSettings,
+    },
     /// V1 mid/side stereo field processor with independent gains and rotation.
     MidSide {
         /// Normalized width, with one half corresponding to normal stereo.

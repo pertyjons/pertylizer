@@ -73,6 +73,23 @@ rejection. Recovery cache qualification remains separate from this envelope.
    Univibe rate spans 0.1–10 Hz and feedback spans 0–0.95. These feedback fields preserve signed zero.
    Ensemble rate spans 0.2–1.5 Hz, depth spans 0.2–2.5 ms and base delay spans 5–20 ms.
    Waveshaper bias and symmetry span −1 to +1. All remaining continuous controls span 0–1.
+   Nine additional stereo nodes use the following required fields. Unit controls span 0–1.
+   * `transient_shaper` stores `attack` and `sustain` (−24 to +24 dB), `sensitivity`, `window` (1–50 ms) and `mix`.
+   * `crossover_splitter` stores `frequency` (20–20000 Hz), `low_gain`, `high_gain` and `mix`.
+   * `frequency_shifter` stores `shift` (−1000 to +1000 Hz), `mode` (unit control) and `mix`. Values below 0.33 shift
+     both channels up, values from 0.33 to below 0.66 shift both down, and values from 0.66 shift
+     the left channel up and the right channel down.
+     A negative shift reverses these directions.
+   * `modal_resonator` stores integer `base_note` (24–96) and `modes` (4–16), `spread`, `decay`, `brightness` and `mix`.
+   * `bbd_delay` stores `time` (0.01–1 s), `feedback` (0–0.95), `tone`, `wow_flutter`, `clock_noise` and `mix`.
+   * `reverse_gate_reverb` stores `window` (100–2000 ms), `mode` (Reverse/Gate/Stutter), `trigger` (Periodic/Threshold),
+     `threshold` (−60 to 0 dB), `gate_time` (20–500 ms) and `mix`.
+   * `granular_fx` stores `buffer` (0.5–4 s), `grain_size` (10–120 ms), `density`, `position`, `pos_spread`,
+     `pitch_spread`, `pan_spread`, boolean `freeze` and `mix`.
+   * `shimmer_reverb` stores `room_size`, `decay`, `damping`, `pre_delay` (0–0.5 s), `pitch` (−12 to +24 semitones),
+     `shimmer` and `mix`.
+   * `vocoder` stores `order`, `window_size` (5–50 ms) and `mix`. The analysis uses the whole number of samples in that
+     duration at the rendering rate, bounded to 64–2048 samples as in V1.
    Earlier readers reject unknown variants.
    Existing node encodings keep their meaning. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly

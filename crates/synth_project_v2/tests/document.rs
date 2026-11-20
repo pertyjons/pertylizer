@@ -17206,6 +17206,15 @@ mod native_configuration_conformance {
             | NodeDefinition::Univibe(_)
             | NodeDefinition::Flanger(_)
             | NodeDefinition::EnsembleChorus(_)
+            | NodeDefinition::TransientShaper(_)
+            | NodeDefinition::CrossoverSplitter(_)
+            | NodeDefinition::FrequencyShifter(_)
+            | NodeDefinition::ModalResonator(_)
+            | NodeDefinition::BbdDelay(_)
+            | NodeDefinition::ReverseGateReverb(_)
+            | NodeDefinition::GranularFx(_)
+            | NodeDefinition::ShimmerReverb(_)
+            | NodeDefinition::Vocoder(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -17255,7 +17264,7 @@ mod native_configuration_conformance {
         assets: CanonicalAssets,
     ) -> (ProjectCandidate, CanonicalAssets) {
         let definitions = definitions();
-        assert_eq!(definitions.len(), 27);
+        assert_eq!(definitions.len(), 36);
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(
@@ -17362,7 +17371,7 @@ mod native_configuration_conformance {
                 .filter(|n| is_native(&n.definition))
                 .map(|n| (&n.description, &n.definition))
                 .collect();
-            assert_eq!(old_values.len(), 27);
+            assert_eq!(old_values.len(), 36);
             assert_eq!(new_values, old_values);
             assert_eq!(
                 serde_json::to_vec(&new_values).unwrap(),
@@ -19362,6 +19371,15 @@ mod saved_script_graph {
             NodeDefinition::Univibe(_) => Some("univibe"),
             NodeDefinition::Flanger(_) => Some("flanger"),
             NodeDefinition::EnsembleChorus(_) => Some("ensemble chorus"),
+            NodeDefinition::TransientShaper(_) => Some("transient shaper"),
+            NodeDefinition::CrossoverSplitter(_) => Some("crossover splitter"),
+            NodeDefinition::FrequencyShifter(_) => Some("frequency shifter"),
+            NodeDefinition::ModalResonator(_) => Some("modal resonator"),
+            NodeDefinition::BbdDelay(_) => Some("BBD delay"),
+            NodeDefinition::ReverseGateReverb(_) => Some("reverse gate reverb"),
+            NodeDefinition::GranularFx(_) => Some("granular FX"),
+            NodeDefinition::ShimmerReverb(_) => Some("shimmer reverb"),
+            NodeDefinition::Vocoder(_) => Some("vocoder"),
             NodeDefinition::MidSide(_) => Some("mid/side"),
             NodeDefinition::TiltEq(_) => Some("tilt EQ"),
             NodeDefinition::Distortion(_) => Some("distortion"),

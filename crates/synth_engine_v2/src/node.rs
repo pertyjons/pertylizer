@@ -1444,6 +1444,24 @@ pub enum NodeKindId {
     Flanger,
     /// Stereo EnsembleChorus insert.
     EnsembleChorus,
+    /// Stereo TransientShaper insert.
+    TransientShaper,
+    /// Stereo CrossoverSplitter insert.
+    CrossoverSplitter,
+    /// Stereo FrequencyShifter insert.
+    FrequencyShifter,
+    /// Stereo ModalResonator insert.
+    ModalResonator,
+    /// Stereo BbdDelay insert.
+    BbdDelay,
+    /// Stereo ReverseGateReverb insert.
+    ReverseGateReverb,
+    /// Stereo GranularFx insert.
+    GranularFx,
+    /// Stereo ShimmerReverb insert.
+    ShimmerReverb,
+    /// Stereo Vocoder insert.
+    Vocoder,
     /// Mid/side stereo field processor.
     MidSide,
     /// Stereo tilt equalizer.
@@ -2442,7 +2460,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 55] = [
+static DECLARED: [&NodeDeclaration; 64] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2475,6 +2493,15 @@ static DECLARED: [&NodeDeclaration; 55] = [
     &UNIVIBE,
     &FLANGER,
     &ENSEMBLE_CHORUS,
+    &TRANSIENT_SHAPER,
+    &CROSSOVER_SPLITTER,
+    &FREQUENCY_SHIFTER,
+    &MODAL_RESONATOR,
+    &BBD_DELAY,
+    &REVERSE_GATE_REVERB,
+    &GRANULAR_FX,
+    &SHIMMER_REVERB,
+    &VOCODER,
     &MID_SIDE,
     &TILT_EQ,
     &DISTORTION,
@@ -3111,6 +3138,559 @@ static ENSEMBLE_CHORUS: NodeDeclaration = NodeDeclaration {
     )>() as u64,
 };
 
+fn prepare_transientshaper(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::TransientShaper { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(-24.0..=24.0).contains(&settings.attack.as_f32()) {
+        return Err(insert_range(node, "attack"));
+    }
+    if !(-24.0..=24.0).contains(&settings.sustain.as_f32()) {
+        return Err(insert_range(node, "sustain"));
+    }
+    if !(0.0..=1.0).contains(&settings.sensitivity.as_f32()) {
+        return Err(insert_range(node, "sensitivity"));
+    }
+    if !(1.0..=50.0).contains(&settings.window.as_f32()) {
+        return Err(insert_range(node, "window"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::TransientShaper {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static TRANSIENT_SHAPER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::TransientShaper,
+    name: "transient_shaper",
+    kernel: kernels::TRANSIENT_SHAPER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_transientshaper,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::inserts::TransientShaperSettings,
+        synth_core::SampleRate,
+    )>() as u64,
+    state_bytes: size_of::<([f32; 2],)>() as u64,
+};
+fn prepare_crossoversplitter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::CrossoverSplitter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(20.0..=20000.0).contains(&settings.frequency.as_f32()) {
+        return Err(insert_range(node, "frequency"));
+    }
+    if !(0.0..=1.0).contains(&settings.low_gain.as_f32()) {
+        return Err(insert_range(node, "low_gain"));
+    }
+    if !(0.0..=1.0).contains(&settings.high_gain.as_f32()) {
+        return Err(insert_range(node, "high_gain"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if settings.frequency.as_f32() >= 0.5 * ctx.rate.as_f32() {
+        return Err(insert_range(node, "sample rate"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::CrossoverSplitter {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static CROSSOVER_SPLITTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::CrossoverSplitter,
+    name: "crossover_splitter",
+    kernel: kernels::CROSSOVER_SPLITTER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_crossoversplitter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::inserts::CrossoverSplitterSettings,
+        synth_core::SampleRate,
+    )>() as u64,
+    state_bytes: size_of::<([[[f32; 4]; 4]; 2],)>() as u64,
+};
+fn prepare_frequencyshifter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::FrequencyShifter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(-1000.0..=1000.0).contains(&settings.shift.as_f32()) {
+        return Err(insert_range(node, "shift"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(0.0..=1.0).contains(&settings.mode.as_f32()) {
+        return Err(insert_range(node, "mode"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::FrequencyShifter {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static FREQUENCY_SHIFTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::FrequencyShifter,
+    name: "frequency_shifter",
+    kernel: kernels::FREQUENCY_SHIFTER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_frequencyshifter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(
+        crate::inserts::FrequencyShifterSettings,
+        synth_core::SampleRate,
+    )>() as u64,
+    state_bytes: size_of::<([[[[f32; 2]; 4]; 2]; 2], synth_core::Phase)>() as u64,
+};
+fn modal_resonator_line(
+    _settings: crate::inserts::ModalResonatorSettings,
+    _rate: SampleRate,
+) -> usize {
+    64
+}
+fn timing_modalresonator(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::ModalResonator { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        history: FrameCount::new(modal_resonator_line(settings, rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_modalresonator(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ModalResonator { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(24..=96).contains(&settings.base_note.as_u8()) {
+        return Err(insert_range(node, "base_note"));
+    }
+    if !(0.0..=1.0).contains(&settings.spread.as_f32()) {
+        return Err(insert_range(node, "spread"));
+    }
+    if !(4..=16).contains(&settings.modes.as_u8()) {
+        return Err(insert_range(node, "modes"));
+    }
+    if !(0.0..=1.0).contains(&settings.decay.as_f32()) {
+        return Err(insert_range(node, "decay"));
+    }
+    if !(0.0..=1.0).contains(&settings.brightness.as_f32()) {
+        return Err(insert_range(node, "brightness"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::ModalResonator {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: modal_resonator_line(settings, ctx.rate),
+    })
+}
+static MODAL_RESONATOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ModalResonator,
+    name: "modal_resonator",
+    kernel: kernels::MODAL_RESONATOR,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_modalresonator,
+    timing: timing_modalresonator,
+    prepared_bytes: size_of::<(
+        crate::inserts::ModalResonatorSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(synth_core::NoiseState, bool)>() as u64,
+};
+fn bbd_delay_line(_settings: crate::inserts::BbdDelaySettings, rate: SampleRate) -> usize {
+    (rate.as_f32() as usize).saturating_add(1)
+}
+fn timing_bbddelay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::BbdDelay { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        history: FrameCount::new(bbd_delay_line(settings, rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_bbddelay(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::BbdDelay { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.01..=1.0).contains(&settings.time.as_f32()) {
+        return Err(insert_range(node, "time"));
+    }
+    if !(0.0..=0.95).contains(&settings.feedback.as_f32()) {
+        return Err(insert_range(node, "feedback"));
+    }
+    if !(0.0..=1.0).contains(&settings.tone.as_f32()) {
+        return Err(insert_range(node, "tone"));
+    }
+    if !(0.0..=1.0).contains(&settings.wow_flutter.as_f32()) {
+        return Err(insert_range(node, "wow_flutter"));
+    }
+    if !(0.0..=1.0).contains(&settings.clock_noise.as_f32()) {
+        return Err(insert_range(node, "clock_noise"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::BbdDelay {
+        feedback_cutoff: synth_core::Hertz::new(800.0 * 15.0_f32.powf(settings.tone.as_f32())),
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: bbd_delay_line(settings, ctx.rate),
+    })
+}
+static BBD_DELAY: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::BbdDelay,
+    name: "bbd_delay",
+    kernel: kernels::BBD_DELAY,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_bbddelay,
+    timing: timing_bbddelay,
+    prepared_bytes: size_of::<(
+        crate::inserts::BbdDelaySettings,
+        synth_core::Hertz,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(usize, f32, u32, [f32; 2], [f32; 2])>() as u64,
+};
+fn reverse_gate_reverb_line(
+    settings: crate::inserts::ReverseGateReverbSettings,
+    rate: SampleRate,
+) -> usize {
+    settings
+        .window
+        .to_samples(synth_core::SampleRate::new(rate.as_f32()))
+        .max(1)
+        .saturating_mul(2)
+}
+fn timing_reversegatereverb(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::ReverseGateReverb { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        history: FrameCount::new(reverse_gate_reverb_line(settings, rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_reversegatereverb(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ReverseGateReverb { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(100.0..=2000.0).contains(&settings.window.as_f32()) {
+        return Err(insert_range(node, "window"));
+    }
+    if !(-60.0..=0.0).contains(&settings.threshold.as_f32()) {
+        return Err(insert_range(node, "threshold"));
+    }
+    if !(20.0..=500.0).contains(&settings.gate_time.as_f32()) {
+        return Err(insert_range(node, "gate_time"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::ReverseGateReverb {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: reverse_gate_reverb_line(settings, ctx.rate),
+    })
+}
+static REVERSE_GATE_REVERB: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ReverseGateReverb,
+    name: "reverse_gate_reverb",
+    kernel: kernels::REVERSE_GATE_REVERB,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_reversegatereverb,
+    timing: timing_reversegatereverb,
+    prepared_bytes: size_of::<(
+        crate::inserts::ReverseGateReverbSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(usize, usize, usize, bool, f32, usize, usize)>() as u64,
+};
+fn granular_fx_line(settings: crate::inserts::GranularFxSettings, rate: SampleRate) -> usize {
+    ((settings.buffer.as_f32() * rate.as_f32()) as usize)
+        .max(32)
+        .saturating_add(64 * 3)
+}
+fn timing_granularfx(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::GranularFx { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        history: FrameCount::new(granular_fx_line(settings, rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_granularfx(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::GranularFx { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.5..=4.0).contains(&settings.buffer.as_f32()) {
+        return Err(insert_range(node, "buffer"));
+    }
+    if !(10.0..=120.0).contains(&settings.grain_size.as_f32()) {
+        return Err(insert_range(node, "grain_size"));
+    }
+    if !(0.0..=1.0).contains(&settings.density.as_f32()) {
+        return Err(insert_range(node, "density"));
+    }
+    if !(0.0..=1.0).contains(&settings.position.as_f32()) {
+        return Err(insert_range(node, "position"));
+    }
+    if !(0.0..=1.0).contains(&settings.pos_spread.as_f32()) {
+        return Err(insert_range(node, "pos_spread"));
+    }
+    if !(0.0..=1.0).contains(&settings.pitch_spread.as_f32()) {
+        return Err(insert_range(node, "pitch_spread"));
+    }
+    if !(0.0..=1.0).contains(&settings.pan_spread.as_f32()) {
+        return Err(insert_range(node, "pan_spread"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(8.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::GranularFx {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: granular_fx_line(settings, ctx.rate),
+    })
+}
+static GRANULAR_FX: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::GranularFx,
+    name: "granular_fx",
+    kernel: kernels::GRANULAR_FX,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_granularfx,
+    timing: timing_granularfx,
+    prepared_bytes: size_of::<(
+        crate::inserts::GranularFxSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(usize, f32, synth_core::NoiseState)>() as u64,
+};
+fn shimmer_history_frames(rate: SampleRate) -> usize {
+    kernels::shimmer_bank_len(0)
+        .saturating_add(((0.5 * rate.as_f32()) as usize).max(1))
+        .max(kernels::shimmer_bank_len(1) + 4096)
+}
+fn shimmer_reverb_line(
+    _settings: crate::inserts::ShimmerReverbSettings,
+    rate: SampleRate,
+) -> usize {
+    shimmer_history_frames(rate)
+}
+fn timing_shimmerreverb(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::ShimmerReverb { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        history: FrameCount::new(shimmer_reverb_line(settings, rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_shimmerreverb(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ShimmerReverb { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=1.0).contains(&settings.room_size.as_f32()) {
+        return Err(insert_range(node, "room_size"));
+    }
+    if !(0.0..=1.0).contains(&settings.decay.as_f32()) {
+        return Err(insert_range(node, "decay"));
+    }
+    if !(0.0..=1.0).contains(&settings.damping.as_f32()) {
+        return Err(insert_range(node, "damping"));
+    }
+    if !(0.0..=0.5).contains(&settings.pre_delay.as_f32()) {
+        return Err(insert_range(node, "pre_delay"));
+    }
+    if !(-12.0..=24.0).contains(&settings.pitch.as_f32()) {
+        return Err(insert_range(node, "pitch"));
+    }
+    if !(0.0..=1.0).contains(&settings.shimmer.as_f32()) {
+        return Err(insert_range(node, "shimmer"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::ShimmerReverb {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: shimmer_reverb_line(settings, ctx.rate),
+    })
+}
+static SHIMMER_REVERB: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ShimmerReverb,
+    name: "shimmer_reverb",
+    kernel: kernels::SHIMMER_REVERB,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_shimmerreverb,
+    timing: timing_shimmerreverb,
+    prepared_bytes: size_of::<(
+        crate::inserts::ShimmerReverbSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(
+        [usize; 8],
+        [synth_core::Phase; 8],
+        [f32; 8],
+        [f32; 8],
+        usize,
+        usize,
+        f32,
+        f32,
+    )>() as u64,
+};
+fn vocoder_line(settings: crate::inserts::VocoderSettings, rate: SampleRate) -> usize {
+    ((settings.window_size.as_f32() * 0.001 * rate.as_f32()) as usize).clamp(64, 2048)
+}
+fn timing_vocoder(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::Vocoder { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        history: FrameCount::new(vocoder_line(settings, rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_vocoder(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Vocoder { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=1.0).contains(&settings.order.as_f32()) {
+        return Err(insert_range(node, "order"));
+    }
+    if !(5.0..=50.0).contains(&settings.window_size.as_f32()) {
+        return Err(insert_range(node, "window_size"));
+    }
+    if !(0.0..=1.0).contains(&settings.mix.as_f32()) {
+        return Err(insert_range(node, "mix"));
+    }
+    if !(1.0..=synth_core::SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::Vocoder {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: vocoder_line(settings, ctx.rate),
+    })
+}
+static VOCODER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Vocoder,
+    name: "vocoder",
+    kernel: kernels::VOCODER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_vocoder,
+    timing: timing_vocoder,
+    prepared_bytes: size_of::<(
+        crate::inserts::VocoderSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(usize, f32, f32, f32)>() as u64,
+};
 fn prepare_midside(
     node: NodeId,
     kind: IrNodeKind,
@@ -3944,6 +4524,15 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Univibe { .. } => Some(&UNIVIBE),
         IrNodeKind::Flanger { .. } => Some(&FLANGER),
         IrNodeKind::EnsembleChorus { .. } => Some(&ENSEMBLE_CHORUS),
+        IrNodeKind::TransientShaper { .. } => Some(&TRANSIENT_SHAPER),
+        IrNodeKind::CrossoverSplitter { .. } => Some(&CROSSOVER_SPLITTER),
+        IrNodeKind::FrequencyShifter { .. } => Some(&FREQUENCY_SHIFTER),
+        IrNodeKind::ModalResonator { .. } => Some(&MODAL_RESONATOR),
+        IrNodeKind::BbdDelay { .. } => Some(&BBD_DELAY),
+        IrNodeKind::ReverseGateReverb { .. } => Some(&REVERSE_GATE_REVERB),
+        IrNodeKind::GranularFx { .. } => Some(&GRANULAR_FX),
+        IrNodeKind::ShimmerReverb { .. } => Some(&SHIMMER_REVERB),
+        IrNodeKind::Vocoder { .. } => Some(&VOCODER),
         IrNodeKind::MidSide { .. } => Some(&MID_SIDE),
         IrNodeKind::TiltEq { .. } => Some(&TILT_EQ),
         IrNodeKind::HardClamp => Some(&HARD_CLAMP),
@@ -4034,6 +4623,15 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Univibe { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Flanger { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::EnsembleChorus { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::TransientShaper { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::CrossoverSplitter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::FrequencyShifter { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ModalResonator { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::BbdDelay { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ReverseGateReverb { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::GranularFx { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ShimmerReverb { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Vocoder { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MidSide { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::TiltEq { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor),
@@ -4316,6 +4914,15 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Univibe { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Flanger { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::EnsembleChorus { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::TransientShaper { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::CrossoverSplitter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::FrequencyShifter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ModalResonator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::BbdDelay { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ReverseGateReverb { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::GranularFx { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ShimmerReverb { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.prepared_bytes),
@@ -4435,6 +5042,15 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Univibe { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Flanger { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::EnsembleChorus { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::TransientShaper { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::CrossoverSplitter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::FrequencyShifter { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ModalResonator { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::BbdDelay { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ReverseGateReverb { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::GranularFx { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ShimmerReverb { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Vocoder { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.state_bytes),
@@ -4780,6 +5396,15 @@ mod tests {
                 | IrNodeKind::NoteSampler { .. }
                 | IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
+                | IrNodeKind::TransientShaper { .. }
+                | IrNodeKind::CrossoverSplitter { .. }
+                | IrNodeKind::FrequencyShifter { .. }
+                | IrNodeKind::ModalResonator { .. }
+                | IrNodeKind::BbdDelay { .. }
+                | IrNodeKind::ReverseGateReverb { .. }
+                | IrNodeKind::GranularFx { .. }
+                | IrNodeKind::ShimmerReverb { .. }
+                | IrNodeKind::Vocoder { .. }
                 | IrNodeKind::Phaser { .. }
                 | IrNodeKind::Univibe { .. }
                 | IrNodeKind::Flanger { .. }
@@ -4800,6 +5425,12 @@ mod tests {
             let keeps_history = matches!(
                 kind,
                 IrNodeKind::Flanger { .. }
+                    | IrNodeKind::ModalResonator { .. }
+                    | IrNodeKind::BbdDelay { .. }
+                    | IrNodeKind::ReverseGateReverb { .. }
+                    | IrNodeKind::GranularFx { .. }
+                    | IrNodeKind::ShimmerReverb { .. }
+                    | IrNodeKind::Vocoder { .. }
                     | IrNodeKind::EnsembleChorus { .. }
                     | IrNodeKind::Delay { .. }
                     | IrNodeKind::Latency { .. }
@@ -4986,6 +5617,91 @@ mod tests {
                     noise: crate::quantities::NormalizedLevel::new(0.2).unwrap(),
                     stereo_width: crate::quantities::NormalizedLevel::new(0.75).unwrap(),
                     voices: synth_core::VoiceCount::DUAL,
+                },
+            },
+            IrNodeKind::TransientShaper {
+                settings: crate::inserts::TransientShaperSettings {
+                    attack: synth_core::Decibels::new(0.0),
+                    sustain: synth_core::Decibels::new(0.0),
+                    sensitivity: synth_core::NormalizedValue::new(1.0),
+                    window: synth_core::Milliseconds::new(10.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            IrNodeKind::CrossoverSplitter {
+                settings: crate::inserts::CrossoverSplitterSettings {
+                    frequency: synth_core::Hertz::new(1000.0),
+                    low_gain: synth_core::NormalizedValue::new(1.0),
+                    high_gain: synth_core::NormalizedValue::new(1.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            IrNodeKind::FrequencyShifter {
+                settings: crate::inserts::FrequencyShifterSettings {
+                    shift: synth_core::Hertz::new(0.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                    mode: synth_core::NormalizedValue::new(0.0),
+                },
+            },
+            IrNodeKind::ModalResonator {
+                settings: crate::inserts::ModalResonatorSettings {
+                    base_note: synth_core::MidiNote::new(60),
+                    spread: synth_core::NormalizedValue::new(0.3),
+                    modes: synth_core::VoiceCount::new(8),
+                    decay: synth_core::NormalizedValue::new(0.6),
+                    brightness: synth_core::NormalizedValue::new(0.5),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            IrNodeKind::BbdDelay {
+                settings: crate::inserts::BbdDelaySettings {
+                    time: synth_core::Seconds::new(0.3),
+                    feedback: synth_core::NormalizedValue::new(0.5),
+                    tone: synth_core::NormalizedValue::new(0.5),
+                    wow_flutter: synth_core::NormalizedValue::new(0.3),
+                    clock_noise: synth_core::NormalizedValue::new(0.2),
+                    mix: synth_core::NormalizedValue::new(0.5),
+                },
+            },
+            IrNodeKind::ReverseGateReverb {
+                settings: crate::inserts::ReverseGateReverbSettings {
+                    window: synth_core::Milliseconds::new(600.0),
+                    mode: synth_core::ReverseGateMode::Reverse,
+                    trigger: synth_core::ReverseGateTrigger::Periodic,
+                    threshold: synth_core::Decibels::new(-24.0),
+                    gate_time: synth_core::Milliseconds::new(120.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            IrNodeKind::GranularFx {
+                settings: crate::inserts::GranularFxSettings {
+                    buffer: synth_core::Seconds::new(2.0),
+                    grain_size: synth_core::Milliseconds::new(40.0),
+                    density: synth_core::NormalizedValue::new(0.6),
+                    position: synth_core::NormalizedValue::new(0.5),
+                    pos_spread: synth_core::NormalizedValue::new(0.3),
+                    pitch_spread: synth_core::NormalizedValue::new(0.2),
+                    pan_spread: synth_core::NormalizedValue::new(0.5),
+                    freeze: false,
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            IrNodeKind::ShimmerReverb {
+                settings: crate::inserts::ShimmerReverbSettings {
+                    room_size: synth_core::NormalizedValue::new(0.6),
+                    decay: synth_core::NormalizedValue::new(0.7),
+                    damping: synth_core::NormalizedValue::new(0.4),
+                    pre_delay: synth_core::Seconds::new(0.0),
+                    pitch: synth_core::Semitones::new(12.0),
+                    shimmer: synth_core::NormalizedValue::new(0.35),
+                    mix: synth_core::NormalizedValue::new(0.4),
+                },
+            },
+            IrNodeKind::Vocoder {
+                settings: crate::inserts::VocoderSettings {
+                    order: synth_core::NormalizedValue::new(0.5),
+                    window_size: synth_core::Milliseconds::new(20.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
                 },
             },
             IrNodeKind::MidSide {
@@ -5325,10 +6041,131 @@ mod tests {
                     );
                     refuses(kind, high_rate, "sample rate");
                 }
+                IrNodeKind::TransientShaper { settings } => {
+                    refuses_field!(
+                        TransientShaper,
+                        settings,
+                        attack,
+                        synth_core::Decibels::new(25.0)
+                    );
+                    refuses_field!(
+                        TransientShaper,
+                        settings,
+                        window,
+                        synth_core::Milliseconds::new(0.5)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::CrossoverSplitter { settings } => {
+                    refuses_field!(
+                        CrossoverSplitter,
+                        settings,
+                        frequency,
+                        synth_core::Hertz::new(19.0)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                    refuses(kind, SampleRate::new(4.0).unwrap(), "sample rate");
+                }
+                IrNodeKind::FrequencyShifter { settings } => {
+                    refuses_field!(
+                        FrequencyShifter,
+                        settings,
+                        shift,
+                        synth_core::Hertz::new(1001.0)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::ModalResonator { settings } => {
+                    refuses_field!(
+                        ModalResonator,
+                        settings,
+                        base_note,
+                        synth_core::MidiNote::new(20)
+                    );
+                    refuses_field!(
+                        ModalResonator,
+                        settings,
+                        modes,
+                        synth_core::VoiceCount::new(3)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::BbdDelay { settings } => {
+                    refuses_field!(BbdDelay, settings, time, synth_core::Seconds::new(0.005));
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::ReverseGateReverb { settings } => {
+                    refuses_field!(
+                        ReverseGateReverb,
+                        settings,
+                        window,
+                        synth_core::Milliseconds::new(1.0)
+                    );
+                    refuses_field!(
+                        ReverseGateReverb,
+                        settings,
+                        threshold,
+                        synth_core::Decibels::new(-65.0)
+                    );
+                    refuses_field!(
+                        ReverseGateReverb,
+                        settings,
+                        gate_time,
+                        synth_core::Milliseconds::new(5.0)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::GranularFx { settings } => {
+                    refuses_field!(GranularFx, settings, buffer, synth_core::Seconds::new(5.0));
+                    refuses_field!(
+                        GranularFx,
+                        settings,
+                        grain_size,
+                        synth_core::Milliseconds::new(1.0)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                    refuses(kind, SampleRate::new(4.0).unwrap(), "sample rate");
+                }
+                IrNodeKind::ShimmerReverb { settings } => {
+                    refuses_field!(
+                        ShimmerReverb,
+                        settings,
+                        pre_delay,
+                        synth_core::Seconds::new(1.0)
+                    );
+                    refuses_field!(
+                        ShimmerReverb,
+                        settings,
+                        pitch,
+                        synth_core::Semitones::new(30.0)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::Vocoder { settings } => {
+                    refuses_field!(
+                        Vocoder,
+                        settings,
+                        window_size,
+                        synth_core::Milliseconds::new(f32::NAN)
+                    );
+                    refuses_field!(
+                        Vocoder,
+                        settings,
+                        window_size,
+                        synth_core::Milliseconds::new(4.99)
+                    );
+                    refuses_field!(
+                        Vocoder,
+                        settings,
+                        window_size,
+                        synth_core::Milliseconds::new(50.01)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
                 _ => {}
             }
         }
-        assert_eq!(checked, 16);
+        assert_eq!(checked, 44);
     }
 
     /// `P05-S001`, extended by `P05-S002`: every registry fact about a declared kind is the
@@ -5468,6 +6305,36 @@ mod tests {
                         IrNodeKind::EnsembleChorus { .. },
                         PreparedNode::EnsembleChorus { .. }
                     )
+                    | (
+                        IrNodeKind::TransientShaper { .. },
+                        PreparedNode::TransientShaper { .. }
+                    )
+                    | (
+                        IrNodeKind::CrossoverSplitter { .. },
+                        PreparedNode::CrossoverSplitter { .. }
+                    )
+                    | (
+                        IrNodeKind::FrequencyShifter { .. },
+                        PreparedNode::FrequencyShifter { .. }
+                    )
+                    | (
+                        IrNodeKind::ModalResonator { .. },
+                        PreparedNode::ModalResonator { .. }
+                    )
+                    | (IrNodeKind::BbdDelay { .. }, PreparedNode::BbdDelay { .. })
+                    | (
+                        IrNodeKind::ReverseGateReverb { .. },
+                        PreparedNode::ReverseGateReverb { .. }
+                    )
+                    | (
+                        IrNodeKind::GranularFx { .. },
+                        PreparedNode::GranularFx { .. }
+                    )
+                    | (
+                        IrNodeKind::ShimmerReverb { .. },
+                        PreparedNode::ShimmerReverb { .. }
+                    )
+                    | (IrNodeKind::Vocoder { .. }, PreparedNode::Vocoder { .. })
                     | (IrNodeKind::MidSide { .. }, PreparedNode::MidSide { .. })
                     | (IrNodeKind::TiltEq { .. }, PreparedNode::TiltEq { .. })
                     | (IrNodeKind::HardClamp, PreparedNode::HardClamp)
@@ -5572,6 +6439,15 @@ mod tests {
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. }
                 | IrNodeKind::Lfo { .. }
+                | IrNodeKind::TransientShaper { .. }
+                | IrNodeKind::CrossoverSplitter { .. }
+                | IrNodeKind::FrequencyShifter { .. }
+                | IrNodeKind::ModalResonator { .. }
+                | IrNodeKind::BbdDelay { .. }
+                | IrNodeKind::ReverseGateReverb { .. }
+                | IrNodeKind::GranularFx { .. }
+                | IrNodeKind::ShimmerReverb { .. }
+                | IrNodeKind::Vocoder { .. }
                 | IrNodeKind::Phaser { .. }
                 | IrNodeKind::Univibe { .. }
                 | IrNodeKind::Flanger { .. }
@@ -5633,6 +6509,15 @@ mod tests {
                         | IrNodeKind::Univibe { .. }
                         | IrNodeKind::Flanger { .. }
                         | IrNodeKind::EnsembleChorus { .. }
+                        | IrNodeKind::TransientShaper { .. }
+                        | IrNodeKind::CrossoverSplitter { .. }
+                        | IrNodeKind::FrequencyShifter { .. }
+                        | IrNodeKind::ModalResonator { .. }
+                        | IrNodeKind::BbdDelay { .. }
+                        | IrNodeKind::ReverseGateReverb { .. }
+                        | IrNodeKind::GranularFx { .. }
+                        | IrNodeKind::ShimmerReverb { .. }
+                        | IrNodeKind::Vocoder { .. }
                         | IrNodeKind::MidSide { .. }
                         | IrNodeKind::TiltEq { .. }
                         | IrNodeKind::Distortion { .. }

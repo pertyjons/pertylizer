@@ -216,6 +216,74 @@ fn normalize(kind: ModuleType, parameter: Param) -> Param {
         Param::EnsembleChorus(EnsembleChorusParam::Voices(value)) => Param::EnsembleChorus(
             EnsembleChorusParam::Voices(synth_core::VoiceCount::new(value.as_u8().clamp(2, 3))),
         ),
+        Param::TransientShaper(TransientShaperParam::Attack(value)) => {
+            Param::TransientShaper(TransientShaperParam::Attack(synth_core::Decibels::new(
+                value.as_f32().clamp(-24.0, 24.0),
+            )))
+        }
+        Param::TransientShaper(TransientShaperParam::Sustain(value)) => {
+            Param::TransientShaper(TransientShaperParam::Sustain(synth_core::Decibels::new(
+                value.as_f32().clamp(-24.0, 24.0),
+            )))
+        }
+        Param::TransientShaper(TransientShaperParam::Window(value)) => {
+            Param::TransientShaper(TransientShaperParam::Window(synth_core::Milliseconds::new(
+                value.as_f32().clamp(1.0, 50.0),
+            )))
+        }
+        Param::Crossover(CrossoverParam::Frequency(value)) => Param::Crossover(
+            CrossoverParam::Frequency(synth_core::Hertz::new(value.as_f32().clamp(20.0, 20000.0))),
+        ),
+        Param::FrequencyShifter(FrequencyShifterParam::Shift(value)) => {
+            Param::FrequencyShifter(FrequencyShifterParam::Shift(synth_core::Hertz::new(
+                value.as_f32().clamp(-1000.0, 1000.0),
+            )))
+        }
+        Param::ModalResonator(ModalResonatorParam::BaseNote(value)) => Param::ModalResonator(
+            ModalResonatorParam::BaseNote(synth_core::MidiNote::new(value.as_u8().clamp(24, 96))),
+        ),
+        Param::ModalResonator(ModalResonatorParam::Modes(value)) => Param::ModalResonator(
+            ModalResonatorParam::Modes(synth_core::VoiceCount::new(value.as_u8().clamp(4, 16))),
+        ),
+        Param::BbdDelay(BbdDelayParam::Time(value)) => Param::BbdDelay(BbdDelayParam::Time(
+            synth_core::Seconds::new(value.as_f32().clamp(0.01, 1.0)),
+        )),
+        Param::BbdDelay(BbdDelayParam::Feedback(value)) => {
+            Param::BbdDelay(BbdDelayParam::Feedback(synth_core::NormalizedValue::new(
+                value.as_f32().clamp(0.0, 0.95),
+            )))
+        }
+        Param::ReverseGateReverb(ReverseGateReverbParam::WindowTime(value)) => {
+            Param::ReverseGateReverb(ReverseGateReverbParam::WindowTime(
+                synth_core::Milliseconds::new(value.as_f32().clamp(100.0, 2000.0)),
+            ))
+        }
+        Param::ReverseGateReverb(ReverseGateReverbParam::Threshold(value)) => {
+            Param::ReverseGateReverb(ReverseGateReverbParam::Threshold(
+                synth_core::Decibels::new(value.as_f32().clamp(-60.0, 0.0)),
+            ))
+        }
+        Param::ReverseGateReverb(ReverseGateReverbParam::GateTime(value)) => {
+            Param::ReverseGateReverb(ReverseGateReverbParam::GateTime(
+                synth_core::Milliseconds::new(value.as_f32().clamp(20.0, 500.0)),
+            ))
+        }
+        Param::GranularFx(GranularFxParam::BufferTime(value)) => Param::GranularFx(
+            GranularFxParam::BufferTime(synth_core::Seconds::new(value.as_f32().clamp(0.5, 4.0))),
+        ),
+        Param::GranularFx(GranularFxParam::GrainSize(value)) => {
+            Param::GranularFx(GranularFxParam::GrainSize(synth_core::Milliseconds::new(
+                value.as_f32().clamp(10.0, 120.0),
+            )))
+        }
+        Param::ShimmerReverb(ShimmerReverbParam::PreDelay(value)) => Param::ShimmerReverb(
+            ShimmerReverbParam::PreDelay(synth_core::Seconds::new(value.as_f32().clamp(0.0, 0.5))),
+        ),
+        Param::ShimmerReverb(ShimmerReverbParam::PitchSemitones(value)) => {
+            Param::ShimmerReverb(ShimmerReverbParam::PitchSemitones(
+                synth_core::Semitones::new(value.as_f32().clamp(-12.0, 24.0)),
+            ))
+        }
         Param::MidSide(MidSideParam::MidGain(value)) => Param::MidSide(MidSideParam::MidGain(
             synth_core::Decibels::new(value.as_f32().clamp(-12.0, 12.0)),
         )),

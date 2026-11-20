@@ -137,6 +137,42 @@ pub fn convert_native_parameters(
             "ensemble_chorus",
             json!({"rate": null, "depth": null, "base_delay": null, "mix": null, "tone": null, "noise": null, "stereo_width": null, "voices": null}),
         ),
+        ModuleType::TransientShaper => (
+            "transient_shaper",
+            json!({"attack": null, "sustain": null, "sensitivity": null, "window": null, "mix": null}),
+        ),
+        ModuleType::CrossoverSplitter => (
+            "crossover_splitter",
+            json!({"frequency": null, "low_gain": null, "high_gain": null, "mix": null}),
+        ),
+        ModuleType::FrequencyShifter => (
+            "frequency_shifter",
+            json!({"shift": null, "mix": null, "mode": null}),
+        ),
+        ModuleType::ModalResonator => (
+            "modal_resonator",
+            json!({"base_note": null, "spread": null, "modes": null, "decay": null, "brightness": null, "mix": null}),
+        ),
+        ModuleType::BbdDelay => (
+            "bbd_delay",
+            json!({"time": null, "feedback": null, "tone": null, "wow_flutter": null, "clock_noise": null, "mix": null}),
+        ),
+        ModuleType::ReverseGateReverb => (
+            "reverse_gate_reverb",
+            json!({"window": null, "mode": null, "trigger": null, "threshold": null, "gate_time": null, "mix": null}),
+        ),
+        ModuleType::GranularFx => (
+            "granular_fx",
+            json!({"buffer": null, "grain_size": null, "density": null, "position": null, "pos_spread": null, "pitch_spread": null, "pan_spread": null, "freeze": null, "mix": null}),
+        ),
+        ModuleType::ShimmerReverb => (
+            "shimmer_reverb",
+            json!({"room_size": null, "decay": null, "damping": null, "pre_delay": null, "pitch": null, "shimmer": null, "mix": null}),
+        ),
+        ModuleType::Vocoder => (
+            "vocoder",
+            json!({"order": null, "window_size": null, "mix": null}),
+        ),
         ModuleType::MidSide => (
             "mid_side",
             json!({"width":null,"mid_gain":null,"side_gain":null,"rotation":null,"mix":null}),
@@ -610,6 +646,197 @@ pub(crate) fn native_parameter_assignment(
         ),
         (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Voices(value))) => {
             ("/voices".to_owned(), encoded(owner, "/voices", value)?)
+        }
+        (
+            ModuleType::TransientShaper,
+            Param::TransientShaper(TransientShaperParam::Attack(value)),
+        ) => ("/attack".to_owned(), encoded(owner, "/attack", value)?),
+        (
+            ModuleType::TransientShaper,
+            Param::TransientShaper(TransientShaperParam::Sustain(value)),
+        ) => ("/sustain".to_owned(), encoded(owner, "/sustain", value)?),
+        (
+            ModuleType::TransientShaper,
+            Param::TransientShaper(TransientShaperParam::Sensitivity(value)),
+        ) => (
+            "/sensitivity".to_owned(),
+            encoded(owner, "/sensitivity", value)?,
+        ),
+        (
+            ModuleType::TransientShaper,
+            Param::TransientShaper(TransientShaperParam::Window(value)),
+        ) => ("/window".to_owned(), encoded(owner, "/window", value)?),
+        (ModuleType::TransientShaper, Param::TransientShaper(TransientShaperParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::CrossoverSplitter, Param::Crossover(CrossoverParam::Frequency(value))) => (
+            "/frequency".to_owned(),
+            encoded(owner, "/frequency", value)?,
+        ),
+        (ModuleType::CrossoverSplitter, Param::Crossover(CrossoverParam::LowGain(value))) => {
+            ("/low_gain".to_owned(), encoded(owner, "/low_gain", value)?)
+        }
+        (ModuleType::CrossoverSplitter, Param::Crossover(CrossoverParam::HighGain(value))) => (
+            "/high_gain".to_owned(),
+            encoded(owner, "/high_gain", value)?,
+        ),
+        (ModuleType::CrossoverSplitter, Param::Crossover(CrossoverParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (
+            ModuleType::FrequencyShifter,
+            Param::FrequencyShifter(FrequencyShifterParam::Shift(value)),
+        ) => ("/shift".to_owned(), encoded(owner, "/shift", value)?),
+        (
+            ModuleType::FrequencyShifter,
+            Param::FrequencyShifter(FrequencyShifterParam::Mix(value)),
+        ) => ("/mix".to_owned(), encoded(owner, "/mix", value)?),
+        (
+            ModuleType::FrequencyShifter,
+            Param::FrequencyShifter(FrequencyShifterParam::Mode(value)),
+        ) => ("/mode".to_owned(), encoded(owner, "/mode", value)?),
+        (
+            ModuleType::ModalResonator,
+            Param::ModalResonator(ModalResonatorParam::BaseNote(value)),
+        ) => (
+            "/base_note".to_owned(),
+            encoded(owner, "/base_note", value)?,
+        ),
+        (ModuleType::ModalResonator, Param::ModalResonator(ModalResonatorParam::Spread(value))) => {
+            ("/spread".to_owned(), encoded(owner, "/spread", value)?)
+        }
+        (ModuleType::ModalResonator, Param::ModalResonator(ModalResonatorParam::Modes(value))) => {
+            ("/modes".to_owned(), encoded(owner, "/modes", value)?)
+        }
+        (ModuleType::ModalResonator, Param::ModalResonator(ModalResonatorParam::Decay(value))) => {
+            ("/decay".to_owned(), encoded(owner, "/decay", value)?)
+        }
+        (
+            ModuleType::ModalResonator,
+            Param::ModalResonator(ModalResonatorParam::Brightness(value)),
+        ) => (
+            "/brightness".to_owned(),
+            encoded(owner, "/brightness", value)?,
+        ),
+        (ModuleType::ModalResonator, Param::ModalResonator(ModalResonatorParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::BbdDelay, Param::BbdDelay(BbdDelayParam::Time(value))) => (
+            "/time".to_owned(),
+            encoded(owner, "/time", crate::native::BbdSecondsToken(value))?,
+        ),
+        (ModuleType::BbdDelay, Param::BbdDelay(BbdDelayParam::Feedback(value))) => {
+            ("/feedback".to_owned(), encoded(owner, "/feedback", value)?)
+        }
+        (ModuleType::BbdDelay, Param::BbdDelay(BbdDelayParam::Tone(value))) => {
+            ("/tone".to_owned(), encoded(owner, "/tone", value)?)
+        }
+        (ModuleType::BbdDelay, Param::BbdDelay(BbdDelayParam::WowFlutter(value))) => (
+            "/wow_flutter".to_owned(),
+            encoded(owner, "/wow_flutter", value)?,
+        ),
+        (ModuleType::BbdDelay, Param::BbdDelay(BbdDelayParam::ClockNoise(value))) => (
+            "/clock_noise".to_owned(),
+            encoded(owner, "/clock_noise", value)?,
+        ),
+        (ModuleType::BbdDelay, Param::BbdDelay(BbdDelayParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (
+            ModuleType::ReverseGateReverb,
+            Param::ReverseGateReverb(ReverseGateReverbParam::WindowTime(value)),
+        ) => ("/window".to_owned(), encoded(owner, "/window", value)?),
+        (
+            ModuleType::ReverseGateReverb,
+            Param::ReverseGateReverb(ReverseGateReverbParam::Mode(value)),
+        ) => ("/mode".to_owned(), encoded(owner, "/mode", value)?),
+        (
+            ModuleType::ReverseGateReverb,
+            Param::ReverseGateReverb(ReverseGateReverbParam::Trigger(value)),
+        ) => ("/trigger".to_owned(), encoded(owner, "/trigger", value)?),
+        (
+            ModuleType::ReverseGateReverb,
+            Param::ReverseGateReverb(ReverseGateReverbParam::Threshold(value)),
+        ) => (
+            "/threshold".to_owned(),
+            encoded(owner, "/threshold", value)?,
+        ),
+        (
+            ModuleType::ReverseGateReverb,
+            Param::ReverseGateReverb(ReverseGateReverbParam::GateTime(value)),
+        ) => (
+            "/gate_time".to_owned(),
+            encoded(owner, "/gate_time", value)?,
+        ),
+        (
+            ModuleType::ReverseGateReverb,
+            Param::ReverseGateReverb(ReverseGateReverbParam::Mix(value)),
+        ) => ("/mix".to_owned(), encoded(owner, "/mix", value)?),
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::BufferTime(value))) => {
+            ("/buffer".to_owned(), encoded(owner, "/buffer", value)?)
+        }
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::GrainSize(value))) => (
+            "/grain_size".to_owned(),
+            encoded(owner, "/grain_size", value)?,
+        ),
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::Density(value))) => {
+            ("/density".to_owned(), encoded(owner, "/density", value)?)
+        }
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::Position(value))) => {
+            ("/position".to_owned(), encoded(owner, "/position", value)?)
+        }
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::PositionSpread(value))) => (
+            "/pos_spread".to_owned(),
+            encoded(owner, "/pos_spread", value)?,
+        ),
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::PitchSpread(value))) => (
+            "/pitch_spread".to_owned(),
+            encoded(owner, "/pitch_spread", value)?,
+        ),
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::PanSpread(value))) => (
+            "/pan_spread".to_owned(),
+            encoded(owner, "/pan_spread", value)?,
+        ),
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::Freeze(value))) => {
+            ("/freeze".to_owned(), encoded(owner, "/freeze", value)?)
+        }
+        (ModuleType::GranularFx, Param::GranularFx(GranularFxParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::ShimmerReverb, Param::ShimmerReverb(ShimmerReverbParam::RoomSize(value))) => (
+            "/room_size".to_owned(),
+            encoded(owner, "/room_size", value)?,
+        ),
+        (ModuleType::ShimmerReverb, Param::ShimmerReverb(ShimmerReverbParam::Decay(value))) => {
+            ("/decay".to_owned(), encoded(owner, "/decay", value)?)
+        }
+        (ModuleType::ShimmerReverb, Param::ShimmerReverb(ShimmerReverbParam::Damping(value))) => {
+            ("/damping".to_owned(), encoded(owner, "/damping", value)?)
+        }
+        (ModuleType::ShimmerReverb, Param::ShimmerReverb(ShimmerReverbParam::PreDelay(value))) => (
+            "/pre_delay".to_owned(),
+            encoded(owner, "/pre_delay", value)?,
+        ),
+        (
+            ModuleType::ShimmerReverb,
+            Param::ShimmerReverb(ShimmerReverbParam::PitchSemitones(value)),
+        ) => ("/pitch".to_owned(), encoded(owner, "/pitch", value)?),
+        (
+            ModuleType::ShimmerReverb,
+            Param::ShimmerReverb(ShimmerReverbParam::ShimmerMix(value)),
+        ) => ("/shimmer".to_owned(), encoded(owner, "/shimmer", value)?),
+        (ModuleType::ShimmerReverb, Param::ShimmerReverb(ShimmerReverbParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::Vocoder, Param::Vocoder(VocoderParam::Order(value))) => {
+            ("/order".to_owned(), encoded(owner, "/order", value)?)
+        }
+        (ModuleType::Vocoder, Param::Vocoder(VocoderParam::WindowSize(value))) => (
+            "/window_size".to_owned(),
+            encoded(owner, "/window_size", value)?,
+        ),
+        (ModuleType::Vocoder, Param::Vocoder(VocoderParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
         }
         (ModuleType::MidSide, Param::MidSide(MidSideParam::Width(value))) => {
             ("/width".to_owned(), encoded(owner, "/width", value)?)

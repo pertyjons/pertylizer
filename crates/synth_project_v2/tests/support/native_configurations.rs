@@ -39,6 +39,42 @@ pub fn cases() -> Vec<(&'static str, Value)> {
             "ensemble_chorus",
             json!({"rate": 0.65, "depth": 1.7, "base_delay": 15.0, "mix": 0.7, "tone": 0.67, "noise": 0.2, "stereo_width": 0.75, "voices": 2}),
         ),
+        (
+            "transient_shaper",
+            json!({"attack": 0.0, "sustain": 0.0, "sensitivity": 1.0, "window": 10.0, "mix": 0.65}),
+        ),
+        (
+            "crossover_splitter",
+            json!({"frequency": 1000.0, "low_gain": 1.0, "high_gain": 1.0, "mix": 0.65}),
+        ),
+        (
+            "frequency_shifter",
+            json!({"shift": 0.0, "mix": 0.65, "mode": 0.0}),
+        ),
+        (
+            "modal_resonator",
+            json!({"base_note": 60, "spread": 0.30000001192092896, "modes": 8, "decay": 0.6000000238418579, "brightness": 0.5, "mix": 0.65}),
+        ),
+        (
+            "bbd_delay",
+            json!({"time": 0.30000001192092896, "feedback": 0.5, "tone": 0.5, "wow_flutter": 0.30000001192092896, "clock_noise": 0.20000000298023224, "mix": 0.65}),
+        ),
+        (
+            "reverse_gate_reverb",
+            json!({"window": 600.0, "mode": "Reverse", "trigger": "Periodic", "threshold": -24.0, "gate_time": 120.0, "mix": 0.65}),
+        ),
+        (
+            "granular_fx",
+            json!({"buffer": 2.0, "grain_size": 40.0, "density": 0.6000000238418579, "position": 0.5, "pos_spread": 0.30000001192092896, "pitch_spread": 0.20000000298023224, "pan_spread": 0.5, "freeze": false, "mix": 0.65}),
+        ),
+        (
+            "shimmer_reverb",
+            json!({"room_size": 0.6000000238418579, "decay": 0.699999988079071, "damping": 0.4000000059604645, "pre_delay": 0.0, "pitch": 12.0, "shimmer": 0.3499999940395355, "mix": 0.65}),
+        ),
+        (
+            "vocoder",
+            json!({"order": 0.5, "window_size": 20.0, "mix": 0.65}),
+        ),
         ("spectrum_analyzer", json!({"gain":1.75})),
         (
             "tilt_eq",

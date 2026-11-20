@@ -201,7 +201,7 @@ fn actual_instrument_effects_are_owned_outside_the_connectable_voice_graph() {
         assert!(converted.effects.edges.is_empty());
         cases += 1;
     }
-    assert_eq!(cases, 14);
+    assert_eq!(cases, 23);
 }
 #[test]
 fn actual_voice_graph_keeps_declared_module_class_under_stale_id_prefixes() {

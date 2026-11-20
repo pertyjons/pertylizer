@@ -96,17 +96,55 @@
       ]
     },
     "bbd_delay": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "clock_noise",
-        "feedback",
-        "mix",
-        "time",
-        "tone",
-        "wow_flutter"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "bbd_delay",
+      "parameters": {
+        "clock_noise": {
+          "role": "value",
+          "targets": [
+            "/clock_noise"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "time": {
+          "role": "value",
+          "targets": [
+            "/time"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "tone": {
+          "role": "value",
+          "targets": [
+            "/tone"
+          ],
+          "note": "Authored BbdDelay parameter."
+        },
+        "wow_flutter": {
+          "role": "value",
+          "targets": [
+            "/wow_flutter"
+          ],
+          "note": "Authored BbdDelay parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "beat_detector": {
       "disposition": "deferred",
@@ -257,15 +295,41 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "crossover_splitter": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "frequency",
-        "high_gain",
-        "low_gain",
-        "mix"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "crossover_splitter",
+      "parameters": {
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        },
+        "high_gain": {
+          "role": "value",
+          "targets": [
+            "/high_gain"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        },
+        "low_gain": {
+          "role": "value",
+          "targets": [
+            "/low_gain"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored CrossoverSplitter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "delay": {
       "disposition": "retained",
@@ -788,30 +852,106 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "frequency_shifter": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "mix",
-        "mode",
-        "shift"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "frequency_shifter",
+      "parameters": {
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored FrequencyShifter parameter."
+        },
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Authored FrequencyShifter parameter."
+        },
+        "shift": {
+          "role": "value",
+          "targets": [
+            "/shift"
+          ],
+          "note": "Authored FrequencyShifter parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "granular_fx": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "buffer",
-        "density",
-        "freeze",
-        "grain_size",
-        "mix",
-        "pan_spread",
-        "pitch_spread",
-        "pos_spread",
-        "position"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "granular_fx",
+      "parameters": {
+        "buffer": {
+          "role": "value",
+          "targets": [
+            "/buffer"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "density": {
+          "role": "value",
+          "targets": [
+            "/density"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "grain_size": {
+          "role": "value",
+          "targets": [
+            "/grain_size"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "pan_spread": {
+          "role": "value",
+          "targets": [
+            "/pan_spread"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "pitch_spread": {
+          "role": "value",
+          "targets": [
+            "/pitch_spread"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "pos_spread": {
+          "role": "value",
+          "targets": [
+            "/pos_spread"
+          ],
+          "note": "Authored GranularFx parameter."
+        },
+        "position": {
+          "role": "value",
+          "targets": [
+            "/position"
+          ],
+          "note": "Authored GranularFx parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "granular_osc": {
       "disposition": "deferred",
@@ -1643,17 +1783,55 @@
       ]
     },
     "modal_resonator": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "base_note",
-        "brightness",
-        "decay",
-        "mix",
-        "modes",
-        "spread"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "modal_resonator",
+      "parameters": {
+        "base_note": {
+          "role": "value",
+          "targets": [
+            "/base_note"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "modes": {
+          "role": "value",
+          "targets": [
+            "/modes"
+          ],
+          "note": "Authored ModalResonator parameter."
+        },
+        "spread": {
+          "role": "value",
+          "targets": [
+            "/spread"
+          ],
+          "note": "Authored ModalResonator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "mseg": {
       "disposition": "retained",
@@ -2395,17 +2573,55 @@
       "outside_static_keys": []
     },
     "reverse_gate_reverb": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "gate_time",
-        "mix",
-        "mode",
-        "threshold",
-        "trigger",
-        "window"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "reverse_gate_reverb",
+      "parameters": {
+        "gate_time": {
+          "role": "value",
+          "targets": [
+            "/gate_time"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "mode": {
+          "role": "value",
+          "targets": [
+            "/mode"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "threshold": {
+          "role": "value",
+          "targets": [
+            "/threshold"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "trigger": {
+          "role": "value",
+          "targets": [
+            "/trigger"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        },
+        "window": {
+          "role": "value",
+          "targets": [
+            "/window"
+          ],
+          "note": "Authored ReverseGateReverb parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "ring_mod": {
       "disposition": "deferred",
@@ -2500,18 +2716,62 @@
       ]
     },
     "shimmer_reverb": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "damping",
-        "decay",
-        "mix",
-        "pitch",
-        "pre_delay",
-        "room_size",
-        "shimmer"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "shimmer_reverb",
+      "parameters": {
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "pitch": {
+          "role": "value",
+          "targets": [
+            "/pitch"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "pre_delay": {
+          "role": "value",
+          "targets": [
+            "/pre_delay"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "room_size": {
+          "role": "value",
+          "targets": [
+            "/room_size"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        },
+        "shimmer": {
+          "role": "value",
+          "targets": [
+            "/shimmer"
+          ],
+          "note": "Authored ShimmerReverb parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "sid_oscillator": {
       "disposition": "deferred",
@@ -2740,16 +3000,48 @@
       "outside_static_keys": []
     },
     "transient_shaper": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "attack",
-        "mix",
-        "sensitivity",
-        "sustain",
-        "window"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "transient_shaper",
+      "parameters": {
+        "attack": {
+          "role": "value",
+          "targets": [
+            "/attack"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "sustain": {
+          "role": "value",
+          "targets": [
+            "/sustain"
+          ],
+          "note": "Authored TransientShaper parameter."
+        },
+        "window": {
+          "role": "value",
+          "targets": [
+            "/window"
+          ],
+          "note": "Authored TransientShaper parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "turing_machine": {
       "disposition": "deferred",
@@ -2823,14 +3115,34 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "vocoder": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "mix",
-        "order",
-        "window_size"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "vocoder",
+      "parameters": {
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Vocoder parameter."
+        },
+        "order": {
+          "role": "value",
+          "targets": [
+            "/order"
+          ],
+          "note": "Authored Vocoder parameter."
+        },
+        "window_size": {
+          "role": "value",
+          "targets": [
+            "/window_size"
+          ],
+          "note": "Authored Vocoder parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "voice_synth": {
       "disposition": "deferred",

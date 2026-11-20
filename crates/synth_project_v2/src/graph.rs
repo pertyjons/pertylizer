@@ -98,6 +98,15 @@ pub enum NodeDefinition {
     Univibe(crate::native::UnivibeDefinition),
     Flanger(crate::native::FlangerDefinition),
     EnsembleChorus(crate::native::EnsembleChorusDefinition),
+    TransientShaper(crate::native::TransientShaperDefinition),
+    CrossoverSplitter(crate::native::CrossoverSplitterDefinition),
+    FrequencyShifter(crate::native::FrequencyShifterDefinition),
+    ModalResonator(crate::native::ModalResonatorDefinition),
+    BbdDelay(crate::native::BbdDelayDefinition),
+    ReverseGateReverb(crate::native::ReverseGateReverbDefinition),
+    GranularFx(crate::native::GranularFxDefinition),
+    ShimmerReverb(crate::native::ShimmerReverbDefinition),
+    Vocoder(crate::native::VocoderDefinition),
     MidSide(crate::native::MidSideDefinition),
     TiltEq(crate::native::TiltEqDefinition),
     Distortion(crate::native::DistortionDefinition),
@@ -233,6 +242,15 @@ impl NodeDefinition {
             | NodeDefinition::Univibe(_)
             | NodeDefinition::Flanger(_)
             | NodeDefinition::EnsembleChorus(_)
+            | NodeDefinition::TransientShaper(_)
+            | NodeDefinition::CrossoverSplitter(_)
+            | NodeDefinition::FrequencyShifter(_)
+            | NodeDefinition::ModalResonator(_)
+            | NodeDefinition::BbdDelay(_)
+            | NodeDefinition::ReverseGateReverb(_)
+            | NodeDefinition::GranularFx(_)
+            | NodeDefinition::ShimmerReverb(_)
+            | NodeDefinition::Vocoder(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -282,6 +300,15 @@ impl NodeDefinition {
             | Self::Univibe(_)
             | Self::Flanger(_)
             | Self::EnsembleChorus(_)
+            | Self::TransientShaper(_)
+            | Self::CrossoverSplitter(_)
+            | Self::FrequencyShifter(_)
+            | Self::ModalResonator(_)
+            | Self::BbdDelay(_)
+            | Self::ReverseGateReverb(_)
+            | Self::GranularFx(_)
+            | Self::ShimmerReverb(_)
+            | Self::Vocoder(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)
@@ -322,6 +349,15 @@ impl NodeDefinition {
             | Self::Univibe(_)
             | Self::Flanger(_)
             | Self::EnsembleChorus(_)
+            | Self::TransientShaper(_)
+            | Self::CrossoverSplitter(_)
+            | Self::FrequencyShifter(_)
+            | Self::ModalResonator(_)
+            | Self::BbdDelay(_)
+            | Self::ReverseGateReverb(_)
+            | Self::GranularFx(_)
+            | Self::ShimmerReverb(_)
+            | Self::Vocoder(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)

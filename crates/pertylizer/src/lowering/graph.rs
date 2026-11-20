@@ -1589,6 +1589,435 @@ pub(super) fn lower_insert(
                 },
             })
         }
+        ModuleType::TransientShaper => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["attack", "sustain", "sensitivity", "window", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::TransientShaper {
+                settings: synth_engine_v2::inserts::TransientShaperSettings {
+                    attack: synth_core::Decibels::new(authored(
+                        "TransientShaper",
+                        "attack",
+                        diagnostics,
+                    )?),
+                    sustain: synth_core::Decibels::new(authored(
+                        "TransientShaper",
+                        "sustain",
+                        diagnostics,
+                    )?),
+                    sensitivity: synth_core::NormalizedValue::new(authored(
+                        "TransientShaper",
+                        "sensitivity",
+                        diagnostics,
+                    )?),
+                    window: synth_core::Milliseconds::new(authored(
+                        "TransientShaper",
+                        "window",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "TransientShaper",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::CrossoverSplitter => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["frequency", "low_gain", "high_gain", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::CrossoverSplitter {
+                settings: synth_engine_v2::inserts::CrossoverSplitterSettings {
+                    frequency: synth_core::Hertz::new(authored(
+                        "CrossoverSplitter",
+                        "frequency",
+                        diagnostics,
+                    )?),
+                    low_gain: synth_core::NormalizedValue::new(authored(
+                        "CrossoverSplitter",
+                        "low_gain",
+                        diagnostics,
+                    )?),
+                    high_gain: synth_core::NormalizedValue::new(authored(
+                        "CrossoverSplitter",
+                        "high_gain",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "CrossoverSplitter",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::FrequencyShifter => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["shift", "mix", "mode"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::FrequencyShifter {
+                settings: synth_engine_v2::inserts::FrequencyShifterSettings {
+                    shift: synth_core::Hertz::new(authored(
+                        "FrequencyShifter",
+                        "shift",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "FrequencyShifter",
+                        "mix",
+                        diagnostics,
+                    )?),
+                    mode: synth_core::NormalizedValue::new(authored(
+                        "FrequencyShifter",
+                        "mode",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::ModalResonator => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["base_note", "spread", "modes", "decay", "brightness", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let saved = authored("ModalResonator", "base_note", diagnostics)?;
+            if saved.fract() != 0.0 {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("base_note"),
+                    LoweringReason::UnsupportedParameterValue {
+                        value: saved.to_string(),
+                    },
+                ));
+                return None;
+            }
+            let base_note = synth_core::MidiNote::new(saved as u8);
+            let saved = authored("ModalResonator", "modes", diagnostics)?;
+            if saved.fract() != 0.0 {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("modes"),
+                    LoweringReason::UnsupportedParameterValue {
+                        value: saved.to_string(),
+                    },
+                ));
+                return None;
+            }
+            let modes = synth_core::VoiceCount::new(saved as u8);
+            Some(IrNodeKind::ModalResonator {
+                settings: synth_engine_v2::inserts::ModalResonatorSettings {
+                    base_note,
+                    spread: synth_core::NormalizedValue::new(authored(
+                        "ModalResonator",
+                        "spread",
+                        diagnostics,
+                    )?),
+                    modes,
+                    decay: synth_core::NormalizedValue::new(authored(
+                        "ModalResonator",
+                        "decay",
+                        diagnostics,
+                    )?),
+                    brightness: synth_core::NormalizedValue::new(authored(
+                        "ModalResonator",
+                        "brightness",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "ModalResonator",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::BbdDelay => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "time",
+                    "feedback",
+                    "tone",
+                    "wow_flutter",
+                    "clock_noise",
+                    "mix",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::BbdDelay {
+                settings: synth_engine_v2::inserts::BbdDelaySettings {
+                    time: synth_core::Seconds::new(authored("BbdDelay", "time", diagnostics)?),
+                    feedback: synth_core::NormalizedValue::new(authored(
+                        "BbdDelay",
+                        "feedback",
+                        diagnostics,
+                    )?),
+                    tone: synth_core::NormalizedValue::new(authored(
+                        "BbdDelay",
+                        "tone",
+                        diagnostics,
+                    )?),
+                    wow_flutter: synth_core::NormalizedValue::new(authored(
+                        "BbdDelay",
+                        "wow_flutter",
+                        diagnostics,
+                    )?),
+                    clock_noise: synth_core::NormalizedValue::new(authored(
+                        "BbdDelay",
+                        "clock_noise",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "BbdDelay",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::ReverseGateReverb => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["window", "mode", "trigger", "threshold", "gate_time", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key =
+                choice_or_declared_default(module, &declarations, "mode", &parameter, diagnostics)?;
+            let Some(mode) = synth_core::ReverseGateMode::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("mode"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "trigger",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(trigger) = synth_core::ReverseGateTrigger::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("trigger"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            Some(IrNodeKind::ReverseGateReverb {
+                settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
+                    window: synth_core::Milliseconds::new(authored(
+                        "ReverseGateReverb",
+                        "window",
+                        diagnostics,
+                    )?),
+                    mode,
+                    trigger,
+                    threshold: synth_core::Decibels::new(authored(
+                        "ReverseGateReverb",
+                        "threshold",
+                        diagnostics,
+                    )?),
+                    gate_time: synth_core::Milliseconds::new(authored(
+                        "ReverseGateReverb",
+                        "gate_time",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "ReverseGateReverb",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::GranularFx => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "buffer",
+                    "grain_size",
+                    "density",
+                    "position",
+                    "pos_spread",
+                    "pitch_spread",
+                    "pan_spread",
+                    "freeze",
+                    "mix",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let freeze = authored("Granular FX", "freeze", diagnostics)? > 0.5;
+            Some(IrNodeKind::GranularFx {
+                settings: synth_engine_v2::inserts::GranularFxSettings {
+                    buffer: synth_core::Seconds::new(authored(
+                        "Granular FX",
+                        "buffer",
+                        diagnostics,
+                    )?),
+                    grain_size: synth_core::Milliseconds::new(authored(
+                        "Granular FX",
+                        "grain_size",
+                        diagnostics,
+                    )?),
+                    density: synth_core::NormalizedValue::new(authored(
+                        "Granular FX",
+                        "density",
+                        diagnostics,
+                    )?),
+                    position: synth_core::NormalizedValue::new(authored(
+                        "Granular FX",
+                        "position",
+                        diagnostics,
+                    )?),
+                    pos_spread: synth_core::NormalizedValue::new(authored(
+                        "Granular FX",
+                        "pos_spread",
+                        diagnostics,
+                    )?),
+                    pitch_spread: synth_core::NormalizedValue::new(authored(
+                        "Granular FX",
+                        "pitch_spread",
+                        diagnostics,
+                    )?),
+                    pan_spread: synth_core::NormalizedValue::new(authored(
+                        "Granular FX",
+                        "pan_spread",
+                        diagnostics,
+                    )?),
+                    freeze,
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "Granular FX",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::ShimmerReverb => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "room_size",
+                    "decay",
+                    "damping",
+                    "pre_delay",
+                    "pitch",
+                    "shimmer",
+                    "mix",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::ShimmerReverb {
+                settings: synth_engine_v2::inserts::ShimmerReverbSettings {
+                    room_size: synth_core::NormalizedValue::new(authored(
+                        "ShimmerReverb",
+                        "room_size",
+                        diagnostics,
+                    )?),
+                    decay: synth_core::NormalizedValue::new(authored(
+                        "ShimmerReverb",
+                        "decay",
+                        diagnostics,
+                    )?),
+                    damping: synth_core::NormalizedValue::new(authored(
+                        "ShimmerReverb",
+                        "damping",
+                        diagnostics,
+                    )?),
+                    pre_delay: synth_core::Seconds::new(authored(
+                        "ShimmerReverb",
+                        "pre_delay",
+                        diagnostics,
+                    )?),
+                    pitch: synth_core::Semitones::new(authored(
+                        "ShimmerReverb",
+                        "pitch",
+                        diagnostics,
+                    )?),
+                    shimmer: synth_core::NormalizedValue::new(authored(
+                        "ShimmerReverb",
+                        "shimmer",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "ShimmerReverb",
+                        "mix",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::Vocoder => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["order", "window_size", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::Vocoder {
+                settings: synth_engine_v2::inserts::VocoderSettings {
+                    order: synth_core::NormalizedValue::new(authored(
+                        "Vocoder",
+                        "order",
+                        diagnostics,
+                    )?),
+                    window_size: synth_core::Milliseconds::new(authored(
+                        "Vocoder",
+                        "window_size",
+                        diagnostics,
+                    )?),
+                    mix: synth_core::NormalizedValue::new(authored("Vocoder", "mix", diagnostics)?),
+                },
+            })
+        }
         ModuleType::MidSide => {
             if !audit_parameters(
                 module,
@@ -2400,7 +2829,7 @@ pub(super) fn v1_value(
     parameter: &impl Fn(&str) -> ProjectSubject,
     diagnostics: &mut Vec<LoweringDiagnostic>,
 ) -> Option<f32> {
-    let Some(declared) = declarations.find_parameter(key).map(|p| p.range) else {
+    let Some(declared) = declarations.find_parameter(key) else {
         // A key V1 does not declare for this kind is not something V1 renders either, so
         // there is no value to resolve and no default to fall back to.
         diagnostics.push(LoweringDiagnostic::refused(
@@ -2412,6 +2841,12 @@ pub(super) fn v1_value(
         return None;
     };
 
+    if declared.kind == synth_core::ParamKind::Bool
+        && let Some(ParamValue::Bool(value)) = module.parameters.get(key)
+    {
+        return Some(f32::from(*value));
+    }
+    let declared = declared.range;
     match float(module, key) {
         SavedFloat::Absent => Some(declared.default),
         SavedFloat::Value(value) => Some(value.clamp(declared.min, declared.max)),

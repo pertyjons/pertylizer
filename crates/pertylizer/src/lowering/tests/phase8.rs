@@ -1103,12 +1103,48 @@ fn saved_master_tilt_eq_matches_v1_and_refuses_pivot_clamping() {
 }
 
 #[test]
-fn five_saved_stereo_inserts_match_the_v1_master_at_48khz() {
+fn saved_stereo_inserts_match_the_v1_master_at_48khz() {
     let saved = [instrument_with(0, 1.0)];
     let song = four_note_song();
     let dry = render(&saved, &song, &unity_master(), OutputPolicy::Headroom);
     assert!(dry.is_audible());
     for (kind, fields) in [
+        (
+            ModuleType::TransientShaper,
+            serde_json::json!({"attack": 5.5, "sustain": -3.5, "sensitivity": 0.9, "window": 12.5, "mix": 0.7}),
+        ),
+        (
+            ModuleType::CrossoverSplitter,
+            serde_json::json!({"frequency": 1130.0, "low_gain": 0.23, "high_gain": 0.87, "mix": 0.9}),
+        ),
+        (
+            ModuleType::FrequencyShifter,
+            serde_json::json!({"shift": -31.0, "mix": 0.8, "mode": 0.9}),
+        ),
+        (
+            ModuleType::ModalResonator,
+            serde_json::json!({"base_note": 55, "spread": 0.42, "modes": 12, "decay": 0.74, "brightness": 0.62, "mix": 0.75}),
+        ),
+        (
+            ModuleType::BbdDelay,
+            serde_json::json!({"time": 0.025, "clock_noise": 0.4, "feedback": 0.55, "tone": 0.66, "wow_flutter": 0.7, "mix": 0.8}),
+        ),
+        (
+            ModuleType::ReverseGateReverb,
+            serde_json::json!({"window": 100.0, "mode": "reverse", "trigger": "periodic", "threshold": -45.0, "gate_time": 24.0, "mix": 0.75}),
+        ),
+        (
+            ModuleType::GranularFx,
+            serde_json::json!({"buffer": 0.5, "grain_size": 35.0, "density": 0.92, "position": 0.05, "pos_spread": 0.06, "pitch_spread": 0.32, "pan_spread": 0.62, "freeze": false, "mix": 0.85}),
+        ),
+        (
+            ModuleType::ShimmerReverb,
+            serde_json::json!({"room_size": 0.1, "decay": 0.63, "damping": 0.42, "pre_delay": 0.005, "pitch": 12.0, "shimmer": 0.47, "mix": 0.7}),
+        ),
+        (
+            ModuleType::Vocoder,
+            serde_json::json!({"order": 0.55, "window_size": 7.5, "mix": 0.8}),
+        ),
         (
             ModuleType::Waveshaper,
             serde_json::json!({"curve": "sine_fold", "drive": 0.65, "bias": -0.1, "symmetry": 0.3, "mix": 0.7}),
@@ -1174,6 +1210,16 @@ fn stereo_insert_lowering_refuses_out_of_range_saved_controls_by_name() {
         (ModuleType::Univibe, "feedback", -0.1),
         (ModuleType::Flanger, "delay", 10.1),
         (ModuleType::EnsembleChorus, "voices", 2.5),
+        (ModuleType::TransientShaper, "attack", 25.0),
+        (ModuleType::CrossoverSplitter, "frequency", 1.0),
+        (ModuleType::FrequencyShifter, "shift", 1001.0),
+        (ModuleType::ModalResonator, "base_note", 45.5),
+        (ModuleType::BbdDelay, "time", 1.1),
+        (ModuleType::ReverseGateReverb, "window", 99.0),
+        (ModuleType::GranularFx, "buffer", 4.5),
+        (ModuleType::ShimmerReverb, "pitch", 25.0),
+        (ModuleType::Vocoder, "window_size", 4.99),
+        (ModuleType::Vocoder, "window_size", 50.01),
     ] {
         let mut fx = module(&format!("{}-1", kind.prefix()), kind);
         fx.parameters.insert(field.into(), ParamValue::Float(value));

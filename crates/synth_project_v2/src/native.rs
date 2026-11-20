@@ -18,12 +18,16 @@ use synth_core::{
     },
 };
 use thiserror::Error;
+pub(crate) use values::BbdSecondsToken;
 pub use values::{
-    AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
-    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CurveShape, EnsembleDelay,
-    EnsembleDepth, EnsembleRate, EnsembleVoices, FlangerDelay, MidSideGain, MsegActiveCount,
-    MsegSegmentSlot, PhaseCycle, PhaserCenter, QualityFactor, SignedAmplitude, SweepFeedback,
-    SweepRate, TiltCenterFrequency, TimeMultiplier, VibeFeedback, VibeRate,
+    AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds, BbdTime,
+    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CrossoverFrequency, CurveShape,
+    EnsembleDelay, EnsembleDepth, EnsembleRate, EnsembleVoices, FlangerDelay, GateTime,
+    GrainBufferTime, GrainSize, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
+    MsegSegmentSlot, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow,
+    ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SweepFeedback, SweepRate,
+    TiltCenterFrequency, TimeMultiplier, TransientGain, TransientWindow, VibeFeedback, VibeRate,
+    VocoderWindow,
 };
 
 // Only explicitly reference-free values can enter the scalar copy helper.
@@ -74,6 +78,23 @@ plain!(
     EnsembleDepth,
     EnsembleDelay,
     EnsembleVoices,
+    TransientGain,
+    TransientWindow,
+    CrossoverFrequency,
+    ShiftFrequency,
+    BbdTime,
+    ReverseWindow,
+    ReverseThreshold,
+    GateTime,
+    GrainBufferTime,
+    GrainSize,
+    ShimmerPreDelay,
+    ShimmerPitch,
+    ModalNote,
+    ModalModes,
+    VocoderWindow,
+    synth_core::ReverseGateMode,
+    synth_core::ReverseGateTrigger,
     MidSideGain,
     TiltCenterFrequency,
     TimeMultiplier
@@ -182,6 +203,73 @@ definition!(EnsembleChorusDefinition {
     noise: UnitValue,
     stereo_width: UnitValue,
     voices: EnsembleVoices
+});
+definition!(TransientShaperDefinition {
+    attack: TransientGain,
+    sustain: TransientGain,
+    sensitivity: UnitValue,
+    window: TransientWindow,
+    mix: UnitValue
+});
+definition!(CrossoverSplitterDefinition {
+    frequency: CrossoverFrequency,
+    low_gain: UnitValue,
+    high_gain: UnitValue,
+    mix: UnitValue
+});
+definition!(FrequencyShifterDefinition {
+    shift: ShiftFrequency,
+    mix: UnitValue,
+    mode: UnitValue
+});
+definition!(ModalResonatorDefinition {
+    base_note: ModalNote,
+    spread: UnitValue,
+    modes: ModalModes,
+    decay: UnitValue,
+    brightness: UnitValue,
+    mix: UnitValue
+});
+definition!(BbdDelayDefinition {
+    time: BbdTime,
+    feedback: VibeFeedback,
+    tone: UnitValue,
+    wow_flutter: UnitValue,
+    clock_noise: UnitValue,
+    mix: UnitValue
+});
+definition!(ReverseGateReverbDefinition {
+    window: ReverseWindow,
+    mode: synth_core::ReverseGateMode,
+    trigger: synth_core::ReverseGateTrigger,
+    threshold: ReverseThreshold,
+    gate_time: GateTime,
+    mix: UnitValue
+});
+definition!(GranularFxDefinition {
+    buffer: GrainBufferTime,
+    grain_size: GrainSize,
+    density: UnitValue,
+    position: UnitValue,
+    pos_spread: UnitValue,
+    pitch_spread: UnitValue,
+    pan_spread: UnitValue,
+    freeze: bool,
+    mix: UnitValue
+});
+definition!(ShimmerReverbDefinition {
+    room_size: UnitValue,
+    decay: UnitValue,
+    damping: UnitValue,
+    pre_delay: ShimmerPreDelay,
+    pitch: ShimmerPitch,
+    shimmer: UnitValue,
+    mix: UnitValue
+});
+definition!(VocoderDefinition {
+    order: UnitValue,
+    window_size: VocoderWindow,
+    mix: UnitValue
 });
 definition!(MidSideDefinition {
     width: UnitValue,

@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "scope": "Actual typed V1 constructor defaults for the nineteen retained reference-free modules. MSEG uses explicit live-getter materialization; not a raw-file default/import or audio fidelity certificate.",
+  "scope": "Actual typed V1 constructor defaults for the retained reference-free modules. MSEG uses explicit live-getter materialization. Raw-file defaults, import behavior and audio fidelity require separate qualification.",
   "source": "synth_modules constructor + get_params, with complete MSEG get_param materialization",
   "modules": [
     {
@@ -577,6 +577,305 @@
         }
       ],
       "descriptor_default_differences": {}
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "transient_shaper",
+      "parameters": [
+        {
+          "TransientShaper": {
+            "Attack": 0.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Sensitivity": 1.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Sustain": 0.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Window": 10.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "crossover_splitter",
+      "parameters": [
+        {
+          "Crossover": {
+            "Frequency": 1000.0
+          }
+        },
+        {
+          "Crossover": {
+            "HighGain": 1.0
+          }
+        },
+        {
+          "Crossover": {
+            "LowGain": 1.0
+          }
+        },
+        {
+          "Crossover": {
+            "Mix": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "frequency_shifter",
+      "parameters": [
+        {
+          "FrequencyShifter": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "FrequencyShifter": {
+            "Mode": 0.0
+          }
+        },
+        {
+          "FrequencyShifter": {
+            "Shift": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "modal_resonator",
+      "parameters": [
+        {
+          "ModalResonator": {
+            "BaseNote": 60
+          }
+        },
+        {
+          "ModalResonator": {
+            "Brightness": 0.5
+          }
+        },
+        {
+          "ModalResonator": {
+            "Decay": 0.6000000238418579
+          }
+        },
+        {
+          "ModalResonator": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "ModalResonator": {
+            "Modes": 8
+          }
+        },
+        {
+          "ModalResonator": {
+            "Spread": 0.30000001192092896
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "bbd_delay",
+      "parameters": [
+        {
+          "BbdDelay": {
+            "ClockNoise": 0.20000000298023224
+          }
+        },
+        {
+          "BbdDelay": {
+            "Feedback": 0.5
+          }
+        },
+        {
+          "BbdDelay": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "BbdDelay": {
+            "Time": 0.30000001192092896
+          }
+        },
+        {
+          "BbdDelay": {
+            "Tone": 0.5
+          }
+        },
+        {
+          "BbdDelay": {
+            "WowFlutter": 0.30000001192092896
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "reverse_gate_reverb",
+      "parameters": [
+        {
+          "ReverseGateReverb": {
+            "GateTime": 120.0
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Mode": "Reverse"
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Threshold": -24.0
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Trigger": "Periodic"
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "WindowTime": 600.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "granular_fx",
+      "parameters": [
+        {
+          "GranularFx": {
+            "BufferTime": 2.0
+          }
+        },
+        {
+          "GranularFx": {
+            "Density": 0.6000000238418579
+          }
+        },
+        {
+          "GranularFx": {
+            "Freeze": false
+          }
+        },
+        {
+          "GranularFx": {
+            "GrainSize": 40.0
+          }
+        },
+        {
+          "GranularFx": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "GranularFx": {
+            "PanSpread": 0.5
+          }
+        },
+        {
+          "GranularFx": {
+            "PitchSpread": 0.20000000298023224
+          }
+        },
+        {
+          "GranularFx": {
+            "Position": 0.5
+          }
+        },
+        {
+          "GranularFx": {
+            "PositionSpread": 0.30000001192092896
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "shimmer_reverb",
+      "parameters": [
+        {
+          "ShimmerReverb": {
+            "Damping": 0.4000000059604645
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "Decay": 0.699999988079071
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "Mix": 0.4000000059604645
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "PitchSemitones": 12.0
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "PreDelay": 0.0
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "RoomSize": 0.6000000238418579
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "ShimmerMix": 0.3499999940395355
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "vocoder",
+      "parameters": [
+        {
+          "Vocoder": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Vocoder": {
+            "Order": 0.5
+          }
+        },
+        {
+          "Vocoder": {
+            "WindowSize": 20.0
+          }
+        }
+      ]
     },
     {
       "kind": "mid_side",

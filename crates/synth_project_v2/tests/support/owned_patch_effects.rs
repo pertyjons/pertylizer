@@ -101,6 +101,118 @@ fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option
             },
             None,
         ),
+        NodeDefinition::TransientShaper(fx) => (
+            IrNodeKind::TransientShaper {
+                settings: synth_engine_v2::inserts::TransientShaperSettings {
+                    attack: fx.attack.as_decibels(),
+                    sustain: fx.sustain.as_decibels(),
+                    sensitivity: fx.sensitivity.as_normalized(),
+                    window: fx.window.as_milliseconds(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::CrossoverSplitter(fx) => (
+            IrNodeKind::CrossoverSplitter {
+                settings: synth_engine_v2::inserts::CrossoverSplitterSettings {
+                    frequency: fx.frequency.as_hertz(),
+                    low_gain: fx.low_gain.as_normalized(),
+                    high_gain: fx.high_gain.as_normalized(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::FrequencyShifter(fx) => (
+            IrNodeKind::FrequencyShifter {
+                settings: synth_engine_v2::inserts::FrequencyShifterSettings {
+                    shift: fx.shift.as_hertz(),
+                    mix: fx.mix.as_normalized(),
+                    mode: fx.mode.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::ModalResonator(fx) => (
+            IrNodeKind::ModalResonator {
+                settings: synth_engine_v2::inserts::ModalResonatorSettings {
+                    base_note: synth_core::MidiNote::new(fx.base_note.as_u8()),
+                    spread: fx.spread.as_normalized(),
+                    modes: synth_core::VoiceCount::new(fx.modes.as_u8()),
+                    decay: fx.decay.as_normalized(),
+                    brightness: fx.brightness.as_normalized(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::BbdDelay(fx) => (
+            IrNodeKind::BbdDelay {
+                settings: synth_engine_v2::inserts::BbdDelaySettings {
+                    time: fx.time.as_seconds(),
+                    feedback: fx.feedback.as_normalized(),
+                    tone: fx.tone.as_normalized(),
+                    wow_flutter: fx.wow_flutter.as_normalized(),
+                    clock_noise: fx.clock_noise.as_normalized(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::ReverseGateReverb(fx) => (
+            IrNodeKind::ReverseGateReverb {
+                settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
+                    window: fx.window.as_milliseconds(),
+                    mode: fx.mode,
+                    trigger: fx.trigger,
+                    threshold: fx.threshold.as_decibels(),
+                    gate_time: fx.gate_time.as_milliseconds(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::GranularFx(fx) => (
+            IrNodeKind::GranularFx {
+                settings: synth_engine_v2::inserts::GranularFxSettings {
+                    buffer: fx.buffer.as_seconds(),
+                    grain_size: fx.grain_size.as_milliseconds(),
+                    density: fx.density.as_normalized(),
+                    position: fx.position.as_normalized(),
+                    pos_spread: fx.pos_spread.as_normalized(),
+                    pitch_spread: fx.pitch_spread.as_normalized(),
+                    pan_spread: fx.pan_spread.as_normalized(),
+                    freeze: fx.freeze,
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::ShimmerReverb(fx) => (
+            IrNodeKind::ShimmerReverb {
+                settings: synth_engine_v2::inserts::ShimmerReverbSettings {
+                    room_size: fx.room_size.as_normalized(),
+                    decay: fx.decay.as_normalized(),
+                    damping: fx.damping.as_normalized(),
+                    pre_delay: fx.pre_delay.as_seconds(),
+                    pitch: fx.pitch.as_semitones(),
+                    shimmer: fx.shimmer.as_normalized(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Vocoder(fx) => (
+            IrNodeKind::Vocoder {
+                settings: synth_engine_v2::inserts::VocoderSettings {
+                    order: fx.order.as_normalized(),
+                    window_size: fx.window_size.as_milliseconds(),
+                    mix: fx.mix.as_normalized(),
+                },
+            },
+            None,
+        ),
         NodeDefinition::MidSide(fx) => (
             IrNodeKind::MidSide {
                 width: unit(fx.width.as_normalized().as_f32())?,

@@ -15,7 +15,7 @@ use synth_project_v2::{
     identity::NodeId,
 };
 
-const KINDS: [ModuleType; 25] = [
+const KINDS: [ModuleType; 34] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -32,6 +32,15 @@ const KINDS: [ModuleType; 25] = [
     ModuleType::Univibe,
     ModuleType::Flanger,
     ModuleType::EnsembleChorus,
+    ModuleType::TransientShaper,
+    ModuleType::CrossoverSplitter,
+    ModuleType::FrequencyShifter,
+    ModuleType::ModalResonator,
+    ModuleType::BbdDelay,
+    ModuleType::ReverseGateReverb,
+    ModuleType::GranularFx,
+    ModuleType::ShimmerReverb,
+    ModuleType::Vocoder,
     ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
@@ -742,7 +751,7 @@ mod whole_modules {
     pub(super) fn module_limits() -> SavedModuleLimits {
         SavedModuleLimits {
             bytes: SavedModuleBytes::new(262_144),
-            modules: SavedModuleCount::new(32),
+            modules: SavedModuleCount::new(KINDS.len() + 2),
             parameters: limits(),
         }
     }
@@ -2309,8 +2318,8 @@ mod legacy_effect_settings {
         let parts = root.partition_instrument_modules(id).unwrap();
         assert_eq!(parts.instrument(), id);
         assert_eq!(parts.voice().bindings().len(), 11);
-        assert_eq!(parts.effects().bindings().len(), 14);
-        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 25);
+        assert_eq!(parts.effects().bindings().len(), 23);
+        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 34);
         assert_eq!(
             parts.voice().candidate_allocation(),
             root.candidate_allocation()
@@ -2363,11 +2372,11 @@ mod legacy_effect_settings {
             .unwrap();
         assert_eq!(
             topology.candidate_allocation().high_water().as_u64(),
-            base + 26
+            base + 35
         );
         assert_eq!(
             topology.edges()[0].id,
-            synth_project_v2::identity::EdgeId::try_from(base + 26).unwrap()
+            synth_project_v2::identity::EdgeId::try_from(base + 35).unwrap()
         );
         let source = root.qualify(&super::whole_modules::key("osc-1")).unwrap();
         assert!(parts.voice().remap(&source).is_err());
@@ -2395,7 +2404,7 @@ mod legacy_effect_settings {
             .filter(ModuleType::is_effect)
             .rev()
             .collect();
-        assert_eq!(kinds.len(), 14);
+        assert_eq!(kinds.len(), 23);
         let states: Vec<_> = kinds
             .iter()
             .map(|kind| declaration(&context(*kind, &format!("{}-1", kind.prefix()), 1), "{}"))
@@ -2464,7 +2473,7 @@ mod legacy_effect_settings {
             }
         }
         println!("legacy_effect_order cases={cases} kinds={}", kinds.len());
-        assert_eq!(cases, 41371);
+        assert_eq!(cases, 292561);
     }
     #[test]
     fn partial_order_keeps_arrival_intent_full_order_ignores_arrival_and_bad_references_refuse() {
@@ -3973,7 +3982,7 @@ mod bound_sampler_modules {
         let ctx = contexts(&plan);
         assert!(plan.prepare_modules(&ctx).is_err());
         let draft = batch(&plan, &owner, &ctx).unwrap();
-        assert_eq!(draft.modules().len(), 27);
+        assert_eq!(draft.modules().len(), 36);
         let raw = serde_json::to_string(&source).unwrap();
         let effective = loaded(&raw, &ctx);
         for module in draft.modules() {
@@ -4012,7 +4021,7 @@ mod bound_sampler_modules {
         draft.check_destination(&owner).unwrap();
         let admitted = draft.admit(&effective).unwrap();
         admitted.check_source(&plan).unwrap();
-        assert_eq!(admitted.modules().len(), 27);
+        assert_eq!(admitted.modules().len(), 36);
         for module in admitted.modules() {
             assert_eq!(
                 module.native_parameters().is_some(),
@@ -4409,7 +4418,7 @@ mod bound_sampler_modules {
             }
         }
         let many = states(
-            &(1..=33)
+            &(1..=u16::try_from(module_limits().modules.get() + 1).unwrap())
                 .map(|id| (ModuleType::Sampler, id))
                 .collect::<Vec<_>>(),
         );

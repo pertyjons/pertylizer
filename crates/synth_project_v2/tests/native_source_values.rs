@@ -71,6 +71,8 @@ fn native_domains_keep_source_scalars_before_v1_type_clamps() {
     for (kind, key, raw, expected) in [
         (ModuleType::Envelope, "time_scale", "20", "20.0"),
         (ModuleType::Mseg, "time_scale", "20", "20.0"),
+        (ModuleType::BbdDelay, "time", "0.01", "0.01"),
+        (ModuleType::BbdDelay, "time", "0.3", "0.3"),
         (ModuleType::Chorus, "voices", "200", "200"),
         (ModuleType::Oscillator, "phase", "1", "1.0"),
         (ModuleType::Oscillator, "pulse_width", "0", "0.0"),
@@ -104,6 +106,13 @@ fn native_domains_keep_source_scalars_before_v1_type_clamps() {
 #[test]
 fn unrepresentable_raw_values_use_the_complete_v1_law() {
     for (kind, key, raw, expected, origin) in [
+        (
+            ModuleType::BbdDelay,
+            "time",
+            "0.009999999",
+            "0.01",
+            ValueOrigin::SourceSetter,
+        ),
         (
             ModuleType::Delay,
             "feedback",

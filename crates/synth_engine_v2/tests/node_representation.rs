@@ -327,7 +327,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 47] = [
+    const DECLARED: [(&str, &str); 56] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -346,6 +346,15 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Univibe { .. }", "UNIVIBE"),
         ("Flanger { .. }", "FLANGER"),
         ("EnsembleChorus { .. }", "ENSEMBLE_CHORUS"),
+        ("TransientShaper { .. }", "TRANSIENT_SHAPER"),
+        ("CrossoverSplitter { .. }", "CROSSOVER_SPLITTER"),
+        ("FrequencyShifter { .. }", "FREQUENCY_SHIFTER"),
+        ("ModalResonator { .. }", "MODAL_RESONATOR"),
+        ("BbdDelay { .. }", "BBD_DELAY"),
+        ("ReverseGateReverb { .. }", "REVERSE_GATE_REVERB"),
+        ("GranularFx { .. }", "GRANULAR_FX"),
+        ("ShimmerReverb { .. }", "SHIMMER_REVERB"),
+        ("Vocoder { .. }", "VOCODER"),
         ("MidSide { .. }", "MID_SIDE"),
         ("TiltEq { .. }", "TILT_EQ"),
         ("HardClamp", "HARD_CLAMP"),
@@ -624,6 +633,91 @@ fn discovery_and_validation_describe_the_same_ports() {
                     voices: synth_core::VoiceCount::DUAL,
                 },
             },
+            NodeKindId::TransientShaper => IrNodeKind::TransientShaper {
+                settings: synth_engine_v2::inserts::TransientShaperSettings {
+                    attack: synth_core::Decibels::new(0.0),
+                    sustain: synth_core::Decibels::new(0.0),
+                    sensitivity: synth_core::NormalizedValue::new(1.0),
+                    window: synth_core::Milliseconds::new(10.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            NodeKindId::CrossoverSplitter => IrNodeKind::CrossoverSplitter {
+                settings: synth_engine_v2::inserts::CrossoverSplitterSettings {
+                    frequency: synth_core::Hertz::new(1000.0),
+                    low_gain: synth_core::NormalizedValue::new(1.0),
+                    high_gain: synth_core::NormalizedValue::new(1.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            NodeKindId::FrequencyShifter => IrNodeKind::FrequencyShifter {
+                settings: synth_engine_v2::inserts::FrequencyShifterSettings {
+                    shift: synth_core::Hertz::new(0.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                    mode: synth_core::NormalizedValue::new(0.0),
+                },
+            },
+            NodeKindId::ModalResonator => IrNodeKind::ModalResonator {
+                settings: synth_engine_v2::inserts::ModalResonatorSettings {
+                    base_note: synth_core::MidiNote::new(60),
+                    spread: synth_core::NormalizedValue::new(0.3),
+                    modes: synth_core::VoiceCount::new(8),
+                    decay: synth_core::NormalizedValue::new(0.6),
+                    brightness: synth_core::NormalizedValue::new(0.5),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            NodeKindId::BbdDelay => IrNodeKind::BbdDelay {
+                settings: synth_engine_v2::inserts::BbdDelaySettings {
+                    time: synth_core::Seconds::new(0.3),
+                    feedback: synth_core::NormalizedValue::new(0.5),
+                    tone: synth_core::NormalizedValue::new(0.5),
+                    wow_flutter: synth_core::NormalizedValue::new(0.3),
+                    clock_noise: synth_core::NormalizedValue::new(0.2),
+                    mix: synth_core::NormalizedValue::new(0.5),
+                },
+            },
+            NodeKindId::ReverseGateReverb => IrNodeKind::ReverseGateReverb {
+                settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
+                    window: synth_core::Milliseconds::new(600.0),
+                    mode: synth_core::ReverseGateMode::Reverse,
+                    trigger: synth_core::ReverseGateTrigger::Periodic,
+                    threshold: synth_core::Decibels::new(-24.0),
+                    gate_time: synth_core::Milliseconds::new(120.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            NodeKindId::GranularFx => IrNodeKind::GranularFx {
+                settings: synth_engine_v2::inserts::GranularFxSettings {
+                    buffer: synth_core::Seconds::new(2.0),
+                    grain_size: synth_core::Milliseconds::new(40.0),
+                    density: synth_core::NormalizedValue::new(0.6),
+                    position: synth_core::NormalizedValue::new(0.5),
+                    pos_spread: synth_core::NormalizedValue::new(0.3),
+                    pitch_spread: synth_core::NormalizedValue::new(0.2),
+                    pan_spread: synth_core::NormalizedValue::new(0.5),
+                    freeze: false,
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
+            NodeKindId::ShimmerReverb => IrNodeKind::ShimmerReverb {
+                settings: synth_engine_v2::inserts::ShimmerReverbSettings {
+                    room_size: synth_core::NormalizedValue::new(0.6),
+                    decay: synth_core::NormalizedValue::new(0.7),
+                    damping: synth_core::NormalizedValue::new(0.4),
+                    pre_delay: synth_core::Seconds::new(0.0),
+                    pitch: synth_core::Semitones::new(12.0),
+                    shimmer: synth_core::NormalizedValue::new(0.35),
+                    mix: synth_core::NormalizedValue::new(0.4),
+                },
+            },
+            NodeKindId::Vocoder => IrNodeKind::Vocoder {
+                settings: synth_engine_v2::inserts::VocoderSettings {
+                    order: synth_core::NormalizedValue::new(0.5),
+                    window_size: synth_core::Milliseconds::new(20.0),
+                    mix: synth_core::NormalizedValue::new(1.0),
+                },
+            },
             NodeKindId::MidSide => IrNodeKind::MidSide {
                 width: synth_engine_v2::quantities::NormalizedLevel::FULL,
                 mid_gain: synth_engine_v2::quantities::GainFactor::UNITY,
@@ -741,7 +835,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        55,
+        64,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

@@ -1118,9 +1118,12 @@ fn actual_patch_settings_discarded_canvas_and_invalid_values_keep_source_provena
 fn actual_graph_discarded_modules_and_partial_position_repairs_have_complete_source_rows() {
     for version in ["1.0", "1.1"] {
         let mut input = single_instrument_input(version);
-        input["instruments"][0]["patch"]["modules"].as_array_mut().unwrap().push(serde_json::json!({
-            "id":"rgr-1","type":"reverse_gate_reverb","position":{"x":1,"y":2},"parameters":{"mix":0.5}
-        }));
+        input["instruments"][0]["patch"]["modules"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "id":"cnv-1","type":"convolver","position":{"x":1,"y":2},"parameters":{"mix":0.5}
+            }));
         let converted = prepare_text(&input.to_string()).validate().unwrap();
         let parent = "/instruments/0/patch/modules/4";
         assert!(

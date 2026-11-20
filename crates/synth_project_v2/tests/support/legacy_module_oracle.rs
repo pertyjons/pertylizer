@@ -1,7 +1,7 @@
 //! Actual V1 constructors/getters/setters shared by non-shipping conformance tests.
 use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
 use synth_modules::{self as legacy, effects};
-pub(crate) const KINDS: [ModuleType; 25] = [
+pub(crate) const KINDS: [ModuleType; 34] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -18,6 +18,15 @@ pub(crate) const KINDS: [ModuleType; 25] = [
     ModuleType::Univibe,
     ModuleType::Flanger,
     ModuleType::EnsembleChorus,
+    ModuleType::TransientShaper,
+    ModuleType::CrossoverSplitter,
+    ModuleType::FrequencyShifter,
+    ModuleType::ModalResonator,
+    ModuleType::BbdDelay,
+    ModuleType::ReverseGateReverb,
+    ModuleType::GranularFx,
+    ModuleType::ShimmerReverb,
+    ModuleType::Vocoder,
     ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
@@ -68,6 +77,21 @@ impl Legacy {
             ModuleType::Univibe => Self::Effect(Box::new(effects::Univibe::new())),
             ModuleType::Flanger => Self::Effect(Box::new(effects::Flanger::new())),
             ModuleType::EnsembleChorus => Self::Effect(Box::new(effects::EnsembleChorus::new())),
+            ModuleType::TransientShaper => Self::Effect(Box::new(effects::TransientShaper::new())),
+            ModuleType::CrossoverSplitter => {
+                Self::Effect(Box::new(effects::CrossoverSplitter::new()))
+            }
+            ModuleType::FrequencyShifter => {
+                Self::Effect(Box::new(effects::FrequencyShifter::new()))
+            }
+            ModuleType::ModalResonator => Self::Effect(Box::new(effects::ModalResonator::new())),
+            ModuleType::BbdDelay => Self::Effect(Box::new(effects::BbdDelay::new())),
+            ModuleType::ReverseGateReverb => {
+                Self::Effect(Box::new(effects::ReverseGateReverb::new()))
+            }
+            ModuleType::GranularFx => Self::Effect(Box::new(effects::GranularFx::new())),
+            ModuleType::ShimmerReverb => Self::Effect(Box::new(effects::ShimmerReverb::new())),
+            ModuleType::Vocoder => Self::Effect(Box::new(effects::Vocoder::new())),
             ModuleType::MidSide => Self::Effect(Box::new(effects::MidSide::new())),
             ModuleType::TiltEq => Self::Effect(Box::new(effects::TiltEq::new())),
             ModuleType::Distortion => Self::Effect(Box::new(effects::Distortion::new())),

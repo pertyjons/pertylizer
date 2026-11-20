@@ -472,6 +472,87 @@ fn read(configuration: &NodeDefinition) -> Vec<Param> {
                 x.voices.as_u8(),
             ))),
         ],
+        NodeDefinition::TransientShaper(x) => vec![
+            Param::TransientShaper(TransientShaperParam::Attack(x.attack.as_decibels())),
+            Param::TransientShaper(TransientShaperParam::Sustain(x.sustain.as_decibels())),
+            Param::TransientShaper(TransientShaperParam::Sensitivity(
+                x.sensitivity.as_normalized(),
+            )),
+            Param::TransientShaper(TransientShaperParam::Window(x.window.as_milliseconds())),
+            Param::TransientShaper(TransientShaperParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::CrossoverSplitter(x) => vec![
+            Param::Crossover(CrossoverParam::Frequency(x.frequency.as_hertz())),
+            Param::Crossover(CrossoverParam::LowGain(x.low_gain.as_normalized())),
+            Param::Crossover(CrossoverParam::HighGain(x.high_gain.as_normalized())),
+            Param::Crossover(CrossoverParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::FrequencyShifter(x) => vec![
+            Param::FrequencyShifter(FrequencyShifterParam::Shift(x.shift.as_hertz())),
+            Param::FrequencyShifter(FrequencyShifterParam::Mix(x.mix.as_normalized())),
+            Param::FrequencyShifter(FrequencyShifterParam::Mode(x.mode.as_normalized())),
+        ],
+        NodeDefinition::ModalResonator(x) => vec![
+            Param::ModalResonator(ModalResonatorParam::BaseNote(synth_core::MidiNote::new(
+                x.base_note.as_u8(),
+            ))),
+            Param::ModalResonator(ModalResonatorParam::Spread(x.spread.as_normalized())),
+            Param::ModalResonator(ModalResonatorParam::Modes(synth_core::VoiceCount::new(
+                x.modes.as_u8(),
+            ))),
+            Param::ModalResonator(ModalResonatorParam::Decay(x.decay.as_normalized())),
+            Param::ModalResonator(ModalResonatorParam::Brightness(
+                x.brightness.as_normalized(),
+            )),
+            Param::ModalResonator(ModalResonatorParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::BbdDelay(x) => vec![
+            Param::BbdDelay(BbdDelayParam::Time(x.time.as_seconds())),
+            Param::BbdDelay(BbdDelayParam::Feedback(x.feedback.as_normalized())),
+            Param::BbdDelay(BbdDelayParam::Tone(x.tone.as_normalized())),
+            Param::BbdDelay(BbdDelayParam::WowFlutter(x.wow_flutter.as_normalized())),
+            Param::BbdDelay(BbdDelayParam::ClockNoise(x.clock_noise.as_normalized())),
+            Param::BbdDelay(BbdDelayParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::ReverseGateReverb(x) => vec![
+            Param::ReverseGateReverb(ReverseGateReverbParam::WindowTime(
+                x.window.as_milliseconds(),
+            )),
+            Param::ReverseGateReverb(ReverseGateReverbParam::Mode(x.mode)),
+            Param::ReverseGateReverb(ReverseGateReverbParam::Trigger(x.trigger)),
+            Param::ReverseGateReverb(ReverseGateReverbParam::Threshold(x.threshold.as_decibels())),
+            Param::ReverseGateReverb(ReverseGateReverbParam::GateTime(
+                x.gate_time.as_milliseconds(),
+            )),
+            Param::ReverseGateReverb(ReverseGateReverbParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::GranularFx(x) => vec![
+            Param::GranularFx(GranularFxParam::BufferTime(x.buffer.as_seconds())),
+            Param::GranularFx(GranularFxParam::GrainSize(x.grain_size.as_milliseconds())),
+            Param::GranularFx(GranularFxParam::Density(x.density.as_normalized())),
+            Param::GranularFx(GranularFxParam::Position(x.position.as_normalized())),
+            Param::GranularFx(GranularFxParam::PositionSpread(
+                x.pos_spread.as_normalized(),
+            )),
+            Param::GranularFx(GranularFxParam::PitchSpread(x.pitch_spread.as_normalized())),
+            Param::GranularFx(GranularFxParam::PanSpread(x.pan_spread.as_normalized())),
+            Param::GranularFx(GranularFxParam::Freeze(x.freeze)),
+            Param::GranularFx(GranularFxParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::ShimmerReverb(x) => vec![
+            Param::ShimmerReverb(ShimmerReverbParam::RoomSize(x.room_size.as_normalized())),
+            Param::ShimmerReverb(ShimmerReverbParam::Decay(x.decay.as_normalized())),
+            Param::ShimmerReverb(ShimmerReverbParam::Damping(x.damping.as_normalized())),
+            Param::ShimmerReverb(ShimmerReverbParam::PreDelay(x.pre_delay.as_seconds())),
+            Param::ShimmerReverb(ShimmerReverbParam::PitchSemitones(x.pitch.as_semitones())),
+            Param::ShimmerReverb(ShimmerReverbParam::ShimmerMix(x.shimmer.as_normalized())),
+            Param::ShimmerReverb(ShimmerReverbParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::Vocoder(x) => vec![
+            Param::Vocoder(VocoderParam::Order(x.order.as_normalized())),
+            Param::Vocoder(VocoderParam::WindowSize(x.window_size.as_milliseconds())),
+            Param::Vocoder(VocoderParam::Mix(x.mix.as_normalized())),
+        ],
         NodeDefinition::MidSide(v) => vec![
             Param::MidSide(MidSideParam::Width(v.width.as_normalized())),
             Param::MidSide(MidSideParam::MidGain(v.mid_gain.as_decibels())),
@@ -593,6 +674,13 @@ fn canonical_zero(parameter: Param) -> Param {
             | OscillatorParam::UnisonDetune(_),
         )
         | Param::WavetableOsc(WavetableParam::Detune(_))
+        | Param::TransientShaper(TransientShaperParam::Attack(_))
+        | Param::TransientShaper(TransientShaperParam::Sustain(_))
+        | Param::FrequencyShifter(FrequencyShifterParam::Shift(_))
+        | Param::BbdDelay(BbdDelayParam::Feedback(_))
+        | Param::ReverseGateReverb(ReverseGateReverbParam::Threshold(_))
+        | Param::ShimmerReverb(ShimmerReverbParam::PreDelay(_))
+        | Param::ShimmerReverb(ShimmerReverbParam::PitchSemitones(_))
         | Param::MidSide(MidSideParam::MidGain(_) | MidSideParam::SideGain(_))
         | Param::Phaser(PhaserParam::Feedback(_))
         | Param::Flanger(FlangerParam::Feedback(_))
@@ -992,7 +1080,7 @@ fn every_covered_unhosted_kind_admits_actual_constructor_data_in_both_source_ver
             ModuleType::SpectrumAnalyzer,
         ])
         .collect();
-    assert_eq!(kinds.len(), 17);
+    assert_eq!(kinds.len(), 26);
     let catalogue = Catalogue::builtin().unwrap();
     for version in ["1.0", "1.1"] {
         for &kind in &kinds {

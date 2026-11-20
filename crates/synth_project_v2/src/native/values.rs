@@ -25,11 +25,11 @@ scalar_unit!(
 );
 // Validate the source decimal before binary32 rounding, including fractional endpoints.
 macro_rules! bounded_effect_value {
-    ($name:ident, $unit:ty, $get:ident, $lo:literal, $hi:literal) => {
+    ($name:ident, $unit:ty, $get:ident, $lo:literal, $hi:literal $(, $encoder:literal)?) => {
         #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
         #[serde(transparent)]
         #[must_use]
-        pub struct $name($unit);
+        pub struct $name($(#[serde(serialize_with = $encoder)])? $unit);
         crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $get(self) -> $unit {
@@ -54,6 +54,99 @@ macro_rules! bounded_effect_value {
         }
     };
 }
+bounded_effect_value!(
+    TransientGain,
+    synth_core::Decibels,
+    as_decibels,
+    -24.0,
+    24.0
+);
+bounded_effect_value!(
+    TransientWindow,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    1.0,
+    50.0
+);
+bounded_effect_value!(
+    CrossoverFrequency,
+    synth_core::Hertz,
+    as_hertz,
+    20.0,
+    20000.0
+);
+bounded_effect_value!(ShiftFrequency, synth_core::Hertz, as_hertz, -1000.0, 1000.0);
+bounded_effect_value!(
+    VocoderWindow,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    5.0,
+    50.0
+);
+// JSON Value may widen binary32 before serialization. Encode the decimal minimum
+// explicitly and retain native binary32 serialization for every other request.
+fn serialize_bbd_seconds<S: serde::Serializer>(
+    value: &Seconds,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if value.as_f32().to_bits() == 0.01_f32.to_bits() {
+        serializer.serialize_f64(0.01)
+    } else {
+        serializer.serialize_f32(value.as_f32())
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+pub(crate) struct BbdSecondsToken(
+    #[serde(serialize_with = "serialize_bbd_seconds")] pub(crate) Seconds,
+);
+
+bounded_effect_value!(
+    BbdTime,
+    Seconds,
+    as_seconds,
+    0.01,
+    1.0,
+    "serialize_bbd_seconds"
+);
+bounded_effect_value!(
+    ReverseWindow,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    100.0,
+    2000.0
+);
+bounded_effect_value!(
+    ReverseThreshold,
+    synth_core::Decibels,
+    as_decibels,
+    -60.0,
+    0.0
+);
+bounded_effect_value!(
+    GateTime,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    20.0,
+    500.0
+);
+bounded_effect_value!(GrainBufferTime, synth_core::Seconds, as_seconds, 0.5, 4.0);
+bounded_effect_value!(
+    GrainSize,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    10.0,
+    120.0
+);
+bounded_effect_value!(ShimmerPreDelay, synth_core::Seconds, as_seconds, 0.0, 0.5);
+bounded_effect_value!(
+    ShimmerPitch,
+    synth_core::Semitones,
+    as_semitones,
+    -12.0,
+    24.0
+);
 bounded_effect_value!(SweepRate, synth_core::Hertz, as_hertz, 0.05, 5.0);
 bounded_effect_value!(
     SweepFeedback,
@@ -314,6 +407,8 @@ macro_rules! checked_integer {
 checked_integer!(MsegSegmentSlot, u8, "u8", as_u8, |v: u8| v < 16);
 checked_integer!(MsegActiveCount, u8, "u8", as_u8, |v: u8| (1..=16)
     .contains(&v));
+checked_integer!(ModalNote, u8, "u8", as_u8, |v: u8| (24..=96).contains(&v));
+checked_integer!(ModalModes, u8, "u8", as_u8, |v: u8| (4..=16).contains(&v));
 checked_integer!(EnsembleVoices, u8, "u8", as_u8, |v: u8| (2..=3)
     .contains(&v));
 checked_integer!(ChorusVoiceCount, u32, "u32", as_u32, |v: u32| v > 0);

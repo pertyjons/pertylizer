@@ -176,6 +176,15 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
         | NodeDefinition::Flanger(_)
         | NodeDefinition::EnsembleChorus(_)
         | NodeDefinition::Sampler(_)
+        | NodeDefinition::TransientShaper(_)
+        | NodeDefinition::CrossoverSplitter(_)
+        | NodeDefinition::FrequencyShifter(_)
+        | NodeDefinition::ModalResonator(_)
+        | NodeDefinition::BbdDelay(_)
+        | NodeDefinition::ReverseGateReverb(_)
+        | NodeDefinition::GranularFx(_)
+        | NodeDefinition::ShimmerReverb(_)
+        | NodeDefinition::Vocoder(_)
         | NodeDefinition::MidSide(_)
         | NodeDefinition::TiltEq(_) => false,
         _ => matches!(field, "node kind" | "effect node kind"),

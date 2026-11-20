@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 73] = [
+const REGION: [&str; 74] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -124,6 +124,7 @@ const REGION: [&str; 73] = [
     "src/host/audio_input/hot.rs",
     "src/host/pulse/hot.rs",
     "src/node/kernels.rs",
+    "src/inserts.rs",
     "src/sample/prepared/hot.rs",
     "src/sample/selection/hot.rs",
     "src/plan/sampler_hot.rs",
@@ -1238,6 +1239,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // Two multiply/add operations with two inline history samples. Pin the
         // concrete synth_core receiver so unrelated process methods stay visible.
         "synth_core::AllpassState::process",
+        // Scalar note-to-frequency, semitone ratio and eight-line Hadamard sign calculation.
+        "synth_core::MidiNote::to_frequency",
+        "synth_core::Semitones::to_ratio",
+        "usize::count_ones",
         // Scalar wrapping addition, bounded ring increment, and inline xorshift respectively.
         // The cursor is below the prepared line length, bounded by the accepted sample rate.
         "synth_core::Phase::advance",

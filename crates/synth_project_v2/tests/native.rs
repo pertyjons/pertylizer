@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 27);
+    assert_eq!(cases.len(), 36);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -66,6 +66,23 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::Univibe(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.75),
             NodeDefinition::Flanger(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.7),
             NodeDefinition::EnsembleChorus(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.7),
+            NodeDefinition::TransientShaper(fx) => {
+                assert_eq!(fx.mix.as_normalized().as_f32(), 0.65)
+            }
+            NodeDefinition::CrossoverSplitter(fx) => {
+                assert_eq!(fx.mix.as_normalized().as_f32(), 0.65)
+            }
+            NodeDefinition::FrequencyShifter(fx) => {
+                assert_eq!(fx.mix.as_normalized().as_f32(), 0.65)
+            }
+            NodeDefinition::ModalResonator(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
+            NodeDefinition::BbdDelay(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
+            NodeDefinition::ReverseGateReverb(fx) => {
+                assert_eq!(fx.mix.as_normalized().as_f32(), 0.65)
+            }
+            NodeDefinition::GranularFx(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
+            NodeDefinition::ShimmerReverb(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
+            NodeDefinition::Vocoder(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
             NodeDefinition::MidSide(fx) => assert_eq!(fx.side_gain.as_decibels().as_f32(), 2.0),
             NodeDefinition::TiltEq(eq) => assert_eq!(eq.center_freq.as_hertz().as_f32(), 1234.5),
             NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),
@@ -139,6 +156,36 @@ fn effect_parameters_refuse_outlying_decimals_before_binary32_rounding() {
     bounds::<EnsembleDepth>("0.2", "2.5", "0.1999999999999999", "2.5000000000000001");
     bounds::<EnsembleDelay>("5", "20", "4.9999999999999999", "20.0000000000000001");
     bounds::<EnsembleVoices>("2", "3", "1", "4");
+    bounds::<TransientGain>("-24", "24", "-24.0000000000000001", "24.0000000000000001");
+    bounds::<TransientWindow>("1", "50", "0.9999999999999999", "50.0000000000000001");
+    bounds::<CrossoverFrequency>(
+        "20",
+        "20000",
+        "19.9999999999999999",
+        "20000.0000000000000001",
+    );
+    bounds::<ShiftFrequency>(
+        "-1000",
+        "1000",
+        "-1000.0000000000000001",
+        "1000.0000000000000001",
+    );
+    bounds::<BbdTime>("0.01", "1", "0.0099999999999999", "1.0000000000000001");
+    bounds::<ReverseWindow>(
+        "100",
+        "2000",
+        "99.9999999999999999",
+        "2000.0000000000000001",
+    );
+    bounds::<ReverseThreshold>("-60", "0", "-60.0000000000000001", "0.0000000000000001");
+    bounds::<GateTime>("20", "500", "19.9999999999999999", "500.0000000000000001");
+    bounds::<GrainBufferTime>("0.5", "4", "0.4999999999999999", "4.0000000000000001");
+    bounds::<GrainSize>("10", "120", "9.9999999999999999", "120.0000000000000001");
+    bounds::<ShimmerPreDelay>("0", "0.5", "-0.0000000000000001", "0.5000000000000001");
+    bounds::<ShimmerPitch>("-12", "24", "-12.0000000000000001", "24.0000000000000001");
+    bounds::<VocoderWindow>("5", "50", "4.9999999999999999", "50.0000000000000001");
+    bounds::<ModalNote>("24", "96", "23", "97");
+    bounds::<ModalModes>("4", "16", "3", "17");
 }
 
 #[test]

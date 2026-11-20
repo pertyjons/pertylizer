@@ -480,6 +480,91 @@ catalog! {
     IrNodeKind::Univibe {settings:synth_engine_v2::inserts::UnivibeSettings {rate:synth_core::Hertz::new(1.2), depth:synth_engine_v2::quantities::NormalizedLevel::new(0.85).unwrap(), feedback:synth_engine_v2::quantities::NormalizedLevel::new(0.6).unwrap(), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.75).unwrap()}} => IrNodeKind::Univibe { .. },
     IrNodeKind::Flanger {settings:synth_engine_v2::inserts::FlangerSettings {rate:synth_core::Hertz::new(1.1), depth:synth_engine_v2::quantities::NormalizedLevel::new(0.8).unwrap(), feedback:synth_engine_v2::controller::BipolarLevel::new(-0.55).unwrap(), delay:synth_core::Milliseconds::new(2.3), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap()}} => IrNodeKind::Flanger { .. },
     IrNodeKind::EnsembleChorus {settings:synth_engine_v2::inserts::EnsembleChorusSettings {rate:synth_core::Hertz::new(0.65), depth:synth_core::Milliseconds::new(1.7), base_delay:synth_core::Milliseconds::new(15.0), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap(), tone:synth_engine_v2::quantities::NormalizedLevel::new(0.67).unwrap(), noise:synth_engine_v2::quantities::NormalizedLevel::new(0.2).unwrap(), stereo_width:synth_engine_v2::quantities::NormalizedLevel::new(0.75).unwrap(), voices:synth_core::VoiceCount::DUAL}} => IrNodeKind::EnsembleChorus { .. },
+    IrNodeKind::TransientShaper {
+        settings: synth_engine_v2::inserts::TransientShaperSettings {
+            attack: synth_core::Decibels::new(0.0),
+            sustain: synth_core::Decibels::new(0.0),
+            sensitivity: synth_core::NormalizedValue::new(1.0),
+            window: synth_core::Milliseconds::new(10.0),
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::TransientShaper { .. },
+    IrNodeKind::CrossoverSplitter {
+        settings: synth_engine_v2::inserts::CrossoverSplitterSettings {
+            frequency: synth_core::Hertz::new(1000.0),
+            low_gain: synth_core::NormalizedValue::new(1.0),
+            high_gain: synth_core::NormalizedValue::new(1.0),
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::CrossoverSplitter { .. },
+    IrNodeKind::FrequencyShifter {
+        settings: synth_engine_v2::inserts::FrequencyShifterSettings {
+            shift: synth_core::Hertz::new(0.0),
+            mix: synth_core::NormalizedValue::new(1.0),
+            mode: synth_core::NormalizedValue::new(0.0),
+        },
+    } => IrNodeKind::FrequencyShifter { .. },
+    IrNodeKind::ModalResonator {
+        settings: synth_engine_v2::inserts::ModalResonatorSettings {
+            base_note: synth_core::MidiNote::new(60),
+            spread: synth_core::NormalizedValue::new(0.3),
+            modes: synth_core::VoiceCount::new(8),
+            decay: synth_core::NormalizedValue::new(0.6),
+            brightness: synth_core::NormalizedValue::new(0.5),
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::ModalResonator { .. },
+    IrNodeKind::BbdDelay {
+        settings: synth_engine_v2::inserts::BbdDelaySettings {
+            time: synth_core::Seconds::new(0.3),
+            feedback: synth_core::NormalizedValue::new(0.5),
+            tone: synth_core::NormalizedValue::new(0.5),
+            wow_flutter: synth_core::NormalizedValue::new(0.3),
+            clock_noise: synth_core::NormalizedValue::new(0.2),
+            mix: synth_core::NormalizedValue::new(0.5),
+        },
+    } => IrNodeKind::BbdDelay { .. },
+    IrNodeKind::ReverseGateReverb {
+        settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
+            window: synth_core::Milliseconds::new(600.0),
+            mode: synth_core::ReverseGateMode::Reverse,
+            trigger: synth_core::ReverseGateTrigger::Periodic,
+            threshold: synth_core::Decibels::new(-24.0),
+            gate_time: synth_core::Milliseconds::new(120.0),
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::ReverseGateReverb { .. },
+    IrNodeKind::GranularFx {
+        settings: synth_engine_v2::inserts::GranularFxSettings {
+            buffer: synth_core::Seconds::new(2.0),
+            grain_size: synth_core::Milliseconds::new(40.0),
+            density: synth_core::NormalizedValue::new(0.6),
+            position: synth_core::NormalizedValue::new(0.5),
+            pos_spread: synth_core::NormalizedValue::new(0.3),
+            pitch_spread: synth_core::NormalizedValue::new(0.2),
+            pan_spread: synth_core::NormalizedValue::new(0.5),
+            freeze: false,
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::GranularFx { .. },
+    IrNodeKind::ShimmerReverb {
+        settings: synth_engine_v2::inserts::ShimmerReverbSettings {
+            room_size: synth_core::NormalizedValue::new(0.6),
+            decay: synth_core::NormalizedValue::new(0.7),
+            damping: synth_core::NormalizedValue::new(0.4),
+            pre_delay: synth_core::Seconds::new(0.0),
+            pitch: synth_core::Semitones::new(12.0),
+            shimmer: synth_core::NormalizedValue::new(0.35),
+            mix: synth_core::NormalizedValue::new(0.4),
+        },
+    } => IrNodeKind::ShimmerReverb { .. },
+    IrNodeKind::Vocoder {
+        settings: synth_engine_v2::inserts::VocoderSettings {
+            order: synth_core::NormalizedValue::new(0.5),
+            window_size: synth_core::Milliseconds::new(20.0),
+            mix: synth_core::NormalizedValue::new(1.0),
+        },
+    } => IrNodeKind::Vocoder { .. },
     IrNodeKind::MidSide { width: NormalizedLevel::FULL, mid_gain: synth_engine_v2::quantities::GainFactor::UNITY, side_gain: synth_engine_v2::quantities::GainFactor::UNITY, rotation: synth_engine_v2::controller::BipolarLevel::ZERO, mix: NormalizedLevel::FULL } => IrNodeKind::MidSide { .. },
     IrNodeKind::TiltEq {
         tilt: synth_engine_v2::controller::BipolarLevel::ZERO,
@@ -626,6 +711,15 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::Univibe { .. }
                 | IrNodeKind::Flanger { .. }
                 | IrNodeKind::EnsembleChorus { .. }
+                | IrNodeKind::TransientShaper { .. }
+                | IrNodeKind::CrossoverSplitter { .. }
+                | IrNodeKind::FrequencyShifter { .. }
+                | IrNodeKind::ModalResonator { .. }
+                | IrNodeKind::BbdDelay { .. }
+                | IrNodeKind::ReverseGateReverb { .. }
+                | IrNodeKind::GranularFx { .. }
+                | IrNodeKind::ShimmerReverb { .. }
+                | IrNodeKind::Vocoder { .. }
                 | IrNodeKind::MidSide { .. }
                 | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }

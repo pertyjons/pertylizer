@@ -103,6 +103,141 @@ fn imported_ensemble_chorus_edit_reopens_with_bit_exact_v1_stereo() {
     });
 }
 #[test]
+fn imported_transient_shaper_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::TransientShaper,
+        1,
+        json!({"attack": 5.5, "sustain": -3.5, "sensitivity": 0.9, "window": 12.5, "mix": 0.7}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::TransientShaper(mut fx) = definition else {
+            panic!("imported TransientShaper");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::TransientShaper(fx)
+    });
+}
+#[test]
+fn imported_crossover_splitter_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::CrossoverSplitter,
+        1,
+        json!({"frequency": 1130.0, "low_gain": 0.23, "high_gain": 0.87, "mix": 0.9}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::CrossoverSplitter(mut fx) = definition else {
+            panic!("imported CrossoverSplitter");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::CrossoverSplitter(fx)
+    });
+}
+#[test]
+fn imported_frequency_shifter_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::FrequencyShifter,
+        1,
+        json!({"shift": -31.0, "mix": 0.8, "mode": 0.9}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::FrequencyShifter(mut fx) = definition else {
+            panic!("imported FrequencyShifter");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::FrequencyShifter(fx)
+    });
+}
+#[test]
+fn imported_modal_resonator_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::ModalResonator,
+        1,
+        json!({"base_note": 55, "spread": 0.42, "modes": 12, "decay": 0.74, "brightness": 0.62, "mix": 0.75}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::ModalResonator(mut fx) = definition else {
+            panic!("imported ModalResonator");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::ModalResonator(fx)
+    });
+}
+#[test]
+fn imported_bbd_delay_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::BbdDelay,
+        1,
+        json!({"time": 0.025, "clock_noise": 0.4, "feedback": 0.55, "tone": 0.66, "wow_flutter": 0.7, "mix": 0.8}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::BbdDelay(mut fx) = definition else {
+            panic!("imported BbdDelay");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::BbdDelay(fx)
+    });
+}
+#[test]
+fn imported_reverse_gate_reverb_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::ReverseGateReverb,
+        1,
+        json!({"window": 100.0, "mode": "reverse", "trigger": "periodic", "threshold": -45.0, "gate_time": 24.0, "mix": 0.75}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::ReverseGateReverb(mut fx) = definition else {
+            panic!("imported ReverseGateReverb");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::ReverseGateReverb(fx)
+    });
+}
+#[test]
+fn imported_granular_fx_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::GranularFx,
+        1,
+        json!({"buffer": 0.5, "grain_size": 35.0, "density": 0.92, "position": 0.05, "pos_spread": 0.06, "pitch_spread": 0.32, "pan_spread": 0.62, "freeze": false, "mix": 0.85}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::GranularFx(mut fx) = definition else {
+            panic!("imported GranularFx");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::GranularFx(fx)
+    });
+}
+#[test]
+fn imported_shimmer_reverb_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::ShimmerReverb,
+        1,
+        json!({"room_size": 0.1, "decay": 0.63, "damping": 0.42, "pre_delay": 0.005, "pitch": 12.0, "shimmer": 0.47, "mix": 0.7}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::ShimmerReverb(mut fx) = definition else {
+            panic!("imported ShimmerReverb");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::ShimmerReverb(fx)
+    });
+}
+#[test]
+fn imported_vocoder_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::Vocoder,
+        1,
+        json!({"order": 0.55, "window_size": 7.5, "mix": 0.8}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::Vocoder(mut fx) = definition else {
+            panic!("imported Vocoder");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::Vocoder(fx)
+    });
+}
+#[test]
 fn imported_mid_side_edit_survives_native_reopen_and_matches_the_real_effect() {
     use synth_project_v2::authoring::operations::NativeNodeFactory;
     let fx = effect(
@@ -314,8 +449,53 @@ fn same(actual: &[f32], expected: &[f32], context: &str) {
         );
     }
 }
-fn batch_effects() -> [serde_json::Value; 5] {
+fn batch_effects() -> [serde_json::Value; 14] {
     [
+        effect(
+            ModuleType::TransientShaper,
+            1,
+            json!({"attack": 5.5, "sustain": -3.5, "sensitivity": 0.9, "window": 12.5, "mix": 0.7}),
+        ),
+        effect(
+            ModuleType::CrossoverSplitter,
+            1,
+            json!({"frequency": 1130.0, "low_gain": 0.23, "high_gain": 0.87, "mix": 0.9}),
+        ),
+        effect(
+            ModuleType::FrequencyShifter,
+            1,
+            json!({"shift": -31.0, "mix": 0.8, "mode": 0.9}),
+        ),
+        effect(
+            ModuleType::ModalResonator,
+            1,
+            json!({"base_note": 55, "spread": 0.42, "modes": 12, "decay": 0.74, "brightness": 0.62, "mix": 0.75}),
+        ),
+        effect(
+            ModuleType::BbdDelay,
+            1,
+            json!({"time": 0.025, "clock_noise": 0.4, "feedback": 0.55, "tone": 0.66, "wow_flutter": 0.7, "mix": 0.8}),
+        ),
+        effect(
+            ModuleType::ReverseGateReverb,
+            1,
+            json!({"window": 100.0, "mode": "reverse", "trigger": "periodic", "threshold": -45.0, "gate_time": 24.0, "mix": 0.75}),
+        ),
+        effect(
+            ModuleType::GranularFx,
+            1,
+            json!({"buffer": 0.5, "grain_size": 35.0, "density": 0.92, "position": 0.05, "pos_spread": 0.06, "pitch_spread": 0.32, "pan_spread": 0.62, "freeze": false, "mix": 0.85}),
+        ),
+        effect(
+            ModuleType::ShimmerReverb,
+            1,
+            json!({"room_size": 0.1, "decay": 0.63, "damping": 0.42, "pre_delay": 0.005, "pitch": 12.0, "shimmer": 0.47, "mix": 0.7}),
+        ),
+        effect(
+            ModuleType::Vocoder,
+            1,
+            json!({"order": 0.55, "window_size": 7.5, "mix": 0.8}),
+        ),
         effect(
             ModuleType::Waveshaper,
             1,
@@ -369,6 +549,15 @@ fn stereo_insert_reset_at_a_sample_boundary_matches_real_v1_with_and_without_ali
                 Some((
                     prepared,
                     match prepared {
+                        PreparedNode::TransientShaper { .. } => kernels::TRANSIENT_SHAPER,
+                        PreparedNode::CrossoverSplitter { .. } => kernels::CROSSOVER_SPLITTER,
+                        PreparedNode::FrequencyShifter { .. } => kernels::FREQUENCY_SHIFTER,
+                        PreparedNode::ModalResonator { .. } => kernels::MODAL_RESONATOR,
+                        PreparedNode::BbdDelay { .. } => kernels::BBD_DELAY,
+                        PreparedNode::ReverseGateReverb { .. } => kernels::REVERSE_GATE_REVERB,
+                        PreparedNode::GranularFx { .. } => kernels::GRANULAR_FX,
+                        PreparedNode::ShimmerReverb { .. } => kernels::SHIMMER_REVERB,
+                        PreparedNode::Vocoder { .. } => kernels::VOCODER,
                         PreparedNode::Waveshaper { .. } => kernels::WAVESHAPER,
                         PreparedNode::Phaser { .. } => kernels::PHASER,
                         PreparedNode::Univibe { .. } => kernels::UNIVIBE,
@@ -379,66 +568,116 @@ fn stereo_insert_reset_at_a_sample_boundary_matches_real_v1_with_and_without_ali
                 ))
             })
             .unwrap();
-        let mut legacy = loaded_effect(&fx, true);
-        legacy.set_sample_rate(synth_core::SampleRate::CD_QUALITY);
-        let mut expected = vec![0.0; input.len()];
-        let (first, second) = expected.split_at_mut(RESET * 2);
-        for (dry, out, reset) in [
-            (&input[..RESET * 2], first, false),
-            (&input[RESET * 2..], second, true),
-        ] {
-            if reset {
-                legacy.reset();
-            }
-            legacy.process(
-                dry,
-                out,
-                &synth_core::ProcessContext {
-                    sample_rate: synth_core::SampleRate::CD_QUALITY,
-                    samples: synth_core::SampleCount::new(dry.len() / 2),
-                    ..Default::default()
-                },
-            );
-        }
-        for in_place in [false, true] {
-            let mut state = NodeState::initial(prepared);
-            let mut history = vec![0.0; kernels::history_frames(prepared) * 2];
-            let mut output = input.clone();
-            for (n, (dry, out)) in input.chunks(128).zip(output.chunks_mut(128)).enumerate() {
-                let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
-                inputs[0] = if in_place {
-                    InputBuffer::InPlace
-                } else {
-                    InputBuffer::Patched(dry)
-                };
-                let reset = [TimedControl::parameter(
-                    QuantumOffset::new(17).unwrap(),
-                    ControlIndex::RESET,
-                    ParameterValue::ZERO,
-                )];
-                let mut io = NodeIo {
+        let resets: &[(usize, usize)] = if matches!(prepared, PreparedNode::ModalResonator { .. }) {
+            &[(RESET, 1), (0, 2), (RESET, 2)]
+        } else {
+            &[(RESET, 1)]
+        };
+        for &(offset, repetitions) in resets {
+            let mut legacy = loaded_effect(&fx, true);
+            legacy.set_sample_rate(synth_core::SampleRate::CD_QUALITY);
+            let mut expected = vec![0.0; input.len()];
+            let (first, second) = expected.split_at_mut(offset * 2);
+            for (dry, out, reset) in [
+                (&input[..offset * 2], first, false),
+                (&input[offset * 2..], second, true),
+            ] {
+                if reset {
+                    for _ in 0..repetitions {
+                        legacy.reset();
+                    }
+                }
+                if dry.is_empty() {
+                    continue;
+                }
+                legacy.process(
+                    dry,
                     out,
-                    inputs,
-                    channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
-                    history: &mut history,
-                    timeline: QuantumTimeline::linear(None),
-                    controls: if n == RESET / 64 { &reset } else { &[] },
-                    ramps: &[],
-                    samples: &[],
-                    scripts: Default::default(),
-                    sampler_maps: Default::default(),
-                };
-                assert_eq!(
-                    allocation_counter::measure(|| kernel.run(prepared, &mut state, &mut io))
-                        .count_total,
-                    0
+                    &synth_core::ProcessContext {
+                        sample_rate: synth_core::SampleRate::CD_QUALITY,
+                        samples: synth_core::SampleCount::new(dry.len() / 2),
+                        ..Default::default()
+                    },
                 );
             }
-            same(&output, &expected, fx["type"].as_str().unwrap());
+            for in_place in [false, true] {
+                let mut state = NodeState::initial(prepared);
+                let mut history = vec![0.0; kernels::history_frames(prepared) * 2];
+                let mut output = input.clone();
+                for (n, (dry, out)) in input.chunks(128).zip(output.chunks_mut(128)).enumerate() {
+                    let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+                    inputs[0] = if in_place {
+                        InputBuffer::InPlace
+                    } else {
+                        InputBuffer::Patched(dry)
+                    };
+                    let reset = [TimedControl::parameter(
+                        QuantumOffset::new((offset % 64) as u16).unwrap(),
+                        ControlIndex::RESET,
+                        ParameterValue::ZERO,
+                    ); 2];
+                    let mut io = NodeIo {
+                        out,
+                        inputs,
+                        channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
+                        history: &mut history,
+                        timeline: QuantumTimeline::linear(None),
+                        controls: if n == offset / 64 {
+                            &reset[..repetitions]
+                        } else {
+                            &[]
+                        },
+                        ramps: &[],
+                        samples: &[],
+                        scripts: Default::default(),
+                        sampler_maps: Default::default(),
+                    };
+                    assert_eq!(
+                        allocation_counter::measure(|| kernel.run(prepared, &mut state, &mut io))
+                            .count_total,
+                        0
+                    );
+                }
+                same(&output, &expected, fx["type"].as_str().unwrap());
+            }
         }
     }
 }
 
+#[test]
+fn stereo_insert_modes_match_v1_across_capture_windows() {
+    fn check(kind: ModuleType, parameters: serde_json::Value) {
+        let fx = effect(kind, 1, parameters);
+        let mut source = source(vec![], vec![fx.clone()]);
+        source.instrument_mix["pan"] = json!(-0.4);
+        let actual = audio(&source, MixPolicy::FloatHeadroom, 22050);
+        let expected = reference(&source, &[], &[fx], MixPolicy::FloatHeadroom, 22050);
+        same(&actual, &expected, kind.prefix());
+    }
+    for mode in synth_core::ReverseGateMode::ALL {
+        for trigger in synth_core::ReverseGateTrigger::ALL {
+            check(
+                ModuleType::ReverseGateReverb,
+                json!({"window":100.0,"mode":mode.id(),"trigger":trigger.id(),"threshold":-45.0,"gate_time":24.0,"mix":0.75}),
+            );
+        }
+    }
+    for mode in [0.0, 0.33, 0.5, 0.66, 1.0] {
+        check(
+            ModuleType::FrequencyShifter,
+            json!({"shift":31.25,"mode":mode,"mix":0.8}),
+        );
+    }
+    check(ModuleType::GranularFx, json!({"freeze":true,"mix":0.8}));
+    check(
+        ModuleType::ShimmerReverb,
+        json!({"pitch":5.375,"pre_delay":0.005,"mix":0.7}),
+    );
+    check(
+        ModuleType::Vocoder,
+        json!({"order":1.0,"window_size":7.5,"mix":0.8}),
+    );
+}
 #[test]
 fn waveshaper_curves_match_real_stereo_inserts() {
     for curve in synth_core::WaveshaperCurve::ALL {

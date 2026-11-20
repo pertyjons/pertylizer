@@ -77,3 +77,155 @@ pub struct EnsembleChorusSettings {
     /// Active chorus voices.
     pub voices: synth_core::VoiceCount,
 }
+
+/// Authored TransientShaper settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransientShaperSettings {
+    /// Attack control.
+    pub attack: synth_core::Decibels,
+    /// Sustain control.
+    pub sustain: synth_core::Decibels,
+    /// Sensitivity control.
+    pub sensitivity: synth_core::NormalizedValue,
+    /// Window control.
+    pub window: synth_core::Milliseconds,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+/// Authored CrossoverSplitter settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrossoverSplitterSettings {
+    /// Frequency control.
+    pub frequency: synth_core::Hertz,
+    /// Low gain control.
+    pub low_gain: synth_core::NormalizedValue,
+    /// High gain control.
+    pub high_gain: synth_core::NormalizedValue,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+/// Authored FrequencyShifter settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrequencyShifterSettings {
+    /// Shift control.
+    pub shift: synth_core::Hertz,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+    /// Mode control.
+    pub mode: synth_core::NormalizedValue,
+}
+
+/// Authored ModalResonator settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModalResonatorSettings {
+    /// Base note control.
+    pub base_note: synth_core::MidiNote,
+    /// Spread control.
+    pub spread: synth_core::NormalizedValue,
+    /// Modes control.
+    pub modes: synth_core::VoiceCount,
+    /// Decay control.
+    pub decay: synth_core::NormalizedValue,
+    /// Brightness control.
+    pub brightness: synth_core::NormalizedValue,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+/// Authored BbdDelay settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BbdDelaySettings {
+    /// Time control.
+    pub time: synth_core::Seconds,
+    /// Feedback control.
+    pub feedback: synth_core::NormalizedValue,
+    /// Tone control.
+    pub tone: synth_core::NormalizedValue,
+    /// Wow flutter control.
+    pub wow_flutter: synth_core::NormalizedValue,
+    /// Clock noise control.
+    pub clock_noise: synth_core::NormalizedValue,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+/// Authored ReverseGateReverb settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReverseGateReverbSettings {
+    /// Window control.
+    pub window: synth_core::Milliseconds,
+    /// Mode control.
+    pub mode: synth_core::ReverseGateMode,
+    /// Trigger control.
+    pub trigger: synth_core::ReverseGateTrigger,
+    /// Threshold control.
+    pub threshold: synth_core::Decibels,
+    /// Gate time control.
+    pub gate_time: synth_core::Milliseconds,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+/// Authored GranularFx settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GranularFxSettings {
+    /// Buffer control.
+    pub buffer: synth_core::Seconds,
+    /// Grain size control.
+    pub grain_size: synth_core::Milliseconds,
+    /// Density control.
+    pub density: synth_core::NormalizedValue,
+    /// Position control.
+    pub position: synth_core::NormalizedValue,
+    /// Pos spread control.
+    pub pos_spread: synth_core::NormalizedValue,
+    /// Pitch spread control.
+    pub pitch_spread: synth_core::NormalizedValue,
+    /// Pan spread control.
+    pub pan_spread: synth_core::NormalizedValue,
+    /// Freeze control.
+    pub freeze: bool,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+impl GranularFxSettings {
+    /// Draw the V1 grain speed from a uniform pitch offset spanning up to one octave.
+    pub(crate) fn next_grain_speed(&self, noise: &mut synth_core::NoiseState) -> f32 {
+        let octave_offset =
+            synth_core::NoiseState::next_bipolar(noise) * self.pitch_spread.as_f32();
+        2.0_f32.powf(octave_offset)
+    }
+}
+
+/// Authored ShimmerReverb settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ShimmerReverbSettings {
+    /// Room size control.
+    pub room_size: synth_core::NormalizedValue,
+    /// Decay control.
+    pub decay: synth_core::NormalizedValue,
+    /// Damping control.
+    pub damping: synth_core::NormalizedValue,
+    /// Pre delay control.
+    pub pre_delay: synth_core::Seconds,
+    /// Pitch control.
+    pub pitch: synth_core::Semitones,
+    /// Shimmer control.
+    pub shimmer: synth_core::NormalizedValue,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}
+
+/// Authored Vocoder settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VocoderSettings {
+    /// Order control.
+    pub order: synth_core::NormalizedValue,
+    /// Window size control.
+    pub window_size: synth_core::Milliseconds,
+    /// Mix control.
+    pub mix: synth_core::NormalizedValue,
+}

@@ -174,6 +174,31 @@ pub(super) fn node_definition(
         NodeDefinition::EnsembleChorus(definition) => {
             NodeDefinition::EnsembleChorus(definition.copy_authoring())
         }
+        NodeDefinition::TransientShaper(definition) => {
+            NodeDefinition::TransientShaper(definition.copy_authoring())
+        }
+        NodeDefinition::CrossoverSplitter(definition) => {
+            NodeDefinition::CrossoverSplitter(definition.copy_authoring())
+        }
+        NodeDefinition::FrequencyShifter(definition) => {
+            NodeDefinition::FrequencyShifter(definition.copy_authoring())
+        }
+        NodeDefinition::ModalResonator(definition) => {
+            NodeDefinition::ModalResonator(definition.copy_authoring())
+        }
+        NodeDefinition::BbdDelay(definition) => {
+            NodeDefinition::BbdDelay(definition.copy_authoring())
+        }
+        NodeDefinition::ReverseGateReverb(definition) => {
+            NodeDefinition::ReverseGateReverb(definition.copy_authoring())
+        }
+        NodeDefinition::GranularFx(definition) => {
+            NodeDefinition::GranularFx(definition.copy_authoring())
+        }
+        NodeDefinition::ShimmerReverb(definition) => {
+            NodeDefinition::ShimmerReverb(definition.copy_authoring())
+        }
+        NodeDefinition::Vocoder(definition) => NodeDefinition::Vocoder(definition.copy_authoring()),
         NodeDefinition::MidSide(definition) => NodeDefinition::MidSide(definition.copy_authoring()),
         NodeDefinition::TiltEq(definition) => NodeDefinition::TiltEq(definition.copy_authoring()),
         NodeDefinition::Distortion(definition) => {

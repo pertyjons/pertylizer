@@ -528,6 +528,13 @@ fn primary_value(
             Value::from(0_u64)
         } else if integer_field && scalar.fract() == 0.0 {
             serde_json::from_str(&format!("{scalar:.0}"))?
+        } else if matches!(
+            typed_request,
+            Param::BbdDelay(synth_core::BbdDelayParam::Time(_))
+        ) {
+            serde_json::to_value(crate::native::BbdSecondsToken(synth_core::Seconds::new(
+                scalar,
+            )))?
         } else {
             serde_json::to_value(scalar)?
         };

@@ -2404,6 +2404,1223 @@
     {
       "constructor": [
         {
+          "TransientShaper": {
+            "Attack": 0.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Sustain": 0.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Sensitivity": 1.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Window": 10.0
+          }
+        },
+        {
+          "TransientShaper": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "transient_shaper",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            3250585600,
+            1103101952,
+            0
+          ],
+          "choices": [],
+          "name": "Attack",
+          "response_curve": "Linear",
+          "template": {
+            "TransientShaper": {
+              "Attack": 0.0
+            }
+          },
+          "type_id": "attack"
+        },
+        {
+          "advertised_range_bits": [
+            3250585600,
+            1103101952,
+            0
+          ],
+          "choices": [],
+          "name": "Sustain",
+          "response_curve": "Linear",
+          "template": {
+            "TransientShaper": {
+              "Sustain": 0.0
+            }
+          },
+          "type_id": "sustain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Sensitivity",
+          "response_curve": "Linear",
+          "template": {
+            "TransientShaper": {
+              "Sensitivity": 1.0
+            }
+          },
+          "type_id": "sensitivity"
+        },
+        {
+          "advertised_range_bits": [
+            1065353216,
+            1112014848,
+            1092616192
+          ],
+          "choices": [],
+          "name": "Window",
+          "response_curve": "Linear",
+          "template": {
+            "TransientShaper": {
+              "Window": 10.0
+            }
+          },
+          "type_id": "window"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "TransientShaper": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "transient_shaper"
+    },
+    {
+      "constructor": [
+        {
+          "Crossover": {
+            "Frequency": 1000.0
+          }
+        },
+        {
+          "Crossover": {
+            "LowGain": 1.0
+          }
+        },
+        {
+          "Crossover": {
+            "HighGain": 1.0
+          }
+        },
+        {
+          "Crossover": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "crossover_splitter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1184645120,
+            1148846080
+          ],
+          "choices": [],
+          "name": "Frequency",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Crossover": {
+              "Frequency": 1000.0
+            }
+          },
+          "type_id": "frequency"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Low Gain",
+          "response_curve": "Linear",
+          "template": {
+            "Crossover": {
+              "LowGain": 1.0
+            }
+          },
+          "type_id": "low_gain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "High Gain",
+          "response_curve": "Linear",
+          "template": {
+            "Crossover": {
+              "HighGain": 1.0
+            }
+          },
+          "type_id": "high_gain"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Crossover": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "crossover_splitter"
+    },
+    {
+      "constructor": [
+        {
+          "FrequencyShifter": {
+            "Shift": 0.0
+          }
+        },
+        {
+          "FrequencyShifter": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "FrequencyShifter": {
+            "Mode": 0.0
+          }
+        }
+      ],
+      "kind": "frequency_shifter",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            3296329728,
+            1148846080,
+            0
+          ],
+          "choices": [],
+          "name": "Shift",
+          "response_curve": "Linear",
+          "template": {
+            "FrequencyShifter": {
+              "Shift": 0.0
+            }
+          },
+          "type_id": "shift"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "FrequencyShifter": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Mode",
+          "response_curve": "Linear",
+          "template": {
+            "FrequencyShifter": {
+              "Mode": 0.0
+            }
+          },
+          "type_id": "mode"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "frequency_shifter"
+    },
+    {
+      "constructor": [
+        {
+          "ModalResonator": {
+            "BaseNote": 60
+          }
+        },
+        {
+          "ModalResonator": {
+            "Spread": 0.30000001192092896
+          }
+        },
+        {
+          "ModalResonator": {
+            "Modes": 8
+          }
+        },
+        {
+          "ModalResonator": {
+            "Decay": 0.6000000238418579
+          }
+        },
+        {
+          "ModalResonator": {
+            "Brightness": 0.5
+          }
+        },
+        {
+          "ModalResonator": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "modal_resonator",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1103101952,
+            1119879168,
+            1114636288
+          ],
+          "choices": [],
+          "name": "Base Note",
+          "response_curve": "Linear",
+          "template": {
+            "ModalResonator": {
+              "BaseNote": 60
+            }
+          },
+          "type_id": "base_note"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Spread",
+          "response_curve": "Linear",
+          "template": {
+            "ModalResonator": {
+              "Spread": 0.30000001192092896
+            }
+          },
+          "type_id": "spread"
+        },
+        {
+          "advertised_range_bits": [
+            1082130432,
+            1098907648,
+            1090519040
+          ],
+          "choices": [],
+          "name": "Modes",
+          "response_curve": "Linear",
+          "template": {
+            "ModalResonator": {
+              "Modes": 8
+            }
+          },
+          "type_id": "modes"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1058642330
+          ],
+          "choices": [],
+          "name": "Decay",
+          "response_curve": "Linear",
+          "template": {
+            "ModalResonator": {
+              "Decay": 0.6000000238418579
+            }
+          },
+          "type_id": "decay"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Brightness",
+          "response_curve": "Linear",
+          "template": {
+            "ModalResonator": {
+              "Brightness": 0.5
+            }
+          },
+          "type_id": "brightness"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "ModalResonator": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "modal_resonator"
+    },
+    {
+      "constructor": [
+        {
+          "BbdDelay": {
+            "Time": 0.30000001192092896
+          }
+        },
+        {
+          "BbdDelay": {
+            "Feedback": 0.5
+          }
+        },
+        {
+          "BbdDelay": {
+            "Tone": 0.5
+          }
+        },
+        {
+          "BbdDelay": {
+            "WowFlutter": 0.30000001192092896
+          }
+        },
+        {
+          "BbdDelay": {
+            "ClockNoise": 0.20000000298023224
+          }
+        },
+        {
+          "BbdDelay": {
+            "Mix": 0.5
+          }
+        }
+      ],
+      "kind": "bbd_delay",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1008981770,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Time",
+          "response_curve": "Logarithmic",
+          "template": {
+            "BbdDelay": {
+              "Time": 0.30000001192092896
+            }
+          },
+          "type_id": "time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1064514355,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Feedback",
+          "response_curve": "Linear",
+          "template": {
+            "BbdDelay": {
+              "Feedback": 0.5
+            }
+          },
+          "type_id": "feedback"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Tone",
+          "response_curve": "Linear",
+          "template": {
+            "BbdDelay": {
+              "Tone": 0.5
+            }
+          },
+          "type_id": "tone"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Wow/Flutter",
+          "response_curve": "Linear",
+          "template": {
+            "BbdDelay": {
+              "WowFlutter": 0.30000001192092896
+            }
+          },
+          "type_id": "wow_flutter"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1045220557
+          ],
+          "choices": [],
+          "name": "Clock Noise",
+          "response_curve": "Linear",
+          "template": {
+            "BbdDelay": {
+              "ClockNoise": 0.20000000298023224
+            }
+          },
+          "type_id": "clock_noise"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "BbdDelay": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "bbd_delay"
+    },
+    {
+      "constructor": [
+        {
+          "ReverseGateReverb": {
+            "WindowTime": 600.0
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Mode": "Reverse"
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Trigger": "Periodic"
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Threshold": -24.0
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "GateTime": 120.0
+          }
+        },
+        {
+          "ReverseGateReverb": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "reverse_gate_reverb",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1120403456,
+            1157234688,
+            1142292480
+          ],
+          "choices": [],
+          "name": "Window",
+          "response_curve": "Linear",
+          "template": {
+            "ReverseGateReverb": {
+              "WindowTime": 600.0
+            }
+          },
+          "type_id": "window"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1073741824,
+            0
+          ],
+          "choices": [
+            "reverse",
+            "gate",
+            "stutter"
+          ],
+          "name": "Mode",
+          "response_curve": "Linear",
+          "template": {
+            "ReverseGateReverb": {
+              "Mode": "Reverse"
+            }
+          },
+          "type_id": "mode"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [
+            "periodic",
+            "threshold"
+          ],
+          "name": "Trigger",
+          "response_curve": "Linear",
+          "template": {
+            "ReverseGateReverb": {
+              "Trigger": "Periodic"
+            }
+          },
+          "type_id": "trigger"
+        },
+        {
+          "advertised_range_bits": [
+            3262119936,
+            0,
+            3250585600
+          ],
+          "choices": [],
+          "name": "Threshold",
+          "response_curve": "Linear",
+          "template": {
+            "ReverseGateReverb": {
+              "Threshold": -24.0
+            }
+          },
+          "type_id": "threshold"
+        },
+        {
+          "advertised_range_bits": [
+            1101004800,
+            1140457472,
+            1123024896
+          ],
+          "choices": [],
+          "name": "Gate Time",
+          "response_curve": "Linear",
+          "template": {
+            "ReverseGateReverb": {
+              "GateTime": 120.0
+            }
+          },
+          "type_id": "gate_time"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "ReverseGateReverb": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "reverse_gate_reverb"
+    },
+    {
+      "constructor": [
+        {
+          "GranularFx": {
+            "BufferTime": 2.0
+          }
+        },
+        {
+          "GranularFx": {
+            "GrainSize": 40.0
+          }
+        },
+        {
+          "GranularFx": {
+            "Density": 0.6000000238418579
+          }
+        },
+        {
+          "GranularFx": {
+            "Position": 0.5
+          }
+        },
+        {
+          "GranularFx": {
+            "PositionSpread": 0.30000001192092896
+          }
+        },
+        {
+          "GranularFx": {
+            "PitchSpread": 0.20000000298023224
+          }
+        },
+        {
+          "GranularFx": {
+            "PanSpread": 0.5
+          }
+        },
+        {
+          "GranularFx": {
+            "Freeze": false
+          }
+        },
+        {
+          "GranularFx": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "granular_fx",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1056964608,
+            1082130432,
+            1073741824
+          ],
+          "choices": [],
+          "name": "Buffer",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "BufferTime": 2.0
+            }
+          },
+          "type_id": "buffer"
+        },
+        {
+          "advertised_range_bits": [
+            1092616192,
+            1123024896,
+            1109393408
+          ],
+          "choices": [],
+          "name": "Grain Size",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "GrainSize": 40.0
+            }
+          },
+          "type_id": "grain_size"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1058642330
+          ],
+          "choices": [],
+          "name": "Density",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "Density": 0.6000000238418579
+            }
+          },
+          "type_id": "density"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Position",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "Position": 0.5
+            }
+          },
+          "type_id": "position"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Pos Spread",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "PositionSpread": 0.30000001192092896
+            }
+          },
+          "type_id": "pos_spread"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1045220557
+          ],
+          "choices": [],
+          "name": "Pitch Spread",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "PitchSpread": 0.20000000298023224
+            }
+          },
+          "type_id": "pitch_spread"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Pan Spread",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "PanSpread": 0.5
+            }
+          },
+          "type_id": "pan_spread"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Freeze",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "Freeze": false
+            }
+          },
+          "type_id": "freeze"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "GranularFx": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "granular_fx"
+    },
+    {
+      "constructor": [
+        {
+          "ShimmerReverb": {
+            "RoomSize": 0.6000000238418579
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "Decay": 0.699999988079071
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "Damping": 0.4000000059604645
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "PreDelay": 0.0
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "PitchSemitones": 12.0
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "ShimmerMix": 0.3499999940395355
+          }
+        },
+        {
+          "ShimmerReverb": {
+            "Mix": 0.4000000059604645
+          }
+        }
+      ],
+      "kind": "shimmer_reverb",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1058642330
+          ],
+          "choices": [],
+          "name": "Room Size",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "RoomSize": 0.6000000238418579
+            }
+          },
+          "type_id": "room_size"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Decay",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "Decay": 0.699999988079071
+            }
+          },
+          "type_id": "decay"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1053609165
+          ],
+          "choices": [],
+          "name": "Damping",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "Damping": 0.4000000059604645
+            }
+          },
+          "type_id": "damping"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1056964608,
+            0
+          ],
+          "choices": [],
+          "name": "Pre-Delay",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "PreDelay": 0.0
+            }
+          },
+          "type_id": "pre_delay"
+        },
+        {
+          "advertised_range_bits": [
+            3242196992,
+            1103101952,
+            1094713344
+          ],
+          "choices": [],
+          "name": "Pitch",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "PitchSemitones": 12.0
+            }
+          },
+          "type_id": "pitch"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1051931443
+          ],
+          "choices": [],
+          "name": "Shimmer",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "ShimmerMix": 0.3499999940395355
+            }
+          },
+          "type_id": "shimmer"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1053609165
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "ShimmerReverb": {
+              "Mix": 0.4000000059604645
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "shimmer_reverb"
+    },
+    {
+      "constructor": [
+        {
+          "Vocoder": {
+            "Order": 0.5
+          }
+        },
+        {
+          "Vocoder": {
+            "WindowSize": 20.0
+          }
+        },
+        {
+          "Vocoder": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "vocoder",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Order",
+          "response_curve": "Linear",
+          "template": {
+            "Vocoder": {
+              "Order": 0.5
+            }
+          },
+          "type_id": "order"
+        },
+        {
+          "advertised_range_bits": [
+            1084227584,
+            1112014848,
+            1101004800
+          ],
+          "choices": [],
+          "name": "Window",
+          "response_curve": "Linear",
+          "template": {
+            "Vocoder": {
+              "WindowSize": 20.0
+            }
+          },
+          "type_id": "window_size"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Vocoder": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "vocoder"
+    },
+    {
+      "constructor": [
+        {
           "MidSide": {
             "Width": 0.5
           }

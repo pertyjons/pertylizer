@@ -24,7 +24,7 @@ fn snapshot(mapper: NativeModuleValues) -> serde_json::Value {
     serde_json::to_value(mapper.finish().unwrap()).unwrap()
 }
 
-fn kinds() -> [ModuleType; 25] {
+fn kinds() -> [ModuleType; 34] {
     [
         ModuleType::Amplifier,
         ModuleType::AudioInput,
@@ -36,6 +36,15 @@ fn kinds() -> [ModuleType; 25] {
         ModuleType::Univibe,
         ModuleType::Flanger,
         ModuleType::EnsembleChorus,
+        ModuleType::TransientShaper,
+        ModuleType::CrossoverSplitter,
+        ModuleType::FrequencyShifter,
+        ModuleType::ModalResonator,
+        ModuleType::BbdDelay,
+        ModuleType::ReverseGateReverb,
+        ModuleType::GranularFx,
+        ModuleType::ShimmerReverb,
+        ModuleType::Vocoder,
         ModuleType::MidSide,
         ModuleType::TiltEq,
         ModuleType::Distortion,
@@ -73,7 +82,19 @@ fn every_frozen_constructor_is_a_valid_native_seed() {
         assert_eq!(snapshot(replay), expected, "{:?}", module.kind());
         count += 1;
     }
-    assert_eq!(count, 25);
+    let kind = ModuleType::BbdDelay;
+    let mut replay = mapper(kind);
+    for seconds in [0.01, 0.3] {
+        let parameter = synth_core::Param::BbdDelay(synth_core::BbdDelayParam::Time(
+            synth_core::Seconds::new(seconds),
+        ));
+        for field in fields(replay.apply(parameter).unwrap()) {
+            assert_eq!(field.origin(), ValueOrigin::AuthoredRequest);
+            assert!(field.refusals().is_empty());
+            assert!(!field.canonicalized(), "{seconds}");
+        }
+    }
+    assert_eq!(count, 34);
 }
 
 #[test]
@@ -367,5 +388,5 @@ fn every_constructor_address_handles_extreme_typed_requests() {
             }
         }
     }
-    assert_eq!(observed, 2030);
+    assert_eq!(observed, 2520);
 }

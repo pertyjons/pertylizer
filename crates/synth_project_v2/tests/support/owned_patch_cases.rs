@@ -1140,6 +1140,33 @@ mod converted_sampler_graph {
             ModuleType::EnsembleChorus => {
                 ModuleHost::Effect(Box::new(synth_modules::effects::EnsembleChorus::new()))
             }
+            ModuleType::TransientShaper => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::TransientShaper::new()))
+            }
+            ModuleType::CrossoverSplitter => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::CrossoverSplitter::new()))
+            }
+            ModuleType::FrequencyShifter => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::FrequencyShifter::new()))
+            }
+            ModuleType::ModalResonator => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::ModalResonator::new()))
+            }
+            ModuleType::BbdDelay => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::BbdDelay::new()))
+            }
+            ModuleType::ReverseGateReverb => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::ReverseGateReverb::new()))
+            }
+            ModuleType::GranularFx => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::GranularFx::new()))
+            }
+            ModuleType::ShimmerReverb => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::ShimmerReverb::new()))
+            }
+            ModuleType::Vocoder => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::Vocoder::new()))
+            }
             ModuleType::MidSide => {
                 ModuleHost::Effect(Box::new(synth_modules::effects::MidSide::new()))
             }

@@ -109,6 +109,15 @@ mod tests {
             NodeDefinition::Univibe(_) => "univibe",
             NodeDefinition::Flanger(_) => "flanger",
             NodeDefinition::EnsembleChorus(_) => "ensemble_chorus",
+            NodeDefinition::TransientShaper(_) => "transient_shaper",
+            NodeDefinition::CrossoverSplitter(_) => "crossover_splitter",
+            NodeDefinition::FrequencyShifter(_) => "frequency_shifter",
+            NodeDefinition::ModalResonator(_) => "modal_resonator",
+            NodeDefinition::BbdDelay(_) => "bbd_delay",
+            NodeDefinition::ReverseGateReverb(_) => "reverse_gate_reverb",
+            NodeDefinition::GranularFx(_) => "granular_fx",
+            NodeDefinition::ShimmerReverb(_) => "shimmer_reverb",
+            NodeDefinition::Vocoder(_) => "vocoder",
             NodeDefinition::MidSide(_) => "mid_side",
             NodeDefinition::TiltEq(_) => "tilt_eq",
             NodeDefinition::Distortion(_) => "distortion",
@@ -207,9 +216,9 @@ mod tests {
             )
             .unwrap(),
         );
-        assert_eq!(definitions.len(), 32);
+        assert_eq!(definitions.len(), 41);
         let names: std::collections::BTreeSet<_> = definitions.iter().map(kind).collect();
-        assert_eq!(names.len(), 32);
+        assert_eq!(names.len(), 41);
         for definition in definitions {
             let node = mint(&mut batch);
             candidate.master.effect_order.push(node);
@@ -246,7 +255,7 @@ mod tests {
     #[test]
     fn captured_authoring_serializes_after_its_asset_bank_is_destroyed() {
         let (document, assets) = fixture();
-        assert_eq!(document.data().master.effects.nodes.len(), 32);
+        assert_eq!(document.data().master.effects.nodes.len(), 41);
         let before = serde_json::to_vec(&document).unwrap();
         drop(assets);
         let after = serde_json::to_vec(&document).unwrap();

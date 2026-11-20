@@ -182,6 +182,8 @@ scalar!(
     synth_core::params::SamplerPlayMode,
     synth_core::params::PlayDirection,
     synth_core::params::DelayMode,
+    synth_core::ReverseGateMode,
+    synth_core::ReverseGateTrigger,
     synth_core::WaveshaperCurve,
     synth_core::params::DistortionMode,
     synth_core::params::FilterMode,
