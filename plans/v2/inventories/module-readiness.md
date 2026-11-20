@@ -24,9 +24,9 @@ when module, catalogue, compiler-host or corpus inputs change.
 ## What the counts mean
 
 The current V1 ModuleType enum and parameter inventory both contain 75 types.
-The converter catalogue contains 26: 22 retained source types and four
-observation types. The other 49 have no corresponding catalogue entry. The
-native NodeDefinition has 25 variants because Script and AudioScript use one
+The converter catalogue contains 27: 23 retained source types and four
+observation types. The other 48 have no corresponding catalogue entry. The
+native NodeDefinition has 26 variants because Script and AudioScript use one
 Script definition with distinct domains. These numbers describe coverage, not
 completion percentages. Effects are included as modules; instrument inserts,
 master and return chains additionally need their own route qualification.
@@ -94,6 +94,7 @@ integrated and tested against those operations.
 | `signal_monitor` | O | Persisted observation intent exists; generic Core Monitor is not proof of this authored node mapping. |
 | `spectrum_analyzer` | O | Persisted observation intent exists; FFT/presentation and production subscription remain separate. |
 | `stereo_output` | B | Level/pan/mute/limiting mapped; dither refused. Graph termination and port restrictions still apply. |
+| `tilt_eq` | B | Added in the 2026-11-20 pilot. The native channel/master bridge renders authored tilt, pivot frequency and mix. Parameter edits require a new plan. V1 reports zero tail frames. Core declares the one-pole decay to −60 dB. |
 | `wavetable_osc` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
 
 The exact admission rules live in the source, not this abbreviated table:
@@ -158,7 +159,6 @@ satisfy the missing model/conversion/mapping contract.
 | `spatial_panner` | Reported unsupported | Absent | D |
 | `spectral_blur` | Reported unsupported | Absent | D |
 | `sub_oscillator` | Reported unsupported | Absent | D |
-| `tilt_eq` | Reported unsupported | Absent | D |
 | `transient_shaper` | Reported unsupported | Absent | D |
 | `turing_machine` | Reported unsupported | Absent | D |
 | `univibe` | Reported unsupported | Absent | D |
@@ -214,7 +214,7 @@ and arrangement behavior; they are not certified by simple module presence.
 5. Prioritize first-project blockers before broad module expansion. Then close
    modulation/effect/Script routes and workflow-specific gaps. Return-bus admission/routing and Reverb are separate
    early mixer gaps; the inspected host refuses nonempty returns or automation
-   before executing the project. The remaining 49 types require individual product
+   before executing the project. The remaining 48 types require individual product
    priority or exclusion decisions, not an automatic rewrite before any GUI work.
 
 This selection changes no phase exit or approval boundary. Concrete recovery
@@ -238,6 +238,5 @@ The [independent read](../reviews/module-readiness-review.txt) and
 remaining blocking defects after the return-bus and parameter prerequisites
 were made explicit. Final low-severity wording/citation corrections received
 author self-audit; they preserve the reviewed unsupported-playback conclusion.
-All 75 Markdown rows match the source snapshot, and inspected source and
-project-file hashes were checked directly. No Rust code, manifest, corpus file
-or runtime behavior was changed.
+At the November 12 audit all 75 Markdown rows matched the source snapshot, and inspected source and
+project-file hashes were checked directly. The November 20 Tilt EQ pilot updates the live matrix above. The linked November 12 snapshot preserves the earlier census.

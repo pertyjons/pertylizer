@@ -170,7 +170,7 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
         NodeDefinition::Compressor(_) => {
             matches!(field, "sidechain_filter" | "compressor settings")
         }
-        NodeDefinition::Sampler(_) => false,
+        NodeDefinition::Sampler(_) | NodeDefinition::TiltEq(_) => false,
         _ => matches!(field, "node kind" | "effect node kind"),
     }
 }

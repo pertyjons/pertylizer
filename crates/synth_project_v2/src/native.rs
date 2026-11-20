@@ -21,7 +21,8 @@ use thiserror::Error;
 pub use values::{
     AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
     ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CurveShape, MsegActiveCount,
-    MsegSegmentSlot, PhaseCycle, QualityFactor, SignedAmplitude, TimeMultiplier,
+    MsegSegmentSlot, PhaseCycle, QualityFactor, SignedAmplitude, TiltCenterFrequency,
+    TimeMultiplier,
 };
 
 // Only explicitly reference-free values can enter the scalar copy helper.
@@ -61,6 +62,7 @@ plain!(
     PhaseCycle,
     QualityFactor,
     SignedAmplitude,
+    TiltCenterFrequency,
     TimeMultiplier
 );
 impl<T: PlainNativeValue, const N: usize> PlainNativeValue for [T; N] {}
@@ -130,6 +132,11 @@ definition!(DelayDefinition {
     high_cut_position: UnitValue,
     tempo_sync: bool,
     sync_division: AuthoredBeatDivision
+});
+definition!(TiltEqDefinition {
+    tilt: BipolarAmount,
+    center_freq: TiltCenterFrequency,
+    mix: UnitValue
 });
 definition!(DistortionDefinition {
     mode: DistortionMode,

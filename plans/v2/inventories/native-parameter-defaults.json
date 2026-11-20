@@ -1,6 +1,6 @@
 {
   "format_version": 1,
-  "scope": "Actual typed V1 constructor defaults for the eighteen retained reference-free modules. MSEG uses explicit live-getter materialization; not a raw-file default/import or audio fidelity certificate.",
+  "scope": "Actual typed V1 constructor defaults for the nineteen retained reference-free modules. MSEG uses explicit live-getter materialization; not a raw-file default/import or audio fidelity certificate.",
   "source": "synth_modules constructor + get_params, with complete MSEG get_param materialization",
   "modules": [
     {
@@ -1187,6 +1187,27 @@
           }
         }
       ]
+    },
+    {
+      "kind": "tilt_eq",
+      "parameters": [
+        {
+          "TiltEq": {
+            "CenterFreq": 800.0
+          }
+        },
+        {
+          "TiltEq": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "TiltEq": {
+            "Tilt": 0.0
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
     },
     {
       "descriptor_default_differences": {},

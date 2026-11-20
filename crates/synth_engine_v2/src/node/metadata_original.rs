@@ -63,6 +63,7 @@ pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor
         IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::PostFaderSend { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::TiltEq { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Distortion { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::HardClipDistortion { .. } => declared.map(NodeDeclaration::descriptor_original),

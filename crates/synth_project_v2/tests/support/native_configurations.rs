@@ -16,6 +16,10 @@ pub fn cases() -> Vec<(&'static str, Value)> {
             json!({"time_scale":0.25,"gain":0.5,"trigger_level":0.625,"initially_frozen":false}),
         ),
         ("spectrum_analyzer", json!({"gain":1.75})),
+        (
+            "tilt_eq",
+            json!({"tilt":-0.625,"center_freq":1234.5,"mix":0.75}),
+        ),
         ("audio_input", json!({"level":0.25})),
         (
             "chorus",

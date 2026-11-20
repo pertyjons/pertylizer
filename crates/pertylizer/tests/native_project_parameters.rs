@@ -15,7 +15,7 @@ use synth_project_v2::{
     identity::NodeId,
 };
 
-const KINDS: [ModuleType; 18] = [
+const KINDS: [ModuleType; 19] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -33,6 +33,7 @@ const KINDS: [ModuleType; 18] = [
     ModuleType::Oscillator,
     ModuleType::Reverb,
     ModuleType::StereoOutput,
+    ModuleType::TiltEq,
     ModuleType::WavetableOsc,
 ];
 fn owner() -> NodeId {
@@ -796,7 +797,7 @@ mod whole_modules {
         json!({"nodes":nodes,"positions":layouts})
     }
     #[test]
-    fn all_eighteen_complete_module_objects_keep_actual_metadata_and_parameters() {
+    fn all_reference_free_module_objects_keep_actual_metadata_and_parameters() {
         let contexts: Vec<_> = KINDS
             .iter()
             .enumerate()
@@ -818,7 +819,7 @@ mod whole_modules {
         }
         let text = serde_json::to_string(&states).unwrap();
         let draft = prepare(&text, &contexts).unwrap();
-        assert_eq!(draft.modules().len(), 18);
+        assert_eq!(draft.modules().len(), KINDS.len());
         for module in draft.modules() {
             let source = states
                 .iter()
@@ -836,8 +837,8 @@ mod whole_modules {
             );
         }
         let actual = materialized(&text, &contexts);
-        assert_eq!(actual["nodes"].as_array().unwrap().len(), 18);
-        assert_eq!(actual["positions"].as_array().unwrap().len(), 18);
+        assert_eq!(actual["nodes"].as_array().unwrap().len(), KINDS.len());
+        assert_eq!(actual["positions"].as_array().unwrap().len(), KINDS.len());
         for (index, state) in states.iter().enumerate() {
             assert_eq!(actual["nodes"][index]["description"], state.description);
             assert_eq!(
@@ -1392,7 +1393,7 @@ mod legacy_module_identities {
         ));
     }
     #[test]
-    fn all_eighteen_actual_value_hosts_use_planned_bindings_and_foreign_contexts_refuse() {
+    fn all_reference_free_value_hosts_use_planned_bindings_and_foreign_contexts_refuse() {
         let owner = owner(6, 9, 100);
         let states: Vec<_> = KINDS
             .iter()
@@ -1408,8 +1409,8 @@ mod legacy_module_identities {
             .admit(&loaded(&bytes, &contexts))
             .unwrap()
             .into_parts();
-        assert_eq!(nodes.len(), 18);
-        assert_eq!(positions.len(), 18);
+        assert_eq!(nodes.len(), KINDS.len());
+        assert_eq!(positions.len(), KINDS.len());
         for (node, position) in nodes.iter().zip(&positions) {
             assert_eq!(node.id, position.node);
             assert!(plan.bindings().any(|b| b.node() == node.id));
@@ -2283,7 +2284,8 @@ mod legacy_effect_settings {
         assert!(SavedEmbeddedPatchSettings::parse(id, Some("{}"), capacity).is_ok());
     }
     #[test]
-    fn all_eighteen_module_ids_partition_once_and_voice_edges_start_after_every_staged_node() {
+    fn all_reference_free_module_ids_partition_once_and_voice_edges_start_after_every_staged_node()
+    {
         let (owner, id) = owner(1);
         let base = owner
             .snapshot()
@@ -2301,8 +2303,8 @@ mod legacy_effect_settings {
         let parts = root.partition_instrument_modules(id).unwrap();
         assert_eq!(parts.instrument(), id);
         assert_eq!(parts.voice().bindings().len(), 11);
-        assert_eq!(parts.effects().bindings().len(), 7);
-        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 18);
+        assert_eq!(parts.effects().bindings().len(), 8);
+        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 19);
         assert_eq!(
             parts.voice().candidate_allocation(),
             root.candidate_allocation()
@@ -2335,7 +2337,7 @@ mod legacy_effect_settings {
                 assert!(root.bindings().any(|b| b.node() == node.id));
             }
         }
-        assert_eq!(nodes.len(), 18);
+        assert_eq!(nodes.len(), KINDS.len());
         use synth_project_v2::authoring::copy::legacy_modules::connections::{
             LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionLimits,
             SavedLegacyConnections,
@@ -2355,11 +2357,11 @@ mod legacy_effect_settings {
             .unwrap();
         assert_eq!(
             topology.candidate_allocation().high_water().as_u64(),
-            base + 19
+            base + 20
         );
         assert_eq!(
             topology.edges()[0].id,
-            synth_project_v2::identity::EdgeId::try_from(base + 19).unwrap()
+            synth_project_v2::identity::EdgeId::try_from(base + 20).unwrap()
         );
         let source = root.qualify(&super::whole_modules::key("osc-1")).unwrap();
         assert!(parts.voice().remap(&source).is_err());
@@ -2380,14 +2382,14 @@ mod legacy_effect_settings {
         );
     }
     #[test]
-    fn seven_actual_effects_match_all_partial_duplicate_and_empty_orders_against_real_chain() {
+    fn actual_effects_match_all_partial_duplicate_and_empty_orders_against_real_chain() {
         let (owner, id) = owner(2);
         let kinds: Vec<_> = KINDS
             .into_iter()
             .filter(ModuleType::is_effect)
             .rev()
             .collect();
-        assert_eq!(kinds.len(), 7);
+        assert_eq!(kinds.len(), 8);
         let states: Vec<_> = kinds
             .iter()
             .map(|kind| declaration(&context(*kind, &format!("{}-1", kind.prefix()), 1), "{}"))
@@ -2406,16 +2408,16 @@ mod legacy_effect_settings {
         }
         let mut cases = 0;
         for length in 0..=4_u32 {
-            for encoded in 0..7_usize.pow(length) {
+            for encoded in 0..kinds.len().pow(length) {
                 let mut rest = encoded;
                 let mut requested = Vec::new();
                 for _ in 0..length {
-                    let mut key = initial[rest % 7].to_string();
+                    let mut key = initial[rest % kinds.len()].to_string();
                     if rest % 2 == 0 {
                         key = key.replace("-1", "-01");
                     }
                     requested.push(key);
-                    rest /= 7;
+                    rest /= kinds.len();
                 }
                 chain.set_slot_order(&initial);
                 let raw = json!({"effect_chain_order":requested}).to_string();
@@ -2451,12 +2453,12 @@ mod legacy_effect_settings {
                     assert_eq!(row.source().as_str(), key);
                     assert!(converted.order().contains(&row.node()));
                 }
-                assert_eq!(converted.order().len(), 7);
+                assert_eq!(converted.order().len(), kinds.len());
                 cases += 1;
             }
         }
-        println!("legacy_effect_order cases={cases} kinds=7");
-        assert_eq!(cases, 2801);
+        println!("legacy_effect_order cases={cases} kinds={}", kinds.len());
+        assert_eq!(cases, 4681);
     }
     #[test]
     fn partial_order_keeps_arrival_intent_full_order_ignores_arrival_and_bad_references_refuse() {
@@ -3953,7 +3955,7 @@ mod bound_sampler_modules {
         )
     }
     #[test]
-    fn mixed_eighteen_native_and_two_sampler_modules_keep_complete_headers_values_and_fresh_ids() {
+    fn mixed_native_and_two_sampler_modules_keep_complete_headers_values_and_fresh_ids() {
         let owner = super::saved_sampler::destination();
         let kinds: Vec<_> = KINDS
             .iter()
@@ -3965,7 +3967,7 @@ mod bound_sampler_modules {
         let ctx = contexts(&plan);
         assert!(plan.prepare_modules(&ctx).is_err());
         let draft = batch(&plan, &owner, &ctx).unwrap();
-        assert_eq!(draft.modules().len(), 20);
+        assert_eq!(draft.modules().len(), 21);
         let raw = serde_json::to_string(&source).unwrap();
         let effective = loaded(&raw, &ctx);
         for module in draft.modules() {
@@ -4004,7 +4006,7 @@ mod bound_sampler_modules {
         draft.check_destination(&owner).unwrap();
         let admitted = draft.admit(&effective).unwrap();
         admitted.check_source(&plan).unwrap();
-        assert_eq!(admitted.modules().len(), 20);
+        assert_eq!(admitted.modules().len(), 21);
         for module in admitted.modules() {
             assert_eq!(
                 module.native_parameters().is_some(),

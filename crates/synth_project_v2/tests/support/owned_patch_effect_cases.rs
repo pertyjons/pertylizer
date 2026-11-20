@@ -7,6 +7,83 @@ use synth_engine_v2::ir::{IrNodeKind, PortId};
 fn effect(kind: ModuleType, ordinal: u16, parameters: serde_json::Value) -> serde_json::Value {
     json!({"id":format!("{}-{ordinal}",kind.prefix()),"type":kind,"position":{"x":0.0,"y":0.0},"description":"Same name","parameters":parameters})
 }
+#[test]
+fn imported_tilt_edit_survives_native_reopen_and_matches_the_real_effect() {
+    use synth_project_v2::{
+        authoring::operations::{
+            AtomicEdit, GraphTarget, NativeNodeFactory, NodeTarget, ProjectOperation,
+        },
+        format::{DecodedEnvelope, FormatReadLimits, PublicationId, encode_envelope},
+    };
+    let mut fx = effect(
+        ModuleType::TiltEq,
+        1,
+        json!({"tilt":-0.75,"center_freq":1250.0,"mix":0.625}),
+    );
+    let mut source = source(vec![], vec![fx.clone()]);
+    source.modules[4]["parameters"]["pan"] = json!(0.25);
+    source.instrument_mix["pan"] = json!(-0.375);
+    let mut bypassed = source.clone();
+    bypassed.global["master_effects"] = json!([]);
+    let dry = audio(&bypassed, MixPolicy::FloatHeadroom, 8192);
+    assert!(
+        dry.as_chunks::<2>()
+            .0
+            .iter()
+            .any(|[l, r]| *l != 0.0 && *r != 0.0 && l != r)
+    );
+    let snapshot = captured_dsp_source(&source);
+    let before_edit = audio(&source, MixPolicy::FloatHeadroom, 8192);
+    let mut service = super::application::service_from_candidate(
+        snapshot.document().candidate(),
+        snapshot.assets().clone(),
+    );
+    let before = service.read();
+    let graph = &before.snapshot().document().data().master.effects;
+    let node = &graph.nodes[0];
+    let NodeDefinition::TiltEq(mut eq) = node.definition.clone() else {
+        panic!("imported Tilt EQ")
+    };
+    assert_eq!(eq.tilt.as_bipolar().as_f32(), -0.75);
+    assert_eq!(eq.center_freq.as_hertz().as_f32(), 1250.0);
+    assert_eq!(eq.mix.as_normalized().as_f32(), 0.625);
+    eq.tilt = 0.375.try_into().unwrap();
+    let result = service
+        .execute(
+            before.snapshot().revision().expected(),
+            AtomicEdit::single(ProjectOperation::SetNodeConfiguration {
+                graph: GraphTarget::Existing(graph.id),
+                node: NodeTarget::Existing(node.id),
+                configuration: NativeNodeFactory::TiltEq(eq),
+            }),
+        )
+        .unwrap();
+    assert_eq!(
+        result.operation().effect(),
+        synth_project_v2::authoring::operations::OperationEffect::Complete
+    );
+    assert!(result.scheduling_failure().is_none());
+    let after = service.read();
+    let snapshot = after.snapshot();
+    let text = encode_envelope(
+        snapshot.document(),
+        snapshot.assets(),
+        PublicationId::from([9; 32]),
+        FormatReadLimits::DEFAULT,
+    )
+    .unwrap();
+    let doc = DecodedEnvelope::decode(&text, FormatReadLimits::DEFAULT)
+        .unwrap()
+        .validate(snapshot.assets())
+        .unwrap();
+    assert_eq!(&doc, snapshot.document());
+    let reopened = capture(doc.candidate(), snapshot.assets().clone());
+    fx["parameters"]["tilt"] = json!(0.375);
+    let out = render(&compile(&reopened, MixPolicy::FloatHeadroom), 8192);
+    different(&before_edit, &out);
+    same(&out, &v1_chain(&dry, &[fx], true), "reopened Tilt EQ");
+}
+
 fn distortion() -> serde_json::Value {
     effect(
         ModuleType::Distortion,
@@ -131,7 +208,16 @@ fn same(actual: &[f32], expected: &[f32], context: &str) {
 }
 #[test]
 fn actual_saved_channel_and_master_effects_match_real_v1_processing_in_both_policies() {
-    for fx in [distortion(), delay(), compressor()] {
+    for fx in [
+        distortion(),
+        delay(),
+        compressor(),
+        effect(
+            ModuleType::TiltEq,
+            1,
+            json!({"tilt":-0.625,"center_freq":1234.5,"mix":0.75}),
+        ),
+    ] {
         for is_master in [false, true] {
             let channel = if is_master { vec![] } else { vec![fx.clone()] };
             let master = if is_master { vec![fx.clone()] } else { vec![] };

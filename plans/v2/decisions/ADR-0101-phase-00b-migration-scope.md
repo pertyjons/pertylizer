@@ -6,7 +6,7 @@
 | Status | Accepted |
 | Phase | 0B/10A/10D/10E/11/12 |
 | Created | 2026-10-21 |
-| Last reviewed | 2026-10-21 |
+| Last reviewed | 2026-11-20 |
 | Related | 0B-07–26; ADR-0013/0014/0016/0017/0018/0034/0035 |
 | Supersedes | — |
 | Superseded by | — |
@@ -29,7 +29,7 @@ source/fixture evidence, not executed V2 migration or hardware qualification.
 
 ## Options
 
-Require every V1 implementation, or retain useful capabilities with explicit replacement/refusal. Select the maintainer-approved 22/4/49 scope and named simplifications.
+Require every V1 implementation, or retain useful capabilities with explicit replacement/refusal. The initial decision selected the maintainer-approved 22/4/49 scope and named simplifications.
 
 ## Decision
 
@@ -40,8 +40,9 @@ accepted migration plan, never implemented migration. Preserve retained behavior
 replace architecture only within those approvals. Keep all six synth_core macros
 public unless a later specific approval permits internalization.
 
-The initial catalog retains exactly the 22 musical module capabilities and four
-observation replacements selected in 0B-07. All other 49 module types are Defer,
+The original 0B-07 selection retained 22 musical capabilities and four observation replacements.
+The [2026-11-20 Tilt EQ amendment](../phase-00b-decisions.md#tilt-eq-scope-amendment)
+adds one musical capability. The 48 remaining module types are Defer,
 with 10A native declaration/preparation and 10D conversion as their first possible
 reintroduction consumers; they remain refused until those consumers qualify them.
 Catalog content using excluded capabilities is deferred under that same scope;

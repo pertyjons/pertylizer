@@ -1325,6 +1325,53 @@ pub(super) fn lower_insert(
             )?;
             Some(IrNodeKind::Compressor { settings })
         }
+        ModuleType::TiltEq => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["tilt", "center_freq", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let authored = |key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
+                let selected = v1_value(module, &declarations, key, &parameter, diagnostics)?;
+                if let SavedFloat::Value(saved) = float(module, key)
+                    && saved != selected
+                {
+                    diagnostics.push(LoweringDiagnostic::refused(
+                        parameter(key),
+                        LoweringReason::UnsupportedParameterValue {
+                            value: format!(
+                                "Tilt EQ {key} {saved} exceeds its range; V1 would use {selected}"
+                            ),
+                        },
+                    ));
+                    return None;
+                }
+                Some(selected)
+            };
+            let tilt = authored("tilt", diagnostics)?;
+            let center = authored("center_freq", diagnostics)?;
+            Some(IrNodeKind::TiltEq {
+                tilt: quantity(
+                    synth_engine_v2::controller::BipolarLevel::new(tilt),
+                    parameter("tilt"),
+                    diagnostics,
+                )?,
+                center: quantity(
+                    CutoffFrequency::new(center),
+                    parameter("center_freq"),
+                    diagnostics,
+                )?,
+                mix: quantity(
+                    NormalizedLevel::new(authored("mix", diagnostics)?),
+                    parameter("mix"),
+                    diagnostics,
+                )?,
+            })
+        }
         ModuleType::Distortion => {
             // `bit_depth` is read by V1's bitcrush mode alone; consumed so a non-finite one
             // is still refused, and inert under the one mode carried.

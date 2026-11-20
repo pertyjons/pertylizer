@@ -1434,6 +1434,8 @@ pub enum NodeKindId {
     SoftClip,
     /// V1's output clamp as an explicit sink policy (`SOUND-INV-032`).
     HardClamp,
+    /// Stereo tilt equalizer.
+    TiltEq,
     /// V1's distortion insert, soft-clip mode (`P08-S003`, `SOUND-INV-033`).
     Distortion,
     /// Fixed V1 HardClipDistortion processing law.
@@ -2428,7 +2430,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 48] = [
+static DECLARED: [&NodeDeclaration; 49] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2456,6 +2458,7 @@ static DECLARED: [&NodeDeclaration; 48] = [
     &POST_FADER_SEND,
     &SOFT_CLIP,
     &HARD_CLAMP,
+    &TILT_EQ,
     &DISTORTION,
     &HARD_CLIP_DISTORTION,
     &TUBE_DISTORTION,
@@ -2860,6 +2863,55 @@ pub(crate) static SOFT_CLIP: NodeDeclaration = NodeDeclaration {
     timing: stateless_timing,
     prepared_bytes: 0,
     state_bytes: 0,
+};
+
+fn tilt_coefficient(center: CutoffFrequency, rate: SampleRate) -> f32 {
+    let omega = (center.as_f32() * std::f32::consts::TAU / rate.as_f32()).min(0.99);
+    omega / (1.0 + omega)
+}
+
+fn prepare_tilteq(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::TiltEq { tilt, center, mix } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::TiltEq {
+        low_gain: 1.0 - tilt.as_f32(),
+        high_gain: 1.0 + tilt.as_f32(),
+        coefficient: tilt_coefficient(center, ctx.rate),
+        mix,
+    })
+}
+
+fn timing_tilteq(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::TiltEq { center, .. } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    NodeTiming {
+        latency: FrameCount::ZERO,
+        tail: Some(FrameCount::new(one_pole_decay_frames(
+            1.0 - f64::from(tilt_coefficient(center, rate)),
+        ))),
+        history: FrameCount::ZERO,
+    }
+}
+
+static TILT_EQ: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::TiltEq,
+    name: "tilt_eq",
+    kernel: kernels::TILT_EQ,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_tilteq,
+    timing: timing_tilteq,
+    prepared_bytes: size_of::<(f32, f32, f32, NormalizedLevel)>() as u64,
+    state_bytes: size_of::<[f32; 2]>() as u64,
 };
 
 /// V1's output clamp, declared once — `P08-S002`, `SOUND-INV-032`.
@@ -3594,6 +3646,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Send { .. } => Some(&SEND),
         IrNodeKind::PostFaderSend { .. } => Some(&POST_FADER_SEND),
         IrNodeKind::SoftClip => Some(&SOFT_CLIP),
+        IrNodeKind::TiltEq { .. } => Some(&TILT_EQ),
         IrNodeKind::HardClamp => Some(&HARD_CLAMP),
         IrNodeKind::Distortion { .. } => Some(&DISTORTION),
         IrNodeKind::HardClipDistortion { .. } => Some(&HARD_CLIP_DISTORTION),
@@ -3677,6 +3730,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::PostFaderSend { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::TiltEq { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Distortion { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::HardClipDistortion { .. } => declared.map(NodeDeclaration::descriptor),
@@ -3952,6 +4006,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Distortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::HardClipDistortion { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -4064,6 +4119,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Distortion { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::HardClipDistortion { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -4408,7 +4464,8 @@ mod tests {
                 | IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. } => None,
-                IrNodeKind::Distortion { .. }
+                IrNodeKind::TiltEq { .. }
+                | IrNodeKind::Distortion { .. }
                 | IrNodeKind::HardClipDistortion { .. }
                 | IrNodeKind::TubeDistortion { .. }
                 | IrNodeKind::FoldbackDistortion { .. }
@@ -4559,6 +4616,11 @@ mod tests {
             },
             IrNodeKind::SoftClip,
             IrNodeKind::HardClamp,
+            IrNodeKind::TiltEq {
+                tilt: crate::controller::BipolarLevel::ZERO,
+                center: CutoffFrequency::new(800.0).expect("positive"),
+                mix: NormalizedLevel::FULL,
+            },
             IrNodeKind::Distortion {
                 drive: NormalizedLevel::ZERO,
                 tone: NormalizedLevel::FULL,
@@ -4924,6 +4986,7 @@ mod tests {
                         PreparedNode::PostFaderSend { .. }
                     )
                     | (IrNodeKind::SoftClip, PreparedNode::SoftClip)
+                    | (IrNodeKind::TiltEq { .. }, PreparedNode::TiltEq { .. })
                     | (IrNodeKind::HardClamp, PreparedNode::HardClamp)
                     | (
                         IrNodeKind::Distortion { .. },
@@ -5024,6 +5087,7 @@ mod tests {
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. }
                 | IrNodeKind::Lfo { .. }
+                | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }
                 | IrNodeKind::HardClipDistortion { .. }
                 | IrNodeKind::TubeDistortion { .. }
@@ -5075,6 +5139,7 @@ mod tests {
                         | IrNodeKind::PostFaderSend { .. }
                         | IrNodeKind::SoftClip
                         | IrNodeKind::HardClamp
+                        | IrNodeKind::TiltEq { .. }
                         | IrNodeKind::Distortion { .. }
                         | IrNodeKind::HardClipDistortion { .. }
                         | IrNodeKind::TubeDistortion { .. }

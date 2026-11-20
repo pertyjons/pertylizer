@@ -491,6 +491,15 @@ pub enum IrNodeKind {
         /// The dry/wet mix, `0` dry through `1` wet.
         mix: NormalizedLevel,
     },
+    /// Stereo spectral tilt around the authored pivot frequency.
+    TiltEq {
+        /// Negative darkens and positive brightens the input.
+        tilt: crate::controller::BipolarLevel,
+        /// Pivot of the one-pole split.
+        center: CutoffFrequency,
+        /// Dry/wet proportion.
+        mix: NormalizedLevel,
+    },
     /// V1 HardClipDistortion with its own fixed processing law.
     HardClipDistortion {
         /// The drive, `0` clean through `1` at `51×` gain.

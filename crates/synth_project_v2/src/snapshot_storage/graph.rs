@@ -51,6 +51,7 @@ impl HeapBacking for NodeDefinition {
             Self::Chorus(v0) => v0.heap_backing(),
             Self::Compressor(v0) => v0.heap_backing(),
             Self::Delay(v0) => v0.heap_backing(),
+            Self::TiltEq(v0) => v0.heap_backing(),
             Self::Distortion(v0) => v0.heap_backing(),
             Self::Envelope(v0) => v0.heap_backing(),
             Self::Eq(v0) => v0.heap_backing(),

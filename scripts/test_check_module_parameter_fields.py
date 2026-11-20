@@ -140,7 +140,7 @@ class ParameterFieldControls(unittest.TestCase):
 
     def test_accepted_scope_row_count_must_match_its_members(self):
         text = (check.ROOT / 'plans/v2/phase-00b-decisions.md').read_text()
-        text = text.replace('| Migrate capability (22) |', '| Migrate capability (23) |')
+        text = text.replace('| Migrate capability (', '| Migrate capability (999')
         with self.assertRaisesRegex(ValueError, 'scope row count differs'):
             check.approved_dispositions(text)
 

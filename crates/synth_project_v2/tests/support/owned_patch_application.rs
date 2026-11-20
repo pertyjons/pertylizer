@@ -149,7 +149,7 @@ fn service() -> ApplicationService<NativeProgram> {
     data.patterns[0].notes[0].duration = Some(TickSpan::new(960));
     service_from_candidate(data, assets)
 }
-fn service_from_candidate(
+pub(super) fn service_from_candidate(
     data: synth_project_v2::document::ProjectCandidate,
     assets: synth_project_v2::assets::CanonicalAssets,
 ) -> ApplicationService<NativeProgram> {

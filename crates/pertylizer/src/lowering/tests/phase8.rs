@@ -1061,6 +1061,47 @@ fn an_insert_order_that_does_not_describe_the_effects_exactly_once_is_refused_by
     }
 }
 
+#[test]
+fn saved_master_tilt_eq_matches_v1_and_refuses_pivot_clamping() {
+    let saved = [instrument_with(0, 1.0)];
+    let song = four_note_song();
+    let dry = render(&saved, &song, &unity_master(), OutputPolicy::Headroom);
+    assert!(dry.is_audible());
+    let mut fx = module("teq-1", ModuleType::TiltEq);
+    fx.parameters
+        .insert("tilt".into(), ParamValue::Float(-0.625));
+    fx.parameters.insert("mix".into(), ParamValue::Float(0.25));
+    for center in [12.0, 100.0, 1234.5, 8000.0, 20000.0] {
+        fx.parameters
+            .insert("center_freq".into(), ParamValue::Float(center));
+        let mut global = unity_master();
+        global.master_effects = vec![fx.clone()];
+        let actual = render(&saved, &song, &global, OutputPolicy::Headroom);
+        if !(100.0..=8000.0).contains(&center) {
+            assert!(actual.diagnostics.iter().any(|d| d.severity()==Severity::Refused && matches!(d.subject(),ProjectSubject::MasterParameter{parameter,..} if parameter=="center_freq")));
+            continue;
+        }
+        assert!(actual.is_audible(), "{:?}", actual.diagnostics);
+        let (mut effect, descriptor) =
+            crate::module_factory::create_effect(ModuleType::TiltEq).unwrap();
+        for (key, value) in &fx.parameters {
+            effect.set_param(value.to_param(descriptor.find_parameter(key).unwrap()));
+        }
+        let mut expected = vec![0.0; dry.samples.len()];
+        effect.process(
+            &dry.samples,
+            &mut expected,
+            &synth_core::ProcessContext {
+                sample_rate: synth_core::SampleRate::DVD_QUALITY,
+                samples: synth_core::SampleCount::new(dry.samples.len() / 2),
+                ..Default::default()
+            },
+        );
+        assert_ne!(actual.samples, dry.samples);
+        assert_eq!(actual.samples, expected);
+    }
+}
+
 /// A mode V2 has not carried — a distortion type other than soft clip, a delay mode other
 /// than mono, a tempo-synced time — is refused naming the parameter.
 #[test]

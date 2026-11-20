@@ -117,6 +117,10 @@ pub fn convert_native_parameters(
             "delay",
             json!({"mode": null, "time_left": null, "time_right": null, "feedback": null, "mix": null, "high_cut_position": null, "tempo_sync": null, "sync_division": null}),
         ),
+        ModuleType::TiltEq => (
+            "tilt_eq",
+            json!({"tilt":null,"center_freq":null,"mix":null}),
+        ),
         ModuleType::Distortion => (
             "distortion",
             json!({"mode": null, "drive": null, "tone": null, "mix": null, "bit_depth": null}),
@@ -493,6 +497,16 @@ pub(crate) fn native_parameter_assignment(
             "/sync_division".to_owned(),
             encoded(owner, "/sync_division", value)?,
         ),
+        (ModuleType::TiltEq, Param::TiltEq(TiltEqParam::Tilt(value))) => {
+            ("/tilt".to_owned(), encoded(owner, "/tilt", value)?)
+        }
+        (ModuleType::TiltEq, Param::TiltEq(TiltEqParam::CenterFreq(value))) => (
+            "/center_freq".to_owned(),
+            encoded(owner, "/center_freq", value)?,
+        ),
+        (ModuleType::TiltEq, Param::TiltEq(TiltEqParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
         (ModuleType::Distortion, Param::Distortion(DistortionParam::Mode(value))) => {
             ("/mode".to_owned(), encoded(owner, "/mode", value)?)
         }

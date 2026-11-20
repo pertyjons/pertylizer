@@ -176,6 +176,9 @@ impl ModuleValues {
 fn normalize(kind: ModuleType, parameter: Param) -> Param {
     use synth_core::{Cents, Gain, Hertz, Milliseconds, NormalizedValue, Octaves, Seconds};
     match parameter {
+        Param::TiltEq(TiltEqParam::CenterFreq(value)) => Param::TiltEq(TiltEqParam::CenterFreq(
+            Hertz::new(value.as_f32().clamp(100.0, 8000.0)),
+        )),
         Param::Sampler(SamplerParam::Level(level)) => Param::Sampler(SamplerParam::Level(
             Gain::new(level.as_f32().clamp(0.0, 1.0)),
         )),

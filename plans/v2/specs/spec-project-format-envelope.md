@@ -57,7 +57,10 @@ rejection. Recovery cache qualification remains separate from this envelope.
    encoding a 256-bit OS-random file-publication identity. It is required and
    is not an authored entity, timestamp or ordering counter. Native version 2
    explicitly refuses without conversion. Document is the closed canonical
-   10A schema, not an arbitrary object bag. Assets is an array sorted by ID.
+   10A schema. On 2026-11-20 the maintainer approved adding the `tilt_eq` node
+   variant within version 3. Its required fields are `tilt`, `center_freq` (Hz)
+   and `mix`. Earlier readers reject this unknown variant. Existing node encodings
+   keep their meaning. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly
    optional, non-finite/out-of-domain numbers and unknown versions before document
    decode. Optional fields are explicit in their owning schema, never implicit

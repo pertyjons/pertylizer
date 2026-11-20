@@ -416,6 +416,7 @@ fn validate_node_context(node: &ModGridNode) -> Result<(), ModGridDataError> {
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
             | NodeDefinition::Delay(_)
+            | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
             | NodeDefinition::Envelope(_)
             | NodeDefinition::Eq(_)

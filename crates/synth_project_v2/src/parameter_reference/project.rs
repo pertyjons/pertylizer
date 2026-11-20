@@ -200,6 +200,7 @@ fn script_definition(definition: &NodeDefinition) -> Option<&crate::scripts::Scr
         | NodeDefinition::Chorus(_)
         | NodeDefinition::Compressor(_)
         | NodeDefinition::Delay(_)
+        | NodeDefinition::TiltEq(_)
         | NodeDefinition::Distortion(_)
         | NodeDefinition::Envelope(_)
         | NodeDefinition::Eq(_)

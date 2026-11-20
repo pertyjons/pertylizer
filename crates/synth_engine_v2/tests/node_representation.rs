@@ -327,7 +327,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 40] = [
+    const DECLARED: [(&str, &str); 41] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -341,6 +341,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Send { .. }", "SEND"),
         ("PostFaderSend { .. }", "POST_FADER_SEND"),
         ("SoftClip", "SOFT_CLIP"),
+        ("TiltEq { .. }", "TILT_EQ"),
         ("HardClamp", "HARD_CLAMP"),
         ("Distortion { .. }", "DISTORTION"),
         ("HardClipDistortion { .. }", "HARD_CLIP_DISTORTION"),
@@ -570,6 +571,11 @@ fn discovery_and_validation_describe_the_same_ports() {
                 level: Amplitude::UNITY,
             },
             NodeKindId::SoftClip => IrNodeKind::SoftClip,
+            NodeKindId::TiltEq => IrNodeKind::TiltEq {
+                tilt: synth_engine_v2::controller::BipolarLevel::ZERO,
+                center: synth_engine_v2::quantities::CutoffFrequency::new(800.0).unwrap(),
+                mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+            },
             NodeKindId::HardClamp => IrNodeKind::HardClamp,
             NodeKindId::Distortion => IrNodeKind::Distortion {
                 drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
@@ -675,7 +681,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        48,
+        49,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

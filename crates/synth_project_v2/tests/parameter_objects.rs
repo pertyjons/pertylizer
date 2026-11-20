@@ -176,6 +176,7 @@ fn missing_empty_and_wrong_shaped_objects_have_distinct_default_policies() {
         ModuleType::Oscillator,
         ModuleType::Reverb,
         ModuleType::StereoOutput,
+        ModuleType::TiltEq,
         ModuleType::WavetableOsc,
     ] {
         let input = source_document(Some("{}"));
@@ -202,6 +203,42 @@ fn missing_empty_and_wrong_shaped_objects_have_distinct_default_policies() {
         );
     }
 }
+#[test]
+fn out_of_range_tilt_pivot_reports_the_v1_setter_repair() {
+    for (requested, selected) in [(25_f32, 100_f32), (1234.5, 1234.5), (10000.0, 8000.0)] {
+        let input = source_document(Some(&format!(r#"{{"center_freq":{requested}}}"#)));
+        let (document, trace) = prepare(ModuleType::TiltEq, input.clone());
+        assert_eq!(native(&document)["tilt_eq"]["center_freq"], selected);
+        let report = build_report(input, &document, trace);
+        let repairs: Vec<_> = report
+            .entries()
+            .filter(|row| row.path().as_str() == "/module/parameters/center_freq")
+            .filter_map(|row| match row.action() {
+                ReportAction::Normalized {
+                    reason: Normalization::SourceSetter,
+                    evidence: Some(numbers),
+                    ..
+                } => Some(numbers.clone()),
+                _ => None,
+            })
+            .collect();
+        if requested == selected {
+            assert!(repairs.is_empty());
+        } else {
+            let [numbers] = repairs.as_slice() else {
+                panic!("expected one pivot repair")
+            };
+            use synth_project_v2::conversion::report::DiagnosticNumber;
+            for (actual, value) in [(&numbers.before, requested), (&numbers.after, selected)] {
+                assert_eq!(
+                    serde_json::to_value(actual).unwrap(),
+                    serde_json::to_value(DiagnosticNumber::from_binary32(value)).unwrap()
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn malformed_leaf_restores_constructor_and_alias_targets_after_edits() {
     let source = source_document(Some(r#"{"TIME_LEFT":0.75,"time":null}"#));

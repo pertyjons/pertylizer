@@ -165,6 +165,7 @@ pub(super) fn node_definition(
             NodeDefinition::Compressor(definition.copy_authoring())
         }
         NodeDefinition::Delay(definition) => NodeDefinition::Delay(definition.copy_authoring()),
+        NodeDefinition::TiltEq(definition) => NodeDefinition::TiltEq(definition.copy_authoring()),
         NodeDefinition::Distortion(definition) => {
             NodeDefinition::Distortion(definition.copy_authoring())
         }

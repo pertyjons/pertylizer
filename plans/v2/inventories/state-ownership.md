@@ -625,7 +625,7 @@ No historical pending-approval phrase reinstates a permission requirement.
   needs source-leaf evidence. A catalog count, section match or green round trip
   of a hand-built fixture cannot establish this exit criterion.
 
-The 22 retained musical kinds have 21 NodeDefinition variants because Control and
+At the original audit the 22 retained musical kinds had 21 NodeDefinition variants because Control and
 Audio Script share one tagged definition. That is a shape census only. Approved
 module dispositions in [capabilities](capabilities.md) still govern every deferred
 kind; it is wrong either to revive all V1 modules or to omit a retained setting on
@@ -690,7 +690,7 @@ the source census. These are different units of coverage, not competing totals.
 The map covers patch, master and return-effect module locations under the same
 accepted 0B-07 capability dispositions.
 
-The 242 keys across the 22 retained kinds name actual canonical NodeDefinition
+After the Tilt EQ amendment, the 245 keys across the 23 retained kinds name actual canonical NodeDefinition
 field addresses relative to the selected NodeDefinition payload; the source
 chain-to-canonical graph partition remains conversion work. The two Script kinds
 share one variant and the generated default-module schema lists no descriptor
@@ -721,7 +721,7 @@ slots demonstrates that their checked canonical role order supplies the selector
 Mutation controls exercise both source coverage and real target-shape failures.
 These controls run through the fast documentation gate and the Project Rust tests.
 
-The 49 deferred types retain named whole-capability conversion refusal; this
+The 48 deferred types retain named whole-capability conversion refusal; this
 strict development map neither removes their source fixtures nor implements
 product conversion. The separate product importer follows ADR-0102.
 The four observation replacements now have native authored definitions and real

@@ -23,6 +23,33 @@ scalar_unit!(
     |v: f32| v >= 0.0,
     true
 );
+/// Authored pivot of the Tilt EQ in hertz.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct TiltCenterFrequency(synth_core::Hertz);
+crate::snapshot_storage::scalar!(TiltCenterFrequency);
+impl TiltCenterFrequency {
+    pub const fn as_hertz(self) -> synth_core::Hertz {
+        self.0
+    }
+}
+impl TryFrom<synth_core::Hertz> for TiltCenterFrequency {
+    type Error = ValueError;
+    fn try_from(value: synth_core::Hertz) -> Result<Self, Self::Error> {
+        if (100.0..=8000.0).contains(&value.as_f32()) {
+            Ok(Self(value))
+        } else {
+            Err(ValueError::Range)
+        }
+    }
+}
+impl<'de> Deserialize<'de> for TiltCenterFrequency {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = bounded_scalar(deserializer, b"100", b"8000")?;
+        Self::try_from(synth_core::Hertz::new(value)).map_err(de::Error::custom)
+    }
+}
 scalar_unit!(AuthoredDecibels, Decibels, as_decibels, |_: f32| true, true);
 scalar_unit!(SignedAmplitude, Gain, as_gain, |_: f32| true, true);
 scalar_unit!(
@@ -129,17 +156,25 @@ impl TryFrom<f32> for ContinuousBitDepth {
 }
 impl<'de> Deserialize<'de> for ContinuousBitDepth {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        use std::cmp::Ordering;
-        let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
-        let text = raw.get().trim();
-        if super::decimal::compare_integer(text, b"1").map_err(de::Error::custom)? == Ordering::Less
-            || super::decimal::compare_integer(text, b"16").map_err(de::Error::custom)?
-                == Ordering::Greater
-        {
-            return Err(de::Error::custom(ValueError::Range));
-        }
-        Self::try_from(parse_scalar(text).map_err(de::Error::custom)?).map_err(de::Error::custom)
+        Self::try_from(bounded_scalar(deserializer, b"1", b"16")?).map_err(de::Error::custom)
     }
+}
+
+fn bounded_scalar<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    lower: &[u8],
+    upper: &[u8],
+) -> Result<f32, D::Error> {
+    use std::cmp::Ordering;
+    let raw = Box::<serde_json::value::RawValue>::deserialize(deserializer)?;
+    let text = raw.get().trim();
+    if super::decimal::compare_integer(text, lower).map_err(de::Error::custom)? == Ordering::Less
+        || super::decimal::compare_integer(text, upper).map_err(de::Error::custom)?
+            == Ordering::Greater
+    {
+        return Err(de::Error::custom(ValueError::Range));
+    }
+    parse_scalar(text).map_err(de::Error::custom)
 }
 
 macro_rules! checked_integer {

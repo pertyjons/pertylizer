@@ -24,13 +24,14 @@ fn snapshot(mapper: NativeModuleValues) -> serde_json::Value {
     serde_json::to_value(mapper.finish().unwrap()).unwrap()
 }
 
-fn kinds() -> [ModuleType; 18] {
+fn kinds() -> [ModuleType; 19] {
     [
         ModuleType::Amplifier,
         ModuleType::AudioInput,
         ModuleType::Chorus,
         ModuleType::Compressor,
         ModuleType::Delay,
+        ModuleType::TiltEq,
         ModuleType::Distortion,
         ModuleType::Envelope,
         ModuleType::Eq,
@@ -66,7 +67,7 @@ fn every_frozen_constructor_is_a_valid_native_seed() {
         assert_eq!(snapshot(replay), expected, "{:?}", module.kind());
         count += 1;
     }
-    assert_eq!(count, 18);
+    assert_eq!(count, 19);
 }
 
 #[test]
@@ -360,5 +361,5 @@ fn every_constructor_address_handles_extreme_typed_requests() {
             }
         }
     }
-    assert_eq!(observed, 1680);
+    assert_eq!(observed, 1710);
 }

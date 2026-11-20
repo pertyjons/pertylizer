@@ -172,6 +172,8 @@ pub const POST_FADER_SEND: Kernel = Kernel(post_fader_send);
 pub const SOFT_CLIP: Kernel = Kernel(soft_clip);
 /// V1's output clamp's kernel (`SOUND-INV-032`).
 pub const HARD_CLAMP: Kernel = Kernel(hard_clamp);
+/// Stereo tilt equalizer.
+pub const TILT_EQ: Kernel = Kernel(tilt_eq);
 /// V1's distortion insert, soft-clip mode (`SOUND-INV-033`).
 pub const DISTORTION: Kernel = Kernel(distortion);
 /// Fixed V1 HardClipDistortion kernel.
@@ -414,6 +416,17 @@ pub enum PreparedNode {
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
+    /// Stereo Tilt EQ coefficients at the admitted sample rate.
+    TiltEq {
+        /// Gain below the pivot.
+        low_gain: f32,
+        /// Gain above the pivot.
+        high_gain: f32,
+        /// One-pole update coefficient.
+        coefficient: f32,
+        /// Dry/wet mix.
+        mix: NormalizedLevel,
+    },
     /// Prepared fixed V1 HardClipDistortion law.
     HardClipDistortion {
         /// The authored drive, the base its slot starts from.
@@ -613,6 +626,8 @@ pub enum NodeState {
         /// Whether the mute was held at the end of the last quantum.
         muted: bool,
     },
+    /// Tilt EQ low-pass memory, independently for each side.
+    TiltEq([f32; 2]),
     /// A distortion's tone filter, one state per side, and the tone and coefficient last
     /// read, so the coefficient is re-derived only where the tone moves (`SOUND-INV-033`).
     Distortion {
@@ -846,6 +861,7 @@ impl NodeState {
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
             PreparedNode::Mix => Self::Stateless,
             PreparedNode::Balance { muted, .. } => Self::Balance { muted: *muted },
+            PreparedNode::TiltEq { .. } => Self::TiltEq([0.0; 2]),
             PreparedNode::Distortion { tone, rate, .. }
             | PreparedNode::HardClipDistortion { tone, rate, .. }
             | PreparedNode::TubeDistortion { tone, rate, .. }
@@ -980,6 +996,7 @@ impl NodeState {
             | Self::Sum { .. }
             | Self::Lfo { .. }
             | Self::Script { .. }
+            | Self::TiltEq(_)
             | Self::Distortion { .. }
             | Self::Delay { .. }
             | Self::Latency { .. }
@@ -1150,7 +1167,10 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::SoftClip | PreparedNode::HardClamp | PreparedNode::Latency { .. } => None,
+        PreparedNode::TiltEq { .. }
+        | PreparedNode::SoftClip
+        | PreparedNode::HardClamp
+        | PreparedNode::Latency { .. } => None,
         PreparedNode::Controller { .. } | PreparedNode::NoteSource => Some(ParameterValue::ZERO),
         PreparedNode::Lfo { rate, depth, .. } => match control {
             LFO_RATE => Some(ParameterValue::from_frequency(*rate)),
@@ -2889,6 +2909,49 @@ pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     *filters = states;
     *tone = last_tone;
     *coef = coefficient;
+}
+
+/// Apply V1 spectral tilt independently to both stereo channels.
+pub fn tilt_eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::TiltEq {
+            low_gain,
+            high_gain,
+            coefficient,
+            mix,
+        },
+        NodeState::TiltEq(filters),
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let source = io.inputs[0];
+    let mix = mix.as_f32();
+    let mut due = 0;
+    for frame in 0..io.out.len() / 2 {
+        while let Some(event) = io.controls.get(due) {
+            if event.offset.as_usize() != frame {
+                break;
+            }
+            due += 1;
+            if event
+                .scalar()
+                .is_some_and(|c| c.control == ControlIndex::RESET)
+            {
+                *filters = [0.0; 2];
+            }
+        }
+        for channel in 0..2 {
+            let Some(low) = filters.get_mut(channel) else {
+                continue;
+            };
+            let index = frame * 2 + channel;
+            let dry = stage_input(source, io.out, index);
+            *low += coefficient * (dry - *low);
+            let wet = *low * low_gain + (dry - *low) * high_gain;
+            io.out[index] = dry * (1.0 - mix) + wet * mix;
+        }
+    }
 }
 
 trait DistortionLaw {

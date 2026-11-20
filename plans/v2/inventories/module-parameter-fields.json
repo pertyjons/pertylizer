@@ -2564,14 +2564,34 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "tilt_eq": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "center_freq",
-        "mix",
-        "tilt"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "tilt_eq",
+      "parameters": {
+        "center_freq": {
+          "role": "value",
+          "targets": [
+            "/center_freq"
+          ],
+          "note": "Authored Tilt EQ parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Tilt EQ parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored Tilt EQ parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "transient_shaper": {
       "disposition": "deferred",

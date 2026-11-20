@@ -429,6 +429,11 @@ fn read(configuration: &NodeDefinition) -> Vec<Param> {
             Param::Delay(DelayParam::TempoSync(v.tempo_sync)),
             Param::Delay(DelayParam::SyncDivision(exact(v.sync_division))),
         ],
+        NodeDefinition::TiltEq(v) => vec![
+            Param::TiltEq(TiltEqParam::Tilt(v.tilt.as_bipolar())),
+            Param::TiltEq(TiltEqParam::CenterFreq(v.center_freq.as_hertz())),
+            Param::TiltEq(TiltEqParam::Mix(v.mix.as_normalized())),
+        ],
         NodeDefinition::Distortion(v) => vec![
             Param::Distortion(DistortionParam::Mode(v.mode)),
             Param::Distortion(DistortionParam::Drive(exact(v.drive))),
@@ -933,7 +938,7 @@ fn every_covered_unhosted_kind_admits_actual_constructor_data_in_both_source_ver
             ModuleType::SpectrumAnalyzer,
         ])
         .collect();
-    assert_eq!(kinds.len(), 10);
+    assert_eq!(kinds.len(), 11);
     let catalogue = Catalogue::builtin().unwrap();
     for version in ["1.0", "1.1"] {
         for &kind in &kinds {

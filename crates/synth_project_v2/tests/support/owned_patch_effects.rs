@@ -15,6 +15,22 @@ fn parameter<T, E>(
 }
 fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
+        NodeDefinition::TiltEq(fx) => (
+            IrNodeKind::TiltEq {
+                tilt: parameter(
+                    node.id,
+                    "tilt",
+                    synth_engine_v2::controller::BipolarLevel::new(fx.tilt.as_bipolar().as_f32()),
+                )?,
+                center: parameter(
+                    node.id,
+                    "center_freq",
+                    CutoffFrequency::new(fx.center_freq.as_hertz().as_f32()),
+                )?,
+                mix: unit(fx.mix.as_normalized().as_f32())?,
+            },
+            None,
+        ),
         NodeDefinition::Distortion(fx) => {
             let drive = unit(fx.drive.as_normalized().as_f32())?;
             let tone = unit(fx.tone.as_normalized().as_f32())?;

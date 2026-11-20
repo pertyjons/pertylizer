@@ -1,7 +1,7 @@
 {
   "build_snapshot_hashes": {
-    "Cargo.lock": "dca41baf20dafdc81b17ce26e5281a68a917d88381757224f62498609b5a5e33",
-    "Cargo.toml": "27155c67a3235341bbeb58292c5e5059e26b583c2a3e1bb160ebe04ea3996343"
+    "Cargo.lock": "5e89e921fe145188bb76626f93960f5c82511132d6860cf5391bcb99e110a932",
+    "Cargo.toml": "9a94e92bb59a6c2eabfe09537fa43f1114b18c315e2bdf93f334c6ba384792ca"
   },
   "format_version": 2,
   "modules": [
@@ -4269,6 +4269,103 @@
     {
       "constructor": [
         {
+          "TiltEq": {
+            "Tilt": 0.0
+          }
+        },
+        {
+          "TiltEq": {
+            "CenterFreq": 800.0
+          }
+        },
+        {
+          "TiltEq": {
+            "Mix": 1.0
+          }
+        }
+      ],
+      "kind": "tilt_eq",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Tilt",
+          "response_curve": "Linear",
+          "template": {
+            "TiltEq": {
+              "Tilt": 0.0
+            }
+          },
+          "type_id": "tilt"
+        },
+        {
+          "advertised_range_bits": [
+            1120403456,
+            1174011904,
+            1145569280
+          ],
+          "choices": [],
+          "name": "Center",
+          "response_curve": "Logarithmic",
+          "template": {
+            "TiltEq": {
+              "CenterFreq": 800.0
+            }
+          },
+          "type_id": "center_freq"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "TiltEq": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "tilt_eq"
+    },
+    {
+      "constructor": [
+        {
           "WavetableOsc": {
             "Table": "Basic"
           }
@@ -7547,7 +7644,7 @@
     "crates/synth_script/src/symbols.rs": "235498597ea74487c80f2772bef8066c9cc730d6d4850568f17a7bc6bc0f7320",
     "crates/synth_script/tests/portable_note.rs": "3d10c94948564ecb33d42f2febe8dc5f3d9e87afc25dfb3713e86991d7867f06"
   },
-  "source_revision": "0230ddbe547b3b5e371447051205eaa7ae6ab48887938b42a9b28aab866c4f7c",
+  "source_revision": "9b0dba812d52457ea3ddd7a9413768b8fde01350a06e0d52827747925cc497b3",
   "source_versions": [
     "1.0",
     "1.1"

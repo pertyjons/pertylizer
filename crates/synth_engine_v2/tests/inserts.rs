@@ -791,3 +791,80 @@ fn an_instrument_scope_delays_line_survives_a_stolen_voice() {
         "wet only: nothing before the first repeat"
     );
 }
+
+#[test]
+fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
+    use synth_engine_v2::node::kernels::{
+        ControlIndex, InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode, TILT_EQ,
+        TimedControl,
+    };
+    use synth_engine_v2::time::{QuantumOffset, QuantumTimeline};
+    // A +1 tilt removes the low band and doubles the high band. At coefficient
+    // 0.5 each side's impulse tail halves exactly until the reset at frame 3.
+    let prepared = PreparedNode::TiltEq {
+        low_gain: 0.0,
+        high_gain: 2.0,
+        coefficient: 0.5,
+        mix: level(0.5),
+    };
+    let input = [1.0, -0.5, 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 0.0, 0.0];
+    let expected = [
+        1.0, -0.5, -0.25, 0.125, -0.125, 0.0625, 0.5, 1.0, -0.125, -0.25,
+    ];
+    let reset = [TimedControl::parameter(
+        QuantumOffset::new(3).unwrap(),
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
+    for in_place in [true, false] {
+        let mut output = if in_place { input } else { [0.0; 10] };
+        let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+        inputs[0] = if in_place {
+            InputBuffer::InPlace
+        } else {
+            InputBuffer::Patched(&input)
+        };
+        let mut state = NodeState::initial(&prepared);
+        let mut io = NodeIo {
+            out: &mut output,
+            channels: ChannelLayout::Stereo,
+            inputs,
+            timeline: QuantumTimeline::linear(None),
+            controls: &reset,
+            ramps: &[],
+            history: &mut [],
+            samples: &[],
+            scripts: Default::default(),
+            sampler_maps: Default::default(),
+        };
+        assert_eq!(
+            allocation_counter::measure(|| TILT_EQ.run(&prepared, &mut state, &mut io)).count_total,
+            0
+        );
+        assert_eq!(output, expected);
+    }
+}
+
+#[test]
+fn tilt_eq_declares_enough_frames_for_sixty_decibels_of_decay() {
+    use synth_engine_v2::{controller::BipolarLevel, node::timing_of, quantities::CutoffFrequency};
+    for center in [100.0, 1234.5, 8000.0] {
+        for rate in [44100.0, 96000.0] {
+            let kind = IrNodeKind::TiltEq {
+                tilt: BipolarLevel::new(1.0).unwrap(),
+                center: CutoffFrequency::new(center).unwrap(),
+                mix: NormalizedLevel::FULL,
+            };
+            let frames = timing_of(kind, SampleRate::new(rate).unwrap())
+                .tail
+                .unwrap()
+                .as_u64();
+            let samples = ring_out(rate, kind, 0.5, 2048, 2048 + frames + 64);
+            assert_decays_within_tail(&samples, 2048, usize::try_from(frames).unwrap(), "tilt EQ");
+            let omega = (center * std::f32::consts::TAU / rate).min(0.99);
+            let pole = 1.0 - f64::from(omega / (1.0 + omega));
+            let n = i32::try_from(frames).unwrap();
+            assert!(pole.powi(n) <= 0.001 && pole.powi(n - 1) > 0.001);
+        }
+    }
+}
