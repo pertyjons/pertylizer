@@ -480,7 +480,7 @@ pub(super) fn draw_module_panel_params(
             // Read-only peak meter: expose the live level so the MCP can read it.
             expose(
                 &response,
-                egui::WidgetType::ProgressIndicator,
+                egui::Role::ProgressIndicator,
                 "input level",
                 Some(f64::from(peak)),
             );

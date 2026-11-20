@@ -19,30 +19,29 @@ members = [
     "crates/synth_osc_protocol",
     "crates/pertylizer",
 ]
-exclude = ["visualizer"]
+exclude = ["visualizer", "experiments/pertylizer-studio"]
 
 # Default to run the main application
 default-members = ["crates/pertylizer"]
 
-# Vendored fork bumped to egui 0.35 (upstream has no 0.35 release yet).
-# Remove once egui-remixicon publishes a 0.35-compatible version.
-# (egui-file-dialog 0.14.1 is now 0.35-native on crates.io — fork dropped.)
+# Upstream egui-remixicon 0.34 targets egui 0.34. The local font adapter
+# uses the same egui release as the application.
 [patch.crates-io]
 egui-remixicon = { path = "third_party/egui-remixicon" }
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.100"
 authors = ["Per Jonsson"]
 license = "MIT"
 repository = "https://github.com/pertyjons/pertylizer"
 
 [workspace.dependencies]
-getrandom = { version = "=0.3.4", features = ["std"] }
+getrandom = { version = "=0.4.3", features = ["std"] }
 # Canonical tuning validation must not call the host's transcendental library.
 libm = { version = "=0.2.16", default-features = false, features = ["force-soft-floats"] }
 allocation-counter = "0.8.1"
-triple_buffer = "=9.0.0"
+triple_buffer = "=9.0.1"
 # Core dependencies
 # "rc" enables Serialize/Deserialize for Rc/Arc (used by AutomationTarget's
 # Arc<str> param id). Inert for existing types — a serialized struct holding
@@ -51,11 +50,12 @@ serde = { version = "1.0.229", features = ["derive", "rc"] }
 # `raw_value` lets `get_project_schema` pass the embedded 251 KB schema through
 # verbatim (Box<RawValue>) instead of parsing it into a Value tree and
 # re-serializing on every call.
-serde_json = { version = "1.0.151", features = ["raw_value"] }
+# 1.0.152 changed bare -0 under arbitrary_precision in a persisted tagged reader.
+serde_json = { version = "=1.0.151", features = ["raw_value"] }
 serde_path_to_error = "0.1.20"
 # TOML parsing for the runtime config file (pertylizer.toml).
-toml = "1.1.4"
-thiserror = "2.0.19"
+toml = "1.2.1"
+thiserror = "2.0.21"
 # Date/time. `clock` pulls in `Local`/`Utc::now()` via `iana-time-zone` for
 # correct, multithreaded-safe local time (unlike `time`'s `now_local`); we drop
 # the default `wasmbind`/`oldtime` features. Used for the activity-log console's
@@ -75,26 +75,26 @@ strum = { version = "0.28.0", features = ["derive"] }
 cpal = { version = "0.18.2", features = ["realtime"] }
 
 # MIDI I/O
-midir = "0.11.0"
+midir = "0.11.1"
 # EVD-0016 MIDI observation probe only (Linux dev-dependencies of pertylizer).
 # Exact pins: the probe's reviewed method audited these sources.
 alsa = "=0.11.0"
-rustix = { version = "=1.1.4", default-features = false, features = ["std", "time"] }
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "time"] }
 
 # Lock-free communication
-ringbuf = "0.5.1"
+ringbuf = "0.6.0"
 # Owned pointer handoff for the opt-in V2 backend retirement worker.
 atomicbox = "=0.4.0"
-arc-swap = "1.9.2"
+arc-swap = "1.9.5"
 
 # Compile-time assertions (Send bounds / layout of thread-transferred structs).
 static_assertions = "1.1.0"
 
 # Fast mutex for visualization buffers
-parking_lot = "0.12.5"
+parking_lot = "0.13.0"
 
 # FFT (spectral analysis)
-realfft = "3.5.0"
+realfft = "3.5.1"
 
 # OSC (Open Sound Control)
 rosc = "0.11.4"
@@ -116,33 +116,36 @@ zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 
 # Testing
 tempfile = "3.27.0"
-jsonschema = "0.49.5"
+# Test schemas are self-contained and need no file or HTTP reference resolver.
+jsonschema = { version = "0.61.2", default-features = false, features = ["idna"] }
 
 # Fixed-size heap-free collections
 arrayvec = "0.7.8"
 
 # File system paths
-dirs = "6.0.0"
+dirs = "7.0.0"
 
 # Command-line argument parsing. One parser for the whole binary — the GUI
 # flags and the `render` subcommand — so what counts as a valid invocation
 # does not depend on which flag you happened to use.
-clap = { version = "4.6.5", features = ["derive"] }
+clap = { version = "4.6.8", features = ["derive"] }
 
 # SHA-256 content digests for the `render` command's JSON receipt, so a receipt
 # names the exact input it rendered and the exact bytes it produced.
-sha2 = "0.11.0"
+sha2 = "0.11.1"
 
 # Async combinators (FutureExt::catch_unwind for MCP panic isolation).
 # Only the `std` feature is needed (catch_unwind); already pulled transitively.
-futures-util = { version = "0.3.33", default-features = false, features = ["std"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 
 # MCP (Model Context Protocol)
-rmcp = { version = "3.1.2", features = ["server", "transport-io", "transport-streamable-http-server"] }
-tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "io-std", "net"] }
-schemars = "1.2.2"
+# 3.2+ changes initialize negotiation for existing 2026-07-28 clients.
+# Keep rmcp-macros on the same SDK minor in Cargo.lock for generated handlers.
+rmcp = { version = "~3.1.4", features = ["server", "transport-io", "transport-streamable-http-server"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "net"] }
+schemars = "1.2.3"
 axum = "0.8.9"
-tokio-util = { version = "0.7.19", features = ["rt"] }
+tokio-util = { version = "0.7.20", features = ["rt"] }
 
 # Structured logging (used by MCP server to trace session lifecycle / errors)
 tracing = "0.1.44"
@@ -152,17 +155,19 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 tracing-log = "0.2.0"
 
 # GUI - egui
-eframe = { version = "0.35.0", default-features = false, features = [
+eframe = { version = "0.37.0", default-features = false, features = [
+    "clipboard",
     "default_fonts",
+    "links",
     "glow",
     "persistence",
     "wayland",
     "x11",
 ] }
-egui = { version = "0.35.0" }
-egui_extras = { version = "0.35.0", features = ["image"] }
+egui = { version = "0.37.0" }
+egui_extras = { version = "0.37.0", features = ["image"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-egui-file-dialog = { version = "0.14.1" }
+egui-file-dialog = { version = "0.16.0" }
 egui-remixicon = { version = "0.34.0" }
 
 # Winit — pinned to the version eframe depends on. Linux-only override

@@ -38,7 +38,7 @@ pub fn paint_marker_corners(ui: &Ui, rect: Rect, markers: ModMarkers, outside: b
         );
         ui.interact(
             glyph_rect,
-            ui.id().with(("mod_marker", m as u8)),
+            ui.scope_id().with(("mod_marker", m as u8)),
             egui::Sense::hover(),
         )
         .on_hover_text(m.tooltip());
@@ -181,10 +181,10 @@ pub(crate) fn envelope_curve_after_vertical_drag(
 // lazy-string machinery, a short `format!` per visible widget is fine on the GUI
 // thread.
 //
-// `WidgetType` convention for full-surface responses: use `Panel` for a
+// `Role` convention for full-surface responses: use `Pane` for a
 // background container whose contents are separate AccessKit nodes drawn on top
 // (the patch canvas has node cards, the tempo lane has points, a group box has
-// its module body); use `Other` for a monolithic custom surface with no per-
+// its module body); use `Unknown` for a monolithic custom surface with no per-
 // element child nodes in the tree (piano roll, arrangement, tracker,
 // sample waveform, keyboard).
 //
@@ -196,13 +196,8 @@ pub(crate) fn envelope_curve_after_vertical_drag(
 /// meaningful `label` (the human/MCP name — module name, port name+type, tab
 /// name). `value` lands in the node's `value` field (matched by the MCP's
 /// `value_contains`); pass `None` for non-numeric widgets. Prefer the specific
-/// [`egui::WidgetType`] (`Slider`, `Button`, …) over `Other`.
-pub fn expose(
-    response: &Response,
-    typ: egui::WidgetType,
-    label: impl Into<String>,
-    value: Option<f64>,
-) {
+/// [`egui::Role`] (`Slider`, `Button`, …) over `Unknown`.
+pub fn expose(response: &Response, typ: egui::Role, label: impl Into<String>, value: Option<f64>) {
     let label = label.into();
     response.widget_info(|| {
         let mut info = egui::WidgetInfo::labeled(typ, response.enabled(), label.clone());
@@ -215,7 +210,7 @@ pub fn expose(
 /// can read which tab/toggle is active.
 pub fn expose_selected(
     response: &Response,
-    typ: egui::WidgetType,
+    typ: egui::Role,
     label: impl Into<String>,
     selected: bool,
 ) {
@@ -301,7 +296,7 @@ pub fn icon_text_button(
             RichText::new(label).color(color).size(text_size),
         )),
     );
-    expose(&response, egui::WidgetType::Button, label, None);
+    expose(&response, egui::Role::Button, label, None);
     response
 }
 
@@ -349,7 +344,7 @@ pub fn icon_button(ui: &mut Ui, icon: &str, color: Color32, tooltip: &str) -> Re
     // "Muted"/"Audible"), so every mute/solo/bypass/close/toolbar button is
     // queryable and clickable by name.
     let clean_label = tooltip.lines().next().unwrap_or(tooltip);
-    expose(&response, egui::WidgetType::Button, clean_label, None);
+    expose(&response, egui::Role::Button, clean_label, None);
     response
         .on_hover_text(tooltip)
         .on_hover_cursor(egui::CursorIcon::Default)

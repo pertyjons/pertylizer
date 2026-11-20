@@ -50,7 +50,7 @@ pub fn draw_meter_horizontal(ui: &mut egui::Ui, peak: f32, rms: f32, width: f32,
     // Read-only meter: expose the live peak level to the egui-inspection MCP.
     crate::gui::widgets::expose(
         &response,
-        egui::WidgetType::ProgressIndicator,
+        egui::Role::ProgressIndicator,
         "level meter",
         Some(f64::from(peak)),
     );

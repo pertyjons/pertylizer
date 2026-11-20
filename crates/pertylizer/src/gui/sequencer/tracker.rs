@@ -1677,15 +1677,10 @@ pub(crate) fn draw_tracker(
     // scope for v1 — this makes the grid locatable.
     let tracker_canvas = ui.interact(
         ui.available_rect_before_wrap(),
-        ui.id().with("tracker_canvas"),
+        ui.scope_id().with("tracker_canvas"),
         egui::Sense::hover(),
     );
-    expose(
-        &tracker_canvas,
-        egui::WidgetType::Other,
-        "tracker canvas",
-        None,
-    );
+    expose(&tracker_canvas, egui::Role::Unknown, "tracker canvas", None);
 
     let mut builder = TableBuilder::new(ui)
         .striped(true)

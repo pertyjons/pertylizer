@@ -438,7 +438,7 @@ fn draw_pattern_edit_window(
     let mut name_done = false;
 
     egui::Window::new(title)
-        .id(egui::Id::new(("pattern_edit_window", id.0)))
+        .id(egui::Id::unique(("pattern_edit_window", id.0)))
         .open(&mut open)
         .resizable(true)
         .default_size([360.0, 260.0])

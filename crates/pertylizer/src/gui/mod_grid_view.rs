@@ -606,8 +606,12 @@ fn draw_graph_canvas(
 
     scene_canvas::scene().show(ui, &mut scene_rect, |ui| {
         let world_rect = ui.clip_rect();
-        let canvas_bg = ui.interact(world_rect, ui.id().with("mod_grid_bg"), Sense::click());
-        expose(&canvas_bg, egui::WidgetType::Panel, "mod grid canvas", None);
+        let canvas_bg = ui.interact(
+            world_rect,
+            ui.scope_id().with("mod_grid_bg"),
+            Sense::click(),
+        );
+        expose(&canvas_bg, egui::Role::Pane, "mod grid canvas", None);
         scene_canvas::draw_grid(ui, world_rect);
 
         if graph.nodes().is_empty() {
@@ -668,7 +672,7 @@ fn draw_graph_canvas(
 
     if let Some(action) = scene_canvas::view_controls(
         ui,
-        egui::Id::new(("mod_grid_view_controls", graph_id.0)),
+        egui::Id::unique(("mod_grid_view_controls", graph_id.0)),
         visible_rect,
     ) {
         let current = state
@@ -816,12 +820,12 @@ fn draw_node(
         .copied()
         .unwrap_or_else(|| Vec2::new(geometry.outer_width, DEFAULT_NODE_HEIGHT));
 
-    let card_id = egui::Id::new(("mod_grid_node", graph.id.0, node_id.0));
+    let card_id = egui::Id::unique(("mod_grid_node", graph.id.0, node_id.0));
     let node_rect = Rect::from_min_size(pos, size);
     let response = ui.interact(node_rect, card_id.with("card"), Sense::click_and_drag());
     expose(
         &response,
-        egui::WidgetType::Button,
+        egui::Role::Button,
         format!("{} node {}", config.title(), node_id.0),
         None,
     );
@@ -843,7 +847,7 @@ fn draw_node(
         .body_module_width(node_width(config));
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .id(card_id)
+            .scope_id(card_id)
             .max_rect(Rect::from_min_size(
                 pos,
                 Vec2::new(geometry.outer_width, 600.0),

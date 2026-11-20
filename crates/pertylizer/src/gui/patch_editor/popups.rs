@@ -50,7 +50,7 @@ impl PatchEditor {
                 .unwrap_or_default();
             let mut keep_open = true;
             let mut win = egui::Window::new(format!("{}  {mid}", ri::INFORMATION_LINE))
-                .id(egui::Id::new(("module_info_popup", mid)))
+                .id(egui::Id::unique(("module_info_popup", mid)))
                 .collapsible(false)
                 .resizable(false)
                 .open(&mut keep_open);
@@ -94,7 +94,7 @@ impl PatchEditor {
             let mut keep_open = true;
             let mut closed = false;
             let mut win = egui::Window::new(format!("{}  Edit description - {mid}", ri::EDIT_LINE))
-                .id(egui::Id::new(("module_desc_editor", mid)))
+                .id(egui::Id::unique(("module_desc_editor", mid)))
                 .collapsible(false)
                 .resizable(true)
                 .default_size(egui::vec2(360.0, 160.0))
@@ -168,7 +168,7 @@ pub(super) fn draw_slot_expression_editor(
         format!("Slot {} - Expression", editor.slot + 1)
     };
     egui::Window::new(title)
-        .id(egui::Id::new(("mm_expr_editor", state.id, editor.slot)))
+        .id(egui::Id::unique(("mm_expr_editor", state.id, editor.slot)))
         .collapsible(false)
         .resizable(true)
         .default_width(520.0)
@@ -195,7 +195,7 @@ pub(super) fn draw_slot_expression_editor(
             // inside the editor instead of growing the window. The stable id lets
             // the "Select input" picker move the caret, read back below.
             const EDITOR_ROWS: usize = 16;
-            let te_id = egui::Id::new(("mm_expr_text", module_id, editor.slot));
+            let te_id = egui::Id::unique(("mm_expr_text", module_id, editor.slot));
             crate::gui::script_editor::script_code_editor(
                 ui,
                 te_id,
@@ -441,7 +441,7 @@ pub(super) fn draw_yams_help_window(
         "YAMS - reference"
     };
     egui::Window::new(title)
-        .id(egui::Id::new(("yams_help", module, slot)))
+        .id(egui::Id::unique(("yams_help", module, slot)))
         .collapsible(true)
         .resizable(true)
         .default_size(egui::vec2(420.0, 460.0))

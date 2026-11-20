@@ -215,7 +215,7 @@ impl PatchEditor {
         // glow sits on top of the modules). It must carry the SAME pan/zoom
         // transform as the scene layer, otherwise the glow renders untransformed
         // at raw world coordinates (offset from the actual cable).
-        let fg_layer = LayerId::new(Order::Background, egui::Id::new("cables_active_fg"));
+        let fg_layer = LayerId::new(Order::Background, egui::Id::unique("cables_active_fg"));
         ui.ctx().set_sublayer(bg_layer, fg_layer);
         if let Some(transform) = ui.ctx().layer_transform_to_global(bg_layer) {
             ui.ctx().set_transform_layer(fg_layer, transform);
@@ -357,7 +357,7 @@ impl PatchEditor {
             return;
         };
 
-        let menu_id = egui::Id::new("port_context_menu");
+        let menu_id = egui::Id::unique("port_context_menu");
         let mut close_menu = false;
 
         // Clone what we need before mutable borrow

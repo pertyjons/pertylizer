@@ -248,7 +248,7 @@ impl DeviceRun {
         self.ready.store(false, Ordering::Release);
         drop(self.stream.take());
         Arc::get_mut(&mut self.pool)
-            .and_then(Consumer::try_pop)
+            .and_then(ringbuf::traits::RingBuffer::try_pop)
             .ok_or_else(|| error("callback custody did not join"))
     }
 }

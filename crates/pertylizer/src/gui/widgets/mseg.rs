@@ -173,10 +173,10 @@ impl<'a> MsegEditor<'a> {
 
     #[must_use]
     pub(crate) fn show(self, ui: &mut Ui) -> Option<MsegChanges> {
-        let id = ui.id().with("mseg_editor");
+        let id = ui.scope_id().with("mseg_editor");
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(self.width, self.height), Sense::click_and_drag());
-        super::controls::expose(&response, egui::WidgetType::Other, "MSEG editor", None);
+        super::controls::expose(&response, egui::Role::Unknown, "MSEG editor", None);
 
         let t = theme();
         let painter = ui.painter();

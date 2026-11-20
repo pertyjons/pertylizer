@@ -521,9 +521,11 @@ pub(super) fn draw_arrangement(
     // mirrors the same y-offset so headers stay aligned with their rows.
     let scroll_salt = "seq_scroll";
     let scroll_id = super::scroll_state_id(ui, scroll_salt);
-    let header_v_offset = egui::scroll_area::State::load(ui.ctx(), scroll_id)
-        .map(|s| s.offset.y)
-        .unwrap_or(0.0);
+    let mut scroll_area = egui::ScrollArea::both().id_salt(scroll_salt);
+    let mut ruler_offset = egui::scroll_area::State::load(ui.ctx(), scroll_id)
+        .map(|s| s.unclamped_offset())
+        .unwrap_or_default();
+    let header_v_offset = ruler_offset.y;
 
     {
         let mut ctx = ArrangementCtx {
@@ -549,9 +551,7 @@ pub(super) fn draw_arrangement(
     if view_state.auto_follow_playhead && ticks_per_beat > 0 {
         let playhead_x_offset = current_tick as f32 / ticks_per_beat as f32 * pixels_per_beat;
         let visible_width = ui.available_width();
-        let mut scroll_state =
-            egui::scroll_area::State::load(ui.ctx(), scroll_id).unwrap_or_default();
-        let current_offset = scroll_state.offset.x;
+        let current_offset = ruler_offset.x;
 
         let target_offset = if is_playing {
             // Continuous follow: keep the playhead ~30% from the right edge.
@@ -575,21 +575,18 @@ pub(super) fn draw_arrangement(
         };
 
         if let Some(target_offset) = target_offset {
-            scroll_state.offset.x = target_offset;
-            scroll_state.store(ui.ctx(), scroll_id);
+            ruler_offset.x = target_offset;
+            scroll_area = scroll_area.horizontal_scroll_offset(target_offset);
             view_state.last_auto_scroll_offset = Some(target_offset);
         }
     }
 
     // ── Pinned section and bar-number strips (mirror horizontal scroll) ──
     // The form lane and ruler are pinned; the tempo lane stays in the scrolling canvas
-    // below and scrolls away with the tracks. Read the offset after auto-follow
-    // has set it so the strip tracks playback with no frame of lag. Mirrors the
+    // below and scrolls away with the tracks. Use the same offset as the grid
+    // so the strip tracks playback without a frame of lag. Mirrors the
     // piano roll's pinned ruler (`draw_pr_ruler_strip`). Drawn after the left
     // header panel so it spans only the timeline width right of the headers.
-    let ruler_offset = egui::scroll_area::State::load(ui.ctx(), scroll_id)
-        .map(|s| s.offset)
-        .unwrap_or_default();
     egui::Panel::top("seq_sections")
         .exact_size(SECTION_LANE_HEIGHT)
         .resizable(false)
@@ -637,32 +634,29 @@ pub(super) fn draw_arrangement(
             );
         });
 
-    let scroll_output = egui::ScrollArea::both()
-        .id_salt(scroll_salt)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let mut ctx = ArrangementCtx {
-                data,
-                song,
-                handle: &mut *handle,
-                view_state: &mut *view_state,
-                undo_manager: &mut *undo_manager,
-                instruments,
-            };
-            draw_arrangement_timeline(
-                &mut ctx,
-                ui,
-                current_tick,
-                beats_per_bar,
-                ticks_per_bar,
-                ticks_per_beat,
-                pixels_per_beat,
-                track_count,
-                timeline_width,
-                total_bars,
-                &mut double_clicked_pattern,
-            );
-        });
+    let scroll_output = scroll_area.auto_shrink([false, false]).show(ui, |ui| {
+        let mut ctx = ArrangementCtx {
+            data,
+            song,
+            handle: &mut *handle,
+            view_state: &mut *view_state,
+            undo_manager: &mut *undo_manager,
+            instruments,
+        };
+        draw_arrangement_timeline(
+            &mut ctx,
+            ui,
+            current_tick,
+            beats_per_bar,
+            ticks_per_bar,
+            ticks_per_beat,
+            pixels_per_beat,
+            track_count,
+            timeline_width,
+            total_bars,
+            &mut double_clicked_pattern,
+        );
+    });
 
     // Detect manual scrolling to disable auto-follow.
     if is_playing
@@ -716,12 +710,7 @@ fn draw_arrangement_timeline(
     let (response, painter) = ui.allocate_painter(total_size, Sense::click_and_drag());
     // Expose the canvas container to AccessKit / the egui-inspection MCP. Per-clip
     // drivability is out of scope for v1 — this makes the canvas locatable.
-    expose(
-        &response,
-        egui::WidgetType::Other,
-        "arrangement canvas",
-        None,
-    );
+    expose(&response, egui::Role::Unknown, "arrangement canvas", None);
     let painter_rect = response.rect;
 
     let tl_x = painter_rect.min.x;
@@ -955,7 +944,7 @@ fn draw_arrangement_section_strip(
         let body = ui
             .interact(
                 body_rect,
-                ui.id().with(("arr_section_body", section.id.0)),
+                ui.scope_id().with(("arr_section_body", section.id.0)),
                 Sense::click_and_drag(),
             )
             .on_hover_text(format!(
@@ -966,13 +955,13 @@ fn draw_arrangement_section_strip(
         let resize = ui
             .interact(
                 resize_rect,
-                ui.id().with(("arr_section_resize", section.id.0)),
+                ui.scope_id().with(("arr_section_resize", section.id.0)),
                 Sense::click_and_drag(),
             )
             .on_hover_text("Drag to resize section");
         expose(
             &body,
-            egui::WidgetType::Button,
+            egui::Role::Button,
             format!("{} section {}", section.kind.display_name(), section.name),
             None,
         );
@@ -1342,7 +1331,11 @@ fn draw_arrangement_ruler_strip(
     draw_ruler_labels(&painter, &t, area, total_bars, ticks_per_bar, tick_to_x);
 
     // ── Seek on click + pointing-hand hover with a strip-height indicator ──
-    let resp = ui.interact(area, ui.id().with("arr_ruler_seek"), egui::Sense::click());
+    let resp = ui.interact(
+        area,
+        ui.scope_id().with("arr_ruler_seek"),
+        egui::Sense::click(),
+    );
     if resp.clicked()
         && let Some(pos) = resp.interact_pointer_pos()
     {
@@ -1554,7 +1547,7 @@ fn draw_ruler_context_menu(
             })
             .inner;
 
-        let undo_id = ui.id().with(("tempo_edit_old", snapped));
+        let undo_id = ui.scope_id().with(("tempo_edit_old", snapped));
         if resp.drag_started() || resp.gained_focus() {
             // Snapshot the pre-edit state so the whole gesture is one undo.
             let old = existing.map(|(b, r)| (Bpm::new(b), r));
@@ -2250,9 +2243,9 @@ fn draw_arrangement_tempo_lane(
     // Dynamic BPM axis fitted to the map. Freeze it while a handle is being
     // dragged so vertical drag stays 1:1 (a live-rescaling axis makes the
     // point slip under the cursor); recompute + re-store when idle.
-    let axis_id = ui.id().with("tempo_lane_axis");
+    let axis_id = ui.scope_id().with("tempo_lane_axis");
     let dragging = ui.ctx().dragged_id().is_some_and(|d| {
-        (0..data.tempo_changes.len()).any(|i| d == ui.id().with(("tempo_handle", i)))
+        (0..data.tempo_changes.len()).any(|i| d == ui.scope_id().with(("tempo_handle", i)))
     });
     let (bpm_min, bpm_max) = if dragging {
         ui.memory(|m| m.data.get_temp::<(f32, f32)>(axis_id))
@@ -2359,10 +2352,14 @@ fn draw_arrangement_tempo_lane(
     // Empty-lane background: double-click or right-click to add a point at the
     // clicked position. `lane_bg` sits above the canvas response, so it owns
     // both gestures here (the per-point handles, added later, sit above it).
-    let lane_bg = ui.interact(lane_rect, ui.id().with("tempo_lane_bg"), Sense::click());
+    let lane_bg = ui.interact(
+        lane_rect,
+        ui.scope_id().with("tempo_lane_bg"),
+        Sense::click(),
+    );
     // Expose the tempo lane background so the MCP can locate it (and target
     // add-point clicks) by name.
-    expose(&lane_bg, egui::WidgetType::Panel, "tempo lane", None);
+    expose(&lane_bg, egui::Role::Pane, "tempo lane", None);
     let add_point = |song: &Arc<synth_sequencer::SharedSong>,
                      undo_manager: &mut crate::undo::UndoManager,
                      pos: Pos2| {
@@ -2451,12 +2448,12 @@ fn draw_arrangement_tempo_lane(
         let (tick, bpm, ramp) = data.tempo_changes[i];
         let center = Pos2::new(tick_to_x(tick), bpm_to_y(bpm));
         let handle_rect = Rect::from_center_size(center, Vec2::splat(12.0));
-        let id = ui.id().with(("tempo_handle", i));
+        let id = ui.scope_id().with(("tempo_handle", i));
         let resp = ui.interact(handle_rect, id, Sense::click_and_drag());
         // Expose each tempo point with its live BPM so the MCP can read/target it.
         expose(
             &resp,
-            egui::WidgetType::Slider,
+            egui::Role::Slider,
             format!("tempo point {i}"),
             Some(f64::from(bpm)),
         );
@@ -3083,7 +3080,7 @@ fn draw_arrangement_track_headers(
                                             |inst| inst.name.clone(),
                                         );
                                     egui::ComboBox::from_id_salt(
-                                        ui.id().with(("track_instr", track.id.0)),
+                                        ui.scope_id().with(("track_instr", track.id.0)),
                                     )
                                     .selected_text(RichText::new(&inst_label).size(11.0))
                                     .width(116.0)
@@ -3307,7 +3304,7 @@ fn draw_arrangement_track_headers(
                                                         // read which is currently selected.
                                                         expose_selected(
                                                             &resp,
-                                                            egui::WidgetType::ColorButton,
+                                                            egui::Role::ColorWell,
                                                             format!(
                                                                 "track color #{:02X}{:02X}{:02X}",
                                                                 preset.r, preset.g, preset.b
@@ -3389,17 +3386,20 @@ mod tests {
         undo_manager: &mut crate::undo::UndoManager,
     ) {
         let data = collect_arrangement_data(song).expect("arrangement snapshot");
-        let _ = egui_ctx.run_ui(input, |ui| {
-            let mut arrangement_ctx = ArrangementCtx {
-                data: &data,
-                song,
-                handle,
-                view_state,
-                undo_manager,
-                instruments: &[],
-            };
-            draw_arrangement_section_strip(&mut arrangement_ctx, ui, 0.0, 3_840, 960, 40.0);
-        });
+        egui_ctx
+            .run_ui(input, |ui| {
+                let mut arrangement_ctx = ArrangementCtx {
+                    data: &data,
+                    song,
+                    handle,
+                    view_state,
+                    undo_manager,
+                    instruments: &[],
+                };
+                draw_arrangement_section_strip(&mut arrangement_ctx, ui, 0.0, 3_840, 960, 40.0);
+            })
+            .textures_delta
+            .clear();
     }
 
     #[test]

@@ -52,11 +52,13 @@ fn frame(
         ];
     }
     let mut result = None;
-    let _paint = ctx.run_ui(input, |root_ui| {
+    ctx.run_ui(input, |root_ui| {
         egui::CentralPanel::default().show(root_ui, |ui| {
             result = Some(show(ui, view, Some(choice)).unwrap());
         });
-    });
+    })
+    .textures_delta
+    .clear();
     result.unwrap()
 }
 // Privileged test host, deliberately outside both widget and projection. It

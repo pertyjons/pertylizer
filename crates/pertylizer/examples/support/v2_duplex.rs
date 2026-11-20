@@ -461,11 +461,13 @@ fn attempt(
         std::thread::sleep(Duration::from_millis(2));
     }
     streams.join();
-    let Some(mut input_state) = Arc::get_mut(&mut streams.input_pool).and_then(Consumer::try_pop)
+    let Some(mut input_state) =
+        Arc::get_mut(&mut streams.input_pool).and_then(ringbuf::traits::RingBuffer::try_pop)
     else {
         return Err("input callback did not release custody after ALSA join".into());
     };
-    let Some(output_state) = Arc::get_mut(&mut streams.output_pool).and_then(Consumer::try_pop)
+    let Some(output_state) =
+        Arc::get_mut(&mut streams.output_pool).and_then(ringbuf::traits::RingBuffer::try_pop)
     else {
         return Err("output callback did not release custody after ALSA join".into());
     };

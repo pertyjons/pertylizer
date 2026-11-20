@@ -140,12 +140,12 @@ cargo check -p pertylizer --no-default-features --features v2-mixed-app
 cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app
 cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
 cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
-cargo +1.98.0 check --workspace
-cargo +1.98.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+cargo +1.100.0 check --workspace
+cargo +1.100.0 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
 cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
-cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+cargo +1.100.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
 cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
-cargo +1.98.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets
+cargo +1.100.0 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets
 ```
 
 `--workspace` is required. The workspace has
@@ -167,7 +167,7 @@ owning session paths. The complete gate checks that feature at MSRV as CI does.
 The complete gate mirrors `.github/workflows/quality.yml`: the core gate plus
 the configuration, mixed application and MSRV commands above. The `v2-lowering` and `v2-mixed-app` checks cover their respective
 headless experimental application configurations without default GUI features. The MSRV
-commands require the Rust 1.98 toolchain. The standalone serialization consumer
+commands require the Rust 1.100 toolchain. The standalone serialization consumer
 has its own workspace, so its explicit Clippy and MSRV commands are required in
 addition to `--workspace` coverage.
 

@@ -496,17 +496,17 @@ mod tests {
 
     #[test]
     fn dependency_profile_resolves_the_consumer_edge_and_refuses_drift() {
-        let lock = "[[package]]\nname = \"midir\"\nversion = \"0.11.0\"\n\n\
+        let lock = "[[package]]\nname = \"midir\"\nversion = \"0.11.1\"\n\n\
             [[package]]\nname = \"alsa\"\nversion = \"0.11.0\"\n\n\
             [[package]]\nname = \"rustix\"\nversion = \"0.38.44\"\n\n\
-            [[package]]\nname = \"rustix\"\nversion = \"1.1.4\"\n\n\
-            [[package]]\nname = \"pertylizer\"\nversion = \"0.1.0\"\ndependencies = [\n \"alsa\",\n \"midir\",\n \"rustix 1.1.4\",\n]\n";
+            [[package]]\nname = \"rustix\"\nversion = \"1.1.6\"\n\n\
+            [[package]]\nname = \"pertylizer\"\nversion = \"0.1.0\"\ndependencies = [\n \"alsa\",\n \"midir\",\n \"rustix 1.1.6\",\n]\n";
         let resolved = reviewed_dependencies(lock).unwrap();
         assert_eq!(
             resolved.each_ref().map(Text::as_str),
-            ["0.11.0", "0.11.0", "1.1.4"]
+            ["0.11.1", "0.11.0", "1.1.6"]
         );
-        let drifted = lock.replace("\"rustix 1.1.4\"", "\"rustix 0.38.44\"");
+        let drifted = lock.replace("\"rustix 1.1.6\"", "\"rustix 0.38.44\"");
         assert!(matches!(
             reviewed_dependencies(&drifted),
             Err(DependencyError::Unreviewed { name: "rustix", .. })

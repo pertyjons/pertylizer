@@ -30,7 +30,7 @@ pub fn header(ui: &mut egui::Ui, icon: &str, title: &str, add_tooltip: &str) -> 
         // Icon and title are separate atoms so the icon can take the accent
         // colour while the title stays in the primary text colour, sharing one
         // baseline and gap instead of being one pre-formatted string.
-        egui::AtomLayout::new((
+        egui::WidgetAtom::new((
             egui::RichText::new(icon).color(t.colors.accent_primary),
             egui::RichText::new(title)
                 .color(t.colors.text_primary)

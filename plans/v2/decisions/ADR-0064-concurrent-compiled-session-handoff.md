@@ -243,13 +243,17 @@ extends this proof; physical plan-swap timing and held-note swaps remain separat
 
 ## Linux latest-wins plan mailbox
 
-The Linux example uses `triple_buffer` 9.0.0 for three owning optional packet cells
+The Linux example uses `triple_buffer` 9.0.1 for three owning optional packet cells
 and a one-slot ringbuf retirement queue. `PlanControl` owns the input endpoint and
 retains the retirement backing through ALSA join. `PlanAudio`, including its
 output endpoint and failed-return slot, stays in the occupied callback pool. The
 dependency is development-only; the shipping dependency graph does not gain it.
 The reviewed operation is a bounded atomic index exchange, with no callback retry
 loop. Both endpoints retain the shared allocation until off-thread cleanup.
+The 9.0.1 change adds a zero-sized marker to each endpoint so sharing one
+requires a `Sync` payload. The publish and update operations are unchanged.
+The retirement queue uses ringbuf 0.6.0's bounded single-item operations
+reviewed in ADR-0063.
 
 Control compiles and admits a candidate before changing the mailbox. A compiler
 failure therefore preserves the last valid publication. After publishing, control

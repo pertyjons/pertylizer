@@ -1738,10 +1738,11 @@ impl PatchEditor {
             // the pointer and starve the Scene's own pan response. Rubber-band
             // (left-drag) is instead read from the Scene's background response
             // (`ui.response()`) in `handle_canvas_background_input`.
-            let canvas_bg = ui.interact(world_rect, ui.id().with("canvas_bg"), Sense::click());
+            let canvas_bg =
+                ui.interact(world_rect, ui.scope_id().with("canvas_bg"), Sense::click());
             // Expose the canvas background so the MCP can locate the patch
             // editor surface (and target empty-canvas clicks) by name.
-            crate::gui::widgets::expose(&canvas_bg, egui::WidgetType::Panel, "patch canvas", None);
+            crate::gui::widgets::expose(&canvas_bg, egui::Role::Pane, "patch canvas", None);
             let canvas_response = Some(canvas_bg);
 
             // Draw grid + tinted background zones.
@@ -1871,7 +1872,7 @@ impl PatchEditor {
                 let mut open = true;
                 // Include instrument_id in the hash to prevent ID collisions across instruments
                 let window_id =
-                    egui::Id::new((instrument_id, "module_window", module_id.to_string()));
+                    egui::Id::unique((instrument_id, "module_window", module_id.to_string()));
                 // Configure the shared Rack-led card chrome with dimming for
                 // disconnected modules.
                 let card = ModuleCard::new(dimmed_accent)
@@ -1919,7 +1920,7 @@ impl PatchEditor {
                     ui.interact(node_rect, window_id.with("card"), Sense::click_and_drag());
                 crate::gui::widgets::expose(
                     &node_response,
-                    egui::WidgetType::Button,
+                    egui::Role::Button,
                     format!("{module_id} {display_name}"),
                     None,
                 );
@@ -1987,17 +1988,9 @@ impl PatchEditor {
                 let module_w = descriptor.width.module_px();
                 let mut child = ui.new_child(
                     egui::UiBuilder::new()
-                        // Seed the child Ui's id with the module's window_id as a
-                        // GLOBAL scope so the id is `Id::new(window_id)` — stable per
-                        // module and INDEPENDENT of draw order. A plain `id_salt`
-                        // (non-global) folds in the parent's `next_auto_id_salt` (a
-                        // draw-order counter), so every module's inner widget ids
-                        // shift whenever the z-order changes (bring-to-front), which
-                        // is what triggered the red egui id-clash overlay. The old
-                        // egui::Area's window_id was effectively a stable global id
-                        // too. egui 0.35: `.id(id)` is the shortcut for the old
-                        // `.id_salt(id).global_scope(true)`.
-                        .id(window_id)
+                        // A module's controls keep their IDs when bringing it to the
+                        // front changes draw order within the parent UI.
+                        .scope_id(window_id)
                         .max_rect(Rect::from_min_size(node_pos, Vec2::new(module_w, 600.0)))
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
@@ -2169,7 +2162,7 @@ impl PatchEditor {
     ) {
         let t = theme();
         let inset = Vec2::splat(t.spacing.panel_padding);
-        egui::Area::new(egui::Id::new(("macro_source_rail", instrument_id)))
+        egui::Area::new(egui::Id::unique(("macro_source_rail", instrument_id)))
             .order(Order::Foreground)
             .fixed_pos(visible_rect.min + inset)
             .constrain_to(visible_rect)
@@ -2226,7 +2219,7 @@ impl PatchEditor {
         };
         if let Some(action) = scene_canvas::view_controls(
             ui,
-            egui::Id::new(("patch_view_controls", instrument_id)),
+            egui::Id::unique(("patch_view_controls", instrument_id)),
             visible_rect,
         ) {
             self.scene_rect = Some(scene_canvas::apply_view_action(

@@ -536,21 +536,15 @@ domain.
 
 ## 3. UI & Visual Polish
 
-### 3.5 Drop the vendored egui-0.35 forks once upstream ships 0.35
+### 3.5 Replace the vendored egui icon adapter
 
-- [ ] **Replace the vendored `third_party/egui-remixicon` crate with the crates.io version once they publish an
-  egui-0.35-compatible release.** The egui 0.34→0.35 upgrade was blocked because neither `egui-remixicon` nor
-  `egui-file-dialog` had a 0.35 release at the time (egui 0.35 landed 2026-06-25).
-    * Note: `egui-file-dialog` was already successfully upgraded to its official 0.35-native version `0.14.1` on
-      crates.io and its fork was dropped.
-    * For `egui-remixicon`: when upstream releases a 0.35 version, bump `egui-remixicon` in `Cargo.toml`, remove the
-      `[patch.crates-io]` block and the `third_party/egui-remixicon` directory, and verify the build.
-      Watch: https://github.com/get200/egui-remixicon
-    * **egui 0.36 (released 2026-08-05) repeats the pattern**, with the roles swapped: this time
-      `egui-file-dialog` is the blocker (0.14.1 is pinned to egui 0.35) while the remixicon fork
-      only needs its egui dep bumped. After that bump, eyeball the piano-roll and arrangement
-      pinned gutter/ruler strips (upstream #8367 now counts the panel separator line in the outer
-      width) and knob/note dragging (#8365 treats a press that leaves a widget as a drag).
+- [ ] When upstream publishes an `egui-remixicon` release compatible with egui 0.37,
+  update the workspace dependency, remove its crates.io patch and vendored directory,
+  and verify the build. The file dialog already uses upstream 0.16.
+  Track [egui-remixicon releases](https://github.com/get200/egui-remixicon/releases).
+- [ ] Visually check the piano-roll and arrangement gutter/ruler strips and exercise
+  knob and note dragging after the egui upgrade. Upstream changed panel separator
+  sizing (#8367) and drag detection at widget boundaries (#8365).
 
 ### 3.6 Review the mixer view layout
 

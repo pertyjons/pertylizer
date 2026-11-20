@@ -364,7 +364,7 @@ fn draw_meter_bar(ui: &mut egui::Ui, level: f32) {
     // Read-only channel meter: expose the live level to the egui-inspection MCP.
     crate::gui::widgets::expose(
         &response,
-        egui::WidgetType::ProgressIndicator,
+        egui::Role::ProgressIndicator,
         "channel meter",
         Some(f64::from(level)),
     );
@@ -1484,7 +1484,7 @@ mod layout_tests {
         let mut avail = f32::NAN;
         // Two passes: the first lays out fonts/sizing, the second is stable.
         for _ in 0..2 {
-            let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
                 egui::ScrollArea::horizontal().show(ui, |ui| {
                     ui.horizontal_top(|ui| {
                         ui.allocate_ui(egui::vec2(STRIP_WIDTH, 0.0), |ui| {
@@ -1510,7 +1510,9 @@ mod layout_tests {
                         });
                     });
                 });
-            });
+            })
+            .textures_delta
+            .clear();
         }
         avail
     }

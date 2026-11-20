@@ -223,7 +223,7 @@ impl DialogState {
             .file_filters()
             .iter()
             .map(|&(name, extensions)| FileFilter {
-                id: egui::Id::new(name),
+                id: egui::Id::unique(name),
                 name: name.to_owned(),
                 filter: if extensions.is_empty() {
                     Filter::new(|_: &Path| true)

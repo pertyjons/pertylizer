@@ -21,7 +21,7 @@ pub fn draw_adsr_curve(
 ) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     // Read-only preview: expose so the egui-inspection MCP can locate it.
-    super::controls::expose(&response, egui::WidgetType::Other, "ADSR curve", None);
+    super::controls::expose(&response, egui::Role::Unknown, "ADSR curve", None);
     let t = theme();
     let painter = ui.painter();
 
@@ -278,7 +278,7 @@ impl<'a> EnvelopeEditor<'a> {
     /// Returns `Some(EnvelopeChanges)` if any values changed, `None` otherwise.
     #[must_use]
     pub fn show(self, ui: &mut Ui) -> Option<EnvelopeChanges> {
-        let id = ui.id().with("envelope_editor");
+        let id = ui.scope_id().with("envelope_editor");
         let mut changes = EnvelopeChanges::default();
 
         // Get or initialize drag state
@@ -290,7 +290,7 @@ impl<'a> EnvelopeEditor<'a> {
         // Expose the editor container to AccessKit / the egui-inspection MCP. Per-
         // handle drivability (dragging an individual ADSR node) is out of scope
         // for v1 — this makes the editor locatable in the tree.
-        super::controls::expose(&response, egui::WidgetType::Other, "ADSR editor", None);
+        super::controls::expose(&response, egui::Role::Unknown, "ADSR editor", None);
 
         let painter = ui.painter();
         let t = theme();

@@ -61,7 +61,7 @@ impl PatchEditor {
                             let port_resp = ui.allocate_rect(port_rect, Sense::click_and_drag());
                             expose(
                                 &port_resp,
-                                egui::WidgetType::Other,
+                                egui::Role::Unknown,
                                 format!("{} in", port.name),
                                 None,
                             );
@@ -146,7 +146,7 @@ impl PatchEditor {
                             let port_resp = ui.allocate_rect(port_rect, Sense::click_and_drag());
                             expose(
                                 &port_resp,
-                                egui::WidgetType::Other,
+                                egui::Role::Unknown,
                                 format!("{} out", port.name),
                                 None,
                             );
@@ -202,7 +202,7 @@ impl PatchEditor {
             let close_resp = ui.allocate_rect(close_rect, Sense::click());
             expose(
                 &close_resp,
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 format!("close {}", descriptor.name),
                 None,
             );

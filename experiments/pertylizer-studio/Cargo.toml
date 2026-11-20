@@ -1,0 +1,23 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "pertylizer-studio"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[dependencies]
+pert-ui = { path = "../../../pert-ui/crates/pert-ui", features = ["cpu"] }
+synth_project_v2 = { path = "../../crates/synth_project_v2" }
+synth_core = { path = "../../crates/synth_core" }
+synth_engine_v2 = { path = "../../crates/synth_engine_v2", default-features = false }
+synth_script = { path = "../../crates/synth_script" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "deny"

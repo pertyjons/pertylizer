@@ -424,7 +424,7 @@ impl PatchEditor {
                 .unwrap_or(est_size);
             let world_rect = Rect::from_min_size(group.position, box_size);
 
-            let area_id = Id::new((instrument_id, "group_box", group_id.0));
+            let area_id = Id::unique((instrument_id, "group_box", group_id.0));
 
             // Own the drag in WORLD space — no `egui::Area` (an Area inside a
             // Scene is root-level / screen-space and ignores the layer transform,
@@ -438,7 +438,7 @@ impl PatchEditor {
             // so a driver can locate a group by name.
             expose(
                 &box_response,
-                egui::WidgetType::Panel,
+                egui::Role::Pane,
                 format!("group {}", group.name),
                 None,
             );
@@ -461,7 +461,7 @@ impl PatchEditor {
             let mut menu_pos = Pos2::ZERO;
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
-                    .id(area_id)
+                    .scope_id(area_id)
                     // Width from the estimate (drives column wrapping); generous
                     // height so the content is never clipped — the frame sizes to
                     // its content and the real rect is measured back below.
@@ -675,7 +675,7 @@ impl PatchEditor {
             return;
         };
 
-        let menu_id = egui::Id::new("group_context_menu");
+        let menu_id = egui::Id::unique("group_context_menu");
         let mut open = true;
         let mut close_menu = false;
         let mut commit_name: Option<String> = None;

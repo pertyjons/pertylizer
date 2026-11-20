@@ -1105,7 +1105,7 @@ pub(super) fn draw_pattern_instrument_transport(
             .iter()
             .find(|inst| inst.id == view_state.selected_instrument)
             .map_or_else(|| "---".to_owned(), |inst| inst.name.clone());
-        egui::ComboBox::from_id_salt(ui.id().with("piano_roll_instrument"))
+        egui::ComboBox::from_id_salt(ui.scope_id().with("piano_roll_instrument"))
             .selected_text(RichText::new(&selected_label).size(12.0))
             .width(100.0)
             .height(700.0)
@@ -1711,6 +1711,10 @@ pub(crate) fn draw_piano_roll(
     // position. Mirrors the arrangement's pinned track-header column.
     let pr_scroll_salt = "piano_roll_scroll";
     let pr_scroll_id = super::scroll_state_id(ui, pr_scroll_salt);
+    let mut scroll_area = egui::ScrollArea::both().id_salt(pr_scroll_salt);
+    let mut pr_offset = egui::scroll_area::State::load(ui.ctx(), pr_scroll_id)
+        .map(|s| s.unclamped_offset())
+        .unwrap_or_default();
 
     // Auto-follow playhead during playback: pre-set the horizontal offset before
     // the grid ScrollArea reads it. Grid content x of tick 0 is 0 now that the
@@ -1726,18 +1730,11 @@ pub(crate) fn draw_piano_roll(
         let visible_width = (ui.available_width() - KEY_WIDTH).max(1.0);
         let target_offset = (playhead_x - visible_width * 0.5).max(0.0);
 
-        if let Some(mut scroll_state) = egui::scroll_area::State::load(ui.ctx(), pr_scroll_id) {
-            scroll_state.offset.x = target_offset;
-            scroll_state.store(ui.ctx(), pr_scroll_id);
-            view_state.pr_last_auto_scroll_offset = Some(target_offset);
-        }
+        pr_offset.x = target_offset;
+        scroll_area = scroll_area.horizontal_scroll_offset(target_offset);
+        view_state.pr_last_auto_scroll_offset = Some(target_offset);
     }
 
-    // The offset the grid will use this frame — read after auto-follow set it, so
-    // the pinned strips track playback without a frame of lag.
-    let pr_offset = egui::scroll_area::State::load(ui.ctx(), pr_scroll_id)
-        .map(|s| s.offset)
-        .unwrap_or_default();
     let selected_auto = view_state.selected_automation.clone();
 
     // Ghost-preview notes (note-processor expansion), computed before the painter
@@ -1785,8 +1782,7 @@ pub(crate) fn draw_piano_roll(
             );
         });
 
-    let scroll_output = egui::ScrollArea::both()
-        .id_salt(pr_scroll_salt)
+    let scroll_output = scroll_area
         .auto_shrink([false, false])
         .scroll_source(egui::scroll_area::ScrollSource {
             scroll_bar: true,
@@ -2056,12 +2052,7 @@ fn draw_piano_roll_grid(
     let response = ui.allocate_rect(alloc_rect, Sense::click_and_drag());
     // Expose the canvas container to AccessKit / the egui-inspection MCP. Per-note
     // drivability is out of scope for v1 — this makes the canvas locatable.
-    expose(
-        &response,
-        egui::WidgetType::Other,
-        "piano roll canvas",
-        None,
-    );
+    expose(&response, egui::Role::Unknown, "piano roll canvas", None);
     let rect = response.rect;
     let painter = ui.painter_at(rect);
 
@@ -2734,7 +2725,7 @@ fn draw_piano_roll_grid(
                                 || format!("#{}", note_instrument.as_u64()),
                                 |inst| inst.name.clone(),
                             );
-                        let tooltip_id = ui.id().with(("note_tip", note_id.0));
+                        let tooltip_id = ui.scope_id().with(("note_tip", note_id.0));
                         egui::Tooltip::always_open(
                             ui.ctx().clone(),
                             ui.layer_id(),
@@ -3740,7 +3731,7 @@ fn handle_piano_roll_interaction(
         egui::Tooltip::always_open(
             ui.ctx().clone(),
             ui.layer_id(),
-            egui::Id::new("auto_point_curve_tip"),
+            egui::Id::unique("auto_point_curve_tip"),
             pos,
         )
         .at_pointer()

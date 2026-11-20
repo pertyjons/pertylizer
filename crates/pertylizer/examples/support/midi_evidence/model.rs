@@ -12,9 +12,9 @@ pub(crate) const MAX_QUERY_CAPACITY: u64 = 65_536;
 pub(crate) const MAX_TEXT_BYTES: usize = 256;
 pub(crate) const MAX_SUBSCRIBERS: usize = 64;
 /// The upstream versions whose source the reviewed method audited.
-pub(crate) const REVIEWED_MIDIR: &str = "0.11.0";
+pub(crate) const REVIEWED_MIDIR: &str = "0.11.1";
 pub(crate) const REVIEWED_ALSA: &str = "0.11.0";
-pub(crate) const REVIEWED_RUSTIX: &str = "1.1.4";
+pub(crate) const REVIEWED_RUSTIX: &str = "1.1.6";
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub(crate) enum ModelError {

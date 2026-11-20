@@ -1,6 +1,6 @@
 //! Oscilloscope display widget.
 
-use eframe::egui::{Color32, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, WidgetType};
+use eframe::egui::{Color32, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, Vec2};
 
 use crate::gui::theme::theme;
 
@@ -16,7 +16,7 @@ pub fn draw_oscilloscope(
 ) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     // Read-only visualizer: expose so the egui-inspection MCP can locate it.
-    super::controls::expose(&response, WidgetType::Other, "oscilloscope", None);
+    super::controls::expose(&response, Role::Unknown, "oscilloscope", None);
     let t = theme();
     let painter = ui.painter();
 
@@ -71,7 +71,7 @@ pub fn draw_oscilloscope_with_trigger(
 ) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     // Read-only visualizer: expose so the egui-inspection MCP can locate it.
-    super::controls::expose(&response, WidgetType::Other, "oscilloscope", None);
+    super::controls::expose(&response, Role::Unknown, "oscilloscope", None);
     let t = theme();
     let painter = ui.painter();
 

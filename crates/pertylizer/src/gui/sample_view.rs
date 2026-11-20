@@ -437,7 +437,7 @@ pub(crate) fn draw_sample_view(
             // Read-only input meter: expose the live peak to the egui-inspection MCP.
             crate::gui::widgets::expose(
                 &response,
-                egui::WidgetType::ProgressIndicator,
+                egui::Role::ProgressIndicator,
                 "input level",
                 Some(f64::from(peak)),
             );
@@ -558,7 +558,7 @@ fn draw_sample_edit_window(
     let mut name_done = false;
 
     egui::Window::new(format!("{} Edit sample", ri::EDIT_LINE))
-        .id(egui::Id::new(("sample_edit_window", id.as_u64())))
+        .id(egui::Id::unique(("sample_edit_window", id.as_u64())))
         .open(&mut open)
         .resizable(true)
         .default_size([360.0, 240.0])
@@ -659,7 +659,7 @@ fn draw_waveform(ui: &mut egui::Ui, state: &mut SampleViewState, sample: &synth_
     let (response, painter) =
         ui.allocate_painter(egui::vec2(width, height), egui::Sense::click_and_drag());
     // Expose the waveform canvas container to AccessKit / the egui-inspection MCP.
-    crate::gui::widgets::expose(&response, egui::WidgetType::Other, "sample waveform", None);
+    crate::gui::widgets::expose(&response, egui::Role::Unknown, "sample waveform", None);
     let rect = response.rect;
 
     // Background

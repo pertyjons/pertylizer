@@ -69,7 +69,7 @@ folders outside crates. They each receive rustfmt, execution and required-name
 checks. The shared runner preserves these checks for the old no-GUI probe.
 
 Quality CI and the documented complete gate add GUI-probe Clippy with denied
-warnings and locked Rust 1.98 checks. Its lockfile is seeded from the workspace
+warnings and locked Rust 1.100 checks. Its lockfile is seeded from the workspace
 and resolved without upgrades; a development offline fresh resolution picked
 newer cached versions, which the graph guard rejected. The corrected graph uses
 only the workspace package versions. No shipping manifest or dependency changes.

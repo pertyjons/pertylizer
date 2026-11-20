@@ -66,7 +66,7 @@ development-only. The source/manifest boundary guard pins the forwarding
 edge and named conformance consumer. The
 [ADR-0088 conformance extension](decisions/ADR-0088-experimental-mixed-application-boundary.md#phase-10a-development-conformance-extension)
 records this development-only exception without widening production access. CI explicitly lints and runs this feature
-and checks its targets on Rust 1.98; default workspace tests do not execute it.
+and checks its targets at the workspace MSRV; default workspace tests do not execute it.
 
 ## Independent witnesses and limits
 

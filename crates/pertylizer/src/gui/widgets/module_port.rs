@@ -123,7 +123,7 @@ pub(crate) fn draw_module_port_column<Endpoint: ModulePortEndpoint>(
                         let type_label = port_type_label(port_type);
                         expose(
                             &response,
-                            egui::WidgetType::Other,
+                            egui::Role::Unknown,
                             port.accessible_label.as_ref(),
                             None,
                         );

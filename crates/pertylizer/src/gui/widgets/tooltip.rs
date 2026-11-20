@@ -42,9 +42,10 @@ pub fn draw_tooltip_right_of(
 /// Draw a tooltip above a point (useful for envelope control points).
 pub fn draw_tooltip_above(ui: &Ui, point: Pos2, text: &str, accent_color: Color32) {
     let t = theme();
-    let painter = ui
-        .ctx()
-        .layer_painter(LayerId::new(Order::Tooltip, egui::Id::new("value_tooltip")));
+    let painter = ui.ctx().layer_painter(LayerId::new(
+        Order::Tooltip,
+        egui::Id::unique("value_tooltip"),
+    ));
 
     let galley = painter.layout_no_wrap(text.to_string(), t.fonts.small(), t.colors.text_primary);
     let padding = Vec2::new(6.0, 3.0);
@@ -70,9 +71,10 @@ fn layer_transform(ui: &Ui) -> TSTransform {
 /// screen coordinates (callers project their anchor first).
 fn render_tooltip_at_screen(ui: &Ui, pos: Pos2, text: &str, accent_color: Color32) {
     let t = theme();
-    let painter = ui
-        .ctx()
-        .layer_painter(LayerId::new(Order::Tooltip, egui::Id::new("value_tooltip")));
+    let painter = ui.ctx().layer_painter(LayerId::new(
+        Order::Tooltip,
+        egui::Id::unique("value_tooltip"),
+    ));
 
     let bg = t.colors.bg_dark;
     let tooltip_bg = Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), 240);

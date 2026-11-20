@@ -72,11 +72,19 @@ all existing EVD-0016 physical/platform gates remain unchanged.
 
 ## Pinned safe source access
 
-The current lock resolves midir 0.11.0, alsa 0.11.0 and rustix 1.1.4. The Linux
+The initial lock resolved midir 0.11.0, alsa 0.11.0 and rustix 1.1.4. The Linux
 midir source allocates its own locked ALSA queue and configures the receiving port for real
 timestamps from that queue, starts the queue and supplies callbacks with ALSA
 real-time event values truncated to microseconds. The callback value is not
 an engine SampleTime and is not known to be a physical wire-edge time.
+
+The November 2026 dependency review compared the Linux ALSA backend in midir
+0.11.1 with 0.11.0 and the clock wrappers in rustix 1.1.6 with 1.1.4.
+The midir backend matches after line-ending normalization. The rustix clock
+API, Linux raw time syscalls, vDSO wrappers and libc time syscalls match
+byte-for-byte. The probe continues to use alsa 0.11.0. The analyzer accepts
+both reviewed triples and rejects combinations assembled across them.
+These source checks do not establish a new physical timing observation.
 
 The existing safe alsa API exposes client/port enumeration, a port's
 `get_timestamping`, `get_timestamp_real` and `get_timestamp_queue`, plus
@@ -204,7 +212,7 @@ Method review precedes any timestamp collection, including a virtual diagnostic.
 
 The [non-shipping example](../../../crates/pertylizer/examples/evd_0016_midi_timestamps.rs)
 implements the bounded recorder, actual safe ALSA queue binding and cold-side
-queries. Linux-only development edges expose alsa 0.11.0 and rustix 1.1.4;
+queries. Linux-only development edges expose alsa 0.11.0 and rustix 1.1.6;
 there is no new shipping dependency or change to the simulator's dependency
 closure. `test = true` makes the workspace test command execute its controls.
 The [offline analyzer](../evidence/phase-03/evd_0016_midi_analyse.py) uses only

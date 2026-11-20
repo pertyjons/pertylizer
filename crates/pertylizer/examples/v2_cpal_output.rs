@@ -1962,8 +1962,8 @@ mod linux {
             let lock = include_str!("../../../Cargo.lock");
             for (name, version, decision) in [
                 ("cpal", "0.18.2", "ADR-0063"),
-                ("ringbuf", "0.5.1", "ADR-0063 and ADR-0064"),
-                ("triple_buffer", "9.0.0", "ADR-0064"),
+                ("ringbuf", "0.6.0", "ADR-0063, ADR-0064 and ADR-0068"),
+                ("triple_buffer", "9.0.1", "ADR-0064"),
                 ("crossbeam-utils", "0.8.22", "ADR-0064"),
             ] {
                 assert!(

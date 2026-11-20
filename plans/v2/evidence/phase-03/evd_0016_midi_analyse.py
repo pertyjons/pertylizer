@@ -38,7 +38,8 @@ MAX_QUERY_CAPACITY = 65_536
 MAX_SUBSCRIBERS = 64
 MAX_TEXT_BYTES = 256
 MAX_LINES = 2 + MAX_CALLBACK_WINDOW + MAX_QUERY_CAPACITY
-REVIEWED_LIBRARIES = {"midir": "0.11.0", "alsa": "0.11.0", "rustix": "1.1.4"}
+REVIEWED_LIBRARIES = {"midir": "0.11.1", "alsa": "0.11.0", "rustix": "1.1.6"}
+PREVIOUS_REVIEWED_LIBRARIES = {"midir": "0.11.0", "alsa": "0.11.0", "rustix": "1.1.4"}
 U64_MAX = 2**64 - 1
 TIMING_VERDICT = "Inconclusive"
 FIXTURE = Path(__file__).with_name("evd_0016_midi_synthetic_fixture.jsonl")
@@ -502,9 +503,9 @@ def validate(header: dict, callbacks: list[dict], queries: list[dict], footer: d
     window, prefix_bytes = limits["callback_window"], limits["payload_prefix_bytes"]
     if limits["storage_capacity"] > window:
         raise ArtifactError("storage capacity exceeds the callback window")
-    for name, version in REVIEWED_LIBRARIES.items():
-        if header["library"][name] != version:
-            raise ArtifactError(f"library {name} {header['library'][name]} is not the reviewed {version}")
+    versions = {name: header["library"][name] for name in REVIEWED_LIBRARIES}
+    if versions not in (REVIEWED_LIBRARIES, PREVIOUS_REVIEWED_LIBRARIES):
+        raise ArtifactError(f"library combination {versions} has not been reviewed")
 
     provenance = header["provenance"]
     if derive_source_state(provenance) != provenance["source_state"]:
@@ -1102,7 +1103,9 @@ class Controls(unittest.TestCase):
         self.assertInvalid(self.mutated(provenance(changed_during_run)), "source state")
 
     def test_library_drift_is_rejected(self) -> None:
-        self.assertInvalid(self.mutated(lambda v: v[0]["library"].update(midir="0.11.1")), "reviewed")
+        self.assertInvalid(self.mutated(lambda v: v[0]["library"].update(midir="0.11.0")), "reviewed")
+        historical = self.mutated(lambda v: v[0]["library"].update(PREVIOUS_REVIEWED_LIBRARIES))
+        self.assertEqual(analyse(historical)["timing_verdict"], "Inconclusive")
 
     def test_profile_must_match_its_clock_and_selection(self) -> None:
         self.assertInvalid(self.mutated(lambda v: v[0].update(profile="virtual-diagnostic")), "profile")

@@ -109,7 +109,7 @@ the production dependency graph is unchanged. Test/example builds gain a direct
 ringbuf edge and remain system-library-free. The normal graph already reaches
 ringbuf and crossbeam-utils through synth_core; no new package is needed by this edge.
 
-The harness uses ringbuf 0.5.1 SPSC queues on OS threads, with test rendezvous outside
+The harness uses ringbuf 0.6.0 SPSC queues on OS threads, with test rendezvous outside
 guarded callback operations. Its callback prefix, enqueue, render and completion
 moves are guarded from their first use for allocation and destruction. The crate's
 source-level hot-region checks cover the core admission, receipt and transfer methods.

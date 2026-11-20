@@ -306,7 +306,7 @@ impl<'a> Knob<'a> {
         };
         super::controls::expose(
             &response,
-            egui::WidgetType::Slider,
+            egui::Role::Slider,
             label,
             Some(f64::from(*self.value)),
         );

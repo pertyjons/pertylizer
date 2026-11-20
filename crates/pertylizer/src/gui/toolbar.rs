@@ -29,7 +29,7 @@ fn item_spacing() -> f32 {
 /// `is_playing` flag).
 pub fn top<R>(
     ui: &mut egui::Ui,
-    id: impl Into<egui::Id>,
+    id: impl egui::AsIdSalt,
     add_contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     egui::Panel::top(id)

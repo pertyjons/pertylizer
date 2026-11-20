@@ -34,13 +34,20 @@ start of shutdown or already be running. Quiescence is promised after join only.
 
 The supporting implementation facts are pinned to CPAL 0.18.2
 `src/host/alsa/mod.rs` (`Stream::drop`, `StreamTrait::buffer_size` and the output
-worker), and ringbuf 0.5.1's consumer and shared-buffer ownership. ALSA stream
+worker), and ringbuf 0.6.0's consumer and shared-buffer ownership. ALSA stream
 destruction releases the play latch, signals stopping, wakes and joins the worker.
 Its reported buffer size is the negotiated period, and the worker presents one
 period of interleaved samples. A dependency-version test forces reconsideration
 before either supporting version changes. Selecting another CPAL host also
 requires a new lifecycle proof; enabling another backend feature cannot select it
 through this harness.
+
+The 0.6.0 source review covers `src/rb/shared.rs` and
+`src/wrap/caching.rs`. The split endpoints retain the shared allocation by
+`Arc`. A single-item push or pop refreshes the opposite cursor at most once,
+then either transfers one item or reports full/empty. The shared cursors use
+acquire loads and release stores. After stream join the control thread uses
+the exclusive ring operation through `Arc::get_mut` to reclaim callback state.
 
 ## Current scope and falsifier
 

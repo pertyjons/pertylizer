@@ -26,14 +26,16 @@ fn open() -> InputGate {
 /// One frame's raw input holding a single key press.
 fn key_press(binding: KeyboardShortcut) -> egui::RawInput {
     egui::RawInput {
-        events: vec![egui::Event::Key {
-            key: binding.logical_key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: binding.modifiers,
-        }],
-        modifiers: binding.modifiers,
+        events: vec![
+            egui::Event::ModifiersChanged(binding.modifiers),
+            egui::Event::Key {
+                key: binding.logical_key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: binding.modifiers,
+            },
+        ],
         ..Default::default()
     }
 }
@@ -43,7 +45,7 @@ fn dispatch(input: egui::RawInput, gate: InputGate) -> Vec<AppShortcut> {
     let ctx = egui::Context::default();
     ctx.begin_pass(input);
     let fired = shortcuts::pressed(&ctx, gate);
-    let _ = ctx.end_pass();
+    ctx.end_pass().textures_delta.clear();
     fired
 }
 
@@ -192,7 +194,7 @@ fn a_dispatched_shortcut_is_consumed() {
     // What a view would do afterwards.
     let still_available = ctx.input_mut(|i| i.consume_shortcut(&binding));
 
-    let _ = ctx.end_pass();
+    ctx.end_pass().textures_delta.clear();
     assert!(
         !still_available,
         "the key must be gone once the dispatcher has acted on it",

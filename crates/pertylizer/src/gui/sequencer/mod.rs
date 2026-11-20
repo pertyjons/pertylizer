@@ -543,14 +543,8 @@ impl Default for SequencerViewState {
     }
 }
 
-/// The persistent id egui's `ScrollArea::id_salt(salt)` uses for its stored
-/// `State`, so callers can `State::load`/`store` the exact same memory slot to
-/// drive auto-follow scrolling.
-///
-/// egui 0.35 derives it as `ui.make_persistent_id(IdSalt::new(salt))`. Crucially
-/// `IdSalt::new` hashes with different seeds than `Id::new`, so a plain
-/// `Id::new(salt)` computes a *different* id and any forced scroll offset is
-/// silently dropped — keep this in lockstep with `ScrollArea::id_salt`.
+/// Address the same scroll state as `ScrollArea::id_salt(salt)` so the
+/// pinned rulers and headers can mirror the grid's previous offset.
 pub(super) fn scroll_state_id(ui: &egui::Ui, salt: &str) -> egui::Id {
     ui.make_persistent_id(egui::IdSalt::new(salt))
 }
@@ -565,7 +559,7 @@ pub(super) fn user_scrolled_away<R>(
     expected: f32,
 ) -> bool {
     let max_x = (scroll_output.content_size.x - scroll_output.inner_rect.width()).max(0.0);
-    (scroll_output.state.offset.x - expected.clamp(0.0, max_x)).abs() > MANUAL_SCROLL_EPS
+    (scroll_output.state.clamped_offset().x - expected.clamp(0.0, max_x)).abs() > MANUAL_SCROLL_EPS
 }
 
 /// Apply a rename to a pattern under a short write-lock and push a

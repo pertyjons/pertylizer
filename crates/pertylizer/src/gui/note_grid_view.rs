@@ -343,7 +343,7 @@ fn draw_pool_panel(
                                             ui.painter().rect_filled(rect, 3.0, color);
                                             expose(
                                                 &resp,
-                                                egui::WidgetType::Button,
+                                                egui::Role::Button,
                                                 format!(
                                                     "color {:02X}{:02X}{:02X}",
                                                     preset.r, preset.g, preset.b
@@ -532,7 +532,7 @@ fn draw_graph_edit_window(
     let mut recolor: Option<Option<TrackColor>> = None;
 
     egui::Window::new(format!("{} Edit note graph", ri::EDIT_LINE))
-        .id(egui::Id::new(("note_graph_edit_window", graph_id.0)))
+        .id(egui::Id::unique(("note_graph_edit_window", graph_id.0)))
         .open(&mut open)
         .resizable(true)
         .default_size([360.0, 260.0])
@@ -570,7 +570,7 @@ fn draw_graph_edit_window(
                     ui.painter().rect_filled(rect, 3.0, color);
                     expose(
                         &resp,
-                        egui::WidgetType::Button,
+                        egui::Role::Button,
                         format!("color {:02X}{:02X}{:02X}", preset.r, preset.g, preset.b),
                         None,
                     );
@@ -647,7 +647,11 @@ fn draw_note_script_editor(
     // `.open(&mut open)` for the ✕ — so route those through a separate flag.
     let mut close_requested = false;
     egui::Window::new(format!("{} Note script — note_event", ri::CODE_LINE))
-        .id(egui::Id::new(("note_script_editor", graph_id.0, node_id.0)))
+        .id(egui::Id::unique((
+            "note_script_editor",
+            graph_id.0,
+            node_id.0,
+        )))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
@@ -662,7 +666,7 @@ fn draw_note_script_editor(
                 &mut edit.show_help,
             );
 
-            let te_id = egui::Id::new(("note_script_text", graph_id.0, node_id.0));
+            let te_id = egui::Id::unique(("note_script_text", graph_id.0, node_id.0));
             script_editor::script_code_editor(ui, te_id, &mut edit.draft, 12);
 
             // Live compile → status. Empty is a valid pass-through (not an error);
@@ -712,7 +716,7 @@ fn draw_note_script_editor(
         let mut help_open = true;
         script_editor::draw_note_script_help_window(
             ctx,
-            egui::Id::new(("note_script_help", graph_id.0, node_id.0)),
+            egui::Id::unique(("note_script_help", graph_id.0, node_id.0)),
             &mut help_open,
         );
         if !help_open {
@@ -888,13 +892,12 @@ fn draw_graph_canvas(
 
     scene_canvas::scene().show(ui, &mut scene_rect, |ui| {
         let world_rect = ui.clip_rect();
-        let canvas_bg = ui.interact(world_rect, ui.id().with("note_grid_bg"), Sense::click());
-        expose(
-            &canvas_bg,
-            egui::WidgetType::Panel,
-            "note grid canvas",
-            None,
+        let canvas_bg = ui.interact(
+            world_rect,
+            ui.scope_id().with("note_grid_bg"),
+            Sense::click(),
         );
+        expose(&canvas_bg, egui::Role::Pane, "note grid canvas", None);
         scene_canvas::draw_grid(ui, world_rect);
 
         // First-use affordance: an empty graph is just a grid otherwise.
@@ -967,7 +970,7 @@ fn draw_graph_canvas(
     // Pinned zoom/fit controls (screen-space, outside the Scene).
     if let Some(action) = scene_canvas::view_controls(
         ui,
-        egui::Id::new(("note_grid_view_controls", graph_id.0)),
+        egui::Id::unique(("note_grid_view_controls", graph_id.0)),
         visible_rect,
     ) {
         let current = state
@@ -1111,12 +1114,12 @@ fn draw_node(
     // Drag handle over the whole card, registered BEFORE the body so the
     // body's widgets (drawn on top) keep their own clicks/drags. Inside a
     // Scene, `drag_delta()` is already world-space (patch-editor idiom).
-    let card_id = egui::Id::new(("note_grid_node", graph.id.0, node_id.0));
+    let card_id = egui::Id::unique(("note_grid_node", graph.id.0, node_id.0));
     let node_rect = Rect::from_min_size(pos, size);
     let response = ui.interact(node_rect, card_id.with("card"), Sense::click_and_drag());
     expose(
         &response,
-        egui::WidgetType::Button,
+        egui::Role::Button,
         format!("{} node {}", config.display_name(), node_id.0),
         None,
     );
@@ -1143,7 +1146,7 @@ fn draw_node(
     // keeps inner widget ids independent of draw order (patch-editor idiom).
     let mut child = ui.new_child(
         egui::UiBuilder::new()
-            .id(card_id)
+            .scope_id(card_id)
             .max_rect(Rect::from_min_size(
                 pos,
                 Vec2::new(geometry.outer_width, 600.0),

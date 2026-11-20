@@ -69,7 +69,7 @@ impl Meter {
         // read the level.
         super::controls::expose(
             &response,
-            egui::WidgetType::ProgressIndicator,
+            egui::Role::ProgressIndicator,
             "level meter",
             Some(f64::from(self.peak)),
         );
@@ -93,7 +93,7 @@ pub fn draw_level_meter(
     // Read-only meter: expose the live peak level to the egui-inspection MCP.
     super::controls::expose(
         &response,
-        egui::WidgetType::ProgressIndicator,
+        egui::Role::ProgressIndicator,
         "level meter",
         Some(f64::from(peak)),
     );
@@ -193,7 +193,7 @@ pub fn draw_stereo_meter(
     // Read-only stereo meter: expose the louder channel's peak to the MCP.
     super::controls::expose(
         &response,
-        egui::WidgetType::ProgressIndicator,
+        egui::Role::ProgressIndicator,
         "stereo meter",
         Some(f64::from(peak_l.max(peak_r))),
     );

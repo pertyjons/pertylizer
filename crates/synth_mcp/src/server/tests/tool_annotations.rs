@@ -93,3 +93,15 @@ fn teardown_families_are_marked_destructive() {
         assert!(destructive, "{} should be destructive", tool.name);
     }
 }
+
+/// The shipping handler overrides get_info. Exercise the macro's default as
+/// well, so a macro update that targets an incompatible SDK fails in CI.
+#[test]
+fn generated_handler_advertises_tools_with_the_locked_sdk() {
+    struct Handler;
+
+    #[rmcp::tool_handler(router = rmcp::handler::server::router::tool::ToolRouter::<Self>::new())]
+    impl ServerHandler for Handler {}
+
+    assert!(Handler.get_info().capabilities.tools.is_some());
+}

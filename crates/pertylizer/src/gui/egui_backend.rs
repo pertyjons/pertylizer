@@ -4107,18 +4107,13 @@ impl SynthApp {
 
             let resp = ui.interact(
                 seg_rect,
-                ui.id().with(("view_seg", i)),
+                ui.scope_id().with(("view_seg", i)),
                 egui::Sense::click(),
             );
             // Expose each view tab to AccessKit / the egui-inspection MCP as a
             // selectable, so a driver can switch views by name (and read which is
             // active) instead of clicking by pixel. High navigation value.
-            expose_selected(
-                &resp,
-                egui::WidgetType::SelectableLabel,
-                label.to_string(),
-                is_active,
-            );
+            expose_selected(&resp, egui::Role::Button, label.to_string(), is_active);
             if resp.clicked() {
                 self.active_view = *view;
             }
@@ -4133,7 +4128,7 @@ impl SynthApp {
             .min_size(100.0)
             .show(ui, |ui| {
                 let layer_id =
-                    egui::LayerId::new(egui::Order::Middle, egui::Id::new("keyboard_layer"));
+                    egui::LayerId::new(egui::Order::Middle, egui::Id::unique("keyboard_layer"));
                 ui.scope_builder(egui::UiBuilder::new().layer_id(layer_id), |ui| {
                     self.draw_keyboard(ui);
                 });
@@ -4350,7 +4345,7 @@ impl SynthApp {
         let mut send_tempo: Option<synth_core::Bpm> = None;
 
         egui::Window::new(format!("{} Project Info", ri::EDIT_LINE))
-            .id(egui::Id::new("project_edit_window"))
+            .id(egui::Id::unique("project_edit_window"))
             .open(&mut open)
             .resizable(true)
             .vscroll(true)
@@ -4627,7 +4622,7 @@ impl SynthApp {
         let mut send_color = false;
 
         egui::Window::new(title)
-            .id(egui::Id::new((
+            .id(egui::Id::unique((
                 "instrument_edit_window",
                 target_id.as_u64(),
             )))

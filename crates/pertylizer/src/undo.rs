@@ -2425,7 +2425,7 @@ mod tests {
     #[test]
     fn a_drag_coalesces_to_the_value_it_started_from() {
         let mut coalescer = DragCoalescer::default();
-        let id = egui::Id::new("fader");
+        let id = egui::Id::unique("fader");
 
         // Frame 1 of the drag.
         coalescer.begin(
@@ -2453,7 +2453,7 @@ mod tests {
     #[test]
     fn a_finished_gesture_stops_being_tracked() {
         let mut coalescer = DragCoalescer::default();
-        let id = egui::Id::new("fader");
+        let id = egui::Id::unique("fader");
         coalescer.begin(id, GestureStart::Mixer(MixerValue::Flag(false)));
 
         assert!(coalescer.is_tracking(id));
@@ -2466,8 +2466,8 @@ mod tests {
     #[test]
     fn separate_widgets_keep_separate_gestures() {
         let mut coalescer = DragCoalescer::default();
-        let volume = egui::Id::new("volume");
-        let pan = egui::Id::new("pan");
+        let volume = egui::Id::unique("volume");
+        let pan = egui::Id::unique("pan");
 
         coalescer.begin(
             volume,
@@ -2497,7 +2497,7 @@ mod tests {
     #[test]
     fn a_send_gesture_remembers_the_send_it_started_from() {
         let mut coalescer = DragCoalescer::default();
-        let id = egui::Id::new("send");
+        let id = egui::Id::unique("send");
         let before = Some(TrackSend {
             target: ReturnBusId(1),
             level: NormalizedValue::new(0.7),

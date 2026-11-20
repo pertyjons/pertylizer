@@ -209,7 +209,7 @@ fn with_desc_tooltip(resp: egui::Response, param: &ParameterDescriptor) -> egui:
 /// Draw a parameter's name label with its modulation markers folded into the
 /// *same* widget as trailing atoms. A free-standing `ui.label` + markers leaves
 /// egui to vertically centre separate widgets whose text sizes differ, so a
-/// marker's baseline could drift from the name; as one `AtomLayout` they share a
+/// marker's baseline could drift from the name; as one `WidgetAtom` they share a
 /// baseline and gap. Each active marker's tooltip is joined onto the whole cell.
 fn labeled_param(ui: &mut Ui, param: &ParameterDescriptor, markers: ModMarkers) {
     let name = egui::RichText::new(&param.name)
@@ -232,7 +232,7 @@ fn labeled_param(ui: &mut Ui, param: &ParameterDescriptor, markers: ModMarkers) 
         .map(ModMarker::tooltip)
         .collect::<Vec<_>>()
         .join("\n\n");
-    egui::AtomLayout::new(atoms)
+    egui::WidgetAtom::new(atoms)
         .show(ui)
         .response
         .on_hover_text(tip);

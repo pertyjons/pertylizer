@@ -150,7 +150,7 @@ pub(crate) fn waveform_button(
 
     // Expose to AccessKit / the egui-inspection MCP so a driver can pick a
     // waveform by name instead of by pixel.
-    super::controls::expose(&response, egui::WidgetType::Button, label, None);
+    super::controls::expose(&response, egui::Role::Button, label, None);
 
     response.on_hover_text(label.to_owned())
 }

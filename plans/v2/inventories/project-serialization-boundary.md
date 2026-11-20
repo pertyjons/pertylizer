@@ -105,8 +105,8 @@ until they acquire a witness. Future root/serializer changes still need review;
 this audit cannot approve unimplemented module kinds or prove native-file
 loading, bundle fidelity, routing/rendering or other Phase 10A exits.
 
-CI explicitly lints the standalone consumer and checks its targets with Rust
-1.98. Its local target directory is ignored by git and excluded from crate_boundary
+CI explicitly lints the standalone consumer and checks its targets at the
+workspace MSRV. Its local target directory is ignored by git and excluded from crate_boundary
 source scans; the boundary witness uses a separate
 child target under the caller's target directory. CI explicitly puts standalone
 Clippy/MSRV build output under the repository's root target, outside crates/.
