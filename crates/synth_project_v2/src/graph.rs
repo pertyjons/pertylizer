@@ -93,6 +93,11 @@ pub enum NodeDefinition {
     Chorus(crate::native::ChorusDefinition),
     Compressor(crate::native::CompressorDefinition),
     Delay(crate::native::DelayDefinition),
+    Waveshaper(crate::native::WaveshaperDefinition),
+    Phaser(crate::native::PhaserDefinition),
+    Univibe(crate::native::UnivibeDefinition),
+    Flanger(crate::native::FlangerDefinition),
+    EnsembleChorus(crate::native::EnsembleChorusDefinition),
     MidSide(crate::native::MidSideDefinition),
     TiltEq(crate::native::TiltEqDefinition),
     Distortion(crate::native::DistortionDefinition),
@@ -223,6 +228,11 @@ impl NodeDefinition {
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
             | NodeDefinition::Delay(_)
+            | NodeDefinition::Waveshaper(_)
+            | NodeDefinition::Phaser(_)
+            | NodeDefinition::Univibe(_)
+            | NodeDefinition::Flanger(_)
+            | NodeDefinition::EnsembleChorus(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -267,6 +277,11 @@ impl NodeDefinition {
             | Self::Chorus(_)
             | Self::Compressor(_)
             | Self::Delay(_)
+            | Self::Waveshaper(_)
+            | Self::Phaser(_)
+            | Self::Univibe(_)
+            | Self::Flanger(_)
+            | Self::EnsembleChorus(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)
@@ -302,6 +317,11 @@ impl NodeDefinition {
             | Self::Chorus(_)
             | Self::Compressor(_)
             | Self::Delay(_)
+            | Self::Waveshaper(_)
+            | Self::Phaser(_)
+            | Self::Univibe(_)
+            | Self::Flanger(_)
+            | Self::EnsembleChorus(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)

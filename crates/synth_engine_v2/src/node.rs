@@ -1434,6 +1434,16 @@ pub enum NodeKindId {
     SoftClip,
     /// V1's output clamp as an explicit sink policy (`SOUND-INV-032`).
     HardClamp,
+    /// Stereo Waveshaper insert.
+    Waveshaper,
+    /// Stereo Phaser insert.
+    Phaser,
+    /// Stereo Univibe insert.
+    Univibe,
+    /// Stereo Flanger insert.
+    Flanger,
+    /// Stereo EnsembleChorus insert.
+    EnsembleChorus,
     /// Mid/side stereo field processor.
     MidSide,
     /// Stereo tilt equalizer.
@@ -2432,7 +2442,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 50] = [
+static DECLARED: [&NodeDeclaration; 55] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2460,6 +2470,11 @@ static DECLARED: [&NodeDeclaration; 50] = [
     &POST_FADER_SEND,
     &SOFT_CLIP,
     &HARD_CLAMP,
+    &WAVESHAPER,
+    &PHASER,
+    &UNIVIBE,
+    &FLANGER,
+    &ENSEMBLE_CHORUS,
     &MID_SIDE,
     &TILT_EQ,
     &DISTORTION,
@@ -2866,6 +2881,234 @@ pub(crate) static SOFT_CLIP: NodeDeclaration = NodeDeclaration {
     timing: stateless_timing,
     prepared_bytes: 0,
     state_bytes: 0,
+};
+
+fn insert_range(node: NodeId, field: &'static str) -> CompileError {
+    CompileError::NodeNotPreparable {
+        node,
+        fault: PreparationFault::InsertRange { field },
+    }
+}
+fn prepare_waveshaper(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Waveshaper { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Waveshaper { settings })
+}
+static WAVESHAPER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Waveshaper,
+    name: "waveshaper",
+    kernel: kernels::WAVESHAPER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_waveshaper,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<(crate::inserts::WaveshaperSettings,)>() as u64,
+    state_bytes: 0,
+};
+fn prepare_phaser(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Phaser { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.05..=5.0).contains(&settings.rate.as_f32()) {
+        return Err(insert_range(node, "rate"));
+    }
+    if !(-0.95..=0.95).contains(&settings.feedback.as_f32()) {
+        return Err(insert_range(node, "feedback"));
+    }
+    if !(100.0..=4000.0).contains(&settings.center_freq.as_f32()) {
+        return Err(insert_range(node, "center_freq"));
+    }
+    if ctx.rate.as_f32() * 0.45 < 100.0 {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::Phaser {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static PHASER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Phaser,
+    name: "phaser",
+    kernel: kernels::PHASER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_phaser,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::inserts::PhaserSettings, synth_core::SampleRate)>() as u64,
+    state_bytes: size_of::<(
+        [[synth_core::AllpassState; 2]; 6],
+        synth_core::Phase,
+        [f32; 2],
+    )>() as u64,
+};
+fn prepare_univibe(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Univibe { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.1..=10.0).contains(&settings.rate.as_f32()) {
+        return Err(insert_range(node, "rate"));
+    }
+    if !(0.0..=0.95).contains(&settings.feedback.as_f32()) {
+        return Err(insert_range(node, "feedback"));
+    }
+    if ctx.rate.as_f32() * 0.45 < 20.0 {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::Univibe {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+    })
+}
+static UNIVIBE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Univibe,
+    name: "univibe",
+    kernel: kernels::UNIVIBE,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_univibe,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::inserts::UnivibeSettings, synth_core::SampleRate)>() as u64,
+    state_bytes: size_of::<([[f32; 2]; 4], synth_core::Phase, [f32; 2])>() as u64,
+};
+fn prepare_flanger(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Flanger { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.05..=5.0).contains(&settings.rate.as_f32()) {
+        return Err(insert_range(node, "rate"));
+    }
+    if !(-0.95..=0.95).contains(&settings.feedback.as_f32()) {
+        return Err(insert_range(node, "feedback"));
+    }
+    if !(0.1..=10.0).contains(&settings.delay.as_f32()) {
+        return Err(insert_range(node, "delay"));
+    }
+    if !(settings.rate.as_f32() / ctx.rate.as_f32()).is_finite()
+        || ctx.rate.as_f32() > synth_core::SampleRate::MAX_SUPPORTED.as_f32()
+    {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::Flanger {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: flanger_line(ctx.rate),
+    })
+}
+fn flanger_line(rate: SampleRate) -> usize {
+    ((20.0 / 1000.0 * rate.as_f32()) as usize).saturating_add(1)
+}
+fn timing_flanger(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    NodeTiming {
+        history: FrameCount::new(flanger_line(rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+static FLANGER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Flanger,
+    name: "flanger",
+    kernel: kernels::FLANGER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_flanger,
+    timing: timing_flanger,
+    prepared_bytes: size_of::<(
+        crate::inserts::FlangerSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(synth_core::BufferIndex, synth_core::Phase, [f32; 2])>() as u64,
+};
+fn prepare_ensemblechorus(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::EnsembleChorus { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.2..=1.5).contains(&settings.rate.as_f32()) {
+        return Err(insert_range(node, "rate"));
+    }
+    if !(0.2..=2.5).contains(&settings.depth.as_f32()) {
+        return Err(insert_range(node, "depth"));
+    }
+    if !(5.0..=20.0).contains(&settings.base_delay.as_f32()) {
+        return Err(insert_range(node, "base_delay"));
+    }
+    if !(2..=3).contains(&settings.voices.as_u8()) {
+        return Err(insert_range(node, "voices"));
+    }
+    if !(settings.rate.as_f32() / ctx.rate.as_f32()).is_finite()
+        || ctx.rate.as_f32() > synth_core::SampleRate::MAX_SUPPORTED.as_f32()
+    {
+        return Err(insert_range(node, "sample rate"));
+    }
+    Ok(PreparedNode::EnsembleChorus {
+        settings,
+        rate: synth_core::SampleRate::new(ctx.rate.as_f32()),
+        line: ensemblechorus_line(ctx.rate),
+    })
+}
+fn ensemblechorus_line(rate: SampleRate) -> usize {
+    ((25.0 / 1000.0 * rate.as_f32()) as usize).saturating_add(2)
+}
+fn timing_ensemblechorus(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    NodeTiming {
+        history: FrameCount::new(ensemblechorus_line(rate) as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+static ENSEMBLE_CHORUS: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::EnsembleChorus,
+    name: "ensemble_chorus",
+    kernel: kernels::ENSEMBLE_CHORUS,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_ensemblechorus,
+    timing: timing_ensemblechorus,
+    prepared_bytes: size_of::<(
+        crate::inserts::EnsembleChorusSettings,
+        synth_core::SampleRate,
+        usize,
+    )>() as u64,
+    state_bytes: size_of::<(
+        synth_core::BufferIndex,
+        [synth_core::Phase; 3],
+        [[f32; 2]; 3],
+        synth_core::NoiseState,
+    )>() as u64,
 };
 
 fn prepare_midside(
@@ -3696,6 +3939,11 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Send { .. } => Some(&SEND),
         IrNodeKind::PostFaderSend { .. } => Some(&POST_FADER_SEND),
         IrNodeKind::SoftClip => Some(&SOFT_CLIP),
+        IrNodeKind::Waveshaper { .. } => Some(&WAVESHAPER),
+        IrNodeKind::Phaser { .. } => Some(&PHASER),
+        IrNodeKind::Univibe { .. } => Some(&UNIVIBE),
+        IrNodeKind::Flanger { .. } => Some(&FLANGER),
+        IrNodeKind::EnsembleChorus { .. } => Some(&ENSEMBLE_CHORUS),
         IrNodeKind::MidSide { .. } => Some(&MID_SIDE),
         IrNodeKind::TiltEq { .. } => Some(&TILT_EQ),
         IrNodeKind::HardClamp => Some(&HARD_CLAMP),
@@ -3781,6 +4029,11 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::PostFaderSend { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::SoftClip => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Waveshaper { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Phaser { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Univibe { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Flanger { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::EnsembleChorus { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MidSide { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::TiltEq { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::HardClamp => declared.map(NodeDeclaration::descriptor),
@@ -4058,6 +4311,11 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Waveshaper { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Phaser { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Univibe { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Flanger { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::EnsembleChorus { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.prepared_bytes),
@@ -4172,6 +4430,11 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::PostFaderSend { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::SoftClip => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Waveshaper { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Phaser { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Univibe { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Flanger { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::EnsembleChorus { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::TiltEq { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::HardClamp => return declared.map_or(0, |d| d.state_bytes),
@@ -4517,6 +4780,10 @@ mod tests {
                 | IrNodeKind::NoteSampler { .. }
                 | IrNodeKind::Script { .. }
                 | IrNodeKind::AudioScript { .. }
+                | IrNodeKind::Phaser { .. }
+                | IrNodeKind::Univibe { .. }
+                | IrNodeKind::Flanger { .. }
+                | IrNodeKind::EnsembleChorus { .. }
                 | IrNodeKind::NoteScript { .. } => None,
                 IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }
@@ -4532,7 +4799,11 @@ mod tests {
             assert_eq!(timing.tail, expected_tail, "{kind:?}");
             let keeps_history = matches!(
                 kind,
-                IrNodeKind::Delay { .. } | IrNodeKind::Latency { .. } | IrNodeKind::FeedbackDelay
+                IrNodeKind::Flanger { .. }
+                    | IrNodeKind::EnsembleChorus { .. }
+                    | IrNodeKind::Delay { .. }
+                    | IrNodeKind::Latency { .. }
+                    | IrNodeKind::FeedbackDelay
             );
             assert_eq!(timing.history > FrameCount::ZERO, keeps_history, "{kind:?}");
         }
@@ -4670,6 +4941,53 @@ mod tests {
             },
             IrNodeKind::SoftClip,
             IrNodeKind::HardClamp,
+            IrNodeKind::Waveshaper {
+                settings: crate::inserts::WaveshaperSettings {
+                    curve: synth_core::WaveshaperCurve::SineFold,
+                    drive: crate::quantities::NormalizedLevel::new(0.65).unwrap(),
+                    bias: crate::controller::BipolarLevel::new(-0.1).unwrap(),
+                    symmetry: crate::controller::BipolarLevel::new(0.3).unwrap(),
+                    mix: crate::quantities::NormalizedLevel::new(0.7).unwrap(),
+                },
+            },
+            IrNodeKind::Phaser {
+                settings: crate::inserts::PhaserSettings {
+                    rate: synth_core::Hertz::new(0.45),
+                    depth: crate::quantities::NormalizedLevel::new(0.8).unwrap(),
+                    feedback: crate::controller::BipolarLevel::new(-0.4).unwrap(),
+                    center_freq: synth_core::Hertz::new(1234.5),
+                    mix: crate::quantities::NormalizedLevel::new(0.65).unwrap(),
+                },
+            },
+            IrNodeKind::Univibe {
+                settings: crate::inserts::UnivibeSettings {
+                    rate: synth_core::Hertz::new(1.2),
+                    depth: crate::quantities::NormalizedLevel::new(0.85).unwrap(),
+                    feedback: crate::quantities::NormalizedLevel::new(0.6).unwrap(),
+                    mix: crate::quantities::NormalizedLevel::new(0.75).unwrap(),
+                },
+            },
+            IrNodeKind::Flanger {
+                settings: crate::inserts::FlangerSettings {
+                    rate: synth_core::Hertz::new(1.1),
+                    depth: crate::quantities::NormalizedLevel::new(0.8).unwrap(),
+                    feedback: crate::controller::BipolarLevel::new(-0.55).unwrap(),
+                    delay: synth_core::Milliseconds::new(2.3),
+                    mix: crate::quantities::NormalizedLevel::new(0.7).unwrap(),
+                },
+            },
+            IrNodeKind::EnsembleChorus {
+                settings: crate::inserts::EnsembleChorusSettings {
+                    rate: synth_core::Hertz::new(0.65),
+                    depth: synth_core::Milliseconds::new(1.7),
+                    base_delay: synth_core::Milliseconds::new(15.0),
+                    mix: crate::quantities::NormalizedLevel::new(0.7).unwrap(),
+                    tone: crate::quantities::NormalizedLevel::new(0.67).unwrap(),
+                    noise: crate::quantities::NormalizedLevel::new(0.2).unwrap(),
+                    stereo_width: crate::quantities::NormalizedLevel::new(0.75).unwrap(),
+                    voices: synth_core::VoiceCount::DUAL,
+                },
+            },
             IrNodeKind::MidSide {
                 width: NormalizedLevel::FULL,
                 mid_gain: crate::quantities::GainFactor::UNITY,
@@ -4921,6 +5239,98 @@ mod tests {
         }
     }
 
+    #[test]
+    fn stereo_modulation_inserts_refuse_out_of_range_settings_before_rendering() {
+        let ir = sampler_fixture();
+        let rate = SampleRate::new(48_000.0).expect("sample rate");
+        let mut context = PrepareContext {
+            rate,
+            ir: &ir,
+            samples: &[],
+            plan: crate::plan::PlanId::FILL,
+            tuning: None,
+            sampler_maps: &mut Vec::new(),
+            sampler_preparation: &mut crate::sample::preparation::NativeSamplerPreparation,
+        };
+        let node = NodeId::new(0);
+        let mut checked = 0;
+        let mut refuses = |kind, rate, field| {
+            context.rate = rate;
+            assert!(
+                matches!(prepare(node, kind, &mut context),
+                Err(CompileError::NodeNotPreparable { node: id, fault: PreparationFault::InsertRange { field: actual } })
+                if id == node && actual == field),
+                "{kind:?}: {field}"
+            );
+            checked += 1;
+        };
+        let low_rate = SampleRate::new(16.0).unwrap();
+        let high_rate =
+            SampleRate::new(synth_core::SampleRate::MAX_SUPPORTED.as_f32() * 2.0).unwrap();
+        let invalid_feedback = crate::controller::BipolarLevel::new(1.0).unwrap();
+        macro_rules! refuses_field {
+            ($kind:ident, $settings:ident, $field:ident, $value:expr) => {{
+                let mut invalid = $settings;
+                invalid.$field = $value;
+                refuses(
+                    IrNodeKind::$kind { settings: invalid },
+                    rate,
+                    stringify!($field),
+                );
+            }};
+        }
+        for kind in every_kind() {
+            match kind {
+                IrNodeKind::Phaser { settings } => {
+                    refuses_field!(Phaser, settings, rate, synth_core::Hertz::new(0.01));
+                    refuses_field!(Phaser, settings, feedback, invalid_feedback);
+                    refuses_field!(Phaser, settings, center_freq, synth_core::Hertz::new(50.0));
+                    refuses(kind, low_rate, "sample rate");
+                }
+                IrNodeKind::Univibe { settings } => {
+                    refuses_field!(Univibe, settings, rate, synth_core::Hertz::new(10.1));
+                    refuses_field!(Univibe, settings, feedback, NormalizedLevel::FULL);
+                    refuses(kind, low_rate, "sample rate");
+                }
+                IrNodeKind::Flanger { settings } => {
+                    refuses_field!(Flanger, settings, rate, synth_core::Hertz::new(0.01));
+                    refuses_field!(Flanger, settings, feedback, invalid_feedback);
+                    refuses_field!(
+                        Flanger,
+                        settings,
+                        delay,
+                        synth_core::Milliseconds::new(0.01)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                IrNodeKind::EnsembleChorus { settings } => {
+                    refuses_field!(EnsembleChorus, settings, rate, synth_core::Hertz::new(0.1));
+                    refuses_field!(
+                        EnsembleChorus,
+                        settings,
+                        depth,
+                        synth_core::Milliseconds::new(3.0)
+                    );
+                    refuses_field!(
+                        EnsembleChorus,
+                        settings,
+                        base_delay,
+                        synth_core::Milliseconds::new(24.0)
+                    );
+                    refuses_field!(
+                        EnsembleChorus,
+                        settings,
+                        voices,
+                        synth_core::VoiceCount::new(4)
+                    );
+                    refuses(kind, high_rate, "sample rate");
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(checked, 16);
+    }
+
     /// `P05-S001`, extended by `P05-S002`: every registry fact about a declared kind is the
     /// declaration's.
     ///
@@ -5047,6 +5457,17 @@ mod tests {
                         PreparedNode::PostFaderSend { .. }
                     )
                     | (IrNodeKind::SoftClip, PreparedNode::SoftClip)
+                    | (
+                        IrNodeKind::Waveshaper { .. },
+                        PreparedNode::Waveshaper { .. }
+                    )
+                    | (IrNodeKind::Phaser { .. }, PreparedNode::Phaser { .. })
+                    | (IrNodeKind::Univibe { .. }, PreparedNode::Univibe { .. })
+                    | (IrNodeKind::Flanger { .. }, PreparedNode::Flanger { .. })
+                    | (
+                        IrNodeKind::EnsembleChorus { .. },
+                        PreparedNode::EnsembleChorus { .. }
+                    )
                     | (IrNodeKind::MidSide { .. }, PreparedNode::MidSide { .. })
                     | (IrNodeKind::TiltEq { .. }, PreparedNode::TiltEq { .. })
                     | (IrNodeKind::HardClamp, PreparedNode::HardClamp)
@@ -5135,6 +5556,7 @@ mod tests {
                 | IrNodeKind::Trim { .. }
                 | IrNodeKind::Gain { .. }
                 | IrNodeKind::VoiceAmplifier { .. }
+                | IrNodeKind::Waveshaper { .. }
                 | IrNodeKind::MidSide { .. }
                 | IrNodeKind::VoiceOutput { .. } => (true, false),
                 IrNodeKind::Filter { .. }
@@ -5150,6 +5572,10 @@ mod tests {
                 | IrNodeKind::AudioScript { .. }
                 | IrNodeKind::NoteScript { .. }
                 | IrNodeKind::Lfo { .. }
+                | IrNodeKind::Phaser { .. }
+                | IrNodeKind::Univibe { .. }
+                | IrNodeKind::Flanger { .. }
+                | IrNodeKind::EnsembleChorus { .. }
                 | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }
                 | IrNodeKind::HardClipDistortion { .. }
@@ -5202,6 +5628,11 @@ mod tests {
                         | IrNodeKind::PostFaderSend { .. }
                         | IrNodeKind::SoftClip
                         | IrNodeKind::HardClamp
+                        | IrNodeKind::Waveshaper { .. }
+                        | IrNodeKind::Phaser { .. }
+                        | IrNodeKind::Univibe { .. }
+                        | IrNodeKind::Flanger { .. }
+                        | IrNodeKind::EnsembleChorus { .. }
                         | IrNodeKind::MidSide { .. }
                         | IrNodeKind::TiltEq { .. }
                         | IrNodeKind::Distortion { .. }

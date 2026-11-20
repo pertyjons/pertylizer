@@ -117,6 +117,26 @@ pub fn convert_native_parameters(
             "delay",
             json!({"mode": null, "time_left": null, "time_right": null, "feedback": null, "mix": null, "high_cut_position": null, "tempo_sync": null, "sync_division": null}),
         ),
+        ModuleType::Waveshaper => (
+            "waveshaper",
+            json!({"curve": null, "drive": null, "bias": null, "symmetry": null, "mix": null}),
+        ),
+        ModuleType::Phaser => (
+            "phaser",
+            json!({"rate": null, "depth": null, "feedback": null, "center_freq": null, "mix": null}),
+        ),
+        ModuleType::Univibe => (
+            "univibe",
+            json!({"rate": null, "depth": null, "feedback": null, "mix": null}),
+        ),
+        ModuleType::Flanger => (
+            "flanger",
+            json!({"rate": null, "depth": null, "feedback": null, "delay": null, "mix": null}),
+        ),
+        ModuleType::EnsembleChorus => (
+            "ensemble_chorus",
+            json!({"rate": null, "depth": null, "base_delay": null, "mix": null, "tone": null, "noise": null, "stereo_width": null, "voices": null}),
+        ),
         ModuleType::MidSide => (
             "mid_side",
             json!({"width":null,"mid_gain":null,"side_gain":null,"rotation":null,"mix":null}),
@@ -501,6 +521,96 @@ pub(crate) fn native_parameter_assignment(
             "/sync_division".to_owned(),
             encoded(owner, "/sync_division", value)?,
         ),
+        (ModuleType::Waveshaper, Param::Waveshaper(WaveshaperParam::Curve(value))) => {
+            ("/curve".to_owned(), encoded(owner, "/curve", value)?)
+        }
+        (ModuleType::Waveshaper, Param::Waveshaper(WaveshaperParam::Drive(value))) => {
+            ("/drive".to_owned(), encoded(owner, "/drive", value)?)
+        }
+        (ModuleType::Waveshaper, Param::Waveshaper(WaveshaperParam::Bias(value))) => {
+            ("/bias".to_owned(), encoded(owner, "/bias", value)?)
+        }
+        (ModuleType::Waveshaper, Param::Waveshaper(WaveshaperParam::Symmetry(value))) => {
+            ("/symmetry".to_owned(), encoded(owner, "/symmetry", value)?)
+        }
+        (ModuleType::Waveshaper, Param::Waveshaper(WaveshaperParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::Phaser, Param::Phaser(PhaserParam::Rate(value))) => {
+            ("/rate".to_owned(), encoded(owner, "/rate", value)?)
+        }
+        (ModuleType::Phaser, Param::Phaser(PhaserParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (ModuleType::Phaser, Param::Phaser(PhaserParam::Feedback(value))) => {
+            ("/feedback".to_owned(), encoded(owner, "/feedback", value)?)
+        }
+        (ModuleType::Phaser, Param::Phaser(PhaserParam::CenterFreq(value))) => (
+            "/center_freq".to_owned(),
+            encoded(owner, "/center_freq", value)?,
+        ),
+        (ModuleType::Phaser, Param::Phaser(PhaserParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::Univibe, Param::Univibe(UnivibeParam::Rate(value))) => {
+            ("/rate".to_owned(), encoded(owner, "/rate", value)?)
+        }
+        (ModuleType::Univibe, Param::Univibe(UnivibeParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (ModuleType::Univibe, Param::Univibe(UnivibeParam::Feedback(value))) => {
+            ("/feedback".to_owned(), encoded(owner, "/feedback", value)?)
+        }
+        (ModuleType::Univibe, Param::Univibe(UnivibeParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::Flanger, Param::Flanger(FlangerParam::Rate(value))) => {
+            ("/rate".to_owned(), encoded(owner, "/rate", value)?)
+        }
+        (ModuleType::Flanger, Param::Flanger(FlangerParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (ModuleType::Flanger, Param::Flanger(FlangerParam::Feedback(value))) => {
+            ("/feedback".to_owned(), encoded(owner, "/feedback", value)?)
+        }
+        (ModuleType::Flanger, Param::Flanger(FlangerParam::Delay(value))) => {
+            ("/delay".to_owned(), encoded(owner, "/delay", value)?)
+        }
+        (ModuleType::Flanger, Param::Flanger(FlangerParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Rate(value))) => {
+            ("/rate".to_owned(), encoded(owner, "/rate", value)?)
+        }
+        (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (
+            ModuleType::EnsembleChorus,
+            Param::EnsembleChorus(EnsembleChorusParam::BaseDelay(value)),
+        ) => (
+            "/base_delay".to_owned(),
+            encoded(owner, "/base_delay", value)?,
+        ),
+        (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Tone(value))) => {
+            ("/tone".to_owned(), encoded(owner, "/tone", value)?)
+        }
+        (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Noise(value))) => {
+            ("/noise".to_owned(), encoded(owner, "/noise", value)?)
+        }
+        (
+            ModuleType::EnsembleChorus,
+            Param::EnsembleChorus(EnsembleChorusParam::StereoWidth(value)),
+        ) => (
+            "/stereo_width".to_owned(),
+            encoded(owner, "/stereo_width", value)?,
+        ),
+        (ModuleType::EnsembleChorus, Param::EnsembleChorus(EnsembleChorusParam::Voices(value))) => {
+            ("/voices".to_owned(), encoded(owner, "/voices", value)?)
+        }
         (ModuleType::MidSide, Param::MidSide(MidSideParam::Width(value))) => {
             ("/width".to_owned(), encoded(owner, "/width", value)?)
         }

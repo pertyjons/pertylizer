@@ -19,6 +19,26 @@ pub fn cases() -> Vec<(&'static str, Value)> {
             "mid_side",
             json!({"width":0.65,"mid_gain":0.0,"side_gain":2.0,"rotation":0.15,"mix":0.8}),
         ),
+        (
+            "waveshaper",
+            json!({"curve": "SineFold", "drive": 0.65, "bias": -0.1, "symmetry": 0.3, "mix": 0.7}),
+        ),
+        (
+            "phaser",
+            json!({"rate": 0.45, "depth": 0.8, "feedback": -0.4, "center_freq": 1234.5, "mix": 0.65}),
+        ),
+        (
+            "univibe",
+            json!({"rate": 1.2, "depth": 0.85, "feedback": 0.6, "mix": 0.75}),
+        ),
+        (
+            "flanger",
+            json!({"rate": 1.1, "depth": 0.8, "feedback": -0.55, "delay": 2.3, "mix": 0.7}),
+        ),
+        (
+            "ensemble_chorus",
+            json!({"rate": 0.65, "depth": 1.7, "base_delay": 15.0, "mix": 0.7, "tone": 0.67, "noise": 0.2, "stereo_width": 0.75, "voices": 2}),
+        ),
         ("spectrum_analyzer", json!({"gain":1.75})),
         (
             "tilt_eq",

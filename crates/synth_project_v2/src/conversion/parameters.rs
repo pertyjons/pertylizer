@@ -176,6 +176,46 @@ impl ModuleValues {
 fn normalize(kind: ModuleType, parameter: Param) -> Param {
     use synth_core::{Cents, Gain, Hertz, Milliseconds, NormalizedValue, Octaves, Seconds};
     match parameter {
+        Param::Phaser(PhaserParam::Rate(value)) => Param::Phaser(PhaserParam::Rate(
+            synth_core::Hertz::new(value.as_f32().clamp(0.05, 5.0)),
+        )),
+        Param::Phaser(PhaserParam::Feedback(value)) => Param::Phaser(PhaserParam::Feedback(
+            synth_core::BipolarValue::new(value.as_f32().clamp(-0.95, 0.95)),
+        )),
+        Param::Phaser(PhaserParam::CenterFreq(value)) => Param::Phaser(PhaserParam::CenterFreq(
+            synth_core::Hertz::new(value.as_f32().clamp(100.0, 4000.0)),
+        )),
+        Param::Univibe(UnivibeParam::Rate(value)) => Param::Univibe(UnivibeParam::Rate(
+            synth_core::Hertz::new(value.as_f32().clamp(0.1, 10.0)),
+        )),
+        Param::Univibe(UnivibeParam::Feedback(value)) => Param::Univibe(UnivibeParam::Feedback(
+            synth_core::NormalizedValue::new(value.as_f32().clamp(0.0, 0.95)),
+        )),
+        Param::Flanger(FlangerParam::Rate(value)) => Param::Flanger(FlangerParam::Rate(
+            synth_core::Hertz::new(value.as_f32().clamp(0.05, 5.0)),
+        )),
+        Param::Flanger(FlangerParam::Feedback(value)) => Param::Flanger(FlangerParam::Feedback(
+            synth_core::BipolarValue::new(value.as_f32().clamp(-0.95, 0.95)),
+        )),
+        Param::Flanger(FlangerParam::Delay(value)) => Param::Flanger(FlangerParam::Delay(
+            synth_core::Milliseconds::new(value.as_f32().clamp(0.1, 10.0)),
+        )),
+        Param::EnsembleChorus(EnsembleChorusParam::Rate(value)) => Param::EnsembleChorus(
+            EnsembleChorusParam::Rate(synth_core::Hertz::new(value.as_f32().clamp(0.2, 1.5))),
+        ),
+        Param::EnsembleChorus(EnsembleChorusParam::Depth(value)) => {
+            Param::EnsembleChorus(EnsembleChorusParam::Depth(synth_core::Milliseconds::new(
+                value.as_f32().clamp(0.2, 2.5),
+            )))
+        }
+        Param::EnsembleChorus(EnsembleChorusParam::BaseDelay(value)) => {
+            Param::EnsembleChorus(EnsembleChorusParam::BaseDelay(
+                synth_core::Milliseconds::new(value.as_f32().clamp(5.0, 20.0)),
+            ))
+        }
+        Param::EnsembleChorus(EnsembleChorusParam::Voices(value)) => Param::EnsembleChorus(
+            EnsembleChorusParam::Voices(synth_core::VoiceCount::new(value.as_u8().clamp(2, 3))),
+        ),
         Param::MidSide(MidSideParam::MidGain(value)) => Param::MidSide(MidSideParam::MidGain(
             synth_core::Decibels::new(value.as_f32().clamp(-12.0, 12.0)),
         )),

@@ -17201,6 +17201,11 @@ mod native_configuration_conformance {
             | NodeDefinition::Chorus(_)
             | NodeDefinition::Compressor(_)
             | NodeDefinition::Delay(_)
+            | NodeDefinition::Waveshaper(_)
+            | NodeDefinition::Phaser(_)
+            | NodeDefinition::Univibe(_)
+            | NodeDefinition::Flanger(_)
+            | NodeDefinition::EnsembleChorus(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -17250,7 +17255,7 @@ mod native_configuration_conformance {
         assets: CanonicalAssets,
     ) -> (ProjectCandidate, CanonicalAssets) {
         let definitions = definitions();
-        assert_eq!(definitions.len(), 22);
+        assert_eq!(definitions.len(), 27);
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(
@@ -17357,7 +17362,7 @@ mod native_configuration_conformance {
                 .filter(|n| is_native(&n.definition))
                 .map(|n| (&n.description, &n.definition))
                 .collect();
-            assert_eq!(old_values.len(), 22);
+            assert_eq!(old_values.len(), 27);
             assert_eq!(new_values, old_values);
             assert_eq!(
                 serde_json::to_vec(&new_values).unwrap(),
@@ -19352,6 +19357,11 @@ mod saved_script_graph {
             NodeDefinition::Chorus(_) => Some("chorus"),
             NodeDefinition::Compressor(_) => Some("compressor"),
             NodeDefinition::Delay(_) => Some("delay"),
+            NodeDefinition::Waveshaper(_) => Some("waveshaper"),
+            NodeDefinition::Phaser(_) => Some("phaser"),
+            NodeDefinition::Univibe(_) => Some("univibe"),
+            NodeDefinition::Flanger(_) => Some("flanger"),
+            NodeDefinition::EnsembleChorus(_) => Some("ensemble chorus"),
             NodeDefinition::MidSide(_) => Some("mid/side"),
             NodeDefinition::TiltEq(_) => Some("tilt EQ"),
             NodeDefinition::Distortion(_) => Some("distortion"),

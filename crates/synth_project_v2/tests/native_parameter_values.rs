@@ -429,6 +429,49 @@ fn read(configuration: &NodeDefinition) -> Vec<Param> {
             Param::Delay(DelayParam::TempoSync(v.tempo_sync)),
             Param::Delay(DelayParam::SyncDivision(exact(v.sync_division))),
         ],
+        NodeDefinition::Waveshaper(x) => vec![
+            Param::Waveshaper(WaveshaperParam::Curve(x.curve)),
+            Param::Waveshaper(WaveshaperParam::Drive(x.drive.as_normalized())),
+            Param::Waveshaper(WaveshaperParam::Bias(x.bias.as_bipolar())),
+            Param::Waveshaper(WaveshaperParam::Symmetry(x.symmetry.as_bipolar())),
+            Param::Waveshaper(WaveshaperParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::Phaser(x) => vec![
+            Param::Phaser(PhaserParam::Rate(x.rate.as_hertz())),
+            Param::Phaser(PhaserParam::Depth(x.depth.as_normalized())),
+            Param::Phaser(PhaserParam::Feedback(x.feedback.as_bipolar())),
+            Param::Phaser(PhaserParam::CenterFreq(x.center_freq.as_hertz())),
+            Param::Phaser(PhaserParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::Univibe(x) => vec![
+            Param::Univibe(UnivibeParam::Rate(x.rate.as_hertz())),
+            Param::Univibe(UnivibeParam::Depth(x.depth.as_normalized())),
+            Param::Univibe(UnivibeParam::Feedback(x.feedback.as_normalized())),
+            Param::Univibe(UnivibeParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::Flanger(x) => vec![
+            Param::Flanger(FlangerParam::Rate(x.rate.as_hertz())),
+            Param::Flanger(FlangerParam::Depth(x.depth.as_normalized())),
+            Param::Flanger(FlangerParam::Feedback(x.feedback.as_bipolar())),
+            Param::Flanger(FlangerParam::Delay(x.delay.as_milliseconds())),
+            Param::Flanger(FlangerParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::EnsembleChorus(x) => vec![
+            Param::EnsembleChorus(EnsembleChorusParam::Rate(x.rate.as_hertz())),
+            Param::EnsembleChorus(EnsembleChorusParam::Depth(x.depth.as_milliseconds())),
+            Param::EnsembleChorus(EnsembleChorusParam::BaseDelay(
+                x.base_delay.as_milliseconds(),
+            )),
+            Param::EnsembleChorus(EnsembleChorusParam::Mix(x.mix.as_normalized())),
+            Param::EnsembleChorus(EnsembleChorusParam::Tone(x.tone.as_normalized())),
+            Param::EnsembleChorus(EnsembleChorusParam::Noise(x.noise.as_normalized())),
+            Param::EnsembleChorus(EnsembleChorusParam::StereoWidth(
+                x.stereo_width.as_normalized(),
+            )),
+            Param::EnsembleChorus(EnsembleChorusParam::Voices(synth_core::VoiceCount::new(
+                x.voices.as_u8(),
+            ))),
+        ],
         NodeDefinition::MidSide(v) => vec![
             Param::MidSide(MidSideParam::Width(v.width.as_normalized())),
             Param::MidSide(MidSideParam::MidGain(v.mid_gain.as_decibels())),
@@ -550,7 +593,10 @@ fn canonical_zero(parameter: Param) -> Param {
             | OscillatorParam::UnisonDetune(_),
         )
         | Param::WavetableOsc(WavetableParam::Detune(_))
-        | Param::MidSide(MidSideParam::MidGain(_) | MidSideParam::SideGain(_)) => parameter,
+        | Param::MidSide(MidSideParam::MidGain(_) | MidSideParam::SideGain(_))
+        | Param::Phaser(PhaserParam::Feedback(_))
+        | Param::Flanger(FlangerParam::Feedback(_))
+        | Param::Univibe(UnivibeParam::Feedback(_)) => parameter,
         _ if parameter.as_f32().to_bits() == (-0.0_f32).to_bits() => parameter.with_f32(0.0),
         _ => parameter,
     }
@@ -946,7 +992,7 @@ fn every_covered_unhosted_kind_admits_actual_constructor_data_in_both_source_ver
             ModuleType::SpectrumAnalyzer,
         ])
         .collect();
-    assert_eq!(kinds.len(), 12);
+    assert_eq!(kinds.len(), 17);
     let catalogue = Catalogue::builtin().unwrap();
     for version in ["1.0", "1.1"] {
         for &kind in &kinds {

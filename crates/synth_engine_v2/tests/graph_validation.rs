@@ -475,6 +475,11 @@ catalog! {
         level: level(1.0),
     } => IrNodeKind::PostFaderSend { .. },
     IrNodeKind::SoftClip => IrNodeKind::SoftClip,
+    IrNodeKind::Waveshaper {settings:synth_engine_v2::inserts::WaveshaperSettings {curve:synth_core::WaveshaperCurve::SineFold, drive:synth_engine_v2::quantities::NormalizedLevel::new(0.65).unwrap(), bias:synth_engine_v2::controller::BipolarLevel::new(-0.1).unwrap(), symmetry:synth_engine_v2::controller::BipolarLevel::new(0.3).unwrap(), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap()}} => IrNodeKind::Waveshaper { .. },
+    IrNodeKind::Phaser {settings:synth_engine_v2::inserts::PhaserSettings {rate:synth_core::Hertz::new(0.45), depth:synth_engine_v2::quantities::NormalizedLevel::new(0.8).unwrap(), feedback:synth_engine_v2::controller::BipolarLevel::new(-0.4).unwrap(), center_freq:synth_core::Hertz::new(1234.5), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.65).unwrap()}} => IrNodeKind::Phaser { .. },
+    IrNodeKind::Univibe {settings:synth_engine_v2::inserts::UnivibeSettings {rate:synth_core::Hertz::new(1.2), depth:synth_engine_v2::quantities::NormalizedLevel::new(0.85).unwrap(), feedback:synth_engine_v2::quantities::NormalizedLevel::new(0.6).unwrap(), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.75).unwrap()}} => IrNodeKind::Univibe { .. },
+    IrNodeKind::Flanger {settings:synth_engine_v2::inserts::FlangerSettings {rate:synth_core::Hertz::new(1.1), depth:synth_engine_v2::quantities::NormalizedLevel::new(0.8).unwrap(), feedback:synth_engine_v2::controller::BipolarLevel::new(-0.55).unwrap(), delay:synth_core::Milliseconds::new(2.3), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap()}} => IrNodeKind::Flanger { .. },
+    IrNodeKind::EnsembleChorus {settings:synth_engine_v2::inserts::EnsembleChorusSettings {rate:synth_core::Hertz::new(0.65), depth:synth_core::Milliseconds::new(1.7), base_delay:synth_core::Milliseconds::new(15.0), mix:synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap(), tone:synth_engine_v2::quantities::NormalizedLevel::new(0.67).unwrap(), noise:synth_engine_v2::quantities::NormalizedLevel::new(0.2).unwrap(), stereo_width:synth_engine_v2::quantities::NormalizedLevel::new(0.75).unwrap(), voices:synth_core::VoiceCount::DUAL}} => IrNodeKind::EnsembleChorus { .. },
     IrNodeKind::MidSide { width: NormalizedLevel::FULL, mid_gain: synth_engine_v2::quantities::GainFactor::UNITY, side_gain: synth_engine_v2::quantities::GainFactor::UNITY, rotation: synth_engine_v2::controller::BipolarLevel::ZERO, mix: NormalizedLevel::FULL } => IrNodeKind::MidSide { .. },
     IrNodeKind::TiltEq {
         tilt: synth_engine_v2::controller::BipolarLevel::ZERO,
@@ -616,6 +621,11 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::PostFaderSend { .. }
                 | IrNodeKind::SoftClip
                 | IrNodeKind::HardClamp
+                | IrNodeKind::Waveshaper { .. }
+                | IrNodeKind::Phaser { .. }
+                | IrNodeKind::Univibe { .. }
+                | IrNodeKind::Flanger { .. }
+                | IrNodeKind::EnsembleChorus { .. }
                 | IrNodeKind::MidSide { .. }
                 | IrNodeKind::TiltEq { .. }
                 | IrNodeKind::Distortion { .. }

@@ -24,9 +24,9 @@ when module, catalogue, compiler-host or corpus inputs change.
 ## What the counts mean
 
 The current V1 ModuleType enum and parameter inventory both contain 75 types.
-The converter catalogue contains 28: 24 retained source types and four
-observation types. The other 47 have no corresponding catalogue entry. The
-native NodeDefinition has 27 variants because Script and AudioScript use one
+The converter catalogue contains 33: 29 retained source types and four
+observation types. The other 42 have no corresponding catalogue entry. The
+native NodeDefinition has 32 variants because Script and AudioScript use one
 Script definition with distinct domains. These numbers describe coverage, not
 completion percentages. Effects are included as modules; instrument inserts,
 master and return chains additionally need their own route qualification.
@@ -76,9 +76,11 @@ integrated and tested against those operations.
 | `compressor` | B | Native effect mapping includes internal/external detector settings; topology and admitted numeric limits still apply. |
 | `delay` | B | Mono, non-tempo-synced delay in the native effect bridge; other modes are refused. |
 | `distortion` | B | Six modes mapped in the native channel/master effect bridge. Do not inherit older lowerer limitations as the current native-bridge limit. |
+| `ensemble_chorus` | B | Native channel/master insert. Two or three modulated chorus voices with tone, seeded noise and width. |
 | `envelope` | B | ADSR with unit time scale and zero curve controls in the bridge. |
 | `eq` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
 | `filter` | B | Standard low-pass only, with restricted drive/tracking/morph/modulation fields and resonance range. |
+| `flanger` | B | Native channel/master insert. Triangle-modulated stereo delay with feedback and fractional reads. |
 | `level_meter` | O | Persisted observation intent exists; Core taps/monitoring do not prove a product view subscription. |
 | `lfo` | B | Sine/triangle/saw/square subset; no tempo sync or retrigger in the bridge; modulation route restrictions also apply. |
 | `limiter` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. Generic Core mix/limiting infrastructure is not equivalent module support. |
@@ -89,6 +91,7 @@ integrated and tested against those operations.
 | `noise` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
 | `oscillator` | B | Sine/saw only in the inspected native bridge; one unison voice and fixed/default controls are required. Full V1 oscillator behavior is not covered. |
 | `oscilloscope` | O | Persisted observation intent exists; scope buffers and subscribers remain runtime state. |
+| `phaser` | B | Native channel/master insert. Six fixed all-pass stages with stereo modulation and feedback. |
 | `reverb` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
 | `sampler` | B | Prepared map/zone and PCM tests exist, including corpus maps at two rates; this is not proof of full-song playback. |
 | `script` | K | Control Script kernel exists; no Script arm in the inspected canonical owned-patch bridge. Legacy lowerer evidence is a separate route. |
@@ -96,6 +99,8 @@ integrated and tested against those operations.
 | `spectrum_analyzer` | O | Persisted observation intent exists; FFT/presentation and production subscription remain separate. |
 | `stereo_output` | B | Level/pan/mute/limiting mapped; dither refused. Graph termination and port restrictions still apply. |
 | `tilt_eq` | B | Added in the 2026-11-20 pilot. The native channel/master bridge renders authored tilt, pivot frequency and mix. Parameter edits require a new plan. V1 reports zero tail frames. Core declares the one-pole decay to −60 dB. |
+| `univibe` | B | Native channel/master insert. Four modulated all-pass stages with optical sweep and feedback. |
+| `waveshaper` | B | Native channel/master insert. All six shaping curves, bias, symmetry, drive and mix. |
 | `wavetable_osc` | M | Native definition and conversion exist; no corresponding mapping in the inspected canonical owned-patch/effect bridge. |
 
 The exact admission rules live in the source, not this abbreviated table:
@@ -129,10 +134,8 @@ satisfy the missing model/conversion/mapping contract.
 | `convolver` | Reported unsupported | Absent | D |
 | `crossover_splitter` | Reported unsupported | Absent | D |
 | `drift_generator` | Reported unsupported | Absent | D |
-| `ensemble_chorus` | Reported unsupported | Absent | D |
 | `envelope_follower` | Reported unsupported | Absent | D |
 | `euclidean` | Reported unsupported | Absent | D |
-| `flanger` | Reported unsupported | Absent | D |
 | `fof` | Reported unsupported | Absent | D |
 | `fooglers` | Reported unsupported | Absent | D |
 | `formant_filter` | Reported unsupported | Absent | D |
@@ -149,7 +152,6 @@ satisfy the missing model/conversion/mapping contract.
 | `modal_resonator` | Reported unsupported | Absent | D |
 | `pad_synth` | Reported unsupported | Absent | D |
 | `phase_vocoder` | Reported unsupported | Absent | D |
-| `phaser` | Reported unsupported | Absent | D |
 | `pitch_tracker` | Reported unsupported | Absent | D |
 | `random_gates` | Reported unsupported | Absent | D |
 | `reverse_gate_reverb` | Reported unsupported | Absent | D |
@@ -161,12 +163,10 @@ satisfy the missing model/conversion/mapping contract.
 | `sub_oscillator` | Reported unsupported | Absent | D |
 | `transient_shaper` | Reported unsupported | Absent | D |
 | `turing_machine` | Reported unsupported | Absent | D |
-| `univibe` | Reported unsupported | Absent | D |
 | `vector_mixer` | Reported unsupported | Absent | D |
 | `vocal_tract` | Reported unsupported | Absent | D |
 | `vocoder` | Reported unsupported | Absent | D |
 | `voice_synth` | Reported unsupported | Absent | D |
-| `waveshaper` | Reported unsupported | Absent | D |
 
 ## Selected comparison projects
 
@@ -214,7 +214,7 @@ and arrangement behavior; they are not certified by simple module presence.
 5. Prioritize first-project blockers before broad module expansion. Then close
    modulation/effect/Script routes and workflow-specific gaps. Return-bus admission/routing and Reverb are separate
    early mixer gaps; the inspected host refuses nonempty returns or automation
-   before executing the project. The remaining 47 types require individual product
+   before executing the project. The remaining 42 types require individual product
    priority or exclusion decisions, not an automatic rewrite before any GUI work.
 
 This selection changes no phase exit or approval boundary. Concrete recovery
@@ -239,4 +239,4 @@ remaining blocking defects after the return-bus and parameter prerequisites
 were made explicit. Final low-severity wording/citation corrections received
 author self-audit; they preserve the reviewed unsupported-playback conclusion.
 At the November 12 audit all 75 Markdown rows matched the source snapshot, and inspected source and
-project-file hashes were checked directly. The November 20 Tilt EQ and Mid/Side conversions update the live matrix above. The linked November 12 snapshot preserves the earlier census.
+project-file hashes were checked directly. The November 20 seven stereo insert conversions update the live matrix above. The linked November 12 snapshot preserves the earlier census.

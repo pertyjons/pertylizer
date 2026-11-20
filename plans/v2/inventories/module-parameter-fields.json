@@ -395,19 +395,69 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "ensemble_chorus": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "base_delay",
-        "depth",
-        "mix",
-        "noise",
-        "rate",
-        "stereo_width",
-        "tone",
-        "voices"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "ensemble_chorus",
+      "parameters": {
+        "base_delay": {
+          "role": "value",
+          "targets": [
+            "/base_delay"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "noise": {
+          "role": "value",
+          "targets": [
+            "/noise"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "stereo_width": {
+          "role": "value",
+          "targets": [
+            "/stereo_width"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "tone": {
+          "role": "value",
+          "targets": [
+            "/tone"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        },
+        "voices": {
+          "role": "value",
+          "targets": [
+            "/voices"
+          ],
+          "note": "Authored EnsembleChorus parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "envelope": {
       "disposition": "retained",
@@ -640,16 +690,48 @@
       "outside_static_keys": []
     },
     "flanger": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "delay",
-        "depth",
-        "feedback",
-        "mix",
-        "rate"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "flanger",
+      "parameters": {
+        "delay": {
+          "role": "value",
+          "targets": [
+            "/delay"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Flanger parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored Flanger parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "fof": {
       "disposition": "deferred",
@@ -2182,16 +2264,48 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "phaser": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "center_freq",
-        "depth",
-        "feedback",
-        "mix",
-        "rate"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "phaser",
+      "parameters": {
+        "center_freq": {
+          "role": "value",
+          "targets": [
+            "/center_freq"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Phaser parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored Phaser parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "pitch_tracker": {
       "disposition": "deferred",
@@ -2649,15 +2763,41 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "univibe": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "depth",
-        "feedback",
-        "mix",
-        "rate"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "univibe",
+      "parameters": {
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored Univibe parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Univibe parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Univibe parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored Univibe parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "vector_mixer": {
       "disposition": "deferred",
@@ -2711,16 +2851,48 @@
       "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
     },
     "waveshaper": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "bias",
-        "curve",
-        "drive",
-        "mix",
-        "symmetry"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "waveshaper",
+      "parameters": {
+        "bias": {
+          "role": "value",
+          "targets": [
+            "/bias"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "curve": {
+          "role": "value",
+          "targets": [
+            "/curve"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "drive": {
+          "role": "value",
+          "targets": [
+            "/drive"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Waveshaper parameter."
+        },
+        "symmetry": {
+          "role": "value",
+          "targets": [
+            "/symmetry"
+          ],
+          "note": "Authored Waveshaper parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "wavetable_osc": {
       "disposition": "retained",

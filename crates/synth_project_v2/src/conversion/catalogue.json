@@ -1710,6 +1710,700 @@
     {
       "constructor": [
         {
+          "Waveshaper": {
+            "Curve": "SoftClip"
+          }
+        },
+        {
+          "Waveshaper": {
+            "Drive": 0.30000001192092896
+          }
+        },
+        {
+          "Waveshaper": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Waveshaper": {
+            "Bias": 0.0
+          }
+        },
+        {
+          "Waveshaper": {
+            "Symmetry": 0.0
+          }
+        }
+      ],
+      "kind": "waveshaper",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            0,
+            1084227584,
+            0
+          ],
+          "choices": [
+            "soft_clip",
+            "asymmetric",
+            "fold",
+            "chebyshev",
+            "sine_fold",
+            "quantize"
+          ],
+          "name": "Curve",
+          "response_curve": "Linear",
+          "template": {
+            "Waveshaper": {
+              "Curve": "SoftClip"
+            }
+          },
+          "type_id": "curve"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Drive",
+          "response_curve": "Linear",
+          "template": {
+            "Waveshaper": {
+              "Drive": 0.30000001192092896
+            }
+          },
+          "type_id": "drive"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Waveshaper": {
+              "Mix": 1.0
+            }
+          },
+          "type_id": "mix"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Bias",
+          "response_curve": "Linear",
+          "template": {
+            "Waveshaper": {
+              "Bias": 0.0
+            }
+          },
+          "type_id": "bias"
+        },
+        {
+          "advertised_range_bits": [
+            3212836864,
+            1065353216,
+            0
+          ],
+          "choices": [],
+          "name": "Symmetry",
+          "response_curve": "Linear",
+          "template": {
+            "Waveshaper": {
+              "Symmetry": 0.0
+            }
+          },
+          "type_id": "symmetry"
+        }
+      ],
+      "ports": [],
+      "type_id": "waveshaper"
+    },
+    {
+      "constructor": [
+        {
+          "Phaser": {
+            "Rate": 0.5
+          }
+        },
+        {
+          "Phaser": {
+            "Depth": 0.699999988079071
+          }
+        },
+        {
+          "Phaser": {
+            "Feedback": 0.699999988079071
+          }
+        },
+        {
+          "Phaser": {
+            "CenterFreq": 1000.0
+          }
+        },
+        {
+          "Phaser": {
+            "Mix": 0.5
+          }
+        }
+      ],
+      "kind": "phaser",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1028443341,
+            1084227584,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Linear",
+          "template": {
+            "Phaser": {
+              "Rate": 0.5
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "Phaser": {
+              "Depth": 0.699999988079071
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            3211998003,
+            1064514355,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Feedback",
+          "response_curve": "Linear",
+          "template": {
+            "Phaser": {
+              "Feedback": 0.699999988079071
+            }
+          },
+          "type_id": "feedback"
+        },
+        {
+          "advertised_range_bits": [
+            1120403456,
+            1165623296,
+            1148846080
+          ],
+          "choices": [],
+          "name": "Center Freq",
+          "response_curve": "Linear",
+          "template": {
+            "Phaser": {
+              "CenterFreq": 1000.0
+            }
+          },
+          "type_id": "center_freq"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Phaser": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "phaser"
+    },
+    {
+      "constructor": [
+        {
+          "Univibe": {
+            "Rate": 2.0
+          }
+        },
+        {
+          "Univibe": {
+            "Depth": 0.699999988079071
+          }
+        },
+        {
+          "Univibe": {
+            "Feedback": 0.30000001192092896
+          }
+        },
+        {
+          "Univibe": {
+            "Mix": 0.5
+          }
+        }
+      ],
+      "kind": "univibe",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1092616192,
+            1073741824
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Logarithmic",
+          "template": {
+            "Univibe": {
+              "Rate": 2.0
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "Univibe": {
+              "Depth": 0.699999988079071
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1064514355,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Feedback",
+          "response_curve": "Linear",
+          "template": {
+            "Univibe": {
+              "Feedback": 0.30000001192092896
+            }
+          },
+          "type_id": "feedback"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Univibe": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "univibe"
+    },
+    {
+      "constructor": [
+        {
+          "Flanger": {
+            "Rate": 0.30000001192092896
+          }
+        },
+        {
+          "Flanger": {
+            "Depth": 0.699999988079071
+          }
+        },
+        {
+          "Flanger": {
+            "Feedback": 0.699999988079071
+          }
+        },
+        {
+          "Flanger": {
+            "Delay": 2.0
+          }
+        },
+        {
+          "Flanger": {
+            "Mix": 0.5
+          }
+        }
+      ],
+      "kind": "flanger",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1028443341,
+            1084227584,
+            1050253722
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Linear",
+          "template": {
+            "Flanger": {
+              "Rate": 0.30000001192092896
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "Flanger": {
+              "Depth": 0.699999988079071
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            3211998003,
+            1064514355,
+            1060320051
+          ],
+          "choices": [],
+          "name": "Feedback",
+          "response_curve": "Linear",
+          "template": {
+            "Flanger": {
+              "Feedback": 0.699999988079071
+            }
+          },
+          "type_id": "feedback"
+        },
+        {
+          "advertised_range_bits": [
+            1036831949,
+            1092616192,
+            1073741824
+          ],
+          "choices": [],
+          "name": "Delay",
+          "response_curve": "Linear",
+          "template": {
+            "Flanger": {
+              "Delay": 2.0
+            }
+          },
+          "type_id": "delay"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "Flanger": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [
+        {
+          "direction": "Input",
+          "name": "in_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Input",
+          "name": "in_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_l",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        },
+        {
+          "direction": "Output",
+          "name": "out_r",
+          "port_type": "Audio",
+          "value_domain": "Audio"
+        }
+      ],
+      "type_id": "flanger"
+    },
+    {
+      "constructor": [
+        {
+          "EnsembleChorus": {
+            "Rate": 0.6000000238418579
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Depth": 1.2000000476837158
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "BaseDelay": 12.0
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Tone": 0.4000000059604645
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Noise": 0.10000000149011612
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "StereoWidth": 1.0
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Voices": 2
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Mix": 0.5
+          }
+        }
+      ],
+      "kind": "ensemble_chorus",
+      "parameters": [
+        {
+          "advertised_range_bits": [
+            1045220557,
+            1069547520,
+            1058642330
+          ],
+          "choices": [],
+          "name": "Rate",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "Rate": 0.6000000238418579
+            }
+          },
+          "type_id": "rate"
+        },
+        {
+          "advertised_range_bits": [
+            1045220557,
+            1075838976,
+            1067030938
+          ],
+          "choices": [],
+          "name": "Depth",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "Depth": 1.2000000476837158
+            }
+          },
+          "type_id": "depth"
+        },
+        {
+          "advertised_range_bits": [
+            1084227584,
+            1101004800,
+            1094713344
+          ],
+          "choices": [],
+          "name": "Base Delay",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "BaseDelay": 12.0
+            }
+          },
+          "type_id": "base_delay"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1053609165
+          ],
+          "choices": [],
+          "name": "Tone",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "Tone": 0.4000000059604645
+            }
+          },
+          "type_id": "tone"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1036831949
+          ],
+          "choices": [],
+          "name": "Noise",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "Noise": 0.10000000149011612
+            }
+          },
+          "type_id": "noise"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1065353216
+          ],
+          "choices": [],
+          "name": "Stereo Width",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "StereoWidth": 1.0
+            }
+          },
+          "type_id": "stereo_width"
+        },
+        {
+          "advertised_range_bits": [
+            1073741824,
+            1077936128,
+            1073741824
+          ],
+          "choices": [],
+          "name": "Voices",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "Voices": 2
+            }
+          },
+          "type_id": "voices"
+        },
+        {
+          "advertised_range_bits": [
+            0,
+            1065353216,
+            1056964608
+          ],
+          "choices": [],
+          "name": "Mix",
+          "response_curve": "Linear",
+          "template": {
+            "EnsembleChorus": {
+              "Mix": 0.5
+            }
+          },
+          "type_id": "mix"
+        }
+      ],
+      "ports": [],
+      "type_id": "ensemble_chorus"
+    },
+    {
+      "constructor": [
+        {
           "MidSide": {
             "Width": 0.5
           }

@@ -23,6 +23,76 @@ scalar_unit!(
     |v: f32| v >= 0.0,
     true
 );
+// Validate the source decimal before binary32 rounding, including fractional endpoints.
+macro_rules! bounded_effect_value {
+    ($name:ident, $unit:ty, $get:ident, $lo:literal, $hi:literal) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+        #[serde(transparent)]
+        #[must_use]
+        pub struct $name($unit);
+        crate::snapshot_storage::scalar!($name);
+        impl $name {
+            pub const fn $get(self) -> $unit {
+                self.0
+            }
+        }
+        impl TryFrom<$unit> for $name {
+            type Error = ValueError;
+            fn try_from(value: $unit) -> Result<Self, Self::Error> {
+                if !($lo..=$hi).contains(&value.as_f32()) {
+                    return Err(ValueError::Range);
+                }
+                Ok(Self(value))
+            }
+        }
+        impl<'de> Deserialize<'de> for $name {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                let value =
+                    bounded_scalar(d, stringify!($lo).as_bytes(), stringify!($hi).as_bytes())?;
+                Self::try_from(<$unit>::new(value)).map_err(de::Error::custom)
+            }
+        }
+    };
+}
+bounded_effect_value!(SweepRate, synth_core::Hertz, as_hertz, 0.05, 5.0);
+bounded_effect_value!(
+    SweepFeedback,
+    synth_core::BipolarValue,
+    as_bipolar,
+    -0.95,
+    0.95
+);
+bounded_effect_value!(PhaserCenter, synth_core::Hertz, as_hertz, 100.0, 4000.0);
+bounded_effect_value!(VibeRate, synth_core::Hertz, as_hertz, 0.1, 10.0);
+bounded_effect_value!(
+    VibeFeedback,
+    synth_core::NormalizedValue,
+    as_normalized,
+    0.0,
+    0.95
+);
+bounded_effect_value!(
+    FlangerDelay,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    0.1,
+    10.0
+);
+bounded_effect_value!(EnsembleRate, synth_core::Hertz, as_hertz, 0.2, 1.5);
+bounded_effect_value!(
+    EnsembleDepth,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    0.2,
+    2.5
+);
+bounded_effect_value!(
+    EnsembleDelay,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    5.0,
+    20.0
+);
 /// Authored mid or side gain, bounded to ±12 dB.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(transparent)]
@@ -243,6 +313,8 @@ macro_rules! checked_integer {
 // These are fixed parameter roles/counts, not globally allocated entity identities.
 checked_integer!(MsegSegmentSlot, u8, "u8", as_u8, |v: u8| v < 16);
 checked_integer!(MsegActiveCount, u8, "u8", as_u8, |v: u8| (1..=16)
+    .contains(&v));
+checked_integer!(EnsembleVoices, u8, "u8", as_u8, |v: u8| (2..=3)
     .contains(&v));
 checked_integer!(ChorusVoiceCount, u32, "u32", as_u32, |v: u32| v > 0);
 

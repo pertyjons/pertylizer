@@ -1103,6 +1103,90 @@ fn saved_master_tilt_eq_matches_v1_and_refuses_pivot_clamping() {
 }
 
 #[test]
+fn five_saved_stereo_inserts_match_the_v1_master_at_48khz() {
+    let saved = [instrument_with(0, 1.0)];
+    let song = four_note_song();
+    let dry = render(&saved, &song, &unity_master(), OutputPolicy::Headroom);
+    assert!(dry.is_audible());
+    for (kind, fields) in [
+        (
+            ModuleType::Waveshaper,
+            serde_json::json!({"curve": "sine_fold", "drive": 0.65, "bias": -0.1, "symmetry": 0.3, "mix": 0.7}),
+        ),
+        (
+            ModuleType::Phaser,
+            serde_json::json!({"rate": 0.45, "depth": 0.8, "feedback": -0.4, "center_freq": 1234.5, "mix": 0.65}),
+        ),
+        (
+            ModuleType::Univibe,
+            serde_json::json!({"rate": 1.2, "depth": 0.85, "feedback": 0.6, "mix": 0.75}),
+        ),
+        (
+            ModuleType::Flanger,
+            serde_json::json!({"rate": 1.1, "depth": 0.8, "feedback": -0.55, "delay": 2.3, "mix": 0.7}),
+        ),
+        (
+            ModuleType::EnsembleChorus,
+            serde_json::json!({"rate": 0.65, "depth": 1.7, "base_delay": 15.0, "mix": 0.7, "tone": 0.67, "noise": 0.0, "stereo_width": 0.75, "voices": 3}),
+        ),
+    ] {
+        let mut fx = module(&format!("{}-1", kind.prefix()), kind);
+        fx.parameters = serde_json::from_value(fields).unwrap();
+        let mut global = unity_master();
+        global.master_effects = vec![fx.clone()];
+        let actual = render(&saved, &song, &global, OutputPolicy::Headroom);
+        assert!(actual.is_audible(), "{kind:?}: {:?}", actual.diagnostics);
+        let (mut effect, descriptor) = crate::module_factory::create_effect(kind).unwrap();
+        effect.set_sample_rate(synth_core::SampleRate::DVD_QUALITY);
+        for (name, value) in &fx.parameters {
+            effect.set_param(value.to_param(descriptor.find_parameter(name).unwrap()));
+        }
+        let mut expected = vec![0.0; dry.samples.len()];
+        effect.process(
+            &dry.samples,
+            &mut expected,
+            &synth_core::ProcessContext {
+                sample_rate: synth_core::SampleRate::DVD_QUALITY,
+                samples: synth_core::SampleCount::new(dry.samples.len() / 2),
+                ..Default::default()
+            },
+        );
+        assert_ne!(actual.samples, dry.samples, "{kind:?}");
+        assert_eq!(actual.samples.len(), expected.len());
+        assert!(
+            actual
+                .samples
+                .iter()
+                .zip(expected)
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
+fn stereo_insert_lowering_refuses_out_of_range_saved_controls_by_name() {
+    let saved = [instrument_with(0, 1.0)];
+    let song = four_note_song();
+    for (kind, field, value) in [
+        (ModuleType::Waveshaper, "drive", 1.1),
+        (ModuleType::Phaser, "center_freq", 99.0),
+        (ModuleType::Univibe, "feedback", -0.1),
+        (ModuleType::Flanger, "delay", 10.1),
+        (ModuleType::EnsembleChorus, "voices", 2.5),
+    ] {
+        let mut fx = module(&format!("{}-1", kind.prefix()), kind);
+        fx.parameters.insert(field.into(), ParamValue::Float(value));
+        let mut global = unity_master();
+        global.master_effects = vec![fx];
+        let result = render(&saved, &song, &global, OutputPolicy::Headroom);
+        assert!(result.diagnostics.iter().any(|d| d.severity() == Severity::Refused &&
+            matches!(d.subject(), ProjectSubject::MasterParameter { parameter, .. } if parameter == field)),
+            "{kind:?}: {:?}", result.diagnostics);
+    }
+}
+
+#[test]
 fn saved_master_mid_side_matches_v1_and_refuses_gain_clamping() {
     let saved = [instrument_with(0, 1.0)];
     let song = four_note_song();

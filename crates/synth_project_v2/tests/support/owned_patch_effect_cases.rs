@@ -28,6 +28,81 @@ fn imported_tilt_edit_survives_native_reopen_and_matches_the_real_effect() {
 }
 
 #[test]
+fn imported_waveshaper_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::Waveshaper,
+        1,
+        json!({"curve": "sine_fold", "drive": 0.65, "bias": -0.1, "symmetry": 0.3, "mix": 0.7}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::Waveshaper(mut fx) = definition else {
+            panic!("imported Waveshaper");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::Waveshaper(fx)
+    });
+}
+#[test]
+fn imported_phaser_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::Phaser,
+        1,
+        json!({"rate": 0.45, "depth": 0.8, "feedback": -0.4, "center_freq": 1234.5, "mix": 0.65}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::Phaser(mut fx) = definition else {
+            panic!("imported Phaser");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::Phaser(fx)
+    });
+}
+#[test]
+fn imported_univibe_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::Univibe,
+        1,
+        json!({"rate": 1.2, "depth": 0.85, "feedback": 0.6, "mix": 0.75}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::Univibe(mut fx) = definition else {
+            panic!("imported Univibe");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::Univibe(fx)
+    });
+}
+#[test]
+fn imported_flanger_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::Flanger,
+        1,
+        json!({"rate": 1.1, "depth": 0.8, "feedback": -0.55, "delay": 2.3, "mix": 0.7}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::Flanger(mut fx) = definition else {
+            panic!("imported Flanger");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::Flanger(fx)
+    });
+}
+#[test]
+fn imported_ensemble_chorus_edit_reopens_with_bit_exact_v1_stereo() {
+    let fx = effect(
+        ModuleType::EnsembleChorus,
+        1,
+        json!({"rate": 0.65, "depth": 1.7, "base_delay": 15.0, "mix": 0.7, "tone": 0.67, "noise": 0.2, "stereo_width": 0.75, "voices": 3}),
+    );
+    check_reopened_effect(fx, "mix", 0.375, |definition| {
+        let NodeDefinition::EnsembleChorus(mut fx) = definition else {
+            panic!("imported EnsembleChorus");
+        };
+        fx.mix = 0.375.try_into().unwrap();
+        synth_project_v2::authoring::operations::NativeNodeFactory::EnsembleChorus(fx)
+    });
+}
+#[test]
 fn imported_mid_side_edit_survives_native_reopen_and_matches_the_real_effect() {
     use synth_project_v2::authoring::operations::NativeNodeFactory;
     let fx = effect(
@@ -239,9 +314,149 @@ fn same(actual: &[f32], expected: &[f32], context: &str) {
         );
     }
 }
+fn batch_effects() -> [serde_json::Value; 5] {
+    [
+        effect(
+            ModuleType::Waveshaper,
+            1,
+            json!({"curve": "sine_fold", "drive": 0.65, "bias": -0.1, "symmetry": 0.3, "mix": 0.7}),
+        ),
+        effect(
+            ModuleType::Phaser,
+            1,
+            json!({"rate": 0.45, "depth": 0.8, "feedback": -0.4, "center_freq": 1234.5, "mix": 0.65}),
+        ),
+        effect(
+            ModuleType::Univibe,
+            1,
+            json!({"rate": 1.2, "depth": 0.85, "feedback": 0.6, "mix": 0.75}),
+        ),
+        effect(
+            ModuleType::Flanger,
+            1,
+            json!({"rate": 1.1, "depth": 0.8, "feedback": -0.55, "delay": 2.3, "mix": 0.7}),
+        ),
+        effect(
+            ModuleType::EnsembleChorus,
+            1,
+            json!({"rate": 0.65, "depth": 1.7, "base_delay": 15.0, "mix": 0.7, "tone": 0.67, "noise": 0.2, "stereo_width": 0.75, "voices": 2}),
+        ),
+    ]
+}
+
+#[test]
+fn stereo_insert_reset_at_a_sample_boundary_matches_real_v1_with_and_without_aliasing() {
+    use synth_engine_v2::{
+        node::kernels::{
+            self, ControlIndex, InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode,
+            TimedControl,
+        },
+        quantities::ParameterValue,
+        time::{QuantumOffset, QuantumTimeline},
+    };
+    const RESET: usize = 64 * 20 + 17;
+    let input: Vec<f32> = (0..4096_u16)
+        .map(|i| (f32::from(i) * 0.13).sin() * 0.83)
+        .collect();
+    for fx in batch_effects() {
+        let source = source(vec![], vec![fx.clone()]);
+        let program = compile(&captured_dsp_source(&source), MixPolicy::FloatHeadroom);
+        let (prepared, kernel) = program
+            .plan()
+            .prepared_nodes()
+            .iter()
+            .find_map(|prepared| {
+                Some((
+                    prepared,
+                    match prepared {
+                        PreparedNode::Waveshaper { .. } => kernels::WAVESHAPER,
+                        PreparedNode::Phaser { .. } => kernels::PHASER,
+                        PreparedNode::Univibe { .. } => kernels::UNIVIBE,
+                        PreparedNode::Flanger { .. } => kernels::FLANGER,
+                        PreparedNode::EnsembleChorus { .. } => kernels::ENSEMBLE_CHORUS,
+                        _ => return None,
+                    },
+                ))
+            })
+            .unwrap();
+        let mut legacy = loaded_effect(&fx, true);
+        legacy.set_sample_rate(synth_core::SampleRate::CD_QUALITY);
+        let mut expected = vec![0.0; input.len()];
+        let (first, second) = expected.split_at_mut(RESET * 2);
+        for (dry, out, reset) in [
+            (&input[..RESET * 2], first, false),
+            (&input[RESET * 2..], second, true),
+        ] {
+            if reset {
+                legacy.reset();
+            }
+            legacy.process(
+                dry,
+                out,
+                &synth_core::ProcessContext {
+                    sample_rate: synth_core::SampleRate::CD_QUALITY,
+                    samples: synth_core::SampleCount::new(dry.len() / 2),
+                    ..Default::default()
+                },
+            );
+        }
+        for in_place in [false, true] {
+            let mut state = NodeState::initial(prepared);
+            let mut history = vec![0.0; kernels::history_frames(prepared) * 2];
+            let mut output = input.clone();
+            for (n, (dry, out)) in input.chunks(128).zip(output.chunks_mut(128)).enumerate() {
+                let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
+                inputs[0] = if in_place {
+                    InputBuffer::InPlace
+                } else {
+                    InputBuffer::Patched(dry)
+                };
+                let reset = [TimedControl::parameter(
+                    QuantumOffset::new(17).unwrap(),
+                    ControlIndex::RESET,
+                    ParameterValue::ZERO,
+                )];
+                let mut io = NodeIo {
+                    out,
+                    inputs,
+                    channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
+                    history: &mut history,
+                    timeline: QuantumTimeline::linear(None),
+                    controls: if n == RESET / 64 { &reset } else { &[] },
+                    ramps: &[],
+                    samples: &[],
+                    scripts: Default::default(),
+                    sampler_maps: Default::default(),
+                };
+                assert_eq!(
+                    allocation_counter::measure(|| kernel.run(prepared, &mut state, &mut io))
+                        .count_total,
+                    0
+                );
+            }
+            same(&output, &expected, fx["type"].as_str().unwrap());
+        }
+    }
+}
+
+#[test]
+fn waveshaper_curves_match_real_stereo_inserts() {
+    for curve in synth_core::WaveshaperCurve::ALL {
+        let fx = effect(
+            ModuleType::Waveshaper,
+            1,
+            json!({"curve":curve.id(),"drive":0.85,"symmetry":-0.3,"bias":0.17,"mix":0.625}),
+        );
+        let mut source = source(vec![], vec![fx.clone()]);
+        source.instrument_mix["pan"] = json!(-0.4);
+        let actual = audio(&source, MixPolicy::FloatHeadroom, 8192);
+        let expected = reference(&source, &[], &[fx], MixPolicy::FloatHeadroom, 8192);
+        same(&actual, &expected, curve.id());
+    }
+}
 #[test]
 fn actual_saved_channel_and_master_effects_match_real_v1_processing_in_both_policies() {
-    for fx in [
+    for fx in batch_effects().into_iter().chain([
         effect(
             ModuleType::MidSide,
             1,
@@ -255,7 +470,7 @@ fn actual_saved_channel_and_master_effects_match_real_v1_processing_in_both_poli
             1,
             json!({"tilt":-0.625,"center_freq":1234.5,"mix":0.75}),
         ),
-    ] {
+    ]) {
         for is_master in [false, true] {
             let channel = if is_master { vec![] } else { vec![fx.clone()] };
             let master = if is_master { vec![fx.clone()] } else { vec![] };

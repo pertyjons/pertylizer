@@ -1125,6 +1125,21 @@ mod converted_sampler_graph {
     }
     fn host(kind: ModuleType) -> ModuleHost {
         match kind {
+            ModuleType::Waveshaper => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::Waveshaper::new()))
+            }
+            ModuleType::Phaser => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::Phaser::new()))
+            }
+            ModuleType::Univibe => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::Univibe::new()))
+            }
+            ModuleType::Flanger => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::Flanger::new()))
+            }
+            ModuleType::EnsembleChorus => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::EnsembleChorus::new()))
+            }
             ModuleType::MidSide => {
                 ModuleHost::Effect(Box::new(synth_modules::effects::MidSide::new()))
             }

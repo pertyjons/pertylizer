@@ -15,6 +15,92 @@ fn parameter<T, E>(
 }
 fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
+        NodeDefinition::Waveshaper(fx) => (
+            IrNodeKind::Waveshaper {
+                settings: synth_engine_v2::inserts::WaveshaperSettings {
+                    curve: fx.curve,
+                    drive: unit(fx.drive.as_normalized().as_f32())?,
+                    bias: parameter(
+                        node.id,
+                        "bias",
+                        synth_engine_v2::controller::BipolarLevel::new(
+                            fx.bias.as_bipolar().as_f32(),
+                        ),
+                    )?,
+                    symmetry: parameter(
+                        node.id,
+                        "symmetry",
+                        synth_engine_v2::controller::BipolarLevel::new(
+                            fx.symmetry.as_bipolar().as_f32(),
+                        ),
+                    )?,
+                    mix: unit(fx.mix.as_normalized().as_f32())?,
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Phaser(fx) => (
+            IrNodeKind::Phaser {
+                settings: synth_engine_v2::inserts::PhaserSettings {
+                    rate: fx.rate.as_hertz(),
+                    depth: unit(fx.depth.as_normalized().as_f32())?,
+                    feedback: parameter(
+                        node.id,
+                        "feedback",
+                        synth_engine_v2::controller::BipolarLevel::new(
+                            fx.feedback.as_bipolar().as_f32(),
+                        ),
+                    )?,
+                    center_freq: fx.center_freq.as_hertz(),
+                    mix: unit(fx.mix.as_normalized().as_f32())?,
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Univibe(fx) => (
+            IrNodeKind::Univibe {
+                settings: synth_engine_v2::inserts::UnivibeSettings {
+                    rate: fx.rate.as_hertz(),
+                    depth: unit(fx.depth.as_normalized().as_f32())?,
+                    feedback: unit(fx.feedback.as_normalized().as_f32())?,
+                    mix: unit(fx.mix.as_normalized().as_f32())?,
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Flanger(fx) => (
+            IrNodeKind::Flanger {
+                settings: synth_engine_v2::inserts::FlangerSettings {
+                    rate: fx.rate.as_hertz(),
+                    depth: unit(fx.depth.as_normalized().as_f32())?,
+                    feedback: parameter(
+                        node.id,
+                        "feedback",
+                        synth_engine_v2::controller::BipolarLevel::new(
+                            fx.feedback.as_bipolar().as_f32(),
+                        ),
+                    )?,
+                    delay: fx.delay.as_milliseconds(),
+                    mix: unit(fx.mix.as_normalized().as_f32())?,
+                },
+            },
+            None,
+        ),
+        NodeDefinition::EnsembleChorus(fx) => (
+            IrNodeKind::EnsembleChorus {
+                settings: synth_engine_v2::inserts::EnsembleChorusSettings {
+                    rate: fx.rate.as_hertz(),
+                    depth: fx.depth.as_milliseconds(),
+                    base_delay: fx.base_delay.as_milliseconds(),
+                    mix: unit(fx.mix.as_normalized().as_f32())?,
+                    tone: unit(fx.tone.as_normalized().as_f32())?,
+                    noise: unit(fx.noise.as_normalized().as_f32())?,
+                    stereo_width: unit(fx.stereo_width.as_normalized().as_f32())?,
+                    voices: synth_core::VoiceCount::new(fx.voices.as_u8()),
+                },
+            },
+            None,
+        ),
         NodeDefinition::MidSide(fx) => (
             IrNodeKind::MidSide {
                 width: unit(fx.width.as_normalized().as_f32())?,

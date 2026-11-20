@@ -491,6 +491,31 @@ pub enum IrNodeKind {
         /// The dry/wet mix, `0` dry through `1` wet.
         mix: NormalizedLevel,
     },
+    /// Stereo Waveshaper effect.
+    Waveshaper {
+        /// Authored controls.
+        settings: crate::inserts::WaveshaperSettings,
+    },
+    /// Stereo Phaser effect.
+    Phaser {
+        /// Authored controls.
+        settings: crate::inserts::PhaserSettings,
+    },
+    /// Stereo Univibe effect.
+    Univibe {
+        /// Authored controls.
+        settings: crate::inserts::UnivibeSettings,
+    },
+    /// Stereo Flanger effect.
+    Flanger {
+        /// Authored controls.
+        settings: crate::inserts::FlangerSettings,
+    },
+    /// Stereo EnsembleChorus effect.
+    EnsembleChorus {
+        /// Authored controls.
+        settings: crate::inserts::EnsembleChorusSettings,
+    },
     /// V1 mid/side stereo field processor with independent gains and rotation.
     MidSide {
         /// Normalized width, with one half corresponding to normal stereo.

@@ -41,8 +41,8 @@ replace architecture only within those approvals. Keep all six synth_core macros
 public unless a later specific approval permits internalization.
 
 The original 0B-07 selection retained 22 musical capabilities and four observation replacements.
-The [2026-11-20 Tilt EQ amendment](../phase-00b-decisions.md#tilt-eq-scope-amendment)
-and [Mid/Side amendment](../phase-00b-decisions.md#midside-scope-amendment) add two musical capabilities. The 47 remaining module types are Defer,
+The [2026-11-20 Tilt EQ amendment](../phase-00b-decisions.md#tilt-eq-scope-amendment),
+[Mid/Side amendment](../phase-00b-decisions.md#midside-scope-amendment) and [Five stereo insert amendment](../phase-00b-decisions.md#five-stereo-insert-amendment) add seven musical capabilities. The 42 remaining module types are Defer,
 with 10A native declaration/preparation and 10D conversion as their first possible
 reintroduction consumers; they remain refused until those consumers qualify them.
 Catalog content using excluded capabilities is deferred under that same scope;

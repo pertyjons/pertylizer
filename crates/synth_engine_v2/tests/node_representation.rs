@@ -327,7 +327,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 42] = [
+    const DECLARED: [(&str, &str); 47] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -341,6 +341,11 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Send { .. }", "SEND"),
         ("PostFaderSend { .. }", "POST_FADER_SEND"),
         ("SoftClip", "SOFT_CLIP"),
+        ("Waveshaper { .. }", "WAVESHAPER"),
+        ("Phaser { .. }", "PHASER"),
+        ("Univibe { .. }", "UNIVIBE"),
+        ("Flanger { .. }", "FLANGER"),
+        ("EnsembleChorus { .. }", "ENSEMBLE_CHORUS"),
         ("MidSide { .. }", "MID_SIDE"),
         ("TiltEq { .. }", "TILT_EQ"),
         ("HardClamp", "HARD_CLAMP"),
@@ -572,6 +577,53 @@ fn discovery_and_validation_describe_the_same_ports() {
                 level: Amplitude::UNITY,
             },
             NodeKindId::SoftClip => IrNodeKind::SoftClip,
+            NodeKindId::Waveshaper => IrNodeKind::Waveshaper {
+                settings: synth_engine_v2::inserts::WaveshaperSettings {
+                    curve: synth_core::WaveshaperCurve::SineFold,
+                    drive: synth_engine_v2::quantities::NormalizedLevel::new(0.65).unwrap(),
+                    bias: synth_engine_v2::controller::BipolarLevel::new(-0.1).unwrap(),
+                    symmetry: synth_engine_v2::controller::BipolarLevel::new(0.3).unwrap(),
+                    mix: synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap(),
+                },
+            },
+            NodeKindId::Phaser => IrNodeKind::Phaser {
+                settings: synth_engine_v2::inserts::PhaserSettings {
+                    rate: synth_core::Hertz::new(0.45),
+                    depth: synth_engine_v2::quantities::NormalizedLevel::new(0.8).unwrap(),
+                    feedback: synth_engine_v2::controller::BipolarLevel::new(-0.4).unwrap(),
+                    center_freq: synth_core::Hertz::new(1234.5),
+                    mix: synth_engine_v2::quantities::NormalizedLevel::new(0.65).unwrap(),
+                },
+            },
+            NodeKindId::Univibe => IrNodeKind::Univibe {
+                settings: synth_engine_v2::inserts::UnivibeSettings {
+                    rate: synth_core::Hertz::new(1.2),
+                    depth: synth_engine_v2::quantities::NormalizedLevel::new(0.85).unwrap(),
+                    feedback: synth_engine_v2::quantities::NormalizedLevel::new(0.6).unwrap(),
+                    mix: synth_engine_v2::quantities::NormalizedLevel::new(0.75).unwrap(),
+                },
+            },
+            NodeKindId::Flanger => IrNodeKind::Flanger {
+                settings: synth_engine_v2::inserts::FlangerSettings {
+                    rate: synth_core::Hertz::new(1.1),
+                    depth: synth_engine_v2::quantities::NormalizedLevel::new(0.8).unwrap(),
+                    feedback: synth_engine_v2::controller::BipolarLevel::new(-0.55).unwrap(),
+                    delay: synth_core::Milliseconds::new(2.3),
+                    mix: synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap(),
+                },
+            },
+            NodeKindId::EnsembleChorus => IrNodeKind::EnsembleChorus {
+                settings: synth_engine_v2::inserts::EnsembleChorusSettings {
+                    rate: synth_core::Hertz::new(0.65),
+                    depth: synth_core::Milliseconds::new(1.7),
+                    base_delay: synth_core::Milliseconds::new(15.0),
+                    mix: synth_engine_v2::quantities::NormalizedLevel::new(0.7).unwrap(),
+                    tone: synth_engine_v2::quantities::NormalizedLevel::new(0.67).unwrap(),
+                    noise: synth_engine_v2::quantities::NormalizedLevel::new(0.2).unwrap(),
+                    stereo_width: synth_engine_v2::quantities::NormalizedLevel::new(0.75).unwrap(),
+                    voices: synth_core::VoiceCount::DUAL,
+                },
+            },
             NodeKindId::MidSide => IrNodeKind::MidSide {
                 width: synth_engine_v2::quantities::NormalizedLevel::FULL,
                 mid_gain: synth_engine_v2::quantities::GainFactor::UNITY,
@@ -689,7 +741,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        50,
+        55,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

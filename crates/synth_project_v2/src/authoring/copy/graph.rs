@@ -165,6 +165,15 @@ pub(super) fn node_definition(
             NodeDefinition::Compressor(definition.copy_authoring())
         }
         NodeDefinition::Delay(definition) => NodeDefinition::Delay(definition.copy_authoring()),
+        NodeDefinition::Waveshaper(definition) => {
+            NodeDefinition::Waveshaper(definition.copy_authoring())
+        }
+        NodeDefinition::Phaser(definition) => NodeDefinition::Phaser(definition.copy_authoring()),
+        NodeDefinition::Univibe(definition) => NodeDefinition::Univibe(definition.copy_authoring()),
+        NodeDefinition::Flanger(definition) => NodeDefinition::Flanger(definition.copy_authoring()),
+        NodeDefinition::EnsembleChorus(definition) => {
+            NodeDefinition::EnsembleChorus(definition.copy_authoring())
+        }
         NodeDefinition::MidSide(definition) => NodeDefinition::MidSide(definition.copy_authoring()),
         NodeDefinition::TiltEq(definition) => NodeDefinition::TiltEq(definition.copy_authoring()),
         NodeDefinition::Distortion(definition) => {

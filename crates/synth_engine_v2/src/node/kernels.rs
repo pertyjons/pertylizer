@@ -172,6 +172,16 @@ pub const POST_FADER_SEND: Kernel = Kernel(post_fader_send);
 pub const SOFT_CLIP: Kernel = Kernel(soft_clip);
 /// V1's output clamp's kernel (`SOUND-INV-032`).
 pub const HARD_CLAMP: Kernel = Kernel(hard_clamp);
+/// Stereo Waveshaper processing.
+pub const WAVESHAPER: Kernel = Kernel(waveshaper);
+/// Stereo Phaser processing.
+pub const PHASER: Kernel = Kernel(phaser);
+/// Stereo Univibe processing.
+pub const UNIVIBE: Kernel = Kernel(univibe);
+/// Stereo Flanger processing.
+pub const FLANGER: Kernel = Kernel(flanger);
+/// Stereo EnsembleChorus processing.
+pub const ENSEMBLE_CHORUS: Kernel = Kernel(ensemble_chorus);
 /// Mid/side stereo field processing.
 pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
@@ -418,6 +428,43 @@ pub enum PreparedNode {
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
+    /// Immutable Waveshaper configuration.
+    Waveshaper {
+        /// Authored settings.
+        settings: crate::inserts::WaveshaperSettings,
+    },
+    /// Immutable Phaser configuration.
+    Phaser {
+        /// Authored settings.
+        settings: crate::inserts::PhaserSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Immutable Univibe configuration.
+    Univibe {
+        /// Authored settings.
+        settings: crate::inserts::UnivibeSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Immutable Flanger configuration.
+    Flanger {
+        /// Authored settings.
+        settings: crate::inserts::FlangerSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// History frames per channel.
+        line: usize,
+    },
+    /// Immutable EnsembleChorus configuration.
+    EnsembleChorus {
+        /// Authored settings.
+        settings: crate::inserts::EnsembleChorusSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// History frames per channel.
+        line: usize,
+    },
     /// Mid/side gains and rotation computed at preparation.
     MidSide {
         /// Physical side width.
@@ -642,6 +689,44 @@ pub enum NodeState {
     Balance {
         /// Whether the mute was held at the end of the last quantum.
         muted: bool,
+    },
+    /// Running Phaser state.
+    Phaser {
+        /// All-pass stage memory.
+        stages: [[synth_core::AllpassState; 2]; 6],
+        /// Modulator phase.
+        phase: synth_core::Phase,
+        /// Previous feedback samples.
+        feedback: [f32; 2],
+    },
+    /// Running Univibe state.
+    Univibe {
+        /// All-pass stage memory.
+        stages: [[f32; 2]; 4],
+        /// Modulator phase.
+        phase: synth_core::Phase,
+        /// Previous feedback samples.
+        feedback: [f32; 2],
+    },
+    /// Running Flanger state.
+    Flanger {
+        /// Circular history cursor.
+        write: synth_core::BufferIndex,
+        /// Modulator phase.
+        phase: synth_core::Phase,
+        /// Previous feedback samples.
+        feedback: [f32; 2],
+    },
+    /// Running EnsembleChorus state.
+    EnsembleChorus {
+        /// Circular history cursor.
+        write: synth_core::BufferIndex,
+        /// Per-voice modulator phases.
+        phases: [synth_core::Phase; 3],
+        /// Per-voice stereo filter memory.
+        tone: [[f32; 2]; 3],
+        /// Deterministic noise stream.
+        noise: synth_core::NoiseState,
     },
     /// Tilt EQ low-pass memory, independently for each side.
     TiltEq([f32; 2]),
@@ -878,6 +963,32 @@ impl NodeState {
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
             PreparedNode::Mix => Self::Stateless,
             PreparedNode::Balance { muted, .. } => Self::Balance { muted: *muted },
+            PreparedNode::Phaser { .. } => Self::Phaser {
+                stages: [[synth_core::AllpassState::ZERO; 2]; 6],
+                phase: synth_core::Phase::ZERO,
+                feedback: [0.0; 2],
+            },
+            PreparedNode::Univibe { .. } => Self::Univibe {
+                stages: [[0.0; 2]; 4],
+                phase: synth_core::Phase::ZERO,
+                feedback: [0.0; 2],
+            },
+            PreparedNode::Flanger { .. } => Self::Flanger {
+                write: synth_core::BufferIndex::ZERO,
+                phase: synth_core::Phase::ZERO,
+                feedback: [0.0; 2],
+            },
+            PreparedNode::EnsembleChorus { .. } => Self::EnsembleChorus {
+                write: synth_core::BufferIndex::ZERO,
+                phases: [
+                    synth_core::Phase::ZERO,
+                    synth_core::Phase::new(0.333),
+                    synth_core::Phase::new(0.667),
+                ],
+                tone: [[0.0; 2]; 3],
+                noise: synth_core::NoiseState::DEFAULT,
+            },
+            PreparedNode::Waveshaper { .. } => Self::Stateless,
             PreparedNode::TiltEq { .. } => Self::TiltEq([0.0; 2]),
             PreparedNode::Distortion { tone, rate, .. }
             | PreparedNode::HardClipDistortion { tone, rate, .. }
@@ -1014,6 +1125,10 @@ impl NodeState {
             | Self::Sum { .. }
             | Self::Lfo { .. }
             | Self::Script { .. }
+            | Self::Phaser { .. }
+            | Self::Univibe { .. }
+            | Self::Flanger { .. }
+            | Self::EnsembleChorus { .. }
             | Self::TiltEq(_)
             | Self::Distortion { .. }
             | Self::Delay { .. }
@@ -1032,7 +1147,9 @@ impl NodeState {
 #[must_use]
 pub fn history_frames(prepared: &PreparedNode) -> usize {
     match prepared {
-        PreparedNode::Delay { line, .. } => *line,
+        PreparedNode::Flanger { line, .. }
+        | PreparedNode::EnsembleChorus { line, .. }
+        | PreparedNode::Delay { line, .. } => *line,
         PreparedNode::Latency { frames } => *frames,
         PreparedNode::FeedbackDelay => crate::time::QUANTUM_FRAMES as usize,
         _ => 0,
@@ -1185,7 +1302,12 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::MidSide { .. }
+        PreparedNode::Waveshaper { .. }
+        | PreparedNode::Phaser { .. }
+        | PreparedNode::Univibe { .. }
+        | PreparedNode::Flanger { .. }
+        | PreparedNode::EnsembleChorus { .. }
+        | PreparedNode::MidSide { .. }
         | PreparedNode::TiltEq { .. }
         | PreparedNode::SoftClip
         | PreparedNode::HardClamp
@@ -2928,6 +3050,310 @@ pub fn distortion(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     *filters = states;
     *tone = last_tone;
     *coef = coefficient;
+}
+
+/// Visit stereo frames in stream order. Both dry samples are captured before either
+/// output is overwritten. Reset applies immediately before the addressed frame.
+fn stereo_insert_frames(
+    io: &mut NodeIo<'_>,
+    mix: f32,
+    mut render_wet_frame: impl FnMut([f32; 2], bool, &mut [f32], &mut [f32]) -> [f32; 2],
+) {
+    let source = io.inputs[0];
+    let Some((left_line, right_line)) = io.history.split_at_mut_checked(io.history.len() / 2)
+    else {
+        return;
+    };
+    let mut due = 0;
+    for frame in 0..io.out.len() / 2 {
+        let mut reset = false;
+        while let Some(event) = io.controls.get(due) {
+            if event.offset.as_usize() != frame {
+                break;
+            }
+            due += 1;
+            reset |= event
+                .scalar()
+                .is_some_and(|c| c.control == ControlIndex::RESET);
+        }
+        let i = frame * 2;
+        let dry = [
+            stage_input(source, io.out, i),
+            stage_input(source, io.out, i + 1),
+        ];
+        let [left, right] = render_wet_frame(dry, reset, left_line, right_line);
+        io.out[i] = dry[0] * (1.0 - mix) + left * mix;
+        io.out[i + 1] = dry[1] * (1.0 - mix) + right * mix;
+    }
+}
+
+/// Apply the selected V1 waveshaping curve to each sample.
+pub fn waveshaper(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    use synth_core::WaveshaperCurve;
+    let PreparedNode::Waveshaper { settings } = prepared else {
+        return;
+    };
+    let drive = settings.drive.as_f32();
+    let gain = 1.0 + drive * drive * 19.0;
+    let symmetry = settings.symmetry.as_f32();
+    let levels = (2.0 + (1.0 - drive) * 254.0).round();
+    let mix = settings.mix.as_f32();
+    let source = io.inputs[0];
+    for i in 0..io.out.len() {
+        let dry = stage_input(source, io.out, i);
+        let biased = dry + settings.bias.as_f32();
+        let driven = biased * gain;
+        let wet = match settings.curve {
+            WaveshaperCurve::SoftClip => rational_tanh(driven),
+            WaveshaperCurve::Asymmetric => {
+                let scale = if driven >= 0.0 {
+                    1.0 + (1.0 + symmetry) * 0.5
+                } else {
+                    1.0 + (1.0 - symmetry) * 0.5
+                };
+                (driven * scale).tanh()
+            }
+            WaveshaperCurve::Fold => FoldbackLaw::shape(driven, drive, levels),
+            WaveshaperCurve::Chebyshev => {
+                let x = if driven.is_finite() {
+                    driven.clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                };
+                let even = 2.0 * x * x - 1.0;
+                let odd = 4.0 * x * x * x - 3.0 * x;
+                let blend = (symmetry + 1.0) * 0.5;
+                (even * (1.0 - blend) + odd * blend).clamp(-1.0, 1.0)
+            }
+            WaveshaperCurve::SineFold => (driven * std::f32::consts::PI).sin(),
+            WaveshaperCurve::Quantize => BitcrushLaw::shape(biased, drive, levels),
+        };
+        io.out[i] = dry * (1.0 - mix) + wet * mix;
+    }
+}
+
+/// Six first-order all-pass stages with a quarter-cycle stereo LFO offset.
+pub fn phaser(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Phaser { settings, rate },
+        NodeState::Phaser {
+            phase,
+            stages,
+            feedback,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let increment = settings.rate.as_f32() / rate.as_f32();
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
+        if reset {
+            *phase = synth_core::Phase::ZERO;
+            *feedback = [0.0; 2];
+            *stages = [[synth_core::AllpassState::ZERO; 2]; 6];
+        }
+        let p = phase.as_f32();
+        *phase = synth_core::Phase::advance(*phase, increment);
+        let mut wet = dry;
+        let offsets = [p, (p + 0.25).rem_euclid(1.0)];
+        for ch in 0..2 {
+            let offset = offsets[ch];
+            let lfo = (offset * std::f32::consts::TAU).sin();
+            let freq = settings.center_freq.as_f32() * (1.0 + lfo * settings.depth.as_f32() * 0.8);
+            let t = (std::f32::consts::PI * freq.max(100.0).min(rate.as_f32() * 0.45)
+                / rate.as_f32())
+            .tan();
+            let coeff = (t - 1.0) / (t + 1.0);
+            wet[ch] += rational_tanh(feedback[ch] * settings.feedback.as_f32());
+            for stage in &mut *stages {
+                wet[ch] = synth_core::AllpassState::process(&mut stage[ch], wet[ch], coeff);
+            }
+            feedback[ch] = wet[ch];
+        }
+        wet
+    });
+}
+
+/// Four optocoupler-modulated all-pass stages.
+pub fn univibe(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Univibe { settings, rate },
+        NodeState::Univibe {
+            phase,
+            stages,
+            feedback,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let increment = settings.rate.as_f32() / rate.as_f32();
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, _, _| {
+        if reset {
+            *phase = synth_core::Phase::ZERO;
+            *stages = [[0.0; 2]; 4];
+            *feedback = [0.0; 2];
+        }
+        let raw = (phase.as_f32() * std::f32::consts::TAU).sin();
+        let lfo = if raw > 0.0 {
+            raw.sqrt()
+        } else {
+            -(-raw).sqrt()
+        };
+        *phase = synth_core::Phase::advance(*phase, increment);
+        let mut wet = [
+            dry[0] + feedback[0] * settings.feedback.as_f32(),
+            dry[1] + feedback[1] * settings.feedback.as_f32(),
+        ];
+        let bases = [300.0, 600.0, 1200.0, 2400.0];
+        for index in 0..4 {
+            let stage = &mut stages[index];
+            let base = bases[index];
+            let freq = (base * (1.0 + lfo * settings.depth.as_f32() * 0.8))
+                .max(20.0)
+                .min(rate.as_f32() * 0.45);
+            let t = (std::f32::consts::PI * freq / rate.as_f32()).tan();
+            let coeff = (t - 1.0) / (t + 1.0);
+            for ch in 0..2 {
+                let input = wet[ch];
+                wet[ch] = coeff * input + stage[ch];
+                stage[ch] = input - coeff * wet[ch];
+            }
+        }
+        *feedback = [rational_tanh(wet[0]), rational_tanh(wet[1])];
+        wet
+    });
+}
+
+/// Triangle-modulated stereo delay with independent feedback.
+pub fn flanger(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Flanger {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::Flanger {
+            phase,
+            feedback,
+            write,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line == 0 || line.checked_mul(2) != Some(io.history.len()) {
+        io.out.fill(0.0);
+        return;
+    }
+    let increment = settings.rate.as_f32() / rate.as_f32();
+    let base = settings.delay.as_f32();
+    let span = base.min(20.0 - base);
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *write = synth_core::BufferIndex::ZERO;
+            *phase = synth_core::Phase::ZERO;
+            *feedback = [0.0; 2];
+        }
+        let p = phase.as_f32();
+        let lfo = if p < 0.5 {
+            p * 4.0 - 1.0
+        } else {
+            3.0 - p * 4.0
+        };
+        *phase = synth_core::Phase::advance(*phase, increment);
+        let delay =
+            ((base + lfo * span * settings.depth.as_f32()) / 1000.0 * rate.as_f32()).max(1.0);
+        let index = write.as_usize();
+        let (Some(l), Some(r)) = (left.get_mut(index), right.get_mut(index)) else {
+            return dry;
+        };
+        *l = dry[0] + rational_tanh(feedback[0] * settings.feedback.as_f32());
+        *r = dry[1] + rational_tanh(feedback[1] * settings.feedback.as_f32());
+        *feedback = [
+            read_delayed(left, write.as_usize(), delay),
+            read_delayed(right, write.as_usize(), delay),
+        ];
+        *write = synth_core::BufferIndex::advance(*write, *line);
+        *feedback
+    });
+}
+
+/// Each chorus voice reads the same dry history with its own modulation, tone and noise.
+pub fn ensemble_chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::EnsembleChorus {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::EnsembleChorus {
+            phases,
+            tone,
+            noise,
+            write,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    if *line == 0 || line.checked_mul(2) != Some(io.history.len()) {
+        io.out.fill(0.0);
+        return;
+    }
+    let increment = settings.rate.as_f32() / rate.as_f32();
+    let depth = settings.depth.as_f32() / 1000.0 * rate.as_f32();
+    let base = settings.base_delay.as_f32() / 1000.0 * rate.as_f32();
+    let coeff = exp_coefficient(1000.0 + settings.tone.as_f32() * 7000.0, rate.as_f32());
+    let noise_level = settings.noise.as_f32() * 0.005;
+    let voices = settings.voices.as_u8();
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+        // Match the effect reset: modulation and the noise stream keep their phase.
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *tone = [[0.0; 2]; 3];
+            *write = synth_core::BufferIndex::ZERO;
+        }
+        let index = write.as_usize();
+        let (Some(l), Some(r)) = (left.get_mut(index), right.get_mut(index)) else {
+            return dry;
+        };
+        *l = dry[0];
+        *r = dry[1];
+        let mut wet = [0.0; 2];
+        for voice in 0..3 {
+            if voice >= usize::from(voices) {
+                break;
+            }
+            let phase = &mut phases[voice];
+            let filter = &mut tone[voice];
+            let lfo = (phase.as_f32() * std::f32::consts::TAU).sin();
+            let l = read_delayed(left, write.as_usize(), (base + depth * lfo).max(1.0));
+            let r = read_delayed(right, write.as_usize(), (base - depth * lfo).max(1.0));
+            *filter = [
+                filter[0] * coeff + l * (1.0 - coeff),
+                filter[1] * coeff + r * (1.0 - coeff),
+            ];
+            for ch in 0..2 {
+                let mut sample = filter[ch];
+                if noise_level > 0.0 {
+                    sample += synth_core::NoiseState::next_bipolar(noise) * noise_level;
+                }
+                wet[ch] += sample;
+            }
+            *phase = synth_core::Phase::advance(*phase, increment);
+        }
+        *write = synth_core::BufferIndex::advance(*write, *line);
+        let l = wet[0] / f32::from(voices);
+        let r = wet[1] / f32::from(voices);
+        let mid = (l + r) * 0.5;
+        let side = (l - r) * 0.5;
+        let width = settings.stereo_width.as_f32();
+        [mid + side * width, mid - side * width]
+    });
 }
 
 /// Read both dry channels before writing either output, including in-place operation.

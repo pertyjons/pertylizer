@@ -141,7 +141,7 @@ impl Catalogue {
         if wire.source_revision != revision {
             return Err(CatalogueError::Invalid("source inventory revision"));
         }
-        if wire.modules.len() != 28 {
+        if wire.modules.len() != 33 {
             return Err(CatalogueError::Invalid("qualified module coverage"));
         }
         let mut kinds = BTreeSet::new();
@@ -156,6 +156,11 @@ impl Catalogue {
                 ModuleType::Chorus => "chorus",
                 ModuleType::Compressor => "compressor",
                 ModuleType::Delay => "delay",
+                ModuleType::Waveshaper => "waveshaper",
+                ModuleType::Phaser => "phaser",
+                ModuleType::Univibe => "univibe",
+                ModuleType::Flanger => "flanger",
+                ModuleType::EnsembleChorus => "ensemble_chorus",
                 ModuleType::MidSide => "mid_side",
                 ModuleType::TiltEq => "tilt_eq",
                 ModuleType::Distortion => "distortion",

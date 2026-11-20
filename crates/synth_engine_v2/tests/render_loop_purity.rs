@@ -697,6 +697,9 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "minimum",
         "maximum",
         "for_voice",
+        // The private stereo_insert_frames helper statically dispatches four
+        // inline closures. Each body is in the scanned kernels.rs region.
+        "render_wet_frame",
         "lerp",
         "f",
         "get",
@@ -1232,6 +1235,14 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // Justified on its own terms as well as by not being reached: it compares two
     // function addresses. It cannot allocate, lock, panic, or reach a device.
     let qualified_calls = [
+        // Two multiply/add operations with two inline history samples. Pin the
+        // concrete synth_core receiver so unrelated process methods stay visible.
+        "synth_core::AllpassState::process",
+        // Scalar wrapping addition, bounded ring increment, and inline xorshift respectively.
+        // The cursor is below the prepared line length, bounded by the accepted sample rate.
+        "synth_core::Phase::advance",
+        "synth_core::BufferIndex::advance",
+        "synth_core::NoiseState::next_bipolar",
         "std::ptr::fn_addr_eq",
         // Borrowed selector identity only: compares addresses without dereferencing,
         // allocating, changing ownership, locking, or invoking user equality code.

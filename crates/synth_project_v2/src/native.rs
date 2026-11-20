@@ -20,9 +20,10 @@ use synth_core::{
 use thiserror::Error;
 pub use values::{
     AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
-    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CurveShape, MidSideGain,
-    MsegActiveCount, MsegSegmentSlot, PhaseCycle, QualityFactor, SignedAmplitude,
-    TiltCenterFrequency, TimeMultiplier,
+    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CurveShape, EnsembleDelay,
+    EnsembleDepth, EnsembleRate, EnsembleVoices, FlangerDelay, MidSideGain, MsegActiveCount,
+    MsegSegmentSlot, PhaseCycle, PhaserCenter, QualityFactor, SignedAmplitude, SweepFeedback,
+    SweepRate, TiltCenterFrequency, TimeMultiplier, VibeFeedback, VibeRate,
 };
 
 // Only explicitly reference-free values can enter the scalar copy helper.
@@ -62,6 +63,17 @@ plain!(
     PhaseCycle,
     QualityFactor,
     SignedAmplitude,
+    synth_core::WaveshaperCurve,
+    SweepRate,
+    SweepFeedback,
+    PhaserCenter,
+    VibeRate,
+    VibeFeedback,
+    FlangerDelay,
+    EnsembleRate,
+    EnsembleDepth,
+    EnsembleDelay,
+    EnsembleVoices,
     MidSideGain,
     TiltCenterFrequency,
     TimeMultiplier
@@ -133,6 +145,43 @@ definition!(DelayDefinition {
     high_cut_position: UnitValue,
     tempo_sync: bool,
     sync_division: AuthoredBeatDivision
+});
+definition!(WaveshaperDefinition {
+    curve: synth_core::WaveshaperCurve,
+    drive: UnitValue,
+    bias: BipolarAmount,
+    symmetry: BipolarAmount,
+    mix: UnitValue
+});
+definition!(PhaserDefinition {
+    rate: SweepRate,
+    depth: UnitValue,
+    feedback: SweepFeedback,
+    center_freq: PhaserCenter,
+    mix: UnitValue
+});
+definition!(UnivibeDefinition {
+    rate: VibeRate,
+    depth: UnitValue,
+    feedback: VibeFeedback,
+    mix: UnitValue
+});
+definition!(FlangerDefinition {
+    rate: SweepRate,
+    depth: UnitValue,
+    feedback: SweepFeedback,
+    delay: FlangerDelay,
+    mix: UnitValue
+});
+definition!(EnsembleChorusDefinition {
+    rate: EnsembleRate,
+    depth: EnsembleDepth,
+    base_delay: EnsembleDelay,
+    mix: UnitValue,
+    tone: UnitValue,
+    noise: UnitValue,
+    stereo_width: UnitValue,
+    voices: EnsembleVoices
 });
 definition!(MidSideDefinition {
     width: UnitValue,

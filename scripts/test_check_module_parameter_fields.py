@@ -54,7 +54,7 @@ class ParameterFieldControls(unittest.TestCase):
             json.loads('{"noise":{},"noise":{}}', object_pairs_hook=check.unique_object)
 
     def test_unapproved_disposition_fails(self):
-        self.mapping['modules']['phaser']['disposition'] = 'retained'
+        self.mapping['modules']['vocoder']['disposition'] = 'retained'
         with self.assertRaisesRegex(ValueError, 'disposition differs'):
             self.run_check()
 
@@ -87,7 +87,7 @@ class ParameterFieldControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'parameter keys differ'):
             self.run_check()
         self.setUp()
-        self.mapping['modules']['phaser']['parameters'].pop()
+        self.mapping['modules']['vocoder']['parameters'].pop()
         with self.assertRaisesRegex(ValueError, 'deferred keys differ'):
             self.run_check()
 

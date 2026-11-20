@@ -803,6 +803,12 @@ pub enum CompileError {
 /// the numbers: which value was too high, and what it was measured against.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum PreparationFault {
+    /// An insert parameter or its stream rate is outside its executable domain.
+    #[error("insert field {field} is outside its executable range")]
+    InsertRange {
+        /// Authored field, or the stream sample rate.
+        field: &'static str,
+    },
     /// A filter's corner frequency is at or above the stream's Nyquist frequency.
     ///
     /// Refused rather than clamped. Clamping would render a filter the caller did not

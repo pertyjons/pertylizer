@@ -1343,6 +1343,252 @@ pub(super) fn lower_insert(
             )?;
             Some(IrNodeKind::Compressor { settings })
         }
+        ModuleType::Waveshaper => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["curve", "drive", "bias", "symmetry", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let curve_key = choice_or_declared_default(
+                module,
+                &declarations,
+                "curve",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(curve) = synth_core::WaveshaperCurve::ALL
+                .into_iter()
+                .find(|c| c.id() == curve_key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("curve"),
+                    LoweringReason::UnsupportedParameterValue { value: curve_key },
+                ));
+                return None;
+            };
+            Some(IrNodeKind::Waveshaper {
+                settings: synth_engine_v2::inserts::WaveshaperSettings {
+                    curve,
+                    drive: quantity(
+                        NormalizedLevel::new(authored("Waveshaper", "drive", diagnostics)?),
+                        parameter("drive"),
+                        diagnostics,
+                    )?,
+                    bias: quantity(
+                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                            "Waveshaper",
+                            "bias",
+                            diagnostics,
+                        )?),
+                        parameter("bias"),
+                        diagnostics,
+                    )?,
+                    symmetry: quantity(
+                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                            "Waveshaper",
+                            "symmetry",
+                            diagnostics,
+                        )?),
+                        parameter("symmetry"),
+                        diagnostics,
+                    )?,
+                    mix: quantity(
+                        NormalizedLevel::new(authored("Waveshaper", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
+                },
+            })
+        }
+        ModuleType::Phaser => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["rate", "depth", "feedback", "center_freq", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::Phaser {
+                settings: synth_engine_v2::inserts::PhaserSettings {
+                    rate: synth_core::Hertz::new(authored("Phaser", "rate", diagnostics)?),
+                    depth: quantity(
+                        NormalizedLevel::new(authored("Phaser", "depth", diagnostics)?),
+                        parameter("depth"),
+                        diagnostics,
+                    )?,
+                    feedback: quantity(
+                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                            "Phaser",
+                            "feedback",
+                            diagnostics,
+                        )?),
+                        parameter("feedback"),
+                        diagnostics,
+                    )?,
+                    center_freq: synth_core::Hertz::new(authored(
+                        "Phaser",
+                        "center_freq",
+                        diagnostics,
+                    )?),
+                    mix: quantity(
+                        NormalizedLevel::new(authored("Phaser", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
+                },
+            })
+        }
+        ModuleType::Univibe => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["rate", "depth", "feedback", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::Univibe {
+                settings: synth_engine_v2::inserts::UnivibeSettings {
+                    rate: synth_core::Hertz::new(authored("Univibe", "rate", diagnostics)?),
+                    depth: quantity(
+                        NormalizedLevel::new(authored("Univibe", "depth", diagnostics)?),
+                        parameter("depth"),
+                        diagnostics,
+                    )?,
+                    feedback: quantity(
+                        NormalizedLevel::new(authored("Univibe", "feedback", diagnostics)?),
+                        parameter("feedback"),
+                        diagnostics,
+                    )?,
+                    mix: quantity(
+                        NormalizedLevel::new(authored("Univibe", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
+                },
+            })
+        }
+        ModuleType::Flanger => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["rate", "depth", "feedback", "delay", "mix"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            Some(IrNodeKind::Flanger {
+                settings: synth_engine_v2::inserts::FlangerSettings {
+                    rate: synth_core::Hertz::new(authored("Flanger", "rate", diagnostics)?),
+                    depth: quantity(
+                        NormalizedLevel::new(authored("Flanger", "depth", diagnostics)?),
+                        parameter("depth"),
+                        diagnostics,
+                    )?,
+                    feedback: quantity(
+                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                            "Flanger",
+                            "feedback",
+                            diagnostics,
+                        )?),
+                        parameter("feedback"),
+                        diagnostics,
+                    )?,
+                    delay: synth_core::Milliseconds::new(authored(
+                        "Flanger",
+                        "delay",
+                        diagnostics,
+                    )?),
+                    mix: quantity(
+                        NormalizedLevel::new(authored("Flanger", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
+                },
+            })
+        }
+        ModuleType::EnsembleChorus => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "rate",
+                    "depth",
+                    "base_delay",
+                    "mix",
+                    "tone",
+                    "noise",
+                    "stereo_width",
+                    "voices",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let count = authored("Ensemble Chorus", "voices", diagnostics)?;
+            let voices = if count == 2.0 {
+                synth_core::VoiceCount::DUAL
+            } else if count == 3.0 {
+                synth_core::VoiceCount::new(3)
+            } else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("voices"),
+                    LoweringReason::UnsupportedParameterValue {
+                        value: count.to_string(),
+                    },
+                ));
+                return None;
+            };
+            Some(IrNodeKind::EnsembleChorus {
+                settings: synth_engine_v2::inserts::EnsembleChorusSettings {
+                    rate: synth_core::Hertz::new(authored("Ensemble Chorus", "rate", diagnostics)?),
+                    depth: synth_core::Milliseconds::new(authored(
+                        "Ensemble Chorus",
+                        "depth",
+                        diagnostics,
+                    )?),
+                    base_delay: synth_core::Milliseconds::new(authored(
+                        "Ensemble Chorus",
+                        "base_delay",
+                        diagnostics,
+                    )?),
+                    mix: quantity(
+                        NormalizedLevel::new(authored("Ensemble Chorus", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
+                    tone: quantity(
+                        NormalizedLevel::new(authored("Ensemble Chorus", "tone", diagnostics)?),
+                        parameter("tone"),
+                        diagnostics,
+                    )?,
+                    noise: quantity(
+                        NormalizedLevel::new(authored("Ensemble Chorus", "noise", diagnostics)?),
+                        parameter("noise"),
+                        diagnostics,
+                    )?,
+                    stereo_width: quantity(
+                        NormalizedLevel::new(authored(
+                            "Ensemble Chorus",
+                            "stereo_width",
+                            diagnostics,
+                        )?),
+                        parameter("stereo_width"),
+                        diagnostics,
+                    )?,
+                    voices,
+                },
+            })
+        }
         ModuleType::MidSide => {
             if !audit_parameters(
                 module,

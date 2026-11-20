@@ -32,7 +32,7 @@ maintainer-answer paragraphs record the selected scope and remaining work.
 | 0B-04 | Atomic canonical mutations and one revisioned operation result; explicitly non-atomic bulk work uses separate item results | Operation-result acceptance, then 10B; ADR-0035 | Direction approved 2026-10-21; initial contract/disposition reconciliation recorded below |
 | 0B-05 | Preserve authored layout, groups, analyzer intent and focus; retain the approved keyboard-octave and solo classifications | State-contract acceptance, then 10A/11; ADR-0013/0018 | Approved 2026-10-21; initial contract/disposition reconciliation recorded below |
 | 0B-06 | Keep source, instrument and channel distinct; do not use track order as their identity | 10A; ADR-0034 | Direction approved 2026-10-21; initial contract/disposition reconciliation recorded below |
-| 0B-07 | Migrate musical capabilities deliberately; approve a named initial catalog instead of requiring every V1 implementation | Capability dispositions before 0B exit; then 10A/10D | 22/4/49 approved 2026-10-21; [Tilt EQ](#tilt-eq-scope-amendment) and [Mid/Side](#midside-scope-amendment) amendments update the selection to 24/4/47 |
+| 0B-07 | Migrate musical capabilities deliberately; approve a named initial catalog instead of requiring every V1 implementation | Capability dispositions before 0B exit; then 10A/10D | 22/4/49 approved 2026-10-21; [Tilt EQ](#tilt-eq-scope-amendment), [Mid/Side](#midside-scope-amendment) and [Five stereo insert amendment](#five-stereo-insert-amendment) update the selection to 29/4/42 |
 | 0B-08 | One Note Grid model; legacy processor racks enter through explicit conversion only | 10A; P07-R001 | Approved 2026-10-21; model and conversion qualification pending |
 | 0B-09 | Replace broad engine exports and command batches with a small Application facade; omit the unused multi-client engine hub | 10E; ADR-0030/0039 | Audited API replacement direction approved 2026-10-21; initial contract/disposition reconciliation recorded below |
 | 0B-10 | Keep OSC/visualizer telemetry consumers behind one observation facade; decide retained control protocols explicitly | 10E; ADR-0027/0029/0030 | Shared observation direction approved 2026-10-21; exact OSC scope and protocol changes pending |
@@ -254,7 +254,7 @@ implementations a compatibility obligation merely because they exist today.
 
 **Concrete initial-release simplification candidate:** if the priority is a
 smaller complete V2 product, the October proposal selected the musical
-modules listed below except Tilt EQ and Mid/Side, which were initially deferred. It is a product proposal, **not the current native lowerer support set**,
+modules listed below except the seven stereo inserts approved in the amendments below. It is a product proposal, **not the current native lowerer support set**,
 and includes work still needed before any supported cutover. The alternative is
 to retain the full 75-type musical catalog and accept its larger implementation
 and conformance surface. Both choices permit replacing the old internal APIs.
@@ -265,13 +265,17 @@ On 2026-11-20 the maintainer selected Tilt EQ for the first deferred-module conv
 
 #### Mid/Side scope amendment
 
-On 2026-11-20 the maintainer selected Mid/Side as the second conversion and approved its new node type in native V3. The table includes both amendments. This approves the module only. Content selection is unchanged.
+On 2026-11-20 the maintainer selected Mid/Side as the second conversion and approved its new node type in native V3. This brought the selection to 24/4/47. This approves the module only. Content selection is unchanged.
+
+#### Five stereo insert amendment
+
+On 2026-11-20 the maintainer approved adding Waveshaper, Phaser, Univibe, Flanger and Ensemble Chorus as native V3 node types. All five are retained musical capabilities. Patch and bundled-content selection still require separate qualification.
 
 | Selected disposition | Exact V1 ModuleType members | Consequence |
 |---|---|---|
-| Migrate capability (24) | `Amplifier`, `AudioInput`, `AudioScript`, `Chorus`, `Compressor`, `Delay`, `Distortion`, `Envelope`, `Eq`, `Filter`, `Lfo`, `Limiter`, `MidSide`, `Mixer`, `ModMatrix`, `Mseg`, `Noise`, `Oscillator`, `Reverb`, `Sampler`, `Script`, `StereoOutput`, `TiltEq`, `WavetableOsc` | Retain this synthesis/sampling/input/modulation/effect scope through declared native V2 nodes; qualify all accepted laws before supporting it |
+| Migrate capability (29) | `Amplifier`, `AudioInput`, `AudioScript`, `Chorus`, `Compressor`, `Delay`, `Distortion`, `EnsembleChorus`, `Envelope`, `Eq`, `Filter`, `Flanger`, `Lfo`, `Limiter`, `MidSide`, `Mixer`, `ModMatrix`, `Mseg`, `Noise`, `Oscillator`, `Phaser`, `Reverb`, `Sampler`, `Script`, `StereoOutput`, `TiltEq`, `Univibe`, `Waveshaper`, `WavetableOsc` | Retain this synthesis/sampling/input/modulation/effect scope through declared native V2 nodes; qualify all accepted laws before supporting it |
 | Replace observation implementation (4) | `LevelMeter`, `Oscilloscope`, `SignalMonitor`, `SpectrumAnalyzer` | Retain useful authored analyzer/monitor intent through taps/workers; do not keep a second engine mirror or promise the same node/wire representation |
-| Defer from initial product (47) | `AdditiveOsc`, `AmFormant`, `BbdDelay`, `BeatDetector`, `BodyResonance`, `ChaoticOsc`, `Convolver`, `CrossoverSplitter`, `DriftGenerator`, `EnsembleChorus`, `EnvelopeFollower`, `Euclidean`, `Flanger`, `Fof`, `Fooglers`, `FormantFilter`, `FractalOsc`, `FrequencyShifter`, `GranularFx`, `GranularOsc`, `KeyboardPanner`, `KineticModulator`, `LaSynth`, `LadderFilter`, `MathOscillator`, `MechanicalNoise`, `ModalResonator`, `PadSynth`, `PhaseVocoder`, `Phaser`, `PitchTracker`, `RandomGates`, `ReverseGateReverb`, `RingMod`, `ShimmerReverb`, `SidOscillator`, `SpatialPanner`, `SpectralBlur`, `SubOscillator`, `TransientShaper`, `TuringMachine`, `Univibe`, `VectorMixer`, `VocalTract`, `Vocoder`, `VoiceSynth`, `Waveshaper` | Explicit functionality reduction; projects requiring these receive named conversion refusal; no partial successful import |
+| Defer from initial product (42) | `AdditiveOsc`, `AmFormant`, `BbdDelay`, `BeatDetector`, `BodyResonance`, `ChaoticOsc`, `Convolver`, `CrossoverSplitter`, `DriftGenerator`, `EnvelopeFollower`, `Euclidean`, `Fof`, `Fooglers`, `FormantFilter`, `FractalOsc`, `FrequencyShifter`, `GranularFx`, `GranularOsc`, `KeyboardPanner`, `KineticModulator`, `LaSynth`, `LadderFilter`, `MathOscillator`, `MechanicalNoise`, `ModalResonator`, `PadSynth`, `PhaseVocoder`, `PitchTracker`, `RandomGates`, `ReverseGateReverb`, `RingMod`, `ShimmerReverb`, `SidOscillator`, `SpatialPanner`, `SpectralBlur`, `SubOscillator`, `TransientShaper`, `TuringMachine`, `VectorMixer`, `VocalTract`, `Vocoder`, `VoiceSynth` | Explicit functionality reduction; projects requiring these receive named conversion refusal; no partial successful import |
 
 Keep original preset/example sources as developer conversion/refusal fixtures.
 For production content, ship only explicitly selected patches/templates/examples
@@ -281,13 +285,13 @@ removing test corpus inputs or declare any of the 80 programmatic content items
 converted. The catalog source audit names each candidate and its direct module
 references; a helper reference is not a complete dependency or fidelity proof.
 
-The October selection was 22/4/49. The amended selection is 24/4/47. The ledger's catalog rows still
+The October selection was 22/4/49. The amended selection is 29/4/42. The ledger's catalog rows still
 require reconciliation with that selection. Import/export
 and content selections still need their explicit lists before the relevant
 consumer is enabled. **Remaining concrete selection:** approve shipping
 patch/template and import/export lists against the refreshed census; reconcile
 the approved module scope with the ledger.
-The 47 remaining excluded module types have disposition `Defer`; name their first future
+The 42 remaining excluded module types have disposition `Defer`; name their first future
 consumers. Existing experimental lowerer support is evidence of a subset, not a
 complete recommended product catalog.
 

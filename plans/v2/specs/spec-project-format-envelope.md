@@ -61,7 +61,19 @@ rejection. Recovery cache qualification remains separate from this envelope.
    variant within version 3. Its required fields are `tilt`, `center_freq` (Hz)
    and `mix`. The same day the maintainer approved the `mid_side` variant with required
    normalized `width` and `mix`, bipolar `rotation`, and `mid_gain` and `side_gain` in dB
-   (−12 to +12 inclusive, preserving signed zero). Earlier readers reject either unknown variant.
+   (−12 to +12 inclusive, preserving signed zero). The same approval process added five closed stereo insert variants.
+   `waveshaper` requires `curve`, `drive`, `bias`, `symmetry` and `mix`. `phaser` requires `rate`, `depth`,
+   `feedback`, `center_freq` and `mix`. `univibe` requires `rate`, `depth`, `feedback` and `mix`.
+   `flanger` requires `rate`, `depth`, `feedback`, `delay` and `mix`. `ensemble_chorus` requires `rate`, `depth`,
+   `base_delay`, `mix`, `tone`, `noise`, `stereo_width` and integer `voices` (2 or 3).
+   All bounds are inclusive and apply before binary32 rounding. The native curve names are
+   `SoftClip`, `Asymmetric`, `Fold`, `Chebyshev`, `SineFold` and `Quantize`.
+   Phaser and Flanger rates span 0.05–5 Hz and their feedback spans −0.95 to +0.95.
+   Phaser center frequency spans 100–4000 Hz. Flanger delay spans 0.1–10 ms.
+   Univibe rate spans 0.1–10 Hz and feedback spans 0–0.95. These feedback fields preserve signed zero.
+   Ensemble rate spans 0.2–1.5 Hz, depth spans 0.2–2.5 ms and base delay spans 5–20 ms.
+   Waveshaper bias and symmetry span −1 to +1. All remaining continuous controls span 0–1.
+   Earlier readers reject unknown variants.
    Existing node encodings keep their meaning. Assets is an array sorted by ID.
    Reject duplicate keys, missing/unknown fields, null where not explicitly
    optional, non-finite/out-of-domain numbers and unknown versions before document

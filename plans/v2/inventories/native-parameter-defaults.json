@@ -414,6 +414,171 @@
       ]
     },
     {
+      "kind": "waveshaper",
+      "parameters": [
+        {
+          "Waveshaper": {
+            "Bias": 0.0
+          }
+        },
+        {
+          "Waveshaper": {
+            "Curve": "SoftClip"
+          }
+        },
+        {
+          "Waveshaper": {
+            "Drive": 0.30000001192092896
+          }
+        },
+        {
+          "Waveshaper": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "Waveshaper": {
+            "Symmetry": 0.0
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
+    },
+    {
+      "kind": "phaser",
+      "parameters": [
+        {
+          "Phaser": {
+            "CenterFreq": 1000.0
+          }
+        },
+        {
+          "Phaser": {
+            "Depth": 0.699999988079071
+          }
+        },
+        {
+          "Phaser": {
+            "Feedback": 0.699999988079071
+          }
+        },
+        {
+          "Phaser": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Phaser": {
+            "Rate": 0.5
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
+    },
+    {
+      "kind": "univibe",
+      "parameters": [
+        {
+          "Univibe": {
+            "Depth": 0.699999988079071
+          }
+        },
+        {
+          "Univibe": {
+            "Feedback": 0.30000001192092896
+          }
+        },
+        {
+          "Univibe": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Univibe": {
+            "Rate": 2.0
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
+    },
+    {
+      "kind": "flanger",
+      "parameters": [
+        {
+          "Flanger": {
+            "Delay": 2.0
+          }
+        },
+        {
+          "Flanger": {
+            "Depth": 0.699999988079071
+          }
+        },
+        {
+          "Flanger": {
+            "Feedback": 0.699999988079071
+          }
+        },
+        {
+          "Flanger": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "Flanger": {
+            "Rate": 0.30000001192092896
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
+    },
+    {
+      "kind": "ensemble_chorus",
+      "parameters": [
+        {
+          "EnsembleChorus": {
+            "BaseDelay": 12.0
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Depth": 1.2000000476837158
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Mix": 0.5
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Noise": 0.10000000149011612
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Rate": 0.6000000238418579
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "StereoWidth": 1.0
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Tone": 0.4000000059604645
+          }
+        },
+        {
+          "EnsembleChorus": {
+            "Voices": 2
+          }
+        }
+      ],
+      "descriptor_default_differences": {}
+    },
+    {
       "kind": "mid_side",
       "parameters": [
         {
