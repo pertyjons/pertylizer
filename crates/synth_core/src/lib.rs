@@ -59,12 +59,14 @@ pub use params::{
     PhaseVocoderParam, PhaserParam, PitchTrackerParam, PlayDirection, Port, RandomGatesParam,
     ReverbParam, ReverseGateMode, ReverseGateReverbParam, ReverseGateTrigger, RingModParam,
     SID_FREQ_REG_MAX, SID_PW_REG_MAX, SID_SEQ_STEPS, SampleId, SamplerParam, SamplerPlayMode,
-    ScriptParam, ShimmerReverbParam, SidClock, SidModel, SidNoiseSeed, SidOscillatorParam,
-    SidQuality, SignalMonitorParam, SpatialPannerParam, SpectralBlurParam, SpectrumAnalyzerParam,
-    SrcAddr, SubOscOctave, SubOscParam, SubOscWaveform, TiltEqParam, TransientShaperParam,
-    TuringMachineParam, TuringScale, UnivibeParam, VectorMixerParam, VocalTractParam, VocoderParam,
-    VoiceSynthParam, Waveform, WaveshaperCurve, WaveshaperParam, WavetableParam, WavetableSelect,
-    easing_acceleration, easing_position, easing_velocity,
+    ScriptParam, ShimmerReverbParam, SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel,
+    SidNoiseSeed, SidOscillatorParam, SidPulseWidthRegister, SidQuality, SidRegisterRange,
+    SidSequenceLength, SidSequenceRate, SidWaveformMask, SignalMonitorParam, SpatialPannerParam,
+    SpectralBlurParam, SpectrumAnalyzerParam, SrcAddr, SubOscOctave, SubOscParam, SubOscWaveform,
+    TiltEqParam, TransientShaperParam, TuringMachineParam, TuringScale, UnivibeParam,
+    VectorMixerParam, VocalTractParam, VocoderParam, VoiceSynthParam, Waveform, WaveshaperCurve,
+    WaveshaperParam, WavetableParam, WavetableSelect, easing_acceleration, easing_position,
+    easing_velocity,
 };
 pub use render::{AnalysisScope, RenderQuality};
 pub use types::{

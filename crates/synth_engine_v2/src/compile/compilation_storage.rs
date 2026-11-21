@@ -158,7 +158,7 @@ impl Ceilings {
             });
             modulation_ops = add(modulation_ops, mul(controls, instances(target.scope()))?)?;
         }
-        let sums = ir.voice_sum_sources().len();
+        let sums = ir.voice_sum_port_count();
         let boundary = if voices > 1 || ir.declarations().stealing.steals() {
             sums
         } else {

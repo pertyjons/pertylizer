@@ -556,6 +556,21 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::inserts::ShimmerReverbSettings,
     },
+    /// Stereo partitioned convolution reverb.
+    Convolver {
+        /// Authored settings.
+        settings: crate::inserts::ConvolverSettings,
+    },
+    /// Stereo PhaseVocoder insert.
+    PhaseVocoder {
+        /// Authored spectral controls.
+        settings: crate::inserts::PhaseVocoderSettings,
+    },
+    /// Stereo SpectralBlur insert.
+    SpectralBlur {
+        /// Authored spectral controls.
+        settings: crate::inserts::SpectralBlurSettings,
+    },
     /// Stereo Vocoder insert.
     Vocoder {
         /// Authored controls.
@@ -565,6 +580,13 @@ pub enum IrNodeKind {
     BodyResonance {
         /// Authored controls.
         settings: crate::voice::BodyResonanceSettings,
+    },
+    /// Four-corner equal-power mixer with bipolar XY controls.
+    VectorMixer {
+        /// Horizontal position.
+        x: synth_core::BipolarValue,
+        /// Vertical position.
+        y: synth_core::BipolarValue,
     },
     /// Native LadderFilter voice module.
     LadderFilter {
@@ -605,6 +627,101 @@ pub enum IrNodeKind {
     MechanicalNoise {
         /// Authored controls.
         settings: crate::voice::MechanicalNoiseSettings,
+    },
+    /// Native KineticModulator voice module.
+    KineticModulator {
+        /// Authored voice controls.
+        settings: crate::voice::KineticModulatorSettings,
+    },
+    /// Native Fooglers voice module.
+    Fooglers {
+        /// Authored voice controls.
+        settings: crate::voice::FooglersSettings,
+    },
+    /// Native LaSynth voice module.
+    LaSynth {
+        /// Authored voice controls.
+        settings: crate::voice::LaSynthSettings,
+    },
+    /// Native PadSynth voice module.
+    PadSynth {
+        /// Authored voice controls.
+        settings: crate::voice::PadSynthSettings,
+    },
+    /// Native ChaoticOsc voice module.
+    ChaoticOsc {
+        /// Authored voice controls.
+        settings: crate::voice::ChaoticOscSettings,
+    },
+    /// Native MathOscillator voice module.
+    MathOscillator {
+        /// Authored voice controls.
+        settings: crate::voice::MathOscillatorSettings,
+    },
+    /// Native BeatDetector voice module.
+    BeatDetector {
+        /// Authored voice controls.
+        settings: crate::voice::BeatDetectorSettings,
+    },
+    /// Native PitchTracker voice module.
+    PitchTracker {
+        /// Authored voice controls.
+        settings: crate::voice::PitchTrackerSettings,
+    },
+    /// Native KeyboardPanner voice module.
+    KeyboardPanner {
+        /// Authored voice controls.
+        settings: crate::voice::KeyboardPannerSettings,
+    },
+    /// Native FractalOsc voice module.
+    FractalOsc {
+        /// Authored voice controls.
+        settings: crate::voice::FractalOscSettings,
+    },
+    /// Native Euclidean voice module.
+    Euclidean {
+        /// Authored voice controls.
+        settings: crate::voice::EuclideanSettings,
+    },
+    /// Native RandomGates voice module.
+    RandomGates {
+        /// Authored voice controls.
+        settings: crate::voice::RandomGatesSettings,
+    },
+    /// Native TuringMachine voice module.
+    TuringMachine {
+        /// Authored voice controls.
+        settings: crate::voice::TuringMachineSettings,
+    },
+    /// Native GranularOsc voice module.
+    GranularOsc {
+        /// Authored voice controls.
+        settings: crate::voice::GranularOscSettings,
+    },
+    /// Native VocalTract voice module.
+    VocalTract {
+        /// Authored voice controls.
+        settings: crate::voice::VocalTractSettings,
+    },
+    /// Native SpatialPanner voice module.
+    SpatialPanner {
+        /// Authored voice controls.
+        settings: crate::voice::SpatialPannerSettings,
+    },
+    /// Native Fof voice module.
+    Fof {
+        /// Authored voice controls.
+        settings: crate::voice::FofSettings,
+    },
+    /// Native VoiceSynth voice module.
+    VoiceSynth {
+        /// Authored voice controls.
+        settings: crate::voice::VoiceSynthSettings,
+    },
+    /// Native SidOscillator voice module.
+    SidOscillator {
+        /// Authored voice controls.
+        settings: crate::voice::SidOscillatorSettings,
     },
     /// Native EnvelopeFollower voice module.
     EnvelopeFollower {
@@ -1035,6 +1152,8 @@ pub mod parameters {
     pub const SAMPLER_TRIGGER: ParameterId = ParameterId::new(0);
     /// The sampler's pitch destination (ADR-0026).
     pub const SAMPLER_PITCH: ParameterId = ParameterId::new(1);
+    /// MIDI key number normalized by 127 for keyboard panning.
+    pub const KEYBOARD_KEY: ParameterId = ParameterId::new(3);
     /// The sampler's velocity destination (ADR-0026).
     pub const SAMPLER_VELOCITY: ParameterId = ParameterId::new(2);
     /// The sampler's level, V1's `level` (ADR-0026).
@@ -1738,6 +1857,40 @@ impl GraphIr {
         self.resources = resources::Resources::build(&self, shape)?;
         Ok(self)
     }
+
+    pub(crate) fn output_count(&self, id: NodeId) -> usize {
+        self.node(id)
+            .and_then(|n| self.descriptor(n.kind()))
+            .map_or(0, |d| {
+                d.ports
+                    .iter()
+                    .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+                    .count()
+            })
+    }
+    pub(crate) fn voice_sum_port_count(&self) -> usize {
+        self.voice_sum_sources()
+            .iter()
+            .map(|id| self.output_count(*id))
+            .fold(0, usize::saturating_add)
+    }
+    /// Output regions for an instance are reserved together in declaration order.
+    pub(crate) fn routed_output(
+        &self,
+        node: NodeId,
+        port: PortId,
+        first: crate::plan::BufferSlot,
+    ) -> Option<crate::plan::BufferSlot> {
+        let descriptor = self.descriptor(self.node(node)?.kind())?;
+        let index = descriptor
+            .ports
+            .iter()
+            .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+            .position(|p| p.id() == port)?;
+        Some(crate::plan::BufferSlot::new(
+            first.index().checked_add(index)?,
+        ))
+    }
     pub(crate) fn voice_sum_sources(&self) -> &[NodeId] {
         &self.resources.voice_sources
     }
@@ -2327,7 +2480,7 @@ impl GraphIr {
             .iter()
             .filter(|node| node.scope().is_voice() && self.descriptor(node.kind()).is_some())
             .count();
-        let sums = self.voice_sum_sources().len();
+        let sums = self.voice_sum_port_count();
         WritesPerNote::at_least(u32::try_from(voice_nodes.saturating_add(sums)).unwrap_or(u32::MAX))
     }
 

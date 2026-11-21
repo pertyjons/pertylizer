@@ -128,6 +128,29 @@ mod tests {
             NodeDefinition::BodyResonance(_) => "body_resonance",
             NodeDefinition::EnvelopeFollower(_) => "envelope_follower",
             NodeDefinition::DriftGenerator(_) => "drift_generator",
+            NodeDefinition::BeatDetector(_) => "beat_detector",
+            NodeDefinition::ChaoticOsc(_) => "chaotic_osc",
+            NodeDefinition::Convolver(_) => "convolver",
+            NodeDefinition::Euclidean(_) => "euclidean",
+            NodeDefinition::Fof(_) => "fof",
+            NodeDefinition::Fooglers(_) => "fooglers",
+            NodeDefinition::FractalOsc(_) => "fractal_osc",
+            NodeDefinition::GranularOsc(_) => "granular_osc",
+            NodeDefinition::KeyboardPanner(_) => "keyboard_panner",
+            NodeDefinition::KineticModulator(_) => "kinetic_modulator",
+            NodeDefinition::LaSynth(_) => "la_synth",
+            NodeDefinition::MathOscillator(_) => "math_oscillator",
+            NodeDefinition::PadSynth(_) => "pad_synth",
+            NodeDefinition::PhaseVocoder(_) => "phase_vocoder",
+            NodeDefinition::PitchTracker(_) => "pitch_tracker",
+            NodeDefinition::RandomGates(_) => "random_gates",
+            NodeDefinition::SidOscillator(_) => "sid_oscillator",
+            NodeDefinition::SpatialPanner(_) => "spatial_panner",
+            NodeDefinition::SpectralBlur(_) => "spectral_blur",
+            NodeDefinition::TuringMachine(_) => "turing_machine",
+            NodeDefinition::VectorMixer(_) => "vector_mixer",
+            NodeDefinition::VocalTract(_) => "vocal_tract",
+            NodeDefinition::VoiceSynth(_) => "voice_synth",
             NodeDefinition::MidSide(_) => "mid_side",
             NodeDefinition::TiltEq(_) => "tilt_eq",
             NodeDefinition::Distortion(_) => "distortion",
@@ -226,9 +249,9 @@ mod tests {
             )
             .unwrap(),
         );
-        assert_eq!(definitions.len(), 51);
+        assert_eq!(definitions.len(), 74);
         let names: std::collections::BTreeSet<_> = definitions.iter().map(kind).collect();
-        assert_eq!(names.len(), 51);
+        assert_eq!(names.len(), 74);
         for definition in definitions {
             let node = mint(&mut batch);
             candidate.master.effect_order.push(node);
@@ -265,7 +288,7 @@ mod tests {
     #[test]
     fn captured_authoring_serializes_after_its_asset_bank_is_destroyed() {
         let (document, assets) = fixture();
-        assert_eq!(document.data().master.effects.nodes.len(), 51);
+        assert_eq!(document.data().master.effects.nodes.len(), 74);
         let before = serde_json::to_vec(&document).unwrap();
         drop(assets);
         let after = serde_json::to_vec(&document).unwrap();

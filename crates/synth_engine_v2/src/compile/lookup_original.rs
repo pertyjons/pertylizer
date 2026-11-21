@@ -1091,7 +1091,9 @@ impl OriginalBinder<'_> {
                             None
                         }
                         // ADR-0026 clause 5: an edge, resolved through nothing.
-                        NoteMagnitude::Trigger | NoteMagnitude::Source(_) => None,
+                        NoteMagnitude::KeyNumber
+                        | NoteMagnitude::Trigger
+                        | NoteMagnitude::Source(_) => None,
                         NoteMagnitude::Pitch => {
                             let Some(tuning) = ir.tuning_of(scope) else {
                                 return Err(CompileError::ScopeWithoutTuning {

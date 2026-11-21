@@ -1122,7 +1122,7 @@ fn actual_graph_discarded_modules_and_partial_position_repairs_have_complete_sou
             .as_array_mut()
             .unwrap()
             .push(serde_json::json!({
-                "id":"cnv-1","type":"convolver","position":{"x":1,"y":2},"parameters":{"mix":0.5}
+                "id":"cnv-1","type":"future_effect","position":{"x":1,"y":2},"parameters":{"mix":0.5}
             }));
         let converted = prepare_text(&input.to_string()).validate().unwrap();
         let parent = "/instruments/0/patch/modules/4";
@@ -1251,7 +1251,7 @@ fn actual_return_effect_discard_reports_the_complete_source_value() {
         let input = serde_json::json!({"file_type":"project","version":version,
             "song":{"return_busses":[{"id":0,"name":"Return"}]},
             "global":{"return_bus_effects":[{"id":0,"effects":[{
-                "id":"cnv-1","type":"convolver","position":{"x":0,"y":0},"parameters":{"mix":0.4,"ir_type":"hall"}
+                "id":"cnv-1","type":"future_effect","position":{"x":0,"y":0},"parameters":{"mix":0.4,"ir_type":"hall"}
             }]}]}
         });
         let converted = prepare_text(&input.to_string()).validate().unwrap();

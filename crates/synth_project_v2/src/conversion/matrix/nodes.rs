@@ -429,6 +429,10 @@ impl MatrixNodeTrace {
                 port: PortKey::try_from(name.as_str().to_owned())?,
             }));
         }
+        if binding.kind() == ModuleType::KineticModulator && matches!(name.as_str(), "vel" | "acc")
+        {
+            return Ok(Err(ReferenceIssue::UnsupportedKineticOutput));
+        }
         Ok(Err(
             if module
                 .parameters()

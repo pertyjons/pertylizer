@@ -409,6 +409,7 @@ pub struct NodeStep {
 /// Immutable after admission; sized for every YAMS source without widening each plan operation.
 #[derive(Debug, Clone, PartialEq)]
 struct StepInputs {
+    auxiliary: [Option<BufferSlot>; 2],
     inputs: [Option<BufferSlot>; MAX_INPUTS],
     /// What each input resolves to, decided here rather than per quantum.
     bindings: [InputBinding; MAX_INPUTS],
@@ -418,7 +419,7 @@ struct StepInputs {
     /// Ascending because the borrows are handed out by walking the arena forwards and
     /// splitting each region off in turn, which permits one mutable and up to 32 shared
     /// borrows without `unsafe`. Admission sorts the entries once for the hot walk.
-    order: [u8; MAX_INPUTS + 1],
+    order: [u8; MAX_INPUTS + 3],
 }
 
 impl NodeStep {
@@ -507,7 +508,7 @@ impl NodeStep {
         // The regions to borrow, ascending by where they sit in the arena. Three entries
         // at most, so an insertion is cheaper and clearer than a sort — and this runs once
         // per compile either way.
-        let mut order: [(usize, u8); MAX_INPUTS + 1] = [(usize::MAX, u8::MAX); MAX_INPUTS + 1];
+        let mut order: [(usize, u8); MAX_INPUTS + 3] = [(usize::MAX, u8::MAX); MAX_INPUTS + 3];
         let mut count = 0;
         let push = |at: usize, role: u8, order: &mut [(usize, u8)], count: &mut usize| {
             let mut position = *count;
@@ -536,6 +537,16 @@ impl NodeStep {
                 .map_or(slot.index(), |region| region.offset())
         };
         push(position_of(self.out), 0, &mut order, &mut count);
+        for (index, slot) in self.io[0].auxiliary.iter().enumerate() {
+            if let Some(slot) = slot {
+                push(
+                    position_of(*slot),
+                    (MAX_INPUTS + index + 1) as u8,
+                    &mut order,
+                    &mut count,
+                );
+            }
+        }
         for index in 0..MAX_INPUTS {
             if !matches!(self.io[0].bindings.get(index), Some(InputBinding::Distinct)) {
                 continue;
@@ -546,7 +557,7 @@ impl NodeStep {
             push(position_of(slot), index as u8 + 1, &mut order, &mut count);
         }
 
-        self.io[0].order = [u8::MAX; MAX_INPUTS + 1];
+        self.io[0].order = [u8::MAX; MAX_INPUTS + 3];
         for (entry, (_, role)) in self.io[0].order.iter_mut().zip(order.iter()) {
             *entry = *role;
         }
@@ -558,7 +569,7 @@ impl NodeStep {
     }
 
     /// The regions to borrow, in ascending slot order.
-    pub const fn order(&self) -> &[u8; MAX_INPUTS + 1] {
+    pub const fn order(&self) -> &[u8; MAX_INPUTS + 3] {
         &self.io[0].order
     }
 
@@ -587,6 +598,17 @@ impl NodeStep {
         self.out
     }
 
+    /// Virtual or physically assigned buffers for additional independently routed outputs.
+    pub const fn auxiliary(&self) -> [Option<BufferSlot>; 2] {
+        self.io[0].auxiliary
+    }
+
+    /// Attach the secondary output buffers while building the virtual schedule.
+    pub(crate) fn set_auxiliary(&mut self, slots: [Option<BufferSlot>; 2]) {
+        self.io[0].auxiliary = slots;
+        self.resolve(&[]);
+    }
+
     /// The buffers it reads, in port order.
     pub const fn inputs(&self) -> &[Option<BufferSlot>; MAX_INPUTS] {
         &self.io[0].inputs
@@ -603,6 +625,10 @@ impl NodeStep {
     /// can and cannot promise.
     fn same_kernel(&self, other: &Self) -> bool {
         self.kernel.is_same(other.kernel)
+    }
+
+    pub(crate) fn remap_auxiliary(&mut self, slots: [Option<BufferSlot>; 2]) {
+        self.io[0].auxiliary = slots;
     }
 
     /// Rewrite the slots this step names, once the arena has assigned them.
@@ -2154,6 +2180,25 @@ impl CompiledPlan {
                         | crate::node::kernels::PreparedNode::AmFormant { .. }
                         | crate::node::kernels::PreparedNode::RingMod { .. }
                         | crate::node::kernels::PreparedNode::MechanicalNoise { .. }
+                        | crate::node::kernels::PreparedNode::KineticModulator { .. }
+                        | crate::node::kernels::PreparedNode::Fooglers { .. }
+                        | crate::node::kernels::PreparedNode::LaSynth { .. }
+                        | crate::node::kernels::PreparedNode::PadSynth { .. }
+                        | crate::node::kernels::PreparedNode::ChaoticOsc { .. }
+                        | crate::node::kernels::PreparedNode::MathOscillator { .. }
+                        | crate::node::kernels::PreparedNode::BeatDetector { .. }
+                        | crate::node::kernels::PreparedNode::PitchTracker { .. }
+                        | crate::node::kernels::PreparedNode::KeyboardPanner { .. }
+                        | crate::node::kernels::PreparedNode::FractalOsc { .. }
+                        | crate::node::kernels::PreparedNode::Euclidean { .. }
+                        | crate::node::kernels::PreparedNode::RandomGates { .. }
+                        | crate::node::kernels::PreparedNode::TuringMachine { .. }
+                        | crate::node::kernels::PreparedNode::GranularOsc { .. }
+                        | crate::node::kernels::PreparedNode::VocalTract { .. }
+                        | crate::node::kernels::PreparedNode::SpatialPanner { .. }
+                        | crate::node::kernels::PreparedNode::Fof { .. }
+                        | crate::node::kernels::PreparedNode::VoiceSynth { .. }
+                        | crate::node::kernels::PreparedNode::SidOscillator { .. }
                         | crate::node::kernels::PreparedNode::EnvelopeFollower { .. }
                 ) {
                     return (parameter.control == crate::node::kernels::SAMPLER_TRIGGER)
@@ -2172,6 +2217,9 @@ impl CompiledPlan {
                 (zone.keys().holds(key) && zone.velocities().holds(velocity))
                     .then_some(crate::quantities::ParameterValue::ONE)
             }
+            NoteMagnitude::KeyNumber => Some(crate::quantities::ParameterValue::saturating(
+                f32::from(key.as_u8()) / 127.0,
+            )),
             NoteMagnitude::Pitch => {
                 let slot = magnitude.tuning?;
                 if slot.plan() != self.id {

@@ -248,51 +248,22 @@ fn v1_unhostable_modules_never_claim_a_hosted_type_rejection() {
             .unwrap();
         assert!(!output.port_type().can_drive(*input_port.port_type()));
 
-        // The reverse guard has no incompatible pair in this frozen catalogue.
-        // Enumerate its actual domain instead of claiming a false counterexample.
-        let modules: Vec<_> = ModuleType::all()
-            .filter_map(|kind| catalogue.module(source_version, kind))
-            .collect();
-        assert_eq!(modules.len(), 52);
-        assert!(
-            catalogue
-                .module(source_version, ModuleType::RandomGates)
-                .is_none()
-        );
-        assert!(
-            catalogue
-                .module(source_version, ModuleType::Euclidean)
-                .is_none()
-        );
-        let mut compared = 0;
-        for target in modules
-            .iter()
-            .filter(|module| !module.kind().is_voice_module())
-        {
-            for input_port in target
-                .ports()
-                .filter(|port| *port.direction() == PortDirection::Input)
-            {
-                for source in modules
-                    .iter()
-                    .filter(|module| module.kind().is_voice_module())
-                {
-                    for output in source
-                        .ports()
-                        .filter(|port| *port.direction() == PortDirection::Output)
-                    {
-                        assert!(
-                            output.port_type().can_drive(*input_port.port_type()),
-                            "unexpected incompatible hosted source {:?} into unhostable {:?}",
-                            source.kind(),
-                            target.kind()
-                        );
-                        compared += 1;
-                    }
-                }
-            }
-        }
-        assert!(compared > 0);
+        let gates = catalogue
+            .module(source_version, ModuleType::RandomGates)
+            .unwrap();
+        let gate = gates
+            .ports()
+            .find(|port| {
+                port.name().as_str() == "gate" && *port.direction() == PortDirection::Output
+            })
+            .unwrap();
+        let effect_input = compressor
+            .ports()
+            .find(|port| {
+                port.name().as_str() == "in_l" && *port.direction() == PortDirection::Input
+            })
+            .unwrap();
+        assert!(!gate.port_type().can_drive(*effect_input.port_type()));
         let mut source_effect = input(
             version,
             ModuleType::Compressor,
@@ -309,12 +280,13 @@ fn v1_unhostable_modules_never_claim_a_hosted_type_rejection() {
             converted.report(),
             "/song/mod_graphs/0/connections/0"
         ));
-        let target_effect = input(
+        let mut target_effect = input(
             version,
-            ModuleType::Oscillator,
+            ModuleType::RandomGates,
             ModuleType::Compressor,
             "in_l",
         );
+        target_effect["song"]["mod_graphs"][0]["connections"][0]["from_port"] = json!("gate");
         let converted = prepare_text(&target_effect.to_string()).validate().unwrap();
         assert!(!has_warning(
             converted.report(),

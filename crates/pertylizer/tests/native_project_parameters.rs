@@ -15,7 +15,7 @@ use synth_project_v2::{
     identity::NodeId,
 };
 
-const KINDS: [ModuleType; 44] = [
+const KINDS: [ModuleType; 67] = [
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -51,6 +51,29 @@ const KINDS: [ModuleType; 44] = [
     ModuleType::BodyResonance,
     ModuleType::EnvelopeFollower,
     ModuleType::DriftGenerator,
+    ModuleType::BeatDetector,
+    ModuleType::ChaoticOsc,
+    ModuleType::Convolver,
+    ModuleType::Euclidean,
+    ModuleType::Fof,
+    ModuleType::Fooglers,
+    ModuleType::FractalOsc,
+    ModuleType::GranularOsc,
+    ModuleType::KeyboardPanner,
+    ModuleType::KineticModulator,
+    ModuleType::LaSynth,
+    ModuleType::MathOscillator,
+    ModuleType::PadSynth,
+    ModuleType::PhaseVocoder,
+    ModuleType::PitchTracker,
+    ModuleType::RandomGates,
+    ModuleType::SidOscillator,
+    ModuleType::SpatialPanner,
+    ModuleType::SpectralBlur,
+    ModuleType::TuringMachine,
+    ModuleType::VectorMixer,
+    ModuleType::VocalTract,
+    ModuleType::VoiceSynth,
     ModuleType::MidSide,
     ModuleType::Mixer,
     ModuleType::Mseg,
@@ -1637,7 +1660,7 @@ mod legacy_voice_graph {
             .into_iter()
             .filter(ModuleType::is_voice_module)
             .collect();
-        assert_eq!(kinds.len(), 21);
+        assert_eq!(kinds.len(), 41);
         let mut cases = 0;
         let mut admitted = 0;
         for from in &kinds {
@@ -2330,9 +2353,9 @@ mod legacy_effect_settings {
         let root = plan(&owner, id, &states);
         let parts = root.partition_instrument_modules(id).unwrap();
         assert_eq!(parts.instrument(), id);
-        assert_eq!(parts.voice().bindings().len(), 21);
-        assert_eq!(parts.effects().bindings().len(), 23);
-        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 44);
+        assert_eq!(parts.voice().bindings().len(), 41);
+        assert_eq!(parts.effects().bindings().len(), 26);
+        assert_eq!(root.candidate_allocation().high_water().as_u64(), base + 67);
         assert_eq!(
             parts.voice().candidate_allocation(),
             root.candidate_allocation()
@@ -2385,11 +2408,11 @@ mod legacy_effect_settings {
             .unwrap();
         assert_eq!(
             topology.candidate_allocation().high_water().as_u64(),
-            base + 45
+            base + 68
         );
         assert_eq!(
             topology.edges()[0].id,
-            synth_project_v2::identity::EdgeId::try_from(base + 45).unwrap()
+            synth_project_v2::identity::EdgeId::try_from(base + 68).unwrap()
         );
         let source = root.qualify(&super::whole_modules::key("osc-1")).unwrap();
         assert!(parts.voice().remap(&source).is_err());
@@ -2417,7 +2440,7 @@ mod legacy_effect_settings {
             .filter(ModuleType::is_effect)
             .rev()
             .collect();
-        assert_eq!(kinds.len(), 23);
+        assert_eq!(kinds.len(), 26);
         let states: Vec<_> = kinds
             .iter()
             .map(|kind| declaration(&context(*kind, &format!("{}-1", kind.prefix()), 1), "{}"))
@@ -2486,7 +2509,7 @@ mod legacy_effect_settings {
             }
         }
         println!("legacy_effect_order cases={cases} kinds={}", kinds.len());
-        assert_eq!(cases, 292561);
+        assert_eq!(cases, 475255);
     }
     #[test]
     fn partial_order_keeps_arrival_intent_full_order_ignores_arrival_and_bad_references_refuse() {
@@ -3995,7 +4018,7 @@ mod bound_sampler_modules {
         let ctx = contexts(&plan);
         assert!(plan.prepare_modules(&ctx).is_err());
         let draft = batch(&plan, &owner, &ctx).unwrap();
-        assert_eq!(draft.modules().len(), 46);
+        assert_eq!(draft.modules().len(), 69);
         let raw = serde_json::to_string(&source).unwrap();
         let effective = loaded(&raw, &ctx);
         for module in draft.modules() {
@@ -4034,7 +4057,7 @@ mod bound_sampler_modules {
         draft.check_destination(&owner).unwrap();
         let admitted = draft.admit(&effective).unwrap();
         admitted.check_source(&plan).unwrap();
-        assert_eq!(admitted.modules().len(), 46);
+        assert_eq!(admitted.modules().len(), 69);
         for module in admitted.modules() {
             assert_eq!(
                 module.native_parameters().is_some(),
@@ -11293,7 +11316,7 @@ mod imported_instrument_shells {
                                     );
                                     count += 1;
                                 }
-                                assert_eq!(count, 21);
+                                assert_eq!(count, 41);
                             }
                             #[test]
                             fn wrong_kind_fidelity_ports_assignments_and_foreign_owner_fail_without_partial_state()
@@ -12832,7 +12855,7 @@ mod mod_grid_parameters {
             assert_eq!(encoded, serde_json::to_string(&reloaded).unwrap());
             voices += 1;
         }
-        assert_eq!(voices, 21);
+        assert_eq!(voices, 41);
     }
 
     #[test]

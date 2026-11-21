@@ -1132,6 +1132,11 @@ impl PreparedRenderer {
                 *buffer = storage
                     .filled(samples, 0.0_f32, "renderer history samples")?
                     .into_boxed_slice();
+                if !crate::node::initialize_history(prepared, buffer) {
+                    return Err(CompileError::InvalidHistoryStorage {
+                        record: step.prepared(),
+                    });
+                }
             }
         }
         // `SOUND-INV-027`: which rows the pre-pass composes, from the steps the lowering

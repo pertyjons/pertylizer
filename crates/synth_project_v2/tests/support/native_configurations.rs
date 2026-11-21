@@ -6,6 +6,95 @@ use synth_core::params::{
 pub fn cases() -> Vec<(&'static str, Value)> {
     let segments:Vec<_>=(0..16).map(|slot|json!({"slot":slot,"time":f64::from(slot)*0.125,"level":f64::from(slot)/16.0,"curve":(f64::from(slot)-8.0)/8.0})).collect();
     vec![
+        (
+            "beat_detector",
+            json!({"sensitivity": 0.5, "filter_freq": 150.0, "hold_time": 50.0}),
+        ),
+        (
+            "chaotic_osc",
+            json!({"system": "Rossler", "rate": 1.0, "chaos": 0.5, "depth": 1.0}),
+        ),
+        (
+            "convolver",
+            json!({"ir_type": "Plate", "mix": 0.30000001192092896, "pre_delay": 0.0, "decay": 1.0, "brightness": 0.800000011920929, "dynamic": 0.0}),
+        ),
+        (
+            "euclidean",
+            json!({"steps": 16, "pulses": 4, "rotation": 0, "swing": 0.0}),
+        ),
+        (
+            "fof",
+            json!({"vowel": 0.0, "formant_shift": 0.5, "skirt": 0.30000001192092896, "bandwidth": 0.5, "breathiness": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 0.0, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
+        ),
+        (
+            "fooglers",
+            json!({"tap1": 0.30000001192092896, "tap2": 0.699999988079071, "feedback": 0.800000011920929, "damping": 0.30000001192092896, "level": 0.5}),
+        ),
+        (
+            "fractal_osc",
+            json!({"roughness": 0.5, "spacing": 0.10999999940395355, "dispersion": 0.0, "spread": 0.5, "level": 1.0, "glide_time": 0.0}),
+        ),
+        (
+            "granular_osc",
+            json!({"grain_size": 50.0, "density": 0.5, "position": 0.0, "pos_spread": 0.10000000149011612, "pitch_spread": 0.0, "pan_spread": 0.0, "freeze": false, "window": "Hann", "source": "Saw", "level": 1.0, "glide_time": 0.0}),
+        ),
+        (
+            "keyboard_panner",
+            json!({"spread": 0.5, "center": 60, "curve": 0.0, "invert": "Normal"}),
+        ),
+        (
+            "kinetic_modulator",
+            json!({"duration": 0.5, "curve": "CubicOut", "overshoot": 0.5, "loop_mode": "OneShot", "bipolar": false, "retrigger": true}),
+        ),
+        (
+            "la_synth",
+            json!({"attack_type": 0.0, "attack_time": 30.0, "attack_level": 0.699999988079071, "x_fade_time": 50.0, "brightness": 0.5}),
+        ),
+        (
+            "math_oscillator",
+            json!({"algorithm": "SineFM", "frequency": 440.0, "param_a": 0.5, "param_b": 0.5, "param_c": 0.5, "level": 1.0, "glide_time": 0.0}),
+        ),
+        (
+            "pad_synth",
+            json!({"bandwidth": 0.4000000059604645, "tilt": 0.5, "detune": 0.0, "base_freq": 261.6300048828125, "level": 0.800000011920929}),
+        ),
+        (
+            "phase_vocoder",
+            json!({"pitch_shift": 0.0, "freeze": false, "fft_size": "Fft1024", "mix": 1.0}),
+        ),
+        (
+            "pitch_tracker",
+            json!({"sensitivity": 0.5, "min_freq": 50.0, "max_freq": 2000.0, "smoothing": 0.30000001192092896}),
+        ),
+        (
+            "random_gates",
+            json!({"density": 0.5, "seed": 42, "burst": 0.10000000149011612, "gate_len": 0.5}),
+        ),
+        (
+            "sid_oscillator",
+            json!({"noise_seed": 8388607, "triangle": false, "sawtooth": true, "pulse": false, "noise": false, "freq_reg": 0, "track_pitch": true, "pw_reg": 2048, "test": false, "ring_mod": false, "hard_sync": false, "model": "Mos6581", "clock": "Pal", "quality": "Fast", "dc_block": true, "level": 1.0, "glide_time": 0.0, "seq_len": 0, "seq_rate": 1, "seq_loop": false, "waveform_steps": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "seq_freq_mask": 0, "frequency_steps": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}),
+        ),
+        (
+            "spatial_panner",
+            json!({"x": 0.0, "y": 0.4000000059604645, "z": 0.0, "diffusion": 0.30000001192092896, "er_level": 0.4000000059604645, "direct_level": 1.0, "absorption": 0.4000000059604645, "air_absorption": 0.10000000149011612, "distance": 1.0}),
+        ),
+        (
+            "spectral_blur",
+            json!({"fft_size": "Fft1024", "blur_time": 0.699999988079071, "blur_freq": 0.30000001192092896, "freeze": false, "mix": 1.0}),
+        ),
+        (
+            "turing_machine",
+            json!({"mutation": 0.5, "range": 0.5, "scale": "Chromatic", "length": 16}),
+        ),
+        ("vector_mixer", json!({"x": 0.0, "y": 0.0})),
+        (
+            "vocal_tract",
+            json!({"tongue": 0.5, "constriction": 0.30000001192092896, "lips": 0.5, "length": 0.5, "nasality": 0.0, "breathiness": 0.10000000149011612, "level": 0.800000011920929}),
+        ),
+        (
+            "voice_synth",
+            json!({"vowel": 0.0, "formant_shift": 0.5, "breathiness": 0.0, "open_quotient": 0.5, "tilt": 0.0, "vibrato_rate": 5.5, "vibrato_depth": 0.0, "unison_voices": 0.0, "unison_detune": 15.0, "unison_spread": 0.699999988079071, "level": 0.800000011920929}),
+        ),
         ("level_meter", json!({"peak_hold":1.5})),
         (
             "oscilloscope",

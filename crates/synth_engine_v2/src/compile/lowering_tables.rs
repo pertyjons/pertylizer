@@ -100,7 +100,7 @@ impl LoweringTableShape {
                 nv = add(nv, 1)?;
             }
         }
-        let sums = ir.voice_sum_sources().len();
+        let sums = ir.voice_sum_port_count();
         let compensated = paths
             .edges()
             .iter()

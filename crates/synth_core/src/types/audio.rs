@@ -965,7 +965,7 @@ impl ExactSizeIterator for StereoFrameIter<'_> {}
 /// }
 /// ```
 #[must_use]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OnePoleSmooth {
     state: FilterState,
     coeff: f32,

@@ -558,6 +558,9 @@ catalog! {
             mix: synth_core::NormalizedValue::new(0.4),
         },
     } => IrNodeKind::ShimmerReverb { .. },
+    IrNodeKind::Convolver{settings:synth_engine_v2::inserts::ConvolverSettings{ir_type:synth_core::ImpulseResponse::Plate,mix:synth_core::NormalizedValue::new(0.3),pre_delay:synth_core::Milliseconds::new(0.0),decay:synth_core::DecayTrim::new(1.0),brightness:synth_core::NormalizedValue::new(0.8),dynamic:synth_core::NormalizedValue::new(0.0)}} => IrNodeKind::Convolver{..},
+    IrNodeKind::PhaseVocoder{settings:synth_engine_v2::inserts::PhaseVocoderSettings{fft_size:synth_core::FftSizeOption::Fft1024,mix:synth_core::NormalizedValue::MAX,freeze:false,pitch_shift:synth_core::Semitones::new(0.0)}} => IrNodeKind::PhaseVocoder{..},
+    IrNodeKind::SpectralBlur{settings:synth_engine_v2::inserts::SpectralBlurSettings{fft_size:synth_core::FftSizeOption::Fft1024,mix:synth_core::NormalizedValue::MAX,freeze:false,blur_time:synth_core::NormalizedValue::new(0.7),blur_freq:synth_core::NormalizedValue::new(0.3)}} => IrNodeKind::SpectralBlur{..},
     IrNodeKind::Vocoder {
         settings: synth_engine_v2::inserts::VocoderSettings {
             order: synth_core::NormalizedValue::new(0.5),
@@ -574,6 +577,7 @@ catalog! {
             mix: synth_core::NormalizedValue::new(0.3),
         },
     } => IrNodeKind::BodyResonance { .. },
+    IrNodeKind::VectorMixer{x:synth_core::BipolarValue::CENTER,y:synth_core::BipolarValue::CENTER} => IrNodeKind::VectorMixer { .. },
     IrNodeKind::LadderFilter {
         settings: synth_engine_v2::voice::LadderFilterSettings {
             cutoff: synth_core::Hertz::new(1000.0),
@@ -643,6 +647,25 @@ catalog! {
             level: synth_core::Gain::new(0.1),
         },
     } => IrNodeKind::MechanicalNoise { .. },
+    IrNodeKind::KineticModulator{settings:synth_engine_v2::voice::KineticModulatorSettings{duration:synth_core::Seconds::new(0.5),curve:synth_core::EasingCurve::CubicOut,overshoot:synth_core::NormalizedValue::new(0.5),loop_mode:synth_core::KineticLoopMode::OneShot,bipolar:false,retrigger:true}} => IrNodeKind::KineticModulator{..},
+    IrNodeKind::Fooglers{settings:synth_engine_v2::voice::FooglersSettings{tap1:synth_core::NormalizedValue::new(0.3),tap2:synth_core::NormalizedValue::new(0.7),feedback:synth_core::NormalizedValue::new(0.8),damping:synth_core::NormalizedValue::new(0.3),level:synth_core::NormalizedValue::new(0.5)}} => IrNodeKind::Fooglers{..},
+    IrNodeKind::LaSynth{settings:synth_engine_v2::voice::LaSynthSettings{attack_type:synth_core::NormalizedValue::new(0.0),attack_time:synth_core::Milliseconds::new(30.0),attack_level:synth_core::NormalizedValue::new(0.7),x_fade_time:synth_core::Milliseconds::new(50.0),brightness:synth_core::NormalizedValue::new(0.5)}} => IrNodeKind::LaSynth{..},
+    IrNodeKind::PadSynth{settings:synth_engine_v2::voice::PadSynthSettings{bandwidth:synth_core::NormalizedValue::new(0.4),tilt:synth_core::NormalizedValue::new(0.5),detune:synth_core::NormalizedValue::new(0.0),base_freq:synth_core::Hertz::new(261.63),level:synth_core::NormalizedValue::new(0.8)}} => IrNodeKind::PadSynth{..},
+    IrNodeKind::ChaoticOsc{settings:synth_engine_v2::voice::ChaoticOscSettings{system:synth_core::ChaoticSystem::Rossler,rate:synth_core::Hertz::new(1.0),chaos:synth_core::NormalizedValue::new(0.5),depth:synth_core::NormalizedValue::new(1.0)}} => IrNodeKind::ChaoticOsc{..},
+    IrNodeKind::MathOscillator{settings:synth_engine_v2::voice::MathOscillatorSettings{algorithm:synth_core::MathAlgo::SineFM,frequency:synth_core::Hertz::new(440.0),param_a:synth_core::NormalizedValue::new(0.5),param_b:synth_core::NormalizedValue::new(0.5),param_c:synth_core::NormalizedValue::new(0.5),level:synth_core::Gain::new(1.0),glide_time:synth_core::Seconds::new(0.0)}} => IrNodeKind::MathOscillator{..},
+    IrNodeKind::BeatDetector{settings:synth_engine_v2::voice::BeatDetectorSettings{sensitivity:synth_core::NormalizedValue::new(0.5),filter_freq:synth_core::Hertz::new(150.0),hold_time:synth_core::Milliseconds::new(50.0)}} => IrNodeKind::BeatDetector{..},
+    IrNodeKind::PitchTracker{settings:synth_engine_v2::voice::PitchTrackerSettings{sensitivity:synth_core::NormalizedValue::new(0.5),min_freq:synth_core::Hertz::new(50.0),max_freq:synth_core::Hertz::new(2000.0),smoothing:synth_core::NormalizedValue::new(0.3)}} => IrNodeKind::PitchTracker{..},
+    IrNodeKind::KeyboardPanner{settings:synth_engine_v2::voice::KeyboardPannerSettings{spread:synth_core::NormalizedValue::new(0.5),center:synth_core::MidiNote::new(60),curve:synth_core::BipolarValue::new(0.0),invert:synth_core::Polarity::Normal}} => IrNodeKind::KeyboardPanner{..},
+    IrNodeKind::FractalOsc{settings:synth_engine_v2::voice::FractalOscSettings{roughness:synth_core::NormalizedValue::new(0.5),spacing:synth_core::NormalizedValue::new(0.11),dispersion:synth_core::NormalizedValue::new(0.0),spread:synth_core::NormalizedValue::new(0.5),level:synth_core::NormalizedValue::new(1.0),glide_time:synth_core::Seconds::new(0.0)}} => IrNodeKind::FractalOsc{..},
+    IrNodeKind::Euclidean{settings:synth_engine_v2::voice::EuclideanSettings{tempo:synth_core::Bpm::DEFAULT,steps:synth_core::StepCount::new(16),pulses:synth_core::StepCount::new(4),rotation:synth_core::StepCount::new(0),swing:synth_core::NormalizedValue::new(0.0)}} => IrNodeKind::Euclidean{..},
+    IrNodeKind::RandomGates{settings:synth_engine_v2::voice::RandomGatesSettings{tempo:synth_core::Bpm::DEFAULT,density:synth_core::NormalizedValue::new(0.5),seed:synth_engine_v2::voice::VoiceNoiseSeed::new(42),burst:synth_core::NormalizedValue::new(0.1),gate_len:synth_core::NormalizedValue::new(0.5)}} => IrNodeKind::RandomGates{..},
+    IrNodeKind::TuringMachine{settings:synth_engine_v2::voice::TuringMachineSettings{tempo:synth_core::Bpm::DEFAULT,mutation:synth_core::NormalizedValue::new(0.5),range:synth_core::NormalizedValue::new(0.5),scale:synth_core::TuringScale::Chromatic,length:synth_core::StepCount::new(16)}} => IrNodeKind::TuringMachine{..},
+    IrNodeKind::GranularOsc{settings:synth_engine_v2::voice::GranularOscSettings{grain_size:synth_core::Milliseconds::new(50.0),density:synth_core::NormalizedValue::new(0.5),position:synth_core::NormalizedValue::new(0.0),pos_spread:synth_core::NormalizedValue::new(0.1),pitch_spread:synth_core::NormalizedValue::new(0.0),pan_spread:synth_core::NormalizedValue::new(0.0),freeze:false,window:synth_core::GrainWindow::Hann,source:synth_core::GrainSource::Saw,level:synth_core::Gain::new(1.0),glide_time:synth_core::Seconds::new(0.0)}} => IrNodeKind::GranularOsc{..},
+    IrNodeKind::VocalTract{settings:synth_engine_v2::voice::VocalTractSettings{tongue:synth_core::NormalizedValue::new(0.5),constriction:synth_core::NormalizedValue::new(0.3),lips:synth_core::NormalizedValue::new(0.5),length:synth_core::NormalizedValue::new(0.5),nasality:synth_core::NormalizedValue::new(0.0),breathiness:synth_core::NormalizedValue::new(0.1),level:synth_core::NormalizedValue::new(0.8)}} => IrNodeKind::VocalTract{..},
+    IrNodeKind::SpatialPanner{settings:synth_engine_v2::voice::SpatialPannerSettings{x:synth_core::BipolarValue::new(0.0),y:synth_core::BipolarValue::new(0.4),z:synth_core::BipolarValue::new(0.0),diffusion:synth_core::NormalizedValue::new(0.3),er_level:synth_core::NormalizedValue::new(0.4),direct_level:synth_core::NormalizedValue::new(1.0),absorption:synth_core::NormalizedValue::new(0.4),air_absorption:synth_core::NormalizedValue::new(0.1),distance:synth_core::NormalizedValue::new(1.0)}} => IrNodeKind::SpatialPanner{..},
+    IrNodeKind::Fof{settings:synth_engine_v2::voice::FofSettings{vowel:synth_core::NormalizedValue::new(0.0),formant_shift:synth_core::NormalizedValue::new(0.5),skirt:synth_core::NormalizedValue::new(0.3),bandwidth:synth_core::NormalizedValue::new(0.5),breathiness:synth_core::NormalizedValue::new(0.0),vibrato_rate:synth_core::Hertz::new(5.5),vibrato_depth:synth_core::Cents::new(0.0),unison_voices:synth_core::NormalizedValue::new(0.0),unison_detune:synth_core::Cents::new(15.0),unison_spread:synth_core::NormalizedValue::new(0.7),level:synth_core::NormalizedValue::new(0.8)}} => IrNodeKind::Fof{..},
+    IrNodeKind::VoiceSynth{settings:synth_engine_v2::voice::VoiceSynthSettings{vowel:synth_core::NormalizedValue::new(0.0),formant_shift:synth_core::NormalizedValue::new(0.5),breathiness:synth_core::NormalizedValue::new(0.0),open_quotient:synth_core::NormalizedValue::new(0.5),tilt:synth_core::NormalizedValue::new(0.0),vibrato_rate:synth_core::Hertz::new(5.5),vibrato_depth:synth_core::Cents::new(0.0),unison_voices:synth_core::NormalizedValue::new(0.0),unison_detune:synth_core::Cents::new(15.0),unison_spread:synth_core::NormalizedValue::new(0.7),level:synth_core::NormalizedValue::new(0.8)}} => IrNodeKind::VoiceSynth{..},
+    IrNodeKind::SidOscillator{settings:synth_engine_v2::voice::SidOscillatorSettings{noise_seed:synth_core::SidNoiseSeed::DEFAULT,freq_reg:synth_core::SidFrequencyRegister::DEFAULT,pw_reg:synth_core::SidPulseWidthRegister::DEFAULT,seq_len:synth_core::SidSequenceLength::DEFAULT,seq_rate:synth_core::SidSequenceRate::DEFAULT,waveform_steps:[synth_core::SidWaveformMask::DEFAULT;16],seq_freq_mask:synth_core::SidFrequencyMask::DEFAULT,frequency_steps:[synth_core::SidFrequencyRegister::DEFAULT;16],triangle:false,sawtooth:true,pulse:false,noise:false,track_pitch:true,test:false,ring_mod:false,hard_sync:false,model:synth_core::SidModel::Mos6581,clock:synth_core::SidClock::Pal,quality:synth_core::SidQuality::Fast,dc_block:true,level:synth_core::Gain::new(1.0),glide_time:synth_core::Seconds::new(0.0),seq_loop:false}} => IrNodeKind::SidOscillator{..},
     IrNodeKind::EnvelopeFollower {
         settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
             attack: synth_core::Milliseconds::new(5.0),
@@ -804,6 +827,9 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::ReverseGateReverb { .. }
                 | IrNodeKind::GranularFx { .. }
                 | IrNodeKind::ShimmerReverb { .. }
+                | IrNodeKind::Convolver { .. }
+                | IrNodeKind::PhaseVocoder { .. }
+                | IrNodeKind::SpectralBlur { .. }
                 | IrNodeKind::Vocoder { .. }
                 | IrNodeKind::MidSide { .. }
                 | IrNodeKind::TiltEq { .. }

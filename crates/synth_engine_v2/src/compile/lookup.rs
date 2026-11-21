@@ -50,7 +50,7 @@ impl LoweringLookupStorageQuote {
             STORAGE.bytes::<(crate::ir::EdgeId, crate::validate::Conversion)>(
                 shape.conversions.get(),
             )?,
-            STORAGE.bytes::<(crate::ir::EdgeId, NodeId)>(shape.edges.get())?,
+            STORAGE.bytes::<IncomingCable>(shape.edges.get())?,
             STORAGE.bytes::<IncomingGroup>(shape.edges.get())?,
         ] {
             live = STORAGE.add(live, term)?;
@@ -179,15 +179,17 @@ struct IncomingRow {
     target: (NodeId, PortId),
     edge: crate::ir::EdgeId,
     source: NodeId,
+    port: PortId,
 }
 struct IncomingGroup {
     target: (NodeId, PortId),
     start: PreparationEntries,
     end: PreparationEntries,
 }
+type IncomingCable = (crate::ir::EdgeId, NodeId, PortId);
 pub(super) struct Incoming {
     groups: Vec<IncomingGroup>,
-    payload: Vec<(crate::ir::EdgeId, NodeId)>,
+    payload: Vec<IncomingCable>,
 }
 impl Incoming {
     fn new(ir: &GraphIr) -> Result<Self, PreparationStorageError> {
@@ -200,6 +202,7 @@ impl Incoming {
                     target: edge.to(),
                     edge: edge.id(),
                     source: edge.from().0,
+                    port: edge.from().1,
                 },
                 "incoming sort rows",
             )?;
@@ -237,7 +240,11 @@ impl Incoming {
                     "incoming groups",
                 )?;
             }
-            STORAGE.push(&mut payload, (row.edge, row.source), "incoming payload")?;
+            STORAGE.push(
+                &mut payload,
+                (row.edge, row.source, row.port),
+                "incoming payload",
+            )?;
         }
         for group in &groups {
             if payload.get(group.start.get()..group.end.get()).is_none() {
@@ -249,7 +256,7 @@ impl Incoming {
     pub(super) fn get(
         &self,
         target: &(NodeId, PortId),
-    ) -> Result<Option<&[(crate::ir::EdgeId, NodeId)]>, PreparationStorageError> {
+    ) -> Result<Option<&[IncomingCable]>, PreparationStorageError> {
         let Ok(at) = self
             .groups
             .binary_search_by_key(target, |group| group.target)
@@ -269,7 +276,7 @@ impl Incoming {
     fn bytes(&self) -> Result<PreparedBytes, PreparationStorageError> {
         STORAGE.add(
             STORAGE.bytes::<IncomingGroup>(self.groups.capacity())?,
-            STORAGE.bytes::<(crate::ir::EdgeId, NodeId)>(self.payload.capacity())?,
+            STORAGE.bytes::<IncomingCable>(self.payload.capacity())?,
         )
     }
 }

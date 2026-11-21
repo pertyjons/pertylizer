@@ -252,13 +252,13 @@ fn competing_memberships_are_removed_everywhere_without_source_order_winner() {
 }
 #[test]
 fn duplicate_exposures_wrong_directions_missing_members_and_omitted_nodes_keep_valid_siblings() {
-    let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
-    let mut source = group(json!(3), json!(["amp-1", source_only, "unknown-1", false]));
+    let fooglers = format!("{}-1", ModuleType::Fooglers.prefix());
+    let mut source = group(json!(3), json!(["amp-1", fooglers, "unknown-1", false]));
     source["exposed_outputs"] = json!([
         port("one", "amp-1", "left"),
         port("two", "amp-1", "out_l"),
         port("wrong", "amp-1", "in"),
-        port("source only", &source_only, "out"),
+        port("Fooglers output", &fooglers, "out"),
         port("not member", "osc-2", "out"),
         port("kept", "amp-1", "out_r")
     ]);
@@ -267,17 +267,17 @@ fn duplicate_exposures_wrong_directions_missing_members_and_omitted_nodes_keep_v
         json!([
             node("amp-1", ModuleType::Amplifier),
             node("osc-2", ModuleType::Oscillator),
-            node(&source_only, ModuleType::Fooglers)
+            node(&fooglers, ModuleType::Fooglers)
         ]),
     );
     let (f, converted) = convert(f, &parts, limits());
     let group = &converted.layout().groups[0];
-    assert_eq!(group.members.len(), 1);
-    assert_eq!(group.outputs.len(), 1);
-    assert_eq!(group.outputs[0].label, "kept");
+    assert_eq!(group.members.len(), 2);
+    assert_eq!(group.outputs.len(), 2);
+    assert_eq!(group.outputs[0].label, "Fooglers output");
     let document = native(&f, &converted, &parts);
     let report = emit(&f, converted, &document);
-    assert!(report.to_string().contains("dependent_omission"));
+    assert!(report.to_string().contains("invalid_topology"));
 }
 #[test]
 fn positional_records_and_short_defaults_keep_actual_coordinates_and_unknown_tails() {

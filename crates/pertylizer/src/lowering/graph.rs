@@ -177,6 +177,8 @@ pub struct ChannelSend {
 /// each present stage feeds the next present one. The sends tap beside the channel.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct InstrumentStages {
+    /// Constant transport tempo for the voice rhythm clocks.
+    pub rhythm_tempo: Option<synth_core::Bpm>,
     /// V1's voice-output velocity stage (ADR-0059), from the instrument's saved sensitivity.
     pub velocity: Option<NormalizedLevel>,
     /// V1's per-voice track control (`P08-S002`).
@@ -352,6 +354,7 @@ pub fn lower_voice_patch_with(
         connections,
         effect_chain_order,
         InstrumentStages {
+            rhythm_tempo: None,
             velocity: velocity_amp_sensitivity,
             track: None,
             channel,
@@ -878,7 +881,15 @@ pub(super) fn lower_instrument_into(
             continue;
         }
 
-        match lower_module(instrument, id, node, module, &patched, &mut diagnostics) {
+        match lower_module(
+            instrument,
+            id,
+            node,
+            module,
+            &patched,
+            stages.rhythm_tempo,
+            &mut diagnostics,
+        ) {
             Some((mut kind, scope)) => {
                 if stages.headroom
                     && let IrNodeKind::VoiceOutput { limiting, .. } = &mut kind
@@ -1992,6 +2003,174 @@ pub(super) fn lower_insert(
                 },
             })
         }
+        ModuleType::Convolver => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "ir_type",
+                    "decay",
+                    "mix",
+                    "brightness",
+                    "dynamic",
+                    "pre_delay",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "ir_type",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(ir_type) = synth_core::ImpulseResponse::ALL
+                .into_iter()
+                .find(|ir| ir.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("ir_type"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let decay = synth_core::DecayTrim::new(authored("Convolver", "decay", diagnostics)?);
+            let decay = if (decay.as_f32() - 1.0).abs() > 0.01 {
+                decay
+            } else {
+                synth_core::DecayTrim::FULL
+            };
+            Some(IrNodeKind::Convolver {
+                settings: synth_engine_v2::inserts::ConvolverSettings {
+                    ir_type,
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "Convolver",
+                        "mix",
+                        diagnostics,
+                    )?),
+                    pre_delay: synth_core::Milliseconds::new(authored(
+                        "Convolver",
+                        "pre_delay",
+                        diagnostics,
+                    )?),
+                    decay,
+                    brightness: synth_core::NormalizedValue::new(authored(
+                        "Convolver",
+                        "brightness",
+                        diagnostics,
+                    )?),
+                    dynamic: synth_core::NormalizedValue::new(authored(
+                        "Convolver",
+                        "dynamic",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::PhaseVocoder => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["fft_size", "mix", "freeze", "pitch_shift"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "fft_size",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(fft_size) = synth_core::FftSizeOption::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("fft_size"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            diagnostics.push(LoweringDiagnostic::unrepresented(
+                subject(),
+                LoweringReason::SpectralReconstruction,
+            ));
+            Some(IrNodeKind::PhaseVocoder {
+                settings: synth_engine_v2::inserts::PhaseVocoderSettings {
+                    fft_size,
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "PhaseVocoder",
+                        "mix",
+                        diagnostics,
+                    )?),
+                    freeze: authored("PhaseVocoder", "freeze", diagnostics)? >= 0.5,
+                    pitch_shift: synth_core::Semitones::new(authored(
+                        "PhaseVocoder",
+                        "pitch_shift",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
+        ModuleType::SpectralBlur => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["fft_size", "mix", "freeze", "blur_time", "blur_freq"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "fft_size",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(fft_size) = synth_core::FftSizeOption::ALL
+                .into_iter()
+                .find(|choice| choice.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("fft_size"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            diagnostics.push(LoweringDiagnostic::unrepresented(
+                subject(),
+                LoweringReason::SpectralReconstruction,
+            ));
+            Some(IrNodeKind::SpectralBlur {
+                settings: synth_engine_v2::inserts::SpectralBlurSettings {
+                    fft_size,
+                    mix: synth_core::NormalizedValue::new(authored(
+                        "SpectralBlur",
+                        "mix",
+                        diagnostics,
+                    )?),
+                    freeze: authored("SpectralBlur", "freeze", diagnostics)? >= 0.5,
+                    blur_time: synth_core::NormalizedValue::new(authored(
+                        "SpectralBlur",
+                        "blur_time",
+                        diagnostics,
+                    )?),
+                    blur_freq: synth_core::NormalizedValue::new(authored(
+                        "SpectralBlur",
+                        "blur_freq",
+                        diagnostics,
+                    )?),
+                },
+            })
+        }
         ModuleType::Vocoder => {
             if !audit_parameters(
                 module,
@@ -2235,6 +2414,7 @@ fn lower_module(
     node: NodeId,
     module: &ModuleState,
     patched: &[(ModuleId, String)],
+    rhythm_tempo: Option<synth_core::Bpm>,
     diagnostics: &mut Vec<LoweringDiagnostic>,
 ) -> Option<(IrNodeKind, ExecutionScope)> {
     let subject = || ProjectSubject::Module {
@@ -2261,15 +2441,30 @@ fn lower_module(
     };
 
     let voice_value = |key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
-        // These five setters keep the scalar even outside the advertised knob range.
+        // These setters keep the scalar even outside the advertised knob range.
         if matches!(
             (module.module_type, key),
             (ModuleType::MechanicalNoise, "duration" | "cutoff" | "level")
+                | (ModuleType::PadSynth, "base_freq")
+                | (ModuleType::GranularOsc, "grain_size" | "level")
+                | (
+                    ModuleType::SidOscillator | ModuleType::MathOscillator,
+                    "level"
+                )
+                | (
+                    ModuleType::Fof | ModuleType::VoiceSynth,
+                    "vibrato_rate" | "vibrato_depth" | "unison_detune"
+                )
                 | (ModuleType::BodyResonance, "freq")
                 | (ModuleType::LadderFilter, "drive")
         ) && let SavedFloat::Value(value) = float(module, key)
         {
-            if value < 0.0 && matches!(key, "duration" | "cutoff" | "freq") {
+            if value < 0.0
+                && matches!(
+                    key,
+                    "duration" | "cutoff" | "freq" | "base_freq" | "grain_size" | "vibrato_rate"
+                )
+            {
                 diagnostics.push(LoweringDiagnostic::refused(
                     parameter(key),
                     LoweringReason::UnsupportedParameterValue {
@@ -2282,6 +2477,33 @@ fn lower_module(
         }
         v1_value(module, &declarations, key, &parameter, diagnostics)
     };
+    // Preserve integral register values before a descriptor's f32 clamp could round them.
+    let integer = |key: &str, max: u32, diagnostics: &mut Vec<LoweringDiagnostic>| {
+        let value = match module.parameters.get(key) {
+            Some(ParamValue::Int(v)) => f64::from(*v),
+            Some(ParamValue::Float(v)) => f64::from(*v),
+            _ => f64::from(voice_value(key, diagnostics)?),
+        };
+        let min = if matches!(key, "seq_rate" | "noise_seed" | "steps") {
+            1.0
+        } else {
+            0.0
+        };
+        if value.fract() != 0.0 || !(min..=f64::from(max)).contains(&value) {
+            diagnostics.push(LoweringDiagnostic::refused(
+                parameter(key),
+                LoweringReason::UnsupportedParameterValue {
+                    value: value.to_string(),
+                },
+            ));
+            return None;
+        }
+        Some(value as u32)
+    };
+    let byte = |key: &str, max: u8, diagnostics: &mut Vec<LoweringDiagnostic>| {
+        u8::try_from(integer(key, u32::from(max), diagnostics)?).ok()
+    };
+
     let lowered = match module.module_type {
         ModuleType::Oscillator => {
             if !audit_parameters(
@@ -2377,6 +2599,18 @@ fn lower_module(
                         )?),
                         mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
                     },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::VectorMixer => {
+            if !audit_parameters(module, &declarations, &["x", "y"], &parameter, diagnostics) {
+                return None;
+            }
+            (
+                IrNodeKind::VectorMixer {
+                    x: synth_core::BipolarValue::new(voice_value("x", diagnostics)?),
+                    y: synth_core::BipolarValue::new(voice_value("y", diagnostics)?),
                 },
                 ExecutionScope::Voice,
             )
@@ -2698,6 +2932,1264 @@ fn lower_module(
                             diagnostics,
                         )?),
                         level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::KineticModulator => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "duration",
+                    "curve",
+                    "overshoot",
+                    "loop_mode",
+                    "bipolar",
+                    "retrigger",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "curve",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(curve) = synth_core::EasingCurve::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("curve"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "loop_mode",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(loop_mode) = synth_core::KineticLoopMode::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("loop_mode"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::KineticModulator {
+                    settings: synth_engine_v2::voice::KineticModulatorSettings {
+                        duration: synth_core::Seconds::new(voice_value("duration", diagnostics)?),
+                        curve,
+                        overshoot: synth_core::NormalizedValue::new(voice_value(
+                            "overshoot",
+                            diagnostics,
+                        )?),
+                        loop_mode,
+                        bipolar: voice_value("bipolar", diagnostics)? > 0.5,
+                        retrigger: voice_value("retrigger", diagnostics)? > 0.5,
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::Fooglers => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["tap1", "tap2", "feedback", "damping", "level"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::Fooglers {
+                    settings: synth_engine_v2::voice::FooglersSettings {
+                        tap1: synth_core::NormalizedValue::new(voice_value("tap1", diagnostics)?),
+                        tap2: synth_core::NormalizedValue::new(voice_value("tap2", diagnostics)?),
+                        feedback: synth_core::NormalizedValue::new(voice_value(
+                            "feedback",
+                            diagnostics,
+                        )?),
+                        damping: synth_core::NormalizedValue::new(voice_value(
+                            "damping",
+                            diagnostics,
+                        )?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::LaSynth => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "attack_type",
+                    "attack_time",
+                    "attack_level",
+                    "x_fade_time",
+                    "brightness",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::LaSynth {
+                    settings: synth_engine_v2::voice::LaSynthSettings {
+                        attack_type: synth_core::NormalizedValue::new(voice_value(
+                            "attack_type",
+                            diagnostics,
+                        )?),
+                        attack_time: synth_core::Milliseconds::new(voice_value(
+                            "attack_time",
+                            diagnostics,
+                        )?),
+                        attack_level: synth_core::NormalizedValue::new(voice_value(
+                            "attack_level",
+                            diagnostics,
+                        )?),
+                        x_fade_time: synth_core::Milliseconds::new(voice_value(
+                            "x_fade_time",
+                            diagnostics,
+                        )?),
+                        brightness: synth_core::NormalizedValue::new(voice_value(
+                            "brightness",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::PadSynth => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["bandwidth", "tilt", "detune", "base_freq", "level"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::PadSynth {
+                    settings: synth_engine_v2::voice::PadSynthSettings {
+                        bandwidth: synth_core::NormalizedValue::new(voice_value(
+                            "bandwidth",
+                            diagnostics,
+                        )?),
+                        tilt: synth_core::NormalizedValue::new(voice_value("tilt", diagnostics)?),
+                        detune: synth_core::NormalizedValue::new(voice_value(
+                            "detune",
+                            diagnostics,
+                        )?),
+                        base_freq: synth_core::Hertz::new(voice_value("base_freq", diagnostics)?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::ChaoticOsc => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["system", "rate", "chaos", "depth"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "system",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(system) = synth_core::ChaoticSystem::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("system"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::ChaoticOsc {
+                    settings: synth_engine_v2::voice::ChaoticOscSettings {
+                        system,
+                        rate: synth_core::Hertz::new(voice_value("rate", diagnostics)?),
+                        chaos: synth_core::NormalizedValue::new(voice_value("chaos", diagnostics)?),
+                        depth: synth_core::NormalizedValue::new(voice_value("depth", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::MathOscillator => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "algorithm",
+                    "frequency",
+                    "param_a",
+                    "param_b",
+                    "param_c",
+                    "level",
+                    "glide_time",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "algorithm",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(algorithm) = synth_core::MathAlgo::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("algorithm"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::MathOscillator {
+                    settings: synth_engine_v2::voice::MathOscillatorSettings {
+                        algorithm,
+                        frequency: synth_core::Hertz::new(voice_value("frequency", diagnostics)?),
+                        param_a: synth_core::NormalizedValue::new(voice_value(
+                            "param_a",
+                            diagnostics,
+                        )?),
+                        param_b: synth_core::NormalizedValue::new(voice_value(
+                            "param_b",
+                            diagnostics,
+                        )?),
+                        param_c: synth_core::NormalizedValue::new(voice_value(
+                            "param_c",
+                            diagnostics,
+                        )?),
+                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                        glide_time: synth_core::Seconds::new(voice_value(
+                            "glide_time",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::BeatDetector => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["sensitivity", "filter_freq", "hold_time"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::BeatDetector {
+                    settings: synth_engine_v2::voice::BeatDetectorSettings {
+                        sensitivity: synth_core::NormalizedValue::new(voice_value(
+                            "sensitivity",
+                            diagnostics,
+                        )?),
+                        filter_freq: synth_core::Hertz::new(voice_value(
+                            "filter_freq",
+                            diagnostics,
+                        )?),
+                        hold_time: synth_core::Milliseconds::new(voice_value(
+                            "hold_time",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::PitchTracker => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["sensitivity", "min_freq", "max_freq", "smoothing"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::PitchTracker {
+                    settings: synth_engine_v2::voice::PitchTrackerSettings {
+                        sensitivity: synth_core::NormalizedValue::new(voice_value(
+                            "sensitivity",
+                            diagnostics,
+                        )?),
+                        min_freq: synth_core::Hertz::new(voice_value("min_freq", diagnostics)?),
+                        max_freq: synth_core::Hertz::new(voice_value("max_freq", diagnostics)?),
+                        smoothing: synth_core::NormalizedValue::new(voice_value(
+                            "smoothing",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::KeyboardPanner => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["spread", "center", "curve", "invert"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "invert",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(invert) = (match key.as_str() {
+                "normal" => Some(synth_core::Polarity::Normal),
+                "inverted" => Some(synth_core::Polarity::Inverted),
+                _ => None,
+            }) else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("invert"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::KeyboardPanner {
+                    settings: synth_engine_v2::voice::KeyboardPannerSettings {
+                        spread: synth_core::NormalizedValue::new(voice_value(
+                            "spread",
+                            diagnostics,
+                        )?),
+                        center: synth_core::MidiNote::new(byte("center", 127, diagnostics)?),
+                        curve: synth_core::BipolarValue::new(voice_value("curve", diagnostics)?),
+                        invert,
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::FractalOsc => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "roughness",
+                    "spacing",
+                    "dispersion",
+                    "spread",
+                    "level",
+                    "glide_time",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::FractalOsc {
+                    settings: synth_engine_v2::voice::FractalOscSettings {
+                        roughness: synth_core::NormalizedValue::new(voice_value(
+                            "roughness",
+                            diagnostics,
+                        )?),
+                        spacing: synth_core::NormalizedValue::new(voice_value(
+                            "spacing",
+                            diagnostics,
+                        )?),
+                        dispersion: synth_core::NormalizedValue::new(voice_value(
+                            "dispersion",
+                            diagnostics,
+                        )?),
+                        spread: synth_core::NormalizedValue::new(voice_value(
+                            "spread",
+                            diagnostics,
+                        )?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        glide_time: synth_core::Seconds::new(voice_value(
+                            "glide_time",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::Euclidean => {
+            let Some(tempo) = rhythm_tempo else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    subject(),
+                    LoweringReason::OwnedByLaterPhase {
+                        capability: "voice rhythm clocks require one known project tempo",
+                        owner: "project transport tempo automation",
+                    },
+                ));
+                return None;
+            };
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["steps", "pulses", "rotation", "swing"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::Euclidean {
+                    settings: synth_engine_v2::voice::EuclideanSettings {
+                        tempo,
+                        steps: synth_core::StepCount::new(byte("steps", 32, diagnostics)?),
+                        pulses: synth_core::StepCount::new(byte("pulses", 32, diagnostics)?),
+                        rotation: synth_core::StepCount::new(byte("rotation", 31, diagnostics)?),
+                        swing: synth_core::NormalizedValue::new(voice_value("swing", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::RandomGates => {
+            let Some(tempo) = rhythm_tempo else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    subject(),
+                    LoweringReason::OwnedByLaterPhase {
+                        capability: "voice rhythm clocks require one known project tempo",
+                        owner: "project transport tempo automation",
+                    },
+                ));
+                return None;
+            };
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["density", "seed", "burst", "gate_len"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            diagnostics.push(LoweringDiagnostic::unrepresented(
+                subject(),
+                LoweringReason::RandomGateSequence,
+            ));
+            (
+                IrNodeKind::RandomGates {
+                    settings: synth_engine_v2::voice::RandomGatesSettings {
+                        tempo,
+                        density: synth_core::NormalizedValue::new(voice_value(
+                            "density",
+                            diagnostics,
+                        )?),
+                        seed: synth_engine_v2::voice::VoiceNoiseSeed::new(integer(
+                            "seed",
+                            u32::MAX,
+                            diagnostics,
+                        )?),
+                        burst: synth_core::NormalizedValue::new(voice_value("burst", diagnostics)?),
+                        gate_len: synth_core::NormalizedValue::new(voice_value(
+                            "gate_len",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::TuringMachine => {
+            let Some(tempo) = rhythm_tempo else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    subject(),
+                    LoweringReason::OwnedByLaterPhase {
+                        capability: "voice rhythm clocks require one known project tempo",
+                        owner: "project transport tempo automation",
+                    },
+                ));
+                return None;
+            };
+            if !audit_parameters(
+                module,
+                &declarations,
+                &["mutation", "range", "scale", "length"],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "scale",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(scale) = synth_core::TuringScale::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("scale"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::TuringMachine {
+                    settings: synth_engine_v2::voice::TuringMachineSettings {
+                        tempo,
+                        mutation: synth_core::NormalizedValue::new(voice_value(
+                            "mutation",
+                            diagnostics,
+                        )?),
+                        range: synth_core::NormalizedValue::new(voice_value("range", diagnostics)?),
+                        scale,
+                        length: synth_core::StepCount::new(
+                            if byte("length", 16, diagnostics)? > 12 {
+                                16
+                            } else {
+                                8
+                            },
+                        ),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::GranularOsc => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "grain_size",
+                    "density",
+                    "position",
+                    "pos_spread",
+                    "pitch_spread",
+                    "pan_spread",
+                    "freeze",
+                    "window",
+                    "source",
+                    "level",
+                    "glide_time",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "window",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(window) = synth_core::GrainWindow::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("window"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "source",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(source) = synth_core::GrainSource::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("source"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::GranularOsc {
+                    settings: synth_engine_v2::voice::GranularOscSettings {
+                        grain_size: synth_core::Milliseconds::new(voice_value(
+                            "grain_size",
+                            diagnostics,
+                        )?),
+                        density: synth_core::NormalizedValue::new(voice_value(
+                            "density",
+                            diagnostics,
+                        )?),
+                        position: synth_core::NormalizedValue::new(voice_value(
+                            "position",
+                            diagnostics,
+                        )?),
+                        pos_spread: synth_core::NormalizedValue::new(voice_value(
+                            "pos_spread",
+                            diagnostics,
+                        )?),
+                        pitch_spread: synth_core::NormalizedValue::new(voice_value(
+                            "pitch_spread",
+                            diagnostics,
+                        )?),
+                        pan_spread: synth_core::NormalizedValue::new(voice_value(
+                            "pan_spread",
+                            diagnostics,
+                        )?),
+                        freeze: voice_value("freeze", diagnostics)? > 0.5,
+                        window,
+                        source,
+                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                        glide_time: synth_core::Seconds::new(voice_value(
+                            "glide_time",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::VocalTract => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "tongue",
+                    "constriction",
+                    "lips",
+                    "length",
+                    "nasality",
+                    "breathiness",
+                    "level",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::VocalTract {
+                    settings: synth_engine_v2::voice::VocalTractSettings {
+                        tongue: synth_core::NormalizedValue::new(voice_value(
+                            "tongue",
+                            diagnostics,
+                        )?),
+                        constriction: synth_core::NormalizedValue::new(voice_value(
+                            "constriction",
+                            diagnostics,
+                        )?),
+                        lips: synth_core::NormalizedValue::new(voice_value("lips", diagnostics)?),
+                        length: synth_core::NormalizedValue::new(voice_value(
+                            "length",
+                            diagnostics,
+                        )?),
+                        nasality: synth_core::NormalizedValue::new(voice_value(
+                            "nasality",
+                            diagnostics,
+                        )?),
+                        breathiness: synth_core::NormalizedValue::new(voice_value(
+                            "breathiness",
+                            diagnostics,
+                        )?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::SpatialPanner => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "x",
+                    "y",
+                    "z",
+                    "diffusion",
+                    "er_level",
+                    "direct_level",
+                    "absorption",
+                    "air_absorption",
+                    "distance",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::SpatialPanner {
+                    settings: synth_engine_v2::voice::SpatialPannerSettings {
+                        x: synth_core::BipolarValue::new(voice_value("x", diagnostics)?),
+                        y: synth_core::BipolarValue::new(voice_value("y", diagnostics)?),
+                        z: synth_core::BipolarValue::new(voice_value("z", diagnostics)?),
+                        diffusion: synth_core::NormalizedValue::new(voice_value(
+                            "diffusion",
+                            diagnostics,
+                        )?),
+                        er_level: synth_core::NormalizedValue::new(voice_value(
+                            "er_level",
+                            diagnostics,
+                        )?),
+                        direct_level: synth_core::NormalizedValue::new(voice_value(
+                            "direct_level",
+                            diagnostics,
+                        )?),
+                        absorption: synth_core::NormalizedValue::new(voice_value(
+                            "absorption",
+                            diagnostics,
+                        )?),
+                        air_absorption: synth_core::NormalizedValue::new(voice_value(
+                            "air_absorption",
+                            diagnostics,
+                        )?),
+                        distance: synth_core::NormalizedValue::new(voice_value(
+                            "distance",
+                            diagnostics,
+                        )?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::Fof => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "vowel",
+                    "formant_shift",
+                    "skirt",
+                    "bandwidth",
+                    "breathiness",
+                    "vibrato_rate",
+                    "vibrato_depth",
+                    "unison_voices",
+                    "unison_detune",
+                    "unison_spread",
+                    "level",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::Fof {
+                    settings: synth_engine_v2::voice::FofSettings {
+                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                        formant_shift: synth_core::NormalizedValue::new(voice_value(
+                            "formant_shift",
+                            diagnostics,
+                        )?),
+                        skirt: synth_core::NormalizedValue::new(voice_value("skirt", diagnostics)?),
+                        bandwidth: synth_core::NormalizedValue::new(voice_value(
+                            "bandwidth",
+                            diagnostics,
+                        )?),
+                        breathiness: synth_core::NormalizedValue::new(voice_value(
+                            "breathiness",
+                            diagnostics,
+                        )?),
+                        vibrato_rate: synth_core::Hertz::new(voice_value(
+                            "vibrato_rate",
+                            diagnostics,
+                        )?),
+                        vibrato_depth: synth_core::Cents::new(voice_value(
+                            "vibrato_depth",
+                            diagnostics,
+                        )?),
+                        unison_voices: synth_core::NormalizedValue::new(voice_value(
+                            "unison_voices",
+                            diagnostics,
+                        )?),
+                        unison_detune: synth_core::Cents::new(voice_value(
+                            "unison_detune",
+                            diagnostics,
+                        )?),
+                        unison_spread: synth_core::NormalizedValue::new(voice_value(
+                            "unison_spread",
+                            diagnostics,
+                        )?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::VoiceSynth => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "vowel",
+                    "formant_shift",
+                    "breathiness",
+                    "open_quotient",
+                    "tilt",
+                    "vibrato_rate",
+                    "vibrato_depth",
+                    "unison_voices",
+                    "unison_detune",
+                    "unison_spread",
+                    "level",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            (
+                IrNodeKind::VoiceSynth {
+                    settings: synth_engine_v2::voice::VoiceSynthSettings {
+                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                        formant_shift: synth_core::NormalizedValue::new(voice_value(
+                            "formant_shift",
+                            diagnostics,
+                        )?),
+                        breathiness: synth_core::NormalizedValue::new(voice_value(
+                            "breathiness",
+                            diagnostics,
+                        )?),
+                        open_quotient: synth_core::NormalizedValue::new(voice_value(
+                            "open_quotient",
+                            diagnostics,
+                        )?),
+                        tilt: synth_core::NormalizedValue::new(voice_value("tilt", diagnostics)?),
+                        vibrato_rate: synth_core::Hertz::new(voice_value(
+                            "vibrato_rate",
+                            diagnostics,
+                        )?),
+                        vibrato_depth: synth_core::Cents::new(voice_value(
+                            "vibrato_depth",
+                            diagnostics,
+                        )?),
+                        unison_voices: synth_core::NormalizedValue::new(voice_value(
+                            "unison_voices",
+                            diagnostics,
+                        )?),
+                        unison_detune: synth_core::Cents::new(voice_value(
+                            "unison_detune",
+                            diagnostics,
+                        )?),
+                        unison_spread: synth_core::NormalizedValue::new(voice_value(
+                            "unison_spread",
+                            diagnostics,
+                        )?),
+                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+        }
+        ModuleType::SidOscillator => {
+            if !audit_parameters(
+                module,
+                &declarations,
+                &[
+                    "noise_seed",
+                    "freq_reg",
+                    "pw_reg",
+                    "seq_len",
+                    "seq_rate",
+                    "seq_step_0",
+                    "seq_step_1",
+                    "seq_step_2",
+                    "seq_step_3",
+                    "seq_step_4",
+                    "seq_step_5",
+                    "seq_step_6",
+                    "seq_step_7",
+                    "seq_step_8",
+                    "seq_step_9",
+                    "seq_step_10",
+                    "seq_step_11",
+                    "seq_step_12",
+                    "seq_step_13",
+                    "seq_step_14",
+                    "seq_step_15",
+                    "seq_freq_mask",
+                    "seq_step_freq_0",
+                    "seq_step_freq_1",
+                    "seq_step_freq_2",
+                    "seq_step_freq_3",
+                    "seq_step_freq_4",
+                    "seq_step_freq_5",
+                    "seq_step_freq_6",
+                    "seq_step_freq_7",
+                    "seq_step_freq_8",
+                    "seq_step_freq_9",
+                    "seq_step_freq_10",
+                    "seq_step_freq_11",
+                    "seq_step_freq_12",
+                    "seq_step_freq_13",
+                    "seq_step_freq_14",
+                    "seq_step_freq_15",
+                    "triangle",
+                    "sawtooth",
+                    "pulse",
+                    "noise",
+                    "track_pitch",
+                    "test",
+                    "ring_mod",
+                    "hard_sync",
+                    "model",
+                    "clock",
+                    "quality",
+                    "dc_block",
+                    "level",
+                    "glide_time",
+                    "seq_loop",
+                ],
+                &parameter,
+                diagnostics,
+            ) {
+                return None;
+            }
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "model",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(model) = synth_core::SidModel::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("model"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "clock",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(clock) = synth_core::SidClock::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("clock"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            let key = choice_or_declared_default(
+                module,
+                &declarations,
+                "quality",
+                &parameter,
+                diagnostics,
+            )?;
+            let Some(quality) = synth_core::SidQuality::ALL
+                .into_iter()
+                .find(|x| x.id() == key)
+            else {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    parameter("quality"),
+                    LoweringReason::UnsupportedParameterValue { value: key },
+                ));
+                return None;
+            };
+            (
+                IrNodeKind::SidOscillator {
+                    settings: synth_engine_v2::voice::SidOscillatorSettings {
+                        noise_seed: synth_core::SidNoiseSeed::new(integer(
+                            "noise_seed",
+                            8388607,
+                            diagnostics,
+                        )?),
+                        freq_reg: synth_core::SidFrequencyRegister::try_from(integer(
+                            "freq_reg",
+                            65535,
+                            diagnostics,
+                        )?)
+                        .ok()?,
+                        pw_reg: synth_core::SidPulseWidthRegister::try_from(integer(
+                            "pw_reg",
+                            4095,
+                            diagnostics,
+                        )?)
+                        .ok()?,
+                        seq_len: synth_core::SidSequenceLength::try_from(byte(
+                            "seq_len",
+                            16,
+                            diagnostics,
+                        )?)
+                        .ok()?,
+                        seq_rate: synth_core::SidSequenceRate::try_from(byte(
+                            "seq_rate",
+                            16,
+                            diagnostics,
+                        )?)
+                        .ok()?,
+                        waveform_steps: [
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_0",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_1",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_2",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_3",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_4",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_5",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_6",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_7",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_8",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_9",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_10",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_11",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_12",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_13",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_14",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidWaveformMask::try_from(byte(
+                                "seq_step_15",
+                                15,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                        ],
+                        seq_freq_mask: synth_core::SidFrequencyMask::try_from(integer(
+                            "seq_freq_mask",
+                            65535,
+                            diagnostics,
+                        )?)
+                        .ok()?,
+                        frequency_steps: [
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_0",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_1",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_2",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_3",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_4",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_5",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_6",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_7",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_8",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_9",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_10",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_11",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_12",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_13",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_14",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                            synth_core::SidFrequencyRegister::try_from(integer(
+                                "seq_step_freq_15",
+                                65535,
+                                diagnostics,
+                            )?)
+                            .ok()?,
+                        ],
+                        triangle: voice_value("triangle", diagnostics)? > 0.5,
+                        sawtooth: voice_value("sawtooth", diagnostics)? > 0.5,
+                        pulse: voice_value("pulse", diagnostics)? > 0.5,
+                        noise: voice_value("noise", diagnostics)? > 0.5,
+                        track_pitch: voice_value("track_pitch", diagnostics)? > 0.5,
+                        test: voice_value("test", diagnostics)? > 0.5,
+                        ring_mod: voice_value("ring_mod", diagnostics)? > 0.5,
+                        hard_sync: voice_value("hard_sync", diagnostics)? > 0.5,
+                        model,
+                        clock,
+                        quality,
+                        dc_block: voice_value("dc_block", diagnostics)? > 0.5,
+                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                        glide_time: synth_core::Seconds::new(voice_value(
+                            "glide_time",
+                            diagnostics,
+                        )?),
+                        seq_loop: voice_value("seq_loop", diagnostics)? > 0.5,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3034,11 +4526,19 @@ fn lower_connection(
         return None;
     };
 
-    // The source's domain is its kind's: an envelope's only output is a control stream and
-    // every other supported source's is audio.
+    // Every outlet of these modulation sources carries a control signal.
     let from_domain = if matches!(
         from_id.module_type,
-        ModuleType::Envelope | ModuleType::EnvelopeFollower | ModuleType::DriftGenerator
+        ModuleType::BeatDetector
+            | ModuleType::PitchTracker
+            | ModuleType::ChaoticOsc
+            | ModuleType::Euclidean
+            | ModuleType::RandomGates
+            | ModuleType::TuringMachine
+            | ModuleType::Envelope
+            | ModuleType::KineticModulator
+            | ModuleType::EnvelopeFollower
+            | ModuleType::DriftGenerator
     ) {
         SignalDomain::Control
     } else {
@@ -3147,6 +4647,37 @@ fn endpoint(
 fn source_port(module_type: ModuleType, name: &str) -> Option<PortId> {
     match (module_type, name) {
         (ModuleType::StereoOutput, _) => None,
+        (ModuleType::BeatDetector | ModuleType::PitchTracker, "gate") => Some(PortId::new(1)),
+        (ModuleType::Fof, "out_l") => Some(PortId::new(1)),
+        (ModuleType::Fof, "out_r") => Some(PortId::new(2)),
+        (ModuleType::VoiceSynth, "out_l") => Some(PortId::new(1)),
+        (ModuleType::VoiceSynth, "out_r") => Some(PortId::new(2)),
+        (ModuleType::SidOscillator, "msb") => Some(PortId::new(1)),
+        (ModuleType::PitchTracker, "pitch_cv") => Some(PortId::FIRST),
+        (
+            ModuleType::SpatialPanner | ModuleType::KeyboardPanner | ModuleType::FractalOsc,
+            "out_l",
+        ) => Some(PortId::FIRST),
+        (
+            ModuleType::SpatialPanner | ModuleType::KeyboardPanner | ModuleType::FractalOsc,
+            "out_r",
+        ) => Some(PortId::new(1)),
+        (ModuleType::SpatialPanner | ModuleType::KeyboardPanner | ModuleType::FractalOsc, _) => {
+            None
+        }
+        (ModuleType::Euclidean | ModuleType::RandomGates, "gate")
+        | (ModuleType::TuringMachine, "pitch") => Some(PortId::FIRST),
+        (ModuleType::Euclidean, "accent")
+        | (ModuleType::RandomGates, "cv")
+        | (ModuleType::TuringMachine, "gate") => Some(PortId::new(1)),
+        (ModuleType::ChaoticOsc, "out_y") => Some(PortId::new(1)),
+        (
+            ModuleType::Euclidean
+            | ModuleType::TuringMachine
+            | ModuleType::RandomGates
+            | ModuleType::PitchTracker,
+            _,
+        ) => None,
         (_, "out") => Some(PortId::FIRST),
         _ => None,
     }
@@ -3159,7 +4690,7 @@ fn destination_port(module_type: ModuleType, name: &str) -> Option<(PortId, Sign
             synth_engine_v2::node::AMPLIFIER_CONTROL,
             SignalDomain::Control,
         )),
-        (ModuleType::SubOscillator | ModuleType::AmFormant, "pitch_cv") => {
+        (ModuleType::PadSynth | ModuleType::SubOscillator | ModuleType::AmFormant, "pitch_cv") => {
             Some((PortId::new(0), SignalDomain::Control))
         }
         (ModuleType::SubOscillator | ModuleType::MechanicalNoise, "level_cv") => {
@@ -3182,7 +4713,55 @@ fn destination_port(module_type: ModuleType, name: &str) -> Option<(PortId, Sign
             "in",
         ) => Some((PortId::new(0), SignalDomain::Audio)),
         (ModuleType::RingMod, "freq_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::VectorMixer, "in_a") => Some((PortId::new(0), SignalDomain::Audio)),
+        (ModuleType::VectorMixer, "in_b") => Some((PortId::new(1), SignalDomain::Audio)),
+        (ModuleType::VectorMixer, "in_c") => Some((PortId::new(2), SignalDomain::Audio)),
+        (ModuleType::VectorMixer, "in_d") => Some((PortId::new(3), SignalDomain::Audio)),
+        (ModuleType::VectorMixer, "x_cv") => Some((PortId::new(4), SignalDomain::Control)),
+        (ModuleType::VectorMixer, "y_cv") => Some((PortId::new(5), SignalDomain::Control)),
         (ModuleType::LadderFilter, "cutoff_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::Fooglers | ModuleType::LaSynth, "in") => {
+            Some((PortId::FIRST, SignalDomain::Audio))
+        }
+        (ModuleType::KineticModulator, "trigger") => Some((PortId::FIRST, SignalDomain::Control)),
+        (ModuleType::KineticModulator, "duration_cv") => {
+            Some((PortId::new(1), SignalDomain::Control))
+        }
+        (ModuleType::ChaoticOsc, "reset") => Some((PortId::FIRST, SignalDomain::Control)),
+        (ModuleType::ChaoticOsc, "rate_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::MathOscillator, "fm") => Some((PortId::FIRST, SignalDomain::Control)),
+        (ModuleType::MathOscillator, "param_a") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::MathOscillator, "param_b") => Some((PortId::new(2), SignalDomain::Control)),
+        (ModuleType::BeatDetector | ModuleType::PitchTracker, "in") => {
+            Some((PortId::FIRST, SignalDomain::Audio))
+        }
+        (ModuleType::KeyboardPanner, "in") => Some((PortId::FIRST, SignalDomain::Audio)),
+        (ModuleType::FractalOsc, "freq_cv") => Some((PortId::FIRST, SignalDomain::Control)),
+        (ModuleType::Euclidean | ModuleType::RandomGates | ModuleType::TuringMachine, "clock") => {
+            Some((PortId::FIRST, SignalDomain::Control))
+        }
+        (ModuleType::GranularOsc, "pitch_cv") => Some((PortId::FIRST, SignalDomain::Control)),
+        (ModuleType::GranularOsc, "pos_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::GranularOsc, "density_cv") => Some((PortId::new(2), SignalDomain::Control)),
+        (ModuleType::VocalTract, "tongue_cv") => Some((PortId::new(0), SignalDomain::Control)),
+        (ModuleType::VocalTract, "lips_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::VocalTract, "nasality_cv") => Some((PortId::new(2), SignalDomain::Control)),
+        (ModuleType::SpatialPanner, "in") => Some((PortId::new(0), SignalDomain::Audio)),
+        (ModuleType::SpatialPanner, "x_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::SpatialPanner, "y_cv") => Some((PortId::new(2), SignalDomain::Control)),
+        (ModuleType::SpatialPanner, "z_cv") => Some((PortId::new(3), SignalDomain::Control)),
+        (ModuleType::SpatialPanner, "distance_cv") => Some((PortId::new(4), SignalDomain::Control)),
+        (ModuleType::Fof, "pitch_cv") => Some((PortId::new(0), SignalDomain::Control)),
+        (ModuleType::Fof, "vowel_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::Fof, "breath_cv") => Some((PortId::new(2), SignalDomain::Control)),
+        (ModuleType::VoiceSynth, "pitch_cv") => Some((PortId::new(0), SignalDomain::Control)),
+        (ModuleType::VoiceSynth, "vowel_cv") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::VoiceSynth, "breath_cv") => Some((PortId::new(2), SignalDomain::Control)),
+        (ModuleType::SidOscillator, "fm") => Some((PortId::new(0), SignalDomain::Control)),
+        (ModuleType::SidOscillator, "pwm") => Some((PortId::new(1), SignalDomain::Control)),
+        (ModuleType::SidOscillator, "sync") => Some((PortId::new(2), SignalDomain::Audio)),
+        (ModuleType::SidOscillator, "ring") => Some((PortId::new(3), SignalDomain::Audio)),
+        (ModuleType::SidOscillator, "test") => Some((PortId::new(4), SignalDomain::Control)),
         (ModuleType::DriftGenerator, "rate_cv") => Some((PortId::new(0), SignalDomain::Control)),
         _ => None,
     }

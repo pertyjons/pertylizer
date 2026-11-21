@@ -65,10 +65,14 @@ impl<'a> VoiceProgram<'a> {
                 match (left, right) {
                     (None, None) => {}
                     (Some(left), Some(right)) => {
-                        let source = preceding_writer(self.old, a.node, *left)
+                        let (source, source_port) = preceding_writer(self.old, a.node, *left)
                             .ok_or(ContinuationError::Plan)?;
-                        let destination = preceding_writer(self.new, b.node, *right)
-                            .ok_or(ContinuationError::Plan)?;
+                        let (destination, destination_port) =
+                            preceding_writer(self.new, b.node, *right)
+                                .ok_or(ContinuationError::Plan)?;
+                        if source_port != destination_port {
+                            return Err(ContinuationError::Plan);
+                        }
                         if self.node(source) != Some(destination) {
                             // Preserve fixed-geometry global inputs only when the
                             // actual authored source still agrees. Relocated global
@@ -410,7 +414,7 @@ pub(super) fn preceding_writer(
     plan: &CompiledPlan,
     before: NodeSlot,
     buffer: BufferSlot,
-) -> Option<NodeSlot> {
+) -> Option<(NodeSlot, usize)> {
     let mut writer = None;
     for op in &plan.ops {
         if let PlanOp::Node(step) = op {
@@ -418,7 +422,13 @@ pub(super) fn preceding_writer(
                 return writer;
             }
             if step.out == buffer {
-                writer = Some(step.node);
+                writer = Some((step.node, 0));
+            } else if let Some(index) = step
+                .auxiliary()
+                .iter()
+                .position(|slot| *slot == Some(buffer))
+            {
+                writer = Some((step.node, index + 1));
             }
         }
     }

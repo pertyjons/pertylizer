@@ -542,11 +542,18 @@ fn live_ranges(
     let mut ranges = STORAGE.filled(virtual_count, (usize::MAX, 0_usize), "arena live ranges")?;
     for (index, op) in ops.iter().enumerate() {
         let (reads, writes) = accesses(op);
-        if let Some(out) = writes
-            && let Some(range) = ranges.get_mut(out)
+        let auxiliary = match op {
+            PlanOp::Node(step) => step.auxiliary(),
+            _ => [None; 2],
+        };
+        for out in writes
+            .into_iter()
+            .chain(auxiliary.into_iter().flatten().map(BufferSlot::index))
         {
-            range.0 = range.0.min(index);
-            range.1 = range.1.max(index);
+            if let Some(range) = ranges.get_mut(out) {
+                range.0 = range.0.min(index);
+                range.1 = range.1.max(index);
+            }
         }
         for read in reads.into_iter().flatten() {
             if let Some(range) = ranges.get_mut(read) {
@@ -576,6 +583,7 @@ pub(crate) fn rewrite(ops: &mut [PlanOp], mapping: &[BufferSlot], regions: &[Buf
                 for (entry, slot) in inputs.iter_mut().zip(step.inputs().iter()) {
                     *entry = slot.map(physical);
                 }
+                step.remap_auxiliary(step.auxiliary().map(|slot| slot.map(physical)));
                 step.remap(physical(step.out()), inputs, regions);
             }
             PlanOp::Output { source } | PlanOp::FeedbackWrite { source, .. } => {

@@ -217,14 +217,34 @@
       "outside_static_keys": []
     },
     "beat_detector": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "filter_freq",
-        "hold_time",
-        "sensitivity"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "beat_detector",
+      "parameters": {
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored BeatDetector parameter."
+        },
+        "filter_freq": {
+          "role": "value",
+          "targets": [
+            "/filter_freq"
+          ],
+          "note": "Authored BeatDetector parameter."
+        },
+        "hold_time": {
+          "role": "value",
+          "targets": [
+            "/hold_time"
+          ],
+          "note": "Authored BeatDetector parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "body_resonance": {
       "disposition": "retained",
@@ -271,15 +291,41 @@
       "outside_static_keys": []
     },
     "chaotic_osc": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "chaos",
-        "depth",
-        "rate",
-        "system"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "chaotic_osc",
+      "parameters": {
+        "system": {
+          "role": "value",
+          "targets": [
+            "/system"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        },
+        "rate": {
+          "role": "value",
+          "targets": [
+            "/rate"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        },
+        "chaos": {
+          "role": "value",
+          "targets": [
+            "/chaos"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        },
+        "depth": {
+          "role": "value",
+          "targets": [
+            "/depth"
+          ],
+          "note": "Authored ChaoticOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "chorus": {
       "disposition": "retained",
@@ -384,17 +430,55 @@
       "outside_static_keys": []
     },
     "convolver": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "brightness",
-        "decay",
-        "dynamic",
-        "ir_type",
-        "mix",
-        "pre_delay"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "convolver",
+      "parameters": {
+        "ir_type": {
+          "role": "value",
+          "targets": [
+            "/ir_type"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "pre_delay": {
+          "role": "value",
+          "targets": [
+            "/pre_delay"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "decay": {
+          "role": "value",
+          "targets": [
+            "/decay"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored Convolver parameter."
+        },
+        "dynamic": {
+          "role": "value",
+          "targets": [
+            "/dynamic"
+          ],
+          "note": "Authored Convolver parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "crossover_splitter": {
       "disposition": "retained",
@@ -813,15 +897,41 @@
       "outside_static_keys": []
     },
     "euclidean": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "pulses",
-        "rotation",
-        "steps",
-        "swing"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "euclidean",
+      "parameters": {
+        "steps": {
+          "role": "value",
+          "targets": [
+            "/steps"
+          ],
+          "note": "Authored Euclidean parameter."
+        },
+        "pulses": {
+          "role": "value",
+          "targets": [
+            "/pulses"
+          ],
+          "note": "Authored Euclidean parameter."
+        },
+        "rotation": {
+          "role": "value",
+          "targets": [
+            "/rotation"
+          ],
+          "note": "Authored Euclidean parameter."
+        },
+        "swing": {
+          "role": "value",
+          "targets": [
+            "/swing"
+          ],
+          "note": "Authored Euclidean parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "filter": {
       "disposition": "retained",
@@ -940,34 +1050,134 @@
       "outside_static_keys": []
     },
     "fof": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "bandwidth",
-        "breathiness",
-        "formant_shift",
-        "level",
-        "skirt",
-        "unison_detune",
-        "unison_spread",
-        "unison_voices",
-        "vibrato_depth",
-        "vibrato_rate",
-        "vowel"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "fof",
+      "parameters": {
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "formant_shift": {
+          "role": "value",
+          "targets": [
+            "/formant_shift"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "skirt": {
+          "role": "value",
+          "targets": [
+            "/skirt"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "bandwidth": {
+          "role": "value",
+          "targets": [
+            "/bandwidth"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "breathiness": {
+          "role": "value",
+          "targets": [
+            "/breathiness"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "vibrato_rate": {
+          "role": "value",
+          "targets": [
+            "/vibrato_rate"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "vibrato_depth": {
+          "role": "value",
+          "targets": [
+            "/vibrato_depth"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "unison_voices": {
+          "role": "value",
+          "targets": [
+            "/unison_voices"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "unison_detune": {
+          "role": "value",
+          "targets": [
+            "/unison_detune"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "unison_spread": {
+          "role": "value",
+          "targets": [
+            "/unison_spread"
+          ],
+          "note": "Authored Fof parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored Fof parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "fooglers": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "damping",
-        "feedback",
-        "level",
-        "tap1",
-        "tap2"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "fooglers",
+      "parameters": {
+        "tap1": {
+          "role": "value",
+          "targets": [
+            "/tap1"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "tap2": {
+          "role": "value",
+          "targets": [
+            "/tap2"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "feedback": {
+          "role": "value",
+          "targets": [
+            "/feedback"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "damping": {
+          "role": "value",
+          "targets": [
+            "/damping"
+          ],
+          "note": "Authored Fooglers parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored Fooglers parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "formant_filter": {
       "disposition": "retained",
@@ -1007,17 +1217,55 @@
       "outside_static_keys": []
     },
     "fractal_osc": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "dispersion",
-        "glide_time",
-        "level",
-        "roughness",
-        "spacing",
-        "spread"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "fractal_osc",
+      "parameters": {
+        "roughness": {
+          "role": "value",
+          "targets": [
+            "/roughness"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "spacing": {
+          "role": "value",
+          "targets": [
+            "/spacing"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "dispersion": {
+          "role": "value",
+          "targets": [
+            "/dispersion"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "spread": {
+          "role": "value",
+          "targets": [
+            "/spread"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored FractalOsc parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored FractalOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "frequency_shifter": {
       "disposition": "retained",
@@ -1122,58 +1370,222 @@
       "outside_static_keys": []
     },
     "granular_osc": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "density",
-        "freeze",
-        "glide_time",
-        "grain_size",
-        "level",
-        "pan_spread",
-        "pitch_spread",
-        "pos_spread",
-        "position",
-        "source",
-        "window"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "granular_osc",
+      "parameters": {
+        "grain_size": {
+          "role": "value",
+          "targets": [
+            "/grain_size"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "density": {
+          "role": "value",
+          "targets": [
+            "/density"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "position": {
+          "role": "value",
+          "targets": [
+            "/position"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pos_spread": {
+          "role": "value",
+          "targets": [
+            "/pos_spread"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pitch_spread": {
+          "role": "value",
+          "targets": [
+            "/pitch_spread"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "pan_spread": {
+          "role": "value",
+          "targets": [
+            "/pan_spread"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "window": {
+          "role": "value",
+          "targets": [
+            "/window"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "source": {
+          "role": "value",
+          "targets": [
+            "/source"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored GranularOsc parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored GranularOsc parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "keyboard_panner": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "center",
-        "curve",
-        "invert",
-        "spread"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "keyboard_panner",
+      "parameters": {
+        "spread": {
+          "role": "value",
+          "targets": [
+            "/spread"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        },
+        "center": {
+          "role": "value",
+          "targets": [
+            "/center"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        },
+        "curve": {
+          "role": "value",
+          "targets": [
+            "/curve"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        },
+        "invert": {
+          "role": "value",
+          "targets": [
+            "/invert"
+          ],
+          "note": "Authored KeyboardPanner parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "kinetic_modulator": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "bipolar",
-        "curve",
-        "duration",
-        "loop_mode",
-        "overshoot",
-        "retrigger"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "kinetic_modulator",
+      "parameters": {
+        "duration": {
+          "role": "value",
+          "targets": [
+            "/duration"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "curve": {
+          "role": "value",
+          "targets": [
+            "/curve"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "overshoot": {
+          "role": "value",
+          "targets": [
+            "/overshoot"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "loop_mode": {
+          "role": "value",
+          "targets": [
+            "/loop_mode"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "bipolar": {
+          "role": "value",
+          "targets": [
+            "/bipolar"
+          ],
+          "note": "Authored KineticModulator parameter."
+        },
+        "retrigger": {
+          "role": "value",
+          "targets": [
+            "/retrigger"
+          ],
+          "note": "Authored KineticModulator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "la_synth": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "attack_level",
-        "attack_time",
-        "attack_type",
-        "brightness",
-        "x_fade_time"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "la_synth",
+      "parameters": {
+        "attack_type": {
+          "role": "value",
+          "targets": [
+            "/attack_type"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "attack_time": {
+          "role": "value",
+          "targets": [
+            "/attack_time"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "attack_level": {
+          "role": "value",
+          "targets": [
+            "/attack_level"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "x_fade_time": {
+          "role": "value",
+          "targets": [
+            "/x_fade_time"
+          ],
+          "note": "Authored LaSynth parameter."
+        },
+        "brightness": {
+          "role": "value",
+          "targets": [
+            "/brightness"
+          ],
+          "note": "Authored LaSynth parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "ladder_filter": {
       "disposition": "retained",
@@ -1317,18 +1729,62 @@
       "outside_static_keys": []
     },
     "math_oscillator": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "algorithm",
-        "frequency",
-        "glide_time",
-        "level",
-        "param_a",
-        "param_b",
-        "param_c"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "math_oscillator",
+      "parameters": {
+        "algorithm": {
+          "role": "value",
+          "targets": [
+            "/algorithm"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "frequency": {
+          "role": "value",
+          "targets": [
+            "/frequency"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "param_a": {
+          "role": "value",
+          "targets": [
+            "/param_a"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "param_b": {
+          "role": "value",
+          "targets": [
+            "/param_b"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "param_c": {
+          "role": "value",
+          "targets": [
+            "/param_c"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored MathOscillator parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored MathOscillator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "mechanical_noise": {
       "disposition": "retained",
@@ -2639,27 +3095,85 @@
       }
     },
     "pad_synth": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "bandwidth",
-        "base_freq",
-        "detune",
-        "level",
-        "tilt"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "pad_synth",
+      "parameters": {
+        "bandwidth": {
+          "role": "value",
+          "targets": [
+            "/bandwidth"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "detune": {
+          "role": "value",
+          "targets": [
+            "/detune"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "base_freq": {
+          "role": "value",
+          "targets": [
+            "/base_freq"
+          ],
+          "note": "Authored PadSynth parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored PadSynth parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "phase_vocoder": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "fft_size",
-        "freeze",
-        "mix",
-        "pitch_shift"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "phase_vocoder",
+      "parameters": {
+        "pitch_shift": {
+          "role": "value",
+          "targets": [
+            "/pitch_shift"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        },
+        "fft_size": {
+          "role": "value",
+          "targets": [
+            "/fft_size"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored PhaseVocoder parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "phaser": {
       "disposition": "retained",
@@ -2706,26 +3220,78 @@
       "outside_static_keys": []
     },
     "pitch_tracker": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "max_freq",
-        "min_freq",
-        "sensitivity",
-        "smoothing"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "pitch_tracker",
+      "parameters": {
+        "sensitivity": {
+          "role": "value",
+          "targets": [
+            "/sensitivity"
+          ],
+          "note": "Authored PitchTracker parameter."
+        },
+        "min_freq": {
+          "role": "value",
+          "targets": [
+            "/min_freq"
+          ],
+          "note": "Authored PitchTracker parameter."
+        },
+        "max_freq": {
+          "role": "value",
+          "targets": [
+            "/max_freq"
+          ],
+          "note": "Authored PitchTracker parameter."
+        },
+        "smoothing": {
+          "role": "value",
+          "targets": [
+            "/smoothing"
+          ],
+          "note": "Authored PitchTracker parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "random_gates": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "burst",
-        "density",
-        "gate_len",
-        "seed"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "random_gates",
+      "parameters": {
+        "density": {
+          "role": "value",
+          "targets": [
+            "/density"
+          ],
+          "note": "Authored RandomGates parameter."
+        },
+        "seed": {
+          "role": "value",
+          "targets": [
+            "/seed"
+          ],
+          "note": "Authored RandomGates parameter."
+        },
+        "burst": {
+          "role": "value",
+          "targets": [
+            "/burst"
+          ],
+          "note": "Authored RandomGates parameter."
+        },
+        "gate_len": {
+          "role": "value",
+          "targets": [
+            "/gate_len"
+          ],
+          "note": "Authored RandomGates parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "reverb": {
       "disposition": "retained",
@@ -3026,64 +3592,384 @@
       "outside_static_keys": []
     },
     "sid_oscillator": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "clock",
-        "dc_block",
-        "freq_reg",
-        "glide_time",
-        "hard_sync",
-        "level",
-        "model",
-        "noise",
-        "noise_seed",
-        "pulse",
-        "pw_reg",
-        "quality",
-        "ring_mod",
-        "sawtooth",
-        "seq_freq_mask",
-        "seq_len",
-        "seq_loop",
-        "seq_rate",
-        "seq_step_0",
-        "seq_step_1",
-        "seq_step_10",
-        "seq_step_11",
-        "seq_step_12",
-        "seq_step_13",
-        "seq_step_14",
-        "seq_step_15",
-        "seq_step_2",
-        "seq_step_3",
-        "seq_step_4",
-        "seq_step_5",
-        "seq_step_6",
-        "seq_step_7",
-        "seq_step_8",
-        "seq_step_9",
-        "seq_step_freq_0",
-        "seq_step_freq_1",
-        "seq_step_freq_10",
-        "seq_step_freq_11",
-        "seq_step_freq_12",
-        "seq_step_freq_13",
-        "seq_step_freq_14",
-        "seq_step_freq_15",
-        "seq_step_freq_2",
-        "seq_step_freq_3",
-        "seq_step_freq_4",
-        "seq_step_freq_5",
-        "seq_step_freq_6",
-        "seq_step_freq_7",
-        "seq_step_freq_8",
-        "seq_step_freq_9",
-        "test",
-        "track_pitch",
-        "triangle"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "sid_oscillator",
+      "parameters": {
+        "noise_seed": {
+          "role": "value",
+          "targets": [
+            "/noise_seed"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "triangle": {
+          "role": "value",
+          "targets": [
+            "/triangle"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "sawtooth": {
+          "role": "value",
+          "targets": [
+            "/sawtooth"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "pulse": {
+          "role": "value",
+          "targets": [
+            "/pulse"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "noise": {
+          "role": "value",
+          "targets": [
+            "/noise"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "freq_reg": {
+          "role": "value",
+          "targets": [
+            "/freq_reg"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "track_pitch": {
+          "role": "value",
+          "targets": [
+            "/track_pitch"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "pw_reg": {
+          "role": "value",
+          "targets": [
+            "/pw_reg"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "test": {
+          "role": "value",
+          "targets": [
+            "/test"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "ring_mod": {
+          "role": "value",
+          "targets": [
+            "/ring_mod"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "hard_sync": {
+          "role": "value",
+          "targets": [
+            "/hard_sync"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "model": {
+          "role": "value",
+          "targets": [
+            "/model"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "clock": {
+          "role": "value",
+          "targets": [
+            "/clock"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "quality": {
+          "role": "value",
+          "targets": [
+            "/quality"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "dc_block": {
+          "role": "value",
+          "targets": [
+            "/dc_block"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "glide_time": {
+          "role": "value",
+          "targets": [
+            "/glide_time"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_len": {
+          "role": "value",
+          "targets": [
+            "/seq_len"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_rate": {
+          "role": "value",
+          "targets": [
+            "/seq_rate"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_loop": {
+          "role": "value",
+          "targets": [
+            "/seq_loop"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_0": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/0"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_1": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/1"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_2": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/2"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_3": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/3"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_4": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/4"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_5": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/5"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_6": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/6"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_7": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/7"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_8": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/8"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_9": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/9"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_10": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/10"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_11": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/11"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_12": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/12"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_13": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/13"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_14": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/14"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_15": {
+          "role": "value",
+          "targets": [
+            "/waveform_steps/15"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_freq_mask": {
+          "role": "value",
+          "targets": [
+            "/seq_freq_mask"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_0": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/0"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_1": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/1"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_2": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/2"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_3": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/3"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_4": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/4"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_5": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/5"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_6": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/6"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_7": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/7"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_8": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/8"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_9": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/9"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_10": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/10"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_11": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/11"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_12": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/12"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_13": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/13"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_14": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/14"
+          ],
+          "note": "Authored SidOscillator parameter."
+        },
+        "seq_step_freq_15": {
+          "role": "value",
+          "targets": [
+            "/frequency_steps/15"
+          ],
+          "note": "Authored SidOscillator parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "signal_monitor": {
       "disposition": "observation",
@@ -3123,32 +4009,120 @@
       }
     },
     "spatial_panner": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "absorption",
-        "air_absorption",
-        "diffusion",
-        "direct_level",
-        "distance",
-        "er_level",
-        "x",
-        "y",
-        "z"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "spatial_panner",
+      "parameters": {
+        "x": {
+          "role": "value",
+          "targets": [
+            "/x"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "y": {
+          "role": "value",
+          "targets": [
+            "/y"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "z": {
+          "role": "value",
+          "targets": [
+            "/z"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "diffusion": {
+          "role": "value",
+          "targets": [
+            "/diffusion"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "er_level": {
+          "role": "value",
+          "targets": [
+            "/er_level"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "direct_level": {
+          "role": "value",
+          "targets": [
+            "/direct_level"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "absorption": {
+          "role": "value",
+          "targets": [
+            "/absorption"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "air_absorption": {
+          "role": "value",
+          "targets": [
+            "/air_absorption"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        },
+        "distance": {
+          "role": "value",
+          "targets": [
+            "/distance"
+          ],
+          "note": "Authored SpatialPanner parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "spectral_blur": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "blur_freq",
-        "blur_time",
-        "fft_size",
-        "freeze",
-        "mix"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "spectral_blur",
+      "parameters": {
+        "fft_size": {
+          "role": "value",
+          "targets": [
+            "/fft_size"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "blur_time": {
+          "role": "value",
+          "targets": [
+            "/blur_time"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "blur_freq": {
+          "role": "value",
+          "targets": [
+            "/blur_freq"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "freeze": {
+          "role": "value",
+          "targets": [
+            "/freeze"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        },
+        "mix": {
+          "role": "value",
+          "targets": [
+            "/mix"
+          ],
+          "note": "Authored SpectralBlur parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "spectrum_analyzer": {
       "disposition": "observation",
@@ -3322,15 +4296,41 @@
       "outside_static_keys": []
     },
     "turing_machine": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "length",
-        "mutation",
-        "range",
-        "scale"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "turing_machine",
+      "parameters": {
+        "mutation": {
+          "role": "value",
+          "targets": [
+            "/mutation"
+          ],
+          "note": "Authored TuringMachine parameter."
+        },
+        "range": {
+          "role": "value",
+          "targets": [
+            "/range"
+          ],
+          "note": "Authored TuringMachine parameter."
+        },
+        "scale": {
+          "role": "value",
+          "targets": [
+            "/scale"
+          ],
+          "note": "Authored TuringMachine parameter."
+        },
+        "length": {
+          "role": "value",
+          "targets": [
+            "/length"
+          ],
+          "note": "Authored TuringMachine parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "univibe": {
       "disposition": "retained",
@@ -3370,27 +4370,85 @@
       "outside_static_keys": []
     },
     "vector_mixer": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "x",
-        "y"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "vector_mixer",
+      "parameters": {
+        "x": {
+          "role": "value",
+          "targets": [
+            "/x"
+          ],
+          "note": "Authored VectorMixer parameter."
+        },
+        "y": {
+          "role": "value",
+          "targets": [
+            "/y"
+          ],
+          "note": "Authored VectorMixer parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "vocal_tract": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "breathiness",
-        "constriction",
-        "length",
-        "level",
-        "lips",
-        "nasality",
-        "tongue"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "vocal_tract",
+      "parameters": {
+        "tongue": {
+          "role": "value",
+          "targets": [
+            "/tongue"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "constriction": {
+          "role": "value",
+          "targets": [
+            "/constriction"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "lips": {
+          "role": "value",
+          "targets": [
+            "/lips"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "length": {
+          "role": "value",
+          "targets": [
+            "/length"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "nasality": {
+          "role": "value",
+          "targets": [
+            "/nasality"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "breathiness": {
+          "role": "value",
+          "targets": [
+            "/breathiness"
+          ],
+          "note": "Authored VocalTract parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored VocalTract parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "vocoder": {
       "disposition": "retained",
@@ -3423,22 +4481,90 @@
       "outside_static_keys": []
     },
     "voice_synth": {
-      "disposition": "deferred",
+      "disposition": "retained",
       "decision": "0B-07",
-      "parameters": [
-        "breathiness",
-        "formant_shift",
-        "level",
-        "open_quotient",
-        "tilt",
-        "unison_detune",
-        "unison_spread",
-        "unison_voices",
-        "vibrato_depth",
-        "vibrato_rate",
-        "vowel"
-      ],
-      "note": "Named whole-capability conversion refusal before publication; no partial successful import and no removal of developer fixtures."
+      "v2_variant": "voice_synth",
+      "parameters": {
+        "vowel": {
+          "role": "value",
+          "targets": [
+            "/vowel"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "formant_shift": {
+          "role": "value",
+          "targets": [
+            "/formant_shift"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "breathiness": {
+          "role": "value",
+          "targets": [
+            "/breathiness"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "open_quotient": {
+          "role": "value",
+          "targets": [
+            "/open_quotient"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "tilt": {
+          "role": "value",
+          "targets": [
+            "/tilt"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "vibrato_rate": {
+          "role": "value",
+          "targets": [
+            "/vibrato_rate"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "vibrato_depth": {
+          "role": "value",
+          "targets": [
+            "/vibrato_depth"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "unison_voices": {
+          "role": "value",
+          "targets": [
+            "/unison_voices"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "unison_detune": {
+          "role": "value",
+          "targets": [
+            "/unison_detune"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "unison_spread": {
+          "role": "value",
+          "targets": [
+            "/unison_spread"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        },
+        "level": {
+          "role": "value",
+          "targets": [
+            "/level"
+          ],
+          "note": "Authored VoiceSynth parameter."
+        }
+      },
+      "generated_fields": [],
+      "outside_static_keys": []
     },
     "waveshaper": {
       "disposition": "retained",

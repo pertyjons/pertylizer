@@ -227,6 +227,71 @@ pub(super) fn node_definition(
         NodeDefinition::DriftGenerator(definition) => {
             NodeDefinition::DriftGenerator(definition.copy_authoring())
         }
+        NodeDefinition::BeatDetector(definition) => {
+            NodeDefinition::BeatDetector(definition.copy_authoring())
+        }
+        NodeDefinition::ChaoticOsc(definition) => {
+            NodeDefinition::ChaoticOsc(definition.copy_authoring())
+        }
+        NodeDefinition::Convolver(definition) => {
+            NodeDefinition::Convolver(definition.copy_authoring())
+        }
+        NodeDefinition::Euclidean(definition) => {
+            NodeDefinition::Euclidean(definition.copy_authoring())
+        }
+        NodeDefinition::Fof(definition) => NodeDefinition::Fof(definition.copy_authoring()),
+        NodeDefinition::Fooglers(definition) => {
+            NodeDefinition::Fooglers(definition.copy_authoring())
+        }
+        NodeDefinition::FractalOsc(definition) => {
+            NodeDefinition::FractalOsc(definition.copy_authoring())
+        }
+        NodeDefinition::GranularOsc(definition) => {
+            NodeDefinition::GranularOsc(definition.copy_authoring())
+        }
+        NodeDefinition::KeyboardPanner(definition) => {
+            NodeDefinition::KeyboardPanner(definition.copy_authoring())
+        }
+        NodeDefinition::KineticModulator(definition) => {
+            NodeDefinition::KineticModulator(definition.copy_authoring())
+        }
+        NodeDefinition::LaSynth(definition) => NodeDefinition::LaSynth(definition.copy_authoring()),
+        NodeDefinition::MathOscillator(definition) => {
+            NodeDefinition::MathOscillator(definition.copy_authoring())
+        }
+        NodeDefinition::PadSynth(definition) => {
+            NodeDefinition::PadSynth(definition.copy_authoring())
+        }
+        NodeDefinition::PhaseVocoder(definition) => {
+            NodeDefinition::PhaseVocoder(definition.copy_authoring())
+        }
+        NodeDefinition::PitchTracker(definition) => {
+            NodeDefinition::PitchTracker(definition.copy_authoring())
+        }
+        NodeDefinition::RandomGates(definition) => {
+            NodeDefinition::RandomGates(definition.copy_authoring())
+        }
+        NodeDefinition::SidOscillator(definition) => {
+            NodeDefinition::SidOscillator(definition.copy_authoring())
+        }
+        NodeDefinition::SpatialPanner(definition) => {
+            NodeDefinition::SpatialPanner(definition.copy_authoring())
+        }
+        NodeDefinition::SpectralBlur(definition) => {
+            NodeDefinition::SpectralBlur(definition.copy_authoring())
+        }
+        NodeDefinition::TuringMachine(definition) => {
+            NodeDefinition::TuringMachine(definition.copy_authoring())
+        }
+        NodeDefinition::VectorMixer(definition) => {
+            NodeDefinition::VectorMixer(definition.copy_authoring())
+        }
+        NodeDefinition::VocalTract(definition) => {
+            NodeDefinition::VocalTract(definition.copy_authoring())
+        }
+        NodeDefinition::VoiceSynth(definition) => {
+            NodeDefinition::VoiceSynth(definition.copy_authoring())
+        }
         NodeDefinition::MidSide(definition) => NodeDefinition::MidSide(definition.copy_authoring()),
         NodeDefinition::TiltEq(definition) => NodeDefinition::TiltEq(definition.copy_authoring()),
         NodeDefinition::Distortion(definition) => {

@@ -75,6 +75,57 @@ fn emit(f: &Fixture, native: &ProjectDocument, trace: EffectChainTrace) -> Conve
     report.verify_candidate(native).unwrap();
     report
 }
+
+#[test]
+fn spectral_normalizations_name_the_retained_master_and_return_fields() {
+    for (bus, kind) in [
+        (false, ModuleType::SpectralBlur),
+        (true, ModuleType::PhaseVocoder),
+    ] {
+        let mut raw = fx(&format!("{}-1", kind.prefix()), json!({}));
+        raw["type"] = json!(kind);
+        let mut data = input(json!([]));
+        let prefix = if bus {
+            data["song"]["return_busses"] = json!([{"id":7}]);
+            data["global"]["return_bus_effects"] = json!([{"id":7,"effects":[raw]}]);
+            "/global/return_bus_effects/0/effects/0"
+        } else {
+            data["global"]["master_effects"] = json!([raw]);
+            "/global/master_effects/0"
+        };
+        let mut fixture = Fixture::new(data, &[], if bus { &[7] } else { &[] });
+        let graph = if bus {
+            fixture.candidate.returns[0].effects.id
+        } else {
+            fixture.candidate.master.effects.id
+        };
+        let (parts, trace) = convert_effect_chain(
+            fixture.capture.primary().clone(),
+            &[JsonPointer::parse(prefix.into()).unwrap()],
+            graph,
+            &Catalogue::builtin().unwrap(),
+            &mut fixture.allocation,
+            limits(),
+        )
+        .unwrap();
+        if bus {
+            fixture.candidate.returns[0].effects = parts.graph;
+            fixture.candidate.returns[0].effect_order = parts.order;
+            fixture.candidate.editor.layouts.push(GraphLayout {
+                version: EditorLayoutVersion,
+                id: fixture.allocation.allocate().unwrap(),
+                scope: EditorLayoutScope::Graph { graph },
+                nodes: parts.positions,
+                groups: Vec::new(),
+                viewport: None,
+            });
+        } else {
+            install(&mut fixture, parts);
+        }
+        let report = emit(&fixture, &fixture.native(), trace);
+        assert!(report.entries().any(|entry|entry.path().as_str()==format!("{prefix}/type")&&matches!(entry.action(),ReportAction::Normalized{policy,destination:ReportDestination::SnapshotField{field},..}if policy.as_str().contains("retains_window_tails")&&field.as_str().ends_with("/definition"))));
+    }
+}
 #[test]
 fn global_chain_exact_lookup_retains_order_metadata_and_stale_prefix_with_explicit_ignored_parameters()
  {
@@ -326,8 +377,8 @@ fn both_versions_and_record_shapes_distinguish_invalid_types_from_unsupported_ef
             future["type"] = json!("FutureEffect");
             let mut voice = fx("osc-5", json!({}));
             voice["type"] = json!(ModuleType::Oscillator);
-            let mut unavailable = fx(&format!("{}-6", ModuleType::Convolver.prefix()), json!({}));
-            unavailable["type"] = json!(ModuleType::Convolver);
+            let mut convolver = fx(&format!("{}-6", ModuleType::Convolver.prefix()), json!({}));
+            convolver["type"] = json!(ModuleType::Convolver);
             assert!(
                 Catalogue::builtin()
                     .unwrap()
@@ -335,20 +386,13 @@ fn both_versions_and_record_shapes_distinguish_invalid_types_from_unsupported_ef
                         synth_project_v2::format::LegacyProjectVersion::V1_1,
                         ModuleType::Convolver
                     )
-                    .is_none()
+                    .is_some()
             );
-            let mut data = input(json!([
-                valid,
-                missing,
-                malformed,
-                future,
-                voice,
-                unavailable
-            ]));
+            let mut data = input(json!([valid, missing, malformed, future, voice, convolver]));
             data["version"] = json!(version);
             let mut f = Fixture::new(data, &[], &[]);
             let (parts, trace) = prepare(&mut f, 6);
-            assert_eq!(parts.order.len(), 1);
+            assert_eq!(parts.order.len(), 2);
             install(&mut f, parts);
             let native = f.native();
             let report = emit(&f, &native, trace);
@@ -357,7 +401,6 @@ fn both_versions_and_record_shapes_distinguish_invalid_types_from_unsupported_ef
                 (2, Omission::InvalidTopology),
                 (3, Omission::UnsupportedKind),
                 (4, Omission::UnsupportedKind),
-                (5, Omission::UnsupportedKind),
             ] {
                 let path = format!("/global/master_effects/{index}");
                 assert!(report.entries().any(|entry|entry.path().as_str()==path && matches!(entry.action(),ReportAction::Omitted{reason:actual} if std::mem::discriminant(actual)==std::mem::discriminant(&reason))));

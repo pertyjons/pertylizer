@@ -1734,7 +1734,7 @@ fn standalone_output_surface_guards_and_stereo_capabilities_are_source_bound() {
     }
 
     let node = |id: &str, kind: synth_core::ModuleType| serde_json::json!({"id":id,"type":kind,"position":[0,0]});
-    let source_only = format!("{}-1", synth_core::ModuleType::Fooglers.prefix());
+    let fooglers = format!("{}-1", synth_core::ModuleType::Fooglers.prefix());
     for (value, capability) in [
         (
             serde_json::json!({"modules":[node("out-1", synth_core::ModuleType::StereoOutput), node("out-01", synth_core::ModuleType::StereoOutput)],"connections":[]}),
@@ -1745,8 +1745,8 @@ fn standalone_output_surface_guards_and_stereo_capabilities_are_source_bound() {
             "v1_output_topology_repaired_rows",
         ),
         (
-            serde_json::json!({"modules":[node("amp-1", synth_core::ModuleType::Amplifier),node(&source_only, synth_core::ModuleType::Fooglers)],"connections":[{"from":["amp-1","out"],"to":[source_only,"in"]}]}),
-            "v1_selected_output_kind_source_only",
+            serde_json::json!({"modules":[node("amp-1", synth_core::ModuleType::Amplifier),node(&fooglers, synth_core::ModuleType::Fooglers)],"connections":[{"from":["amp-1","out"],"to":[fooglers,"in"]}]}),
+            "fooglers",
         ),
     ] {
         let source = metadata_source(&value.to_string(), StandaloneSourceKind::Patch);
@@ -1764,6 +1764,23 @@ fn standalone_output_surface_guards_and_stereo_capabilities_are_source_bound() {
         let PresetContent::Instrument(instrument) = &preset.body().content else {
             panic!("instrument");
         };
+        if capability == "fooglers" {
+            let output = instrument.patch.graph.output.as_ref().unwrap();
+            assert_eq!(output.port.as_str(), "out");
+            assert!(
+                instrument
+                    .patch
+                    .graph
+                    .nodes
+                    .iter()
+                    .any(|node| node.id == output.node
+                        && matches!(
+                            node.definition,
+                            synth_project_v2::graph::NodeDefinition::Fooglers(_)
+                        ))
+            );
+            continue;
+        }
         if capability != "v1_output_topology_repaired_rows" {
             assert!(instrument.patch.graph.output.is_none());
         }

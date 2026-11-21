@@ -13,7 +13,7 @@ fn decode(kind: &str, body: Value) -> Result<NodeDefinition, serde_json::Error> 
 #[test]
 fn every_shape_round_trips_and_refuses_each_missing_or_unknown_field() {
     let cases = configurations::cases();
-    assert_eq!(cases.len(), 46);
+    assert_eq!(cases.len(), 69);
     for (kind, body) in cases {
         let definition = decode(kind, body.clone()).unwrap();
         let encoded = serde_json::to_vec(&definition).unwrap();
@@ -107,6 +107,59 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::DriftGenerator(fx) => {
                 assert_eq!(fx.depth.as_normalized().as_f32(), 0.5_f32)
             }
+            NodeDefinition::BeatDetector(v) => {
+                assert_eq!(v.sensitivity.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::ChaoticOsc(v) => assert_eq!(v.chaos.as_normalized().as_f32(), 0.5_f32),
+            NodeDefinition::Convolver(v) => {
+                assert_eq!(v.mix.as_normalized().as_f32(), 0.3_f32)
+            }
+            NodeDefinition::Euclidean(v) => assert_eq!(v.swing.as_normalized().as_f32(), 0.0_f32),
+            NodeDefinition::Fof(v) => assert_eq!(v.vowel.as_normalized().as_f32(), 0.0_f32),
+            NodeDefinition::Fooglers(v) => {
+                assert_eq!(v.damping.as_normalized().as_f32(), 0.3_f32)
+            }
+            NodeDefinition::FractalOsc(v) => {
+                assert_eq!(v.roughness.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::GranularOsc(v) => {
+                assert_eq!(v.density.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::KeyboardPanner(v) => {
+                assert_eq!(v.spread.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::KineticModulator(v) => {
+                assert_eq!(v.overshoot.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::LaSynth(v) => {
+                assert_eq!(v.attack_type.as_normalized().as_f32(), 0.0_f32)
+            }
+            NodeDefinition::MathOscillator(v) => {
+                assert_eq!(v.param_a.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::PadSynth(v) => {
+                assert_eq!(v.bandwidth.as_normalized().as_f32(), 0.4_f32)
+            }
+            NodeDefinition::PhaseVocoder(v) => assert_eq!(v.mix.as_normalized().as_f32(), 1.0_f32),
+            NodeDefinition::PitchTracker(v) => {
+                assert_eq!(v.sensitivity.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::RandomGates(v) => {
+                assert_eq!(v.density.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::SidOscillator(v) => assert_eq!(v.level.as_gain().as_f32(), 1.0_f32),
+            NodeDefinition::SpatialPanner(v) => {
+                assert_eq!(v.diffusion.as_normalized().as_f32(), 0.3_f32)
+            }
+            NodeDefinition::SpectralBlur(v) => {
+                assert_eq!(v.blur_time.as_normalized().as_f32(), 0.7_f32)
+            }
+            NodeDefinition::TuringMachine(v) => {
+                assert_eq!(v.mutation.as_normalized().as_f32(), 0.5_f32)
+            }
+            NodeDefinition::VectorMixer(v) => assert_eq!(v.x.as_bipolar().as_f32(), 0.0_f32),
+            NodeDefinition::VocalTract(v) => assert_eq!(v.tongue.as_normalized().as_f32(), 0.5_f32),
+            NodeDefinition::VoiceSynth(v) => assert_eq!(v.vowel.as_normalized().as_f32(), 0.0_f32),
             NodeDefinition::MidSide(fx) => assert_eq!(fx.side_gain.as_decibels().as_f32(), 2.0),
             NodeDefinition::TiltEq(eq) => assert_eq!(eq.center_freq.as_hertz().as_f32(), 1234.5),
             NodeDefinition::Distortion(d) => assert_eq!(d.bit_depth.as_f32(), 12.75),

@@ -46,7 +46,20 @@ pub(super) fn lower_graph_original(
         NativeBindings::prepare(BindingEntries::new(nodes.len()), "simple node kinds")?;
     let mut gate = None;
     for node in &nodes {
-        let kind = simple_kind(node)?;
+        let kind = simple_kind(node)?
+            .map(|mut k| {
+                if let IrNodeKind::Euclidean { settings } = &mut k {
+                    settings.tempo = clock_tempo(&data.transport, node.id)?;
+                }
+                if let IrNodeKind::RandomGates { settings } = &mut k {
+                    settings.tempo = clock_tempo(&data.transport, node.id)?;
+                }
+                if let IrNodeKind::TuringMachine { settings } = &mut k {
+                    settings.tempo = clock_tempo(&data.transport, node.id)?;
+                }
+                Ok::<_, Fault>(k)
+            })
+            .transpose()?;
         if matches!(kind, Some(IrNodeKind::Envelope { .. })) && gate.replace(node.id).is_some() {
             return Err(unsupported(graph.id, "multiple playable targets"));
         }
@@ -121,14 +134,13 @@ pub(super) fn lower_graph_original(
         .iter()
         .filter(|edge| active.contains(&edge.from.node) && active.contains(&edge.to.node))
     {
-        if edge.from.port.as_str() != "out" {
-            return Err(unsupported(edge.id, "source port"));
-        }
         let source = graph
             .nodes
             .iter()
             .find(|node| node.id == edge.from.node)
             .ok_or_else(|| unsupported(edge.id, "source"))?;
+        let outlet = authored_outlet(&source.definition, edge.from.port.as_str())
+            .ok_or_else(|| unsupported(edge.id, "source port"))?;
         let target = graph
             .nodes
             .iter()
@@ -146,6 +158,13 @@ pub(super) fn lower_graph_original(
             source.definition,
             NodeDefinition::Envelope(_)
                 | NodeDefinition::EnvelopeFollower(_)
+                | NodeDefinition::Euclidean(_)
+                | NodeDefinition::RandomGates(_)
+                | NodeDefinition::TuringMachine(_)
+                | NodeDefinition::BeatDetector(_)
+                | NodeDefinition::PitchTracker(_)
+                | NodeDefinition::ChaoticOsc(_)
+                | NodeDefinition::KineticModulator(_)
                 | NodeDefinition::DriftGenerator(_)
         ) {
             SignalDomain::Control
@@ -157,7 +176,9 @@ pub(super) fn lower_graph_original(
                 synth_engine_v2::node::AMPLIFIER_CONTROL
             }
             (
-                NodeDefinition::SubOscillator(_) | NodeDefinition::AmFormant(_),
+                NodeDefinition::PadSynth(_)
+                | NodeDefinition::SubOscillator(_)
+                | NodeDefinition::AmFormant(_),
                 "pitch_cv",
                 SignalDomain::Control,
             ) => PortId::new(0),
@@ -188,12 +209,72 @@ pub(super) fn lower_graph_original(
                 SignalDomain::Audio,
             ) => PortId::new(0),
             (NodeDefinition::RingMod(_), "freq_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::VectorMixer(_), "in_a", SignalDomain::Audio) => PortId::new(0),
+            (NodeDefinition::VectorMixer(_), "in_b", SignalDomain::Audio) => PortId::new(1),
+            (NodeDefinition::VectorMixer(_), "in_c", SignalDomain::Audio) => PortId::new(2),
+            (NodeDefinition::VectorMixer(_), "in_d", SignalDomain::Audio) => PortId::new(3),
+            (NodeDefinition::VectorMixer(_), "x_cv", SignalDomain::Control) => PortId::new(4),
+            (NodeDefinition::VectorMixer(_), "y_cv", SignalDomain::Control) => PortId::new(5),
             (NodeDefinition::LadderFilter(_), "cutoff_cv", SignalDomain::Control) => PortId::new(1),
+            (
+                NodeDefinition::Fooglers(_) | NodeDefinition::LaSynth(_),
+                "in",
+                SignalDomain::Audio,
+            ) => PortId::FIRST,
+            (NodeDefinition::KineticModulator(_), "trigger", SignalDomain::Control) => {
+                PortId::FIRST
+            }
+            (NodeDefinition::KineticModulator(_), "duration_cv", SignalDomain::Control) => {
+                PortId::new(1)
+            }
+            (NodeDefinition::ChaoticOsc(_), "reset", SignalDomain::Control) => PortId::FIRST,
+            (NodeDefinition::ChaoticOsc(_), "rate_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::MathOscillator(_), "fm", SignalDomain::Control) => PortId::FIRST,
+            (NodeDefinition::MathOscillator(_), "param_a", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::MathOscillator(_), "param_b", SignalDomain::Control) => PortId::new(2),
+            (
+                NodeDefinition::BeatDetector(_) | NodeDefinition::PitchTracker(_),
+                "in",
+                SignalDomain::Audio,
+            ) => PortId::FIRST,
+            (NodeDefinition::KeyboardPanner(_), "in", SignalDomain::Audio) => PortId::FIRST,
+            (NodeDefinition::FractalOsc(_), "freq_cv", SignalDomain::Control) => PortId::FIRST,
+            (
+                NodeDefinition::Euclidean(_)
+                | NodeDefinition::RandomGates(_)
+                | NodeDefinition::TuringMachine(_),
+                "clock",
+                SignalDomain::Control,
+            ) => PortId::FIRST,
+            (NodeDefinition::GranularOsc(_), "pitch_cv", SignalDomain::Control) => PortId::FIRST,
+            (NodeDefinition::GranularOsc(_), "pos_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::GranularOsc(_), "density_cv", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::VocalTract(_), "tongue_cv", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::VocalTract(_), "lips_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::VocalTract(_), "nasality_cv", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::SpatialPanner(_), "in", SignalDomain::Audio) => PortId::new(0),
+            (NodeDefinition::SpatialPanner(_), "x_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::SpatialPanner(_), "y_cv", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::SpatialPanner(_), "z_cv", SignalDomain::Control) => PortId::new(3),
+            (NodeDefinition::SpatialPanner(_), "distance_cv", SignalDomain::Control) => {
+                PortId::new(4)
+            }
+            (NodeDefinition::Fof(_), "pitch_cv", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::Fof(_), "vowel_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::Fof(_), "breath_cv", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::VoiceSynth(_), "pitch_cv", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::VoiceSynth(_), "vowel_cv", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::VoiceSynth(_), "breath_cv", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::SidOscillator(_), "fm", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::SidOscillator(_), "pwm", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::SidOscillator(_), "sync", SignalDomain::Audio) => PortId::new(2),
+            (NodeDefinition::SidOscillator(_), "ring", SignalDomain::Audio) => PortId::new(3),
+            (NodeDefinition::SidOscillator(_), "test", SignalDomain::Control) => PortId::new(4),
             (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
             _ => return Err(unsupported(edge.id, "target port/domain")),
         };
         builder = builder.connect(
-            (core(edge.from.node)?, PortId::FIRST),
+            (core(edge.from.node)?, outlet),
             (core(edge.to.node)?, port),
             domain,
         );
@@ -220,6 +301,12 @@ pub(super) fn lower_graph_original(
         return Err(unsupported(graph.id, "control output is not audio"));
     }
     let mut previous = core(endpoint.node)?;
+    let mut previous_port = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == endpoint.node)
+        .and_then(|n| authored_outlet(&n.definition, endpoint.port.as_str()))
+        .ok_or_else(|| unsupported(graph.id, "output port"))?;
     let gate_address = core(gate)?;
     let mut derived = NativeBindings::prepare(binding_quote.derived, "derived node bindings")?;
     let patch_owner = checked(LogicalPatchIdentity::new(ns, instance.patch.id.as_u64()))?;
@@ -335,7 +422,7 @@ pub(super) fn lower_graph_original(
             .ok_or(Fault::Overflow("derived node address"))?;
         let identity = checked(DerivedNodeIdentity::new(role))?;
         builder = builder.derived_node(id, identity, kind, scope).connect(
-            (previous, PortId::FIRST),
+            (previous, previous_port),
             (id, PortId::FIRST),
             SignalDomain::Audio,
         );
@@ -343,6 +430,7 @@ pub(super) fn lower_graph_original(
             return Err(unsupported(instance.id, "duplicate derived identity"));
         }
         previous = id;
+        previous_port = PortId::FIRST;
     }
     let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
     let ir = ir_storage::checked_ir(

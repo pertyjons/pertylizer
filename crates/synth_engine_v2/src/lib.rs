@@ -101,6 +101,7 @@ pub mod script;
 // owns is unreachable — which is exactly what ADR-0053 clause 5's boundary is for. The code
 // stays compiled rather than gated wholesale, because gating the module spread `cfg` through
 // the scheduler and the stream to re-express one thing the constructors already say.
+mod convolution;
 #[cfg_attr(
     not(feature = "simulated-ingress"),
     allow(
@@ -126,6 +127,7 @@ pub mod report;
 pub mod sample;
 pub mod schedule;
 pub mod session;
+mod spectral;
 pub mod stream;
 pub mod tempo;
 pub mod time;

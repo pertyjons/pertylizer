@@ -130,6 +130,7 @@ fn live_plan(song: &synth_sequencer::Song) -> (CompiledPlan, NodeId) {
         &connections,
         &[],
         InstrumentStages {
+            rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
             velocity: None,
             track: None,
             channel: None,

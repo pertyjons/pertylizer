@@ -39,6 +39,7 @@ fn run_with(
     // kernel reads its quantum-rate control per frame from here (`SOUND-INV-024`).
     let ramps = [amplitude_of(prepared); crate::time::QUANTUM_FRAMES as usize];
     let mut io = NodeIo {
+        auxiliary: [None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: crate::quantities::ChannelLayout::Mono,
@@ -86,6 +87,7 @@ fn impulse_visits_every_mapped_frame_including_multiple_turns_inside_a_quantum()
                         &prepared,
                         &mut state,
                         &mut NodeIo {
+                            auxiliary: [None, None],
                             sampler_maps: Default::default(),
                             out: &mut out,
                             channels: crate::quantities::ChannelLayout::Mono,
@@ -136,6 +138,7 @@ fn impulse_is_silent_on_a_held_quantum_even_at_its_own_position() {
             &prepared,
             &mut state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut out,
                 channels: crate::quantities::ChannelLayout::Mono,
@@ -534,6 +537,7 @@ fn the_widening_writes_every_channel_of_every_frame() {
         let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
         inputs[0] = InputBuffer::Patched(&source);
         let mut io = NodeIo {
+            auxiliary: [None, None],
             sampler_maps: Default::default(),
             out: &mut out,
             channels: layout,
@@ -859,6 +863,7 @@ fn a_latency_reset_invalidates_history_without_clearing_the_line() {
             &prepared,
             &mut state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut out,
                 channels: crate::quantities::ChannelLayout::Mono,
@@ -900,6 +905,7 @@ fn a_latency_keeps_stereo_order_in_place_and_resets_at_the_positioned_sample() {
         &prepared,
         &mut state,
         &mut NodeIo {
+            auxiliary: [None, None],
             sampler_maps: Default::default(),
             out: &mut out,
             channels: crate::quantities::ChannelLayout::Stereo,
@@ -960,6 +966,7 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
                         &prepared,
                         &mut state,
                         &mut NodeIo {
+                            auxiliary: [None, None],
                             sampler_maps: Default::default(),
                             out: &mut output,
                             channels: layout,

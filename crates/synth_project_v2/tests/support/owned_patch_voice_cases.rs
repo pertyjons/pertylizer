@@ -18,7 +18,15 @@ fn check(kind: ModuleType, params: serde_json::Value) {
     let decl = json!({"id":id,"type":kind,"position":{"x":0.0,"y":0.0},"parameters":params});
     let control = matches!(
         kind,
-        ModuleType::DriftGenerator | ModuleType::EnvelopeFollower
+        ModuleType::Euclidean
+            | ModuleType::RandomGates
+            | ModuleType::TuringMachine
+            | ModuleType::BeatDetector
+            | ModuleType::PitchTracker
+            | ModuleType::ChaoticOsc
+            | ModuleType::DriftGenerator
+            | ModuleType::KineticModulator
+            | ModuleType::EnvelopeFollower
     );
     if control {
         source.modules.as_array_mut().unwrap().extend([
@@ -27,10 +35,13 @@ fn check(kind: ModuleType, params: serde_json::Value) {
         ]);
         source.connections[3]["to"] = json!(["amp-2", "in"]);
         source.connections.as_array_mut().unwrap().extend([
-            json!({"from":[id,"out"],"to":["amp-2","cv"]}),
+            json!({"from":[id,match kind {ModuleType::Euclidean=>"accent",ModuleType::RandomGates=>"cv",ModuleType::TuringMachine=>"pitch",ModuleType::ChaoticOsc=>"out_y",ModuleType::BeatDetector|ModuleType::PitchTracker=>"gate",_=>"out"}],"to":["amp-2","cv"]}),
             json!({"from":["amp-2","out"],"to":["out-1","in"]}),
         ]);
-        if kind == ModuleType::EnvelopeFollower {
+        if matches!(
+            kind,
+            ModuleType::EnvelopeFollower | ModuleType::BeatDetector | ModuleType::PitchTracker
+        ) {
             source
                 .connections
                 .as_array_mut()
@@ -39,7 +50,15 @@ fn check(kind: ModuleType, params: serde_json::Value) {
         }
     } else if matches!(
         kind,
-        ModuleType::SubOscillator
+        ModuleType::SidOscillator
+            | ModuleType::VoiceSynth
+            | ModuleType::Fof
+            | ModuleType::VocalTract
+            | ModuleType::GranularOsc
+            | ModuleType::FractalOsc
+            | ModuleType::MathOscillator
+            | ModuleType::PadSynth
+            | ModuleType::SubOscillator
             | ModuleType::AmFormant
             | ModuleType::AdditiveOsc
             | ModuleType::MechanicalNoise
@@ -52,14 +71,41 @@ fn check(kind: ModuleType, params: serde_json::Value) {
                 .push(json!({"from":["env-1","out"],"to":[id,"trigger"]}));
         }
         source.modules[0] = decl;
-        source.connections[0]["from"] = json!([id, "out"]);
+        source.connections[0]["from"] = json!([
+            id,
+            if kind == ModuleType::FractalOsc {
+                "out_r"
+            } else {
+                "out"
+            }
+        ]);
     } else {
         source.modules[3] = decl;
-        source.connections[0]["to"] = json!([id, "in"]);
-        source.connections[1]["from"] = json!([id, "out"]);
+        source.connections[0]["to"] = json!([
+            id,
+            if kind == ModuleType::VectorMixer {
+                "in_a"
+            } else {
+                "in"
+            }
+        ]);
+        source.connections[1]["from"] = json!([
+            id,
+            if matches!(kind, ModuleType::KeyboardPanner | ModuleType::SpatialPanner) {
+                "out_r"
+            } else {
+                "out"
+            }
+        ]);
     }
     let mut snapshot = captured_dsp_source(&source);
-    if kind == ModuleType::DriftGenerator {
+    if matches!(
+        kind,
+        ModuleType::DriftGenerator
+            | ModuleType::Euclidean
+            | ModuleType::RandomGates
+            | ModuleType::TuringMachine
+    ) {
         // Keep the oscillator audible through the first drift period.
         let mut data = snapshot.document().candidate();
         data.patterns[0].notes[0].duration = Some(TickSpan::new(960));
@@ -125,6 +171,9 @@ fn check_at_rate(
                         kernels::MECHANICAL_NOISE
                     }
                     (ModuleType::RingMod, PreparedNode::RingMod { .. }) => kernels::RING_MOD,
+                    (ModuleType::VectorMixer, PreparedNode::VectorMixer { .. }) => {
+                        kernels::VECTOR_MIXER
+                    }
                     (ModuleType::LadderFilter, PreparedNode::LadderFilter { .. }) => {
                         kernels::LADDER_FILTER
                     }
@@ -133,6 +182,53 @@ fn check_at_rate(
                     }
                     (ModuleType::BodyResonance, PreparedNode::BodyResonance { .. }) => {
                         kernels::BODY_RESONANCE
+                    }
+                    (ModuleType::KineticModulator, PreparedNode::KineticModulator { .. }) => {
+                        kernels::KINETIC_MODULATOR
+                    }
+                    (ModuleType::Fooglers, PreparedNode::Fooglers { .. }) => kernels::FOOGLERS,
+                    (ModuleType::LaSynth, PreparedNode::LaSynth { .. }) => kernels::LA_SYNTH,
+                    (ModuleType::PadSynth, PreparedNode::PadSynth { .. }) => kernels::PAD_SYNTH,
+                    (ModuleType::ChaoticOsc, PreparedNode::ChaoticOsc { .. }) => {
+                        kernels::CHAOTIC_OSC
+                    }
+                    (ModuleType::MathOscillator, PreparedNode::MathOscillator { .. }) => {
+                        kernels::MATH_OSCILLATOR
+                    }
+                    (ModuleType::BeatDetector, PreparedNode::BeatDetector { .. }) => {
+                        kernels::BEAT_DETECTOR
+                    }
+                    (ModuleType::PitchTracker, PreparedNode::PitchTracker { .. }) => {
+                        kernels::PITCH_TRACKER
+                    }
+                    (ModuleType::KeyboardPanner, PreparedNode::KeyboardPanner { .. }) => {
+                        kernels::KEYBOARD_PANNER
+                    }
+                    (ModuleType::FractalOsc, PreparedNode::FractalOsc { .. }) => {
+                        kernels::FRACTAL_OSC
+                    }
+                    (ModuleType::Euclidean, PreparedNode::Euclidean { .. }) => kernels::EUCLIDEAN,
+                    (ModuleType::RandomGates, PreparedNode::RandomGates { .. }) => {
+                        kernels::RANDOM_GATES
+                    }
+                    (ModuleType::TuringMachine, PreparedNode::TuringMachine { .. }) => {
+                        kernels::TURING_MACHINE
+                    }
+                    (ModuleType::GranularOsc, PreparedNode::GranularOsc { .. }) => {
+                        kernels::GRANULAR_OSC
+                    }
+                    (ModuleType::VocalTract, PreparedNode::VocalTract { .. }) => {
+                        kernels::VOCAL_TRACT
+                    }
+                    (ModuleType::SpatialPanner, PreparedNode::SpatialPanner { .. }) => {
+                        kernels::SPATIAL_PANNER
+                    }
+                    (ModuleType::Fof, PreparedNode::Fof { .. }) => kernels::FOF,
+                    (ModuleType::VoiceSynth, PreparedNode::VoiceSynth { .. }) => {
+                        kernels::VOICE_SYNTH
+                    }
+                    (ModuleType::SidOscillator, PreparedNode::SidOscillator { .. }) => {
+                        kernels::SID_OSCILLATOR
                     }
                     (ModuleType::EnvelopeFollower, PreparedNode::EnvelopeFollower { .. }) => {
                         kernels::ENVELOPE_FOLLOWER
@@ -169,6 +265,7 @@ fn check_at_rate(
             .unwrap();
         let expected = match target.control {
             // This retained fixture has one octave per key, anchored at A4.
+            kernels::KEYBOARD_KEY => 57.0 / 127.0,
             kernels::SAMPLER_PITCH => 440.0 / 4096.0,
             kernels::SAMPLER_VELOCITY => 0.25,
             kernels::SAMPLER_TRIGGER => 1.0,
@@ -183,7 +280,19 @@ fn check_at_rate(
         }
     }
     match kind {
-        ModuleType::SubOscillator
+        ModuleType::KeyboardPanner => assert!(bound.contains(&kernels::KEYBOARD_KEY)),
+        ModuleType::FractalOsc => {
+            assert!(bound.contains(&kernels::SAMPLER_PITCH))
+        }
+        ModuleType::ChaoticOsc => assert!(bound.is_empty()),
+        ModuleType::SidOscillator
+        | ModuleType::VoiceSynth
+        | ModuleType::Fof
+        | ModuleType::VocalTract
+        | ModuleType::GranularOsc
+        | ModuleType::MathOscillator
+        | ModuleType::PadSynth
+        | ModuleType::SubOscillator
         | ModuleType::AdditiveOsc
         | ModuleType::AmFormant
         | ModuleType::RingMod => {
@@ -195,7 +304,13 @@ fn check_at_rate(
         ModuleType::MechanicalNoise => assert!(
             bound.contains(&kernels::SAMPLER_VELOCITY) && bound.contains(&kernels::SAMPLER_TRIGGER)
         ),
-        ModuleType::EnvelopeFollower => assert!(bound.contains(&kernels::SAMPLER_TRIGGER)),
+        ModuleType::Euclidean
+        | ModuleType::RandomGates
+        | ModuleType::TuringMachine
+        | ModuleType::KineticModulator
+        | ModuleType::Fooglers
+        | ModuleType::LaSynth
+        | ModuleType::EnvelopeFollower => assert!(bound.contains(&kernels::SAMPLER_TRIGGER)),
         _ => assert!(bound.is_empty()),
     }
     let mut legacy = loaded_voice(kind, params);
@@ -238,14 +353,44 @@ fn check_at_rate(
         .collect();
     let mut state = NodeState::initial(node);
     let mut history = vec![0.0; kernels::history_frames(node)];
+    assert!(synth_engine_v2::node::initialize_history(
+        node,
+        &mut history
+    ));
     let mut heard = false;
     let mut expected = std::collections::HashMap::from([(PortName::OUT, AudioBuffer::new(64))]);
+    let (primary, secondary_name) = match kind {
+        ModuleType::VoiceSynth | ModuleType::Fof => (PortName::OUT, Some(PortName::OUT_L)),
+        ModuleType::Euclidean => (PortName::GATE, Some(PortName::ACCENT)),
+        ModuleType::RandomGates => (PortName::GATE, Some(PortName::CV)),
+        ModuleType::TuringMachine => (PortName::PITCH, Some(PortName::GATE)),
+        ModuleType::ChaoticOsc => (PortName::OUT, Some(PortName::intern("out_y"))),
+        ModuleType::BeatDetector => (PortName::OUT, Some(PortName::GATE)),
+        ModuleType::SidOscillator => (PortName::OUT, Some(PortName::intern("msb"))),
+        ModuleType::PitchTracker => (PortName::PITCH_CV, Some(PortName::GATE)),
+        ModuleType::SpatialPanner | ModuleType::KeyboardPanner | ModuleType::FractalOsc => {
+            (PortName::OUT_L, Some(PortName::OUT_R))
+        }
+        _ => (PortName::OUT, None),
+    };
+    let third = matches!(kind, ModuleType::VoiceSynth | ModuleType::Fof).then_some(PortName::OUT_R);
+    if let Some(port) = third {
+        expected.insert(port, AudioBuffer::new(64));
+    }
+    expected.insert(primary, AudioBuffer::new(64));
+    if let Some(name) = secondary_name {
+        expected.insert(name, AudioBuffer::new(64));
+    }
     legacy.set_sample_rate(rate);
     let mut context = ProcessContext {
         sample_rate: rate,
         samples: SampleCount::new(64),
         ..Default::default()
     };
+    if matches!(kind, ModuleType::PadSynth | ModuleType::MathOscillator) {
+        context.samples = SampleCount::new(0);
+        legacy.process(InputPorts::new(&[]), &mut expected, &context);
+    }
     for block in 0..256 {
         // V1 starts the accumulated Formant Filter vowel from its base each block.
         let frames = if kind == ModuleType::FormantFilter && block >= 128 {
@@ -265,6 +410,7 @@ fn check_at_rate(
             legacy.note_on(note, velocity);
             for (control, value) in [
                 (kernels::SAMPLER_PITCH, note.to_frequency().as_f32()),
+                (kernels::KEYBOARD_KEY, f32::from(note.as_u8()) / 127.0),
                 (kernels::SAMPLER_VELOCITY, velocity.as_f32()),
                 (kernels::SAMPLER_TRIGGER, 1.0),
             ] {
@@ -282,10 +428,18 @@ fn check_at_rate(
                 ParameterValue::ZERO,
             ));
         }
-        let mut buffers = [AudioBuffer::new(64), AudioBuffer::new(64)];
+        let mut buffers: [AudioBuffer; 6] = std::array::from_fn(|_| AudioBuffer::new(64));
         for (port, buf) in buffers.iter_mut().enumerate() {
             for i in 0..64 {
                 buf[i] = (((block * 64 + i) as f32) * 0.013 + port as f32).sin() * 0.33;
+            }
+        }
+        if matches!(
+            kind,
+            ModuleType::Euclidean | ModuleType::RandomGates | ModuleType::TuringMachine
+        ) {
+            for i in 0..64 {
+                buffers[0][i] = if (block * 64 + i) % 127 < 3 { 1.0 } else { 0.0 };
             }
         }
         if kind == ModuleType::MechanicalNoise {
@@ -309,7 +463,10 @@ fn check_at_rate(
             inputs[i] = InputBuffer::Patched(buf.as_slice());
         }
         let mut out = vec![0.0; frames];
+        let mut secondary = vec![0.0; frames];
+        let mut tertiary = vec![0.0; frames];
         let mut io = NodeIo {
+            auxiliary: [Some(&mut secondary), Some(&mut tertiary)],
             out: &mut out,
             inputs,
             channels: ChannelLayout::Mono,
@@ -326,18 +483,46 @@ fn check_at_rate(
             0
         );
         for (i, sample) in out.iter().enumerate() {
-            let reference = expected[&PortName::OUT][i];
-            assert_eq!(
-                sample.to_bits(),
-                reference.to_bits(),
-                "{kind:?} block {block} frame {i}: {sample} vs {reference}"
-            );
+            if let Some(port) = third {
+                assert_eq!(
+                    tertiary[i], expected[&port][i],
+                    "{kind:?} right block {block} frame {i}"
+                );
+            }
+            if let Some(name) = secondary_name {
+                assert_eq!(
+                    secondary[i], expected[&name][i],
+                    "{kind:?} secondary block {block} sample {i}"
+                );
+            }
+            let reference = expected[&primary][i];
+            if matches!(kind, ModuleType::PadSynth | ModuleType::PitchTracker) {
+                assert!(
+                    (sample - reference).abs()
+                        < if kind == ModuleType::PitchTracker {
+                            0.002
+                        } else {
+                            0.00002
+                        },
+                    "{kind:?} {params:?} block {block} frame {i}: {sample} vs {reference}"
+                );
+            } else {
+                assert_eq!(
+                    sample.to_bits(),
+                    reference.to_bits(),
+                    "{kind:?} {params:?} block {block} frame {i}: {sample} vs {reference}"
+                );
+            }
             heard |= *sample != 0.0;
         }
     }
     // A stolen voice resets before the note controls at the same sample.
     let mut fresh = NodeState::initial(node);
     let mut zero_history = vec![0.0; history.len()];
+    assert!(synth_engine_v2::node::initialize_history(
+        node,
+        &mut zero_history
+    ));
     let mut warm_out = [0.0; 64];
     let mut fresh_out = [0.0; 47];
     for (test_state, test_history, output, offset) in [
@@ -365,6 +550,7 @@ fn check_at_rate(
             ));
         }
         let mut io = NodeIo {
+            auxiliary: [None, None],
             out: output,
             inputs: [InputBuffer::Patched(&[0.4; 64]); MAX_INPUTS],
             channels: ChannelLayout::Mono,
@@ -470,4 +656,153 @@ fn imported_drift_generator_matches_the_real_voice_module() {
         ModuleType::DriftGenerator,
         json!({"rate": 4.5, "depth": 0.85, "smoothness": 0.4}),
     );
+}
+
+#[test]
+fn imported_vector_mixer_matches_the_real_voice_module() {
+    check(ModuleType::VectorMixer, json!({"x":-0.32,"y":0.6}));
+}
+
+#[test]
+fn imported_fooglers_matches_the_real_voice_module() {
+    check(
+        ModuleType::Fooglers,
+        json!({"tap1":0.19,"tap2":0.83,"level":0.78,"feedback":0.9}),
+    );
+}
+#[test]
+fn imported_kinetic_modulator_matches_the_real_voice_module() {
+    for mode in ["one_shot", "loop", "ping_pong"] {
+        check(
+            ModuleType::KineticModulator,
+            json!({"curve":"cubic_out","duration":0.03,"loop_mode":mode,"overshoot":0.65}),
+        );
+    }
+}
+#[test]
+fn imported_la_synth_matches_the_real_voice_module() {
+    for transient in [0.1, 0.4, 0.6, 0.9] {
+        check(
+            ModuleType::LaSynth,
+            json!({"attack_type":transient,"attack_time":12.0,"x_fade_time":25.0,"brightness":0.85}),
+        );
+    }
+}
+
+#[test]
+fn imported_pad_synth_matches_the_real_voice_module() {
+    check(
+        ModuleType::PadSynth,
+        json!({"bandwidth":0.55,"tilt":0.41,"detune":0.25,"base_freq":198.5,"level":0.7}),
+    );
+}
+
+#[test]
+fn imported_chaotic_osc_routes_independent_attractor_axes() {
+    for system in ["lorenz", "rossler"] {
+        check(
+            ModuleType::ChaoticOsc,
+            json!({"system":system,"rate":10.0,"chaos":0.7,"depth":0.9}),
+        );
+    }
+}
+
+#[test]
+fn imported_math_oscillator_matches_all_algorithms() {
+    for algorithm in synth_core::MathAlgo::ALL {
+        check(
+            ModuleType::MathOscillator,
+            json!({"algorithm":algorithm.id(),"param_a":0.4,"param_b":0.7,"param_c":0.35}),
+        );
+    }
+}
+
+#[test]
+fn imported_detectors_and_panners_render_independent_ports() {
+    for (kind, params) in [
+        (ModuleType::BeatDetector, json!({"sensitivity":0.99})),
+        (
+            ModuleType::PitchTracker,
+            json!({"sensitivity":0.01,"min_freq":75.0,"max_freq":400.0}),
+        ),
+        (
+            ModuleType::KeyboardPanner,
+            json!({"spread":0.71,"curve":0.8}),
+        ),
+        (
+            ModuleType::FractalOsc,
+            json!({"spread":0.43,"dispersion":0.41}),
+        ),
+    ] {
+        check(kind, params);
+    }
+}
+
+#[test]
+fn imported_clocked_controls_match_both_v1_ports() {
+    for kind in [
+        ModuleType::Euclidean,
+        ModuleType::RandomGates,
+        ModuleType::TuringMachine,
+    ] {
+        check(
+            kind,
+            match kind {
+                ModuleType::Euclidean => json!({"pulses":16}),
+                ModuleType::RandomGates => json!({"density":1.0}),
+                _ => json!({}),
+            },
+        );
+    }
+}
+
+#[test]
+fn imported_granular_oscillator_matches_v1() {
+    check(
+        ModuleType::GranularOsc,
+        json!({"density":0.9,"position":0.28,"source":"saw","window":"hann","freeze":true,"pan_spread":0.7}),
+    );
+}
+
+#[test]
+fn imported_vocal_tract_matches_v1() {
+    check(
+        ModuleType::VocalTract,
+        json!({"nasality":0.65,"length":0.67,"breathiness":0.21}),
+    );
+}
+
+#[test]
+fn imported_spatial_panner_matches_v1() {
+    check(
+        ModuleType::SpatialPanner,
+        json!({"er_level":0.8,"x":0.7,"distance":0.6}),
+    );
+}
+
+#[test]
+fn imported_fof_matches_v1() {
+    check(
+        ModuleType::Fof,
+        json!({"unison_voices":0.2,"unison_spread":0.76,"vowel":0.31,"breathiness":0.14}),
+    );
+}
+
+#[test]
+fn imported_voice_synth_matches_v1() {
+    check(
+        ModuleType::VoiceSynth,
+        json!({"unison_voices":0.2,"unison_spread":0.76,"vowel":0.31,"breathiness":0.14}),
+    );
+}
+
+#[test]
+fn imported_sid_matches_v1() {
+    for params in [
+        json!({}),
+        json!({"triangle":true,"ring_mod":true,"hard_sync":true,"quality":"high"}),
+        json!({"noise":true,"seq_len":2,"seq_step_0":8,"seq_step_1":5,"seq_loop":true}),
+    ] {
+        check(ModuleType::SidOscillator, params);
+    }
 }

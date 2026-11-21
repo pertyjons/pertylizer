@@ -66,6 +66,7 @@ fn run(
     let mut ramps = vec![rate; Q];
     ramps.extend(std::iter::repeat_n(depth, Q));
     let mut io = NodeIo {
+        auxiliary: [None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,
@@ -164,6 +165,7 @@ fn the_rate_is_read_per_frame_from_the_ramps() {
     ramps.extend(std::iter::repeat_n(PERIOD_PER_QUANTUM, Q / 2));
     ramps.extend(std::iter::repeat_n(1.0, Q));
     let mut io = NodeIo {
+        auxiliary: [None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,

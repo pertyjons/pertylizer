@@ -617,6 +617,7 @@ fn stereo_insert_reset_at_a_sample_boundary_matches_real_v1_with_and_without_ali
                         ParameterValue::ZERO,
                     ); 2];
                     let mut io = NodeIo {
+                        auxiliary: [None, None],
                         out,
                         inputs,
                         channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1239,5 +1240,77 @@ fn fresh_project_channel_and_master_chains_match_actual_v1_and_keep_graph_roles_
             &render(&program, 16384),
             "retained fresh-open program",
         );
+    }
+}
+
+#[test]
+fn spectral_effects_render_converted_channel_and_master_inserts() {
+    for size in synth_core::FftSizeOption::ALL {
+        for (kind, params) in [
+            (
+                ModuleType::SpectralBlur,
+                json!({"fft_size":size.id(),"blur_time":0.4,"blur_freq":0.12,"mix":1.0}),
+            ),
+            (
+                ModuleType::PhaseVocoder,
+                json!({"fft_size":size.id(),"freeze":true,"mix":1.0}),
+            ),
+        ] {
+            let fx = effect(kind, 1, params);
+            for master_route in [false, true] {
+                let (channel, master) = if master_route {
+                    (vec![], vec![fx.clone()])
+                } else {
+                    (vec![fx.clone()], vec![])
+                };
+                let s = source(channel.clone(), master.clone());
+                let actual = audio(&s, MixPolicy::FloatHeadroom, 8192);
+                let expected = reference(&s, &channel, &master, MixPolicy::FloatHeadroom, 8192);
+                assert_eq!(actual.len(), expected.len());
+                assert!(
+                    actual.iter().any(|v| v.abs() > 1e-6),
+                    "{kind:?} {size:?} silent"
+                );
+                // Both windows emit identical samples until the first ring wrap.
+                // V2 also emits the overlapping tails that V1 discarded at that wrap.
+                assert!(actual.iter().all(|v| v.is_finite()));
+                for (index, (test, reference)) in actual
+                    .iter()
+                    .zip(&expected)
+                    .take(2 * (size.size() - 1))
+                    .enumerate()
+                {
+                    assert!(
+                        (test - reference).abs() < 0.0002,
+                        "{kind:?} {size:?} frame {index}: {test} vs {reference}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn converted_convolver_renders_wet_on_channel_and_master() {
+    let render_route = |master_route, mix| {
+        let fx = effect(
+            ModuleType::Convolver,
+            1,
+            json!({"ir_type":"room","decay":0.15,"mix":mix,"brightness":0.8}),
+        );
+        let (channel, master) = if master_route {
+            (vec![], vec![fx])
+        } else {
+            (vec![fx], vec![])
+        };
+        audio(&source(channel, master), MixPolicy::FloatHeadroom, 8192)
+    };
+    let dry = audio(&source(vec![], vec![]), MixPolicy::FloatHeadroom, 8192);
+    for master_route in [false, true] {
+        assert_eq!(render_route(master_route, 0.0), dry);
+        let wet = render_route(master_route, 1.0);
+        assert!(wet.iter().all(|v| v.is_finite()));
+        assert!(wet.iter().any(|v| v.abs() > 0.0001));
+        assert!(wet.iter().zip(&dry).any(|(w, d)| (w - d).abs() > 0.001));
     }
 }

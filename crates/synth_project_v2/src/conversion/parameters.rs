@@ -150,12 +150,20 @@ impl ModuleValues {
                 changes,
             });
         }
-        let effective = normalize(self.kind, parameter);
+        let mut effective = normalize(self.kind, parameter);
         let index = self
             .values
             .iter()
             .position(|value| value.same_kind(&effective))
             .ok_or(ParameterError::Unknown)?;
+        if let (
+            Param::Convolver(ConvolverParam::DecayTrim(old)),
+            Param::Convolver(ConvolverParam::DecayTrim(new)),
+        ) = (self.values[index], effective)
+            && (new.as_f32() - old.as_f32()).abs() <= 0.01
+        {
+            effective = self.values[index];
+        }
         if !effective.as_f32().is_finite() {
             return Err(ParameterError::Nonfinite);
         }
@@ -312,6 +320,101 @@ fn normalize(kind: ModuleType, parameter: Param) -> Param {
         Param::DriftGenerator(DriftGeneratorParam::Rate(value)) => Param::DriftGenerator(
             DriftGeneratorParam::Rate(synth_core::Hertz::new(value.as_f32().clamp(0.01, 5.0))),
         ),
+        Param::BeatDetector(BeatDetectorParam::FilterFreq(value)) => {
+            Param::BeatDetector(BeatDetectorParam::FilterFreq(synth_core::Hertz::new(
+                value.as_f32().clamp(20.0, 1000.0),
+            )))
+        }
+        Param::BeatDetector(BeatDetectorParam::HoldTime(value)) => {
+            Param::BeatDetector(BeatDetectorParam::HoldTime(synth_core::Milliseconds::new(
+                value.as_f32().clamp(1.0, 500.0),
+            )))
+        }
+        Param::ChaoticOsc(ChaoticOscParam::Rate(value)) => Param::ChaoticOsc(
+            ChaoticOscParam::Rate(synth_core::Hertz::new(value.as_f32().clamp(0.01, 20.0))),
+        ),
+        Param::Euclidean(EuclideanParam::Steps(value)) => Param::Euclidean(EuclideanParam::Steps(
+            synth_core::StepCount::new(value.as_u8().clamp(1, 32)),
+        )),
+        Param::Euclidean(EuclideanParam::Pulses(value)) => Param::Euclidean(
+            EuclideanParam::Pulses(synth_core::StepCount::new(value.as_u8().min(32))),
+        ),
+        Param::Euclidean(EuclideanParam::Rotation(value)) => Param::Euclidean(
+            EuclideanParam::Rotation(synth_core::StepCount::new(value.as_u8().min(31))),
+        ),
+        Param::Fooglers(FooglersParam::Tap1(value)) => Param::Fooglers(FooglersParam::Tap1(
+            synth_core::NormalizedValue::new(value.as_f32().clamp(0.01, 1.0)),
+        )),
+        Param::Fooglers(FooglersParam::Tap2(value)) => Param::Fooglers(FooglersParam::Tap2(
+            synth_core::NormalizedValue::new(value.as_f32().clamp(0.01, 1.0)),
+        )),
+        Param::Fooglers(FooglersParam::Feedback(value)) => {
+            Param::Fooglers(FooglersParam::Feedback(synth_core::NormalizedValue::new(
+                value.as_f32().clamp(0.0, 0.99),
+            )))
+        }
+        Param::FractalOsc(FractalOscParam::GlideTime(value)) => Param::FractalOsc(
+            FractalOscParam::GlideTime(synth_core::Seconds::new(value.as_f32().max(0.0))),
+        ),
+        Param::GranularOsc(GranularParam::GlideTime(value)) => Param::GranularOsc(
+            GranularParam::GlideTime(synth_core::Seconds::new(value.as_f32().max(0.0))),
+        ),
+        Param::Kinetic(KineticParam::Duration(value)) => Param::Kinetic(KineticParam::Duration(
+            synth_core::Seconds::new(value.as_f32().clamp(0.01, 10.0)),
+        )),
+        Param::LaSynth(LaSynthParam::AttackTime(value)) => {
+            Param::LaSynth(LaSynthParam::AttackTime(synth_core::Milliseconds::new(
+                value.as_f32().clamp(1.0, 200.0),
+            )))
+        }
+        Param::LaSynth(LaSynthParam::CrossfadeTime(value)) => {
+            Param::LaSynth(LaSynthParam::CrossfadeTime(synth_core::Milliseconds::new(
+                value.as_f32().clamp(1.0, 500.0),
+            )))
+        }
+        Param::MathOscillator(MathOscillatorParam::Frequency(value)) => {
+            Param::MathOscillator(MathOscillatorParam::Frequency(synth_core::Hertz::new(
+                value.as_f32().clamp(20.0, 20000.0),
+            )))
+        }
+        Param::MathOscillator(MathOscillatorParam::GlideTime(value)) => Param::MathOscillator(
+            MathOscillatorParam::GlideTime(synth_core::Seconds::new(value.as_f32().max(0.0))),
+        ),
+        Param::PitchTracker(PitchTrackerParam::MinFreq(value)) => Param::PitchTracker(
+            PitchTrackerParam::MinFreq(synth_core::Hertz::new(value.as_f32().clamp(20.0, 500.0))),
+        ),
+        Param::PitchTracker(PitchTrackerParam::MaxFreq(value)) => Param::PitchTracker(
+            PitchTrackerParam::MaxFreq(synth_core::Hertz::new(value.as_f32().clamp(200.0, 8000.0))),
+        ),
+        Param::SidOscillator(SidOscillatorParam::FreqReg(value)) => {
+            Param::SidOscillator(SidOscillatorParam::FreqReg(value.min(65535)))
+        }
+        Param::SidOscillator(SidOscillatorParam::PulseWidthReg(value)) => {
+            Param::SidOscillator(SidOscillatorParam::PulseWidthReg(value.min(4095)))
+        }
+        Param::SidOscillator(SidOscillatorParam::GlideTime(value)) => Param::SidOscillator(
+            SidOscillatorParam::GlideTime(synth_core::Seconds::new(value.as_f32().max(0.0))),
+        ),
+        Param::SidOscillator(SidOscillatorParam::SeqLength(value)) => {
+            Param::SidOscillator(SidOscillatorParam::SeqLength(value.min(16)))
+        }
+        Param::SidOscillator(SidOscillatorParam::SeqRate(value)) => {
+            Param::SidOscillator(SidOscillatorParam::SeqRate(value.clamp(1, 16)))
+        }
+        Param::SidOscillator(SidOscillatorParam::SeqStep(slot, value)) => {
+            Param::SidOscillator(SidOscillatorParam::SeqStep(slot, value & 15))
+        }
+        Param::SidOscillator(SidOscillatorParam::SeqFreqMask(value)) => {
+            Param::SidOscillator(SidOscillatorParam::SeqFreqMask(value.min(65535)))
+        }
+        Param::SidOscillator(SidOscillatorParam::SeqStepFreq(slot, value)) => {
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(slot, value.min(65535)))
+        }
+        Param::TuringMachine(TuringMachineParam::Length(value)) => {
+            Param::TuringMachine(TuringMachineParam::Length(synth_core::StepCount::new(
+                if value.as_u8() > 12 { 16 } else { 8 },
+            )))
+        }
         Param::MidSide(MidSideParam::MidGain(value)) => Param::MidSide(MidSideParam::MidGain(
             synth_core::Decibels::new(value.as_f32().clamp(-12.0, 12.0)),
         )),

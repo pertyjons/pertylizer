@@ -177,7 +177,7 @@ fn native_output_keeps_mono_meaning_while_both_channel_bindings_remain_inspectab
     );
 }
 #[test]
-fn source_cycle_selection_survives_native_filtering_and_does_not_recompute_a_sink() {
+fn source_cycle_selection_retains_the_last_sink_after_cycle_rejection() {
     let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
     let (fixture, parts) = build(
         json!([
@@ -208,7 +208,7 @@ fn source_cycle_selection_survives_native_filtering_and_does_not_recompute_a_sin
             .voice
             .edges
             .iter()
-            .any(|edge| edge.from.node == selected.node)
+            .any(|edge| edge.to.node == selected.node)
     );
     emit(
         &fixture,
@@ -217,40 +217,44 @@ fn source_cycle_selection_survives_native_filtering_and_does_not_recompute_a_sin
     );
 }
 #[test]
-fn source_only_and_ambiguous_selections_keep_native_absence_without_replacement() {
-    let source_only = format!("{}-1", ModuleType::Fooglers.prefix());
-    let cases = [
-        (
-            json!([
-                node("amp-1", ModuleType::Amplifier),
-                node(&source_only, ModuleType::Fooglers)
-            ]),
-            json!([edge("amp-1", &source_only)]),
-            OutputLoss::SourceOnlyKind,
-            "v1_selected_output_kind_source_only",
-        ),
-        (
-            json!([
-                node("out-1", ModuleType::StereoOutput),
-                node("out-01", ModuleType::StereoOutput),
-                node("out-5", ModuleType::StereoOutput)
-            ]),
-            json!([]),
-            OutputLoss::AmbiguousDeclaration,
-            "v1_selected_output_declaration_ambiguous",
-        ),
-    ];
-    for (nodes, edges, loss, capability) in cases {
-        let (fixture, parts) = build(nodes, edges);
-        let converted = binding(&fixture, &parts).unwrap();
-        assert_eq!(converted.mono(), &OutputEndpointBinding::Omitted(loss));
-        let instrument = instrument(&converted, &parts);
-        assert!(instrument.patch.graph.output.is_none());
-        let report = emit(&fixture, &converted, &native(&fixture, instrument)).to_string();
-        assert!(report.contains(capability));
-        assert!(report.contains("native_absence"));
-        assert!(!parts.voice.nodes.is_empty());
-    }
+fn fooglers_selected_output_keeps_its_native_endpoint() {
+    let id = format!("{}-1", ModuleType::Fooglers.prefix());
+    let (fixture, parts) = build(
+        json!([
+            node("amp-1", ModuleType::Amplifier),
+            node(&id, ModuleType::Fooglers)
+        ]),
+        json!([edge("amp-1", &id)]),
+    );
+    let converted = binding(&fixture, &parts).unwrap();
+    let endpoint = converted.mono().endpoint().unwrap();
+    assert_eq!(endpoint.node, key(&parts, &fixture, &id));
+    assert_eq!(endpoint.port.as_str(), "out");
+    let instrument = instrument(&converted, &parts);
+    assert_eq!(instrument.patch.graph.output.as_ref(), Some(endpoint));
+    emit(&fixture, &converted, &native(&fixture, instrument));
+}
+#[test]
+fn ambiguous_selection_keeps_native_absence_without_replacement() {
+    let (fixture, parts) = build(
+        json!([
+            node("out-1", ModuleType::StereoOutput),
+            node("out-01", ModuleType::StereoOutput),
+            node("out-5", ModuleType::StereoOutput)
+        ]),
+        json!([]),
+    );
+    let converted = binding(&fixture, &parts).unwrap();
+    assert_eq!(
+        converted.mono(),
+        &OutputEndpointBinding::Omitted(OutputLoss::AmbiguousDeclaration)
+    );
+    let instrument = instrument(&converted, &parts);
+    assert!(instrument.patch.graph.output.is_none());
+    let report = emit(&fixture, &converted, &native(&fixture, instrument)).to_string();
+    assert!(report.contains("v1_selected_output_declaration_ambiguous"));
+    assert!(report.contains("native_absence"));
+    assert!(!parts.voice.nodes.is_empty());
 }
 #[test]
 fn readable_source_topology_absence_has_no_selected_owner_omission_diagnostic() {

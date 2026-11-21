@@ -229,3 +229,48 @@ pub struct VocoderSettings {
     /// Mix control.
     pub mix: synth_core::NormalizedValue,
 }
+
+/// Authored PhaseVocoder settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhaseVocoderSettings {
+    /// Fft size.
+    pub fft_size: synth_core::FftSizeOption,
+    /// Mix.
+    pub mix: synth_core::NormalizedValue,
+    /// Freeze.
+    pub freeze: bool,
+    /// Pitch shift.
+    pub pitch_shift: synth_core::Semitones,
+}
+
+/// Authored SpectralBlur settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpectralBlurSettings {
+    /// Fft size.
+    pub fft_size: synth_core::FftSizeOption,
+    /// Mix.
+    pub mix: synth_core::NormalizedValue,
+    /// Freeze.
+    pub freeze: bool,
+    /// Blur time.
+    pub blur_time: synth_core::NormalizedValue,
+    /// Blur freq.
+    pub blur_freq: synth_core::NormalizedValue,
+}
+
+/// Authored partitioned convolution controls.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ConvolverSettings {
+    /// Ir type.
+    pub ir_type: synth_core::ImpulseResponse,
+    /// Mix.
+    pub mix: synth_core::NormalizedValue,
+    /// Pre delay.
+    pub pre_delay: synth_core::Milliseconds,
+    /// Decay.
+    pub decay: synth_core::DecayTrim,
+    /// Brightness.
+    pub brightness: synth_core::NormalizedValue,
+    /// Dynamic.
+    pub dynamic: synth_core::NormalizedValue,
+}

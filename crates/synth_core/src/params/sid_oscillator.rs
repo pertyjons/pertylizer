@@ -20,6 +20,48 @@ pub const SID_FREQ_REG_MAX: u32 = 0xFFFF;
 /// Maximum raw 12-bit SID pulse-width-register value.
 pub const SID_PW_REG_MAX: u32 = 0xFFF;
 
+/// A register value outside the SID chip or driver table's domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("SID register value outside its supported range")]
+pub struct SidRegisterRange;
+macro_rules! sid_register {
+    ($name:ident,$raw:ty,$wire:literal,$get:ident,$min:literal,$max:literal,$default:literal) => {
+        #[doc=concat!("Validated ",stringify!($name)," value.")]
+        #[must_use]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(try_from=$wire,into=$wire)]
+        pub struct $name($raw);
+        impl $name {
+            /// Power-on value used by a newly authored oscillator.
+            pub const DEFAULT: Self = Self($default);
+            pub const fn $get(self) -> $raw {
+                self.0
+            }
+        }
+        impl TryFrom<$raw> for $name {
+            type Error = SidRegisterRange;
+            fn try_from(value: $raw) -> Result<Self, Self::Error> {
+                if ($min..=$max).contains(&value) {
+                    Ok(Self(value))
+                } else {
+                    Err(SidRegisterRange)
+                }
+            }
+        }
+        impl From<$name> for $raw {
+            fn from(v: $name) -> Self {
+                v.0
+            }
+        }
+    };
+}
+sid_register!(SidFrequencyRegister, u32, "u32", as_u32, 0, 65535, 0);
+sid_register!(SidPulseWidthRegister, u32, "u32", as_u32, 0, 4095, 2048);
+sid_register!(SidSequenceLength, u8, "u8", as_u8, 0, 16, 0);
+sid_register!(SidSequenceRate, u8, "u8", as_u8, 1, 16, 1);
+sid_register!(SidWaveformMask, u8, "u8", as_u8, 0, 15, 0);
+sid_register!(SidFrequencyMask, u32, "u32", as_u32, 0, 65535, 0);
+
 /// Valid non-zero state of the SID oscillator's 23-bit noise LFSR.
 #[must_use]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

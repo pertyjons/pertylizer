@@ -168,6 +168,10 @@ pub enum LoweringReason {
     MonoOutputFold,
     /// Intentional current-quantum detector timing, replacing V1's previous-callback cache.
     SidechainTiming,
+    /// Native overlap-add retains the wrapped window tail and pitch processing wraps phase.
+    SpectralReconstruction,
+    /// Native random streams are identified by local voice ordinal.
+    RandomGateSequence,
     /// The module's type has no node kind in V2's registry.
     UnsupportedModuleType {
         /// The type the project authored.

@@ -1,0 +1,140 @@
+use super::*;
+use synth_core::{DecayTrim, Milliseconds, NormalizedValue};
+#[test]
+fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
+    for dynamic in [0.0, 1.0] {
+        for rate in [SampleRate::CD_QUALITY, SampleRate::DVD_QUALITY] {
+            let settings = ConvolverSettings {
+                ir_type: ImpulseResponse::Room,
+                decay: DecayTrim::new(0.15),
+                mix: NormalizedValue::MAX,
+                pre_delay: Milliseconds::new(0.0),
+                brightness: NormalizedValue::MAX,
+                dynamic: NormalizedValue::new(dynamic),
+            };
+            let layout = Layout::new(settings, rate);
+            let mut history = vec![0.0; 2 * layout.frames()];
+            assert!(initialize(settings, rate, layout, &mut history));
+            let mut state = State::default();
+            let mut audio = vec![0.0; 2 * (HALF * 6)];
+            audio[0] = 1.0;
+            audio[1] = -0.25;
+            assert_eq!(
+                allocation_counter::measure(|| {
+                    for chunk in audio.chunks_mut(128) {
+                        process(settings, layout, &mut state, &mut history, chunk);
+                    }
+                })
+                .count_total,
+                0
+            );
+            let mut seed = synth_core::NoiseState::DEFAULT;
+            for (index, frame) in audio.as_chunks::<2>().0.iter().enumerate() {
+                let expected = if let Some(i) = index.checked_sub(HALF - 1) {
+                    let t = i as f32 / rate.as_f32();
+                    let shape = if t < 0.05 {
+                        if ((t * rate.as_f32()) as u32).is_multiple_of(8) {
+                            1.5
+                        } else {
+                            0.3
+                        }
+                    } else {
+                        1.0
+                    };
+                    let medium = seed.next_bipolar() * (-5.0 * t).exp() * shape;
+                    let soft = medium * (0.7 * (-2.0 * i as f32 / rate.as_f32()).exp());
+                    let weight = if i < HALF {
+                        (1.0 / (HALF as f32).sqrt()) / 0.33
+                    } else {
+                        0.0
+                    };
+                    if dynamic > 0.0 {
+                        soft * (1.0 - weight) + medium * weight
+                    } else {
+                        medium
+                    }
+                } else {
+                    0.0
+                };
+                assert!(
+                    (frame[0] - expected).abs() < 0.00001,
+                    "{index}: {} vs {expected}",
+                    frame[0]
+                );
+                assert!((frame[1] + 0.25 * expected).abs() < 0.00001);
+            }
+        }
+    }
+}
+
+#[test]
+fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
+    let settings = ConvolverSettings {
+        ir_type: ImpulseResponse::Room,
+        decay: DecayTrim::new(0.1),
+        mix: NormalizedValue::MAX,
+        dynamic: NormalizedValue::MAX,
+        brightness: NormalizedValue::new(0.4),
+        pre_delay: Milliseconds::new(3.0),
+    };
+    let rate = SampleRate::DVD_QUALITY;
+    let layout = Layout::new(settings, rate);
+    let mut history = vec![0.0; 2 * layout.frames()];
+    assert!(initialize(settings, rate, layout, &mut history));
+    let mut fresh = history.clone();
+    let mut state = State::default();
+    let mut block = [0.8; 128];
+    for _ in 0..100 {
+        block.fill(0.8);
+        process(settings, layout, &mut state, &mut history, &mut block);
+    }
+    state = State::default();
+    let mut new_state = State::default();
+    for i in 0..120 {
+        block.fill(if i % 7 == 0 { 0.7 } else { -0.15 });
+        let mut expected = block;
+        process(settings, layout, &mut state, &mut history, &mut block);
+        process(settings, layout, &mut new_state, &mut fresh, &mut expected);
+        assert_eq!(block, expected);
+    }
+}
+
+#[test]
+#[ignore = "manual worst-case callback timing on the current machine"]
+fn hall_dynamic_quantum_timing() {
+    let settings = ConvolverSettings {
+        ir_type: ImpulseResponse::Hall,
+        decay: DecayTrim::FULL,
+        mix: NormalizedValue::MAX,
+        pre_delay: Milliseconds::new(0.0),
+        brightness: NormalizedValue::MAX,
+        dynamic: NormalizedValue::MAX,
+    };
+    let rate = SampleRate::DVD_QUALITY;
+    let layout = Layout::new(settings, rate);
+    let mut history = vec![0.0; 2 * layout.frames()];
+    assert!(initialize(settings, rate, layout, &mut history));
+    let mut state = State::default();
+    let mut durations = Vec::with_capacity(4096);
+    let mut frame = [0.0; 128];
+    for i in 0..6144 {
+        frame.fill(if i % 2 == 0 { 0.35 } else { -0.25 });
+        let start = std::time::Instant::now();
+        process(
+            settings,
+            layout,
+            &mut state,
+            &mut history,
+            std::hint::black_box(&mut frame),
+        );
+        let elapsed = start.elapsed();
+        if i >= 2048 {
+            durations.push(elapsed);
+        }
+    }
+    durations.sort();
+    eprintln!(
+        "Convolver Hall, dynamic, stereo 48 kHz, 64 frames: median {:?}, p99 {:?}, maximum {:?}",
+        durations[2048], durations[4055], durations[4095]
+    );
+}

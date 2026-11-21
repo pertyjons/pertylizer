@@ -2240,6 +2240,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         (
             "global_effect_chain",
             &[
+                "spectral_normalizations_name_the_retained_master_and_return_fields",
                 "global_chain_exact_lookup_retains_order_metadata_and_stale_prefix_with_explicit_ignored_parameters",
                 "all_canonical_identity_collisions_are_omitted_before_type_or_parameter_filtering",
                 "raw_count_and_record_bounds_and_repeated_paths_refuse_before_allocating",
@@ -2250,7 +2251,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "a_wrongly_scoped_chain_layout_is_rejected_before_a_report_can_be_created",
                 "active_global_wire_rejection_is_explicit_recovery_without_losing_a_valid_authored_value",
             ][..],
-            "test result: ok. 9 passed; 0 failed; 0 ignored",
+            "test result: ok. 10 passed; 0 failed; 0 ignored",
         ),
         (
             "project_global_effects",
@@ -2323,7 +2324,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "matrix_controls::a_factory_in_another_grid_never_fills_an_undeclared_local_matrix_endpoint",
                 "matrix_controls::modified_matrix_candidates_old_reports_and_exact_row_budgets_poison_completion",
                 "matrix_controls::both_envelope_follower_sources_retain_the_selected_native_signal",
-                "matrix_controls::source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_dispositions",
+                "matrix_controls::kinetic_position_is_retained_and_unsupported_derivatives_are_reported",
                 "unhosted_controls::unhosted_effects_and_visualizers_keep_data_with_exact_and_explicit_catalogue_law_rows",
                 "unhosted_controls::unhosted_invalid_and_positional_parameters_use_native_defaults_at_real_source_coordinates",
                 "unhosted_controls::final_unhosted_values_and_raw_limits_refuse_without_unexplained_partial_publication",
@@ -2752,8 +2753,9 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
             "instrument_outputs",
             &[
                 "native_output_keeps_mono_meaning_while_both_channel_bindings_remain_inspectable",
-                "source_cycle_selection_survives_native_filtering_and_does_not_recompute_a_sink",
-                "source_only_and_ambiguous_selections_keep_native_absence_without_replacement",
+                "source_cycle_selection_retains_the_last_sink_after_cycle_rejection",
+                "fooglers_selected_output_keeps_its_native_endpoint",
+                "ambiguous_selection_keeps_native_absence_without_replacement",
                 "readable_source_topology_absence_has_no_selected_owner_omission_diagnostic",
                 "foreign_source_original_batch_and_changed_native_kind_cannot_acquire_bindings",
                 "apply_and_final_report_reject_graph_tampering_and_every_failure_poisons_completion",
@@ -2761,7 +2763,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "repaired_row_coordinates_remain_in_receipt_with_patch_scope_report_diagnostic",
                 "root_script_output_ports_require_the_qualified_control_or_stereo_domain",
             ][..],
-            "test result: ok. 9 passed; 0 failed; 0 ignored",
+            "test result: ok. 10 passed; 0 failed; 0 ignored",
         ),
         (
             "instrument_preparation",
@@ -2803,7 +2805,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         (
             "graph_parts",
             &[
-                "authored_cable_retained_after_source_cycle_rejection_is_explicitly_normalized",
+                "keyboard_panner_cycle_keeps_the_first_two_cables_and_reports_the_closing_edge",
                 "tagged_unit_discriminators_follow_actual_enum_decoding_without_accepting_invalid_payloads",
                 "mixed_record_collisions_and_positional_pool_limits_precede_content_filtering",
                 "positional_patch_modules_positions_and_connections_keep_real_source_coordinates",
@@ -2818,7 +2820,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
                 "stale_prefixes_keep_declared_types_and_prefix_based_port_migration",
                 "pending_kinds_binding_states_and_foreign_instrument_pairs_refuse_false_reports",
                 "vowel_cv_reports_block_size_sensitivity_only_for_a_connected_input",
-                "known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_native_consumers",
+                "keyboard_panner_and_its_left_output_are_retained_without_hiding_pending_native_consumers",
                 "script_forward_references_bind_ports_native_fields_and_logical_knobs_before_reporting",
                 "script_missing_cross_graph_and_invalid_references_preserve_source_without_zero_bindings",
                 "script_reports_reject_old_profiles_and_changed_values_and_poison_completion",

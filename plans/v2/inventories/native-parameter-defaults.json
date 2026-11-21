@@ -5,6 +5,1140 @@
   "modules": [
     {
       "descriptor_default_differences": {},
+      "kind": "beat_detector",
+      "parameters": [
+        {
+          "BeatDetector": {
+            "FilterFreq": 150.0
+          }
+        },
+        {
+          "BeatDetector": {
+            "HoldTime": 50.0
+          }
+        },
+        {
+          "BeatDetector": {
+            "Sensitivity": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "chaotic_osc",
+      "parameters": [
+        {
+          "ChaoticOsc": {
+            "Chaos": 0.5
+          }
+        },
+        {
+          "ChaoticOsc": {
+            "Depth": 1.0
+          }
+        },
+        {
+          "ChaoticOsc": {
+            "Rate": 1.0
+          }
+        },
+        {
+          "ChaoticOsc": {
+            "System": "Rossler"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "convolver",
+      "parameters": [
+        {
+          "Convolver": {
+            "Brightness": 0.800000011920929
+          }
+        },
+        {
+          "Convolver": {
+            "DecayTrim": 1.0
+          }
+        },
+        {
+          "Convolver": {
+            "DynamicMode": 0.0
+          }
+        },
+        {
+          "Convolver": {
+            "Ir": "Plate"
+          }
+        },
+        {
+          "Convolver": {
+            "Mix": 0.30000001192092896
+          }
+        },
+        {
+          "Convolver": {
+            "PreDelay": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "euclidean",
+      "parameters": [
+        {
+          "Euclidean": {
+            "Pulses": 4
+          }
+        },
+        {
+          "Euclidean": {
+            "Rotation": 0
+          }
+        },
+        {
+          "Euclidean": {
+            "Steps": 16
+          }
+        },
+        {
+          "Euclidean": {
+            "Swing": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "fof",
+      "parameters": [
+        {
+          "Fof": {
+            "Bandwidth": 0.5
+          }
+        },
+        {
+          "Fof": {
+            "Breathiness": 0.0
+          }
+        },
+        {
+          "Fof": {
+            "FormantShift": 0.5
+          }
+        },
+        {
+          "Fof": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "Fof": {
+            "Skirt": 0.30000001192092896
+          }
+        },
+        {
+          "Fof": {
+            "UnisonDetune": 15.0
+          }
+        },
+        {
+          "Fof": {
+            "UnisonSpread": 0.699999988079071
+          }
+        },
+        {
+          "Fof": {
+            "UnisonVoices": 0.0
+          }
+        },
+        {
+          "Fof": {
+            "VibratoDepth": 0.0
+          }
+        },
+        {
+          "Fof": {
+            "VibratoRate": 5.5
+          }
+        },
+        {
+          "Fof": {
+            "Vowel": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "fooglers",
+      "parameters": [
+        {
+          "Fooglers": {
+            "Damping": 0.30000001192092896
+          }
+        },
+        {
+          "Fooglers": {
+            "Feedback": 0.800000011920929
+          }
+        },
+        {
+          "Fooglers": {
+            "Level": 0.5
+          }
+        },
+        {
+          "Fooglers": {
+            "Tap1": 0.30000001192092896
+          }
+        },
+        {
+          "Fooglers": {
+            "Tap2": 0.699999988079071
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "fractal_osc",
+      "parameters": [
+        {
+          "FractalOsc": {
+            "Dispersion": 0.0
+          }
+        },
+        {
+          "FractalOsc": {
+            "FractalSpacing": 0.10999999940395355
+          }
+        },
+        {
+          "FractalOsc": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "FractalOsc": {
+            "Level": 1.0
+          }
+        },
+        {
+          "FractalOsc": {
+            "Roughness": 0.5
+          }
+        },
+        {
+          "FractalOsc": {
+            "Spread": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "granular_osc",
+      "parameters": [
+        {
+          "GranularOsc": {
+            "Density": 0.5
+          }
+        },
+        {
+          "GranularOsc": {
+            "Freeze": false
+          }
+        },
+        {
+          "GranularOsc": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "GranularOsc": {
+            "GrainSize": 50.0
+          }
+        },
+        {
+          "GranularOsc": {
+            "Level": 1.0
+          }
+        },
+        {
+          "GranularOsc": {
+            "PanSpread": 0.0
+          }
+        },
+        {
+          "GranularOsc": {
+            "PitchSpread": 0.0
+          }
+        },
+        {
+          "GranularOsc": {
+            "Position": 0.0
+          }
+        },
+        {
+          "GranularOsc": {
+            "PositionSpread": 0.10000000149011612
+          }
+        },
+        {
+          "GranularOsc": {
+            "Source": "Saw"
+          }
+        },
+        {
+          "GranularOsc": {
+            "Window": "Hann"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "keyboard_panner",
+      "parameters": [
+        {
+          "KeyboardPanner": {
+            "CenterNote": 60
+          }
+        },
+        {
+          "KeyboardPanner": {
+            "Curve": 0.0
+          }
+        },
+        {
+          "KeyboardPanner": {
+            "Invert": "Normal"
+          }
+        },
+        {
+          "KeyboardPanner": {
+            "Spread": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "kinetic_modulator",
+      "parameters": [
+        {
+          "Kinetic": {
+            "Bipolar": false
+          }
+        },
+        {
+          "Kinetic": {
+            "CurveType": "CubicOut"
+          }
+        },
+        {
+          "Kinetic": {
+            "Duration": 0.5
+          }
+        },
+        {
+          "Kinetic": {
+            "LoopMode": "OneShot"
+          }
+        },
+        {
+          "Kinetic": {
+            "Overshoot": 0.5
+          }
+        },
+        {
+          "Kinetic": {
+            "Retrigger": true
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "la_synth",
+      "parameters": [
+        {
+          "LaSynth": {
+            "AttackLevel": 0.699999988079071
+          }
+        },
+        {
+          "LaSynth": {
+            "AttackTime": 30.0
+          }
+        },
+        {
+          "LaSynth": {
+            "AttackType": 0.0
+          }
+        },
+        {
+          "LaSynth": {
+            "Brightness": 0.5
+          }
+        },
+        {
+          "LaSynth": {
+            "CrossfadeTime": 50.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "math_oscillator",
+      "parameters": [
+        {
+          "MathOscillator": {
+            "Algorithm": "SineFM"
+          }
+        },
+        {
+          "MathOscillator": {
+            "Frequency": 440.0
+          }
+        },
+        {
+          "MathOscillator": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "MathOscillator": {
+            "Level": 1.0
+          }
+        },
+        {
+          "MathOscillator": {
+            "ParamA": 0.5
+          }
+        },
+        {
+          "MathOscillator": {
+            "ParamB": 0.5
+          }
+        },
+        {
+          "MathOscillator": {
+            "ParamC": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "padsynth",
+      "parameters": [
+        {
+          "PadSynth": {
+            "Bandwidth": 0.4000000059604645
+          }
+        },
+        {
+          "PadSynth": {
+            "BaseFreq": 261.6300048828125
+          }
+        },
+        {
+          "PadSynth": {
+            "Detune": 0.0
+          }
+        },
+        {
+          "PadSynth": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "PadSynth": {
+            "Tilt": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "phase_vocoder",
+      "parameters": [
+        {
+          "PhaseVocoder": {
+            "FftSize": "Fft1024"
+          }
+        },
+        {
+          "PhaseVocoder": {
+            "Freeze": false
+          }
+        },
+        {
+          "PhaseVocoder": {
+            "Mix": 1.0
+          }
+        },
+        {
+          "PhaseVocoder": {
+            "PitchShift": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "pitch_tracker",
+      "parameters": [
+        {
+          "PitchTracker": {
+            "MaxFreq": 2000.0
+          }
+        },
+        {
+          "PitchTracker": {
+            "MinFreq": 50.0
+          }
+        },
+        {
+          "PitchTracker": {
+            "Sensitivity": 0.5
+          }
+        },
+        {
+          "PitchTracker": {
+            "Smoothing": 0.30000001192092896
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "random_gates",
+      "parameters": [
+        {
+          "RandomGates": {
+            "BurstProbability": 0.10000000149011612
+          }
+        },
+        {
+          "RandomGates": {
+            "Density": 0.5
+          }
+        },
+        {
+          "RandomGates": {
+            "GateLength": 0.5
+          }
+        },
+        {
+          "RandomGates": {
+            "Seed": 42
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "sid_oscillator",
+      "parameters": [
+        {
+          "SidOscillator": {
+            "Clock": "Pal"
+          }
+        },
+        {
+          "SidOscillator": {
+            "DcBlock": true
+          }
+        },
+        {
+          "SidOscillator": {
+            "FreqReg": 0
+          }
+        },
+        {
+          "SidOscillator": {
+            "GlideTime": 0.0
+          }
+        },
+        {
+          "SidOscillator": {
+            "HardSync": false
+          }
+        },
+        {
+          "SidOscillator": {
+            "Level": 1.0
+          }
+        },
+        {
+          "SidOscillator": {
+            "Model": "Mos6581"
+          }
+        },
+        {
+          "SidOscillator": {
+            "Noise": false
+          }
+        },
+        {
+          "SidOscillator": {
+            "NoiseSeed": 8388607
+          }
+        },
+        {
+          "SidOscillator": {
+            "Pulse": false
+          }
+        },
+        {
+          "SidOscillator": {
+            "PulseWidthReg": 2048
+          }
+        },
+        {
+          "SidOscillator": {
+            "Quality": "Fast"
+          }
+        },
+        {
+          "SidOscillator": {
+            "RingMod": false
+          }
+        },
+        {
+          "SidOscillator": {
+            "Sawtooth": true
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqFreqMask": 0
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqLength": 0
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqLoop": false
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqRate": 1
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              1,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              10,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              11,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              12,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              13,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              14,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              15,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              2,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              3,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              4,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              5,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              6,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              7,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              8,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStep": [
+              9,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              1,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              10,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              11,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              12,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              13,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              14,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              15,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              2,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              3,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              4,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              5,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              6,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              7,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              8,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "SeqStepFreq": [
+              9,
+              0
+            ]
+          }
+        },
+        {
+          "SidOscillator": {
+            "Test": false
+          }
+        },
+        {
+          "SidOscillator": {
+            "TrackVoicePitch": true
+          }
+        },
+        {
+          "SidOscillator": {
+            "Triangle": false
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "spatial_panner",
+      "parameters": [
+        {
+          "SpatialPanner": {
+            "Absorption": 0.4000000059604645
+          }
+        },
+        {
+          "SpatialPanner": {
+            "AirAbsorption": 0.10000000149011612
+          }
+        },
+        {
+          "SpatialPanner": {
+            "Diffusion": 0.30000001192092896
+          }
+        },
+        {
+          "SpatialPanner": {
+            "DirectLevel": 1.0
+          }
+        },
+        {
+          "SpatialPanner": {
+            "Distance": 1.0
+          }
+        },
+        {
+          "SpatialPanner": {
+            "ErLevel": 0.4000000059604645
+          }
+        },
+        {
+          "SpatialPanner": {
+            "X": 0.0
+          }
+        },
+        {
+          "SpatialPanner": {
+            "Y": 0.4000000059604645
+          }
+        },
+        {
+          "SpatialPanner": {
+            "Z": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "spectral_blur",
+      "parameters": [
+        {
+          "SpectralBlur": {
+            "BlurFreq": 0.30000001192092896
+          }
+        },
+        {
+          "SpectralBlur": {
+            "BlurTime": 0.699999988079071
+          }
+        },
+        {
+          "SpectralBlur": {
+            "FftSize": "Fft1024"
+          }
+        },
+        {
+          "SpectralBlur": {
+            "Freeze": false
+          }
+        },
+        {
+          "SpectralBlur": {
+            "Mix": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "turing_machine",
+      "parameters": [
+        {
+          "TuringMachine": {
+            "Length": 16
+          }
+        },
+        {
+          "TuringMachine": {
+            "MutationRate": 0.5
+          }
+        },
+        {
+          "TuringMachine": {
+            "Range": 0.5
+          }
+        },
+        {
+          "TuringMachine": {
+            "Scale": "Chromatic"
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "vector_mixer",
+      "parameters": [
+        {
+          "VectorMixer": {
+            "X": 0.0
+          }
+        },
+        {
+          "VectorMixer": {
+            "Y": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "vocal_tract",
+      "parameters": [
+        {
+          "VocalTract": {
+            "Breathiness": 0.10000000149011612
+          }
+        },
+        {
+          "VocalTract": {
+            "Constriction": 0.30000001192092896
+          }
+        },
+        {
+          "VocalTract": {
+            "Length": 0.5
+          }
+        },
+        {
+          "VocalTract": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "VocalTract": {
+            "Lips": 0.5
+          }
+        },
+        {
+          "VocalTract": {
+            "Nasality": 0.0
+          }
+        },
+        {
+          "VocalTract": {
+            "Tongue": 0.5
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
+      "kind": "voice_synth",
+      "parameters": [
+        {
+          "VoiceSynth": {
+            "Breathiness": 0.0
+          }
+        },
+        {
+          "VoiceSynth": {
+            "FormantShift": 0.5
+          }
+        },
+        {
+          "VoiceSynth": {
+            "Level": 0.800000011920929
+          }
+        },
+        {
+          "VoiceSynth": {
+            "OpenQuotient": 0.5
+          }
+        },
+        {
+          "VoiceSynth": {
+            "Tilt": 0.0
+          }
+        },
+        {
+          "VoiceSynth": {
+            "UnisonDetune": 15.0
+          }
+        },
+        {
+          "VoiceSynth": {
+            "UnisonSpread": 0.699999988079071
+          }
+        },
+        {
+          "VoiceSynth": {
+            "UnisonVoices": 0.0
+          }
+        },
+        {
+          "VoiceSynth": {
+            "VibratoDepth": 0.0
+          }
+        },
+        {
+          "VoiceSynth": {
+            "VibratoRate": 5.5
+          }
+        },
+        {
+          "VoiceSynth": {
+            "Vowel": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "descriptor_default_differences": {},
       "kind": "amplifier",
       "parameters": [
         {

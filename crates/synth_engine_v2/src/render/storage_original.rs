@@ -129,6 +129,11 @@ impl PreparedRenderer {
                 let frames = crate::node::kernels::history_frames(prepared);
                 let samples = frames.saturating_mul(step.out_layout().channels());
                 *buffer = vec![0.0_f32; samples].into_boxed_slice();
+                if !crate::node::initialize_history(prepared, buffer) {
+                    return Err(CompileError::InvalidHistoryStorage {
+                        record: step.prepared(),
+                    });
+                }
             }
         }
         // `SOUND-INV-027`: which rows the pre-pass composes, from the steps the lowering

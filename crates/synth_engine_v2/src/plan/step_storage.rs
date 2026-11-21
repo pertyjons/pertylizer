@@ -34,9 +34,10 @@ pub(super) fn prepare(
     STORAGE.push(
         &mut records,
         StepInputs {
+            auxiliary: [None; 2],
             inputs,
             bindings: [InputBinding::Unpatched; MAX_INPUTS],
-            order: [u8::MAX; MAX_INPUTS + 1],
+            order: [u8::MAX; MAX_INPUTS + 3],
         },
         "step input bindings",
     )?;

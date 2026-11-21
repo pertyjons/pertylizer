@@ -281,6 +281,7 @@ impl Hand {
             &self.envelope,
             &mut self.envelope_state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.control,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -308,6 +309,7 @@ impl Hand {
             &self.oscillator,
             &mut self.oscillator_state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -324,6 +326,7 @@ impl Hand {
             &self.filter,
             &mut self.filter_state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -340,6 +343,7 @@ impl Hand {
             &self.envelope,
             &mut self.envelope_state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.control,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -356,6 +360,7 @@ impl Hand {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -475,6 +480,7 @@ impl Table {
                     prepared,
                     state,
                     &mut NodeIo {
+                        auxiliary: [None, None],
                         sampler_maps: Default::default(),
                         out: &mut scratch,
                         channels: synth_engine_v2::quantities::ChannelLayout::Mono,

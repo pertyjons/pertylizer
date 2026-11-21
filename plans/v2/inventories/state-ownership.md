@@ -690,7 +690,7 @@ the source census. These are different units of coverage, not competing totals.
 The map covers patch, master and return-effect module locations under the same
 accepted 0B-07 capability dispositions.
 
-After the voice and stereo insert amendments, the 369 keys across the 48 retained kinds name actual canonical NodeDefinition
+After the voice and stereo insert amendments, the 549 keys across the 71 retained kinds name actual canonical NodeDefinition
 field addresses relative to the selected NodeDefinition payload; the source
 chain-to-canonical graph partition remains conversion work. The two Script kinds
 share one variant and the generated default-module schema lists no descriptor
@@ -721,9 +721,8 @@ slots demonstrates that their checked canonical role order supplies the selector
 Mutation controls exercise both source coverage and real target-shape failures.
 These controls run through the fast documentation gate and the Project Rust tests.
 
-The 23 deferred types retain named whole-capability conversion refusal; this
-strict development map neither removes their source fixtures nor implements
-product conversion. The separate product importer follows ADR-0102.
+The final 23 types add 180 field addresses. SID waveform and frequency step keys
+address fixed slots in two separate 16-element arrays. The separate product importer follows ADR-0102.
 The four observation replacements now have native authored definitions and real
 addresses for all ten keys. Their buffers/peaks/subscriptions remain outside the
 document; no observation runtime or V1 conversion fidelity follows from addresses.

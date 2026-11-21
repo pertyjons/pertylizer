@@ -19,17 +19,21 @@ use synth_core::{
 };
 use thiserror::Error;
 pub use values::{
-    AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds, BbdTime,
-    ChorusVoiceCount, CompressionRatio, ContinuousBitDepth, CrossoverFrequency, CurveShape,
-    DriftRate, EnsembleDelay, EnsembleDepth, EnsembleRate, EnsembleVoices, FlangerDelay,
-    FollowerAttack, FollowerRelease, FormantCutoff, GateTime, GrainBufferTime, GrainSize,
-    LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount, MsegSegmentSlot, PhaseCycle,
-    PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow, RingFrequency, ShiftFrequency,
-    ShimmerPitch, ShimmerPreDelay, SignedAmplitude, SweepFeedback, SweepRate, TiltCenterFrequency,
-    TimeMultiplier, TransientGain, TransientWindow, VibeFeedback, VibeRate, VocoderWindow,
-    VoiceFrequency, VoiceLevel,
+    AttackTransient, AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
+    AuthoredSemitones, BbdTime, ChaosRate, ChorusVoiceCount, CompressionRatio, ContinuousBitDepth,
+    ConvolverDecay, CrossoverFrequency, CurveShape, DetectorFilter, DetectorHold, DriftRate,
+    EnsembleDelay, EnsembleDepth, EnsembleRate, EnsembleVoices, EuclideanPulses, EuclideanRotation,
+    EuclideanSteps, FlangerDelay, FollowerAttack, FollowerRelease, FooglersFeedback, FooglersTap,
+    FormantCutoff, GateSeed, GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration,
+    LaCrossfadeTime, LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
+    MsegSegmentSlot, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow,
+    RingFrequency, ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SidFrequencyMask,
+    SidFrequencyRegister, SidPulseWidthRegister, SidSeed, SidSequenceLength, SidSequenceRate,
+    SidWaveformMask, SignedAmplitude, SweepFeedback, SweepRate, TiltCenterFrequency,
+    TimeMultiplier, TrackerMaximum, TrackerMinimum, TransientGain, TransientWindow, TuringLength,
+    VibeFeedback, VibeRate, VocoderWindow, VoiceFrequency, VoiceLevel,
 };
-pub(crate) use values::{BbdSecondsToken, DriftHertzToken};
+pub(crate) use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};
 
 // Only explicitly reference-free values can enter the scalar copy helper.
 // A later persistent ID/reference field must acquire its own classified walker.
@@ -108,6 +112,44 @@ plain!(
     synth_core::SubOscOctave,
     synth_core::MechanicalNoiseType,
     synth_core::Waveform,
+    DetectorFilter,
+    DetectorHold,
+    LaCrossfadeTime,
+    ChaosRate,
+    ConvolverDecay,
+    FooglersTap,
+    FooglersFeedback,
+    KineticDuration,
+    AttackTransient,
+    TrackerMinimum,
+    TrackerMaximum,
+    EuclideanSteps,
+    EuclideanRotation,
+    EuclideanPulses,
+    KeyboardCenter,
+    SidSeed,
+    SidFrequencyRegister,
+    SidPulseWidthRegister,
+    SidSequenceLength,
+    SidSequenceRate,
+    SidWaveformMask,
+    SidFrequencyMask,
+    TuringLength,
+    GateSeed,
+    AuthoredSemitones,
+    synth_core::ChaoticSystem,
+    synth_core::EasingCurve,
+    synth_core::FftSizeOption,
+    synth_core::GrainSource,
+    synth_core::GrainWindow,
+    synth_core::ImpulseResponse,
+    synth_core::KineticLoopMode,
+    synth_core::MathAlgo,
+    synth_core::Polarity,
+    synth_core::SidClock,
+    synth_core::SidModel,
+    synth_core::SidQuality,
+    synth_core::TuringScale,
     MidSideGain,
     TiltCenterFrequency,
     TimeMultiplier
@@ -346,6 +388,202 @@ definition!(DriftGeneratorDefinition {
     rate: DriftRate,
     depth: UnitValue,
     smoothness: UnitValue
+});
+definition!(BeatDetectorDefinition {
+    sensitivity: UnitValue,
+    filter_freq: DetectorFilter,
+    hold_time: DetectorHold,
+});
+definition!(ChaoticOscDefinition {
+    system: synth_core::ChaoticSystem,
+    rate: ChaosRate,
+    chaos: UnitValue,
+    depth: UnitValue,
+});
+definition!(ConvolverDefinition {
+    ir_type: synth_core::ImpulseResponse,
+    mix: UnitValue,
+    pre_delay: AuthoredMilliseconds,
+    decay: ConvolverDecay,
+    brightness: UnitValue,
+    dynamic: UnitValue,
+});
+definition!(EuclideanDefinition {
+    steps: EuclideanSteps,
+    pulses: EuclideanPulses,
+    rotation: EuclideanRotation,
+    swing: UnitValue,
+});
+definition!(FofDefinition {
+    vowel: UnitValue,
+    formant_shift: UnitValue,
+    skirt: UnitValue,
+    bandwidth: UnitValue,
+    breathiness: UnitValue,
+    vibrato_rate: VoiceFrequency,
+    vibrato_depth: AuthoredCents,
+    unison_voices: UnitValue,
+    unison_detune: AuthoredCents,
+    unison_spread: UnitValue,
+    level: UnitValue,
+});
+definition!(FooglersDefinition {
+    tap1: FooglersTap,
+    tap2: FooglersTap,
+    feedback: FooglersFeedback,
+    damping: UnitValue,
+    level: UnitValue,
+});
+definition!(FractalOscDefinition {
+    roughness: UnitValue,
+    spacing: UnitValue,
+    dispersion: UnitValue,
+    spread: UnitValue,
+    level: UnitValue,
+    glide_time: GlideTime,
+});
+definition!(GranularOscDefinition {
+    grain_size: AuthoredMilliseconds,
+    density: UnitValue,
+    position: UnitValue,
+    pos_spread: UnitValue,
+    pitch_spread: UnitValue,
+    pan_spread: UnitValue,
+    freeze: bool,
+    window: synth_core::GrainWindow,
+    source: synth_core::GrainSource,
+    level: SignedAmplitude,
+    glide_time: GlideTime,
+});
+definition!(KeyboardPannerDefinition {
+    spread: UnitValue,
+    center: KeyboardCenter,
+    curve: BipolarAmount,
+    invert: synth_core::Polarity,
+});
+definition!(KineticModulatorDefinition {
+    duration: KineticDuration,
+    curve: synth_core::EasingCurve,
+    overshoot: UnitValue,
+    loop_mode: synth_core::KineticLoopMode,
+    bipolar: bool,
+    retrigger: bool,
+});
+definition!(LaSynthDefinition {
+    attack_type: UnitValue,
+    attack_time: AttackTransient,
+    attack_level: UnitValue,
+    x_fade_time: LaCrossfadeTime,
+    brightness: UnitValue,
+});
+definition!(MathOscillatorDefinition {
+    algorithm: synth_core::MathAlgo,
+    frequency: LadderCutoff,
+    param_a: UnitValue,
+    param_b: UnitValue,
+    param_c: UnitValue,
+    level: SignedAmplitude,
+    glide_time: GlideTime,
+});
+definition!(PadSynthDefinition {
+    bandwidth: UnitValue,
+    tilt: UnitValue,
+    detune: UnitValue,
+    base_freq: VoiceFrequency,
+    level: UnitValue,
+});
+definition!(PhaseVocoderDefinition {
+    pitch_shift: AuthoredSemitones,
+    freeze: bool,
+    fft_size: synth_core::FftSizeOption,
+    mix: UnitValue,
+});
+definition!(PitchTrackerDefinition {
+    sensitivity: UnitValue,
+    min_freq: TrackerMinimum,
+    max_freq: TrackerMaximum,
+    smoothing: UnitValue,
+});
+definition!(RandomGatesDefinition {
+    density: UnitValue,
+    seed: GateSeed,
+    burst: UnitValue,
+    gate_len: UnitValue,
+});
+definition!(SidOscillatorDefinition {
+    noise_seed: SidSeed,
+    triangle: bool,
+    sawtooth: bool,
+    pulse: bool,
+    noise: bool,
+    freq_reg: SidFrequencyRegister,
+    track_pitch: bool,
+    pw_reg: SidPulseWidthRegister,
+    test: bool,
+    ring_mod: bool,
+    hard_sync: bool,
+    model: synth_core::SidModel,
+    clock: synth_core::SidClock,
+    quality: synth_core::SidQuality,
+    dc_block: bool,
+    level: SignedAmplitude,
+    glide_time: GlideTime,
+    seq_len: SidSequenceLength,
+    seq_rate: SidSequenceRate,
+    seq_loop: bool,
+    waveform_steps: [SidWaveformMask; 16],
+    seq_freq_mask: SidFrequencyMask,
+    frequency_steps: [SidFrequencyRegister; 16],
+});
+definition!(SpatialPannerDefinition {
+    x: BipolarAmount,
+    y: BipolarAmount,
+    z: BipolarAmount,
+    diffusion: UnitValue,
+    er_level: UnitValue,
+    direct_level: UnitValue,
+    absorption: UnitValue,
+    air_absorption: UnitValue,
+    distance: UnitValue,
+});
+definition!(SpectralBlurDefinition {
+    fft_size: synth_core::FftSizeOption,
+    blur_time: UnitValue,
+    blur_freq: UnitValue,
+    freeze: bool,
+    mix: UnitValue,
+});
+definition!(TuringMachineDefinition {
+    mutation: UnitValue,
+    range: UnitValue,
+    scale: synth_core::TuringScale,
+    length: TuringLength,
+});
+definition!(VectorMixerDefinition {
+    x: BipolarAmount,
+    y: BipolarAmount,
+});
+definition!(VocalTractDefinition {
+    tongue: UnitValue,
+    constriction: UnitValue,
+    lips: UnitValue,
+    length: UnitValue,
+    nasality: UnitValue,
+    breathiness: UnitValue,
+    level: UnitValue,
+});
+definition!(VoiceSynthDefinition {
+    vowel: UnitValue,
+    formant_shift: UnitValue,
+    breathiness: UnitValue,
+    open_quotient: UnitValue,
+    tilt: UnitValue,
+    vibrato_rate: VoiceFrequency,
+    vibrato_depth: AuthoredCents,
+    unison_voices: UnitValue,
+    unison_detune: AuthoredCents,
+    unison_spread: UnitValue,
+    level: UnitValue,
 });
 definition!(MidSideDefinition {
     width: UnitValue,

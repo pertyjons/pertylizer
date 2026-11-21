@@ -27,12 +27,10 @@ fn data(version: &str, targets: Vec<Value>, omitted_first: bool) -> Value {
         (ModuleType::Envelope, 2),
         (ModuleType::Envelope, 3),
     ] {
-        let actual = if omitted_first && kind == ModuleType::Filter && instance == 2 {
-            ModuleType::Fooglers
-        } else {
-            kind
-        };
-        modules.push(json!({"id":format!("{}-{instance}",kind.prefix()),"type":actual,"position":[0,0],"parameters":{}}));
+        modules.push(json!({"id":format!("{}-{instance}",kind.prefix()),"type":kind,"position":[0,0],"parameters":{}}));
+        if omitted_first && kind == ModuleType::Filter && instance == 2 {
+            modules.push(json!({"id":format!("{}-02",kind.prefix()),"type":kind,"position":[0,0],"parameters":{}}));
+        }
     }
     data["song"]["patterns"][0]["automation"] = Value::Array(
         targets

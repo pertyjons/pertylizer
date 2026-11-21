@@ -25,6 +25,9 @@ use crate::time::{FrameCount, TimeError};
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
+    /// A cold-start table could not be initialized in its quoted backing.
+    #[error("prepared record {record:?} has inconsistent history storage")]
+    InvalidHistoryStorage { record: crate::plan::PreparedSlot },
     #[error(transparent)]
     VoiceGroup(#[from] crate::ir::VoiceGroupError),
     #[error("instrument voice grants require a qualified exclusive compiled source")]

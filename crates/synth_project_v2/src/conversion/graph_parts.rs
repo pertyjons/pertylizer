@@ -896,10 +896,11 @@ fn convert_graph_parts_inner<T: GraphDestination>(
             ));
         }
         for key in ["id", "type"] {
+            let (target, disposition) = module_field_mapping(key, kind, node);
             trace.rows.push(Row::mapped(
                 graph_field_path(&source, &path, ProjectRecordKind::Module, key),
-                Destination::Node(node),
-                Disposition::Exact,
+                target,
+                disposition,
             ));
         }
         if let Some(unit) =
@@ -1068,6 +1069,24 @@ fn string(fields: &Fields<'_>, key: &str) -> Option<String> {
     fields
         .get(key)
         .and_then(|raw| serde_json::from_str(raw.get()).ok())
+}
+fn module_field_mapping(key: &str, kind: ModuleType, node: NodeId) -> (Destination, Disposition) {
+    let disposition = match (key, kind) {
+        ("type", ModuleType::RandomGates) => Disposition::Normalized(
+            Normalization::SourceType,
+            "v2_random_gates_local_voice_seed",
+        ),
+        ("type", ModuleType::SpectralBlur) => Disposition::Normalized(
+            Normalization::SourceType,
+            "v2_spectral_blur_retains_window_tails",
+        ),
+        ("type", ModuleType::PhaseVocoder) => Disposition::Normalized(
+            Normalization::SourceType,
+            "v2_phase_vocoder_retains_window_tails_and_wraps_phase",
+        ),
+        _ => return (Destination::Node(node), Disposition::Exact),
+    };
+    (Destination::Definition(node), disposition)
 }
 fn description(
     source: &SourceDocument,

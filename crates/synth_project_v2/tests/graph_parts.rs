@@ -48,7 +48,7 @@ fn basic(kind: ModuleType, id: &str) -> String {
     module(kind, id, r#"{"x":0,"y":0}"#, "")
 }
 #[test]
-fn authored_cable_retained_after_source_cycle_rejection_is_explicitly_normalized() {
+fn keyboard_panner_cycle_keeps_the_first_two_cables_and_reports_the_closing_edge() {
     let panner = format!("{}-1", ModuleType::KeyboardPanner.prefix());
     let source = graph(
         &[
@@ -67,7 +67,7 @@ fn authored_cable_retained_after_source_cycle_rejection_is_explicitly_normalized
     let source = capture.primary().clone();
     let (candidate, assets, trace, _) = prepare(source);
     let native = candidate.validate(&assets).unwrap();
-    assert_eq!(native.data().instruments[0].patch.graph.edges.len(), 1);
+    assert_eq!(native.data().instruments[0].patch.graph.edges.len(), 2);
     let catalogue = Catalogue::builtin().unwrap();
     let mut builder = ReportBuilder::new_v4(capture, &native, &catalogue, report_limits()).unwrap();
     trace.emit_report(&mut builder).unwrap();
@@ -78,12 +78,8 @@ fn authored_cable_retained_after_source_cycle_rejection_is_explicitly_normalized
         .filter(|row| row["source_path"] == "/patch/connections/2")
         .collect();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["action"]["kind"], "normalized");
-    assert_eq!(rows[0]["action"]["reason"], "source_repair");
-    assert_eq!(
-        rows[0]["action"]["policy"],
-        "v1_retained_cable_source_rejection_v1"
-    );
+    assert_eq!(rows[0]["action"]["kind"], "omitted");
+    assert_eq!(rows[0]["action"]["reason"], "invalid_topology");
 }
 fn graph(modules: &[String], connections: &str) -> Arc<SourceDocument> {
     source(&format!(
@@ -919,7 +915,7 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
             )
         })
         .collect();
-    assert_eq!(kinds.len(), 48);
+    assert_eq!(kinds.len(), 71);
     let modules: Vec<_> = kinds
         .iter()
         .map(|kind| {
@@ -938,9 +934,9 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
         );
         let (data, assets, trace, bindings) = prepare(source.clone());
         let bindings = bindings.unwrap();
-        assert_eq!(data.instruments[0].patch.graph.nodes.len(), 22);
-        assert_eq!(data.instruments[0].channel.inserts.nodes.len(), 26);
-        assert_eq!(data.editor.layouts[0].nodes.len(), 48);
+        assert_eq!(data.instruments[0].patch.graph.nodes.len(), 42);
+        assert_eq!(data.instruments[0].channel.inserts.nodes.len(), 29);
+        assert_eq!(data.editor.layouts[0].nodes.len(), 71);
         for kind in &kinds {
             let binding = retained(
                 bindings
@@ -982,8 +978,23 @@ fn every_reference_free_kind_retains_headers_values_positions_and_fresh_entity_b
                 .count(),
             4
         );
-        for index in 0..kinds.len() {
+        for (index, kind) in kinds.iter().enumerate() {
             let base = format!("/patch/modules/{index}");
+            if *kind == ModuleType::RandomGates {
+                assert_eq!(
+                    row(&output, &format!("{base}/type"), "normalized")["action"]["policy"],
+                    "v2_random_gates_local_voice_seed"
+                );
+            }
+            if matches!(kind, ModuleType::SpectralBlur | ModuleType::PhaseVocoder) {
+                let normalized = row(&output, &format!("{base}/type"), "normalized");
+                assert!(
+                    normalized["action"]["policy"]
+                        .as_str()
+                        .unwrap()
+                        .contains("retains_window_tails")
+                );
+            }
             assert_eq!(
                 row(&output, &format!("{base}/extra~1~0"), "omitted")["source"]["json"],
                 "1e1000"
@@ -1576,7 +1587,7 @@ fn vowel_cv_reports_block_size_sensitivity_only_for_a_connected_input() {
 }
 
 #[test]
-fn known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_native_consumers() {
+fn keyboard_panner_and_its_left_output_are_retained_without_hiding_pending_native_consumers() {
     let captured = graph(
         &[
             basic(
@@ -1592,7 +1603,7 @@ fn known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_nati
     );
     let (candidate, assets, trace, bindings) = prepare(captured.clone());
     let bindings = bindings.unwrap();
-    assert_eq!(
+    assert!(matches!(
         bindings
             .resolve(
                 &captured,
@@ -1600,20 +1611,16 @@ fn known_source_only_kind_and_its_edges_are_reported_without_hiding_pending_nati
                 &format!("{}-1", ModuleType::KeyboardPanner.prefix())
             )
             .unwrap(),
-        ModuleResolution::Omitted
-    );
-    assert_eq!(candidate.instruments[0].patch.graph.nodes.len(), 1);
-    assert!(candidate.instruments[0].patch.graph.edges.is_empty());
+        ModuleResolution::Retained(_)
+    ));
+    let voice = &candidate.instruments[0].patch.graph;
+    assert_eq!(voice.nodes.len(), 2);
+    assert_eq!(voice.edges.len(), 1);
+    assert_eq!(voice.edges[0].from.port.as_str(), "out_l");
     let native = candidate.validate(&assets).unwrap();
-    let output = encoded(&report(captured, &native, trace));
-    assert_eq!(
-        row(&output, "/patch/modules/0", "omitted")["action"]["reason"],
-        "unsupported_kind"
-    );
-    assert_eq!(
-        row(&output, "/patch/connections/0", "omitted")["action"]["reason"],
-        "dependent_omission"
-    );
+    report(captured, &native, trace)
+        .verify_candidate(&native)
+        .unwrap();
     {
         let kind = ModuleType::Sampler;
         let source = graph(&[basic(kind, &format!("{}-1", kind.prefix()))], "[]");

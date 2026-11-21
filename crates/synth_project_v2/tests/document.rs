@@ -17225,6 +17225,29 @@ mod native_configuration_conformance {
             | NodeDefinition::BodyResonance(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::DriftGenerator(_)
+            | NodeDefinition::BeatDetector(_)
+            | NodeDefinition::ChaoticOsc(_)
+            | NodeDefinition::Convolver(_)
+            | NodeDefinition::Euclidean(_)
+            | NodeDefinition::Fof(_)
+            | NodeDefinition::Fooglers(_)
+            | NodeDefinition::FractalOsc(_)
+            | NodeDefinition::GranularOsc(_)
+            | NodeDefinition::KeyboardPanner(_)
+            | NodeDefinition::KineticModulator(_)
+            | NodeDefinition::LaSynth(_)
+            | NodeDefinition::MathOscillator(_)
+            | NodeDefinition::PadSynth(_)
+            | NodeDefinition::PhaseVocoder(_)
+            | NodeDefinition::PitchTracker(_)
+            | NodeDefinition::RandomGates(_)
+            | NodeDefinition::SidOscillator(_)
+            | NodeDefinition::SpatialPanner(_)
+            | NodeDefinition::SpectralBlur(_)
+            | NodeDefinition::TuringMachine(_)
+            | NodeDefinition::VectorMixer(_)
+            | NodeDefinition::VocalTract(_)
+            | NodeDefinition::VoiceSynth(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -17274,7 +17297,7 @@ mod native_configuration_conformance {
         assets: CanonicalAssets,
     ) -> (ProjectCandidate, CanonicalAssets) {
         let definitions = definitions();
-        assert_eq!(definitions.len(), 46);
+        assert_eq!(definitions.len(), 69);
         let authority = AllocationAuthority::open(candidate.allocation.clone());
         let mut batch = authority.begin();
         append(
@@ -17381,7 +17404,7 @@ mod native_configuration_conformance {
                 .filter(|n| is_native(&n.definition))
                 .map(|n| (&n.description, &n.definition))
                 .collect();
-            assert_eq!(old_values.len(), 46);
+            assert_eq!(old_values.len(), 69);
             assert_eq!(new_values, old_values);
             assert_eq!(
                 serde_json::to_vec(&new_values).unwrap(),
@@ -19400,6 +19423,29 @@ mod saved_script_graph {
             NodeDefinition::BodyResonance(_) => Some("body resonance"),
             NodeDefinition::EnvelopeFollower(_) => Some("envelope follower"),
             NodeDefinition::DriftGenerator(_) => Some("drift generator"),
+            NodeDefinition::BeatDetector(_) => Some("beat detector"),
+            NodeDefinition::ChaoticOsc(_) => Some("chaotic osc"),
+            NodeDefinition::Convolver(_) => Some("convolver"),
+            NodeDefinition::Euclidean(_) => Some("euclidean"),
+            NodeDefinition::Fof(_) => Some("fof"),
+            NodeDefinition::Fooglers(_) => Some("fooglers"),
+            NodeDefinition::FractalOsc(_) => Some("fractal osc"),
+            NodeDefinition::GranularOsc(_) => Some("granular osc"),
+            NodeDefinition::KeyboardPanner(_) => Some("keyboard panner"),
+            NodeDefinition::KineticModulator(_) => Some("kinetic modulator"),
+            NodeDefinition::LaSynth(_) => Some("la synth"),
+            NodeDefinition::MathOscillator(_) => Some("math oscillator"),
+            NodeDefinition::PadSynth(_) => Some("pad synth"),
+            NodeDefinition::PhaseVocoder(_) => Some("phase vocoder"),
+            NodeDefinition::PitchTracker(_) => Some("pitch tracker"),
+            NodeDefinition::RandomGates(_) => Some("random gates"),
+            NodeDefinition::SidOscillator(_) => Some("sid oscillator"),
+            NodeDefinition::SpatialPanner(_) => Some("spatial panner"),
+            NodeDefinition::SpectralBlur(_) => Some("spectral blur"),
+            NodeDefinition::TuringMachine(_) => Some("turing machine"),
+            NodeDefinition::VectorMixer(_) => Some("vector mixer"),
+            NodeDefinition::VocalTract(_) => Some("vocal tract"),
+            NodeDefinition::VoiceSynth(_) => Some("voice synth"),
             NodeDefinition::MidSide(_) => Some("mid/side"),
             NodeDefinition::TiltEq(_) => Some("tilt EQ"),
             NodeDefinition::Distortion(_) => Some("distortion"),

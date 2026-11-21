@@ -213,6 +213,95 @@ pub fn convert_native_parameters(
             "drift_generator",
             json!({"rate": null, "depth": null, "smoothness": null}),
         ),
+        ModuleType::BeatDetector => (
+            "beat_detector",
+            json!({"sensitivity": null, "filter_freq": null, "hold_time": null}),
+        ),
+        ModuleType::ChaoticOsc => (
+            "chaotic_osc",
+            json!({"system": null, "rate": null, "chaos": null, "depth": null}),
+        ),
+        ModuleType::Convolver => (
+            "convolver",
+            json!({"ir_type": null, "mix": null, "pre_delay": null, "decay": null, "brightness": null, "dynamic": null}),
+        ),
+        ModuleType::Euclidean => (
+            "euclidean",
+            json!({"steps": null, "pulses": null, "rotation": null, "swing": null}),
+        ),
+        ModuleType::Fof => (
+            "fof",
+            json!({"vowel": null, "formant_shift": null, "skirt": null, "bandwidth": null, "breathiness": null, "vibrato_rate": null, "vibrato_depth": null, "unison_voices": null, "unison_detune": null, "unison_spread": null, "level": null}),
+        ),
+        ModuleType::Fooglers => (
+            "fooglers",
+            json!({"tap1": null, "tap2": null, "feedback": null, "damping": null, "level": null}),
+        ),
+        ModuleType::FractalOsc => (
+            "fractal_osc",
+            json!({"roughness": null, "spacing": null, "dispersion": null, "spread": null, "level": null, "glide_time": null}),
+        ),
+        ModuleType::GranularOsc => (
+            "granular_osc",
+            json!({"grain_size": null, "density": null, "position": null, "pos_spread": null, "pitch_spread": null, "pan_spread": null, "freeze": null, "window": null, "source": null, "level": null, "glide_time": null}),
+        ),
+        ModuleType::KeyboardPanner => (
+            "keyboard_panner",
+            json!({"spread": null, "center": null, "curve": null, "invert": null}),
+        ),
+        ModuleType::KineticModulator => (
+            "kinetic_modulator",
+            json!({"duration": null, "curve": null, "overshoot": null, "loop_mode": null, "bipolar": null, "retrigger": null}),
+        ),
+        ModuleType::LaSynth => (
+            "la_synth",
+            json!({"attack_type": null, "attack_time": null, "attack_level": null, "x_fade_time": null, "brightness": null}),
+        ),
+        ModuleType::MathOscillator => (
+            "math_oscillator",
+            json!({"algorithm": null, "frequency": null, "param_a": null, "param_b": null, "param_c": null, "level": null, "glide_time": null}),
+        ),
+        ModuleType::PadSynth => (
+            "pad_synth",
+            json!({"bandwidth": null, "tilt": null, "detune": null, "base_freq": null, "level": null}),
+        ),
+        ModuleType::PhaseVocoder => (
+            "phase_vocoder",
+            json!({"pitch_shift": null, "freeze": null, "fft_size": null, "mix": null}),
+        ),
+        ModuleType::PitchTracker => (
+            "pitch_tracker",
+            json!({"sensitivity": null, "min_freq": null, "max_freq": null, "smoothing": null}),
+        ),
+        ModuleType::RandomGates => (
+            "random_gates",
+            json!({"density": null, "seed": null, "burst": null, "gate_len": null}),
+        ),
+        ModuleType::SidOscillator => (
+            "sid_oscillator",
+            json!({"noise_seed": null, "triangle": null, "sawtooth": null, "pulse": null, "noise": null, "freq_reg": null, "track_pitch": null, "pw_reg": null, "test": null, "ring_mod": null, "hard_sync": null, "model": null, "clock": null, "quality": null, "dc_block": null, "level": null, "glide_time": null, "seq_len": null, "seq_rate": null, "seq_loop": null, "waveform_steps": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null], "seq_freq_mask": null, "frequency_steps": [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]}),
+        ),
+        ModuleType::SpatialPanner => (
+            "spatial_panner",
+            json!({"x": null, "y": null, "z": null, "diffusion": null, "er_level": null, "direct_level": null, "absorption": null, "air_absorption": null, "distance": null}),
+        ),
+        ModuleType::SpectralBlur => (
+            "spectral_blur",
+            json!({"fft_size": null, "blur_time": null, "blur_freq": null, "freeze": null, "mix": null}),
+        ),
+        ModuleType::TuringMachine => (
+            "turing_machine",
+            json!({"mutation": null, "range": null, "scale": null, "length": null}),
+        ),
+        ModuleType::VectorMixer => ("vector_mixer", json!({"x": null, "y": null})),
+        ModuleType::VocalTract => (
+            "vocal_tract",
+            json!({"tongue": null, "constriction": null, "lips": null, "length": null, "nasality": null, "breathiness": null, "level": null}),
+        ),
+        ModuleType::VoiceSynth => (
+            "voice_synth",
+            json!({"vowel": null, "formant_shift": null, "breathiness": null, "open_quotient": null, "tilt": null, "vibrato_rate": null, "vibrato_depth": null, "unison_voices": null, "unison_detune": null, "unison_spread": null, "level": null}),
+        ),
         ModuleType::MidSide => (
             "mid_side",
             json!({"width":null,"mid_gain":null,"side_gain":null,"rotation":null,"mix":null}),
@@ -1043,6 +1132,571 @@ pub(crate) fn native_parameter_assignment(
             "/smoothness".to_owned(),
             encoded(owner, "/smoothness", value)?,
         ),
+        (ModuleType::BeatDetector, Param::BeatDetector(BeatDetectorParam::Sensitivity(value))) => (
+            "/sensitivity".to_owned(),
+            encoded(owner, "/sensitivity", value)?,
+        ),
+        (ModuleType::BeatDetector, Param::BeatDetector(BeatDetectorParam::FilterFreq(value))) => (
+            "/filter_freq".to_owned(),
+            encoded(owner, "/filter_freq", value)?,
+        ),
+        (ModuleType::BeatDetector, Param::BeatDetector(BeatDetectorParam::HoldTime(value))) => (
+            "/hold_time".to_owned(),
+            encoded(owner, "/hold_time", value)?,
+        ),
+        (ModuleType::ChaoticOsc, Param::ChaoticOsc(ChaoticOscParam::System(value))) => {
+            ("/system".to_owned(), encoded(owner, "/system", value)?)
+        }
+        (ModuleType::ChaoticOsc, Param::ChaoticOsc(ChaoticOscParam::Rate(value))) => {
+            let path = "/rate".to_owned();
+            let encoded = encoded(owner, &path, crate::native::DriftHertzToken(value))?;
+            (path, encoded)
+        }
+        (ModuleType::ChaoticOsc, Param::ChaoticOsc(ChaoticOscParam::Chaos(value))) => {
+            ("/chaos".to_owned(), encoded(owner, "/chaos", value)?)
+        }
+        (ModuleType::ChaoticOsc, Param::ChaoticOsc(ChaoticOscParam::Depth(value))) => {
+            ("/depth".to_owned(), encoded(owner, "/depth", value)?)
+        }
+        (ModuleType::Convolver, Param::Convolver(ConvolverParam::Ir(value))) => {
+            ("/ir_type".to_owned(), encoded(owner, "/ir_type", value)?)
+        }
+        (ModuleType::Convolver, Param::Convolver(ConvolverParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::Convolver, Param::Convolver(ConvolverParam::PreDelay(value))) => (
+            "/pre_delay".to_owned(),
+            encoded(owner, "/pre_delay", value)?,
+        ),
+        (ModuleType::Convolver, Param::Convolver(ConvolverParam::DecayTrim(value))) => {
+            ("/decay".to_owned(), encoded(owner, "/decay", value)?)
+        }
+        (ModuleType::Convolver, Param::Convolver(ConvolverParam::Brightness(value))) => (
+            "/brightness".to_owned(),
+            encoded(owner, "/brightness", value)?,
+        ),
+        (ModuleType::Convolver, Param::Convolver(ConvolverParam::DynamicMode(value))) => {
+            ("/dynamic".to_owned(), encoded(owner, "/dynamic", value)?)
+        }
+        (ModuleType::Euclidean, Param::Euclidean(EuclideanParam::Steps(value))) => {
+            ("/steps".to_owned(), encoded(owner, "/steps", value)?)
+        }
+        (ModuleType::Euclidean, Param::Euclidean(EuclideanParam::Pulses(value))) => {
+            ("/pulses".to_owned(), encoded(owner, "/pulses", value)?)
+        }
+        (ModuleType::Euclidean, Param::Euclidean(EuclideanParam::Rotation(value))) => {
+            ("/rotation".to_owned(), encoded(owner, "/rotation", value)?)
+        }
+        (ModuleType::Euclidean, Param::Euclidean(EuclideanParam::Swing(value))) => {
+            ("/swing".to_owned(), encoded(owner, "/swing", value)?)
+        }
+        (ModuleType::Fof, Param::Fof(FofParam::Vowel(value))) => {
+            ("/vowel".to_owned(), encoded(owner, "/vowel", value)?)
+        }
+        (ModuleType::Fof, Param::Fof(FofParam::FormantShift(value))) => (
+            "/formant_shift".to_owned(),
+            encoded(owner, "/formant_shift", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::Skirt(value))) => {
+            ("/skirt".to_owned(), encoded(owner, "/skirt", value)?)
+        }
+        (ModuleType::Fof, Param::Fof(FofParam::Bandwidth(value))) => (
+            "/bandwidth".to_owned(),
+            encoded(owner, "/bandwidth", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::Breathiness(value))) => (
+            "/breathiness".to_owned(),
+            encoded(owner, "/breathiness", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::VibratoRate(value))) => (
+            "/vibrato_rate".to_owned(),
+            encoded(owner, "/vibrato_rate", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::VibratoDepth(value))) => (
+            "/vibrato_depth".to_owned(),
+            encoded(owner, "/vibrato_depth", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::UnisonVoices(value))) => (
+            "/unison_voices".to_owned(),
+            encoded(owner, "/unison_voices", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::UnisonDetune(value))) => (
+            "/unison_detune".to_owned(),
+            encoded(owner, "/unison_detune", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::UnisonSpread(value))) => (
+            "/unison_spread".to_owned(),
+            encoded(owner, "/unison_spread", value)?,
+        ),
+        (ModuleType::Fof, Param::Fof(FofParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::Fooglers, Param::Fooglers(FooglersParam::Tap1(value))) => {
+            let path = "/tap1".to_owned();
+            let encoded = encoded(owner, &path, crate::native::FooglersFractionToken(value))?;
+            (path, encoded)
+        }
+        (ModuleType::Fooglers, Param::Fooglers(FooglersParam::Tap2(value))) => {
+            let path = "/tap2".to_owned();
+            let encoded = encoded(owner, &path, crate::native::FooglersFractionToken(value))?;
+            (path, encoded)
+        }
+        (ModuleType::Fooglers, Param::Fooglers(FooglersParam::Feedback(value))) => (
+            "/feedback".to_owned(),
+            encoded(
+                owner,
+                "/feedback",
+                crate::native::FooglersFractionToken(value),
+            )?,
+        ),
+        (ModuleType::Fooglers, Param::Fooglers(FooglersParam::Damping(value))) => {
+            ("/damping".to_owned(), encoded(owner, "/damping", value)?)
+        }
+        (ModuleType::Fooglers, Param::Fooglers(FooglersParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::FractalOsc, Param::FractalOsc(FractalOscParam::Roughness(value))) => (
+            "/roughness".to_owned(),
+            encoded(owner, "/roughness", value)?,
+        ),
+        (ModuleType::FractalOsc, Param::FractalOsc(FractalOscParam::FractalSpacing(value))) => {
+            ("/spacing".to_owned(), encoded(owner, "/spacing", value)?)
+        }
+        (ModuleType::FractalOsc, Param::FractalOsc(FractalOscParam::Dispersion(value))) => (
+            "/dispersion".to_owned(),
+            encoded(owner, "/dispersion", value)?,
+        ),
+        (ModuleType::FractalOsc, Param::FractalOsc(FractalOscParam::Spread(value))) => {
+            ("/spread".to_owned(), encoded(owner, "/spread", value)?)
+        }
+        (ModuleType::FractalOsc, Param::FractalOsc(FractalOscParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::FractalOsc, Param::FractalOsc(FractalOscParam::GlideTime(value))) => (
+            "/glide_time".to_owned(),
+            encoded(owner, "/glide_time", value)?,
+        ),
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::GrainSize(value))) => (
+            "/grain_size".to_owned(),
+            encoded(owner, "/grain_size", value)?,
+        ),
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::Density(value))) => {
+            ("/density".to_owned(), encoded(owner, "/density", value)?)
+        }
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::Position(value))) => {
+            ("/position".to_owned(), encoded(owner, "/position", value)?)
+        }
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::PositionSpread(value))) => (
+            "/pos_spread".to_owned(),
+            encoded(owner, "/pos_spread", value)?,
+        ),
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::PitchSpread(value))) => (
+            "/pitch_spread".to_owned(),
+            encoded(owner, "/pitch_spread", value)?,
+        ),
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::PanSpread(value))) => (
+            "/pan_spread".to_owned(),
+            encoded(owner, "/pan_spread", value)?,
+        ),
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::Freeze(value))) => {
+            ("/freeze".to_owned(), encoded(owner, "/freeze", value)?)
+        }
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::Window(value))) => {
+            ("/window".to_owned(), encoded(owner, "/window", value)?)
+        }
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::Source(value))) => {
+            ("/source".to_owned(), encoded(owner, "/source", value)?)
+        }
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::GranularOsc, Param::GranularOsc(GranularParam::GlideTime(value))) => (
+            "/glide_time".to_owned(),
+            encoded(owner, "/glide_time", value)?,
+        ),
+        (ModuleType::KeyboardPanner, Param::KeyboardPanner(KeyboardPannerParam::Spread(value))) => {
+            ("/spread".to_owned(), encoded(owner, "/spread", value)?)
+        }
+        (
+            ModuleType::KeyboardPanner,
+            Param::KeyboardPanner(KeyboardPannerParam::CenterNote(value)),
+        ) => ("/center".to_owned(), encoded(owner, "/center", value)?),
+        (ModuleType::KeyboardPanner, Param::KeyboardPanner(KeyboardPannerParam::Curve(value))) => {
+            ("/curve".to_owned(), encoded(owner, "/curve", value)?)
+        }
+        (ModuleType::KeyboardPanner, Param::KeyboardPanner(KeyboardPannerParam::Invert(value))) => {
+            ("/invert".to_owned(), encoded(owner, "/invert", value)?)
+        }
+        (ModuleType::KineticModulator, Param::Kinetic(KineticParam::Duration(value))) => {
+            let path = "/duration".to_owned();
+            let encoded = encoded(owner, &path, crate::native::BbdSecondsToken(value))?;
+            (path, encoded)
+        }
+        (ModuleType::KineticModulator, Param::Kinetic(KineticParam::CurveType(value))) => {
+            ("/curve".to_owned(), encoded(owner, "/curve", value)?)
+        }
+        (ModuleType::KineticModulator, Param::Kinetic(KineticParam::Overshoot(value))) => (
+            "/overshoot".to_owned(),
+            encoded(owner, "/overshoot", value)?,
+        ),
+        (ModuleType::KineticModulator, Param::Kinetic(KineticParam::LoopMode(value))) => (
+            "/loop_mode".to_owned(),
+            encoded(owner, "/loop_mode", value)?,
+        ),
+        (ModuleType::KineticModulator, Param::Kinetic(KineticParam::Bipolar(value))) => {
+            ("/bipolar".to_owned(), encoded(owner, "/bipolar", value)?)
+        }
+        (ModuleType::KineticModulator, Param::Kinetic(KineticParam::Retrigger(value))) => (
+            "/retrigger".to_owned(),
+            encoded(owner, "/retrigger", value)?,
+        ),
+        (ModuleType::LaSynth, Param::LaSynth(LaSynthParam::AttackType(value))) => (
+            "/attack_type".to_owned(),
+            encoded(owner, "/attack_type", value)?,
+        ),
+        (ModuleType::LaSynth, Param::LaSynth(LaSynthParam::AttackTime(value))) => (
+            "/attack_time".to_owned(),
+            encoded(owner, "/attack_time", value)?,
+        ),
+        (ModuleType::LaSynth, Param::LaSynth(LaSynthParam::AttackLevel(value))) => (
+            "/attack_level".to_owned(),
+            encoded(owner, "/attack_level", value)?,
+        ),
+        (ModuleType::LaSynth, Param::LaSynth(LaSynthParam::CrossfadeTime(value))) => (
+            "/x_fade_time".to_owned(),
+            encoded(owner, "/x_fade_time", value)?,
+        ),
+        (ModuleType::LaSynth, Param::LaSynth(LaSynthParam::Brightness(value))) => (
+            "/brightness".to_owned(),
+            encoded(owner, "/brightness", value)?,
+        ),
+        (
+            ModuleType::MathOscillator,
+            Param::MathOscillator(MathOscillatorParam::Algorithm(value)),
+        ) => (
+            "/algorithm".to_owned(),
+            encoded(owner, "/algorithm", value)?,
+        ),
+        (
+            ModuleType::MathOscillator,
+            Param::MathOscillator(MathOscillatorParam::Frequency(value)),
+        ) => (
+            "/frequency".to_owned(),
+            encoded(owner, "/frequency", value)?,
+        ),
+        (ModuleType::MathOscillator, Param::MathOscillator(MathOscillatorParam::ParamA(value))) => {
+            ("/param_a".to_owned(), encoded(owner, "/param_a", value)?)
+        }
+        (ModuleType::MathOscillator, Param::MathOscillator(MathOscillatorParam::ParamB(value))) => {
+            ("/param_b".to_owned(), encoded(owner, "/param_b", value)?)
+        }
+        (ModuleType::MathOscillator, Param::MathOscillator(MathOscillatorParam::ParamC(value))) => {
+            ("/param_c".to_owned(), encoded(owner, "/param_c", value)?)
+        }
+        (ModuleType::MathOscillator, Param::MathOscillator(MathOscillatorParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (
+            ModuleType::MathOscillator,
+            Param::MathOscillator(MathOscillatorParam::GlideTime(value)),
+        ) => (
+            "/glide_time".to_owned(),
+            encoded(owner, "/glide_time", value)?,
+        ),
+        (ModuleType::PadSynth, Param::PadSynth(PadSynthParam::Bandwidth(value))) => (
+            "/bandwidth".to_owned(),
+            encoded(owner, "/bandwidth", value)?,
+        ),
+        (ModuleType::PadSynth, Param::PadSynth(PadSynthParam::Tilt(value))) => {
+            ("/tilt".to_owned(), encoded(owner, "/tilt", value)?)
+        }
+        (ModuleType::PadSynth, Param::PadSynth(PadSynthParam::Detune(value))) => {
+            ("/detune".to_owned(), encoded(owner, "/detune", value)?)
+        }
+        (ModuleType::PadSynth, Param::PadSynth(PadSynthParam::BaseFreq(value))) => (
+            "/base_freq".to_owned(),
+            encoded(owner, "/base_freq", value)?,
+        ),
+        (ModuleType::PadSynth, Param::PadSynth(PadSynthParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::PhaseVocoder, Param::PhaseVocoder(PhaseVocoderParam::PitchShift(value))) => (
+            "/pitch_shift".to_owned(),
+            encoded(owner, "/pitch_shift", value)?,
+        ),
+        (ModuleType::PhaseVocoder, Param::PhaseVocoder(PhaseVocoderParam::Freeze(value))) => {
+            ("/freeze".to_owned(), encoded(owner, "/freeze", value)?)
+        }
+        (ModuleType::PhaseVocoder, Param::PhaseVocoder(PhaseVocoderParam::FftSize(value))) => {
+            ("/fft_size".to_owned(), encoded(owner, "/fft_size", value)?)
+        }
+        (ModuleType::PhaseVocoder, Param::PhaseVocoder(PhaseVocoderParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (ModuleType::PitchTracker, Param::PitchTracker(PitchTrackerParam::Sensitivity(value))) => (
+            "/sensitivity".to_owned(),
+            encoded(owner, "/sensitivity", value)?,
+        ),
+        (ModuleType::PitchTracker, Param::PitchTracker(PitchTrackerParam::MinFreq(value))) => {
+            ("/min_freq".to_owned(), encoded(owner, "/min_freq", value)?)
+        }
+        (ModuleType::PitchTracker, Param::PitchTracker(PitchTrackerParam::MaxFreq(value))) => {
+            ("/max_freq".to_owned(), encoded(owner, "/max_freq", value)?)
+        }
+        (ModuleType::PitchTracker, Param::PitchTracker(PitchTrackerParam::Smoothing(value))) => (
+            "/smoothing".to_owned(),
+            encoded(owner, "/smoothing", value)?,
+        ),
+        (ModuleType::RandomGates, Param::RandomGates(RandomGatesParam::Density(value))) => {
+            ("/density".to_owned(), encoded(owner, "/density", value)?)
+        }
+        (ModuleType::RandomGates, Param::RandomGates(RandomGatesParam::Seed(value))) => {
+            ("/seed".to_owned(), encoded(owner, "/seed", value)?)
+        }
+        (
+            ModuleType::RandomGates,
+            Param::RandomGates(RandomGatesParam::BurstProbability(value)),
+        ) => ("/burst".to_owned(), encoded(owner, "/burst", value)?),
+        (ModuleType::RandomGates, Param::RandomGates(RandomGatesParam::GateLength(value))) => {
+            ("/gate_len".to_owned(), encoded(owner, "/gate_len", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::NoiseSeed(value))) => {
+            (
+                "/noise_seed".to_owned(),
+                encoded(owner, "/noise_seed", value)?,
+            )
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Triangle(value))) => {
+            ("/triangle".to_owned(), encoded(owner, "/triangle", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Sawtooth(value))) => {
+            ("/sawtooth".to_owned(), encoded(owner, "/sawtooth", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Pulse(value))) => {
+            ("/pulse".to_owned(), encoded(owner, "/pulse", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Noise(value))) => {
+            ("/noise".to_owned(), encoded(owner, "/noise", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::FreqReg(value))) => {
+            ("/freq_reg".to_owned(), encoded(owner, "/freq_reg", value)?)
+        }
+        (
+            ModuleType::SidOscillator,
+            Param::SidOscillator(SidOscillatorParam::TrackVoicePitch(value)),
+        ) => (
+            "/track_pitch".to_owned(),
+            encoded(owner, "/track_pitch", value)?,
+        ),
+        (
+            ModuleType::SidOscillator,
+            Param::SidOscillator(SidOscillatorParam::PulseWidthReg(value)),
+        ) => ("/pw_reg".to_owned(), encoded(owner, "/pw_reg", value)?),
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Test(value))) => {
+            ("/test".to_owned(), encoded(owner, "/test", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::RingMod(value))) => {
+            ("/ring_mod".to_owned(), encoded(owner, "/ring_mod", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::HardSync(value))) => (
+            "/hard_sync".to_owned(),
+            encoded(owner, "/hard_sync", value)?,
+        ),
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Model(value))) => {
+            ("/model".to_owned(), encoded(owner, "/model", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Clock(value))) => {
+            ("/clock".to_owned(), encoded(owner, "/clock", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Quality(value))) => {
+            ("/quality".to_owned(), encoded(owner, "/quality", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::DcBlock(value))) => {
+            ("/dc_block".to_owned(), encoded(owner, "/dc_block", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::GlideTime(value))) => {
+            (
+                "/glide_time".to_owned(),
+                encoded(owner, "/glide_time", value)?,
+            )
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::SeqLength(value))) => {
+            ("/seq_len".to_owned(), encoded(owner, "/seq_len", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::SeqRate(value))) => {
+            ("/seq_rate".to_owned(), encoded(owner, "/seq_rate", value)?)
+        }
+        (ModuleType::SidOscillator, Param::SidOscillator(SidOscillatorParam::SeqLoop(value))) => {
+            ("/seq_loop".to_owned(), encoded(owner, "/seq_loop", value)?)
+        }
+        (
+            ModuleType::SidOscillator,
+            Param::SidOscillator(SidOscillatorParam::SeqStep(slot, value)),
+        ) => {
+            let path = format!("/waveform_steps/{slot}");
+            let encoded = encoded(owner, &path, value)?;
+            (path, encoded)
+        }
+        (
+            ModuleType::SidOscillator,
+            Param::SidOscillator(SidOscillatorParam::SeqFreqMask(value)),
+        ) => (
+            "/seq_freq_mask".to_owned(),
+            encoded(owner, "/seq_freq_mask", value)?,
+        ),
+        (
+            ModuleType::SidOscillator,
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(slot, value)),
+        ) => {
+            let path = format!("/frequency_steps/{slot}");
+            let encoded = encoded(owner, &path, value)?;
+            (path, encoded)
+        }
+        (ModuleType::SpatialPanner, Param::SpatialPanner(SpatialPannerParam::X(value))) => {
+            ("/x".to_owned(), encoded(owner, "/x", value)?)
+        }
+        (ModuleType::SpatialPanner, Param::SpatialPanner(SpatialPannerParam::Y(value))) => {
+            ("/y".to_owned(), encoded(owner, "/y", value)?)
+        }
+        (ModuleType::SpatialPanner, Param::SpatialPanner(SpatialPannerParam::Z(value))) => {
+            ("/z".to_owned(), encoded(owner, "/z", value)?)
+        }
+        (ModuleType::SpatialPanner, Param::SpatialPanner(SpatialPannerParam::Diffusion(value))) => {
+            (
+                "/diffusion".to_owned(),
+                encoded(owner, "/diffusion", value)?,
+            )
+        }
+        (ModuleType::SpatialPanner, Param::SpatialPanner(SpatialPannerParam::ErLevel(value))) => {
+            ("/er_level".to_owned(), encoded(owner, "/er_level", value)?)
+        }
+        (
+            ModuleType::SpatialPanner,
+            Param::SpatialPanner(SpatialPannerParam::DirectLevel(value)),
+        ) => (
+            "/direct_level".to_owned(),
+            encoded(owner, "/direct_level", value)?,
+        ),
+        (
+            ModuleType::SpatialPanner,
+            Param::SpatialPanner(SpatialPannerParam::Absorption(value)),
+        ) => (
+            "/absorption".to_owned(),
+            encoded(owner, "/absorption", value)?,
+        ),
+        (
+            ModuleType::SpatialPanner,
+            Param::SpatialPanner(SpatialPannerParam::AirAbsorption(value)),
+        ) => (
+            "/air_absorption".to_owned(),
+            encoded(owner, "/air_absorption", value)?,
+        ),
+        (ModuleType::SpatialPanner, Param::SpatialPanner(SpatialPannerParam::Distance(value))) => {
+            ("/distance".to_owned(), encoded(owner, "/distance", value)?)
+        }
+        (ModuleType::SpectralBlur, Param::SpectralBlur(SpectralBlurParam::FftSize(value))) => {
+            ("/fft_size".to_owned(), encoded(owner, "/fft_size", value)?)
+        }
+        (ModuleType::SpectralBlur, Param::SpectralBlur(SpectralBlurParam::BlurTime(value))) => (
+            "/blur_time".to_owned(),
+            encoded(owner, "/blur_time", value)?,
+        ),
+        (ModuleType::SpectralBlur, Param::SpectralBlur(SpectralBlurParam::BlurFreq(value))) => (
+            "/blur_freq".to_owned(),
+            encoded(owner, "/blur_freq", value)?,
+        ),
+        (ModuleType::SpectralBlur, Param::SpectralBlur(SpectralBlurParam::Freeze(value))) => {
+            ("/freeze".to_owned(), encoded(owner, "/freeze", value)?)
+        }
+        (ModuleType::SpectralBlur, Param::SpectralBlur(SpectralBlurParam::Mix(value))) => {
+            ("/mix".to_owned(), encoded(owner, "/mix", value)?)
+        }
+        (
+            ModuleType::TuringMachine,
+            Param::TuringMachine(TuringMachineParam::MutationRate(value)),
+        ) => ("/mutation".to_owned(), encoded(owner, "/mutation", value)?),
+        (ModuleType::TuringMachine, Param::TuringMachine(TuringMachineParam::Range(value))) => {
+            ("/range".to_owned(), encoded(owner, "/range", value)?)
+        }
+        (ModuleType::TuringMachine, Param::TuringMachine(TuringMachineParam::Scale(value))) => {
+            ("/scale".to_owned(), encoded(owner, "/scale", value)?)
+        }
+        (ModuleType::TuringMachine, Param::TuringMachine(TuringMachineParam::Length(value))) => {
+            ("/length".to_owned(), encoded(owner, "/length", value)?)
+        }
+        (ModuleType::VectorMixer, Param::VectorMixer(VectorMixerParam::X(value))) => {
+            ("/x".to_owned(), encoded(owner, "/x", value)?)
+        }
+        (ModuleType::VectorMixer, Param::VectorMixer(VectorMixerParam::Y(value))) => {
+            ("/y".to_owned(), encoded(owner, "/y", value)?)
+        }
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Tongue(value))) => {
+            ("/tongue".to_owned(), encoded(owner, "/tongue", value)?)
+        }
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Constriction(value))) => (
+            "/constriction".to_owned(),
+            encoded(owner, "/constriction", value)?,
+        ),
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Lips(value))) => {
+            ("/lips".to_owned(), encoded(owner, "/lips", value)?)
+        }
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Length(value))) => {
+            ("/length".to_owned(), encoded(owner, "/length", value)?)
+        }
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Nasality(value))) => {
+            ("/nasality".to_owned(), encoded(owner, "/nasality", value)?)
+        }
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Breathiness(value))) => (
+            "/breathiness".to_owned(),
+            encoded(owner, "/breathiness", value)?,
+        ),
+        (ModuleType::VocalTract, Param::VocalTract(VocalTractParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::Vowel(value))) => {
+            ("/vowel".to_owned(), encoded(owner, "/vowel", value)?)
+        }
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::FormantShift(value))) => (
+            "/formant_shift".to_owned(),
+            encoded(owner, "/formant_shift", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::Breathiness(value))) => (
+            "/breathiness".to_owned(),
+            encoded(owner, "/breathiness", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::OpenQuotient(value))) => (
+            "/open_quotient".to_owned(),
+            encoded(owner, "/open_quotient", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::Tilt(value))) => {
+            ("/tilt".to_owned(), encoded(owner, "/tilt", value)?)
+        }
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::VibratoRate(value))) => (
+            "/vibrato_rate".to_owned(),
+            encoded(owner, "/vibrato_rate", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::VibratoDepth(value))) => (
+            "/vibrato_depth".to_owned(),
+            encoded(owner, "/vibrato_depth", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::UnisonVoices(value))) => (
+            "/unison_voices".to_owned(),
+            encoded(owner, "/unison_voices", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::UnisonDetune(value))) => (
+            "/unison_detune".to_owned(),
+            encoded(owner, "/unison_detune", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::UnisonSpread(value))) => (
+            "/unison_spread".to_owned(),
+            encoded(owner, "/unison_spread", value)?,
+        ),
+        (ModuleType::VoiceSynth, Param::VoiceSynth(VoiceSynthParam::Level(value))) => {
+            ("/level".to_owned(), encoded(owner, "/level", value)?)
+        }
         (ModuleType::MidSide, Param::MidSide(MidSideParam::Width(value))) => {
             ("/width".to_owned(), encoded(owner, "/width", value)?)
         }

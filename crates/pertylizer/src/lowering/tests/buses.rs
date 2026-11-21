@@ -199,6 +199,7 @@ fn the_bus_graph_is_lowered_in_v1s_shape_and_scopes() {
     let slot = InstrumentSlot::of(saved.id).expect("fits");
     let bus = BusSlot::of(ReturnBusId::new(0)).expect("fits");
     let stages = InstrumentStages {
+        rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
         velocity: Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
         track: Some(super::super::graph::TrackStage {
             level: synth_engine_v2::quantities::Amplitude::UNITY,

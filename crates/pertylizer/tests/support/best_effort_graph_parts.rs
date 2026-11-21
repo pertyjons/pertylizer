@@ -46,7 +46,7 @@ fn frozen_pool_connections_match_actual_v1_port_direction_and_signal_admission()
         .into_iter()
         .filter(ModuleType::is_voice_module)
         .collect();
-    assert_eq!(kinds.len(), 21);
+    assert_eq!(kinds.len(), 41);
     let mut cases = 0;
     let mut accepted = 0;
     for from in &kinds {
@@ -201,7 +201,7 @@ fn actual_instrument_effects_are_owned_outside_the_connectable_voice_graph() {
         assert!(converted.effects.edges.is_empty());
         cases += 1;
     }
-    assert_eq!(cases, 23);
+    assert_eq!(cases, 26);
 }
 #[test]
 fn actual_voice_graph_keeps_declared_module_class_under_stale_id_prefixes() {

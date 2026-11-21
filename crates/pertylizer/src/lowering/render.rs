@@ -828,6 +828,10 @@ fn lower_project_with(
     let mut refused_any = false;
     for p in &prepared {
         let stages = InstrumentStages {
+            rhythm_tempo: song
+                .tempo_changes()
+                .is_empty()
+                .then_some(song.default_tempo),
             velocity: Some(p.amp_sensitivity),
             track: p.playing.as_ref().map(|playing| playing.stage),
             channel: Some(p.strip),

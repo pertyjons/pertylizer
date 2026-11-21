@@ -141,7 +141,7 @@ impl Catalogue {
         if wire.source_revision != revision {
             return Err(CatalogueError::Invalid("source inventory revision"));
         }
-        if wire.modules.len() != 52 {
+        if wire.modules.len() != 75 {
             return Err(CatalogueError::Invalid("qualified module coverage"));
         }
         let mut kinds = BTreeSet::new();
@@ -203,7 +203,29 @@ impl Catalogue {
                 ModuleType::SpectrumAnalyzer => "spectrum_analyzer",
                 ModuleType::StereoOutput => "stereo_output",
                 ModuleType::WavetableOsc => "wavetable_osc",
-                _ => return Err(CatalogueError::Invalid("uncovered module kind")),
+                ModuleType::BeatDetector => "beat_detector",
+                ModuleType::ChaoticOsc => "chaotic_osc",
+                ModuleType::Convolver => "convolver",
+                ModuleType::Euclidean => "euclidean",
+                ModuleType::Fof => "fof",
+                ModuleType::Fooglers => "fooglers",
+                ModuleType::FractalOsc => "fractal_osc",
+                ModuleType::GranularOsc => "granular_osc",
+                ModuleType::KeyboardPanner => "keyboard_panner",
+                ModuleType::KineticModulator => "kinetic_modulator",
+                ModuleType::LaSynth => "la_synth",
+                ModuleType::MathOscillator => "math_oscillator",
+                ModuleType::PadSynth => "padsynth",
+                ModuleType::PhaseVocoder => "phase_vocoder",
+                ModuleType::PitchTracker => "pitch_tracker",
+                ModuleType::RandomGates => "random_gates",
+                ModuleType::SidOscillator => "sid_oscillator",
+                ModuleType::SpatialPanner => "spatial_panner",
+                ModuleType::SpectralBlur => "spectral_blur",
+                ModuleType::TuringMachine => "turing_machine",
+                ModuleType::VectorMixer => "vector_mixer",
+                ModuleType::VocalTract => "vocal_tract",
+                ModuleType::VoiceSynth => "voice_synth",
             };
             if module.type_id.as_str() != expected_id {
                 return Err(CatalogueError::Invalid("module type ID"));

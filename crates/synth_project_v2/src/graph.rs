@@ -117,6 +117,29 @@ pub enum NodeDefinition {
     BodyResonance(crate::native::BodyResonanceDefinition),
     EnvelopeFollower(crate::native::EnvelopeFollowerDefinition),
     DriftGenerator(crate::native::DriftGeneratorDefinition),
+    BeatDetector(crate::native::BeatDetectorDefinition),
+    ChaoticOsc(crate::native::ChaoticOscDefinition),
+    Convolver(crate::native::ConvolverDefinition),
+    Euclidean(crate::native::EuclideanDefinition),
+    Fof(crate::native::FofDefinition),
+    Fooglers(crate::native::FooglersDefinition),
+    FractalOsc(crate::native::FractalOscDefinition),
+    GranularOsc(crate::native::GranularOscDefinition),
+    KeyboardPanner(crate::native::KeyboardPannerDefinition),
+    KineticModulator(crate::native::KineticModulatorDefinition),
+    LaSynth(crate::native::LaSynthDefinition),
+    MathOscillator(crate::native::MathOscillatorDefinition),
+    PadSynth(crate::native::PadSynthDefinition),
+    PhaseVocoder(crate::native::PhaseVocoderDefinition),
+    PitchTracker(crate::native::PitchTrackerDefinition),
+    RandomGates(crate::native::RandomGatesDefinition),
+    SidOscillator(crate::native::SidOscillatorDefinition),
+    SpatialPanner(crate::native::SpatialPannerDefinition),
+    SpectralBlur(crate::native::SpectralBlurDefinition),
+    TuringMachine(crate::native::TuringMachineDefinition),
+    VectorMixer(crate::native::VectorMixerDefinition),
+    VocalTract(crate::native::VocalTractDefinition),
+    VoiceSynth(crate::native::VoiceSynthDefinition),
     MidSide(crate::native::MidSideDefinition),
     TiltEq(crate::native::TiltEqDefinition),
     Distortion(crate::native::DistortionDefinition),
@@ -271,6 +294,29 @@ impl NodeDefinition {
             | NodeDefinition::BodyResonance(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::DriftGenerator(_)
+            | NodeDefinition::BeatDetector(_)
+            | NodeDefinition::ChaoticOsc(_)
+            | NodeDefinition::Convolver(_)
+            | NodeDefinition::Euclidean(_)
+            | NodeDefinition::Fof(_)
+            | NodeDefinition::Fooglers(_)
+            | NodeDefinition::FractalOsc(_)
+            | NodeDefinition::GranularOsc(_)
+            | NodeDefinition::KeyboardPanner(_)
+            | NodeDefinition::KineticModulator(_)
+            | NodeDefinition::LaSynth(_)
+            | NodeDefinition::MathOscillator(_)
+            | NodeDefinition::PadSynth(_)
+            | NodeDefinition::PhaseVocoder(_)
+            | NodeDefinition::PitchTracker(_)
+            | NodeDefinition::RandomGates(_)
+            | NodeDefinition::SidOscillator(_)
+            | NodeDefinition::SpatialPanner(_)
+            | NodeDefinition::SpectralBlur(_)
+            | NodeDefinition::TuringMachine(_)
+            | NodeDefinition::VectorMixer(_)
+            | NodeDefinition::VocalTract(_)
+            | NodeDefinition::VoiceSynth(_)
             | NodeDefinition::MidSide(_)
             | NodeDefinition::TiltEq(_)
             | NodeDefinition::Distortion(_)
@@ -339,6 +385,29 @@ impl NodeDefinition {
             | Self::BodyResonance(_)
             | Self::EnvelopeFollower(_)
             | Self::DriftGenerator(_)
+            | Self::BeatDetector(_)
+            | Self::ChaoticOsc(_)
+            | Self::Convolver(_)
+            | Self::Euclidean(_)
+            | Self::Fof(_)
+            | Self::Fooglers(_)
+            | Self::FractalOsc(_)
+            | Self::GranularOsc(_)
+            | Self::KeyboardPanner(_)
+            | Self::KineticModulator(_)
+            | Self::LaSynth(_)
+            | Self::MathOscillator(_)
+            | Self::PadSynth(_)
+            | Self::PhaseVocoder(_)
+            | Self::PitchTracker(_)
+            | Self::RandomGates(_)
+            | Self::SidOscillator(_)
+            | Self::SpatialPanner(_)
+            | Self::SpectralBlur(_)
+            | Self::TuringMachine(_)
+            | Self::VectorMixer(_)
+            | Self::VocalTract(_)
+            | Self::VoiceSynth(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)
@@ -398,6 +467,29 @@ impl NodeDefinition {
             | Self::BodyResonance(_)
             | Self::EnvelopeFollower(_)
             | Self::DriftGenerator(_)
+            | Self::BeatDetector(_)
+            | Self::ChaoticOsc(_)
+            | Self::Convolver(_)
+            | Self::Euclidean(_)
+            | Self::Fof(_)
+            | Self::Fooglers(_)
+            | Self::FractalOsc(_)
+            | Self::GranularOsc(_)
+            | Self::KeyboardPanner(_)
+            | Self::KineticModulator(_)
+            | Self::LaSynth(_)
+            | Self::MathOscillator(_)
+            | Self::PadSynth(_)
+            | Self::PhaseVocoder(_)
+            | Self::PitchTracker(_)
+            | Self::RandomGates(_)
+            | Self::SidOscillator(_)
+            | Self::SpatialPanner(_)
+            | Self::SpectralBlur(_)
+            | Self::TuringMachine(_)
+            | Self::VectorMixer(_)
+            | Self::VocalTract(_)
+            | Self::VoiceSynth(_)
             | Self::MidSide(_)
             | Self::TiltEq(_)
             | Self::Distortion(_)

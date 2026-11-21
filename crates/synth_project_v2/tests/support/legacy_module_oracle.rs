@@ -1,7 +1,30 @@
 //! Actual V1 constructors/getters/setters shared by non-shipping conformance tests.
 use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
 use synth_modules::{self as legacy, effects};
-pub(crate) const KINDS: [ModuleType; 44] = [
+pub(crate) const KINDS: [ModuleType; 67] = [
+    ModuleType::BeatDetector,
+    ModuleType::ChaoticOsc,
+    ModuleType::Convolver,
+    ModuleType::Euclidean,
+    ModuleType::Fof,
+    ModuleType::Fooglers,
+    ModuleType::FractalOsc,
+    ModuleType::GranularOsc,
+    ModuleType::KeyboardPanner,
+    ModuleType::KineticModulator,
+    ModuleType::LaSynth,
+    ModuleType::MathOscillator,
+    ModuleType::PadSynth,
+    ModuleType::PhaseVocoder,
+    ModuleType::PitchTracker,
+    ModuleType::RandomGates,
+    ModuleType::SidOscillator,
+    ModuleType::SpatialPanner,
+    ModuleType::SpectralBlur,
+    ModuleType::TuringMachine,
+    ModuleType::VectorMixer,
+    ModuleType::VocalTract,
+    ModuleType::VoiceSynth,
     ModuleType::Amplifier,
     ModuleType::AudioInput,
     ModuleType::Chorus,
@@ -54,6 +77,29 @@ pub(crate) enum Legacy {
 impl Legacy {
     pub(crate) fn new(kind: ModuleType) -> Self {
         match kind {
+            ModuleType::BeatDetector => Self::Module(Box::new(legacy::BeatDetector::new())),
+            ModuleType::ChaoticOsc => Self::Module(Box::new(legacy::ChaoticOsc::new())),
+            ModuleType::Convolver => Self::Effect(Box::new(effects::Convolver::new())),
+            ModuleType::Euclidean => Self::Module(Box::new(legacy::Euclidean::new())),
+            ModuleType::Fof => Self::Module(Box::new(legacy::Fof::new())),
+            ModuleType::Fooglers => Self::Module(Box::new(legacy::Fooglers::new())),
+            ModuleType::FractalOsc => Self::Module(Box::new(legacy::FractalOscillator::new())),
+            ModuleType::GranularOsc => Self::Module(Box::new(legacy::GranularOsc::new())),
+            ModuleType::KeyboardPanner => Self::Module(Box::new(legacy::KeyboardPanner::new())),
+            ModuleType::KineticModulator => Self::Module(Box::new(legacy::KineticModulator::new())),
+            ModuleType::LaSynth => Self::Module(Box::new(legacy::LaSynth::new())),
+            ModuleType::MathOscillator => Self::Module(Box::new(legacy::MathOscillator::new())),
+            ModuleType::PadSynth => Self::Module(Box::new(legacy::PadSynth::new())),
+            ModuleType::PhaseVocoder => Self::Effect(Box::new(effects::PhaseVocoder::new())),
+            ModuleType::PitchTracker => Self::Module(Box::new(legacy::PitchTracker::new())),
+            ModuleType::RandomGates => Self::Module(Box::new(legacy::RandomGates::new())),
+            ModuleType::SidOscillator => Self::Module(Box::new(legacy::SidOscillator::new())),
+            ModuleType::SpatialPanner => Self::Module(Box::new(legacy::SpatialPanner::new())),
+            ModuleType::SpectralBlur => Self::Effect(Box::new(effects::SpectralBlur::new())),
+            ModuleType::TuringMachine => Self::Module(Box::new(legacy::TuringMachine::new())),
+            ModuleType::VectorMixer => Self::Module(Box::new(legacy::VectorMixer::new())),
+            ModuleType::VocalTract => Self::Module(Box::new(legacy::VocalTract::new())),
+            ModuleType::VoiceSynth => Self::Module(Box::new(legacy::VoiceSynth::new())),
             ModuleType::SubOscillator => Self::Module(Box::new(legacy::SubOscillator::new())),
             ModuleType::AdditiveOsc => Self::Module(Box::new(legacy::AdditiveOsc::new())),
             ModuleType::AmFormant => Self::Module(Box::new(legacy::AmFormant::new())),
@@ -118,7 +164,6 @@ impl Legacy {
             ModuleType::Eq => Self::Effect(Box::new(effects::Eq::new())),
             ModuleType::Limiter => Self::Effect(Box::new(effects::Limiter::new())),
             ModuleType::Reverb => Self::Effect(Box::new(effects::Reverb::new())),
-            _ => panic!("not a covered legacy oracle"),
         }
     }
     pub(crate) fn descriptor(&self) -> ModuleDescriptor {

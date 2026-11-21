@@ -35,9 +35,10 @@ impl OriginalNodeStep {
             out,
             out_layout,
             io: Box::new(StepInputs {
+                auxiliary: [None; 2],
                 inputs,
                 bindings: [InputBinding::Unpatched; MAX_INPUTS],
-                order: [u8::MAX; MAX_INPUTS + 1],
+                order: [u8::MAX; MAX_INPUTS + 3],
             }),
             in_place_safe,
             role: NodeRole::Unclassified,
@@ -74,7 +75,7 @@ impl OriginalNodeStep {
         // The regions to borrow, ascending by where they sit in the arena. Three entries
         // at most, so an insertion is cheaper and clearer than a sort — and this runs once
         // per compile either way.
-        let mut order: [(usize, u8); MAX_INPUTS + 1] = [(usize::MAX, u8::MAX); MAX_INPUTS + 1];
+        let mut order: [(usize, u8); MAX_INPUTS + 3] = [(usize::MAX, u8::MAX); MAX_INPUTS + 3];
         let mut count = 0;
         let push = |at: usize, role: u8, order: &mut [(usize, u8)], count: &mut usize| {
             let mut position = *count;
@@ -113,7 +114,7 @@ impl OriginalNodeStep {
             push(position_of(slot), index as u8 + 1, &mut order, &mut count);
         }
 
-        self.io.order = [u8::MAX; MAX_INPUTS + 1];
+        self.io.order = [u8::MAX; MAX_INPUTS + 3];
         for (entry, (_, role)) in self.io.order.iter_mut().zip(order.iter()) {
             *entry = *role;
         }

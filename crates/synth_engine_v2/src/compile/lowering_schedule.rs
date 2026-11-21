@@ -44,7 +44,15 @@ impl LoweringScheduleShape {
         let voices = usize::try_from(ir.voice_instances().get()).map_err(|_| layout())?;
         let (mut authored, mut base, mut feedback, mut outputs) =
             (0_usize, 0_usize, 0_usize, 0_usize);
+        let mut auxiliary_widths = 0;
         for node in ir.nodes() {
+            auxiliary_widths = add(
+                auxiliary_widths,
+                mul(
+                    ir.output_count(node.id()).saturating_sub(1),
+                    instances(node.scope(), voices),
+                )?,
+            )?;
             if ir.descriptor(node.kind()).is_some() {
                 authored = add(authored, 1)?;
                 base = add(base, instances(node.scope(), voices))?;
@@ -117,7 +125,7 @@ impl LoweringScheduleShape {
             return Err(STORAGE.capacity("unknown schedule latency edge"));
         }
         let boundary = if voices > 1 || ir.declarations().stealing.steals() {
-            ir.voice_sum_sources().len()
+            ir.voice_sum_port_count()
         } else {
             0
         };
@@ -125,7 +133,10 @@ impl LoweringScheduleShape {
         let extra = add(add(widening, compensation)?, add(summed, sums)?)?;
         let steps = add(base, extra)?;
         let prepared = add(authored, extra)?;
-        let widths = add(add(base, widening)?, add(compensation, boundary)?)?;
+        let widths = add(
+            auxiliary_widths,
+            add(add(base, widening)?, add(compensation, boundary)?)?,
+        )?;
         let mut modulation_ops = 0_usize;
         for modulation in ir.modulations() {
             let target = ir
@@ -317,17 +328,37 @@ impl Lowering {
         layout: ChannelLayout,
         role: NodeRole,
     ) -> Result<(NodeSlot, BufferSlot), PreparationStorageError> {
+        let out = self.reserve_output(layout)?;
+        let mut auxiliary = [None; 2];
+        for (ordinal, port) in descriptor
+            .ports
+            .iter()
+            .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+            .skip(1)
+            .enumerate()
+        {
+            *auxiliary
+                .get_mut(ordinal)
+                .ok_or_else(|| STORAGE.capacity("secondary output count"))? =
+                Some(self.reserve_output(port.layout())?);
+        }
+        let slot = self.schedule_into(descriptor, prepared, inputs, layout, out, role)?;
+        if let Some(PlanOp::Node(step)) = self.ops.last_mut() {
+            step.set_auxiliary(auxiliary);
+        }
+        Ok((slot, out))
+    }
+    pub(super) fn reserve_output(
+        &mut self,
+        layout: ChannelLayout,
+    ) -> Result<BufferSlot, PreparationStorageError> {
         let out = BufferSlot::new(self.widths.len());
-        // The existing internal arena width representation: layout channels times Q.
         STORAGE.push(
             &mut self.widths,
             layout.channels().saturating_mul(QUANTUM_FRAMES as usize),
             "schedule buffer widths",
         )?;
-        Ok((
-            self.schedule_into(descriptor, prepared, inputs, layout, out, role)?,
-            out,
-        ))
+        Ok(out)
     }
     pub(super) fn schedule_into(
         &mut self,

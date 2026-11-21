@@ -1164,6 +1164,15 @@ mod converted_sampler_graph {
             ModuleType::ShimmerReverb => {
                 ModuleHost::Effect(Box::new(synth_modules::effects::ShimmerReverb::new()))
             }
+            ModuleType::Convolver => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::Convolver::new()))
+            }
+            ModuleType::PhaseVocoder => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::PhaseVocoder::new()))
+            }
+            ModuleType::SpectralBlur => {
+                ModuleHost::Effect(Box::new(synth_modules::effects::SpectralBlur::new()))
+            }
             ModuleType::Vocoder => {
                 ModuleHost::Effect(Box::new(synth_modules::effects::Vocoder::new()))
             }
@@ -1188,9 +1197,29 @@ mod converted_sampler_graph {
                 ModuleType::AmFormant => Box::new(synth_modules::AmFormant::new()),
                 ModuleType::MechanicalNoise => Box::new(synth_modules::MechanicalNoise::new()),
                 ModuleType::RingMod => Box::new(synth_modules::RingMod::new()),
+                ModuleType::VectorMixer => Box::new(synth_modules::VectorMixer::new()),
                 ModuleType::LadderFilter => Box::new(synth_modules::LadderFilter::new()),
                 ModuleType::FormantFilter => Box::new(synth_modules::FormantFilter::new()),
                 ModuleType::BodyResonance => Box::new(synth_modules::BodyResonance::new()),
+                ModuleType::KineticModulator => Box::new(synth_modules::KineticModulator::new()),
+                ModuleType::Fooglers => Box::new(synth_modules::Fooglers::new()),
+                ModuleType::LaSynth => Box::new(synth_modules::LaSynth::new()),
+                ModuleType::PadSynth => Box::new(synth_modules::PadSynth::new()),
+                ModuleType::ChaoticOsc => Box::new(synth_modules::ChaoticOsc::new()),
+                ModuleType::MathOscillator => Box::new(synth_modules::MathOscillator::new()),
+                ModuleType::BeatDetector => Box::new(synth_modules::BeatDetector::new()),
+                ModuleType::PitchTracker => Box::new(synth_modules::PitchTracker::new()),
+                ModuleType::KeyboardPanner => Box::new(synth_modules::KeyboardPanner::new()),
+                ModuleType::FractalOsc => Box::new(synth_modules::FractalOscillator::new()),
+                ModuleType::Euclidean => Box::new(synth_modules::Euclidean::new()),
+                ModuleType::RandomGates => Box::new(synth_modules::RandomGates::new()),
+                ModuleType::TuringMachine => Box::new(synth_modules::TuringMachine::new()),
+                ModuleType::GranularOsc => Box::new(synth_modules::GranularOsc::new()),
+                ModuleType::VocalTract => Box::new(synth_modules::VocalTract::new()),
+                ModuleType::SpatialPanner => Box::new(synth_modules::SpatialPanner::new()),
+                ModuleType::Fof => Box::new(synth_modules::Fof::new()),
+                ModuleType::VoiceSynth => Box::new(synth_modules::VoiceSynth::new()),
+                ModuleType::SidOscillator => Box::new(synth_modules::SidOscillator::new()),
                 ModuleType::EnvelopeFollower => Box::new(synth_modules::EnvelopeFollower::new()),
                 ModuleType::DriftGenerator => Box::new(synth_modules::DriftGenerator::new()),
                 ModuleType::Amplifier => Box::new(synth_modules::Amplifier::new()),

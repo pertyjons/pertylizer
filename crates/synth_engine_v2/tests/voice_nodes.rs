@@ -568,3 +568,57 @@ fn an_amplifier_refuses_an_audio_signal_on_its_control_port() {
         "expected a domain refusal, got {error}"
     );
 }
+
+#[test]
+fn voice_sum_reads_the_selected_spatial_panner_outlet() {
+    use synth_core::{BipolarValue, NormalizedValue};
+    use synth_engine_v2::voice::SpatialPannerSettings;
+    let settings = SpatialPannerSettings {
+        x: BipolarValue::new(1.0),
+        y: BipolarValue::CENTER,
+        z: BipolarValue::CENTER,
+        diffusion: NormalizedValue::MIN,
+        er_level: NormalizedValue::MIN,
+        direct_level: NormalizedValue::MAX,
+        absorption: NormalizedValue::MIN,
+        air_absorption: NormalizedValue::MIN,
+        distance: NormalizedValue::MAX,
+    };
+    for (port, gain) in [
+        (PortId::FIRST, 0.5f32.sqrt()),
+        (PortId::new(1), 1.5f32.sqrt()),
+    ] {
+        let graph = GraphIr::builder()
+            .node(
+                SOURCE,
+                IrNodeKind::Constant {
+                    level: Amplitude::new(0.5).unwrap(),
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                FILTER,
+                IrNodeKind::SpatialPanner { settings },
+                ExecutionScope::Voice,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (FILTER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect((FILTER, port), (OUTPUT, PortId::FIRST), SignalDomain::Audio)
+            .build()
+            .unwrap();
+        let plan = common::admit(&graph, profile(64, ChannelLayout::Mono));
+        let samples = render_offline(
+            plan,
+            FrameCount::new(8192),
+            PlanPosition::ZERO,
+            &[] as &[OfflineEvent],
+        )
+        .unwrap();
+        let value = samples.last().unwrap();
+        assert!((value - 0.5 * gain).abs() < 0.001, "{port:?} {value}");
+    }
+}

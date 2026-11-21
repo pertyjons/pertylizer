@@ -260,6 +260,9 @@ impl ScriptNodeTrace {
                 port: PortKey::try_from(member.to_owned())?,
             }));
         }
+        if binding.kind() == ModuleType::KineticModulator && matches!(member, "vel" | "acc") {
+            return Ok(Err(BindingIssue::UnsupportedKineticOutput));
+        }
         let address = if let Some(script) = scripts.get(&binding.node()) {
             if !script
                 .prepared

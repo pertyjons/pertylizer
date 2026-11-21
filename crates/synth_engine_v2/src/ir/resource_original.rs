@@ -168,7 +168,8 @@ impl GraphIr {
                         summary.pitch_destinations = summary.pitch_destinations.saturating_add(1);
                     }
                     Some(
-                        crate::node::NoteMagnitude::Velocity
+                        crate::node::NoteMagnitude::KeyNumber
+                        | crate::node::NoteMagnitude::Velocity
                         | crate::node::NoteMagnitude::Trigger
                         | crate::node::NoteMagnitude::Source(_),
                     ) => {

@@ -198,10 +198,49 @@ pub const REVERSE_GATE_REVERB: Kernel = Kernel(reverse_gate_reverb);
 pub const GRANULAR_FX: Kernel = Kernel(granular_fx);
 /// Stereo ShimmerReverb kernel.
 pub const SHIMMER_REVERB: Kernel = Kernel(shimmer_reverb);
+/// Stereo convolution with off-thread impulse preparation.
+pub const CONVOLVER: Kernel = Kernel(convolver);
+pub fn convolver(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Convolver {
+            settings, layout, ..
+        },
+        NodeState::Convolver(memory),
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    for i in 0..io.out.len() {
+        io.out[i] = stage_input(io.inputs[0], io.out, i);
+    }
+    let mut start = 0;
+    for event in io.controls {
+        if event
+            .scalar()
+            .is_some_and(|v| v.control == ControlIndex::RESET)
+        {
+            let end = event.offset.as_usize() * 2;
+            if let Some(span) = io.out.get_mut(start..end) {
+                crate::convolution::process(*settings, *layout, memory, io.history, span);
+                *memory = Default::default();
+                start = end;
+            }
+        }
+    }
+    if let Some(span) = io.out.get_mut(start..) {
+        crate::convolution::process(*settings, *layout, memory, io.history, span);
+    }
+}
+/// Stereo PhaseVocoder processing.
+pub const PHASE_VOCODER: Kernel = Kernel(phase_vocoder);
+/// Stereo SpectralBlur processing.
+pub const SPECTRAL_BLUR: Kernel = Kernel(spectral_blur);
 /// Stereo Vocoder kernel.
 pub const VOCODER: Kernel = Kernel(vocoder);
 /// Native BodyResonance signal processor.
 pub const BODY_RESONANCE: Kernel = Kernel(body_resonance);
+/// Four-corner equal-power audio crossfade.
+pub const VECTOR_MIXER: Kernel = Kernel(vector_mixer);
 /// Native LadderFilter signal processor.
 pub const LADDER_FILTER: Kernel = Kernel(ladder_filter);
 /// Native FormantFilter signal processor.
@@ -218,8 +257,146 @@ pub const AM_FORMANT: Kernel = Kernel(am_formant);
 pub const RING_MOD: Kernel = Kernel(ring_mod);
 /// Native MechanicalNoise signal processor.
 pub const MECHANICAL_NOISE: Kernel = Kernel(mechanical_noise);
+/// Native KineticModulator voice processing.
+pub const KINETIC_MODULATOR: Kernel = Kernel(kinetic_modulator);
+/// Native Fooglers voice processing.
+pub const FOOGLERS: Kernel = Kernel(fooglers);
+/// Native LaSynth voice processing.
+pub const LA_SYNTH: Kernel = Kernel(la_synth);
+/// Native PadSynth voice processing.
+pub const PAD_SYNTH: Kernel = Kernel(pad_synth);
+/// Native ChaoticOsc voice processing.
+pub const CHAOTIC_OSC: Kernel = Kernel(chaotic_osc);
+/// Native MathOscillator voice processing.
+pub const MATH_OSCILLATOR: Kernel = Kernel(math_oscillator);
+/// Native BeatDetector voice processing.
+pub const BEAT_DETECTOR: Kernel = Kernel(beat_detector);
+/// Native PitchTracker voice processing.
+pub const PITCH_TRACKER: Kernel = Kernel(pitch_tracker);
+/// Native KeyboardPanner voice processing.
+pub const KEYBOARD_PANNER: Kernel = Kernel(keyboard_panner);
+/// Native FractalOsc voice processing.
+pub const FRACTAL_OSC: Kernel = Kernel(fractal_osc);
+/// Native Euclidean voice processing.
+pub const EUCLIDEAN: Kernel = Kernel(euclidean);
+/// Native RandomGates voice processing.
+pub const RANDOM_GATES: Kernel = Kernel(random_gates);
+/// Native TuringMachine voice processing.
+pub const TURING_MACHINE: Kernel = Kernel(turing_machine);
+/// Native GranularOsc voice processing.
+pub const GRANULAR_OSC: Kernel = Kernel(granular_osc);
+/// Native VocalTract voice processing.
+pub const VOCAL_TRACT: Kernel = Kernel(vocal_tract);
+/// Native SpatialPanner voice processing.
+pub const SPATIAL_PANNER: Kernel = Kernel(spatial_panner);
+/// Native Fof voice processing.
+pub const FOF: Kernel = Kernel(fof);
+/// Native VoiceSynth voice processing.
+pub const VOICE_SYNTH: Kernel = Kernel(voice_synth);
+/// Native SidOscillator voice processing.
+pub const SID_OSCILLATOR: Kernel = Kernel(sid_oscillator);
 /// Native EnvelopeFollower signal processor.
 pub const ENVELOPE_FOLLOWER: Kernel = Kernel(envelope_follower);
+/// Windowed spectral pitch transposition or held-spectrum playback.
+pub fn phase_vocoder(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    spectral_effect(prepared, state, io);
+}
+/// Temporal and frequency-domain magnitude smoothing.
+pub fn spectral_blur(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    spectral_effect(prepared, state, io);
+}
+fn spectral_effect(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (size, mix, processing) = match prepared {
+        PreparedNode::PhaseVocoder { settings } => {
+            (settings.fft_size, settings.mix, settings.processing())
+        }
+        PreparedNode::SpectralBlur { settings } => {
+            (settings.fft_size, settings.mix, settings.processing())
+        }
+        _ => return,
+    };
+    let NodeState::Spectral(streams) = state else {
+        return;
+    };
+    let channel_len = processing.history(size);
+    if io.history.len() != channel_len * 2 {
+        io.out.fill(0.0);
+        return;
+    }
+    for index in 0..io.out.len() {
+        io.out[index] = stage_input(io.inputs[0], io.out, index);
+    }
+    let mut remaining = &mut *io.out;
+    let mut start = 0;
+    for event in io.controls {
+        if !event
+            .scalar()
+            .is_some_and(|value| value.control == ControlIndex::RESET)
+        {
+            continue;
+        }
+        let offset = event.offset.as_usize();
+        let samples = offset.saturating_sub(start) * 2;
+        if samples > remaining.len() {
+            break;
+        }
+        let (before, after) = remaining.split_at_mut(samples);
+        for (index, history) in io.history.chunks_exact_mut(channel_len).enumerate() {
+            crate::spectral::channel(
+                size,
+                processing,
+                mix,
+                &mut streams[index],
+                history,
+                before,
+                index,
+            );
+        }
+        io.history.fill(0.0);
+        *streams = Default::default();
+        remaining = after;
+        start = offset;
+    }
+    for (index, history) in io.history.chunks_exact_mut(channel_len).enumerate() {
+        crate::spectral::channel(
+            size,
+            processing,
+            mix,
+            &mut streams[index],
+            history,
+            remaining,
+            index,
+        );
+    }
+}
+
+/// Mix four audio corners at the authored position plus sample-rate XY modulation.
+pub fn vector_mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::VectorMixer { x, y } = prepared else {
+        return;
+    };
+    for index in 0..io.out.len() {
+        let position = |base: synth_core::BipolarValue, input| {
+            let cv = stage_input(input, io.out, index);
+            let cv = if cv.is_finite() { cv } else { 0.0 };
+            ((base.as_f32() + cv).clamp(-1.0, 1.0) + 1.0) * 0.5
+        };
+        let x = position(*x, io.inputs[4]);
+        let y = position(*y, io.inputs[5]);
+        let weights = [
+            ((1.0 - x) * y).sqrt(),
+            (x * y).sqrt(),
+            ((1.0 - x) * (1.0 - y)).sqrt(),
+            (x * (1.0 - y)).sqrt(),
+        ];
+        let mut mixed = 0.0;
+        for (port, weight) in weights.iter().copied().enumerate() {
+            mixed += stage_input(io.inputs[port], io.out, index) * weight;
+        }
+        io.out[index] = mixed;
+    }
+}
+
 /// Mid/side stereo field processing.
 pub const MID_SIDE: Kernel = Kernel(mid_side);
 /// Stereo tilt equalizer.
@@ -571,6 +748,25 @@ pub enum PreparedNode {
         /// Reserved history frames, per side.
         line: usize,
     },
+    /// Prepared convolution shape.
+    Convolver {
+        /// Authored settings.
+        settings: crate::inserts::ConvolverSettings,
+        /// Prepared stream rate.
+        rate: synth_core::SampleRate,
+        /// Sized and admitted partition bank.
+        layout: crate::convolution::Layout,
+    },
+    /// Prepared PhaseVocoder spectral operation.
+    PhaseVocoder {
+        /// Authored spectral controls.
+        settings: crate::inserts::PhaseVocoderSettings,
+    },
+    /// Prepared SpectralBlur spectral operation.
+    SpectralBlur {
+        /// Authored spectral controls.
+        settings: crate::inserts::SpectralBlurSettings,
+    },
     /// Prepared Vocoder insert.
     Vocoder {
         /// Authored settings.
@@ -586,6 +782,13 @@ pub enum PreparedNode {
         settings: crate::voice::BodyResonanceSettings,
         /// Stream rate.
         rate: synth_core::SampleRate,
+    },
+    /// Four-corner equal-power mixer with bipolar XY controls.
+    VectorMixer {
+        /// Horizontal position.
+        x: synth_core::BipolarValue,
+        /// Vertical position.
+        y: synth_core::BipolarValue,
     },
     /// Prepared LadderFilter controls and stream rate.
     LadderFilter {
@@ -641,6 +844,141 @@ pub enum PreparedNode {
         /// Authored settings.
         settings: crate::voice::MechanicalNoiseSettings,
         /// Stream rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared KineticModulator voice controls.
+    KineticModulator {
+        /// Authored settings.
+        settings: crate::voice::KineticModulatorSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared Fooglers voice controls.
+    Fooglers {
+        /// Authored settings.
+        settings: crate::voice::FooglersSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared LaSynth voice controls.
+    LaSynth {
+        /// Authored settings.
+        settings: crate::voice::LaSynthSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared PadSynth voice controls.
+    PadSynth {
+        /// Authored settings.
+        settings: crate::voice::PadSynthSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared ChaoticOsc voice controls.
+    ChaoticOsc {
+        /// Authored settings.
+        settings: crate::voice::ChaoticOscSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared MathOscillator voice controls.
+    MathOscillator {
+        /// Authored settings.
+        settings: crate::voice::MathOscillatorSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared BeatDetector voice controls.
+    BeatDetector {
+        /// Authored settings.
+        settings: crate::voice::BeatDetectorSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared PitchTracker voice controls.
+    PitchTracker {
+        /// Authored settings.
+        settings: crate::voice::PitchTrackerSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared KeyboardPanner voice controls.
+    KeyboardPanner {
+        /// Authored settings.
+        settings: crate::voice::KeyboardPannerSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared FractalOsc voice controls.
+    FractalOsc {
+        /// Authored settings.
+        settings: crate::voice::FractalOscSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared Euclidean voice controls.
+    Euclidean {
+        /// Cold-prepared Euclidean pattern.
+        pattern: [bool; 32],
+        /// Authored settings.
+        settings: crate::voice::EuclideanSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared RandomGates voice controls.
+    RandomGates {
+        /// Authored settings.
+        settings: crate::voice::RandomGatesSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared TuringMachine voice controls.
+    TuringMachine {
+        /// Authored settings.
+        settings: crate::voice::TuringMachineSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared GranularOsc voice controls.
+    GranularOsc {
+        /// Authored settings.
+        settings: crate::voice::GranularOscSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared VocalTract voice controls.
+    VocalTract {
+        /// Authored settings.
+        settings: crate::voice::VocalTractSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared SpatialPanner voice controls.
+    SpatialPanner {
+        /// Authored settings.
+        settings: crate::voice::SpatialPannerSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared Fof voice controls.
+    Fof {
+        /// Authored settings.
+        settings: crate::voice::FofSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared VoiceSynth voice controls.
+    VoiceSynth {
+        /// Authored settings.
+        settings: crate::voice::VoiceSynthSettings,
+        /// Stream sample rate.
+        rate: synth_core::SampleRate,
+    },
+    /// Prepared SidOscillator voice controls.
+    SidOscillator {
+        /// Authored settings.
+        settings: crate::voice::SidOscillatorSettings,
+        /// Stream sample rate.
         rate: synth_core::SampleRate,
     },
     /// Prepared EnvelopeFollower controls and stream rate.
@@ -987,8 +1325,50 @@ pub enum NodeState {
     RingMod(crate::voice::RingModState),
     /// MechanicalNoise signal history.
     MechanicalNoise(crate::voice::MechanicalNoiseState),
+    /// Per-voice KineticModulator history.
+    KineticModulator(crate::voice::KineticModulatorState),
+    /// Per-voice Fooglers history.
+    Fooglers(crate::voice::FooglersState),
+    /// Per-voice LaSynth history.
+    LaSynth(crate::voice::LaSynthState),
+    /// Per-voice PadSynth history.
+    PadSynth(crate::voice::PadSynthState),
+    /// Per-voice ChaoticOsc history.
+    ChaoticOsc(crate::voice::ChaoticOscState),
+    /// Per-voice MathOscillator history.
+    MathOscillator(crate::voice::MathOscillatorState),
+    /// Per-voice BeatDetector history.
+    BeatDetector(crate::voice::BeatDetectorState),
+    /// Per-voice PitchTracker history.
+    PitchTracker(crate::voice::PitchTrackerState),
+    /// Per-voice KeyboardPanner history.
+    KeyboardPanner(crate::voice::KeyboardPannerState),
+    /// Per-voice FractalOsc history.
+    FractalOsc(crate::voice::FractalOscState),
+    /// Per-voice Euclidean history.
+    Euclidean(crate::voice::EuclideanState),
+    /// Per-voice RandomGates history.
+    RandomGates(crate::voice::RandomGatesState),
+    /// Per-voice TuringMachine history.
+    TuringMachine(crate::voice::TuringMachineState),
+    /// Per-voice GranularOsc history.
+    GranularOsc(crate::voice::GranularOscState),
+    /// Per-voice VocalTract history.
+    VocalTract(crate::voice::VocalTractState),
+    /// Per-voice SpatialPanner history.
+    SpatialPanner(crate::voice::SpatialPannerState),
+    /// Per-voice Fof history.
+    Fof(crate::voice::FofState),
+    /// Per-voice VoiceSynth history.
+    VoiceSynth(crate::voice::VoiceSynthState),
+    /// Per-voice SidOscillator history.
+    SidOscillator(crate::voice::SidOscillatorState),
     /// EnvelopeFollower signal history.
     EnvelopeFollower(crate::voice::EnvelopeFollowerState),
+    /// Convolution filter and partition cursors.
+    Convolver(crate::convolution::State),
+    /// Independent stereo spectral stream positions.
+    Spectral([crate::spectral::StreamState; 2]),
     /// Tilt EQ low-pass memory, independently for each side.
     TiltEq([f32; 2]),
     /// A distortion's tone filter, one state per side, and the tone and coefficient last
@@ -1222,6 +1602,7 @@ impl NodeState {
                 velocity: NoteVelocity::FULL,
             },
             PreparedNode::Channel { muted, .. } => Self::Channel { muted: *muted },
+            PreparedNode::VectorMixer { .. } => Self::Stateless,
             PreparedNode::Mix => Self::Stateless,
             PreparedNode::Balance { muted, .. } => Self::Balance { muted: *muted },
             PreparedNode::Phaser { .. } => Self::Phaser {
@@ -1295,12 +1676,44 @@ impl NodeState {
                 read: 0.0,
                 feedback: 0.0,
             },
+            PreparedNode::Convolver { .. } => Self::Convolver(Default::default()),
+            PreparedNode::PhaseVocoder { .. } => Self::Spectral(Default::default()),
+            PreparedNode::SpectralBlur { .. } => Self::Spectral(Default::default()),
             PreparedNode::Vocoder { .. } => Self::Vocoder {
                 pos: 0,
                 gain: 1.0,
                 dry_env: 0.0,
                 wet_env: 0.0,
             },
+            PreparedNode::KineticModulator { .. } => Self::KineticModulator(Default::default()),
+            PreparedNode::Fooglers { .. } => Self::Fooglers(Default::default()),
+            PreparedNode::LaSynth { .. } => Self::LaSynth(Default::default()),
+            PreparedNode::PadSynth { .. } => Self::PadSynth(Default::default()),
+            PreparedNode::ChaoticOsc { .. } => Self::ChaoticOsc(Default::default()),
+            PreparedNode::MathOscillator { settings, rate } => {
+                Self::MathOscillator(crate::voice::MathOscillatorState::new(*settings, *rate))
+            }
+            PreparedNode::BeatDetector { .. } => Self::BeatDetector(Default::default()),
+            PreparedNode::PitchTracker { .. } => Self::PitchTracker(Default::default()),
+            PreparedNode::KeyboardPanner { .. } => Self::KeyboardPanner(Default::default()),
+            PreparedNode::FractalOsc { .. } => Self::FractalOsc(Default::default()),
+            PreparedNode::Euclidean { .. } => Self::Euclidean(Default::default()),
+            PreparedNode::RandomGates { settings, .. } => {
+                Self::RandomGates(crate::voice::RandomGatesState {
+                    initial_seed: settings.seed.as_u32().max(1),
+                    rng_state: settings.seed.as_u32().max(1),
+                    ..Default::default()
+                })
+            }
+            PreparedNode::TuringMachine { .. } => Self::TuringMachine(Default::default()),
+            PreparedNode::GranularOsc { .. } => Self::GranularOsc(Default::default()),
+            PreparedNode::VocalTract { .. } => Self::VocalTract(Default::default()),
+            PreparedNode::SpatialPanner { .. } => Self::SpatialPanner(Default::default()),
+            PreparedNode::Fof { .. } => Self::Fof(Default::default()),
+            PreparedNode::VoiceSynth { .. } => Self::VoiceSynth(Default::default()),
+            PreparedNode::SidOscillator { settings, .. } => {
+                Self::SidOscillator(crate::voice::SidOscillatorState::initial(*settings))
+            }
             PreparedNode::BodyResonance { .. } => Self::BodyResonance(Default::default()),
             PreparedNode::LadderFilter { .. } => Self::LadderFilter(Default::default()),
             PreparedNode::FormantFilter { .. } => Self::FormantFilter(Default::default()),
@@ -1379,6 +1792,14 @@ impl NodeState {
         let ordinal = u32::try_from(instance.as_usize()).unwrap_or(u32::MAX);
         let offset = ordinal.wrapping_mul(0x9E37_79B1);
         match (self, prepared) {
+            (Self::RandomGates(state), PreparedNode::RandomGates { settings, .. }) => {
+                state.initial_seed = settings
+                    .seed
+                    .as_u32()
+                    .wrapping_add(ordinal.wrapping_mul(0x9E37_79B9))
+                    .max(1);
+                state.rng_state = state.initial_seed;
+            }
             (Self::MechanicalNoise(state), PreparedNode::MechanicalNoise { settings, .. }) => {
                 *state = crate::voice::MechanicalNoiseState::for_seed(
                     settings.seed.as_u32().wrapping_add(offset),
@@ -1470,6 +1891,24 @@ impl NodeState {
                 SAMPLER_VELOCITY => ParameterValue::new(velocity.as_f32()).ok(),
                 _ => None,
             },
+            Self::PadSynth(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
+            Self::MathOscillator(value) => match control {
+                SAMPLER_TRIGGER => Some(if value.held {
+                    ParameterValue::ONE
+                } else {
+                    ParameterValue::ZERO
+                }),
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
             Self::SubOscillator(value) => match control {
                 SAMPLER_TRIGGER => Some(if value.held {
                     ParameterValue::ONE
@@ -1541,9 +1980,28 @@ impl NodeState {
             | Self::ShimmerReverb { .. }
             | Self::Vocoder { .. }
             | Self::BodyResonance(_)
+            | Self::KineticModulator(_)
+            | Self::Fooglers(_)
+            | Self::LaSynth(_)
+            | Self::ChaoticOsc(_)
+            | Self::BeatDetector(_)
+            | Self::PitchTracker(_)
+            | Self::KeyboardPanner(_)
+            | Self::FractalOsc(_)
+            | Self::Euclidean(_)
+            | Self::RandomGates(_)
+            | Self::TuringMachine(_)
+            | Self::GranularOsc(_)
+            | Self::VocalTract(_)
+            | Self::SpatialPanner(_)
+            | Self::Fof(_)
+            | Self::VoiceSynth(_)
+            | Self::SidOscillator(_)
             | Self::LadderFilter(_)
             | Self::FormantFilter(_)
             | Self::DriftGenerator(_)
+            | Self::Convolver(_)
+            | Self::Spectral(_)
             | Self::TiltEq(_)
             | Self::Distortion { .. }
             | Self::Delay { .. }
@@ -1562,6 +2020,29 @@ impl NodeState {
 #[must_use]
 pub fn history_frames(prepared: &PreparedNode) -> usize {
     match prepared {
+        PreparedNode::PhaseVocoder { settings } => settings.processing().history(settings.fft_size),
+        PreparedNode::SpectralBlur { settings } => settings.processing().history(settings.fft_size),
+        PreparedNode::Fooglers { .. } => 256,
+        PreparedNode::Convolver { layout, .. } => layout.frames(),
+        PreparedNode::MathOscillator { settings, .. }
+            if settings.algorithm == synth_core::MathAlgo::KarplusStrong =>
+        {
+            crate::voice::math_oscillator::DELAY_SIZE
+        }
+        PreparedNode::GranularOsc { rate, .. } => {
+            crate::voice::grain_table_samples(rate.as_f32()) + 128
+        }
+        PreparedNode::VocalTract { .. } => crate::voice::tract::HISTORY,
+        PreparedNode::SpatialPanner { .. } => crate::voice::spatial::HISTORY,
+        PreparedNode::Fof { settings, .. } => {
+            crate::voice::choir::history(settings.unison_voices, true)
+        }
+        PreparedNode::VoiceSynth { settings, .. } => {
+            crate::voice::choir::history(settings.unison_voices, false)
+        }
+        PreparedNode::FractalOsc { .. } => 64,
+        PreparedNode::PitchTracker { .. } => crate::spectral::TRACKER_HISTORY,
+        PreparedNode::PadSynth { .. } => crate::spectral::PAD_HISTORY,
         PreparedNode::AdditiveOsc { .. } => 32,
         PreparedNode::ModalResonator { line, .. }
         | PreparedNode::BbdDelay { line, .. }
@@ -1724,7 +2205,14 @@ pub(crate) fn authored_value(
             DELAY_TONE => Some(ParameterValue::from_level(*tone)),
             _ => None,
         },
-        PreparedNode::SubOscillator { .. }
+        PreparedNode::SidOscillator { .. }
+        | PreparedNode::VoiceSynth { .. }
+        | PreparedNode::Fof { .. }
+        | PreparedNode::VocalTract { .. }
+        | PreparedNode::GranularOsc { .. }
+        | PreparedNode::MathOscillator { .. }
+        | PreparedNode::PadSynth { .. }
+        | PreparedNode::SubOscillator { .. }
         | PreparedNode::RingMod { .. }
         | PreparedNode::AdditiveOsc { .. } => {
             (control == SAMPLER_PITCH).then_some(ParameterValue::from_frequency(Frequency::A4))
@@ -1737,6 +2225,9 @@ pub(crate) fn authored_value(
         | PreparedNode::ReverseGateReverb { .. }
         | PreparedNode::GranularFx { .. }
         | PreparedNode::ShimmerReverb { .. }
+        | PreparedNode::Convolver { .. }
+        | PreparedNode::PhaseVocoder { .. }
+        | PreparedNode::SpectralBlur { .. }
         | PreparedNode::Vocoder { .. }
         | PreparedNode::Waveshaper { .. }
         | PreparedNode::Phaser { .. }
@@ -1744,11 +2235,24 @@ pub(crate) fn authored_value(
         | PreparedNode::Flanger { .. }
         | PreparedNode::EnsembleChorus { .. }
         | PreparedNode::BodyResonance { .. }
+        | PreparedNode::VectorMixer { .. }
         | PreparedNode::LadderFilter { .. }
         | PreparedNode::FormantFilter { .. }
         | PreparedNode::DriftGenerator { .. }
         | PreparedNode::AmFormant { .. }
         | PreparedNode::MechanicalNoise { .. }
+        | PreparedNode::KineticModulator { .. }
+        | PreparedNode::Fooglers { .. }
+        | PreparedNode::LaSynth { .. }
+        | PreparedNode::ChaoticOsc { .. }
+        | PreparedNode::BeatDetector { .. }
+        | PreparedNode::PitchTracker { .. }
+        | PreparedNode::KeyboardPanner { .. }
+        | PreparedNode::FractalOsc { .. }
+        | PreparedNode::Euclidean { .. }
+        | PreparedNode::RandomGates { .. }
+        | PreparedNode::TuringMachine { .. }
+        | PreparedNode::SpatialPanner { .. }
         | PreparedNode::EnvelopeFollower { .. }
         | PreparedNode::MidSide { .. }
         | PreparedNode::TiltEq { .. }
@@ -1863,6 +2367,8 @@ pub const VELOCITY_SCALER_SENSITIVITY: ControlIndex = ControlIndex::new(1);
 pub const SAMPLER_TRIGGER: ControlIndex = ControlIndex::new(0);
 /// The sampler's pitch destination: the frequency the scope's tuning resolves.
 pub const SAMPLER_PITCH: ControlIndex = ControlIndex::new(1);
+/// MIDI key number normalized by 127 for keyboard panning.
+pub const KEYBOARD_KEY: ControlIndex = ControlIndex::new(3);
 /// The sampler's velocity destination.
 pub const SAMPLER_VELOCITY: ControlIndex = ControlIndex::new(2);
 /// The sampler's level, V1's `level`: a quantum-rate control, read per frame.
@@ -1954,6 +2460,8 @@ pub enum InputBuffer<'a> {
 /// renderer builds.
 #[derive(Debug)]
 pub struct NodeIo<'a> {
+    /// Optional signal buffers for the second and third named outputs.
+    pub auxiliary: [Option<&'a mut [f32]>; 2],
     /// The buffer this node writes: `Q` frames of [`Self::channels`], interleaved.
     pub out: &'a mut [f32],
     /// How many channels the output holds, frame-major.
@@ -2104,6 +2612,7 @@ pub fn bind<'a>(
     resources: NodeResources<'a>,
 ) -> Option<NodeIo<'a>> {
     let mut out: Option<&'a mut [f32]> = None;
+    let mut auxiliary = [None, None];
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     let mut rest = buffers;
     let mut consumed = 0_usize;
@@ -2115,6 +2624,12 @@ pub fn bind<'a>(
     for role in *step.order() {
         let slot = match role {
             0 => step.out(),
+            u8::MAX => break,
+            role if usize::from(role) > MAX_INPUTS => step
+                .auxiliary()
+                .get(usize::from(role) - MAX_INPUTS - 1)
+                .copied()
+                .flatten()?,
             _ => match step.inputs().get(role as usize - 1).copied().flatten() {
                 Some(slot) => slot,
                 None => break,
@@ -2131,6 +2646,9 @@ pub fn bind<'a>(
         consumed = consumed.checked_add(skip)?.checked_add(region.length())?;
         match role {
             0 => out = Some(piece),
+            role if usize::from(role) > MAX_INPUTS => {
+                *auxiliary.get_mut(usize::from(role) - MAX_INPUTS - 1)? = Some(piece);
+            }
             _ => {
                 if let Some(entry) = inputs.get_mut(role as usize - 1) {
                     *entry = InputBuffer::Patched(piece);
@@ -2157,6 +2675,7 @@ pub fn bind<'a>(
     }
 
     Some(NodeIo {
+        auxiliary,
         sampler_maps: resources.sampler_maps,
         out: out?,
         channels: step.out_layout(),
@@ -3379,7 +3898,7 @@ const DRIVE_SCALE: f32 = 50.0;
 /// `x (27 + x²) / (27 + 9 x²)` within. The distortion's law, and not the delay's, which
 /// limits its feedback write with `f32::tanh` — the two are kept distinct so each kernel's
 /// bits are V1's (`SOUND-INV-013`).
-fn rational_tanh(x: f32) -> f32 {
+pub(crate) fn rational_tanh(x: f32) -> f32 {
     if x < -3.0 {
         return -1.0;
     }
@@ -6326,5 +6845,1204 @@ pub fn mechanical_noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut
             crate::voice::mechanical_envelope(settings.noise_type, memory.position, memory.length);
         memory.position += 1;
         io.out[i] = memory.filtered.as_f32() * envelope * memory.strength.as_f32() * level;
+    }
+}
+
+pub fn fooglers(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::Fooglers { settings, .. }, NodeState::Fooglers(memory)) = (prepared, state)
+    else {
+        return;
+    };
+    let Ok(line): Result<&mut [f32; 256], _> = io.history.try_into() else {
+        io.out.fill(0.0);
+        return;
+    };
+    let tap1 = (settings.tap1.as_f32() * 255.0) as usize;
+    let tap2 = (settings.tap2.as_f32() * 255.0) as usize;
+    let damp = settings.damping.as_f32();
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                line.fill(0.0);
+                *memory = Default::default();
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                line[memory.write] = 0.8;
+            }
+        }
+        let tapped = (line[(memory.write + 256 - tap1) % 256]
+            + line[(memory.write + 256 - tap2) % 256])
+            * 0.5;
+        memory.damping += damp * (tapped - memory.damping);
+        let damped = tapped * (1.0 - damp) + memory.damping * damp;
+        line[memory.write] = rational_tanh(
+            stage_input(io.inputs[0], io.out, i) + damped * settings.feedback.as_f32(),
+        );
+        memory.write = (memory.write + 1) % 256;
+        io.out[i] = damped * settings.level.as_f32();
+    }
+}
+
+pub fn kinetic_modulator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::KineticModulator { settings, rate }, NodeState::KineticModulator(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let duration = settings.duration.as_f32();
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        let mut trigger = false;
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                trigger = true;
+            }
+        }
+        let gate = stage_input(io.inputs[0], io.out, i);
+        if trigger || (gate > 0.5 && memory.last_trigger <= 0.5) {
+            if settings.retrigger || !memory.active {
+                memory.phase = 0.0;
+                memory.backwards = false;
+            }
+            memory.active = true;
+        }
+        memory.last_trigger = gate;
+        if memory.active {
+            let cv = stage_input(io.inputs[1], io.out, i);
+            let effective = crate::voice::kinetic_duration(duration, cv);
+            let step = 1.0 / (effective * rate.as_f32());
+            memory.phase += if memory.backwards { -step } else { step };
+            if memory.phase >= 1.0 {
+                match settings.loop_mode {
+                    synth_core::KineticLoopMode::OneShot => {
+                        memory.phase = 1.0;
+                        memory.active = false;
+                    }
+                    synth_core::KineticLoopMode::Loop => memory.phase -= 1.0,
+                    synth_core::KineticLoopMode::PingPong => {
+                        memory.phase = 2.0 - memory.phase;
+                        memory.backwards = true;
+                    }
+                }
+            } else if memory.phase <= 0.0 && memory.backwards {
+                memory.phase = -memory.phase;
+                memory.backwards = false;
+            }
+        }
+        let pos = synth_core::easing_position(
+            settings.curve,
+            memory.phase.clamp(0.0, 1.0),
+            settings.overshoot.as_f32(),
+        );
+        io.out[i] = if settings.bipolar {
+            2.0 * pos - 1.0
+        } else {
+            pos
+        };
+    }
+}
+
+pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::LaSynth { settings, rate }, NodeState::LaSynth(memory)) = (prepared, state)
+    else {
+        return;
+    };
+    let attack = settings.attack_time.to_samples(*rate);
+    let crossfade = settings.x_fade_time.to_samples(*rate);
+    let total = (attack + crossfade).max(1);
+    let fc = crate::voice::la_brightness_cutoff(settings.brightness);
+    let coef = (1.0 - (-std::f32::consts::TAU * fc * (1.0 / rate.as_f32())).exp()).clamp(0.0, 1.0);
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                memory.elapsed = Some(0);
+                memory.filter = 0.0;
+            }
+        }
+        let dry = stage_input(io.inputs[0], io.out, i);
+        let Some(elapsed) = memory.elapsed else {
+            io.out[i] = dry;
+            continue;
+        };
+        let phase = elapsed as f32 / attack.max(1) as f32;
+        let time = elapsed as f32 / rate.as_f32();
+        let kind = settings.attack_type.as_f32();
+        let raw = if kind < 0.25 {
+            (-phase * 10.0).exp()
+        } else if kind < 0.5 {
+            memory.noise.next_bipolar() * (-phase * 5.0).exp()
+        } else if kind < 0.75 {
+            let hz = (1200.0 + (800.0 + 400.0 * (1.0 - phase))) * 0.5;
+            (time * hz * std::f32::consts::TAU).sin() * (-phase * 6.0).exp()
+        } else if phase < 0.2 {
+            memory.noise.next_bipolar() * (1.0 - phase * 5.0)
+        } else {
+            (time * 300.0 * std::f32::consts::TAU).sin() * (-(phase - 0.2) * 8.0).exp() * 0.5
+        };
+        memory.filter += coef * (raw - memory.filter);
+        let wet = memory.filter * settings.attack_level.as_f32();
+        io.out[i] = if elapsed < attack {
+            wet
+        } else {
+            let blend = ((elapsed - attack) as f32 / crossfade.max(1) as f32).clamp(0.0, 1.0);
+            wet * ((1.0 - blend) * std::f32::consts::FRAC_PI_2).sin()
+                + dry * (blend * std::f32::consts::FRAC_PI_2).sin()
+        };
+        memory.elapsed = (elapsed + 1 < total).then_some(elapsed + 1);
+    }
+}
+
+/// Read a prepared harmonic pad table at the current voice pitch.
+pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::PadSynth { settings, rate }, NodeState::PadSynth(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let Some(table) = io.history.get(..crate::spectral::PAD_SIZE) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32());
+            }
+            if event.control == SAMPLER_TRIGGER {
+                memory.held = event.value.as_f32() > 0.0;
+            }
+            if event.control == SAMPLER_TRIGGER && memory.held {
+                memory.phase = 0.0;
+                memory.active = true;
+            }
+        }
+        if !memory.active {
+            io.out[i] = 0.0;
+            continue;
+        }
+        let base = synth_core::Hertz::new(memory.pitch.as_f32().clamp(1.0, 20_000.0));
+        let tuned = synth_core::Hertz::apply_cv(
+            base,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        );
+        let pos = memory.phase * crate::spectral::PAD_SIZE as f64;
+        let index = pos as usize;
+        let frac = (pos - index as f64) as f32;
+        io.out[i] = (table[index % table.len()] * (1.0 - frac)
+            + table[(index + 1) % table.len()] * frac)
+            * settings.level.as_f32();
+        memory.phase = (memory.phase
+            + f64::from(tuned.as_f32().clamp(1.0, 20_000.0)) / f64::from(rate.as_f32()))
+        .rem_euclid(1.0);
+    }
+}
+
+impl crate::voice::ChaoticOscState {
+    /// Rössler attractor: dx/dt = -y - z, dy/dt = x + a*y, dz/dt = b + z*(x - c)
+    #[inline]
+    fn rossler_step(&mut self, dt: f32, chaos: synth_core::NormalizedValue) {
+        let a = 0.2;
+        let b = 0.2;
+        // c controls chaos: 4.0 = periodic, 5.7 = chaotic, 18.0 = highly chaotic
+        let c = 4.0 + chaos.as_f32() * 14.0;
+
+        let dx = (-self.y - self.z) * dt;
+        let dy = (self.x + a * self.y) * dt;
+        let dz = (b + self.z * (self.x - c)) * dt;
+
+        self.x += dx;
+        self.y += dy;
+        self.z += dz;
+
+        // Soft limit to prevent divergence
+        self.x = rational_tanh(self.x * 0.05) * 20.0;
+        self.y = rational_tanh(self.y * 0.05) * 20.0;
+        self.z = rational_tanh(self.z * 0.02) * 50.0;
+    }
+
+    /// Lorenz attractor: dx/dt = s*(y-x), dy/dt = x*(r-z) - y, dz/dt = x*y - b*z
+    #[inline]
+    fn lorenz_step(&mut self, dt: f32, chaos: synth_core::NormalizedValue) {
+        let sigma = 10.0;
+        let beta = 8.0 / 3.0;
+        // rho controls chaos: 28.0 = standard chaotic regime
+        let rho = 10.0 + chaos.as_f32() * 40.0;
+
+        let dx = sigma * (self.y - self.x) * dt;
+        let dy = (self.x * (rho - self.z) - self.y) * dt;
+        let dz = (self.x * self.y - beta * self.z) * dt;
+
+        self.x += dx;
+        self.y += dy;
+        self.z += dz;
+
+        // Soft limit to prevent divergence
+        self.x = rational_tanh(self.x * 0.03) * 33.0;
+        self.y = rational_tanh(self.y * 0.03) * 33.0;
+        self.z = rational_tanh(self.z * 0.02) * 50.0;
+    }
+}
+
+/// Advance both attractor axes once from the same sample state.
+pub fn chaotic_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::ChaoticOsc { settings, rate }, NodeState::ChaoticOsc(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+        }
+        let gate = voice_cv(io.inputs[0], io.out, i);
+        if gate > 0.5 && memory.previous_reset <= 0.5 {
+            *memory = Default::default();
+        }
+        memory.previous_reset = gate;
+        let dt = synth_core::Hertz::apply_fm(
+            settings.rate,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[1], io.out, i)),
+        )
+        .as_f32()
+            / rate.as_f32();
+        let (x, y) = match settings.system {
+            synth_core::ChaoticSystem::Rossler => {
+                memory.rossler_step(dt, settings.chaos);
+                (memory.x / 12.0, memory.y / 12.0)
+            }
+            synth_core::ChaoticSystem::Lorenz => {
+                memory.lorenz_step(dt, settings.chaos);
+                (memory.x / 20.0, memory.y / 25.0)
+            }
+        };
+        io.out[i] = (x * settings.depth.as_f32()).clamp(-1.0, 1.0);
+        if let Some(secondary) = &mut io.auxiliary[0]
+            && let Some(sample) = secondary.get_mut(i)
+        {
+            *sample = (y * settings.depth.as_f32()).clamp(-1.0, 1.0);
+        }
+    }
+}
+
+/// Render the selected algorithm with per-sample FM and two parameter CVs.
+pub fn math_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::MathOscillator { settings, rate }, NodeState::MathOscillator(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    if settings.algorithm == synth_core::MathAlgo::KarplusStrong
+        && io.history.len() != crate::voice::math_oscillator::DELAY_SIZE
+    {
+        io.out.fill(0.0);
+        return;
+    }
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = crate::voice::MathOscillatorState::new(*settings, *rate);
+                io.history.fill(0.0);
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32());
+                memory.frequency = memory.pitch;
+            }
+            if event.control == SAMPLER_TRIGGER {
+                memory.held = event.value.as_f32() > 0.0;
+                if memory.held {
+                    memory.reset_state();
+                    if settings.algorithm == synth_core::MathAlgo::KarplusStrong {
+                        memory.trigger_burst(io.history);
+                    }
+                }
+            }
+        }
+        memory.frequency = synth_core::Hertz::apply_fm(
+            memory.pitch,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        );
+        let a =
+            (settings.param_a.as_f32() + voice_cv(io.inputs[1], io.out, i) * 0.5).clamp(0.0, 1.0);
+        let b =
+            (settings.param_b.as_f32() + voice_cv(io.inputs[2], io.out, i) * 0.5).clamp(0.0, 1.0);
+        io.out[i] = memory.generate_sample(io.history, a, b, settings.param_c.as_f32())
+            * settings.level.as_f32();
+    }
+}
+
+/// Audio envelope and independently routable Schmitt gate.
+pub fn beat_detector(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::BeatDetector { settings, rate }, NodeState::BeatDetector(s)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let coeff = synth_core::Hertz::to_exp_coeff(settings.filter_freq, *rate);
+    let high = 1.0 - settings.sensitivity.as_f32() * 0.9;
+    let hold = (settings.hold_time.as_f32() * rate.as_f32() / 1000.0) as u32;
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+            }
+        }
+        let previous = s.envelope;
+        s.envelope += coeff * (stage_input(io.inputs[0], io.out, i).abs() - s.envelope);
+        if s.envelope > high && previous <= high {
+            s.gate = 1.0;
+            s.remaining = hold;
+        }
+        if s.remaining > 0 {
+            s.remaining -= 1;
+        } else if s.envelope < high * 0.6 {
+            s.gate = 0.0;
+        }
+        io.out[i] = s.envelope.clamp(0.0, 1.0);
+        if let Some(gate) = &mut io.auxiliary[0]
+            && let Some(out) = gate.get_mut(i)
+        {
+            *out = s.gate;
+        }
+    }
+}
+
+/// Estimate voice pitch and confidence using bounded autocorrelation.
+pub fn pitch_tracker(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::PitchTracker { settings, rate }, NodeState::PitchTracker(s)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    if io.history.len() != crate::spectral::TRACKER_HISTORY {
+        clear_voice_outputs(io);
+        return;
+    }
+    let smooth = settings.smoothing.as_f32();
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+                io.history.fill(0.0);
+            }
+        }
+        io.history[s.cursor] = stage_input(io.inputs[0], io.out, i);
+        s.cursor = (s.cursor + 1) % 2048;
+        s.hop += 1;
+        if s.hop == 512 {
+            s.hop = 0;
+            crate::spectral::track(*settings, *rate, s, io.history);
+        }
+        if s.gate && s.frequency > 0.0 {
+            s.smoothed += (1.0 - smooth) * (s.frequency - s.smoothed);
+        }
+        io.out[i] = if s.smoothed > 0.0 {
+            (s.smoothed / 261.63).log2()
+        } else {
+            0.0
+        };
+        if let Some(gate) = &mut io.auxiliary[0]
+            && let Some(out) = gate.get_mut(i)
+        {
+            *out = if s.gate { 1.0 } else { 0.0 };
+        }
+    }
+}
+
+pub(crate) fn fractal_sine(turns: f32) -> f32 {
+    // Wrap to [0, 1) — floor is a single instruction on x86 (vroundss)
+    let phase = turns - turns.floor();
+    // Map to [-0.5, 0.5] centered at zero crossing
+    let x = if phase < 0.5 { phase } else { phase - 1.0 };
+    // Parabolic approximation: exact at 0, ±0.25, ±0.5
+    let y = 16.0 * x * (0.5 - x.abs());
+    // Correction term: reduces max error from ~0.056 to ~0.001
+    y * (0.225 * y.abs() + 0.775)
+}
+/// Render independently panned partials from a shared set of phase accumulators.
+pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::FractalOsc { settings, rate }, NodeState::FractalOsc(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    if io.history.len() != 64 {
+        clear_voice_outputs(io);
+        return;
+    }
+    let a = settings.roughness.as_f32() * 0.99;
+    let b = 1.01 + settings.spacing.as_f32() * (10.0 - 1.01);
+    let dispersion = settings.dispersion.as_f32();
+    let spread = settings.spread.as_f32();
+    let (even_pan_r, even_pan_l) = ((1.0 - spread) * 0.5 * std::f32::consts::FRAC_PI_2).sin_cos();
+    let (odd_pan_r, odd_pan_l) = ((1.0 + spread) * 0.5 * std::f32::consts::FRAC_PI_2).sin_cos();
+    let inv_rate = 1.0 / rate.as_f32();
+    let nyquist = rate.as_f32() * 0.5;
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+                io.history.fill(0.0);
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = synth_core::Hertz::new(event.value.as_f32());
+            }
+        }
+        let freq = synth_core::Hertz::apply_cv(
+            memory.pitch,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        )
+        .as_f32();
+        // Early out: frequency out of valid range
+        if freq <= 0.0 || freq >= nyquist {
+            io.out[i] = 0.0;
+            if let Some(aux) = &mut io.auxiliary[0]
+                && let Some(v) = aux.get_mut(i)
+            {
+                *v = 0.0;
+            }
+            continue;
+        }
+
+        let mut out_l = 0.0_f32;
+        let mut out_r = 0.0_f32;
+        let mut sum_a = 0.0_f32;
+
+        // Iterative power accumulators: a_pow = a^n, b_pow = b^n
+        let mut a_pow = 1.0_f32;
+        let mut b_pow = 1.0_f32;
+
+        for n in 0..64 {
+            // Partial frequency: freq * b^n
+            let f_n = freq * b_pow;
+
+            // Anti-aliasing: stop when partial exceeds Nyquist
+            if f_n >= nyquist {
+                break;
+            }
+
+            // Partial amplitude: a^n
+            let amp = a_pow;
+            sum_a += amp;
+
+            // Weierstrass phase with dispersion offset (in cycles)
+            let phase_with_disp = io.history[n] + (n as f32) * dispersion;
+
+            // Fast sine approximation (max error ~0.001, inaudible)
+            let value = fractal_sine(phase_with_disp);
+
+            // Equal-power stereo panning (pre-computed):
+            // Even partials pan left, odd partials pan right
+            let (gain_l, gain_r) = if n % 2 == 0 {
+                (even_pan_l, even_pan_r)
+            } else {
+                (odd_pan_l, odd_pan_r)
+            };
+
+            out_l += amp * value * gain_l;
+            out_r += amp * value * gain_r;
+
+            // Advance phase for this partial: phase += f_n / sample_rate
+            io.history[n] += f_n * inv_rate;
+            // Wrap phase to [0, 1) — use fract() to handle extreme frequencies
+            if io.history[n] >= 1.0 {
+                io.history[n] = io.history[n].fract();
+            }
+
+            // Step iterative powers
+            a_pow *= a;
+            b_pow *= b;
+        }
+
+        // Normalize by total amplitude to keep consistent output level
+        if sum_a > 1e-7 {
+            out_l /= sum_a;
+            out_r /= sum_a;
+        }
+
+        io.out[i] = out_l * settings.level.as_f32();
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(v) = aux.get_mut(i)
+        {
+            *v = out_r * settings.level.as_f32();
+        }
+    }
+}
+/// Pan by the original note key, independent of its tuning table.
+pub fn keyboard_panner(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::KeyboardPanner { settings, .. }, NodeState::KeyboardPanner(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+            if event.control == KEYBOARD_KEY {
+                let position = ((event.value.as_f32() * 127.0).round()
+                    - f32::from(settings.center.as_u8()))
+                    / 44.0;
+                let shaped = crate::voice::keyboard_position(position, settings.curve);
+                memory.pan = synth_core::StereoBalance::new(
+                    shaped * settings.spread.as_f32() * settings.invert.multiplier(),
+                );
+            }
+        }
+        let sample = synth_core::StereoSample::from_mono(stage_input(io.inputs[0], io.out, i))
+            .apply_pan(memory.pan);
+        io.out[i] = sample.left;
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(v) = aux.get_mut(i)
+        {
+            *v = sample.right;
+        }
+    }
+}
+
+impl crate::voice::TuringMachineState {
+    fn step(&mut self, settings: crate::voice::TuringMachineSettings, mutation: f32, range: f32) {
+        let length = settings.length.as_u8();
+        let mask = if length >= 16 {
+            0xFFFF
+        } else {
+            (1u16 << length) - 1
+        };
+
+        // Get the bit that's about to fall off
+        let feedback_bit = (self.shift_register >> (length - 1)) & 1;
+
+        // Mutation: probability of flipping the feedback bit
+        let bit = if mutation < 0.01 {
+            // Locked: always feed back the same bit
+            feedback_bit
+        } else if mutation > 0.99 {
+            // Fully random
+            if clock_random(&mut self.rng_state) > 0.5 {
+                1
+            } else {
+                0
+            }
+        } else {
+            // Probabilistic mutation
+            if clock_random(&mut self.rng_state) < mutation {
+                feedback_bit ^ 1 // Flip the bit
+            } else {
+                feedback_bit // Keep the bit
+            }
+        };
+
+        // Shift and insert new bit
+        self.shift_register = ((self.shift_register << 1) | bit) & mask;
+
+        // Convert register to CV
+        let raw_value = (self.shift_register as f32) / (mask as f32);
+        self.current_cv = synth_core::NormalizedValue::new(Self::quantize_to_scale(
+            settings.scale,
+            raw_value,
+            range,
+        ));
+        self.gate_active = true;
+    }
+
+    /// Quantize a 0.0-1.0 value to a scale. `range` is the effective output range.
+    fn quantize_to_scale(scale: synth_core::TuringScale, value: f32, range: f32) -> f32 {
+        let range_semitones = range * 24.0; // Up to 2 octaves
+        let semitone = value * range_semitones;
+
+        const CHROMATIC: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+        const MAJOR: [u8; 7] = [0, 2, 4, 5, 7, 9, 11];
+        const MINOR: [u8; 7] = [0, 2, 3, 5, 7, 8, 10];
+        const PENTATONIC: [u8; 5] = [0, 2, 4, 7, 9];
+        let intervals: &[u8] = match scale {
+            synth_core::TuringScale::Chromatic => &CHROMATIC,
+            synth_core::TuringScale::Major => &MAJOR,
+            synth_core::TuringScale::Minor => &MINOR,
+            synth_core::TuringScale::Pentatonic => &PENTATONIC,
+        };
+
+        quantize_register(semitone, intervals)
+    }
+}
+
+pub(crate) fn clock_random(state: &mut u32) -> f32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    *state as f32 / u32::MAX as f32
+}
+
+/// Render the Euclidean clock and its two signal outputs.
+pub fn euclidean(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Euclidean {
+            settings,
+            rate,
+            pattern,
+        },
+        NodeState::Euclidean(memory),
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let samples_per_step = rate.as_f32() * 60.0 / settings.tempo.as_f32().max(20.0) / 4.0;
+    let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
+    let mut next = 0;
+    let steps = settings.steps.as_usize();
+    let swing_amount = settings.swing.as_f32() * 0.33;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            } else if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                memory.current_step = 0;
+                memory.sample_counter = 0.0;
+                memory.gate_active = false;
+            }
+        }
+        // Check for external clock rising edge
+        let level = voice_cv(io.inputs[0], io.out, i);
+        let clock_trigger = level > 0.5 && memory.previous <= 0.5;
+        memory.previous = level;
+
+        // Internal clock or external
+        let advance = if external {
+            clock_trigger
+        } else {
+            // Apply swing to even steps
+            let swing_offset = if memory.current_step % 2 == 1 {
+                swing_amount * samples_per_step
+            } else {
+                0.0
+            };
+            memory.sample_counter += 1.0;
+            if memory.sample_counter >= samples_per_step + swing_offset {
+                memory.sample_counter = 0.0;
+                true
+            } else {
+                false
+            }
+        };
+
+        if advance && steps > 0 {
+            memory.current_step = (memory.current_step + 1) % steps;
+            memory.gate_active = pattern[memory.current_step];
+        }
+
+        // Gate output (short gate, ~50% duty cycle)
+        let gate_phase = memory.sample_counter / samples_per_step;
+        let gate_on = memory.gate_active && (gate_phase < 0.5);
+        io.out[i] = if gate_on { 1.0 } else { 0.0 };
+
+        // Accent: stronger on downbeat (step 0) and every 4th pulse
+        let accent = if gate_on && memory.current_step.is_multiple_of(4) {
+            1.0
+        } else if gate_on {
+            0.6
+        } else {
+            0.0
+        };
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(v) = aux.get_mut(i)
+        {
+            *v = accent;
+        }
+    }
+}
+
+/// Render the RandomGates clock and its two signal outputs.
+pub fn random_gates(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::RandomGates { settings, rate }, NodeState::RandomGates(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let samples_per_step = rate.as_f32() * 60.0 / settings.tempo.as_f32().max(20.0) / 4.0;
+    let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
+    let mut next = 0;
+    let eff_density = settings.density.as_f32();
+    let eff_burst = settings.burst.as_f32();
+    let gate_samples = settings.gate_len.as_f32() * samples_per_step * 0.9 + 10.0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = crate::voice::RandomGatesState {
+                    initial_seed: memory.initial_seed,
+                    rng_state: memory.initial_seed,
+                    ..Default::default()
+                };
+            } else if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                memory.step_counter = 0.0;
+                memory.gate_active = false;
+                memory.gate_remaining = 0.0;
+                memory.burst_remaining = 0;
+                memory.rng_state = memory.initial_seed;
+            }
+        }
+        // Clock detection
+        let level = voice_cv(io.inputs[0], io.out, i);
+        let clock_trigger = level > 0.5 && memory.previous <= 0.5;
+        memory.previous = level;
+
+        let advance = if external {
+            clock_trigger
+        } else {
+            memory.step_counter += 1.0;
+            if memory.step_counter >= samples_per_step {
+                memory.step_counter = 0.0;
+                true
+            } else {
+                false
+            }
+        };
+
+        if advance {
+            // Handle burst mode
+            if memory.burst_remaining > 0 {
+                memory.burst_remaining -= 1;
+                memory.gate_active = true;
+                memory.gate_remaining = gate_samples;
+                memory.cv_value =
+                    synth_core::NormalizedValue::new(clock_random(&mut memory.rng_state));
+            } else {
+                // Normal density check
+                let trigger = clock_random(&mut memory.rng_state) < eff_density;
+                if trigger {
+                    memory.gate_active = true;
+                    memory.gate_remaining = gate_samples;
+                    memory.cv_value =
+                        synth_core::NormalizedValue::new(clock_random(&mut memory.rng_state));
+
+                    // Check for burst
+                    if clock_random(&mut memory.rng_state) < eff_burst {
+                        memory.burst_remaining =
+                            2 + (clock_random(&mut memory.rng_state) * 3.0) as u8; // 2-4 burst gates
+                    }
+                }
+            }
+        }
+
+        // Decay gate
+        if memory.gate_remaining > 0.0 {
+            memory.gate_remaining -= 1.0;
+            memory.gate_active = memory.gate_remaining > 0.0;
+        } else {
+            memory.gate_active = false;
+        }
+
+        io.out[i] = if memory.gate_active { 1.0 } else { 0.0 };
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(v) = aux.get_mut(i)
+        {
+            *v = memory.cv_value.as_f32();
+        }
+    }
+}
+
+/// Render the TuringMachine clock and its two signal outputs.
+pub fn turing_machine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::TuringMachine { settings, rate }, NodeState::TuringMachine(memory)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let samples_per_step = rate.as_f32() * 60.0 / settings.tempo.as_f32().max(20.0) / 4.0;
+    let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
+    let mut next = 0;
+    let eff_mutation = settings.mutation.as_f32();
+    let eff_range = settings.range.as_f32();
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            } else if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                memory.step_counter = 0.0;
+                memory.gate_active = false;
+            }
+        }
+        // Clock detection
+        let level = voice_cv(io.inputs[0], io.out, i);
+        let clock_trigger = level > 0.5 && memory.previous <= 0.5;
+        memory.previous = level;
+
+        let advance = if external {
+            clock_trigger
+        } else {
+            memory.step_counter += 1.0;
+            if memory.step_counter >= samples_per_step {
+                memory.step_counter = 0.0;
+                true
+            } else {
+                false
+            }
+        };
+
+        if advance {
+            memory.step(*settings, eff_mutation, eff_range);
+        }
+
+        // Gate: short pulse on step
+        let gate_phase = memory.step_counter / samples_per_step;
+        let gate_on = memory.gate_active && (gate_phase < 0.5);
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(v) = aux.get_mut(i)
+        {
+            *v = if gate_on { 1.0 } else { 0.0 };
+        }
+
+        // Pitch CV (constant until next step)
+        io.out[i] = memory.current_cv.as_f32();
+    }
+}
+
+fn quantize_register(semitones: f32, intervals: &[u8]) -> f32 {
+    if intervals.is_empty() {
+        return 0.0;
+    }
+    let octave = (semitones / 12.0).floor();
+    let note_in_octave = semitones - octave * 12.0;
+
+    let mut closest = intervals[0];
+    let mut min_dist = f32::MAX;
+    for &interval in intervals {
+        let dist = (note_in_octave - interval as f32).abs();
+        if dist < min_dist {
+            min_dist = dist;
+            closest = interval;
+        }
+    }
+    (octave * 12.0 + closest as f32) / 12.0
+}
+
+/// Per-grain positions, lengths and pitch ratios occupy 32 charged four-sample records.
+pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::GranularOsc { settings, rate }, NodeState::GranularOsc(s)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let len = crate::voice::grain_table_samples(rate.as_f32());
+    if len < 32 || io.history.len() != len + 128 {
+        io.out.fill(0.0);
+        return;
+    }
+    let (table, slots) = io.history.split_at_mut(len);
+    let grains = slots.as_chunks_mut::<4>().0;
+    let size = (settings.grain_size.as_f32() * 0.001 * rate.as_f32()) as usize;
+    let length = size.max(16).min(len / 2) as f32;
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+                grains.fill([0.0; 4]);
+            }
+            if event.control == SAMPLER_PITCH {
+                s.pitch = synth_core::Hertz::new(event.value.as_f32());
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                s.playhead = 0.0;
+                s.next = 0.0;
+            }
+        }
+        let playback = synth_core::Hertz::apply_cv(
+            s.pitch,
+            synth_core::BipolarValue::new(voice_cv(io.inputs[0], io.out, i)),
+        )
+        .as_f32()
+            / 110.0;
+        s.next -= 1.0;
+        if s.next <= 0.0 {
+            for grain in &mut *grains {
+                if grain[2] != 0.0 {
+                    continue;
+                }
+                let position = (settings.position.as_f32() + voice_cv(io.inputs[1], io.out, i))
+                    .clamp(0.0, 1.0);
+                let start = (position
+                    + (clock_random(&mut s.rng) * 2.0 - 1.0) * settings.pos_spread.as_f32() * 0.5)
+                    * len as f32;
+                let semitones = (clock_random(&mut s.rng) * 2.0 - 1.0)
+                    * (settings.pitch_spread.as_f32() * 24.0);
+                // V1 draws a pan position even though this module's authored output is mono.
+                let _pan_random = clock_random(&mut s.rng);
+                *grain = [
+                    s.playhead + start,
+                    0.0,
+                    length,
+                    crate::voice::grain_pitch_ratio(semitones),
+                ];
+                break;
+            }
+            let density =
+                (settings.density.as_f32() + voice_cv(io.inputs[2], io.out, i)).clamp(0.0, 1.0);
+            s.next = (s.next + rate.as_f32() / (1.0 + density * 99.0)).max(1.0);
+        }
+        let mut mix = 0.0;
+        for g in &mut *grains {
+            if g[1] >= g[2] {
+                g[2] = 0.0;
+                continue;
+            }
+            let t = g[1] / g[2];
+            let env = match settings.window {
+                synth_core::GrainWindow::Hann => 0.5 * (1.0 - (t * std::f32::consts::TAU).cos()),
+                synth_core::GrainWindow::Gaussian => {
+                    let x = (t - 0.5) / 0.4;
+                    (-0.5 * x * x).exp()
+                }
+                synth_core::GrainWindow::Trapezoid => {
+                    if t < 0.1 {
+                        t / 0.1
+                    } else if t > 0.9 {
+                        (1.0 - t) / 0.1
+                    } else {
+                        1.0
+                    }
+                }
+            };
+            let pos = g[0].rem_euclid(len as f32);
+            let index = (pos as usize).min(len - 1);
+            mix += (table[index]
+                + (table[(index + 1) % len] - table[index]) * (pos - index as f32))
+                * env;
+            g[0] += playback * g[3];
+            g[1] += 1.0;
+        }
+        let output = mix * settings.level.as_f32();
+        io.out[i] = if output.is_finite() {
+            output
+        } else {
+            output.signum() * f32::MAX
+        };
+        s.playhead += playback;
+        if s.playhead >= len as f32 {
+            s.playhead = s.playhead.rem_euclid(len as f32);
+        }
+    }
+}
+
+pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::VocalTract { settings, rate }, NodeState::VocalTract(s)) = (prepared, state)
+    else {
+        return;
+    };
+    let Some(mut tube) = crate::voice::tract::Tube::borrow(io.history, *settings) else {
+        io.out.fill(0.0);
+        return;
+    };
+    let mut next = 0;
+    let mut ramp = 0.0;
+    for i in 0..io.out.len() {
+        let mut pitch_change = i == 0;
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+                tube.reset();
+            }
+            if event.control == SAMPLER_PITCH {
+                s.pitch = synth_core::Hertz::new(event.value.as_f32());
+                pitch_change = true;
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                s.start();
+                tube.reset();
+                pitch_change = true;
+            }
+        }
+        if !s.playing {
+            io.out[i] = 0.0;
+            continue;
+        }
+        if pitch_change {
+            let target = (s.pitch.as_f32() * (1.0 / rate.as_f32())).max(1e-5);
+            if s.increment == 0.0 {
+                s.increment = target;
+            }
+            ramp = (target - s.increment) / (io.out.len() - i) as f32;
+        }
+        s.increment = (s.increment + ramp).max(1e-5);
+        let cv = [
+            voice_cv(io.inputs[0], io.out, i),
+            voice_cv(io.inputs[1], io.out, i),
+            voice_cv(io.inputs[2], io.out, i),
+        ];
+        io.out[i] = rational_tanh(tube.sample(s, *settings, cv));
+    }
+}
+
+/// Render binaural direct sound and six first-order reflections.
+pub fn spatial_panner(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::SpatialPanner { settings, rate }, NodeState::SpatialPanner(s)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    if io.history.len() != crate::voice::spatial::HISTORY {
+        clear_voice_outputs(io);
+        return;
+    }
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        let mut update = i == 0;
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+                io.history.fill(0.0);
+                update = true;
+            }
+        }
+        if update {
+            s.update(
+                *settings,
+                *rate,
+                [
+                    voice_cv(io.inputs[1], io.out, i),
+                    voice_cv(io.inputs[2], io.out, i),
+                    voice_cv(io.inputs[3], io.out, i),
+                    voice_cv(io.inputs[4], io.out, i),
+                ],
+            );
+        }
+        let input = stage_input(io.inputs[0], io.out, i);
+        let (left, right) = s.process(
+            if input.is_finite() { input } else { 0.0 },
+            io.history,
+            *settings,
+        );
+        io.out[i] = left;
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(v) = aux.get_mut(i)
+        {
+            *v = right;
+        }
+    }
+}
+
+fn choir(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    use crate::voice::choir::Source;
+    let (source, s, rate) = match (prepared, state) {
+        (PreparedNode::Fof { settings, rate }, NodeState::Fof(s)) => {
+            (Source::Grains(*settings), s, *rate)
+        }
+        (PreparedNode::VoiceSynth { settings, rate }, NodeState::VoiceSynth(s)) => {
+            (Source::Filters(*settings), s, *rate)
+        }
+        _ => return,
+    };
+    if io.history.len() != history_frames(prepared) {
+        clear_voice_outputs(io);
+        return;
+    }
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        let mut start = i == 0;
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = Default::default();
+                io.history.fill(0.0);
+            }
+            if event.control == SAMPLER_PITCH {
+                s.pitch = synth_core::Hertz::new(event.value.as_f32());
+                start = true;
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                source.start(s, io.history, rate);
+                start = true;
+            }
+        }
+        let cv = [
+            voice_cv(io.inputs[0], io.out, i),
+            voice_cv(io.inputs[1], io.out, i),
+            voice_cv(io.inputs[2], io.out, i),
+        ];
+        let [mono, left, right] = source.sample(
+            s,
+            io.history,
+            rate,
+            cv,
+            start,
+            [
+                !matches!(io.inputs[0], InputBuffer::Unpatched),
+                !matches!(io.inputs[1], InputBuffer::Unpatched),
+            ],
+        );
+        io.out[i] = mono;
+        for (ch, v) in [left, right].iter().copied().enumerate() {
+            if let Some(aux) = &mut io.auxiliary[ch]
+                && let Some(slot) = aux.get_mut(i)
+            {
+                *slot = v;
+            }
+        }
+    }
+}
+
+pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::SidOscillator { settings, rate }, NodeState::SidOscillator(s)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let mut chip = crate::voice::sid::Chip { s, settings };
+    let mut next = 0;
+    let connected = std::array::from_fn(|p| !matches!(io.inputs[p], InputBuffer::Unpatched));
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *chip.s = crate::voice::SidOscillatorState::initial(*settings);
+            }
+            if event.control == SAMPLER_PITCH {
+                chip.pitch(synth_core::Hertz::new(event.value.as_f32()));
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                chip.s.trigger();
+            }
+        }
+        let inputs = std::array::from_fn(|p| voice_cv(io.inputs[p], io.out, i));
+        let (audio, msb) = chip.frame(*rate, inputs, connected, i + 1 == io.out.len());
+        io.out[i] = audio;
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(sample) = aux.get_mut(i)
+        {
+            *sample = msb;
+        }
+    }
+}
+
+/// Render the fof voice.
+pub fn fof(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    choir(prepared, state, io);
+}
+
+/// Render the voice synth voice.
+pub fn voice_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    choir(prepared, state, io);
+}
+
+fn clear_voice_outputs(io: &mut NodeIo<'_>) {
+    io.out.fill(0.0);
+    for outlet in io.auxiliary.iter_mut().flatten() {
+        outlet.fill(0.0);
     }
 }

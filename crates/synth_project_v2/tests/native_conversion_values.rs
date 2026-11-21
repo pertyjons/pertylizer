@@ -24,7 +24,7 @@ fn snapshot(mapper: NativeModuleValues) -> serde_json::Value {
     serde_json::to_value(mapper.finish().unwrap()).unwrap()
 }
 
-fn kinds() -> [ModuleType; 44] {
+fn kinds() -> [ModuleType; 67] {
     [
         ModuleType::Amplifier,
         ModuleType::AudioInput,
@@ -55,6 +55,29 @@ fn kinds() -> [ModuleType; 44] {
         ModuleType::BodyResonance,
         ModuleType::EnvelopeFollower,
         ModuleType::DriftGenerator,
+        ModuleType::BeatDetector,
+        ModuleType::ChaoticOsc,
+        ModuleType::Convolver,
+        ModuleType::Euclidean,
+        ModuleType::Fof,
+        ModuleType::Fooglers,
+        ModuleType::FractalOsc,
+        ModuleType::GranularOsc,
+        ModuleType::KeyboardPanner,
+        ModuleType::KineticModulator,
+        ModuleType::LaSynth,
+        ModuleType::MathOscillator,
+        ModuleType::PadSynth,
+        ModuleType::PhaseVocoder,
+        ModuleType::PitchTracker,
+        ModuleType::RandomGates,
+        ModuleType::SidOscillator,
+        ModuleType::SpatialPanner,
+        ModuleType::SpectralBlur,
+        ModuleType::TuringMachine,
+        ModuleType::VectorMixer,
+        ModuleType::VocalTract,
+        ModuleType::VoiceSynth,
         ModuleType::MidSide,
         ModuleType::TiltEq,
         ModuleType::Distortion,
@@ -120,7 +143,7 @@ fn every_frozen_constructor_is_a_valid_native_seed() {
         snapshot(drift)["drift_generator"]["rate"],
         serde_json::json!(0.01)
     );
-    assert_eq!(count, 44);
+    assert_eq!(count, 67);
 }
 
 #[test]
@@ -414,5 +437,5 @@ fn every_constructor_address_handles_extreme_typed_requests() {
             }
         }
     }
-    assert_eq!(observed, 2950);
+    assert_eq!(observed, 4750);
 }

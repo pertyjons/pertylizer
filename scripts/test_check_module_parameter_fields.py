@@ -54,7 +54,7 @@ class ParameterFieldControls(unittest.TestCase):
             json.loads('{"noise":{},"noise":{}}', object_pairs_hook=check.unique_object)
 
     def test_unapproved_disposition_fails(self):
-        self.mapping['modules']['spectral_blur']['disposition'] = 'retained'
+        self.mapping['modules']['spectral_blur']['disposition'] = 'deferred'
         with self.assertRaisesRegex(ValueError, 'disposition differs'):
             self.run_check()
 
@@ -82,13 +82,13 @@ class ParameterFieldControls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'source value'):
             self.run_check()
 
-    def test_missing_observation_or_deferred_key_fails(self):
+    def test_missing_observation_or_retained_key_fails(self):
         self.mapping['modules']['oscilloscope']['parameters'].pop('freeze')
         with self.assertRaisesRegex(ValueError, 'parameter keys differ'):
             self.run_check()
         self.setUp()
-        self.mapping['modules']['spectral_blur']['parameters'].pop()
-        with self.assertRaisesRegex(ValueError, 'deferred keys differ'):
+        self.mapping['modules']['spectral_blur']['parameters'].pop('freeze')
+        with self.assertRaisesRegex(ValueError, 'parameter keys differ'):
             self.run_check()
 
     def test_broad_or_mislabelled_qualification_fails(self):

@@ -24,9 +24,8 @@ when module, catalogue, compiler-host or corpus inputs change.
 ## What the counts mean
 
 The current V1 ModuleType enum and parameter inventory both contain 75 types.
-The converter catalogue contains 52: 48 retained source types and four
-observation types. The other 23 have no corresponding catalogue entry. The
-native NodeDefinition has 51 variants because Script and AudioScript use one
+The converter catalogue contains all 75 source types, including four
+observation types. The native NodeDefinition has 74 variants because Script and AudioScript use one
 Script definition with distinct domains. These numbers describe coverage, not
 completion percentages. Effects are included as modules; instrument inserts,
 master and return chains additionally need their own route qualification.
@@ -132,41 +131,38 @@ The exact admission rules live in the source, not this abbreviated table:
 [native model](../../../crates/synth_project_v2/src/graph.rs) and
 [authoring factories](../../../crates/synth_project_v2/src/authoring/operations/factories.rs).
 
-## Deferred module matrix
+## Final module conversion batch
 
-Every row has status **D**: no catalogue entry, no corresponding native module
-representation or editor, and no claimed canonical playback route. Whole-project
-best-effort import reports unsupported content rather than qualifying that
-module. This does not authorize dropping modules in native files or permanently
-removing them from the product. Phase 12 still needs native support or reviewed
-intentional exclusions. Even a generic kernel capable of similar DSP does not
-satisfy the missing model/conversion/mapping contract.
+The final 23 source types have native V3 definitions and V1 parameter mappings.
+Playback qualification is recorded separately for each entry.
 
 | Source type | Import | Model/edit/save | Canonical playback |
 |---|---|---|---|
-| `beat_detector` | Reported unsupported | Absent | D |
-| `chaotic_osc` | Reported unsupported | Absent | D |
-| `convolver` | Reported unsupported | Absent | D |
-| `euclidean` | Reported unsupported | Absent | D |
-| `fof` | Reported unsupported | Absent | D |
-| `fooglers` | Reported unsupported | Absent | D |
-| `fractal_osc` | Reported unsupported | Absent | D |
-| `granular_osc` | Reported unsupported | Absent | D |
-| `keyboard_panner` | Reported unsupported | Absent | D |
-| `kinetic_modulator` | Reported unsupported | Absent | D |
-| `la_synth` | Reported unsupported | Absent | D |
-| `math_oscillator` | Reported unsupported | Absent | D |
-| `pad_synth` | Reported unsupported | Absent | D |
-| `phase_vocoder` | Reported unsupported | Absent | D |
-| `pitch_tracker` | Reported unsupported | Absent | D |
-| `random_gates` | Reported unsupported | Absent | D |
-| `sid_oscillator` | Reported unsupported | Absent | D |
-| `spatial_panner` | Reported unsupported | Absent | D |
-| `spectral_blur` | Reported unsupported | Absent | D |
-| `turing_machine` | Reported unsupported | Absent | D |
-| `vector_mixer` | Reported unsupported | Absent | D |
-| `vocal_tract` | Reported unsupported | Absent | D |
-| `voice_synth` | Reported unsupported | Absent | D |
+| `beat_detector` | Typed parameters | Native V3 | Transient magnitude and gate, V1 sample comparison |
+| `chaotic_osc` | Typed parameters | Native V3 | Independent attractor axes, V1 sample comparison |
+| `convolver` | Typed parameters | Native V3 | Channel and master inserts, direct stereo impulse comparison |
+| `euclidean` | Typed parameters | Native V3 | Clocked gate and accent, V1 sample comparison |
+| `fof` | Typed parameters | Native V3 | Formant grain synthesis with unison, V1 sample comparison |
+| `fooglers` | Typed parameters | Native V3 | Voice kernel, V1 sample comparison |
+| `fractal_osc` | Typed parameters | Native V3 | Independent left and right partial sums, V1 sample comparison |
+| `granular_osc` | Typed parameters | Native V3 | Mono grains, pitch and density CV. Freeze and pan spread retain the V1 mono rendering behavior |
+| `keyboard_panner` | Typed parameters | Native V3 | Key-dependent stereo panning, V1 sample comparison |
+| `kinetic_modulator` | Typed parameters | Native V3 | Voice kernel, V1 sample comparison |
+| `la_synth` | Typed parameters | Native V3 | Voice kernel, V1 sample comparison |
+| `math_oscillator` | Typed parameters | Native V3 | All 19 algorithms, V1 sample comparison |
+| `pad_synth` | Typed parameters | Native V3 | Prepared wavetable, V1 sample comparison |
+| `phase_vocoder` | Typed parameters | Native V3 | Channel and master inserts, freeze comparison and pitch-bin test |
+| `pitch_tracker` | Typed parameters | Native V3 | Pitch CV and gate, V1 sample comparison |
+| `random_gates` | Typed parameters | Native V3 | Clocked gate and CV, V1 sample comparison |
+| `sid_oscillator` | Typed parameters | Native V3 | SID audio and accumulator MSB, V1 sample comparison |
+| `spatial_panner` | Typed parameters | Native V3 | Direct binaural path and six early reflections, V1 sample comparison |
+| `spectral_blur` | Typed parameters | Native V3 | Channel and master inserts, corrected window reconstruction |
+| `turing_machine` | Typed parameters | Native V3 | Register pitch and gate, V1 sample comparison |
+| `vector_mixer` | Typed parameters | Native V3 | Six-input voice kernel, V1 sample comparison |
+| `vocal_tract` | Typed parameters | Native V3 | Oral and nasal waveguides, V1 sample comparison |
+| `voice_synth` | Typed parameters | Native V3 | Glottal source and formant bank with unison, V1 sample comparison |
+
+Random Gates seeds each stream from its native voice ordinal. V1 also folds its module identity into the stream, so conversion reports that the sequences can differ. The rhythm kernels use the project tempo. The development host refuses a saved tempo map when the patch uses an internal rhythm clock. Phase Vocoder and Spectral Blur retain the whole overlap window across a buffer wrap. V1 drops the wrapped tail, so import reports the audible change. The three spectral effects run on the native Core FFT.
 
 ## Selected comparison projects
 

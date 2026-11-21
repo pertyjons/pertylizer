@@ -46,11 +46,8 @@ The [2026-11-20 Tilt EQ amendment](../phase-00b-decisions.md#tilt-eq-scope-amend
 [five stereo insert amendment](../phase-00b-decisions.md#five-stereo-insert-amendment) and
 [nine stereo insert amendment](../phase-00b-decisions.md#nine-stereo-insert-amendment) add sixteen musical capabilities.
 The [ten voice module amendment](../phase-00b-decisions.md#ten-voice-module-amendment) adds ten more.
-The 23 remaining module types are deferred,
-with 10A native declaration/preparation and 10D conversion as their first possible
-reintroduction consumers; they remain refused until those consumers qualify them.
-Catalog content using excluded capabilities is deferred under that same scope;
-retain all original sources as development fixtures. Selected content within the
+The [final module amendment](../phase-00b-decisions.md#final-module-amendment) retains the last 23, bringing the selection to 71 musical capabilities and four observation replacements.
+Selected content within the
 scope still requires full dependency/conversion/render qualification in 10D.
 
 Retain OSC and the packaged visualizer through the common observation facade.

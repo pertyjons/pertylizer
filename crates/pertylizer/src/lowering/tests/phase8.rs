@@ -297,6 +297,7 @@ fn the_chain_is_v1s_order_into_one_master() {
     let mut graph = GraphAccumulator::default();
     let slot = InstrumentSlot::of(instrument()).expect("fits");
     let stages = InstrumentStages {
+        rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
         velocity: Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
         track: Some(super::super::graph::TrackStage {
             level: synth_engine_v2::quantities::Amplitude::new(0.5).expect("finite"),
@@ -926,6 +927,7 @@ fn inserts_sit_between_the_balance_and_the_channel_in_the_orders_order() {
     let mut graph = GraphAccumulator::default();
     let slot = InstrumentSlot::of(instrument()).expect("fits");
     let stages = InstrumentStages {
+        rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
         velocity: Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
         track: Some(super::super::graph::TrackStage {
             level: synth_engine_v2::quantities::Amplitude::UNITY,

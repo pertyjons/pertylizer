@@ -157,7 +157,7 @@ impl Resources {
     ) -> u64 {
         let voices = u64::from(ir.voice_instances().get());
         let sums = if voices > 1 || ir.declarations.stealing.steals() {
-            (self.voice_sources.len() as u64).saturating_mul(voices)
+            (ir.voice_sum_port_count() as u64).saturating_mul(voices)
         } else {
             0
         };
@@ -282,7 +282,8 @@ impl Resources {
                         summary.pitch_destinations = summary.pitch_destinations.saturating_add(1);
                     }
                     Some(
-                        crate::node::NoteMagnitude::Velocity
+                        crate::node::NoteMagnitude::KeyNumber
+                        | crate::node::NoteMagnitude::Velocity
                         | crate::node::NoteMagnitude::Trigger
                         | crate::node::NoteMagnitude::Source(_),
                     ) => {

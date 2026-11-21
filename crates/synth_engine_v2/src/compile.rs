@@ -607,7 +607,20 @@ fn arena_upper_bound(ir: &GraphIr, profile: &HostProfile) -> u64 {
     // instance (`P06-S001`) and every instance writes its own `Q`, so the bound counts the
     // instances, not the nodes — an independent review found it counting each authored
     // node once and understating a four-voice plan's exact arena.
-    let producers = u64::from(ir.state_records(0).get());
+    let producers = ir
+        .nodes()
+        .iter()
+        .fold(u64::from(ir.state_records(0).get()), |total, n| {
+            total.saturating_add(
+                (ir.output_count(n.id()).saturating_sub(1) as u64).saturating_mul(
+                    if n.scope().is_voice() {
+                        u64::from(ir.voice_instances().get())
+                    } else {
+                        1
+                    },
+                ),
+            )
+        });
     // **Samples**, not buffers, since ADR-0041 clause 2: an authored node writes `Q` and
     // the widening writes `c * Q`, so a count of regions no longer describes an amount of
     // memory. Reporting one where the other is expected is what makes a refused plan's
@@ -1878,7 +1891,7 @@ fn lower(
             .iter()
             .filter(|port| port.direction() == crate::validate::PortDirection::Input)
         {
-            for (edge, from) in edges_into.get(&(*id, port.id()))?.unwrap_or(&[]) {
+            for (edge, from, outlet) in edges_into.get(&(*id, port.id()))?.unwrap_or(&[]) {
                 let Some(frames) = compensation.get(edge) else {
                     continue;
                 };
@@ -1887,7 +1900,8 @@ fn lower(
                     let source = match voice_slots.get(from)? {
                         Some(per_instance) if in_voice => per_instance.get(instance).copied(),
                         _ => slots.get(from).copied(),
-                    };
+                    }
+                    .and_then(|base| ir.routed_output(*from, *outlet, base));
                     if let Some(source) = source {
                         compensation_sources.push((
                             instance,
@@ -1973,7 +1987,7 @@ fn lower(
                     edges_into.get(&(*id, port.id()))?.unwrap_or(&[])
                 };
                 let mut source = None;
-                for (edge, from) in arrivals {
+                for (edge, from, outlet) in arrivals {
                     if let Some(buffer) = aligned
                         .get(edge)?
                         .and_then(|buffers| buffers.get(instance))
@@ -1988,7 +2002,8 @@ fn lower(
                         // reads — the voice sum, which is what `slots` holds for it.
                         Some(per_instance) if in_voice => per_instance.get(instance).copied(),
                         _ => slots.get(from).copied(),
-                    };
+                    }
+                    .and_then(|base| ir.routed_output(*from, *outlet, base));
                     let Some(buffer) = buffer else {
                         continue;
                     };
@@ -2073,49 +2088,53 @@ fn lower(
         // inserted where something outside the scope reads the node.
         let outside_reads = if in_voice {
             if (instances > 1 || steals) && summed.binary_search(id).is_ok() {
-                let mut sum = None;
-                for (instance, out) in outs.rows().iter().copied().enumerate() {
-                    match sum {
-                        None => {
-                            let copy = node::copy_descriptor();
-                            let copy_prepared = state.prepare(node::prepare_copy())?;
-                            let (first_sum, region) = state.schedule(
-                                &copy,
-                                copy_prepared,
+                let mut first_sum_slot = None;
+                for (index, port) in descriptor
+                    .ports
+                    .iter()
+                    .filter(|p| p.direction() == crate::validate::PortDirection::Output)
+                    .enumerate()
+                {
+                    let region = state.reserve_output(port.layout())?;
+                    first_sum_slot.get_or_insert(region);
+                    for (instance, base) in outs.rows().iter().enumerate() {
+                        let out = BufferSlot::new(base.index() + index);
+                        let (kernel, inputs) = if instance == 0 {
+                            (
+                                node::copy_descriptor(),
                                 crate::node::kernels::pair_inputs(Some(out), None),
-                                out_layout,
-                                NodeRole::SharedSum,
-                            )?;
-                            state.record_inserted()?;
+                            )
+                        } else {
+                            (
+                                node::accumulate_descriptor(),
+                                crate::node::kernels::pair_inputs(Some(out), Some(region)),
+                            )
+                        };
+                        let prepared = state.prepare(node::prepare_copy())?;
+                        let step = state.schedule_into(
+                            &kernel,
+                            prepared,
+                            inputs,
+                            port.layout(),
+                            region,
+                            NodeRole::SharedSum,
+                        )?;
+                        state.record_inserted()?;
+                        if instance == 0 {
                             lowering_tables::push(
                                 &mut instance_groups,
-                                first_sum,
+                                step,
                                 lowering_tables::Role::InstanceGroups,
                             )?;
                             lowering_tables::push(
                                 &mut sum_groups,
-                                first_sum,
+                                step,
                                 lowering_tables::Role::SumGroups,
                             )?;
-                            sum = Some(region);
-                        }
-                        Some(region) => {
-                            let accumulate = node::accumulate_descriptor();
-                            let accumulate_prepared = state.prepare(node::prepare_copy())?;
-                            let _ = state.schedule_into(
-                                &accumulate,
-                                accumulate_prepared,
-                                crate::node::kernels::pair_inputs(Some(out), Some(region)),
-                                out_layout,
-                                region,
-                                NodeRole::SharedSum,
-                            )?;
-                            state.record_inserted()?;
-                            let _ = instance;
                         }
                     }
                 }
-                sum
+                first_sum_slot
             } else {
                 outs.rows().first().copied()
             }
@@ -2148,11 +2167,12 @@ fn lower(
             for instance in 0..instances {
                 let row = parameter_targets.len().saturating_add(instance);
                 for (position, modulation) in landing.rows().iter().enumerate() {
-                    let (source, _) = modulation.source();
+                    let (source, outlet) = modulation.source();
                     let buffer = match voice_slots.get(&source)? {
                         Some(per_instance) => per_instance.get(instance).copied(),
                         None => slots.get(&source).copied(),
-                    };
+                    }
+                    .and_then(|base| ir.routed_output(source, outlet, base));
                     let Some(buffer) = buffer else {
                         continue;
                     };
@@ -2429,15 +2449,19 @@ fn lower(
         if ir.node(*id).map(|node| node.kind()) != Some(IrNodeKind::FeedbackDelay) {
             continue;
         }
-        let Some((edge, from)) = edges_into
+        let Some((edge, from, outlet)) = edges_into
             .get(&(*id, PortId::FIRST))?
             .and_then(|arrivals| arrivals.first())
         else {
             continue;
         };
-        let (Some(mut source), Some(node)) =
-            (slots.get(from).copied(), node_slots.get(id).copied())
-        else {
+        let (Some(mut source), Some(node)) = (
+            slots
+                .get(from)
+                .copied()
+                .and_then(|base| ir.routed_output(*from, *outlet, base)),
+            node_slots.get(id).copied(),
+        ) else {
             fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: *id }));
             continue;
         };
@@ -2523,7 +2547,9 @@ fn lower_output(
         .edges()
         .iter()
         .find(|edge| edge.to() == (id, PortId::FIRST))
-        .and_then(|edge| slots.get(&edge.from().0).copied())
+        .and_then(|edge| {
+            ir.routed_output(edge.from().0, edge.from().1, *slots.get(&edge.from().0)?)
+        })
     else {
         return Ok(());
     };

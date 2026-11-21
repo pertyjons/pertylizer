@@ -289,7 +289,9 @@ fn dormant_global_gate(plan: &CompiledPlan, authored: crate::ir::NodeId, slot: N
     for op in &plan.ops {
         if let PlanOp::Node(step) = op {
             for input in step.inputs().iter().flatten() {
-                if super::voice::preceding_writer(plan, step.node, *input) == Some(target.node) {
+                if super::voice::preceding_writer(plan, step.node, *input)
+                    .is_some_and(|(writer, _)| writer == target.node)
+                {
                     return false;
                 }
             }

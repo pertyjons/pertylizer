@@ -329,6 +329,95 @@ fn corpus_patch(waveform: &str) -> (Vec<ModuleState>, Vec<ConnectionState>) {
     )
 }
 
+#[test]
+fn secondary_control_outlets_reach_the_application_graph() {
+    use super::graph::{GraphAccumulator, InstrumentStages, Sink, lower_instrument_into};
+    for (kind, port) in [
+        (ModuleType::ChaoticOsc, "out_y"),
+        (ModuleType::Euclidean, "accent"),
+        (ModuleType::RandomGates, "cv"),
+        (ModuleType::TuringMachine, "gate"),
+        (ModuleType::BeatDetector, "gate"),
+        (ModuleType::PitchTracker, "gate"),
+    ] {
+        let (mut nodes, mut edges) = corpus_patch("sine");
+        let id = format!("{}-1", kind.prefix());
+        nodes.push(module(&id, kind));
+        nodes.retain(|node| node.id != "env-1");
+        edges[0].from = (id, port.to_owned());
+        let mut graph = GraphAccumulator::default();
+        let lowered = lower_instrument_into(
+            &mut graph,
+            instrument(),
+            &nodes,
+            &edges,
+            &[],
+            InstrumentStages {
+                rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
+                ..Default::default()
+            },
+            &super::modulation::SongModulators::default(),
+            Sink::OwnOutput,
+        );
+        assert!(!lowered.refused, "{kind:?} {:?}", lowered.diagnostics);
+        let ir = graph
+            .build(
+                super::graph::voice_tuning().unwrap(),
+                super::graph::plan_declarations(
+                    synth_engine_v2::quantities::HeldNoteCount::measured(1),
+                    synth_engine_v2::quantities::EventCount::NONE,
+                ),
+            )
+            .unwrap();
+        assert!(
+            ir.edges()
+                .iter()
+                .any(|edge| edge.from().1 == synth_engine_v2::ir::PortId::new(1)
+                    && edge.domain() == synth_engine_v2::ir::SignalDomain::Control)
+        );
+        let outcome = compile(&ir, &RenderConfig::new(harness_profile()));
+        assert!(
+            outcome.plan().is_ok(),
+            "{kind:?} {:?}",
+            outcome.plan().err()
+        );
+    }
+}
+#[test]
+fn direct_insert_lowering_retains_decay_dead_band_and_reports_spectral_changes() {
+    use super::graph::lower_insert;
+    let mut convolver = module("conv-1", ModuleType::Convolver);
+    for (saved, effective) in [(0.995, 1.0), (0.98, 0.98)] {
+        floats(&mut convolver, &[("decay", saved)]);
+        let mut diagnostics = Vec::new();
+        let Some(IrNodeKind::Convolver { settings }) = lower_insert(
+            &|| ProjectSubject::Project,
+            &|_| ProjectSubject::Project,
+            &convolver,
+            &mut diagnostics,
+        ) else {
+            panic!("convolver refused: {diagnostics:?}")
+        };
+        assert_eq!(settings.decay.as_f32(), effective);
+    }
+    for kind in [ModuleType::SpectralBlur, ModuleType::PhaseVocoder] {
+        let mut diagnostics = Vec::new();
+        assert!(
+            lower_insert(
+                &|| ProjectSubject::Project,
+                &|_| ProjectSubject::Project,
+                &module("fx-1", kind),
+                &mut diagnostics
+            )
+            .is_some()
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| matches!(d.reason(), LoweringReason::SpectralReconstruction))
+        );
+    }
+}
 /// Each authored voice kind reaches its own Core declaration through the application lowerer.
 #[test]
 fn ten_native_voice_modules_lower_from_saved_patch_fields() {

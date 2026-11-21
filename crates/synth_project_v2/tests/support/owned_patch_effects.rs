@@ -203,6 +203,42 @@ fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option
             },
             None,
         ),
+        NodeDefinition::Convolver(fx) => (
+            IrNodeKind::Convolver {
+                settings: synth_engine_v2::inserts::ConvolverSettings {
+                    ir_type: fx.ir_type,
+                    mix: fx.mix.as_normalized(),
+                    pre_delay: fx.pre_delay.as_milliseconds(),
+                    decay: fx.decay.as_trim(),
+                    brightness: fx.brightness.as_normalized(),
+                    dynamic: fx.dynamic.as_normalized(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::PhaseVocoder(fx) => (
+            IrNodeKind::PhaseVocoder {
+                settings: synth_engine_v2::inserts::PhaseVocoderSettings {
+                    fft_size: fx.fft_size,
+                    mix: fx.mix.as_normalized(),
+                    freeze: fx.freeze,
+                    pitch_shift: fx.pitch_shift.as_semitones(),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::SpectralBlur(fx) => (
+            IrNodeKind::SpectralBlur {
+                settings: synth_engine_v2::inserts::SpectralBlurSettings {
+                    fft_size: fx.fft_size,
+                    mix: fx.mix.as_normalized(),
+                    freeze: fx.freeze,
+                    blur_time: fx.blur_time.as_normalized(),
+                    blur_freq: fx.blur_freq.as_normalized(),
+                },
+            },
+            None,
+        ),
         NodeDefinition::Vocoder(fx) => (
             IrNodeKind::Vocoder {
                 settings: synth_engine_v2::inserts::VocoderSettings {

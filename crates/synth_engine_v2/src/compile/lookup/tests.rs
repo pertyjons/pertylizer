@@ -186,10 +186,10 @@ fn lookup_values_order_replacement_and_backing_match_direct_parent_maps() {
             incoming
                 .entry(edge.to())
                 .or_default()
-                .push((edge.id(), edge.from().0));
+                .push((edge.id(), edge.from().0, edge.from().1));
         }
         for values in incoming.values_mut() {
-            values.sort_by_key(|(edge, source)| (*source, *edge));
+            values.sort_by_key(|(edge, source, _)| (*source, *edge));
         }
         let mut slot_values = HashMap::new();
         assert_eq!(

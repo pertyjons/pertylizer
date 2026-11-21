@@ -531,13 +531,26 @@ fn primary_value(
         } else if matches!(
             typed_request,
             Param::DriftGenerator(synth_core::DriftGeneratorParam::Rate(_))
+                | Param::ChaoticOsc(synth_core::ChaoticOscParam::Rate(_))
         ) {
             serde_json::to_value(crate::native::DriftHertzToken(synth_core::Hertz::new(
                 scalar,
             )))?
         } else if matches!(
             typed_request,
+            Param::Fooglers(
+                synth_core::FooglersParam::Tap1(_)
+                    | synth_core::FooglersParam::Tap2(_)
+                    | synth_core::FooglersParam::Feedback(_)
+            )
+        ) {
+            serde_json::to_value(crate::native::FooglersFractionToken(
+                synth_core::NormalizedValue::new(scalar),
+            ))?
+        } else if matches!(
+            typed_request,
             Param::BbdDelay(synth_core::BbdDelayParam::Time(_))
+                | Param::Kinetic(synth_core::KineticParam::Duration(_))
         ) {
             serde_json::to_value(crate::native::BbdSecondsToken(synth_core::Seconds::new(
                 scalar,

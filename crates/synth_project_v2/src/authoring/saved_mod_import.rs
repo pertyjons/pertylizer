@@ -427,6 +427,26 @@ impl ModImportPlan {
                     | ModuleType::Noise
                     | ModuleType::Oscillator
                     | ModuleType::StereoOutput
+                    | ModuleType::BeatDetector
+                    | ModuleType::ChaoticOsc
+                    | ModuleType::Euclidean
+                    | ModuleType::Fof
+                    | ModuleType::Fooglers
+                    | ModuleType::FractalOsc
+                    | ModuleType::GranularOsc
+                    | ModuleType::KeyboardPanner
+                    | ModuleType::KineticModulator
+                    | ModuleType::LaSynth
+                    | ModuleType::MathOscillator
+                    | ModuleType::PadSynth
+                    | ModuleType::PitchTracker
+                    | ModuleType::RandomGates
+                    | ModuleType::SidOscillator
+                    | ModuleType::SpatialPanner
+                    | ModuleType::TuringMachine
+                    | ModuleType::VectorMixer
+                    | ModuleType::VocalTract
+                    | ModuleType::VoiceSynth
                     | ModuleType::SubOscillator
                     | ModuleType::AdditiveOsc
                     | ModuleType::AmFormant

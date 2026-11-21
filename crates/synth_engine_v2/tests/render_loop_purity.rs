@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 75] = [
+const REGION: [&str; 82] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -125,6 +125,13 @@ const REGION: [&str; 75] = [
     "src/host/pulse/hot.rs",
     "src/node/kernels.rs",
     "src/inserts.rs",
+    "src/convolution.rs",
+    "src/voice/math_oscillator.rs",
+    "src/voice/tract.rs",
+    "src/voice/sid.rs",
+    "src/voice/spatial.rs",
+    "src/voice/choir.rs",
+    "src/spectral.rs",
     "src/voice.rs",
     "src/sample/prepared/hot.rs",
     "src/sample/selection/hot.rs",
@@ -667,6 +674,25 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // loop indexes without panicking, and `sort_unstable_by_key` is the non-allocating
     // sort where `sort_by_key` would allocate.
     let std_calls = [
+        // Spectral transforms walk admitted power-of-two planes. Slice offsets,
+        // FFT stage widths and swaps are bounded by the selected transform size.
+        // Stereo pan operates on Copy gains. Array construction fills fixed-size stack records.
+        "multiplier",
+        "from_mono",
+        "apply_pan",
+        "count_ones",
+        "from_fn",
+        "split_at_mut",
+        "chunks_exact_mut",
+        "try_into",
+        "chunks_exact",
+        "split_at",
+        "trailing_zeros",
+        "reverse_bits",
+        "swap",
+        "hypot",
+        "sin_cos",
+        "powi",
         // ADR-0070's prepared AtomicU8 terminal signal: a load and one bounded
         // exchange, no reset, allocation, lock or retry loop. The one Release
         // `AtomicBool::store` above publishes private mixed terminal faults.
@@ -916,6 +942,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // a read position into its line, one remainder and one conditional add on values
         // the kernel owns. It allocates nothing, locks nothing and cannot panic — a zero
         // divisor is a `NaN`, and the line's length is checked non-empty before the read.
+        // Scalar floating-point intrinsics for oscillator phase and pitch measurement.
+        "log2",
+        "acos",
+        "fract",
         "rem_euclid",
         // `Option::and_then` in the two helpers that resolve a note edge's node and control.
         // A note-off carries only an occurrence, so resolving it is itself fallible, and the
@@ -937,6 +967,10 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // counters, plus `new` on the checked time and count newtypes. Each is a field read
     // or a saturating add.
     let crate_accessors = [
+        // FftSizeOption::size is an exhaustive four-value match. Milliseconds::to_samples
+        // multiplies by the stream rate and rounds to an integer sample count.
+        "size",
+        "to_samples",
         // The private mixed owner returns bend credits through an Arc<AtomicUsize>:
         // `give_back` performs one Release fetch_add and no allocation or lock.
         // `written` walks at most eight prepared Option cells without allocation.
@@ -1057,6 +1091,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "region",
         "offset",
         "length",
+        // Two precomputed buffer slots, copied from an immutable scheduled step.
+        "auxiliary",
         "out_layout",
         "channels",
         "parameter_targets",
@@ -1237,12 +1273,29 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // Justified on its own terms as well as by not being reached: it compares two
     // function addresses. It cannot allocate, lock, panic, or reach a device.
     let qualified_calls = [
+        // Fixed arrays, scalar chip-clock lookups, bounds-proven circular reads and local one-pole state.
+        "std::array::from_fn",
+        "synth_core::Phase::new_unchecked",
+        "synth_core::Seconds::from_millis",
+        "synth_core::SidClock::clock_hz",
+        "synth_core::SidClock::frame_rate_hz",
+        "synth_core::OnePoleSmooth::set",
+        "synth_core::OnePoleSmooth::set_time",
+        "synth_core::BufferIndex::read_interpolated_newest",
+        "synth_core::BufferIndex::read_interpolated",
+        "synth_core::FilterState::one_pole",
+        "synth_core::FilterState::one_pole_hp",
+        // The easing evaluator and its bounce helper contain only bounded scalar math.
+        "synth_core::easing_position",
         // Fixed-width byte reinterpretation for the authored noise seed.
         "u64::to_le_bytes",
         "u32::from_le_bytes",
         // Pure V1 waveform, unit conversion and frequency laws on concrete scalar types.
         "synth_core::Hertz::apply_fm",
         "synth_core::Hertz::apply_cv",
+        // Fixed nonzero delay modulus (4800) and a prepared positive sample rate.
+        "synth_core::BufferIndex::delay_read",
+        "synth_core::Hertz::to_exp_coeff",
         "synth_core::Hertz::phase_increment",
         "synth_core::Phase::triangle",
         "synth_core::Phase::sawtooth",
@@ -1495,7 +1548,19 @@ fn the_render_loop_imports_no_free_function() {
 /// them. Adding a name here without adding its file to [`REGION`] would be the whole
 /// check going quietly hollow, and
 /// [`the_region_modules_are_all_scanned`] is what stops that.
-const REGION_MODULES: [&str; 5] = ["voice", "kernels", "hot", "bytecode", "hash"];
+const REGION_MODULES: [&str; 11] = [
+    "spatial",
+    "sid",
+    "tract",
+    "choir",
+    "spectral",
+    "convolution",
+    "voice",
+    "kernels",
+    "hot",
+    "bytecode",
+    "hash",
+];
 
 #[test]
 fn the_region_modules_are_all_scanned() {

@@ -267,7 +267,7 @@ fn source_replay_precedes_native_filtering_and_never_resurrects_shadowed_cables(
     let mut f = setup(data);
     let trace = install(&mut f);
     let native = f.native();
-    assert_eq!(native.data().mod_grids[0].data().edges.len(), 2);
+    assert_eq!(native.data().mod_grids[0].data().edges.len(), 3);
     let report = emit(&f, trace);
     for index in [1, 3, 5, 6, 7, 8] {
         assert!(report.entries().any(|row| row.path().as_str()
@@ -279,14 +279,9 @@ fn source_replay_precedes_native_filtering_and_never_resurrects_shadowed_cables(
                 }
             )));
     }
-    assert!(report.entries().any(
+    assert!(!report.entries().any(
         |row| row.path().as_str() == "/song/mod_graphs/0/connections/0"
-            && matches!(
-                row.action(),
-                ReportAction::Omitted {
-                    reason: Omission::DependentOmission
-                }
-            )
+            && matches!(row.action(), ReportAction::Omitted { .. })
     ));
 }
 #[test]

@@ -195,10 +195,11 @@ pub fn convert_effect_chain(
             ));
         }
         for key in ["id", "type"] {
+            let (target, disposition) = module_field_mapping(key, kind, node);
             rows.push(Row::mapped(
                 graph_field_path(&source, &path, ProjectRecordKind::Module, key),
-                Destination::Node(node),
-                Disposition::Exact,
+                target,
+                disposition,
             ));
         }
         if let Some(unit) =

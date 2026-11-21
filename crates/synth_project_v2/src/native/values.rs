@@ -453,6 +453,117 @@ macro_rules! checked_integer {
         }
     };
 }
+scalar_unit!(
+    AuthoredSemitones,
+    synth_core::Semitones,
+    as_semitones,
+    |_: f32| true,
+    true
+);
+/// Source-authored 32-bit seed for Random Gates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+#[must_use]
+pub struct GateSeed(u32);
+crate::snapshot_storage::scalar!(GateSeed);
+impl GateSeed {
+    pub const fn as_u32(self) -> u32 {
+        self.0
+    }
+}
+bounded_effect_value!(DetectorFilter, synth_core::Hertz, as_hertz, 20.0, 1000.0);
+bounded_effect_value!(
+    DetectorHold,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    1.0,
+    500.0
+);
+bounded_effect_value!(
+    LaCrossfadeTime,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    1.0,
+    500.0
+);
+bounded_effect_value!(
+    ChaosRate,
+    synth_core::Hertz,
+    as_hertz,
+    0.01,
+    20.0,
+    "serialize_drift_hertz"
+);
+bounded_effect_value!(ConvolverDecay, synth_core::DecayTrim, as_trim, 0.1, 1.0);
+bounded_effect_value!(
+    FooglersTap,
+    synth_core::NormalizedValue,
+    as_normalized,
+    0.01,
+    1.0,
+    "serialize_fooglers_fraction"
+);
+bounded_effect_value!(
+    FooglersFeedback,
+    synth_core::NormalizedValue,
+    as_normalized,
+    0.0,
+    0.99,
+    "serialize_fooglers_fraction"
+);
+bounded_effect_value!(
+    KineticDuration,
+    synth_core::Seconds,
+    as_seconds,
+    0.01,
+    10.0,
+    "serialize_bbd_seconds"
+);
+bounded_effect_value!(
+    AttackTransient,
+    synth_core::Milliseconds,
+    as_milliseconds,
+    1.0,
+    200.0
+);
+bounded_effect_value!(TrackerMinimum, synth_core::Hertz, as_hertz, 20.0, 500.0);
+bounded_effect_value!(TrackerMaximum, synth_core::Hertz, as_hertz, 200.0, 8000.0);
+fn serialize_fooglers_fraction<S: serde::Serializer>(
+    value: &synth_core::NormalizedValue,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if value.as_f32().to_bits() == 0.01_f32.to_bits() {
+        serializer.serialize_f64(0.01)
+    } else if value.as_f32().to_bits() == 0.99_f32.to_bits() {
+        serializer.serialize_f64(0.99)
+    } else {
+        serializer.serialize_f32(value.as_f32())
+    }
+}
+#[derive(Serialize)]
+#[serde(transparent)]
+pub(crate) struct FooglersFractionToken(
+    #[serde(serialize_with = "serialize_fooglers_fraction")] pub(crate) synth_core::NormalizedValue,
+);
+checked_integer!(EuclideanSteps, u8, "u8", as_u8, |v: u8| (1..=32)
+    .contains(&v));
+checked_integer!(EuclideanRotation, u8, "u8", as_u8, |v: u8| v <= 31);
+checked_integer!(EuclideanPulses, u8, "u8", as_u8, |v: u8| v <= 32);
+checked_integer!(KeyboardCenter, u8, "u8", as_u8, |v: u8| v <= 127);
+checked_integer!(SidSeed, u32, "u32", as_u32, |v: u32| (1
+    ..=synth_core::SidNoiseSeed::MAX)
+    .contains(&v));
+pub use synth_core::{
+    SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister, SidSequenceLength,
+    SidSequenceRate, SidWaveformMask,
+};
+crate::snapshot_storage::scalar!(SidFrequencyRegister);
+crate::snapshot_storage::scalar!(SidPulseWidthRegister);
+crate::snapshot_storage::scalar!(SidSequenceLength);
+crate::snapshot_storage::scalar!(SidSequenceRate);
+crate::snapshot_storage::scalar!(SidWaveformMask);
+crate::snapshot_storage::scalar!(SidFrequencyMask);
+checked_integer!(TuringLength, u8, "u8", as_u8, |v: u8| matches!(v, 8 | 16));
 // These are fixed parameter roles/counts, not globally allocated entity identities.
 checked_integer!(MsegSegmentSlot, u8, "u8", as_u8, |v: u8| v < 16);
 checked_integer!(MsegActiveCount, u8, "u8", as_u8, |v: u8| (1..=16)

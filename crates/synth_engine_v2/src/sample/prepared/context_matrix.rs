@@ -65,6 +65,7 @@ impl Fixture {
             &self.prepared,
             state,
             &mut NodeIo {
+                auxiliary: [None, None],
                 out,
                 channels: ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],

@@ -147,6 +147,8 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
                 | "fm_amount"
                 | "hard_sync"
                 | "phase_random"
+                | "unison_detune"
+                | "unison_spread"
                 | "unison_phase_random"
                 | "cross_mod_amount"
                 | "glide_time"

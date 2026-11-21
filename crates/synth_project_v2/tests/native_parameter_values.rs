@@ -624,6 +624,328 @@ fn read(configuration: &NodeDefinition) -> Vec<Param> {
                 x.smoothness.as_normalized(),
             )),
         ],
+        NodeDefinition::BeatDetector(x) => vec![
+            Param::BeatDetector(BeatDetectorParam::Sensitivity(
+                x.sensitivity.as_normalized(),
+            )),
+            Param::BeatDetector(BeatDetectorParam::FilterFreq(x.filter_freq.as_hertz())),
+            Param::BeatDetector(BeatDetectorParam::HoldTime(x.hold_time.as_milliseconds())),
+        ],
+        NodeDefinition::ChaoticOsc(x) => vec![
+            Param::ChaoticOsc(ChaoticOscParam::System(x.system)),
+            Param::ChaoticOsc(ChaoticOscParam::Rate(x.rate.as_hertz())),
+            Param::ChaoticOsc(ChaoticOscParam::Chaos(x.chaos.as_normalized())),
+            Param::ChaoticOsc(ChaoticOscParam::Depth(x.depth.as_normalized())),
+        ],
+        NodeDefinition::Convolver(x) => vec![
+            Param::Convolver(ConvolverParam::Ir(x.ir_type)),
+            Param::Convolver(ConvolverParam::Mix(x.mix.as_normalized())),
+            Param::Convolver(ConvolverParam::PreDelay(x.pre_delay.as_milliseconds())),
+            Param::Convolver(ConvolverParam::DecayTrim(x.decay.as_trim())),
+            Param::Convolver(ConvolverParam::Brightness(x.brightness.as_normalized())),
+            Param::Convolver(ConvolverParam::DynamicMode(x.dynamic.as_normalized())),
+        ],
+        NodeDefinition::Euclidean(x) => vec![
+            Param::Euclidean(EuclideanParam::Steps(synth_core::StepCount::new(
+                x.steps.as_u8(),
+            ))),
+            Param::Euclidean(EuclideanParam::Pulses(synth_core::StepCount::new(
+                x.pulses.as_u8(),
+            ))),
+            Param::Euclidean(EuclideanParam::Rotation(synth_core::StepCount::new(
+                x.rotation.as_u8(),
+            ))),
+            Param::Euclidean(EuclideanParam::Swing(x.swing.as_normalized())),
+        ],
+        NodeDefinition::Fof(x) => vec![
+            Param::Fof(FofParam::Vowel(x.vowel.as_normalized())),
+            Param::Fof(FofParam::FormantShift(x.formant_shift.as_normalized())),
+            Param::Fof(FofParam::Skirt(x.skirt.as_normalized())),
+            Param::Fof(FofParam::Bandwidth(x.bandwidth.as_normalized())),
+            Param::Fof(FofParam::Breathiness(x.breathiness.as_normalized())),
+            Param::Fof(FofParam::VibratoRate(x.vibrato_rate.as_hertz())),
+            Param::Fof(FofParam::VibratoDepth(x.vibrato_depth.as_cents())),
+            Param::Fof(FofParam::UnisonVoices(x.unison_voices.as_normalized())),
+            Param::Fof(FofParam::UnisonDetune(x.unison_detune.as_cents())),
+            Param::Fof(FofParam::UnisonSpread(x.unison_spread.as_normalized())),
+            Param::Fof(FofParam::Level(x.level.as_normalized())),
+        ],
+        NodeDefinition::Fooglers(x) => vec![
+            Param::Fooglers(FooglersParam::Tap1(x.tap1.as_normalized())),
+            Param::Fooglers(FooglersParam::Tap2(x.tap2.as_normalized())),
+            Param::Fooglers(FooglersParam::Feedback(x.feedback.as_normalized())),
+            Param::Fooglers(FooglersParam::Damping(x.damping.as_normalized())),
+            Param::Fooglers(FooglersParam::Level(x.level.as_normalized())),
+        ],
+        NodeDefinition::FractalOsc(x) => vec![
+            Param::FractalOsc(FractalOscParam::Roughness(x.roughness.as_normalized())),
+            Param::FractalOsc(FractalOscParam::FractalSpacing(x.spacing.as_normalized())),
+            Param::FractalOsc(FractalOscParam::Dispersion(x.dispersion.as_normalized())),
+            Param::FractalOsc(FractalOscParam::Spread(x.spread.as_normalized())),
+            Param::FractalOsc(FractalOscParam::Level(x.level.as_normalized())),
+            Param::FractalOsc(FractalOscParam::GlideTime(x.glide_time.as_seconds())),
+        ],
+        NodeDefinition::GranularOsc(x) => vec![
+            Param::GranularOsc(GranularParam::GrainSize(x.grain_size.as_milliseconds())),
+            Param::GranularOsc(GranularParam::Density(x.density.as_normalized())),
+            Param::GranularOsc(GranularParam::Position(x.position.as_normalized())),
+            Param::GranularOsc(GranularParam::PositionSpread(x.pos_spread.as_normalized())),
+            Param::GranularOsc(GranularParam::PitchSpread(x.pitch_spread.as_normalized())),
+            Param::GranularOsc(GranularParam::PanSpread(x.pan_spread.as_normalized())),
+            Param::GranularOsc(GranularParam::Freeze(x.freeze)),
+            Param::GranularOsc(GranularParam::Window(x.window)),
+            Param::GranularOsc(GranularParam::Source(x.source)),
+            Param::GranularOsc(GranularParam::Level(x.level.as_gain())),
+            Param::GranularOsc(GranularParam::GlideTime(x.glide_time.as_seconds())),
+        ],
+        NodeDefinition::KeyboardPanner(x) => vec![
+            Param::KeyboardPanner(KeyboardPannerParam::Spread(x.spread.as_normalized())),
+            Param::KeyboardPanner(KeyboardPannerParam::CenterNote(synth_core::MidiNote::new(
+                x.center.as_u8(),
+            ))),
+            Param::KeyboardPanner(KeyboardPannerParam::Curve(x.curve.as_bipolar())),
+            Param::KeyboardPanner(KeyboardPannerParam::Invert(x.invert)),
+        ],
+        NodeDefinition::KineticModulator(x) => vec![
+            Param::Kinetic(KineticParam::Duration(x.duration.as_seconds())),
+            Param::Kinetic(KineticParam::CurveType(x.curve)),
+            Param::Kinetic(KineticParam::Overshoot(x.overshoot.as_normalized())),
+            Param::Kinetic(KineticParam::LoopMode(x.loop_mode)),
+            Param::Kinetic(KineticParam::Bipolar(x.bipolar)),
+            Param::Kinetic(KineticParam::Retrigger(x.retrigger)),
+        ],
+        NodeDefinition::LaSynth(x) => vec![
+            Param::LaSynth(LaSynthParam::AttackType(x.attack_type.as_normalized())),
+            Param::LaSynth(LaSynthParam::AttackTime(x.attack_time.as_milliseconds())),
+            Param::LaSynth(LaSynthParam::AttackLevel(x.attack_level.as_normalized())),
+            Param::LaSynth(LaSynthParam::CrossfadeTime(x.x_fade_time.as_milliseconds())),
+            Param::LaSynth(LaSynthParam::Brightness(x.brightness.as_normalized())),
+        ],
+        NodeDefinition::MathOscillator(x) => vec![
+            Param::MathOscillator(MathOscillatorParam::Algorithm(x.algorithm)),
+            Param::MathOscillator(MathOscillatorParam::Frequency(x.frequency.as_hertz())),
+            Param::MathOscillator(MathOscillatorParam::ParamA(x.param_a.as_normalized())),
+            Param::MathOscillator(MathOscillatorParam::ParamB(x.param_b.as_normalized())),
+            Param::MathOscillator(MathOscillatorParam::ParamC(x.param_c.as_normalized())),
+            Param::MathOscillator(MathOscillatorParam::Level(x.level.as_gain())),
+            Param::MathOscillator(MathOscillatorParam::GlideTime(x.glide_time.as_seconds())),
+        ],
+        NodeDefinition::PadSynth(x) => vec![
+            Param::PadSynth(PadSynthParam::Bandwidth(x.bandwidth.as_normalized())),
+            Param::PadSynth(PadSynthParam::Tilt(x.tilt.as_normalized())),
+            Param::PadSynth(PadSynthParam::Detune(x.detune.as_normalized())),
+            Param::PadSynth(PadSynthParam::BaseFreq(x.base_freq.as_hertz())),
+            Param::PadSynth(PadSynthParam::Level(x.level.as_normalized())),
+        ],
+        NodeDefinition::PhaseVocoder(x) => vec![
+            Param::PhaseVocoder(PhaseVocoderParam::PitchShift(x.pitch_shift.as_semitones())),
+            Param::PhaseVocoder(PhaseVocoderParam::Freeze(x.freeze)),
+            Param::PhaseVocoder(PhaseVocoderParam::FftSize(x.fft_size)),
+            Param::PhaseVocoder(PhaseVocoderParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::PitchTracker(x) => vec![
+            Param::PitchTracker(PitchTrackerParam::Sensitivity(
+                x.sensitivity.as_normalized(),
+            )),
+            Param::PitchTracker(PitchTrackerParam::MinFreq(x.min_freq.as_hertz())),
+            Param::PitchTracker(PitchTrackerParam::MaxFreq(x.max_freq.as_hertz())),
+            Param::PitchTracker(PitchTrackerParam::Smoothing(x.smoothing.as_normalized())),
+        ],
+        NodeDefinition::RandomGates(x) => vec![
+            Param::RandomGates(RandomGatesParam::Density(x.density.as_normalized())),
+            Param::RandomGates(RandomGatesParam::Seed(x.seed.as_u32())),
+            Param::RandomGates(RandomGatesParam::BurstProbability(x.burst.as_normalized())),
+            Param::RandomGates(RandomGatesParam::GateLength(x.gate_len.as_normalized())),
+        ],
+        NodeDefinition::SidOscillator(x) => vec![
+            Param::SidOscillator(SidOscillatorParam::NoiseSeed(
+                synth_core::SidNoiseSeed::new(x.noise_seed.as_u32()),
+            )),
+            Param::SidOscillator(SidOscillatorParam::Triangle(x.triangle)),
+            Param::SidOscillator(SidOscillatorParam::Sawtooth(x.sawtooth)),
+            Param::SidOscillator(SidOscillatorParam::Pulse(x.pulse)),
+            Param::SidOscillator(SidOscillatorParam::Noise(x.noise)),
+            Param::SidOscillator(SidOscillatorParam::FreqReg(x.freq_reg.as_u32())),
+            Param::SidOscillator(SidOscillatorParam::TrackVoicePitch(x.track_pitch)),
+            Param::SidOscillator(SidOscillatorParam::PulseWidthReg(x.pw_reg.as_u32())),
+            Param::SidOscillator(SidOscillatorParam::Test(x.test)),
+            Param::SidOscillator(SidOscillatorParam::RingMod(x.ring_mod)),
+            Param::SidOscillator(SidOscillatorParam::HardSync(x.hard_sync)),
+            Param::SidOscillator(SidOscillatorParam::Model(x.model)),
+            Param::SidOscillator(SidOscillatorParam::Clock(x.clock)),
+            Param::SidOscillator(SidOscillatorParam::Quality(x.quality)),
+            Param::SidOscillator(SidOscillatorParam::DcBlock(x.dc_block)),
+            Param::SidOscillator(SidOscillatorParam::Level(x.level.as_gain())),
+            Param::SidOscillator(SidOscillatorParam::GlideTime(x.glide_time.as_seconds())),
+            Param::SidOscillator(SidOscillatorParam::SeqLength(x.seq_len.as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqRate(x.seq_rate.as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqLoop(x.seq_loop)),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(0, x.waveform_steps[0].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(1, x.waveform_steps[1].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(2, x.waveform_steps[2].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(3, x.waveform_steps[3].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(4, x.waveform_steps[4].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(5, x.waveform_steps[5].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(6, x.waveform_steps[6].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(7, x.waveform_steps[7].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(8, x.waveform_steps[8].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(9, x.waveform_steps[9].as_u8())),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(
+                10,
+                x.waveform_steps[10].as_u8(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(
+                11,
+                x.waveform_steps[11].as_u8(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(
+                12,
+                x.waveform_steps[12].as_u8(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(
+                13,
+                x.waveform_steps[13].as_u8(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(
+                14,
+                x.waveform_steps[14].as_u8(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStep(
+                15,
+                x.waveform_steps[15].as_u8(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqFreqMask(x.seq_freq_mask.as_u32())),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                0,
+                x.frequency_steps[0].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                1,
+                x.frequency_steps[1].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                2,
+                x.frequency_steps[2].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                3,
+                x.frequency_steps[3].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                4,
+                x.frequency_steps[4].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                5,
+                x.frequency_steps[5].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                6,
+                x.frequency_steps[6].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                7,
+                x.frequency_steps[7].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                8,
+                x.frequency_steps[8].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                9,
+                x.frequency_steps[9].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                10,
+                x.frequency_steps[10].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                11,
+                x.frequency_steps[11].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                12,
+                x.frequency_steps[12].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                13,
+                x.frequency_steps[13].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                14,
+                x.frequency_steps[14].as_u32(),
+            )),
+            Param::SidOscillator(SidOscillatorParam::SeqStepFreq(
+                15,
+                x.frequency_steps[15].as_u32(),
+            )),
+        ],
+        NodeDefinition::SpatialPanner(x) => vec![
+            Param::SpatialPanner(SpatialPannerParam::X(x.x.as_bipolar())),
+            Param::SpatialPanner(SpatialPannerParam::Y(x.y.as_bipolar())),
+            Param::SpatialPanner(SpatialPannerParam::Z(x.z.as_bipolar())),
+            Param::SpatialPanner(SpatialPannerParam::Diffusion(x.diffusion.as_normalized())),
+            Param::SpatialPanner(SpatialPannerParam::ErLevel(x.er_level.as_normalized())),
+            Param::SpatialPanner(SpatialPannerParam::DirectLevel(
+                x.direct_level.as_normalized(),
+            )),
+            Param::SpatialPanner(SpatialPannerParam::Absorption(x.absorption.as_normalized())),
+            Param::SpatialPanner(SpatialPannerParam::AirAbsorption(
+                x.air_absorption.as_normalized(),
+            )),
+            Param::SpatialPanner(SpatialPannerParam::Distance(x.distance.as_normalized())),
+        ],
+        NodeDefinition::SpectralBlur(x) => vec![
+            Param::SpectralBlur(SpectralBlurParam::FftSize(x.fft_size)),
+            Param::SpectralBlur(SpectralBlurParam::BlurTime(x.blur_time.as_normalized())),
+            Param::SpectralBlur(SpectralBlurParam::BlurFreq(x.blur_freq.as_normalized())),
+            Param::SpectralBlur(SpectralBlurParam::Freeze(x.freeze)),
+            Param::SpectralBlur(SpectralBlurParam::Mix(x.mix.as_normalized())),
+        ],
+        NodeDefinition::TuringMachine(x) => vec![
+            Param::TuringMachine(TuringMachineParam::MutationRate(x.mutation.as_normalized())),
+            Param::TuringMachine(TuringMachineParam::Range(x.range.as_normalized())),
+            Param::TuringMachine(TuringMachineParam::Scale(x.scale)),
+            Param::TuringMachine(TuringMachineParam::Length(synth_core::StepCount::new(
+                x.length.as_u8(),
+            ))),
+        ],
+        NodeDefinition::VectorMixer(x) => vec![
+            Param::VectorMixer(VectorMixerParam::X(x.x.as_bipolar())),
+            Param::VectorMixer(VectorMixerParam::Y(x.y.as_bipolar())),
+        ],
+        NodeDefinition::VocalTract(x) => vec![
+            Param::VocalTract(VocalTractParam::Tongue(x.tongue.as_normalized())),
+            Param::VocalTract(VocalTractParam::Constriction(
+                x.constriction.as_normalized(),
+            )),
+            Param::VocalTract(VocalTractParam::Lips(x.lips.as_normalized())),
+            Param::VocalTract(VocalTractParam::Length(x.length.as_normalized())),
+            Param::VocalTract(VocalTractParam::Nasality(x.nasality.as_normalized())),
+            Param::VocalTract(VocalTractParam::Breathiness(x.breathiness.as_normalized())),
+            Param::VocalTract(VocalTractParam::Level(x.level.as_normalized())),
+        ],
+        NodeDefinition::VoiceSynth(x) => vec![
+            Param::VoiceSynth(VoiceSynthParam::Vowel(x.vowel.as_normalized())),
+            Param::VoiceSynth(VoiceSynthParam::FormantShift(
+                x.formant_shift.as_normalized(),
+            )),
+            Param::VoiceSynth(VoiceSynthParam::Breathiness(x.breathiness.as_normalized())),
+            Param::VoiceSynth(VoiceSynthParam::OpenQuotient(
+                x.open_quotient.as_normalized(),
+            )),
+            Param::VoiceSynth(VoiceSynthParam::Tilt(x.tilt.as_normalized())),
+            Param::VoiceSynth(VoiceSynthParam::VibratoRate(x.vibrato_rate.as_hertz())),
+            Param::VoiceSynth(VoiceSynthParam::VibratoDepth(x.vibrato_depth.as_cents())),
+            Param::VoiceSynth(VoiceSynthParam::UnisonVoices(
+                x.unison_voices.as_normalized(),
+            )),
+            Param::VoiceSynth(VoiceSynthParam::UnisonDetune(x.unison_detune.as_cents())),
+            Param::VoiceSynth(VoiceSynthParam::UnisonSpread(
+                x.unison_spread.as_normalized(),
+            )),
+            Param::VoiceSynth(VoiceSynthParam::Level(x.level.as_normalized())),
+        ],
         NodeDefinition::MidSide(v) => vec![
             Param::MidSide(MidSideParam::Width(v.width.as_normalized())),
             Param::MidSide(MidSideParam::MidGain(v.mid_gain.as_decibels())),
@@ -744,6 +1066,9 @@ fn canonical_zero(parameter: Param) -> Param {
             | OscillatorParam::Octave(_)
             | OscillatorParam::UnisonDetune(_),
         )
+        | Param::Fooglers(FooglersParam::Feedback(_))
+        | Param::Fof(FofParam::VibratoDepth(_) | FofParam::UnisonDetune(_))
+        | Param::VoiceSynth(VoiceSynthParam::VibratoDepth(_) | VoiceSynthParam::UnisonDetune(_))
         | Param::WavetableOsc(WavetableParam::Detune(_))
         | Param::TransientShaper(TransientShaperParam::Attack(_))
         | Param::TransientShaper(TransientShaperParam::Sustain(_))
@@ -857,7 +1182,10 @@ fn live_oracle_catalogue_covers_every_retained_reference_free_kind() {
         .into_iter()
         .map(|kind| {
             let descriptor = Legacy::new(kind).descriptor();
-            if kind == ModuleType::SubOscillator {
+            if kind == ModuleType::PadSynth {
+                assert_eq!(descriptor.type_id.as_str(), "padsynth");
+                "pad_synth".into()
+            } else if kind == ModuleType::SubOscillator {
                 assert_eq!(descriptor.type_id.as_str(), "sub_osc");
                 "sub_oscillator".to_owned()
             } else {
@@ -1022,7 +1350,6 @@ fn incomplete_duplicate_foreign_alias_and_reference_bearing_inputs_refuse_atomic
         ModuleType::ModMatrix,
         ModuleType::Script,
         ModuleType::AudioScript,
-        ModuleType::ChaoticOsc,
     ] {
         assert!(matches!(
             convert_native_parameters(owner(), kind, &[]),
@@ -1160,7 +1487,7 @@ fn every_covered_unhosted_kind_admits_actual_constructor_data_in_both_source_ver
             ModuleType::SpectrumAnalyzer,
         ])
         .collect();
-    assert_eq!(kinds.len(), 26);
+    assert_eq!(kinds.len(), 29);
     let catalogue = Catalogue::builtin().unwrap();
     for version in ["1.0", "1.1"] {
         for &kind in &kinds {

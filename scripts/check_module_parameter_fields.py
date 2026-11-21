@@ -51,7 +51,7 @@ def approved_dispositions(text):
         if len(rows) != 1:
             raise ValueError(f'expected one accepted scope row: {label}')
         names = re.findall(r'`([A-Za-z0-9]+)`', rows[0][1])
-        if not names:
+        if not names and not (disposition == 'deferred' and rows[0][0] == '0' and rows[0][1].strip() == 'None'):
             raise ValueError(f'empty accepted scope row: {label}')
         if len(names) != int(rows[0][0]):
             raise ValueError(f'accepted scope row count differs from listed members: {label}')

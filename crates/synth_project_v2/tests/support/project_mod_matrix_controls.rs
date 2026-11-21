@@ -205,14 +205,10 @@ fn both_envelope_follower_sources_retain_the_selected_native_signal() {
 }
 
 #[test]
-fn source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_dispositions() {
+fn kinetic_position_is_retained_and_unsupported_derivatives_are_reported() {
     for version in ["1.0", "1.1"] {
         for (selected, capability, reason) in [
-            (
-                ModSource::KineticPos,
-                "v1_matrix_omitted_reference_owner",
-                "dependent_omission",
-            ),
+            (ModSource::KineticPos, "", ""),
             (
                 ModSource::KineticVel,
                 "v1_matrix_unsupported_kinetic_output",
@@ -230,8 +226,19 @@ fn source_hosted_kinds_missing_from_native_catalogue_keep_declared_endpoint_disp
             nodes["20"]["Module"]["params"]["slot_1_source"] = json!(selected.index());
             let mut f = setup(data);
             let trace = install(&mut f);
-            assert!(matrix(&f).slots()[0].source.is_none());
             roundtrip(&f);
+            if selected == ModSource::KineticPos {
+                assert!(
+                    matches!(&matrix(&f).slots()[0].source, Some(ModulationSource::Signal { port, .. }) if port.as_str()=="out")
+                );
+                assert!(
+                    !emit(&f, trace)
+                        .export_json()
+                        .contains("v1_matrix_omitted_reference_owner")
+                );
+                continue;
+            }
+            assert!(matrix(&f).slots()[0].source.is_none());
             let report = emit(&f, trace);
             assert!(report.entries().any(
                 |row| matches!(row.action(), ReportAction::Unqualified { capability: actual,.. }
