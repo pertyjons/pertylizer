@@ -11,13 +11,16 @@ use synth_project_v2::{
     values::ProjectSeed,
 };
 
-fn comparison_candidate() -> ProjectCandidate {
+pub(super) fn convert_corpus_source(
+    bytes: &[u8],
+    payload: SourcePayloadBytes,
+) -> synth_project_v2::conversion::project::ValidatedProjectConversion {
     let source = SourceCapture::plain(
-        include_bytes!("../../../../corpus/v2-reference/projects/subtractive-voice.ptz"),
+        bytes,
         CaptureLimits {
             members: SourceMemberCount::new(1),
             names: SourceNameBytes::new(100),
-            payload: SourcePayloadBytes::new(8192),
+            payload,
             values: JsonValueCount::new(1000),
             pointers: JsonPointerBytes::new(100_000),
             depth: CanonicalJsonDepth::MAX,
@@ -38,6 +41,14 @@ fn comparison_candidate() -> ProjectCandidate {
         .report()
         .verify_candidate(converted.document())
         .unwrap();
+    converted
+}
+
+fn comparison_candidate() -> ProjectCandidate {
+    let converted = convert_corpus_source(
+        include_bytes!("../../../../corpus/v2-reference/projects/subtractive-voice.ptz"),
+        SourcePayloadBytes::new(8192),
+    );
     let mut candidate = converted.document().candidate();
     assert_eq!(candidate.seed, None);
     candidate.seed = Some(ProjectSeed::new(42));

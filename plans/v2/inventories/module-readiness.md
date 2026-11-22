@@ -175,11 +175,11 @@ output. Keep source files unchanged.
 
 | Priority | Existing input | Comparison purpose | Readiness / prerequisite |
 |---|---|---|---|
-| First | `corpus/v2-reference/projects/subtractive-voice.ptz` | Basic oscillator/filter/envelope/amplifier/output, editing and save/reopen | The native regression renders the four-note V3 comparison copy with explicit host seed 42 and verifies bit-identical audio after reopen. The seedless V1 conversion remains a separate document. |
+| First | `corpus/v2-reference/projects/subtractive-voice.ptz` | Basic oscillator/filter/envelope/amplifier/output, editing and save/reopen | The seeded native copy renders and reopens with identical audio. Pitch, musical envelope landmarks and scheduled onsets meet their criteria. The 40–80 Hz band remains outside tolerance. |
 | First | `assets/examples/projects/Chrome & Graph Teaching Demo.ptz` | Graph positions, descriptions and visual organization | Same five source types; useful visual/metadata baseline, not a demand for identical UI pixels or a certified audio match. |
 | First | `assets/examples/projects/echoing.ptz.zip` | Embedded samples, sampler controls and asset identity | Only sampler/output source types. Actual sample-map compilation/PCM controls exist; whole-song/native product playback is separate. |
-| Next | `corpus/v2-reference/projects/mod-matrix.ptz` | LFO routing and modulation editor | All source types catalogued; only selected LFO-to-target laws mapped by canonical bridge. Inspect modulation field and route admission. |
-| Next | `corpus/v2-reference/projects/instrument-inserts.ptz` | Ordered channel effects and audible parameter edits | Delay/distortion types mapped in bounded effect bridge. The source has effects inside the patch. Check field admission and voice-versus-channel graph ownership. |
+| Next | `corpus/v2-reference/projects/mod-matrix.ptz` | LFO routing and modulation editor | The native offline host executes slot 1 from triangle LFO to filter cutoff. A zero-depth control removes the sweep, and the saved copy reopens with identical audio. |
+| Next | `corpus/v2-reference/projects/instrument-inserts.ptz` | Ordered channel effects and audible parameter edits | The converted channel owns both effects. Reversing their order changes RMS, and separate dyad controls establish shared processing for each effect. |
 | Gap control | `corpus/v2-reference/projects/sends-returns-master.ptz` | Mixer, sends/returns and master processing | The inspected host refuses nonempty return buses before effect mapping (owned_patch.rs, whole-project admission). Reverb is on a return chain and also lacks a mapping. Return routing/admission and the effect are separate gaps. These are identified blockers, not an exhaustive readiness proof. |
 | Gap control | `corpus/v2-reference/projects/yams-control.ptz` and `yams-audio-script.ptz` in the same directory | Script editing, diagnostics, compilation and audible state | Core script kernels exist; canonical owned-patch integration is not established by that fact. |
 | Negative control | `corpus/v2-reference/projects/keyboard-panner-stereo.ptz` | Visible unsupported-module handling | KeyboardPanner is outside the catalogue. Conversion success must not be presented as equivalent sound. |
@@ -194,8 +194,10 @@ spread retains its existing zero-only admission in this subset.
 
 The complete per-project type counts and out-of-catalogue types are retained in
 the snapshot. Do not replace the full 28-project conversion corpus with this
-smaller interactive selection. After the first workflow is functioning, add
-`polyphonic-voice-stealing.ptz`, `shared-instrument-tracks.ptz` and
+smaller interactive selection. The [four-project offline comparison](../../../corpus/v2-reference/native-comparison.md)
+identifies lane reuse and verifies the ceiling and repeatable victim order on the held-note overlap control;
+the transition-envelope comparison remains open.
+For broader workflows add `shared-instrument-tracks.ptz` and
 `tempo-map-arrangement.ptz` from the reference root for lifecycle, shared-source
 and arrangement behavior; they are not certified by simple module presence.
 

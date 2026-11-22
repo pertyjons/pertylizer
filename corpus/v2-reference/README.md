@@ -184,3 +184,14 @@ whose counterfactual measures zero is a claim the case does not actually test.
 
 Two renders of the same input in separate processes must also produce the same
 receipt digest, which is what the case's `determinism` field asserts.
+
+## Native offline comparison
+
+From the repository root, run `python3 -B scripts/compare_native_corpus.py`
+with the workspace build prerequisites, Python 3.10+ and FFmpeg (including
+`aspectralstats`). It builds the V1 CLI and the native development host and
+writes each run into a fresh directory under Cargo's target directory. The
+last output line names `measurements.json`. The inputs, controls, conversion
+reports, project copies, exact schedules, stereo WAVs and CLI comparison
+reports stay alongside it. The [four-project results](native-comparison.md)
+describe what each control measures.
