@@ -2,9 +2,8 @@
 //! validated payload; this does not qualify archive I/O or platform durability.
 use super::replacement::{self, FileBackend};
 use super::*;
+use crate::conversion_limits;
 use std::sync::Arc;
-#[path = "project_runtime_conversion_limits.rs"]
-mod conversion_limits;
 #[path = "root_composition_source.rs"]
 mod source_fixture;
 use synth_project_v2::{

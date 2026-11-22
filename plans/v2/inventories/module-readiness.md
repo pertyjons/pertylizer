@@ -175,15 +175,22 @@ output. Keep source files unchanged.
 
 | Priority | Existing input | Comparison purpose | Readiness / prerequisite |
 |---|---|---|---|
-| First | `corpus/v2-reference/projects/subtractive-voice.ptz` | Basic oscillator/filter/envelope/amplifier/output, editing and save/reopen | All types catalogued, but the source filter has `env_amt: 0.0` while the inspected native bridge requires envelope amount 0.25. Resolve this explicit parameter-law gap before an audio-ready claim. |
+| First | `corpus/v2-reference/projects/subtractive-voice.ptz` | Basic oscillator/filter/envelope/amplifier/output, editing and save/reopen | The native regression renders the four-note V3 comparison copy with explicit host seed 42 and verifies bit-identical audio after reopen. The seedless V1 conversion remains a separate document. |
 | First | `assets/examples/projects/Chrome & Graph Teaching Demo.ptz` | Graph positions, descriptions and visual organization | Same five source types; useful visual/metadata baseline, not a demand for identical UI pixels or a certified audio match. |
 | First | `assets/examples/projects/echoing.ptz.zip` | Embedded samples, sampler controls and asset identity | Only sampler/output source types. Actual sample-map compilation/PCM controls exist; whole-song/native product playback is separate. |
-| Next | `corpus/v2-reference/projects/mod-matrix.ptz` | LFO routing and modulation editor | All source types catalogued; only selected LFO-to-target laws mapped by canonical bridge. The source also has filter `env_amt: 0.0` versus the host requirement 0.25; inspect field and route admission. |
-| Next | `corpus/v2-reference/projects/instrument-inserts.ptz` | Ordered channel effects and audible parameter edits | Delay/distortion types mapped in bounded effect bridge; the source has filter `env_amt: 0.0` versus the host requirement 0.25 and effects inside the patch. Check field admission and voice-versus-channel graph ownership. |
-| Gap control | `corpus/v2-reference/projects/sends-returns-master.ptz` | Mixer, sends/returns and master processing | The inspected host refuses nonempty return buses before effect mapping (owned_patch.rs, whole-project admission). Reverb is on a return chain and also lacks a mapping. Return routing/admission and the effect are separate gaps; the source also has filter `env_amt: 0.0` versus the host requirement 0.25. These are identified blockers, not an exhaustive readiness proof. |
+| Next | `corpus/v2-reference/projects/mod-matrix.ptz` | LFO routing and modulation editor | All source types catalogued; only selected LFO-to-target laws mapped by canonical bridge. Inspect modulation field and route admission. |
+| Next | `corpus/v2-reference/projects/instrument-inserts.ptz` | Ordered channel effects and audible parameter edits | Delay/distortion types mapped in bounded effect bridge. The source has effects inside the patch. Check field admission and voice-versus-channel graph ownership. |
+| Gap control | `corpus/v2-reference/projects/sends-returns-master.ptz` | Mixer, sends/returns and master processing | The inspected host refuses nonempty return buses before effect mapping (owned_patch.rs, whole-project admission). Reverb is on a return chain and also lacks a mapping. Return routing/admission and the effect are separate gaps. These are identified blockers, not an exhaustive readiness proof. |
 | Gap control | `corpus/v2-reference/projects/yams-control.ptz` and `yams-audio-script.ptz` in the same directory | Script editing, diagnostics, compilation and audible state | Core script kernels exist; canonical owned-patch integration is not established by that fact. |
 | Negative control | `corpus/v2-reference/projects/keyboard-panner-stereo.ptz` | Visible unsupported-module handling | KeyboardPanner is outside the catalogue. Conversion success must not be presented as equivalent sound. |
 | Census control | `assets/examples/projects/all-modules-reference.ptz` | Broad module-browser/import diagnostic coverage | A catalogue fixture, not a playable acceptance target; contains 71 of 75 current types. SidOscillator, SignalMonitor, SpatialPanner and TransientShaper are absent. |
+
+The single-instrument offline host maps polyphonic Oldest to Core's oldest
+eligible held voice and its 128-frame fade. Pending steals and releasing voices
+follow Core's lifecycle. This comparison establishes no V1 victim equivalence
+for those states. The test varies overlapping releases to identify the victim.
+Instrument detune has no effect during polyphonic allocation. Instrument pan
+spread retains its existing zero-only admission in this subset.
 
 The complete per-project type counts and out-of-catalogue types are retained in
 the snapshot. Do not replace the full 28-project conversion corpus with this
@@ -224,7 +231,7 @@ covers the preceding source snapshot. This audit additionally reruns the actual
 `best_effort_corpus::` tests in `native_project_parameters`. Those tests cover
 inventory fidelity, 28-project conversion/native round trips and sample-map
 compilation; they are not full-song playback tests. The six corpus tests pass. The targeted native field-refusal test also passes;
-it exercises the filter envelope-amount refusal among other field controls.
+at the November 12 snapshot it exercised the filter envelope-amount refusal among other field controls.
 Documentation/evidence validation and all 52 documentation checker tests pass.
 The [check receipt](../reviews/module-readiness-checks.json) records commands
 and log hashes.

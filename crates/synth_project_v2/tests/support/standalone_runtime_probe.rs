@@ -159,14 +159,7 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
         ),
         NodeDefinition::Filter(_) => matches!(
             field,
-            "mode"
-                | "model"
-                | "key_tracking"
-                | "drive"
-                | "envelope_amount"
-                | "cutoff_mod"
-                | "morph"
-                | "resonance"
+            "mode" | "model" | "key_tracking" | "drive" | "cutoff_mod" | "morph" | "resonance"
         ),
         NodeDefinition::Lfo(_) => matches!(
             field,

@@ -379,6 +379,8 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             if filter.model != FilterModel::Standard {
                 return Err(unsupported(node.id, "model"));
             }
+            // Envelope amount only scales direct cutoff CV. The port mapper
+            // rejects cables to that input on the standard filter.
             for (field, actual, expected) in [
                 (
                     "key_tracking",
@@ -386,11 +388,6 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                     0.0,
                 ),
                 ("drive", filter.drive.as_gain().as_f32(), 1.0),
-                (
-                    "envelope_amount",
-                    filter.envelope_amount.as_bipolar().as_f32(),
-                    0.25,
-                ),
                 ("cutoff_mod", filter.cutoff_mod.as_bipolar().as_f32(), 1.0),
                 ("morph", filter.morph.as_normalized().as_f32(), 0.0),
             ] {

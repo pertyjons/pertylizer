@@ -31,13 +31,14 @@ Oscillator waveform and level execute. Initial frequency is 440 Hz; actual note
 pitch uses the captured tuning table. Other frequency values, detune, octave,
 phase, glide, multiple voices, random phase and cross modulation refuse by field.
 Require the deterministic constructor subset for pulse width 0.5, exponential
-FM with amount one, unison detune ten/spread 0.5 and PolyBlep. Nonneutral dormant
-values also refuse; no permissive interpretation is inferred from an absent cable.
+FM with amount one, unison detune ten/spread 0.5 and PolyBlep. Other oscillator constructor values refuse even when their inputs are idle.
 
 Filter cutoff lowers without clamping. Normalized resonance through 0.99 maps
 to Q = 1 / (2 - 2r); higher native values refuse. Require Standard lowpass,
-key tracking zero, drive one, morph zero, envelope amount 0.25 and cutoff
-modulation amount one. All filter control input cables refuse. Output master,
+key tracking zero, drive one and morph zero. The saved envelope amount scales
+the direct cutoff CV cable in V1. It has no effect on this static filter because
+all filter control input cables refuse. The qualified subset retains the prior
+cutoff modulation amount restriction of one. Output master,
 pan, mute and hard-clamp/soft-knee choice execute; dither refuses. Only audio cables to the named in port extend the existing amplifier
 connection law. A stereo
 output is terminal: outgoing cables refuse rather than misrepresent its V1 mono

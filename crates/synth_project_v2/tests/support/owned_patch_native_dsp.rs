@@ -95,6 +95,15 @@ fn saved_native_oscillator_filter_output_keep_actual_parameters_identity_and_aud
             "{index}.{key} must reach audio"
         );
     }
+    let mut static_filter = source.clone();
+    static_filter.modules[3]["parameters"]["env_amt"] = json!(0.0);
+    assert_eq!(audio(&static_filter), base);
+    static_filter.modules[1]["parameters"]["sustain"] = json!(0.0);
+    assert!(
+        audio(&static_filter)[512..]
+            .iter()
+            .all(|sample| *sample == 0.0)
+    );
     let mut muted = source.clone();
     muted.modules[4]["parameters"]["mute"] = json!(true);
     assert!(audio(&muted).iter().all(|v| *v == 0.0));
@@ -164,7 +173,7 @@ fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publica
         (3, "type", json!("highpass"), "mode"),
         (3, "key_track", json!(0.5), "key_tracking"),
         (3, "drive", json!(2.0), "drive"),
-        (3, "env_amt", json!(0.0), "envelope_amount"),
+        (3, "cv_amt", json!(0.5), "cutoff_mod"),
         (3, "morph", json!(0.5), "morph"),
         (3, "model", json!("fluid"), "model"),
         (4, "dither", json!(true), "dither"),

@@ -12,6 +12,7 @@ pub(super) fn lower_graph_original_aux(
     let instance = binding.instance;
     let graph = &instance.patch.graph;
     let binding_quote = BindingTableQuote::for_binding(snapshot, binding, limits, policy)?;
+    require_no_stealing(instance)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -315,7 +316,7 @@ pub(super) fn lower_graph_original_aux(
     let ir = checked(
         builder
             .tuning(ExecutionScope::Voice, prepared_tuning)
-            .declaring(ownership.declarations(voices)?)
+            .declaring(ownership.declarations(voices, StealingPolicy::None)?)
             .build(),
     )?;
     let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;

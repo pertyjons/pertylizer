@@ -480,6 +480,7 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch_source_storage.rs".to_owned(),
             "tests/support/owned_patch_source_storage_tests.rs".to_owned(),
             "tests/support/owned_patch_sources.rs".to_owned(),
+            "tests/support/owned_patch_subtractive.rs".to_owned(),
             "tests/support/owned_patch_voice_cases.rs".to_owned(),
             "tests/support/sampler_bank_original.rs".to_owned(),
             "tests/support/sampler_bank_rate_tests.rs".to_owned(),
@@ -489,6 +490,10 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
         "only the named integration conformance tests may name Sound Core; normal model sources may not"
     );
     for (include, caller) in [
+        (
+            "owned_patch_subtractive.rs",
+            "crates/synth_project_v2/tests/support/owned_patch_cases.rs",
+        ),
         (
             "derived_pcm_render.rs",
             "crates/synth_project_v2/tests/derived_pcm.rs",

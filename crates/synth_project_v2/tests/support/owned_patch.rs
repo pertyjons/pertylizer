@@ -764,7 +764,11 @@ impl VoiceOwnership {
             Self::Mixed(split) => ProducerShape::Mixed([split.compiled, split.live]),
         }
     }
-    fn declarations(self, voices: VoiceCount) -> Result<PlanDeclarations> {
+    fn declarations(
+        self,
+        voices: VoiceCount,
+        stealing: StealingPolicy,
+    ) -> Result<PlanDeclarations> {
         let compiled = |count| NoteProducerDeclaration {
             compiled: true,
             simultaneous_notes: count,
@@ -815,7 +819,7 @@ impl VoiceOwnership {
             note_producers: producers,
             held_notes: HeldNoteCount::measured(voices.get()),
             voices_per_instrument: voices,
-            stealing: StealingPolicy::None,
+            stealing,
             ..PlanDeclarations::default()
         })
     }
@@ -975,6 +979,27 @@ fn bind_instance(snapshot: &ProjectSnapshot, id: InstrumentId) -> Result<Binding
         shared_tracks: track_count > 1,
     })
 }
+fn require_no_stealing(instance: &InstrumentInstance) -> Result<()> {
+    if instance.performance.stealing_strategy != StealingStrategy::None {
+        return Err(unsupported(instance.id, "allocation/stealing policy"));
+    }
+    Ok(())
+}
+fn stealing_policy(
+    instance: &InstrumentInstance,
+    ownership: VoiceOwnership,
+) -> Result<StealingPolicy> {
+    match instance.performance.stealing_strategy {
+        StealingStrategy::None => Ok(StealingPolicy::None),
+        // V1 voices fade for 128 frames before triggering the pending note.
+        StealingStrategy::Oldest if matches!(ownership, VoiceOwnership::Exclusive) => {
+            Ok(StealingPolicy::Oldest {
+                fade: synth_engine_v2::time::FrameCount::new(128),
+            })
+        }
+        _ => Err(unsupported(instance.id, "allocation/stealing policy")),
+    }
+}
 fn validate_settings(
     snapshot: &ProjectSnapshot,
     instance: &InstrumentInstance,
@@ -985,17 +1010,14 @@ fn validate_settings(
     if host.capabilities().channel_layout() != ChannelLayout::Stereo {
         return Err(unsupported(instance.id, "stereo program layout"));
     }
-    if perf.allocation_mode != AllocationMode::Polyphonic
-        || perf.stealing_strategy != StealingStrategy::None
-    {
+    if perf.allocation_mode != AllocationMode::Polyphonic {
         return Err(unsupported(instance.id, "allocation/stealing policy"));
     }
     if perf.oversampling != Oversampling::One {
         return Err(unsupported(instance.id, "oversampling"));
     }
-    if perf.unison_detune.as_cents().as_f32() != 0.0
-        || perf.unison_spread.as_normalized().as_f32() != 0.0
-    {
+    // Instrument detune is read only when V1 allocates a unison stack.
+    if perf.unison_spread.as_normalized().as_f32() != 0.0 {
         return Err(unsupported(instance.id, "unison"));
     }
     if perf.velocity_filter_sensitivity.as_normalized().as_f32() != 0.0 {
@@ -1879,7 +1901,7 @@ fn lower_graph_ir(
     let ir = ir_storage::checked_ir(
         builder
             .tuning(ExecutionScope::Voice, prepared_tuning)
-            .declaring(ownership.declarations(voices)?)
+            .declaring(ownership.declarations(voices, stealing_policy(instance, ownership)?)?)
             .build(),
     )?;
     core_quote.check_graph(&ir)?;

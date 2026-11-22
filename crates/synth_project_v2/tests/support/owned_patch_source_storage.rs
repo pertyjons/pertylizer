@@ -70,6 +70,7 @@ pub struct SourceAssemblyStorageQuote {
     construction: RuntimeBytes,
     retained: RuntimeBytes,
     shape: ProducerShape,
+    stealing: StealingPolicy,
 }
 impl SourceAssemblyStorageQuote {
     pub(super) fn for_binding(
@@ -104,7 +105,7 @@ impl SourceAssemblyStorageQuote {
             requests,
             limits,
             timing,
-            shape,
+            (shape, stealing_policy(binding.instance, ownership)?),
             SourceStorageEntries::new(dispositions),
         )
     }
@@ -128,7 +129,7 @@ impl SourceAssemblyStorageQuote {
             requests,
             limits,
             timing,
-            shape,
+            (shape, StealingPolicy::None),
             SourceStorageEntries::new(dispositions),
         )?;
         if graph.groups.get() != 0 {
@@ -155,7 +156,7 @@ impl SourceAssemblyStorageQuote {
         requests: &[PlacementSourceRequest],
         limits: &NativeLimits,
         timing: TimingSiteStorageQuote,
-        shape: ProducerShape,
+        (shape, stealing): (ProducerShape, StealingPolicy),
         dispositions: SourceStorageEntries,
     ) -> Result<Self> {
         let data = snapshot.document().data();
@@ -187,7 +188,7 @@ impl SourceAssemblyStorageQuote {
             downstream,
             shape.ranges(),
             shape.compiled(),
-            StealingPolicy::None,
+            stealing,
         )
         .map_err(SourceStorageError::from)?;
         let mut construction = own;
@@ -237,6 +238,7 @@ impl SourceAssemblyStorageQuote {
             construction,
             retained,
             shape,
+            stealing,
         })
     }
     pub const fn context_entries(self) -> SourceStorageEntries {
@@ -263,7 +265,7 @@ impl SourceAssemblyStorageQuote {
     pub(super) fn validate_plan(self, plan: &CompiledPlan) -> Result<()> {
         if plan.note_producer_ranges() != self.shape.ranges()
             || plan.compiled_note_producer() != Some(synth_engine_v2::identity::ProducerId::new(0))
-            || plan.stealing() != StealingPolicy::None
+            || plan.stealing() != self.stealing
         {
             return Err(SourceStorageError::ProducerMetadata.into());
         }

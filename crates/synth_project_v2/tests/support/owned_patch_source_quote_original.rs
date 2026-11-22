@@ -10,6 +10,7 @@ impl SourceAssemblyStorageQuote {
         timing: TimingSiteStorageQuote,
         ownership: VoiceOwnership,
     ) -> Result<Self> {
+        require_no_stealing(binding.instance)?;
         let data = snapshot.document().data();
         let shape = ownership.producer_shape(VoiceCount::measured(
             binding.instance.performance.max_voices.as_u32(),
@@ -84,6 +85,7 @@ impl SourceAssemblyStorageQuote {
             construction,
             retained,
             shape,
+            stealing: StealingPolicy::None,
         })
     }
 }

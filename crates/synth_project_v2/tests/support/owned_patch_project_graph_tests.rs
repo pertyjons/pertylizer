@@ -392,6 +392,21 @@ fn whole_project_raw_ir_keeps_both_instruments_and_one_master_after_the_sum() {
 }
 
 #[test]
+fn a_grouped_plan_refuses_an_authored_oldest_policy() {
+    let previous = grouped();
+    let mut data = previous.document().candidate();
+    let instance = &mut data.instruments[0];
+    instance.performance.stealing_strategy = StealingStrategy::Oldest;
+    let id = instance.id;
+    let snapshot = capture(data, previous.assets().clone());
+    assert!(matches!(
+        prepare(&snapshot, &requests(&snapshot), profile(), &limits(), MixPolicy::FloatHeadroom),
+        Err(Fault::Unsupported { owner, field: "allocation/stealing policy" })
+            if owner == EntityIdentity::of(id)
+    ));
+}
+
+#[test]
 fn whole_project_quote_is_pure_and_covers_raw_assembly_peak_and_retention() {
     let snapshot = grouped();
     let selected = requests(&snapshot);

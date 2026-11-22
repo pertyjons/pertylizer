@@ -16,6 +16,7 @@ pub(super) fn lower_graph_original_sampler(
     let auxiliary_quote = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
     let graph_quote =
         NativeGraphArrayStorageQuote::for_binding(snapshot, binding, policy, ownership)?;
+    require_no_stealing(instance)?;
     validate_settings(snapshot, instance, host)?;
     let (master_gain, master_disposition) = master_gain(snapshot)?;
     let extra_edges = effects::source_budget(snapshot, instance, limits)?;
@@ -317,7 +318,7 @@ pub(super) fn lower_graph_original_sampler(
     let ir = ir_storage::checked_ir(
         builder
             .tuning(ExecutionScope::Voice, prepared_tuning)
-            .declaring(ownership.declarations(voices)?)
+            .declaring(ownership.declarations(voices, StealingPolicy::None)?)
             .build(),
     )?;
     let plan = compile_core(&ir, &RenderConfig::new(host)).into_plan()?;

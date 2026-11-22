@@ -351,6 +351,8 @@ impl ProjectGraphQuote {
         )?;
         for binding in input.iter() {
             let binding = binding?;
+            // Grouped plans currently declare one shared no-stealing policy.
+            require_no_stealing(binding.instance)?;
             count = sum(count, 1, "instrument groups")?;
             voices = voices
                 .checked_add(binding.instance.performance.max_voices.as_u32())
