@@ -2666,10 +2666,19 @@ fn root_asset_closure_failure_and_chain_order_errors_preserve_existing_document(
         Err(DocumentError::Sampling(_))
     ));
     let mut invalid = document.candidate();
+    let expected_graph = invalid.instruments[0].channel.inserts.id;
+    let expected_node = invalid.instruments[0]
+        .channel
+        .inserts
+        .nodes
+        .iter()
+        .map(|entry| entry.id)
+        .min()
+        .unwrap();
     invalid.instruments[0].channel.insert_order.clear();
     assert!(matches!(
         invalid.validate(&assets),
-        Err(DocumentError::InsertOrder)
+        Err(DocumentError::MissingOrderedEffect {graph,node}) if graph == expected_graph && node == expected_node
     ));
     let mut invalid = document.candidate();
     invalid
@@ -2681,10 +2690,18 @@ fn root_asset_closure_failure_and_chain_order_errors_preserve_existing_document(
         Err(DocumentError::InsertOrder)
     ));
     let mut invalid = document.candidate();
+    let expected_graph = invalid.returns[0].effects.id;
+    let expected_node = invalid.returns[0]
+        .effects
+        .nodes
+        .iter()
+        .map(|entry| entry.id)
+        .min()
+        .unwrap();
     invalid.returns[0].effect_order.clear();
     assert!(matches!(
         invalid.validate(&assets),
-        Err(DocumentError::InsertOrder)
+        Err(DocumentError::MissingOrderedEffect {graph,node}) if graph == expected_graph && node == expected_node
     ));
     let mut invalid = document.candidate();
     let Track::Instrument(track) = &mut invalid.tracks[0] else {

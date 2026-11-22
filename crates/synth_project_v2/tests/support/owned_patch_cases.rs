@@ -245,6 +245,15 @@ pub(crate) fn render_at(
     frames: usize,
     host: HostProfile,
 ) -> Vec<f32> {
+    render_partitioned(program, frames, host, &[256])
+}
+
+fn render_partitioned(
+    program: &owned_patch::NativeProgram,
+    frames: usize,
+    host: HostProfile,
+    partitions: &[usize],
+) -> Vec<f32> {
     assert_eq!(
         program.plan().sample_rate(),
         host.capabilities().sample_rate()
@@ -258,8 +267,15 @@ pub(crate) fn render_at(
         CompiledEventScheduler::prepare_exact(&mut control, program.notes().stream()).unwrap();
     let mut arbiter = PublicationArbiter::prepare(&host).unwrap();
     let mut samples = vec![0.0; frames * 2];
-    for slice in samples.chunks_mut(256 * 2) {
-        let count = slice.len() / 2;
+    let mut remaining = samples.as_mut_slice();
+    for &size in partitions.iter().cycle() {
+        assert!(size > 0);
+        if remaining.is_empty() {
+            break;
+        }
+        let count = size.min(remaining.len() / 2);
+        let (slice, rest) = remaining.split_at_mut(count * 2);
+        remaining = rest;
         let block = AudioBlockMut::new(slice, count, ChannelLayout::Stereo).unwrap();
         let allocations = allocation_counter::measure(|| {
             scheduler

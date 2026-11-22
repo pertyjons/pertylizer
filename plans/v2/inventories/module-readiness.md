@@ -196,10 +196,14 @@ The complete per-project type counts and out-of-catalogue types are retained in
 the snapshot. Do not replace the full 28-project conversion corpus with this
 smaller interactive selection. The [four-project offline comparison](../../../corpus/v2-reference/native-comparison.md)
 identifies lane reuse and verifies the ceiling and repeatable victim order on the held-note overlap control;
-the transition-envelope comparison remains open.
-For broader workflows add `shared-instrument-tracks.ptz` and
-`tempo-map-arrangement.ptz` from the reference root for lifecycle, shared-source
-and arrangement behavior; they are not certified by simple module presence.
+the transition envelope exceeds the follow-up's proposed 1 dB screen.
+The [native follow-up](../../../corpus/v2-reference/native-follow-up.md)
+also tests the shared-instrument and tempo-map projects. The shared-instrument
+host refuses unequal track gains, while equal-gain tracks contend for a common
+voice pool. The tempo project renders with native linear period; exact V1 ramp timing
+is unsupported and the elapsed offset persists after the ramp. The long
+held notes meet the depth and period screen. The shifted second attack
+fails the source phase-restart expectation.
 
 ## Comparison criteria and order
 

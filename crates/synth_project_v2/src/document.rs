@@ -81,6 +81,11 @@ pub enum DocumentError {
     SendRole(BusId),
     #[error("ordered insert list does not name each channel graph node exactly once")]
     InsertOrder,
+    #[error("effect order for graph {graph} omits node {node}")]
+    MissingOrderedEffect {
+        graph: GraphId,
+        node: crate::identity::NodeId,
+    },
     #[error("source {source_entity:?} has more than one send to bus {target}")]
     DuplicateSend {
         source_entity: EntityIdentity,
@@ -945,17 +950,10 @@ impl ProjectCandidate {
             validate_points(&lane.points)?;
         }
         for instrument in &self.instruments {
-            let order: BTreeSet<_> = instrument.channel.insert_order.iter().copied().collect();
-            let nodes: BTreeSet<_> = instrument
-                .channel
-                .inserts
-                .nodes
-                .iter()
-                .map(|node| node.id)
-                .collect();
-            if order.len() != instrument.channel.insert_order.len() || order != nodes {
-                return Err(DocumentError::InsertOrder);
-            }
+            validate_order(
+                &instrument.channel.inserts,
+                &instrument.channel.insert_order,
+            )?;
         }
         for bus in &self.returns {
             let mut targets = BTreeSet::new();
@@ -1008,6 +1006,12 @@ pub(crate) fn validate_order(
 ) -> Result<(), DocumentError> {
     let unique: BTreeSet<_> = order.iter().copied().collect();
     let nodes: BTreeSet<_> = graph.nodes.iter().map(|node| node.id).collect();
+    if let Some(&node) = nodes.difference(&unique).next() {
+        return Err(DocumentError::MissingOrderedEffect {
+            graph: graph.id,
+            node,
+        });
+    }
     if unique.len() != order.len() || unique != nodes {
         return Err(DocumentError::InsertOrder);
     }

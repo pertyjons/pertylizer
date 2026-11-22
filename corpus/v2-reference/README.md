@@ -195,3 +195,7 @@ last output line names `measurements.json`. The inputs, controls, conversion
 reports, project copies, exact schedules, stereo WAVs and CLI comparison
 reports stay alongside it. The [four-project results](native-comparison.md)
 describe what each control measures.
+
+The [follow-up controls](native-follow-up.md) investigate the attack spectrum,
+voice transitions, modulation, tail decay, native edits and two additional
+arrangements using the completed baseline directory.

@@ -1178,6 +1178,10 @@ fn invalid_effect_order_and_guessed_new_edge_targets_publish_nothing() {
         refused.diagnostics()[0].code,
         DiagnosticCode::InvalidOperation
     );
+    assert_eq!(
+        refused.diagnostics()[0].message,
+        format!("effect order for graph {graph} omits node {second}")
+    );
 }
 
 #[test]
