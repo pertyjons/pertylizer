@@ -1188,6 +1188,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
             },
             NodeKindId::Lfo => IrNodeKind::Lfo {
+                restart_on_assignment: false,
                 waveform: synth_engine_v2::ir::LfoWaveform::Sine,
                 rate: Frequency::ONE,
                 depth: synth_engine_v2::quantities::NormalizedLevel::FULL,

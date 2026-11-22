@@ -19528,6 +19528,7 @@ mod saved_script_graph {
         };
         let quantity = |error| node_fault(document, node.id, None, error);
         Ok(Some(IrNodeKind::Lfo {
+            restart_on_assignment: false,
             waveform,
             rate: Frequency::new(lfo.rate.as_hertz().as_f32()).map_err(quantity)?,
             depth: NormalizedLevel::new(lfo.depth.as_normalized().as_f32()).map_err(quantity)?,

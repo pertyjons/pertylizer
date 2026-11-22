@@ -695,6 +695,7 @@ impl Planar {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
@@ -712,6 +713,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
@@ -729,6 +731,7 @@ impl Planar {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
@@ -747,6 +750,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -766,6 +770,7 @@ impl Planar {
             &self.copy,
             &mut self.copy_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -790,6 +795,7 @@ impl Planar {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
@@ -808,6 +814,7 @@ impl Planar {
             &self.copy,
             &mut self.copy_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -825,6 +832,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
@@ -842,6 +850,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_right_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.right),
@@ -859,6 +868,7 @@ impl Planar {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
@@ -877,6 +887,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -895,6 +906,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -925,6 +937,7 @@ impl Planar {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
@@ -943,6 +956,7 @@ impl Planar {
             &self.copy,
             &mut self.copy_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -960,6 +974,7 @@ impl Planar {
             &self.filter_left,
             &mut self.filter_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
@@ -977,6 +992,7 @@ impl Planar {
             &self.filter_right,
             &mut self.filter_right_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.right),
@@ -994,6 +1010,7 @@ impl Planar {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
@@ -1012,6 +1029,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1029,6 +1047,7 @@ impl Planar {
             &self.envelope_right,
             &mut self.envelope_right_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_right),
@@ -1047,6 +1066,7 @@ impl Planar {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1224,6 +1244,7 @@ impl Interleaved {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
@@ -1241,6 +1262,7 @@ impl Interleaved {
             &self.filter_mono,
             &mut self.filter_mono_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
@@ -1258,6 +1280,7 @@ impl Interleaved {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
@@ -1276,6 +1299,7 @@ impl Interleaved {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1294,6 +1318,7 @@ impl Interleaved {
             &self.widen,
             &mut self.stateless,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1319,6 +1344,7 @@ impl Interleaved {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
@@ -1337,6 +1363,7 @@ impl Interleaved {
             &self.widen,
             &mut self.stateless,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1354,6 +1381,7 @@ impl Interleaved {
             &self.filter_stereo,
             &mut self.filter_stereo_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.stereo),
@@ -1371,6 +1399,7 @@ impl Interleaved {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
@@ -1389,6 +1418,7 @@ impl Interleaved {
             &self.amplifier_stereo,
             &mut self.stateless,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1414,6 +1444,7 @@ impl Interleaved {
             &self.sine,
             &mut self.sine_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
@@ -1432,6 +1463,7 @@ impl Interleaved {
             &self.widen,
             &mut self.stateless,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,
@@ -1449,6 +1481,7 @@ impl Interleaved {
             &self.filter_stereo,
             &mut self.filter_stereo_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.stereo),
@@ -1466,6 +1499,7 @@ impl Interleaved {
             &self.envelope_left,
             &mut self.envelope_left_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
@@ -1483,6 +1517,7 @@ impl Interleaved {
             &self.envelope_right,
             &mut self.envelope_right_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_right),
@@ -1506,6 +1541,7 @@ impl Interleaved {
             &self.amplifier_stereo,
             &mut self.stateless,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out,

@@ -371,6 +371,7 @@ fn a_fader_write_an_edge_and_a_script_compose_in_the_one_slot_under_the_decibel_
     // closed form: `override × 10^((1 × 6 + 0.5 × 4) / 20)`, then V1's centre coefficient.
     const OVERRIDE: f32 = 0.5;
     let held_lfo = IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
         rate: Frequency::ZERO,
         depth: NormalizedLevel::FULL,

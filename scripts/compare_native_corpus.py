@@ -442,7 +442,31 @@ def centroid(path):
     ]
 
 
+def checkout_state():
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT)
+
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+    return {
+        "revision": git("rev-parse", "HEAD").decode().strip(),
+        "status": git("status", "--short", "--untracked-files=all")
+        .decode()
+        .splitlines(),
+        "tracked_diff_sha256": hashlib.sha256(
+            git("diff", "HEAD", "--binary")
+        ).hexdigest(),
+        "untracked_sha256": {
+            os.fsdecode(path): hashlib.sha256(
+                (ROOT / os.fsdecode(path)).read_bytes()
+            ).hexdigest()
+            for path in untracked
+            if path
+        },
+    }
+
+
 def main():
+    checkout = checkout_state()
     build = json.loads(
         subprocess.check_output(
             ["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT
@@ -614,12 +638,7 @@ def main():
         for edge in (44100, 55125, 66150, 77175)
     ]
     summary["provenance"] = {
-        "revision": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip(),
-        "status": subprocess.check_output(
-            ["git", "status", "--short", "--untracked-files=all"], cwd=ROOT, text=True
-        ).splitlines(),
+        **checkout,
         "driver_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "native_host_sha256": hashlib.sha256(
             (
@@ -630,6 +649,7 @@ def main():
             ["ffmpeg", "-version"], text=True
         ).splitlines()[0],
     }
+    assert checkout_state() == checkout, "checkout changed during baseline render"
     save(root / "measurements.json", summary)
     print(root / "measurements.json")
 

@@ -70,6 +70,7 @@ fn sine() -> IrNodeKind {
 
 fn lfo(waveform: LfoWaveform, rate: f32) -> IrNodeKind {
     IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform,
         rate: hz(rate),
         depth: NormalizedLevel::FULL,
@@ -987,6 +988,7 @@ fn a_source_modulating_another_sources_rate_is_composed_before_that_source_runs(
         .node(
             LFO,
             IrNodeKind::Lfo {
+                restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
                 rate: hz(0.0),
                 depth: NormalizedLevel::FULL,
@@ -1163,6 +1165,7 @@ fn an_lfo_on_the_filters_resonance_is_the_filter_driven_by_the_composed_quality(
     // A triangle started a quarter turn in, so it rises from zero through the render and the
     // quality moves from its authored value upward rather than below zero, where it is held.
     let modulator = IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform: LfoWaveform::Triangle,
         rate: hz(2.0),
         depth: NormalizedLevel::FULL,
@@ -1198,6 +1201,7 @@ fn a_corner_with_no_usable_filter_holds_the_coefficients_in_force() {
     // unmodulated filter's, bit for bit, rather than a filter nobody asked for or a `NaN`.
     let still = render(&admit(&filtered(&[], &[])), &[]);
     let constant = IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
         rate: hz(0.0),
         depth: NormalizedLevel::FULL,
@@ -1412,6 +1416,7 @@ fn a_duration_moved_below_zero_is_an_instant_segment() {
     // The slot holds a duration at or above zero: an attack of fifty milliseconds moved by
     // minus one second is the instant attack, bit for bit.
     let constant = IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
         rate: hz(0.0),
         depth: NormalizedLevel::FULL,

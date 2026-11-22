@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 82] = [
+const REGION: [&str; 83] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -72,6 +72,7 @@ const REGION: [&str; 82] = [
     "src/looping/hot.rs",
     "src/stream/crossing/hot.rs",
     "src/time/timeline.rs",
+    "src/time/assignments.rs",
     "src/recording/hot.rs",
     "src/recording/pcm/hot.rs",
     "src/recording/pcm/source/hot.rs",

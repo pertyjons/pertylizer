@@ -202,8 +202,7 @@ also tests the shared-instrument and tempo-map projects. The shared-instrument
 host refuses unequal track gains, while equal-gain tracks contend for a common
 voice pool. The tempo project renders with native linear period; exact V1 ramp timing
 is unsupported and the elapsed offset persists after the ramp. The long
-held notes meet the depth and period screen. The shifted second attack
-fails the source phase-restart expectation.
+held notes meet the depth and period screen. The shifted second attack restarts the assigned voice’s LFO at its authored phase.
 
 ## Comparison criteria and order
 

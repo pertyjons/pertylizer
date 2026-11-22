@@ -414,6 +414,7 @@ fn modulation_cannot_leave_old_layers_in_an_unmodulated_successor() {
         .node(
             NodeId::new(50),
             IrNodeKind::Lfo {
+                restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
                 rate: Frequency::ONE,
                 depth: NormalizedLevel::FULL,

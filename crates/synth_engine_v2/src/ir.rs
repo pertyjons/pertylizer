@@ -903,6 +903,8 @@ pub enum IrNodeKind {
     /// target — V1's `LfoRate` and `LfoDepth` destinations. The offset is applied where the
     /// shape is read rather than to the accumulator, so a reset restarts the authored cycle.
     Lfo {
+        /// Restart the voice oscillator at each assignment sample.
+        restart_on_assignment: bool,
         /// The shape it traces over one period.
         waveform: LfoWaveform,
         /// Cycles per second. Negative runs the cycle backwards, as an oscillator's does.

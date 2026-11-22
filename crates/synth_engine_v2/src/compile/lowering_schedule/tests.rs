@@ -39,6 +39,7 @@ pub(crate) fn feedback() -> GraphIr {
 fn modulation() -> GraphIr {
     let global = ExecutionScope::Global;
     let lfo = IrNodeKind::Lfo {
+        restart_on_assignment: false,
         rate: Frequency::new(2.0).unwrap(),
         depth: crate::quantities::NormalizedLevel::FULL,
         phase_offset: PhaseOffset::ZERO,

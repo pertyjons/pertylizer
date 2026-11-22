@@ -1347,6 +1347,20 @@ storage assigned to compiled signal lifetimes.
     and each instance's rows read their own; a source outside the scope is read by every
     instance. A steal's reset (ADR-0058 clause 4) reaches a source's instance in the pre-pass
     at the frame the steal names, so the taken voice's modulator restarts with its voice.
+    A voice LFO lowered with `restart_on_assignment` also starts its authored
+    cycle on the sample that starts an occurrence on its voice index. An
+    instrument-scoped LFO opting in requires its declared voice group. This
+    includes the first assignment, released-index reuse and a deferred start
+    after a steal fade. Other sounding voice indices keep their phases. Saved
+    patch LFOs reproduce V1’s idle-voice start. V1 resets a voice when its
+    release finishes or its steal fade completes. An early released-index
+    reuse follows the native allocation rule. Under the native `SameNote`
+    policy a same-key retrigger starts a new occurrence, so an opted-in LFO
+    also restarts there. V1 keeps the phase on same-key reuse of a sounding
+    voice and on mono retrigger. The native development host qualifies
+    polyphonic idle reuse and, for exclusively owned instruments, oldest-voice
+    fades. It refuses saved patches with the external retrigger port enabled.
+    A global Mod Grid LFO has no voice assignment and keeps its clock.
 
     **The LFO is the first source.** A control-domain output and no input; a rate in hertz
     under the semitone law and a depth under the normalized law, both quantum-rate controls,

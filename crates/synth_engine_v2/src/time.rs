@@ -12,7 +12,9 @@
 //!   becoming an event eighteen quintillion frames late is the classic form
 //!   this defect takes (clause 3).
 
+mod assignments;
 mod timeline;
+pub use assignments::VoiceAssignments;
 pub use timeline::QuantumTimeline;
 
 use thiserror::Error;
@@ -39,6 +41,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// would make `Q <= QuantumOffset::MAX` unfailable, which is the opposite of what
 /// ADR-0032 clause 4 asks for.
 pub const QUANTUM_FRAMES: u32 = 64;
+
+// One bit per sample in the voice assignment mask.
+const _: () = assert!(QUANTUM_FRAMES <= u64::BITS);
 
 /// ADR-0032 clause 4's compile-time assertion.
 ///

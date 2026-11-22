@@ -103,7 +103,7 @@ fn compare_case(dir: &Path) {
             .zip(&again)
             .all(|(a, b)| a.is_finite() && a.to_bits() == b.to_bits())
     );
-    if dir.ends_with("phase-shifted") {
+    if dir.ends_with("phase-shifted") || dir.ends_with("phase-zero") {
         let partitions: [&[usize]; 3] = [&[256], &[64], &[1, 37, 128, 255, 13]];
         for sizes in partitions {
             let varied = render_partitioned(&program, count, profile(), sizes);
@@ -289,6 +289,49 @@ fn write_schedule(dir: &Path, program: &owned_patch::NativeProgram) {
         .unwrap(),
     )
     .unwrap();
+}
+
+#[test]
+fn incomplete_legacy_insert_order_reports_the_appended_native_node() {
+    let original =
+        include_bytes!("../../../../corpus/v2-reference/projects/instrument-inserts.ptz");
+    let convert = |source: &[u8]| {
+        subtractive::convert_corpus_source(
+            source,
+            synth_project_v2::conversion::source::SourcePayloadBytes::new(32768),
+        )
+    };
+    let expected = convert(original);
+    let mut input: serde_json::Value = serde_json::from_slice(original).unwrap();
+    let order = input["instruments"][0]["patch"]["settings"]["effect_chain_order"]
+        .as_array_mut()
+        .unwrap();
+    assert_eq!(order.pop().unwrap(), "dly-1");
+    let actual = convert(&serde_json::to_vec(&input).unwrap());
+    let expected_order = &expected.document().data().instruments[0]
+        .channel
+        .insert_order;
+    assert_eq!(expected_order.len(), 2);
+    assert_eq!(
+        &actual.document().data().instruments[0].channel.insert_order,
+        expected_order
+    );
+    let report: serde_json::Value = serde_json::from_str(actual.report().export_json()).unwrap();
+    let row = report["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["source_path"] == "/instruments/0/patch/settings/effect_chain_order")
+        .unwrap();
+    assert_eq!(row["action"]["kind"], "normalized");
+    assert_eq!(
+        row["action"]["policy"],
+        "v1_embedded_patch_settings_and_order_v1"
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(row["native_json"].as_str().unwrap()).unwrap(),
+        serde_json::json!(expected_order)
+    );
 }
 
 #[test]

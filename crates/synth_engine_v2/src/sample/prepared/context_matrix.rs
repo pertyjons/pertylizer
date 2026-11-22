@@ -65,6 +65,7 @@ impl Fixture {
             &self.prepared,
             state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 out,
                 channels: ChannelLayout::Mono,

@@ -90,7 +90,47 @@ def spectral(root, old, baseline):
     for name in ("sequence-pre-filter-0", "sequence-carrier-0"):
         values = [energy(pcm(root, name, a), hop_starts) for a in ARMS]
         sequences[name] = 10 * math.log10(values[1] / values[0])
+    controls = {}
+    for i in (0, 1):
+        for topology in ("filtered", "bypass"):
+            name = f"attack-{i}-{topology}"
+            # The native exact frame and the V1 block beginning at the score tick.
+            native = base.read(root / name / "schedule.json")["events"][0]["frame"]
+            gates = (native // 256 * 256, native)
+            for arm, gate in zip(ARMS, gates, strict=True):
+                authored = pcm(root, name, arm)
+                carrier = pcm(root, name + "-unity", arm)
+                assert abs(onset(carrier) - gate) < 8
+                # Center one Hann window on each engine's gate. Use the same
+                # raised-cosine 20 ms attack on its own unity-envelope carrier.
+                start = gate - size // 2
+                shaped = [
+                    carrier[k] if 0 <= k < len(carrier) else 0
+                    for k in range(start, start + size)
+                ]
+                for frame in range(len(shaped)):
+                    elapsed = max(0, frame + start - gate)
+                    fraction = min(1, elapsed / (0.020 * RATE))
+                    shaped[frame] *= (1 - math.cos(math.pi * fraction)) / 2
+                controls[f"{name}-{arm}"] = {
+                    "gate_frame": gate,
+                    "authored_band_energy": energy(authored, [start]),
+                    "common_attack_band_energy": energy(shaped, [0]),
+                }
+    for arm in ARMS:
+        t = baseline["notes"][1][arm]["gate_on"]
+        previous = pcm(root, "finished-previous", arm)
+        assert all(x == 0 for x in previous[t - size // 2 : t + size // 2])
+        for name, directory in (
+            ("note-1", old),
+            ("finished-pair", root),
+            ("pair-1", root),
+        ):
+            controls[f"{name}-{arm}"] = energy(
+                pcm(directory, name, arm), [t - size // 2]
+            )
     return {
+        "attack_controls": controls,
         "whole_db": 10 * math.log10(total[1] / total[0]),
         "onsets": rows,
         "sequence_controls_db": sequences,
@@ -122,7 +162,27 @@ def poly(root, old, baseline):
             both = pcm(old, f"{base.POLY}-lane-{i}-{i}", a)
             earlier = pcm(root, f"poly-solo-{i}", a)
             later = pcm(root, f"poly-solo-{i + 4}", a)
+            quiet = pcm(root, f"silent-incoming-solo-{i}", a)
+            interrupted = pcm(root, f"silent-incoming-pair-{i}", a)
+            assert not any(quiet), "zero-velocity control must render silence"
+            effect = base.changed_frames(earlier, interrupted)
+            assert effect is not None, (
+                "silent incoming note must displace the prior tail"
+            )
+            window = slice(score, score + 2205)
+            lost = [
+                x - y for x, y in zip(earlier[window], interrupted[window], strict=True)
+            ]
+            unexplained = [
+                x - y - z
+                for x, y, z in zip(
+                    both[window], later[window], interrupted[window], strict=True
+                )
+            ]
             lanes[a] = {
+                "first_tail_difference": effect[0],
+                "removed_tail_50ms_dbfs": level(lost),
+                "pair_minus_incoming_and_surviving_tail_50ms_dbfs": level(unexplained),
                 "earlier_and_incoming_dbfs": [
                     level(w[t : t + 441]) for w in (earlier, later, both)
                 ],
@@ -262,7 +322,29 @@ def modulation(root):
             ]
         result[arm + "_phase_error_semitones"] = phases
     result["partitions"] = base.read(root / "phase-shifted" / "partitions.json")
+    result["zero_depth_partitions"] = base.read(root / "phase-zero" / "partitions.json")
+    for arm in ARMS:
+        restart, advanced = result[arm + "_phase_error_semitones"]["phase-shifted"]
+        zero = result[arm + "_phase_error_semitones"]["phase-zero"]
+        assert max(zero) < 0.1 and restart < 1 and advanced - restart > max(zero) + 1
     return result
+
+
+def expected_frame(changes, tick):
+    seconds = 0.0
+    for i, point in enumerate(changes):
+        if point["tick"] >= tick:
+            break
+        following = changes[i + 1] if i + 1 < len(changes) else None
+        end = tick if following is None else min(tick, following["tick"])
+        span = end - point["tick"]
+        period = 60 / point["bpm"]
+        mean_period = period
+        if point["ramp"] and following is not None:
+            fraction = span / (following["tick"] - point["tick"])
+            mean_period += (60 / following["bpm"] - period) * fraction / 2
+        seconds += span / 960 * mean_period
+    return round(RATE * seconds)
 
 
 def analyze(root, old, provenance):
@@ -321,6 +403,37 @@ def analyze(root, old, provenance):
                 if residual
                 else None,
             }
+    for arm in ARMS:
+        names = [
+            f"shared-distortion-{suffix}"
+            for suffix in ("full", "first", "second", "unity-second")
+        ]
+        if arm == "v2" and any(name in result["refusals"] for name in names):
+            continue
+        full, first, second, unity = [pcm(root, name, arm) for name in names]
+        result["shared"][f"distortion_{arm}"] = {
+            "half_solo_relative_to_unity_db": base.db_ratio(
+                base.rms(second), base.rms(unity)
+            ),
+            "post_insert_half_gain_residual_dbfs": level(
+                [x - y / 2 for x, y in zip(second, unity, strict=True)]
+            ),
+            "post_insert_sum_residual_dbfs": level(
+                [x - y - z for x, y, z in zip(full, first, second, strict=True)]
+            ),
+        }
+        dry = result["shared"]["original" + arm]
+        dry["solo_ratio_db"] = dry["rms_dbfs"][2] - dry["rms_dbfs"][1]
+        assert abs(dry["solo_ratio_db"] - 20 * math.log10(0.5)) < 0.01
+        assert dry["sum_residual_db"] is None or dry["sum_residual_db"] < -100
+        difference = result["shared"][f"distortion_{arm}"]
+        for key in (
+            "post_insert_half_gain_residual_dbfs",
+            "post_insert_sum_residual_dbfs",
+        ):
+            assert difference[key] is not None and difference[key] > -70, (
+                "nonlinear witness is indistinguishable from post-insert scaling or summation"
+            )
     result["tempo"] = {}
     song = base.read(root / "tempo-map-arrangement" / "source.ptz")["song"]
     notes = song["patterns"][0]["notes"]
@@ -357,26 +470,67 @@ def analyze(root, old, provenance):
         changes = song["tempo_changes"]
         assert changes[0]["tick"] == 0
 
-        def expected(tick):
-            seconds = 0.0
-            for i, point in enumerate(changes):
-                if point["tick"] >= tick:
-                    break
-                following = changes[i + 1] if i + 1 < len(changes) else None
-                end = tick if following is None else min(tick, following["tick"])
-                span = end - point["tick"]
-                period = 60 / point["bpm"]
-                mean_period = period
-                if point["ramp"] and following is not None:
-                    fraction = span / (following["tick"] - point["tick"])
-                    mean_period += (60 / following["bpm"] - period) * fraction / 2
-                seconds += span / 960 * mean_period
-            return round(RATE * seconds)
-
         schedule = [e for e in result["tempo"]["schedule"] if e["kind"] == "on"]
-        assert [e["frame"] for e in schedule] == [expected(n["start"]) for n in notes]
+        assert [e["frame"] for e in schedule] == [
+            expected_frame(changes, n["start"]) for n in notes
+        ]
         assert [e["frame"] + 1 for e in schedule] == result["tempo"]["v2"]
         assert [e["key"] for e in schedule] == [n["pitch"] for n in notes]
+    for mode in ("step", "ramp"):
+        tempo = {}
+        for arm in ARMS:
+            times = [onset(pcm(root, f"tempo-{mode}-{i}", arm)) for i in range(6)]
+            full = pcm(root, f"tempo-{mode}", arm)
+            for t in times:
+                lo = max(0, t - 512)
+                assert lo + onset(full[lo : t + 3600]) == t
+            changes = base.read(root / f"tempo-{mode}" / "source.ptz")["song"][
+                "tempo_changes"
+            ]
+            predicted = [expected_frame(changes, note["start"]) + 1 for note in notes]
+            if arm == "v2":
+                assert times == predicted
+            elif mode == "step":
+                assert all(
+                    abs(t - p) <= 256 for t, p in zip(times, predicted, strict=True)
+                )
+            tempo[arm] = {
+                "onsets": times,
+                "intervals": [b - a for a, b in zip(times, times[1:])],
+            }
+        result["tempo"][mode] = tempo
+    for arm in ARMS:
+        dry = pcm(root, "final-dry", arm)
+        held = pcm(root, "final-dry-held", arm)
+        evidence = base.changed_frames(dry, held)[0]
+        schedule = base.read(root / "final-dry" / "schedule.json")["events"]
+        off = (
+            next(event["frame"] for event in schedule if event["kind"] == "off")
+            if arm == "v2"
+            else evidence
+        )
+        if arm == "v1":
+            assert evidence % 256 == 0
+        else:
+            assert evidence - off in (0, 1)
+
+        fx[f"final_dry_{arm}"] = {
+            "gate_off": off,
+            "first_release_difference": evidence,
+            "aligned_dbfs": [
+                level(dry[off + i : off + i + 441]) for i in range(0, 4410, 441)
+            ],
+            "fixed_window_dbfs": level(dry[round(RATE * 1.20) : round(RATE * 1.45)]),
+        }
+    for voices in (1, 8):
+        for arm in ARMS:
+            order = [root / f"shared-order-{voices}-{i}" / f"{arm}.wav" for i in (0, 1)]
+            assert order[0].exists() == order[1].exists(), (voices, arm, order)
+            if arm == "v1" or order[0].exists():
+                result["shared"][f"order_{voices}_{arm}_pcm_equal"] = base.load_pcm(
+                    order[0]
+                ) == base.load_pcm(order[1])
+                assert result["shared"][f"order_{voices}_{arm}_pcm_equal"]
     result["incomplete_legacy"] = {
         a: level(pcm(root, "incomplete-legacy", a))
         for a in ARMS
@@ -395,16 +549,16 @@ def analyze(root, old, provenance):
 
 
 def run_provenance(old):
+    checkout = base.checkout_state()
+    baseline = base.read(old / "measurements.json")["provenance"]
+    assert all(baseline.get(k) == v for k, v in checkout.items()), (
+        "baseline checkout differs; render the baseline again"
+    )
     return {
         "baseline_summary_sha256": hashlib.sha256(
             (old / "measurements.json").read_bytes()
         ).hexdigest(),
-        "revision": subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=base.ROOT, text=True
-        ).strip(),
-        "status": subprocess.check_output(
-            ["git", "status", "--short"], cwd=base.ROOT, text=True
-        ).splitlines(),
+        **checkout,
         "source_digests": {
             name: hashlib.sha256((base.ROOT / name).read_bytes()).hexdigest()
             for name in (

@@ -425,7 +425,10 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                 synth_core::LfoWaveform::Square => LfoWaveform::Square,
                 _ => return Err(unsupported(node.id, "waveform")),
             };
+            // Patch nodes belong to a voice. V1 initializes an idle voice from reset state;
+            // the saved retrigger switch governs a separate external gate port.
             IrNodeKind::Lfo {
+                restart_on_assignment: true,
                 waveform,
                 rate: checked(Frequency::new(lfo.rate.as_hertz().as_f32()))?,
                 depth: unit(lfo.depth.as_normalized().as_f32())?,

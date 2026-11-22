@@ -42,6 +42,7 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
             PreparedTuning::equal_temperament().unwrap(),
         );
     let lfo = IrNodeKind::Lfo {
+        restart_on_assignment: false,
         rate: Frequency::new(2.0).unwrap(),
         depth: NormalizedLevel::FULL,
         phase_offset: PhaseOffset::ZERO,

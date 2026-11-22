@@ -6096,6 +6096,7 @@ fn the_corpus_mod_matrix_slot_lowers_to_one_edge_at_v1s_scale() {
     assert_eq!(
         node.kind(),
         IrNodeKind::Lfo {
+            restart_on_assignment: true,
             waveform: LfoWaveform::Triangle,
             rate: Frequency::new(2.0).expect("finite"),
             depth: NormalizedLevel::FULL,
@@ -6513,6 +6514,7 @@ fn an_lfo_lowers_with_v1s_defaults_clamps_and_wrap() {
             .kind()
     };
     let expect = |waveform, rate: f32, depth: f32, phase: f32| IrNodeKind::Lfo {
+        restart_on_assignment: true,
         waveform,
         rate: Frequency::new(rate).expect("finite"),
         depth: NormalizedLevel::new(depth).expect("a level"),
@@ -6654,6 +6656,7 @@ fn a_global_mod_grid_lfo_into_a_module_target_lowers_to_a_global_node_and_edges(
     assert_eq!(
         node.kind(),
         IrNodeKind::Lfo {
+            restart_on_assignment: false,
             waveform: LfoWaveform::Triangle,
             rate: Frequency::new(3.0).expect("finite"),
             depth: NormalizedLevel::new(0.5).expect("a level"),

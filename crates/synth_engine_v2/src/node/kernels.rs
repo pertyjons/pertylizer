@@ -1151,6 +1151,8 @@ pub enum PreparedNode {
     /// A low-frequency oscillator's shape, polarity and offset, with its phase step and the
     /// bases its two slots start from (`SOUND-INV-027`).
     Lfo {
+        /// Restart the voice oscillator at each assignment sample.
+        assignment_scope: Option<crate::ir::ExecutionScope>,
         /// One frame as a fraction of a second, as a sine's is.
         seconds_per_frame: f64,
         /// The shape traced over one period.
@@ -1408,7 +1410,7 @@ pub enum NodeState {
         valid: usize,
     },
     /// An LFO's place in its period, in `[0, 1)` (`SOUND-INV-027`). Its rate and depth are
-    /// quantum-rate slots and are read from the ramps, so nothing else is kept.
+    /// quantum-rate slots and are read from the ramps.
     Lfo {
         /// The accumulator, before the authored offset.
         phase: f64,
@@ -2460,6 +2462,8 @@ pub enum InputBuffer<'a> {
 /// renderer builds.
 #[derive(Debug)]
 pub struct NodeIo<'a> {
+    /// Voice assignment positions in this quantum. Empty for unvoiced nodes.
+    pub assignments: crate::time::VoiceAssignments,
     /// Optional signal buffers for the second and third named outputs.
     pub auxiliary: [Option<&'a mut [f32]>; 2],
     /// The buffer this node writes: `Q` frames of [`Self::channels`], interleaved.
@@ -2675,6 +2679,7 @@ pub fn bind<'a>(
     }
 
     Some(NodeIo {
+        assignments: Default::default(),
         auxiliary,
         sampler_maps: resources.sampler_maps,
         out: out?,
@@ -2808,10 +2813,11 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
 /// random shapes reach no kernel — validation refuses them by name until ADR-0008 gives a
 /// node a seed — and the arm writes silence rather than inventing a stream.
 ///
-/// The only sample-positioned control it answers is the loop's reset (ADR-0058): the
-/// accumulator returns to the start of the authored cycle before the frame named is written.
+/// A steal reset (ADR-0058), or an opted-in voice assignment, returns the
+/// accumulator to the start of the authored cycle before writing the named frame.
 pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Lfo {
+        assignment_scope,
         seconds_per_frame,
         waveform,
         polarity,
@@ -2824,6 +2830,7 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
     let NodeState::Lfo { phase } = state else {
         return;
     };
+    let assignments = io.assignments.for_scope(*assignment_scope);
     let rate = ramp_of(io.ramps, 0);
     let depth = ramp_of(io.ramps, 1);
     let mut running = *phase;
@@ -2840,6 +2847,9 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             if matches!(control.control, ControlIndex::RESET) {
                 running = 0.0;
             }
+        }
+        if assignments.contains(frame) {
+            running = 0.0;
         }
         let mut position = running + phase_offset;
         if !(0.0..1.0).contains(&position) {

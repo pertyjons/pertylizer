@@ -594,6 +594,7 @@ fn prepare_lfo(
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Lfo {
+        restart_on_assignment,
         waveform,
         rate,
         depth,
@@ -604,6 +605,10 @@ fn prepare_lfo(
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::Lfo {
+        assignment_scope: ctx
+            .ir
+            .scope_of(node)
+            .filter(|scope| restart_on_assignment && scope.is_voice()),
         seconds_per_frame: seconds_per_frame(ctx.rate),
         waveform,
         polarity,
@@ -2281,6 +2286,7 @@ pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
         f64,
         crate::ir::LfoWaveform,
         crate::ir::LfoPolarity,
+        Option<crate::ir::ExecutionScope>,
         f64,
         crate::quantities::Frequency,
         NormalizedLevel,
@@ -8220,6 +8226,7 @@ mod tests {
                 velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
             },
             IrNodeKind::Lfo {
+                restart_on_assignment: false,
                 waveform: crate::ir::LfoWaveform::Sine,
                 rate: crate::quantities::Frequency::ONE,
                 depth: NormalizedLevel::FULL,
@@ -8438,6 +8445,7 @@ mod tests {
                     &node,
                     &mut state,
                     &mut NodeIo {
+                        assignments: Default::default(),
                         auxiliary: [None, None],
                         out: &mut out,
                         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
@@ -8498,6 +8506,7 @@ mod tests {
                     &node,
                     state,
                     &mut NodeIo {
+                        assignments: Default::default(),
                         auxiliary: [None, None],
                         out: &mut [0.0; 8],
                         inputs: [InputBuffer::Unpatched; MAX_INPUTS],

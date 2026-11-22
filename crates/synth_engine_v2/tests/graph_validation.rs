@@ -754,6 +754,7 @@ catalog! {
     IrNodeKind::Amplifier => IrNodeKind::Amplifier,
     IrNodeKind::Monitor => IrNodeKind::Monitor,
     IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform: synth_engine_v2::ir::LfoWaveform::Sine,
         rate: synth_engine_v2::quantities::Frequency::ONE,
         depth: NormalizedLevel::FULL,

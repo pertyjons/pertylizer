@@ -29,6 +29,28 @@ def variants(project, name):
                 candidate = copy.deepcopy(project)
                 candidate["instruments"] = solo["instruments"]
                 yield f"sequence-{label}", candidate
+        for i in (0, 1):
+            for label, solo in base.cases(project, name):
+                if label not in (f"pre-filter-{i}", f"note-{i}"):
+                    continue
+                candidate = copy.deepcopy(solo)
+                if i == 0:
+                    candidate["song"]["patterns"][0]["notes"][0]["start"] = 480
+                topology = "bypass" if label.startswith("pre-filter") else "filtered"
+                yield f"attack-{i}-{topology}", copy.deepcopy(candidate)
+                envelope = next(
+                    node
+                    for node in candidate["instruments"][0]["patch"]["modules"]
+                    if node["id"] == "env-1"
+                )
+                envelope["parameters"].update(attack=0.0, decay=0.0, sustain=1.0)
+                yield f"attack-{i}-{topology}-unity", candidate
+        finished = subset([0, 1])
+        finished["song"]["patterns"][0]["notes"][0]["duration"] = 120
+        yield "finished-pair", finished
+        finished_solo = copy.deepcopy(finished)
+        finished_solo["song"]["patterns"][0]["notes"].pop()
+        yield "finished-previous", finished_solo
         for i in range(1, 4):
             yield f"pair-{i}", subset([i - 1, i])
     elif name == base.POLY:
@@ -39,6 +61,12 @@ def variants(project, name):
                 for note in candidate["song"]["patterns"][0]["notes"]:
                     note["duration"] += offset
                 yield f"tie-{offset}-{voices}", candidate
+        for i in range(4):
+            for indices, label in (([i, i + 4], "pair"), ([i + 4], "solo")):
+                candidate = subset(indices)
+                candidate["instruments"][0]["max_voices"] = 1
+                candidate["song"]["patterns"][0]["notes"][-1]["velocity"] = 0
+                yield f"silent-incoming-{label}-{i}", candidate
         for i in range(8):
             candidate = subset([i])
             candidate["instruments"][0]["max_voices"] = 1
@@ -74,14 +102,47 @@ def variants(project, name):
         incomplete = copy.deepcopy(project)
         incomplete["instruments"][0]["patch"]["settings"]["effect_chain_order"].pop()
         yield "incomplete-legacy", incomplete
+        dry = next(
+            case for label, case in base.cases(project, name) if label == "dry-inserts"
+        )
+        dry["song"]["patterns"][0]["notes"] = dry["song"]["patterns"][0]["notes"][-1:]
+        yield "final-dry", copy.deepcopy(dry)
+        dry["song"]["patterns"][0]["notes"][0]["duration"] += 240
+        yield "final-dry-held", dry
     elif name == SHARED:
         yield name, project
+        fx = base.read(base.CORPUS / "projects" / f"{base.FX}.ptz")
+        distortion = next(
+            node
+            for node in fx["instruments"][0]["patch"]["modules"]
+            if node["id"] == "dst-1"
+        )
+        for part in ("full", "first", "second", "unity-second"):
+            candidate = copy.deepcopy(project)
+            patch = candidate["instruments"][0]["patch"]
+            patch["modules"].append(copy.deepcopy(distortion))
+            patch.setdefault("settings", {})["effect_chain_order"] = ["dst-1"]
+            if part != "full":
+                idx = 0 if part == "first" else 1
+                candidate["song"]["arrangement"] = candidate["song"]["arrangement"][
+                    idx : idx + 1
+                ]
+            if part == "unity-second":
+                candidate["song"]["tracks"][1]["volume"] = 1.0
+            yield f"shared-distortion-{part}", candidate
         for i in range(2):
             candidate = copy.deepcopy(project)
             candidate["song"]["arrangement"] = candidate["song"]["arrangement"][
                 i : i + 1
             ]
             yield f"track-{i}", candidate
+        for voices in (1, 8):
+            for reverse in (False, True):
+                candidate = copy.deepcopy(project)
+                candidate["instruments"][0]["max_voices"] = voices
+                if reverse:
+                    candidate["song"]["tracks"].reverse()
+                yield f"shared-order-{voices}-{int(reverse)}", candidate
         for voices in (1, 8):
             for part in (0, 1, 2):
                 candidate = copy.deepcopy(project)
@@ -104,6 +165,22 @@ def variants(project, name):
         yield name, project
         for i in range(6):
             yield f"tempo-note-{i}", subset([i])
+        for mode in ("step", "ramp"):
+            candidate = copy.deepcopy(project)
+            changes = candidate["song"]["tempo_changes"]
+            if mode == "step":
+                for change in changes:
+                    change["ramp"] = False
+            else:
+                changes.pop()
+            yield f"tempo-{mode}", candidate
+            for i in range(6):
+                solo = subset([i])
+                solo["song"]["tempo_changes"] = changes
+                yield f"tempo-{mode}-{i}", solo
+
+    else:
+        yield name, project
 
 
 def generate(root):

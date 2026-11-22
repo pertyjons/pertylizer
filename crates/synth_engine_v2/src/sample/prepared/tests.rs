@@ -155,6 +155,7 @@ fn the_same_fixed_player_reads_either_zone_without_allocating() {
                 &prepared,
                 &mut state,
                 &mut NodeIo {
+                    assignments: Default::default(),
                     auxiliary: [None, None],
                     out: &mut output,
                     channels: ChannelLayout::Mono,
@@ -193,6 +194,7 @@ fn the_same_fixed_player_reads_either_zone_without_allocating() {
                 &prepared,
                 &mut state,
                 &mut NodeIo {
+                    assignments: Default::default(),
                     auxiliary: [None, None],
                     out: &mut output,
                     channels: ChannelLayout::Mono,
@@ -255,6 +257,7 @@ fn unavailable_resources_silence_output_without_consuming_controls_or_changing_s
                 &prepared,
                 &mut actual,
                 &mut NodeIo {
+                    assignments: Default::default(),
                     auxiliary: [None, None],
                     out: &mut output,
                     channels: ChannelLayout::Mono,
@@ -280,6 +283,7 @@ fn unavailable_resources_silence_output_without_consuming_controls_or_changing_s
         &prepared,
         &mut actual,
         &mut NodeIo {
+            assignments: Default::default(),
             auxiliary: [None, None],
             out: &mut output,
             channels: ChannelLayout::Mono,

@@ -45,6 +45,7 @@ const CONSTANT: NodeId = NodeId::new(20);
 
 fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> PreparedNode {
     PreparedNode::Lfo {
+        assignment_scope: None,
         seconds_per_frame: 1.0 / f64::from(RATE),
         waveform,
         polarity,
@@ -66,6 +67,7 @@ fn run(
     let mut ramps = vec![rate; Q];
     ramps.extend(std::iter::repeat_n(depth, Q));
     let mut io = NodeIo {
+        assignments: Default::default(),
         auxiliary: [None, None],
         sampler_maps: Default::default(),
         out: &mut out,
@@ -165,6 +167,7 @@ fn the_rate_is_read_per_frame_from_the_ramps() {
     ramps.extend(std::iter::repeat_n(PERIOD_PER_QUANTUM, Q / 2));
     ramps.extend(std::iter::repeat_n(1.0, Q));
     let mut io = NodeIo {
+        assignments: Default::default(),
         auxiliary: [None, None],
         sampler_maps: Default::default(),
         out: &mut out,
@@ -220,6 +223,7 @@ fn admit(ir: &GraphIr) -> CompiledPlan {
 
 fn constant_source(offset: f32) -> IrNodeKind {
     IrNodeKind::Lfo {
+        restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
         rate: Frequency::ZERO,
         depth: NormalizedLevel::FULL,
@@ -242,6 +246,7 @@ fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
         .node(
             SECOND_LFO,
             IrNodeKind::Lfo {
+                restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
                 rate: Frequency::ZERO,
                 depth: NormalizedLevel::new(0.5).expect("in range"),
@@ -324,21 +329,35 @@ fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
 
 /// A pitched voice with a voice-scope LFO on its frequency, two compiled voices, stealing
 /// the oldest with V1's fade.
-fn stealing_voice_with_lfo() -> CompiledPlan {
-    stealing_voice_from(GraphIr::builder().node(
+fn stealing_voice_with_lfo(restart_on_assignment: bool) -> CompiledPlan {
+    stealing_voice_from(lfo_builder(restart_on_assignment, ExecutionScope::Voice))
+}
+
+fn lfo_builder(restart_on_assignment: bool, scope: ExecutionScope) -> crate::ir::GraphIrBuilder {
+    GraphIr::builder().node(
         LFO,
         IrNodeKind::Lfo {
+            restart_on_assignment,
             waveform: LfoWaveform::Sine,
-            rate: Frequency::new(5.0).expect("finite"),
+            rate: Frequency::new(2.0).expect("finite"),
             depth: NormalizedLevel::FULL,
             phase_offset: PhaseOffset::ZERO,
             polarity: LfoPolarity::Bipolar,
         },
-        ExecutionScope::Voice,
-    ))
+        scope,
+    )
 }
 
 fn stealing_voice_from(builder: crate::ir::GraphIrBuilder) -> CompiledPlan {
+    voice_with_policy(
+        builder,
+        StealingPolicy::Oldest {
+            fade: FrameCount::new(128),
+        },
+    )
+}
+
+fn voice_with_policy(builder: crate::ir::GraphIrBuilder, stealing: StealingPolicy) -> CompiledPlan {
     let ir = builder
         .node(
             SOURCE,
@@ -392,9 +411,7 @@ fn stealing_voice_from(builder: crate::ir::GraphIrBuilder) -> CompiledPlan {
                 simultaneous_holds: EventCount::NONE,
             }],
             held_notes: HeldNoteCount::measured(2),
-            stealing: StealingPolicy::Oldest {
-                fade: FrameCount::new(128),
-            },
+            stealing,
             ..crate::ir::PlanDeclarations::default()
         })
         .build()
@@ -537,12 +554,160 @@ fn a_control_script_defers_a_steal_reset_to_the_next_quantum_for_only_that_voice
 }
 
 #[test]
+fn reassignment_restarts_only_the_released_voices_lfo() {
+    for restart in [false, true] {
+        let plan = stealing_voice_with_lfo(restart);
+        let held = [
+            note_on(&plan, 60, 0),
+            note_on(&plan, 67, 327),
+            note_off(&plan, 60, 24000),
+        ];
+        let reused = [held[0], held[1], held[2], note_on(&plan, 60, 54000)];
+        let measure = |events: &[PlanEvent]| {
+            let (renderer, steals) = render_through(&plan, events, 848);
+            assert_eq!(steals, 0);
+            lfo_phases(&renderer)
+        };
+        let control = measure(&held);
+        let assigned = measure(&reused);
+        assert_eq!(control.len(), 2);
+        assert_eq!(assigned[1], control[1]);
+        assert!((control[0] - assigned[0] - if restart { 0.25 } else { 0.0 }).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn assignment_reaches_an_ordinary_clock_in_the_main_schedule() {
+    let clock = IrNodeKind::Lfo {
+        restart_on_assignment: true,
+        waveform: LfoWaveform::Sine,
+        rate: Frequency::new(2.0).unwrap(),
+        depth: NormalizedLevel::FULL,
+        phase_offset: PhaseOffset::ZERO,
+        polarity: LfoPolarity::Bipolar,
+    };
+    let plan = stealing_voice_from(
+        GraphIr::builder()
+            .node(LFO, clock, ExecutionScope::Voice)
+            .node(SECOND_LFO, clock, ExecutionScope::Voice),
+    );
+    let held = [
+        note_on(&plan, 60, 0),
+        note_on(&plan, 67, 327),
+        note_off(&plan, 60, 24000),
+    ];
+    let reused = [held[0], held[1], held[2], note_on(&plan, 60, 54000)];
+    let control = lfo_phases(&render_through(&plan, &held, 848).0);
+    let actual = lfo_phases(&render_through(&plan, &reused, 848).0);
+    assert_eq!(actual.len(), 4);
+    let shifted = actual
+        .iter()
+        .zip(control)
+        .filter(|(a, b)| (b - **a - 0.25).abs() < 1e-9)
+        .count();
+    assert_eq!(
+        shifted, 2,
+        "the modulation source and the ordinary clock both restart"
+    );
+}
+
+#[test]
+fn instrument_assignment_restart_requires_a_declared_group() {
+    use crate::logical::{LogicalInstrumentIdentity, ProjectNamespace};
+    let instrument =
+        LogicalInstrumentIdentity::new(ProjectNamespace::from_bytes([5; 16]), 1).unwrap();
+    for restart in [false, true] {
+        let ir = lfo_builder(restart, ExecutionScope::InstrumentVoice(instrument))
+            .build()
+            .unwrap();
+        let result = crate::ir::voice_groups::validate(&ir);
+        if restart {
+            assert_eq!(
+                result,
+                Err(crate::ir::VoiceGroupError::MissingGroup { node: LFO })
+            );
+        } else {
+            assert_eq!(result, Ok(()));
+        }
+    }
+}
+
+#[test]
+fn same_key_retrigger_restarts_only_the_opted_in_assigned_voice() {
+    for restart in [false, true] {
+        let plan = voice_with_policy(
+            lfo_builder(restart, ExecutionScope::Voice),
+            StealingPolicy::SameNote {
+                fade: FrameCount::new(128),
+            },
+        );
+        let events = [
+            note_on(&plan, 60, 0),
+            note_on(&plan, 67, 319),
+            note_on(&plan, 60, 530),
+        ];
+        let control = lfo_phases(&render_through(&plan, &events[..2], 16).0);
+        let actual = lfo_phases(&render_through(&plan, &events, 16).0);
+        assert_eq!(actual[1], control[1]);
+        let phase_shift = if restart {
+            530.0 * 2.0 / f64::from(RATE)
+        } else {
+            0.0
+        };
+        assert!((control[0] - actual[0] - phase_shift).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn an_opted_in_lfo_starts_at_zero_after_the_steal_fade() {
+    let plan = stealing_voice_with_lfo(true);
+    let events = [
+        note_on(&plan, 60, 0),
+        note_on(&plan, 67, 319),
+        note_on(&plan, 72, 530),
+    ];
+    let control = lfo_phases(&render_through(&plan, &events[..2], 16).0);
+    let actual = lfo_phases(&render_through(&plan, &events, 16).0);
+    assert_eq!(actual[1], control[1]);
+    let elapsed = 530 + 128;
+    assert!((control[0] - actual[0] - f64::from(elapsed) * 2.0 / f64::from(RATE)).abs() < 1e-9);
+}
+
+#[test]
+fn assignments_on_one_replica_leave_other_instruments_clocks_running() {
+    use crate::logical::{LogicalInstrumentIdentity, ProjectNamespace};
+    let instrument =
+        |id| LogicalInstrumentIdentity::new(ProjectNamespace::from_bytes([5; 16]), id).unwrap();
+    let mut assignments = crate::time::VoiceAssignments::default();
+    for offset in [2, 37] {
+        assignments.mark_assignment(Some(instrument(1)), QuantumOffset::new(offset).unwrap());
+    }
+    for offset in [2, 37] {
+        assert!(
+            assignments
+                .for_scope(Some(ExecutionScope::InstrumentVoice(instrument(1))))
+                .contains(offset)
+        );
+        assert!(
+            !assignments
+                .for_scope(Some(ExecutionScope::InstrumentVoice(instrument(2))))
+                .contains(offset)
+        );
+        assert!(
+            !assignments
+                .for_scope(Some(ExecutionScope::Voice))
+                .contains(offset)
+        );
+    }
+}
+
+#[test]
 fn a_steal_resets_the_taken_voices_modulator_and_leaves_the_others() {
     // ADR-0058 clause 4 reaches a modulator through the pre-pass's reset marks: after the
     // third note takes the first voice, that voice's LFO restarts its cycle while the second
     // voice's runs on, so the two phases differ. With two notes and no steal they agree,
     // which is the control that says the difference is the reset and not the instancing.
-    let plan = stealing_voice_with_lfo();
+    let plan = stealing_voice_with_lfo(false);
     let q = Q as u64;
     let stolen = [
         note_on(&plan, 60, 0),
@@ -581,7 +746,7 @@ fn a_modulated_voice_plan_renders_the_same_bits_offline_and_through_the_schedule
     // The two paths differ in who drives the blocks and where events enter; the pre-pass
     // is in both, and the offline render is the compiled stream's one priming quantum
     // apart — as `P06-S007` holds for an unmodulated voice.
-    let plan = stealing_voice_with_lfo();
+    let plan = stealing_voice_with_lfo(false);
     let q = Q as u64;
     let events = [note_on(&plan, 60, 0), note_on(&plan, 67, q)];
     let quanta = 12;

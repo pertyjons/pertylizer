@@ -11,11 +11,11 @@
 //! allocates, and a scan over one file holding both could only ever be a scan with
 //! exceptions.
 
-use super::NoteEdge;
 use super::{
     AudioBlockMut, DueEvent, EventPayload, PendingCounts, PreparedRenderer, Renderer,
     ResolvedTarget, TimedEvents,
 };
+use super::{NoteEdge, PrepassMarks};
 use crate::diagnostics::RenderError;
 use crate::node::kernels;
 use crate::node::kernels::TimedControl;
@@ -1869,7 +1869,7 @@ impl PreparedRenderer {
         // steal names, before that frame is written, exactly as the main walk's kernels are
         // reset through their runs. Two resets of one instance inside one quantum keep the
         // later, which is the one the new note starts after.
-        self.prepass_reset_due.fill(false);
+        self.prepass_marks.fill(PrepassMarks::default());
         if let Ok(end) = self.clock.checked_add(FrameCount::QUANTUM) {
             let mut index = cursor;
             while let Some(event) = self.event_scratch.get(index) {
@@ -1877,6 +1877,19 @@ impl PreparedRenderer {
                     break;
                 }
                 index += 1;
+                if let EventPayload::Note {
+                    identity,
+                    edge: NoteEdge::On { slot, .. },
+                } = event.payload
+                    && let Some(target) = self.plan.note_targets().get(slot.index())
+                    && let Some(row) = self.voice_row(target.parameter.index(), identity.index())
+                    && let Some(instance) =
+                        self.slot_node(row).and_then(|node| self.instance_of(node))
+                    && let Some(mark) = self.prepass_marks.get_mut(instance)
+                {
+                    mark.assignments
+                        .mark_assignment(target.voice_group, event.position.quantum_offset());
+                }
                 if let EventPayload::Reset { identity } = event.payload
                     && let Some(instance) = self.steal_instance(identity)
                 {
@@ -1888,8 +1901,8 @@ impl PreparedRenderer {
                             crate::quantities::ParameterValue::ZERO,
                         );
                     }
-                    if let Some(due) = self.prepass_reset_due.get_mut(instance) {
-                        *due = true;
+                    if let Some(due) = self.prepass_marks.get_mut(instance) {
+                        due.reset = true;
                     }
                 }
             }
@@ -1929,15 +1942,15 @@ impl PreparedRenderer {
                         continue;
                     };
                     let node = step.node().index();
+                    let instance = self.instance_of(node);
                     let gates: &[TimedControl] = if prepass {
                         // A modulator's one positioned control is its instance's reset.
-                        match self.instance_of(node) {
+                        match instance {
                             Some(instance) => {
                                 let due = usize::from(
-                                    self.prepass_reset_due
+                                    self.prepass_marks
                                         .get(instance)
-                                        .copied()
-                                        .unwrap_or(false),
+                                        .is_some_and(|mark| mark.reset),
                                 );
                                 self.prepass_resets
                                     .get(instance..instance.saturating_add(due))
@@ -1996,6 +2009,11 @@ impl PreparedRenderer {
                     ) else {
                         continue;
                     };
+                    io.assignments = instance
+                        .and_then(|i| self.prepass_marks.get(i))
+                        .map_or(crate::time::VoiceAssignments::default(), |mark| {
+                            mark.assignments
+                        });
                     step.kernel().run(prepared, state, &mut io);
                 }
                 PlanOp::FeedbackWrite { node, source } => {

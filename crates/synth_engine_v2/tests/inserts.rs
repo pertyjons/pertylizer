@@ -826,6 +826,7 @@ fn tilt_eq_reset_and_in_place_processing_preserve_the_stereo_split() {
         };
         let mut state = NodeState::initial(&prepared);
         let mut io = NodeIo {
+            assignments: Default::default(),
             auxiliary: [None, None],
             out: &mut output,
             channels: ChannelLayout::Stereo,
@@ -872,6 +873,7 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
         };
         let mut state = NodeState::initial(&prepared);
         let mut io = NodeIo {
+            assignments: Default::default(),
             auxiliary: [None, None],
             out: &mut output,
             channels: ChannelLayout::Stereo,

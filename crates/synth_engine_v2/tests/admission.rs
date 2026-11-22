@@ -429,6 +429,7 @@ fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile
         .node(
             NodeId::new(30),
             IrNodeKind::Lfo {
+                restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
                 rate: Frequency::new(2.0).expect("finite"),
                 depth: NormalizedLevel::FULL,

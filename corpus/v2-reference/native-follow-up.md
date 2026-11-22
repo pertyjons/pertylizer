@@ -39,6 +39,27 @@ sequence history without assigning a unique implementation fault. Bypassing
 the filter across the entire sequence raises the difference to +6.73 dB.
 Setting the envelope to unity reverses it to −13.24 dB. The original remains at +2.03 dB against the 1 dB limit.
 
+Moving the isolated first note to beat 0.5 puts its gate at frame 11008 in
+V1 and 11025 in V2. Center one 4096-sample Hann window on each engine's
+gate and sum squared DFT amplitudes for bins 4–7. The analysis control
+multiplies each engine's unity-envelope audio by the same 20 ms raised-cosine
+attack. The figures below are unnormalized band energies in that window.
+
+| MIDI key | Filter | Authored V1 / V2 | Common attack V1 / V2 |
+|---|---|---:|---:|
+| 57 | enabled | 1.05765 / 0.89187 | 0.012292 / 0.012290 |
+| 57 | bypassed | 0.91143 / 1.00411 | 0.012992 / 0.012992 |
+| 60 | enabled | 0.26162 / 0.06769 | 0.002778 / 0.002776 |
+| 60 | bypassed | 0.09315 / 0.04506 | 0.002871 / 0.002871 |
+
+At MIDI 60 the filtered attack after silence, after a shortened preceding
+note, and after the original preceding note gives V1 energies of 0.26162,
+0.26162 and 0.26145. V2 gives 0.06769, 0.06771 and 0.38619. The shortened
+previous note alone has digital silence around the second gate. State and
+overlap affect the original result, and the common external curve brings the
+isolated carriers within 0.004 dB. The whole-sequence +2.03 dB excess remains
+open. These controls do not isolate a unique DSP defect.
+
 ## Allocation and transition level
 
 The compiled identity table takes the lowest free index. A release frees
@@ -69,6 +90,16 @@ tail. It cannot identify the final acoustic contribution of that voice in a
 coupled render. On the held-note overlap control the incoming-anchored
 range is −3.13 to +3.53 dB; all four transitions again exceed the screen.
 
+In the four one-lane tied pairs, a zero-velocity incoming note renders
+digital silence alone. Subtracting its paired render from the previous solo
+measures the displaced waveform. Over the first 50 ms from the score tick
+the RMS of that difference is −22.34, −22.95, −23.25 and −23.60 dBFS in
+V2. V1 gives −22.56, −23.14, −23.37 and −23.72 dBFS. Subtracting both the
+ordinary incoming solo and the surviving tail control from the audible pair
+leaves −21.29, −29.33, −20.37 and −21.46 dBFS in V2. That residual includes
+the incoming oscillator's state history. The displaced waveform alone cannot
+explain the full transitions.
+
 ## Modulation
 
 The controls use one voice and the same key twice. Moving attack two from
@@ -77,10 +108,13 @@ of the 2 Hz cycle. Compare spectral-centroid traces 80–280 ms into attack
 two against attack one and against attack one shifted by 125 ms. RMS
 distances use semitones of centroid frequency. In the shifted arrangement
 V1 measures 0.75 against the restart reference and 16.57 against continued
-running. V2 measures 17.07 and 0.03 respectively. The aligned control favors
+running. The initial V2 implementation measured 17.07 and 0.03 respectively.
+With assignment reset enabled in the development host, V2 measures 0.08
+and 17.04. The aligned control favors
 the restart reference in both engines because two complete cycles elapse.
-At zero depth both distances are below 0.03 semitones. **P2 fails in native
-playback for this released and reassigned voice.**
+At zero depth both distances are below 0.03 semitones. The released and
+reassigned voice now satisfies P2. A 48 kHz engine test holds another voice
+throughout reassignment and compares its phase against an uninterrupted control.
 
 The longer held note gives the following centroid extrema and mean peak
 intervals. Complete excursions above the measured midrange supply the peaks.
@@ -94,7 +128,7 @@ Centroids are weighted averages and can fall between bins.
 | 0.7 | 33.6 semitones | 158–1681 | 156–1666 | 0.499 / 0.503 |
 
 Both active depths satisfy this investigation’s proposed screen of one hop from 0.5 s and one
-semitone between corresponding centroid extrema. The shifted project gives
+semitone between corresponding centroid extrema. Both the active and zero-depth shifted projects give
 bit-identical native stereo output under fixed 256, fixed 64 and repeating
 1/37/128/255/13-frame callbacks, supporting C1 for these partitions.
 P1 meets the working screen; the repository has no independently accepted
@@ -120,6 +154,13 @@ V1 reproduces the reference landmarks. V2 retains the gap and late repeats,
 0.76–0.91 dB louder in these windows. The last three wet windows fall by
 about 20.9 dB per 0.75 seconds in both arms. The dry V2 tail in the
 1.20–1.45 s window is 8.80 dB stronger than V1.
+
+The final dry note alone gives −64.55 and −55.88 dBFS in the fixed
+1.20–1.45 s window, a difference of 8.67 dB. Extending its gate locates
+the first changed sample at frame 49408 in V1 and 49614 in V2. V2 schedules
+release at 49613. Even over the first 10 ms from each release, V2 remains
+about 3.1 dB louder. The isolated note reproduces most of the original
+8.80 dB difference without either insert.
 
 A native graph edit omitting the delay fails candidate validation before
 compilation. Its diagnostic now includes the graph and missing node ID.
@@ -154,6 +195,15 @@ the ramp as unqualified and chooses linear period for native playback. The
 post-ramp offset is a timing difference outside C1: absolute post-ramp V1
 sample parity fails even though note order and subsequent tempo are preserved.
 
+Removing ramp interpolation gives V1 inter-onset intervals of 29184,
+29440, 14848, 14592 and 22016 frames. V2 gives 29400, 29400, 14700,
+14700 and 22050. Removing only the final tempo change instead gives V1
+intervals of 23808, 16896, 14592, 14848 and 14592, against V2's 25725,
+18375, 14700, 14700 and 14700. The step-only absolute timing difference
+stays within 216 frames. The ramp-only control already differs by 3396
+frames at the third attack. Each onset in the complete control also occurs
+at the solo onset for the corresponding note.
+
 ## Two tracks on one instrument
 
 V1's original dual-track signal equals the sum of the two solo placements
@@ -170,3 +220,12 @@ allocation with matching controls. The original unequal-gain V2 case remains
 blocked. The unmodified conversion reports retain 129 exact, 116 normalized,
 19 omitted and 16 unqualified entries for this project, and 153, 121, 21
 and 14 respectively for the tempo map.
+
+Reversing the source track declarations preserves the V1 PCM at one and
+eight voices. Applying distortion to the shared instrument changes the
+half-gain solo ratio from −6.02 dB dry to −0.99 dB wet. Subtracting half
+of the unity wet solo from the half-gain wet solo leaves −15.51 dBFS.
+Subtracting both wet solos from the wet pair leaves −8.83 dBFS. V1 resolves
+the voice's track, applies its static gain, sums the voices, then processes
+the instrument effects. These nonlinear controls distinguish that ordering
+from separate wet solos and a fader after the common insert.

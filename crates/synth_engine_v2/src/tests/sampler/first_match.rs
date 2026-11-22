@@ -474,6 +474,7 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
     let ramps = [1.0; 2 * QUANTUM_FRAMES as usize];
     let run = |state: &mut NodeState, output: &mut [f32], controls: &[TimedControl]| {
         let mut io = NodeIo {
+            assignments: Default::default(),
             auxiliary: [None, None],
             sampler_maps: plan.sampler_map_resources(),
             out: output,

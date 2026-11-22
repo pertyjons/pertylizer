@@ -142,9 +142,8 @@ V1, within one hop of the authored 0.5 s period. The full traces are in
 A depth of zero that preserved the large sweep would falsify this route test.
 CORPUS-0003-P1 is supported at the 23.2 ms resolution for period; the full
 excursion criterion remains open without an independently declared tolerance.
-P2 remains open because the attacks are exactly two LFO cycles apart and
-therefore cannot distinguish a phase reset. C1's block-size independence
-requires different host partitions and remains untested here.
+The original attacks are exactly two LFO cycles apart. The [follow-up](native-follow-up.md)
+separates restart from continued phase and checks three callback partitions.
 
 ## Instrument inserts
 

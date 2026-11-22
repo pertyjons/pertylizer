@@ -148,7 +148,7 @@ impl PreparedRenderer {
         }
         let voices = plan.voice_instances().get() as usize;
         let prepass_resets = vec![TimedControl::FILL; voices];
-        let prepass_reset_due = vec![false; voices];
+        let prepass_marks = vec![PrepassMarks::default(); voices];
         let mut record_instance = vec![u16::MAX; node_states.len()];
         for first in plan.instance_groups() {
             for instance in 0..voices {
@@ -233,7 +233,7 @@ impl PreparedRenderer {
             ramp_starts,
             modulated,
             prepass_resets,
-            prepass_reset_due,
+            prepass_marks,
             record_instance,
             has_output,
             event_scratch: vec![DueEvent::FILL; events_per_quantum.saturating_mul(quanta_per_call)],

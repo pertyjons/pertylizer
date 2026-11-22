@@ -255,11 +255,11 @@ pub fn timed_control_scratch_bytes(
         .saturating_add(u64::from(modulated_sample_positioned_rows))
         .saturating_add(u64::from(scheduled_records.get()))
         .saturating_mul(size_of::<TimedControl>() as u64);
-    // And the pre-pass's reset marks: one control and one flag per voice instance, which is
+    // And the pre-pass's reset marks: one steal control and the quantum's assignment offsets and reset flag per voice instance, which is
     // how a steal's reset reaches a modulator evaluated ahead of the quantum's positioned
     // writes.
     let prepass_resets = u64::from(voice_instances.get())
-        .saturating_mul((size_of::<TimedControl>() + size_of::<bool>()) as u64);
+        .saturating_mul((size_of::<TimedControl>() + size_of::<PrepassMarks>()) as u64);
     // And the queue those gate-downs wait in between adoption and the boundary quantum: one
     // control and one node index per identity the partition holds. Preparation allocates
     // both, so a budget that charged only the scratch above would report a ceiling
@@ -753,6 +753,12 @@ pub trait Renderer {
     ) -> Result<(), RenderError>;
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+struct PrepassMarks {
+    reset: bool,
+    assignments: crate::time::VoiceAssignments,
+}
+
 /// One event, resolved to a render position.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct DueEvent {
@@ -895,11 +901,11 @@ pub struct PreparedRenderer {
     modulated: Vec<bool>,
     /// The pre-pass's reset marks, one per voice instance: the quantum's steal reset for
     /// that instance, handed to each modulator step of the instance as its one positioned
-    /// control where `prepass_reset_due` says one is (ADR-0058 clause 4, `SOUND-INV-027`).
+    /// control where `prepass_marks` says one is (ADR-0058 clause 4, `SOUND-INV-027`).
     /// Two vectors rather than one of options so the slice a kernel is handed is a
     /// bounds-checked `get` over this one.
     prepass_resets: Vec<TimedControl>,
-    prepass_reset_due: Vec<bool>,
+    prepass_marks: Vec<PrepassMarks>,
     /// The voice instance each scheduled record belongs to, `u16::MAX` for a record the
     /// plan renders once; built from the plan's instance groups so the pre-pass resolves an
     /// instance by one indexed read rather than a walk over the groups.
@@ -1153,7 +1159,11 @@ impl PreparedRenderer {
         let voices = shape.voices.get();
         let prepass_resets =
             storage.filled(voices, TimedControl::FILL, "renderer prepass resets")?;
-        let prepass_reset_due = storage.filled(voices, false, "renderer prepass reset marks")?;
+        let prepass_marks = storage.filled(
+            voices,
+            PrepassMarks::default(),
+            "renderer prepass reset marks",
+        )?;
         let mut record_instance =
             storage.filled(node_states.len(), u16::MAX, "renderer record instances")?;
         for first in plan.instance_groups() {
@@ -1218,7 +1228,7 @@ impl PreparedRenderer {
             ramp_starts,
             modulated,
             prepass_resets,
-            prepass_reset_due,
+            prepass_marks,
             record_instance,
             has_output,
             event_scratch: storage.filled(
@@ -1603,9 +1613,9 @@ impl PreparedRenderer {
                     .saturating_mul(size_of::<TimedControl>()),
             )
             .saturating_add(
-                self.prepass_reset_due
+                self.prepass_marks
                     .len()
-                    .saturating_mul(size_of::<bool>()),
+                    .saturating_mul(size_of::<PrepassMarks>()),
             )
             .saturating_add(self.record_instance.len().saturating_mul(size_of::<u16>()))
             .saturating_add(self.adoption_gate_slots.len() * size_of::<usize>())

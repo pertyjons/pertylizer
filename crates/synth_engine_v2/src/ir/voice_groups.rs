@@ -148,6 +148,19 @@ pub(crate) fn validate(ir: &GraphIr) -> Result<(), VoiceGroupError> {
     let groups = &declarations.voice_groups;
     let grants = &declarations.voice_group_grants;
     if groups.is_empty() && grants.is_empty() {
+        for node in ir.nodes() {
+            if matches!(node.scope(), ExecutionScope::InstrumentVoice(_))
+                && matches!(
+                    node.kind(),
+                    super::IrNodeKind::Lfo {
+                        restart_on_assignment: true,
+                        ..
+                    }
+                )
+            {
+                return Err(VoiceGroupError::MissingGroup { node: node.id() });
+            }
+        }
         return Ok(());
     }
     for (index, group) in groups.iter().enumerate() {

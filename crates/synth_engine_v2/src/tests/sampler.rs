@@ -1003,6 +1003,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
     let ramps = [1.0_f32; 2 * QUANTUM_FRAMES as usize];
     let mut out = vec![0.0_f32; QUANTUM_FRAMES as usize];
     let mut io = NodeIo {
+        assignments: Default::default(),
         auxiliary: [None, None],
         sampler_maps: resources,
         out: &mut out,

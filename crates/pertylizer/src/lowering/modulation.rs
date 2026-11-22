@@ -256,6 +256,14 @@ pub(super) fn grid_controller_selector(node: NodeId) -> Option<super::midi_cc::M
     super::midi_cc::MidiCcSelector::from_saved(controller, channel.checked_sub(1))
 }
 
+struct LfoSettings {
+    waveform: synth_core::LfoWaveform,
+    rate: synth_core::Hertz,
+    depth: synth_core::NormalizedValue,
+    phase: synth_core::Phase,
+    tempo_synced: bool,
+}
+
 /// The V2 node an LFO's V1-typed settings lower to, or the refusal that stops it.
 ///
 /// One function for both paths — a saved module resolved through its descriptor, and a Mod
@@ -267,14 +275,18 @@ pub(super) fn grid_controller_selector(node: NodeId) -> Option<super::midi_cc::M
 ///
 /// V1's LFO has no polarity control: its mode is bipolar and nothing sets it otherwise.
 fn lfo_kind(
-    waveform: synth_core::LfoWaveform,
-    rate: synth_core::Hertz,
-    depth: synth_core::NormalizedValue,
-    phase: synth_core::Phase,
-    tempo_synced: bool,
+    settings: LfoSettings,
+    scope: ExecutionScope,
     subject: &impl Fn() -> ProjectSubject,
     diagnostics: &mut Vec<LoweringDiagnostic>,
 ) -> Option<IrNodeKind> {
+    let LfoSettings {
+        waveform,
+        rate,
+        depth,
+        phase,
+        tempo_synced,
+    } = settings;
     // Matched exhaustively on V1's enum, so a shape V1 grows is a compile error here rather
     // than a silent fall-through to some other shape.
     let waveform = match waveform {
@@ -313,6 +325,7 @@ fn lfo_kind(
     let depth = quantity(NormalizedLevel::new(depth.as_f32()), subject(), diagnostics)?;
     let phase_offset = quantity(PhaseOffset::new(phase.as_f32()), subject(), diagnostics)?;
     Some(IrNodeKind::Lfo {
+        restart_on_assignment: scope.is_voice(),
         waveform,
         rate,
         depth,
@@ -402,11 +415,14 @@ pub(super) fn lower_lfo_module(
         }
     };
     lfo_kind(
-        waveform,
-        synth_core::Hertz::new(rate),
-        synth_core::NormalizedValue::new(depth),
-        phase,
-        tempo_synced,
+        LfoSettings {
+            waveform,
+            rate: synth_core::Hertz::new(rate),
+            depth: synth_core::NormalizedValue::new(depth),
+            phase,
+            tempo_synced,
+        },
+        ExecutionScope::Voice,
         subject,
         diagnostics,
     )
@@ -1027,11 +1043,14 @@ fn hosted_lfo(
         return None;
     };
     lfo_kind(
-        waveform,
-        rate,
-        depth,
-        phase,
-        tempo_synced,
+        LfoSettings {
+            waveform,
+            rate,
+            depth,
+            phase,
+            tempo_synced,
+        },
+        ExecutionScope::Global,
         subject,
         diagnostics,
     )

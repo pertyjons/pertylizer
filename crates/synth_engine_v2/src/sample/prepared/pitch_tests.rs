@@ -89,6 +89,7 @@ fn run(
             &fixture.prepared,
             state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 out: &mut output,
                 channels: ChannelLayout::Mono,

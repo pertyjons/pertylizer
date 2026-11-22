@@ -230,6 +230,7 @@ fn direct_prepared(
         InputMode::Unpatched => InputBuffer::Unpatched,
     };
     let mut io = NodeIo {
+        assignments: Default::default(),
         auxiliary: [None, None],
         out: &mut output,
         channels: ChannelLayout::Stereo,

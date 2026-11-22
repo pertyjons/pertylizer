@@ -220,7 +220,7 @@ impl PreparedRenderer {
             history: _,
             modulated: _,
             prepass_resets: _,
-            prepass_reset_due: _,
+            prepass_marks: _,
             record_instance: _,
             has_output: _,
             event_scratch: _,
@@ -249,7 +249,7 @@ impl PreparedRenderer {
         core::mem::swap(&mut self.history, &mut prepared.history);
         core::mem::swap(&mut self.modulated, &mut prepared.modulated);
         core::mem::swap(&mut self.prepass_resets, &mut prepared.prepass_resets);
-        core::mem::swap(&mut self.prepass_reset_due, &mut prepared.prepass_reset_due);
+        core::mem::swap(&mut self.prepass_marks, &mut prepared.prepass_marks);
         core::mem::swap(&mut self.record_instance, &mut prepared.record_instance);
         core::mem::swap(&mut self.has_output, &mut prepared.has_output);
         core::mem::swap(&mut self.event_scratch, &mut prepared.event_scratch);

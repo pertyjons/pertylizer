@@ -466,6 +466,7 @@ fn check_at_rate(
         let mut secondary = vec![0.0; frames];
         let mut tertiary = vec![0.0; frames];
         let mut io = NodeIo {
+            assignments: Default::default(),
             auxiliary: [Some(&mut secondary), Some(&mut tertiary)],
             out: &mut out,
             inputs,
@@ -550,6 +551,7 @@ fn check_at_rate(
             ));
         }
         let mut io = NodeIo {
+            assignments: Default::default(),
             auxiliary: [None, None],
             out: output,
             inputs: [InputBuffer::Patched(&[0.4; 64]); MAX_INPUTS],

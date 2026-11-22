@@ -281,6 +281,7 @@ impl Hand {
             &self.envelope,
             &mut self.envelope_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.control,
@@ -309,6 +310,7 @@ impl Hand {
             &self.oscillator,
             &mut self.oscillator_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
@@ -326,6 +328,7 @@ impl Hand {
             &self.filter,
             &mut self.filter_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
@@ -343,6 +346,7 @@ impl Hand {
             &self.envelope,
             &mut self.envelope_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.control,
@@ -360,6 +364,7 @@ impl Hand {
             &self.amplifier,
             &mut self.amplifier_state,
             &mut NodeIo {
+                assignments: Default::default(),
                 auxiliary: [None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
@@ -480,6 +485,7 @@ impl Table {
                     prepared,
                     state,
                     &mut NodeIo {
+                        assignments: Default::default(),
                         auxiliary: [None, None],
                         sampler_maps: Default::default(),
                         out: &mut scratch,
