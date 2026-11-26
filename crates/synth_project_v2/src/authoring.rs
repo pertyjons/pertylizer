@@ -19,6 +19,9 @@ use crate::identity::{
 
 pub mod legacy_sample_assets;
 pub mod native_parameters;
+pub mod parameter_domains;
+pub mod parameter_fields;
+pub mod presentation;
 pub mod sample_map_editor;
 pub mod save;
 pub mod saved_legacy_project;

@@ -271,3 +271,175 @@ fn dynamic_schema_gap_addresses_require_real_history_and_value_fields() {
             .contains("missing schema-gap address")
     );
 }
+
+#[test]
+fn registered_editor_values_survive_the_native_codec_for_every_static_field() {
+    use synth_project_v2::authoring::parameter_domains::REGISTER;
+    use synth_project_v2::authoring::parameter_fields::FieldChange;
+    let cases = tagged_cases();
+    let mut addresses = BTreeSet::new();
+    for domain in REGISTER {
+        let path = domain.path;
+        let variant = domain.variant;
+        assert!(addresses.insert((variant, path)));
+        let config = &cases[if variant == "wavetable_oscillator" {
+            "wavetable_osc"
+        } else {
+            variant
+        }];
+        let typed: NodeDefinition =
+            serde_json::from_str(&json!({variant:config}).to_string()).unwrap();
+        let encoded = serde_json::to_string(&typed).unwrap();
+        let canonical: Value = serde_json::from_str(&encoded).unwrap();
+        let original = &canonical[variant];
+        assert!(original.pointer(path).is_some(), "{variant}{path}");
+        let mut rejected = typed.clone();
+        assert!(
+            FieldChange::new(path, "[]")
+                .unwrap()
+                .apply(&mut rejected)
+                .is_err()
+        );
+        assert_eq!(rejected, typed);
+        if let Some(range) = domain.native_bounds {
+            let adjacent = |value: f64, above: bool| {
+                if domain.is_integer() {
+                    return (value + if above { 1.0 } else { -1.0 }).to_string();
+                }
+                let neighbor = if above {
+                    (value as f32).next_up()
+                } else {
+                    (value as f32).next_down()
+                };
+                if neighbor.is_finite() {
+                    neighbor.to_string()
+                } else {
+                    (value * 2.0).to_string()
+                }
+            };
+            for (bound, included, above) in [
+                (range.minimum, range.minimum_inclusive, false),
+                (range.maximum, range.maximum_inclusive, true),
+            ] {
+                for (token, expected) in [
+                    (bound.to_string(), included),
+                    (adjacent(bound, above), false),
+                ] {
+                    let mut edited = typed.clone();
+                    let result = FieldChange::new(path, &token).unwrap().apply(&mut edited);
+                    assert_eq!(
+                        result.is_ok(),
+                        expected,
+                        "{variant}{path} native {token}: {result:?}"
+                    );
+                    if !expected {
+                        assert_eq!(typed, edited);
+                    }
+                }
+            }
+        }
+        let mut values = domain
+            .choices()
+            .unwrap()
+            .into_iter()
+            .map(|(v, _)| v)
+            .collect::<Vec<_>>();
+        if let (Some(low), Some(high)) = (domain.minimum, domain.maximum) {
+            for endpoint in [low, high] {
+                let token = domain.display_token_to_native(&endpoint.to_string());
+                if domain.upper_exclusive && endpoint == high {
+                    assert!(token.is_err());
+                    continue;
+                }
+                values.push(serde_json::from_str(&token.unwrap()).unwrap());
+            }
+        }
+        values.push(original.pointer(path).unwrap().clone());
+        for value in values {
+            let mut decoded = typed.clone();
+            FieldChange::new(path, &value.to_string())
+                .unwrap()
+                .apply(&mut decoded)
+                .unwrap_or_else(|e| panic!("{variant}{path} {value}: {e}"));
+            let saved = serde_json::to_string(&decoded).unwrap();
+            let reopened: NodeDefinition = serde_json::from_str(&saved).unwrap();
+            assert_eq!(decoded, reopened, "{variant}{path}");
+            let mut preserved = serde_json::from_str::<Value>(&saved).unwrap();
+            if domain
+                .choices()
+                .unwrap()
+                .iter()
+                .any(|(choice, _)| *choice == value)
+            {
+                assert_eq!(
+                    preserved[variant].pointer(path),
+                    Some(&value),
+                    "{variant}{path} choice readback"
+                );
+            }
+            *preserved[variant].pointer_mut(path).unwrap() =
+                original.pointer(path).unwrap().clone();
+            assert_eq!(
+                &preserved[variant], original,
+                "{variant}{path} changed siblings"
+            );
+        }
+    }
+    assert_eq!(addresses.len(), 558);
+}
+
+#[test]
+fn exact_display_conversion_preserves_strict_boundaries_and_large_integers() {
+    use synth_project_v2::authoring::parameter_domains::field;
+    let depth = field("lfo", "/depth").unwrap();
+    let outside = depth
+        .display_token_to_native("100.000000000000000000001")
+        .unwrap();
+    assert!(serde_json::from_str::<synth_project_v2::sampling::UnitValue>(&outside).is_err());
+    let phase = field("oscillator", "/phase").unwrap();
+    assert!(
+        phase
+            .display_token_to_native("360.0000000000000000001")
+            .is_err()
+    );
+    assert_eq!(phase.display_token_to_native("360").unwrap(), "1");
+    let seed = field("random_gates", "/seed").unwrap();
+    for distinct in ["16777216", "16777217", "4294967295"] {
+        assert_eq!(seed.display_token_to_native(distinct).unwrap(), distinct);
+    }
+    let beats = field("lfo", "/sync_division").unwrap();
+    assert_eq!(beats.display_token_to_native("1").unwrap(), "15625e-6");
+}
+
+#[test]
+fn every_static_native_leaf_has_a_registered_editor_address() {
+    use synth_project_v2::authoring::parameter_domains::{REGISTER, fields};
+    let mut variants = BTreeSet::new();
+    for saved in serialized_cases().into_values() {
+        let (variant, config) = saved.as_object().unwrap().iter().next().unwrap();
+        if variant == "script" {
+            continue;
+        }
+        variants.insert(variant.clone());
+        let mut actual = BTreeSet::new();
+        leaves(config, "", &mut actual);
+        for slot in 0..16 {
+            match variant.as_str() {
+                "mod_matrix" => {
+                    assert!(actual.remove(&format!("/slots/{slot}/position")));
+                    assert!(actual.remove(&format!("/slots/{slot}/script")));
+                }
+                "mseg" => assert!(actual.remove(&format!("/segments/{slot}/slot"))),
+                _ => {}
+            }
+        }
+        let registered = fields(variant)
+            .map(|f| f.path.to_owned())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(registered, actual, "{variant}");
+    }
+    assert_eq!(
+        variants,
+        REGISTER.iter().map(|f| f.variant.to_owned()).collect()
+    );
+}

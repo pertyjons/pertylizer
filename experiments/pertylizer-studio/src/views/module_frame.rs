@@ -1,7 +1,7 @@
 //! Shared chrome for the experimental patch modules.
 use super::ports::{self, Port};
 use pert_ui::component::*;
-use pert_ui::{Icon, Label, Menu, MenuItem, Runtime, Tooltip, View};
+use pert_ui::{Icon, Label, ListSelection, Menu, MenuItem, Runtime, Tooltip, View};
 use synth_engine_v2::{ir::SignalDomain, validate::PortDirection};
 
 pub(crate) const TITLE_HEIGHT: f32 = 36.0;
@@ -9,18 +9,48 @@ pub(crate) const TITLE_ACTIONS_WIDTH: f32 = 64.0;
 const FOOTER_HEIGHT: f32 = 28.0;
 
 pub(crate) struct ModuleFrame {
+    selection: (ListSelection, String),
     ports: Vec<Port>,
     connected: Vec<Port>,
     children: Vec<Element>,
 }
 
 impl ModuleFrame {
+    fn rail_width(&self, direction: PortDirection) -> f32 {
+        if self.ports.iter().any(|port| port.direction == direction) {
+            ports::RAIL_WIDTH
+        } else {
+            0.0
+        }
+    }
+
     pub(crate) fn new(
         ui: &Runtime,
+        selection: (ListSelection, String),
         title: &str,
         content: Element,
         ports: &[Port],
         is_connected: impl Fn(Port) -> bool,
+    ) -> Result<Self, RuntimeError> {
+        Self::with_port_names(
+            ui,
+            selection,
+            title,
+            content,
+            ports,
+            is_connected,
+            Port::caption,
+        )
+    }
+
+    pub(super) fn with_port_names(
+        ui: &Runtime,
+        selection: (ListSelection, String),
+        title: &str,
+        content: Element,
+        ports: &[Port],
+        is_connected: impl Fn(Port) -> bool,
+        caption: impl Fn(Port) -> String,
     ) -> Result<Self, RuntimeError> {
         let show_status = ui.signal(true);
         let menu = Menu::icon(
@@ -64,7 +94,7 @@ impl ModuleFrame {
             }
         }
         for port in ports {
-            let caption = port.caption();
+            let caption = caption(*port);
             children.push(Element::new(
                 port.key(),
                 Tooltip::new(
@@ -74,6 +104,7 @@ impl ModuleFrame {
             ));
         }
         Ok(Self {
+            selection,
             children,
             connected: ports
                 .iter()
@@ -94,22 +125,60 @@ impl Component for ModuleFrame {
         Ok(())
     }
 
-    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(180.0, 220.0)?)
+    fn focus_within_changed(
+        &mut self,
+        _: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        if within {
+            let (selection, row) = &self.selection;
+            selection.set_active(Some(row.clone()))?;
+        }
+        Ok(())
+    }
+
+    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        let natural = Constraints::default();
+        let mut width = 0.0_f32;
+        let mut body = None;
+        let rail_width =
+            self.rail_width(PortDirection::Input) + self.rail_width(PortDirection::Output);
+        for index in 0..cx.len() {
+            match cx.key(index)? {
+                "title" => {
+                    width =
+                        width.max(cx.measure(index, natural)?.width() + TITLE_ACTIONS_WIDTH + 10.0)
+                }
+                "footer" => width = width.max(cx.measure(index, natural)?.width() + 20.0),
+                "content" => {
+                    width = width.max(cx.measure(index, natural)?.width() + rail_width + 20.0);
+                    body = Some(index);
+                }
+                _ => (),
+            }
+        }
+        let content_width = width - rail_width - 20.0;
+        let body = body.ok_or(RuntimeError::Unmounted)?;
+        let height = cx
+            .measure(body, Constraints::new(Some(content_width), None)?)?
+            .height()
+            + 20.0;
+        let mut rail_height = 0.0_f32;
+        for port in &self.ports {
+            let anchor = ports::socket(Size::new(width, 0.0)?, &self.ports, *port)?;
+            rail_height = rail_height.max(anchor.y() - TITLE_HEIGHT + 12.0);
+        }
+        Ok(Size::new(
+            width,
+            TITLE_HEIGHT + height.max(rail_height) + FOOTER_HEIGHT,
+        )?)
     }
 
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let width = size.width();
         let height = size.height();
-        let rail = |direction| {
-            if self.ports.iter().any(|port| port.direction == direction) {
-                ports::RAIL_WIDTH
-            } else {
-                0.0
-            }
-        };
-        let left = rail(PortDirection::Input);
-        let right = rail(PortDirection::Output);
+        let left = self.rail_width(PortDirection::Input);
+        let right = self.rail_width(PortDirection::Output);
         for index in 0..cx.len() {
             let rect = match cx.measurement().key(index)? {
                 "title" => Rect::new(

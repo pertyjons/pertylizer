@@ -7,7 +7,7 @@ navigation, patch layout and retained views in separate native windows.
 ## Run
 
 For the locked build, place a `pert-ui` checkout beside `pertylizer` at commit
-`69a83e996d5cd5b09420ad373c0dfd98162f2d19` from
+`840bf332f8c1f9af2faefb7c49b9a74128ec6fba` from
 [pertyjons/pert-ui](https://github.com/pertyjons/pert-ui). From this directory:
 
 ```bash
@@ -30,6 +30,34 @@ For a headless CPU image of the actual mounted interface:
 cargo run --locked -- --capture preview.png
 ```
 
+Open an existing native archive with `--project FILE.ptz.zip`. The File menu opens
+and saves native archives including edits to the bundled example. Canvas layout
+gestures remain local to Studio.
+
+To connect an MCP client to the same document as the visible Studio window,
+build Studio and configure a stdio server whose command is the
+`pertylizer-studio` executable and whose arguments include `--mcp`. Add
+`--project FILE.ptz.zip` to select an archive at startup. Call `v2_project`
+for the open document token, revision and stable node IDs, then `v2_parameters`
+and `v2_read_parameter` for field paths, native values and display metadata.
+`v2_write_parameter` accepts an expected revision and one JSON token in native
+units as a string in `native_json`. For example, writing `"0.125"` to
+`envelope /attack` requests 0.125 seconds. Opening another archive issues a
+fresh document token. Tools remain available while tabs are detached or Studio
+windows are minimized. After an edit is restored because its view could not
+be updated, read the current revision before retrying. The V1 server retains
+its own endpoint.
+
+For a static numeric field, `native_bounds` and its inclusion flags describe the
+serialized domain in `native_unit`. `minimum`, `maximum`, `scale` and
+`display_unit` describe the editor gesture. The field reports its current
+`native_value` and `display_value`. Read `playback_route`, `core_check`,
+`adapter_check` and `effective_behavior` for the documented preparation
+conditions and limits. Open the **Project parameters** tab to edit master
+effects, return effects and modulation grid nodes. Instrument patch and channel
+insert nodes appear in the Patch Editor. A script's active declaration supplies
+its parameter names, units and limits.
+
 ## Local verification
 
 From this workspace run `cargo fmt --check`, `cargo clippy --locked --all-targets`
@@ -37,42 +65,31 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
 
 ## Try it
 
-- Switch between Start, Patch Editor, Piano Roll and Mixer. Patch Editor opens first.
-- The Filter frame reads its port list from the V2 low-pass node catalog. Audio
-  In is on the left and Audio Out is on the right. Compact IN and OUT columns
-  have outlined sockets and vertical dividers. Hover a socket for its full name. Blue example cables meet
-  these sockets while dragging, panning and zooming. Cutoff CV is a
-  dial in the center. The purple example cable connects Envelope
-  to the control input on Amplifier.
-- Filter exposes every authored field. Choose among the five models and seven
-  modes. Edit resonance, morph, key tracking and both modulation amounts as
-  percentages. Drive uses a linear gain multiplier. These are project edits;
-  the example runs without audio. The engine's current low-pass node exposes
-  cutoff and resonance as runtime controls.
-- Drag any of the seven dials vertically, or click the value below it to type an exact value. Shift-drag makes fine adjustments. A top tick marks zero on bipolar dials. YAMS Script shows
-  the committed value of its source binding. Edit Depth and Offset, then click
-  **Swap declarations**. Their values and the automation lane on Depth follow
-  their Script identities through the source edit.
-- Drag a module title to move it. Cables follow; the selected module has an outline.
-  Each module has a title bar, an informational status icon, a kebab options menu
-  and a footer for status. The menu can show/hide status; module settings are not
-  connected yet. The content area and title actions do not initiate module dragging.
-- Middle-drag or use the wheel to pan. Ctrl/Cmd+wheel zooms at the pointer.
-  Native pinch is additionally supported where pert-ui delivers it (currently
-  macOS; Windows precision-touchpad pinch arrives as Ctrl+scroll).
-- Focus the canvas and press Home to reset the viewport. Escape cancels a drag.
-- Drag a view tab out of its strip to detach it. Click its original tab to focus
-  that window. Close the detached window to return the same view to the main window.
-- Resize the instrument sidebar or the native window.
-
-Filter and YAMS Script edit an in-memory V2 project. The other modules and
-cables illustrate the example patch. The Script panel displays its bound input;
-audio execution is disconnected. Piano Roll and Mixer are explicitly
-marked placeholders. The transport is visible and disabled. No audio, project
-loading/saving, recovery, persistent settings or application undo is connected.
-Layout changes last only for this process. Detaching is supported by pert-ui's
-experimental native window integration; headless ownership tests do not certify
-native behavior across platforms.
+- Patch Editor opens **Escape from Stockholm → Carpenter Pulse Bass**. The bundled
+  song is converted with the V2 project converter. Both browsers and the canvas
+  use its validated document. Select **Pad → Carpenter Strings** to see nine
+  voice modules and three ordered channel inserts.
+- Expand **Processors → Filter 1 → Connections** on the bass to see the envelope
+  and LFO feeding `cutoff_cv`. Click the link count beside Cutoff on the dial or
+  in the tree to expand those connections and highlight both cables. Select a
+  source row to highlight its cable and module. Under **Parameters**, click the Cutoff number to
+  edit it. Enter applies the frequency and Escape cancels. The filter's seven
+  dials and its model and mode selectors write to the selected V2 filter.
+  Under **Generators**, select **Oscillator 2 · Sine**. Its waveform, frequency
+  (Hz) and pulse width (%) can be edited in either the tree or the module. The
+  row follows the selected waveform.
+- Enter Envelope attack, decay and release in seconds on the card or in the parameter tree. For a long attack, type 12 and press Enter. Sustain uses percent.
+  Amplifier has a Level knob, a Pan slider and a Bipolar CV toggle. Stereo
+  output exposes Level and Pan sliders plus Mute, Limiter and Dither toggles.
+  The corresponding Parameters rows edit the same in-memory project values.
+- Drag module titles to move them, middle-drag or scroll to pan, and use
+  Ctrl/Cmd+wheel to zoom. Fold either left panel independently. Drag a view tab
+  out for a separate window and close it to redock.
+- Save the native project from the File menu to retain filter edits. Audio is disconnected.
+- Run `cargo run --locked -- --conversion-report report.json` for the converter's
+  full field-level report, including normalization, omissions and unqualified
+  execution behavior. The earlier Warm Pad and YAMS experiment is available with
+  `cargo run --locked -- --control-lab`.
 
 ## Isolation and removal
 
@@ -85,20 +102,47 @@ Cargo still reads configuration from ancestor directories and the user's Cargo
 home; in particular the root `.cargo/config.toml` currently denies build warnings.
 
 Delete this directory and remove `experiments/pertylizer-studio` from the root
-manifest's `exclude` array to remove the experiment. It writes no project files
-or settings. `--capture` writes only to the explicitly supplied image path.
+manifest's `exclude` array to remove the experiment. The File menu writes native project archives at the selected path. The capture and report commands write to the supplied output path.
 
 `src/app.rs` owns the main frame and view composition; `src/views/patch.rs` owns
 the transient demonstration canvas. The latter is a layout sketch, not a second
 project model. Future V2 adapters belong here and should use the existing typed
 Application operations rather than recreate save, history or musical authority.
-Native-format app integration remains a separate decision.
+Studio uses the V2 archive codec for native I/O.
 
 Cargo reads the sibling checkout directly. A different pert-ui package version requires updating the experiment lockfile and verifying it again.
 `pert-ui-checkpoint.json` identifies the initial checkout and its dirty-tree
 fingerprint; it does not archive or pin those uncommitted changes. Keep that
 checkout if reproducing the first experiment. No pert-ui source was modified as
 part of this slice. A portable pinned dependency can be selected later.
+
+## Trying the Filter and LFO pilot
+
+Open an instrument and choose **Add module**. Search for “modulation” to see
+the LFO description and create one. Its card and **Parameters** tree share the
+same project values. Click a numeric readout to type a value, press Enter to
+apply it, or Escape to cancel. Rate starts at 1 Hz. Try 0, 0.125 and 128 Hz.
+Typing outside the initial dial travel extends that dial for the current view.
+Double-click a Filter or LFO knob, or focus it and press Backspace, to restore
+its exact creation-preset value. **Reset parameter** also lets you choose a field
+on the selected module. In an open waveform, filter mode or filter model list,
+move the highlight to read the description for that option. Filter percentages accept display units, so entering 24 sets the stored
+ratio to 0.24.
+
+On the Stockholm bass, follow the number beside Cutoff to inspect its incoming
+cables. Selecting a source row highlights the source and cable. **Connections**
+lists removable voice cables. Studio edits this song through its V2 document owner.
+
+In a song instrument, use **Add module** to create an Oscillator and a Filter.
+Drag the Oscillator output to the Filter audio input, then drag the Filter
+output to the Amplifier audio input. If the Amplifier input already has a
+cable, remove that cable under **Connections** first. The same menu lists
+available routes with the module and port names shown on the patch for keyboard selection. Hover over an input
+during a drag to see whether the cable can be added. Escape cancels.
+
+Run `cargo run --locked -- --connection-lab` from the experiment directory
+for a smaller starting patch. Studio can save the edited graph in a native project archive. Audio rendering
+is exercised by the owned-patch integration test with the creation presets.
 
 ## Verification
 

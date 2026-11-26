@@ -360,6 +360,9 @@ fn source(channel: Vec<serde_json::Value>, master: Vec<serde_json::Value>) -> Ds
         synth_project_v2::authoring::copy::legacy_modules::effects::LegacyEffectOrderCount::new(8);
     source
 }
+pub(super) fn effect_snapshot(kind: ModuleType) -> ProjectSnapshot {
+    captured_dsp_source(&source(vec![], vec![effect(kind, 1, json!({}))]))
+}
 pub(super) fn storage_source() -> DspSource {
     source(vec![distortion(), delay()], vec![compressor()])
 }
@@ -1313,5 +1316,40 @@ fn converted_convolver_renders_wet_on_channel_and_master() {
         assert!(wet.iter().all(|v| v.is_finite()));
         assert!(wet.iter().any(|v| v.abs() > 0.0001));
         assert!(wet.iter().zip(&dry).any(|(w, d)| (w - d).abs() > 0.001));
+    }
+}
+
+#[test]
+fn vocoder_window_reports_the_prepared_frame_limit_at_both_rates() {
+    use synth_engine_v2::{
+        inserts::VocoderSettings, ir::IrNodeKind, node::timing_of, quantities::SampleRate,
+    };
+    let mut node: NodeDefinition = serde_json::from_value(json!({
+        "vocoder": {"order":0.5, "window_size":5.0, "mix":1.0}
+    }))
+    .unwrap();
+    synth_project_v2::authoring::parameter_fields::FieldChange::new("/window_size", "50")
+        .unwrap()
+        .apply(&mut node)
+        .unwrap();
+    let NodeDefinition::Vocoder(config) = node else {
+        unreachable!()
+    };
+    let settings = VocoderSettings {
+        order: config.order.as_normalized(),
+        window_size: config.window_size.as_milliseconds(),
+        mix: config.mix.as_normalized(),
+    };
+    for hz in [48_000.0, 96_000.0] {
+        assert_eq!(
+            timing_of(
+                IrNodeKind::Vocoder { settings },
+                SampleRate::new(hz).unwrap()
+            )
+            .history
+            .as_u64(),
+            2048
+        );
+        assert_eq!(settings.window_size.as_f32(), 50.0);
     }
 }

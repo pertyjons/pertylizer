@@ -1,6 +1,5 @@
 //! In-memory project behind the two editable example modules.
-use crate::filter_controls::FilterEdit;
-use synth_core::{Gain, Hertz};
+use synth_project_v2::authoring::presentation::filter;
 use synth_project_v2::{
     assets::CanonicalAssets,
     authoring::{
@@ -17,7 +16,7 @@ use synth_project_v2::{
     script_bindings::*,
     script_parameters::{ScriptKnobValue, ScriptParameterState},
     scripts::{ScriptDefinition, ScriptDomain},
-    values::{Frequency, LinearGain, ParameterKey},
+    values::{Frequency, ParameterKey},
 };
 use synth_script::{CompileOptions, CompiledProgram};
 
@@ -55,17 +54,75 @@ fn names(program: &CompiledProgram) -> Result<Vec<ParameterKey>, Error> {
 }
 
 pub(crate) enum EditValue {
-    Filter(FilterEdit),
+    RegisteredField { path: String, encoded: String },
+    NativeField(crate::song::FieldEdit),
+    EnvelopeTime(synth_project_v2::native::AuthoredSeconds),
+    Switch(bool),
+    Waveform(synth_core::params::Waveform),
     Script(ScriptKnobValue),
 }
 
 impl EditValue {
+    pub fn encode(self, address: &ScriptParameterAddress) -> Result<(String, String), Error> {
+        let (path, encoded) = match (address, self) {
+            (ScriptParameterAddress::Script { parameter, .. }, Self::Script(value)) => (
+                format!("/parameters/{}", parameter.as_u16()),
+                serde_json::to_string(&value)?,
+            ),
+            (ScriptParameterAddress::Native { parameter, .. }, edit) => {
+                let key = parameter.as_str();
+                let path = if let Some(input) = key.strip_prefix("input_") {
+                    let index = input
+                        .parse::<usize>()?
+                        .checked_sub(1)
+                        .ok_or("Invalid mixer input")?;
+                    format!("/input_levels/{index}")
+                } else {
+                    format!("/{key}")
+                };
+                let encoded = match (key, edit) {
+                    (
+                        _,
+                        Self::RegisteredField {
+                            path: field,
+                            encoded,
+                        },
+                    ) if field == path => encoded,
+                    (key, Self::NativeField(edit)) if key == edit.key => edit.encoded,
+                    ("waveform", Self::Waveform(value)) => serde_json::to_string(&value)?,
+                    ("attack" | "release" | "decay", Self::EnvelopeTime(value)) => {
+                        serde_json::to_string(&value)?
+                    }
+                    ("cv_bipolar" | "mute" | "limiter_enabled" | "dither", Self::Switch(value)) => {
+                        serde_json::to_string(&value)?
+                    }
+                    _ => return Err("Control value does not match the parameter".into()),
+                };
+                (path, encoded)
+            }
+            _ => return Err("Control value does not match the parameter address".into()),
+        };
+        Ok((path, encoded))
+    }
+
     #[cfg(test)]
     pub fn from_control(address: &ScriptParameterAddress, value: f32) -> Result<Self, Error> {
         match address {
-            ScriptParameterAddress::Native { .. } => Ok(Self::Filter(FilterEdit::Cutoff(
-                Frequency::try_from(Hertz::new(value))?,
-            ))),
+            ScriptParameterAddress::Native { parameter, .. } => {
+                let field = filter::parameters(&filter::creation_preset()?)?
+                    .into_iter()
+                    .find(|f| f.key == parameter.as_str())
+                    .ok_or("unknown Filter parameter")?;
+                let encoded = serde_json::to_string(&value)?;
+                (field.set)(
+                    &NodeDefinition::Filter(filter::creation_preset()?),
+                    &encoded,
+                )?;
+                Ok(Self::NativeField(crate::song::FieldEdit {
+                    key: field.key,
+                    encoded,
+                }))
+            }
             ScriptParameterAddress::Script { .. } => {
                 Ok(Self::Script(ScriptKnobValue::try_from(value)?))
             }
@@ -78,6 +135,81 @@ pub(crate) struct ExampleProject {
     graph: GraphId,
     pub filter: NodeId,
     pub script: NodeId,
+}
+
+pub(crate) fn open_core(
+    candidate: synth_project_v2::document::ProjectCandidate,
+    assets: CanonicalAssets,
+) -> Result<ApplicationCore, Error> {
+    thread_local! {
+        static REGISTRY: std::cell::RefCell<OpenInstanceRegistry> = std::cell::RefCell::new(OpenInstanceRegistry::new(OpenInstanceCount::new(65_536)));
+    }
+    let format = synth_project_v2::format::FormatReadLimits::DEFAULT;
+    let envelope_bytes = u64::try_from(format.json.bytes.get())?;
+    let snapshot_budget = format.total_decoded_bytes.get() + 8 * envelope_bytes;
+    let owner = REGISTRY.with_borrow_mut(|registry| registry.open(candidate, assets))?;
+    Ok(ApplicationCore::new(
+        owner,
+        ApplicationLimits {
+            operations: OperationCount::new(1),
+            document_bytes: DocumentByteCount::new(format.json.bytes.get()),
+            history_units: HistoryUnitCount::new(32),
+            history_bytes: HistoryByteCount::new(4 * snapshot_budget),
+            restoration_bytes: HistoryByteCount::new(snapshot_budget),
+            retained_asset_bytes: RetainedAssetByteCount::new(format.total_decoded_bytes.get()),
+            preparation_bytes: PreparationByteCount::new(4 * envelope_bytes),
+            copy_entities: CopyEntityCount::new(0),
+            copy_choices: CopyChoiceCount::new(0),
+        },
+    )?)
+}
+pub(crate) fn apply(core: &mut ApplicationCore, operation: ProjectOperation) -> Result<(), Error> {
+    apply_notifying(core, operation, None)
+}
+
+pub(crate) fn apply_notifying(
+    core: &mut ApplicationCore,
+    operation: ProjectOperation,
+    revision: Option<&pert_ui::Signal<synth_project_v2::authoring::revision::ExpectedRevision>>,
+) -> Result<(), Error> {
+    // Studio has no undo command. Release previous history before the next edit.
+    let retained = core.history_position().get();
+    if retained > 0 {
+        let _report = core.trim_history(HistoryUnitCount::new(retained))?;
+    }
+    let prepared = core.prepare(
+        core.snapshot().revision().expected(),
+        AtomicEdit::single(operation),
+    )?;
+    publish_notifying(core, prepared, revision)
+}
+
+pub(crate) fn publish_notifying(
+    core: &mut ApplicationCore,
+    prepared: synth_project_v2::authoring::operations::PreparedOperation,
+    revision: Option<&pert_ui::Signal<synth_project_v2::authoring::revision::ExpectedRevision>>,
+) -> Result<(), Error> {
+    match core.reserve(prepared) {
+        OperationReservation::Ready(edit) => {
+            let result = edit.proposed_result();
+            if !result.diagnostics().is_empty() || result.effect() == OperationEffect::Partial {
+                return Err(format!("Project edit: {:?}", result.diagnostics()).into());
+            }
+            if let Some(revision) = revision {
+                // Signal invalidations run on the owning UI thread after this
+                // call. Failure abandons the reserved edit before publication.
+                revision.set(result.result_revision().expected())?;
+            }
+            let _published = edit.publish();
+        }
+        OperationReservation::Refused(result) => {
+            return Err(format!("Project edit: {:?}", result.diagnostics()).into());
+        }
+        OperationReservation::Foreign(_) => {
+            return Err("Prepared edit belongs to a different project".into());
+        }
+    }
+    Ok(())
 }
 
 impl ExampleProject {
@@ -122,17 +254,7 @@ impl ExampleProject {
             GraphNode {
                 id: filter,
                 description: "Filter".into(),
-                definition: NodeDefinition::Filter(FilterDefinition {
-                    mode: Default::default(),
-                    model: Default::default(),
-                    cutoff: Frequency::try_from(Hertz::new(2400.0))?,
-                    resonance: 0.24.try_into()?,
-                    key_tracking: 0.0.try_into()?,
-                    drive: LinearGain::try_from(Gain::UNITY)?,
-                    envelope_amount: 0.0.try_into()?,
-                    cutoff_mod: 0.0.try_into()?,
-                    morph: 0.0.try_into()?,
-                }),
+                definition: NodeDefinition::Filter(filter::creation_preset()?),
             },
             GraphNode {
                 id: script,
@@ -150,22 +272,7 @@ impl ExampleProject {
             points: vec![],
         });
         root.candidate.allocation = root.allocation.candidate_snapshot(&root.authority)?;
-        let owner = OpenInstanceRegistry::new(OpenInstanceCount::new(1))
-            .open(root.candidate, CanonicalAssets::default())?;
-        let core = ApplicationCore::new(
-            owner,
-            ApplicationLimits {
-                operations: OperationCount::new(1),
-                document_bytes: DocumentByteCount::new(1 << 20),
-                history_units: HistoryUnitCount::new(32),
-                history_bytes: HistoryByteCount::new(1 << 25),
-                restoration_bytes: HistoryByteCount::new(1 << 23),
-                retained_asset_bytes: RetainedAssetByteCount::new(0),
-                preparation_bytes: PreparationByteCount::new(1 << 22),
-                copy_entities: CopyEntityCount::new(0),
-                copy_choices: CopyChoiceCount::new(0),
-            },
-        )?;
+        let core = open_core(root.candidate, CanonicalAssets::default())?;
         Ok(Self {
             core,
             graph,
@@ -179,22 +286,6 @@ impl ExampleProject {
             node: self.filter,
             parameter: ParameterKey::try_from("cutoff".to_owned())?,
         })
-    }
-
-    fn apply(&mut self, operation: ProjectOperation) -> Result<(), Error> {
-        // Studio has no undo command. Release previous history before the next edit.
-        let retained = self.core.history().len();
-        if retained > 0 {
-            let _report = self.core.trim_history(HistoryUnitCount::new(retained))?;
-        }
-        let result = self.core.execute(
-            self.core.snapshot().revision().expected(),
-            AtomicEdit::single(operation),
-        )?;
-        if !result.diagnostics().is_empty() || result.effect() == OperationEffect::Partial {
-            return Err(format!("Project edit: {:?}", result.diagnostics()).into());
-        }
-        Ok(())
     }
 
     fn definition(&self, id: NodeId) -> Result<NodeDefinition, Error> {
@@ -239,12 +330,15 @@ impl ExampleProject {
     pub fn reorder(&mut self, reversed: bool) -> Result<(), Error> {
         let text = source(reversed);
         let reserve_names = names(&compile(&text)?)?;
-        self.apply(ProjectOperation::SetScriptSource {
-            graph: GraphTarget::Existing(self.graph),
-            node: NodeTarget::Existing(self.script),
-            source: text.into(),
-            reserve_names,
-        })
+        apply(
+            &mut self.core,
+            ProjectOperation::SetScriptSource {
+                graph: GraphTarget::Existing(self.graph),
+                node: NodeTarget::Existing(self.script),
+                source: text.into(),
+                reserve_names,
+            },
+        )
     }
 
     pub fn filter_definition(&self) -> Result<FilterDefinition, Error> {
@@ -284,54 +378,14 @@ impl ExampleProject {
         address: &ScriptParameterAddress,
         value: EditValue,
     ) -> Result<(), Error> {
-        let graph = GraphTarget::Existing(self.graph);
-        let node = NodeTarget::Existing(address.node());
-        let operation = match (self.definition(address.node())?, address, value) {
-            (
-                NodeDefinition::Filter(mut filter),
-                ScriptParameterAddress::Native { parameter, .. },
-                EditValue::Filter(value),
-            ) if parameter.as_str() == value.key() => {
-                value.apply(&mut filter);
-                ProjectOperation::SetNodeConfiguration {
-                    graph,
-                    node,
-                    configuration: NativeNodeFactory::Filter(filter),
-                }
-            }
-            (
-                NodeDefinition::Script(script),
-                ScriptParameterAddress::Script { parameter, .. },
-                EditValue::Script(value),
-            ) => {
-                let mut values = Vec::new();
-                let mut found = false;
-                for entry in script.parameters().entries() {
-                    let stored = if entry.id == *parameter {
-                        found = true;
-                        Some(value)
-                    } else {
-                        script.parameter_state().value(entry.id)
-                    };
-                    if let Some(value) = stored {
-                        values.push(ScriptValue {
-                            name: entry.name.clone(),
-                            value,
-                        });
-                    }
-                }
-                if !found {
-                    return Err("unreserved Script parameter".into());
-                }
-                ProjectOperation::SetScriptValues {
-                    graph,
-                    node,
-                    values,
-                }
-            }
-            _ => return Err("parameter does not belong to this node".into()),
-        };
-        self.apply(operation)
+        let (path, encoded) = value.encode(address)?;
+        let snapshot = self.core.snapshot();
+        let (_, _, owner) =
+            synth_project_v2::authoring::parameter_fields::nodes(snapshot.document())
+                .find(|(_, id, _)| *id == address.node())
+                .ok_or("Unknown project node")?;
+        let operation = owner.operation(address.node(), &path, &encoded)?;
+        apply(&mut self.core, operation)
     }
 }
 
@@ -348,17 +402,20 @@ mod tests {
             .parameters()
             .get(&name)
             .ok_or("missing depth")?;
-        project.apply(ProjectOperation::AddNode {
-            graph: GraphTarget::Existing(project.graph),
-            draft: NodeDraft {
-                description: "Second Script".into(),
-                factory: NativeNodeFactory::Script {
-                    domain: ScriptDomain::Control,
-                    source: "param depth = 0.0\nout1 = depth".to_owned().into(),
-                    reserve_names: vec![name.clone()],
+        apply(
+            &mut project.core,
+            ProjectOperation::AddNode {
+                graph: GraphTarget::Existing(project.graph),
+                draft: NodeDraft {
+                    description: "Second Script".into(),
+                    factory: NativeNodeFactory::Script {
+                        domain: ScriptDomain::Control,
+                        source: "param depth = 0.0\nout1 = depth".to_owned().into(),
+                        reserve_names: vec![name.clone()],
+                    },
                 },
             },
-        })?;
+        )?;
         let snapshot = project.core.snapshot();
         let second = snapshot
             .document()

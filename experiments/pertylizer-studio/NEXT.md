@@ -1,11 +1,33 @@
-# Studio session checkpoint — 2026-11-19
+# Studio session checkpoint — 2026-11-24
+
+**Resume with LFO modulation of Filter cutoff.** The proposed gesture is to drag
+LFO Out to Filter Cutoff CV. First inspect how V2 represents the modulation
+source, target and depth in the modulation matrix. Decide how to show and edit
+the amount at the Filter. Stockholm already contains imported direct cutoff
+cables that can be inspected and removed. The owned-patch renderer rejects
+those direct cables. Preserve their identities when adding matrix editing.
+
+The user tested Oscillator → Filter → Amplifier in an ordinary instrument patch
+and confirmed it worked. Filter and LFO now have metadata-driven controls, and
+Cutoff has a rounded readout with full precision in its text editor. The last
+fix made the Connections picker and tree use the module cards’ instance names
+and authored port labels. Studio tests exercise card and tree editing, MCP reads
+and writes, and native archive save and reopen. Hands-on confirmation of the
+new labels is still pending.
+
+Run `cargo run --locked` here and open **Carpenter Pulse Bass** in the Stockholm
+project. Use **File → Save** to persist edits in a native V2 archive and
+**File → Open** to reopen it. The [presentation specification](module-presentation.md)
+records the pilot design. Concrete pert-ui findings are in the sibling checkout’s
+`WISHLIST.md`.
+
+## Archived session checkpoint — 2026-11-19
 
 Filter now exposes all nine authored fields alongside the control-rate YAMS Script.
 See the [README](README.md) for the interaction and reproduction commands and
 the [editing plan](module-editing-plan.md) for the broader proposed cases.
-The controls edit an in-memory V2 project. Graph cable editing, live effective
-values and composite editors are still open. Native file integration remains
-paused.
+At that checkpoint, the controls edited a V2 project in memory. Graph cable
+editing, live effective values and composite editors were still open.
 
 ## Archived session checkpoint — 2026-11-16
 
@@ -17,7 +39,6 @@ resume native-format application integration or expand the experiment's scope.
 Pertylizer Studio lives in `experiments/pertylizer-studio` as a separate Cargo
 workspace and binary. The root workspace excludes it. It uses the sibling
 pert-ui checkout; no existing application or V2 source was changed for it.
-The work is currently uncommitted. Inspect Git status and diffs before continuing.
 
 Run from this directory with `cargo run --locked` (Rust 1.100.0). The user explicitly
 accepted keeping pert-ui's `cpu` feature for headless captures; ordinary native

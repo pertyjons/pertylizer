@@ -388,12 +388,17 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                     0.0,
                 ),
                 ("drive", filter.drive.as_gain().as_f32(), 1.0),
-                ("cutoff_mod", filter.cutoff_mod.as_bipolar().as_f32(), 1.0),
                 ("morph", filter.morph.as_normalized().as_f32(), 0.0),
             ] {
                 if actual != expected {
                     return Err(unsupported(node.id, field));
                 }
+            }
+            // The Studio preset disables cutoff CV. The import default has unity
+            // depth. Neither contributes without a cable, and this path refuses
+            // direct cutoff CV edges.
+            if !matches!(filter.cutoff_mod.as_bipolar().as_f32(), 0.0 | 1.0) {
+                return Err(unsupported(node.id, "cutoff_mod"));
             }
             let r = filter.resonance.as_normalized().as_f32();
             if r > 0.99 {

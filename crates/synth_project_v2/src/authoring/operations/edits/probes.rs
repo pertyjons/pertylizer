@@ -8,6 +8,12 @@ use crate::document::{ChannelStrip, InstrumentInstance, PatchDefinition};
 fn node(data: &ProjectCandidate, id: NodeId) -> Option<&crate::graph::GraphNode> {
     data.dsp_nodes().find(|n| n.id == id)
 }
+fn grid_module(data: &ProjectCandidate, id: NodeId) -> Option<&NodeDefinition> {
+    data.mod_grids
+        .iter()
+        .flat_map(crate::mod_grid::ModGridDefinition::module_definitions)
+        .find_map(|(key, def)| (key == id).then_some(def))
+}
 fn edge(data: &ProjectCandidate, id: EdgeId) -> Option<&crate::graph::GraphEdge> {
     data.dsp_graph_captures()
         .flat_map(|g| &g.graph().edges)
@@ -155,7 +161,9 @@ pub(in crate::authoring::operations) fn changed(
             old.placements.iter().find(|p| p.id() == id)
                 != new.placements.iter().find(|p| p.id() == id)
         }
-        EditedEntity::Node(id) => node(old, id) != node(new, id),
+        EditedEntity::Node(id) => {
+            node(old, id) != node(new, id) || grid_module(old, id) != grid_module(new, id)
+        }
         EditedEntity::Graph(id) => graph_changed(old, new, id),
         EditedEntity::Edge(id) => edge(old, id) != edge(new, id),
         EditedEntity::Lane(id) => automation::find_lane(old, id) != automation::find_lane(new, id),
@@ -263,7 +271,7 @@ pub(in crate::authoring::operations) fn present(
             .any(|z| z.id() == id),
         EditedEntity::Track(id) => data.tracks.iter().any(|t| t.id() == id),
         EditedEntity::Placement(id) => data.placements.iter().any(|p| p.id() == id),
-        EditedEntity::Node(id) => node(data, id).is_some(),
+        EditedEntity::Node(id) => node(data, id).is_some() || grid_module(data, id).is_some(),
         EditedEntity::Graph(id) => graph_ref(data, id).is_some(),
         EditedEntity::Edge(id) => edge(data, id).is_some(),
         EditedEntity::Lane(id) => automation::find_lane(data, id).is_some(),

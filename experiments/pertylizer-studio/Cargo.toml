@@ -10,6 +10,13 @@ license = "MIT"
 publish = false
 
 [dependencies]
+tempfile = "3.27.0"
+rmcp = { version = "~3.1.4", features = ["transport-io"] }
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
+tokio-util = "0.7"
+tokio = { version = "1.54.1", features = ["rt", "sync"] }
+serde_json = "1"
 pert-ui = { path = "../../../pert-ui/crates/pert-ui", features = ["cpu"] }
 synth_project_v2 = { path = "../../crates/synth_project_v2" }
 synth_core = { path = "../../crates/synth_core" }

@@ -335,3 +335,90 @@ fn authored_output_is_a_terminal_and_cannot_masquerade_as_a_mono_source() {
         })
     ));
 }
+
+#[test]
+fn studio_connection_fixture_renders_after_connecting_the_free_filter_input() {
+    use synth_project_v2::authoring::operations::{
+        AtomicEdit, GraphConnection, GraphEdit, ProjectOperation,
+    };
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../fixtures/studio_connection.json")).unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut project = fixture["project"].clone();
+        let nodes = project["instruments"][0]["patch"]["graph"]["nodes"]
+            .as_array_mut()
+            .unwrap();
+        for (side, kind) in [("from", "source_type"), ("to", "target_type")] {
+            let n = nodes
+                .iter_mut()
+                .find(|n| n["id"] == case[side]["node"])
+                .unwrap();
+            if side == "from"
+                && let Some(definition) = case.get("source_definition")
+            {
+                n["definition"] = definition.clone();
+            }
+            assert!(n["definition"].get(case[kind].as_str().unwrap()).is_some());
+        }
+        let data = serde_json::from_value(project).unwrap();
+        let assets = synth_project_v2::assets::CanonicalAssets::default();
+        let mut core = super::application::service_from_candidate(data, assets);
+        let original = core.read().snapshot().clone();
+        let graph = &original.document().data().instruments[0].patch.graph;
+        let connection = GraphConnection {
+            graph: serde_json::from_value(case["graph"].clone()).unwrap(),
+            from: serde_json::from_value(case["from"].clone()).unwrap(),
+            to: serde_json::from_value(case["to"].clone()).unwrap(),
+        };
+        assert!(graph.edges.iter().all(|e| e.to != connection.to));
+        let expected = original.revision().expected();
+        let result = core
+            .execute(
+                expected,
+                AtomicEdit::single(ProjectOperation::Graph(GraphEdit::Connect(connection))),
+            )
+            .unwrap();
+        assert!(result.operation().diagnostics().is_empty());
+        let read = core.read();
+        let snapshot = read.snapshot();
+        if let Some(reason) = case["compiler_reason"].as_str() {
+            assert!(
+                matches!(owned_patch::compile(snapshot,&requests(snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field,..}) if field==reason),
+                "{reason}"
+            );
+        } else {
+            assert_eq!(case["outcome"], "rendered");
+            let rendered = render(&compile(snapshot, MixPolicy::FloatHeadroom), 8192);
+            assert!(rendered.iter().any(|v| v.abs() > 0.01));
+        }
+    }
+}
+
+#[test]
+fn studio_audio_chain_renders_through_the_authored_filter_preset() {
+    use synth_project_v2::{
+        authoring::presentation::{filter, oscillator_preset},
+        graph::NodeDefinition,
+    };
+    let original = captured_dsp_source(&source());
+    let mut project = original.document().candidate();
+    let mut filter_preset = filter::creation_preset().unwrap();
+    let run = |project: &mut ProjectCandidate,
+               filter: &synth_project_v2::native::FilterDefinition| {
+        for node in &mut project.instruments[0].patch.graph.nodes {
+            match &mut node.definition {
+                NodeDefinition::Oscillator(value) => *value = oscillator_preset().unwrap(),
+                NodeDefinition::Filter(value) => *value = filter.clone(),
+                _ => (),
+            }
+        }
+        let snapshot = capture(project.clone(), original.assets().clone());
+        render(&compile(&snapshot, MixPolicy::FloatHeadroom), 8192)
+    };
+    let standard = run(&mut project, &filter_preset);
+    assert!(standard.iter().any(|v| v.abs() > 0.01));
+    filter_preset.cutoff = synth_core::Hertz::new(80.).try_into().unwrap();
+    let low = run(&mut project, &filter_preset);
+    let energy = |samples: &[f32]| samples.iter().map(|v| v * v).sum::<f32>();
+    assert!(energy(&low) < energy(&standard) * 0.25);
+}

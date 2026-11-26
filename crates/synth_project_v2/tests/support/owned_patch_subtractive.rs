@@ -175,3 +175,62 @@ fn a_third_held_note_takes_the_oldest_of_two_native_voices() {
     candidate.patterns[0].notes[2].pitch = MidiNote::A4;
     assert_ne!(baseline, play(&candidate), "the incoming note sounds");
 }
+
+#[test]
+fn native_envelope_edit_reopens_and_reaches_the_prepared_voice_in_seconds() {
+    use synth_project_v2::authoring::parameter_fields::FieldChange;
+    use synth_project_v2::format::{
+        DecodedEnvelope, FormatReadLimits, PublicationId, encode_envelope,
+    };
+    for seconds in [12.5, 0.125] {
+        let mut candidate = comparison_candidate();
+        let assets = CanonicalAssets::default();
+        let node = candidate.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|node| matches!(node.definition, NodeDefinition::Envelope(_)))
+            .unwrap();
+        FieldChange::new("/attack", &seconds.to_string())
+            .unwrap()
+            .apply(&mut node.definition)
+            .unwrap();
+        let document = candidate.validate(&assets).unwrap();
+        let saved = encode_envelope(
+            &document,
+            &assets,
+            PublicationId::from([9; 32]),
+            FormatReadLimits::DEFAULT,
+        )
+        .unwrap();
+        let reopened = DecodedEnvelope::decode(&saved, FormatReadLimits::DEFAULT)
+            .unwrap()
+            .validate(&assets)
+            .unwrap();
+        let snapshot = capture(reopened.candidate(), assets);
+        let synth_project_v2::timeline::Placement::Pattern(placed) =
+            &snapshot.document().data().placements[0]
+        else {
+            panic!("expected a pattern")
+        };
+        let request = PlacementSourceRequest::new(
+            placed.id,
+            PlacementPass::new(0),
+            TransportPass::new(0),
+            SongTick::new(3840),
+        );
+        let program = owned_patch::compile(
+            &snapshot,
+            &[request],
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
+        )
+        .unwrap();
+        assert!(program.plan().prepared_nodes().iter().any(|node| matches!(
+            node, synth_engine_v2::node::kernels::PreparedNode::Envelope {attack,rate,..}
+            if attack.as_f32() == seconds && *rate == 44100.0
+        )));
+    }
+}

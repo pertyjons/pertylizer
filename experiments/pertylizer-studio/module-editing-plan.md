@@ -4,7 +4,8 @@ The first prototype should answer whether one Studio panel can combine ordinary
 parameter controls, graph connections, Script bindings and observations while
 preserving each item's project identity. Keep the prototype in the experimental
 workspace. The [Phase 10D checkpoint](../../plans/v2/NOW.md) governs native
-file integration.
+file integration. The [module presentation specification](module-presentation.md)
+defines the LFO and Filter pilot and its acceptance cases.
 
 ## Start with Filter and a control-rate DSP Script
 

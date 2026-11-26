@@ -1364,6 +1364,24 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
         _ => return native_kinds::kind(node),
     }))
 }
+#[cfg(test)]
+pub(super) fn refuses_unavailable_parameter_routes(
+    node: &synth_project_v2::graph::GraphNode,
+) -> bool {
+    matches!(
+        simple_kind(node),
+        Err(Fault::Unsupported {
+            field: "node kind",
+            ..
+        })
+    ) && matches!(
+        effects::kind(node),
+        Err(Fault::Unsupported {
+            field: "effect node kind",
+            ..
+        })
+    )
+}
 struct GraphProduct<Target = NoteSlot> {
     plan: CompiledPlan,
     target: Target,

@@ -3225,6 +3225,8 @@ pub(crate) fn modulation_storage_fixture() -> ProjectSnapshot {
 
 #[path = "owned_patch_effect_cases.rs"]
 mod effect_cases;
+#[path = "owned_patch_parameter_domains.rs"]
+mod parameter_domains;
 #[path = "owned_patch_voice_cases.rs"]
 mod voice_cases;
 // Shared actual saved effect-chain input for pre-IR compiler storage witnesses.

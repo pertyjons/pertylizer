@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 
 /// Input is a RawValue's JSON token; malformed/non-numeric tokens refuse too.
 /// Exponent saturation dominates every possible in-memory mantissa length.
-pub(super) fn compare_integer(text: &str, bound: &[u8]) -> Result<Ordering, ValueError> {
+pub(crate) fn compare_integer(text: &str, bound: &[u8]) -> Result<Ordering, ValueError> {
     let bound = std::str::from_utf8(bound).map_err(|_| ValueError::Scalar)?;
     let negative_bound = bound.starts_with('-');
     let magnitude_bound = bound.trim_start_matches('-');

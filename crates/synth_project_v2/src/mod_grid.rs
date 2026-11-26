@@ -227,6 +227,17 @@ impl ModGridDefinition {
             _ => None,
         })
     }
+    pub(crate) fn module_definitions_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (NodeId, &mut NodeDefinition)> {
+        self.0
+            .nodes
+            .iter_mut()
+            .filter_map(|node| match &mut node.config {
+                ModGridConfig::Module { definition, .. } => Some((node.id, definition.as_mut())),
+                _ => None,
+            })
+    }
     pub(crate) fn for_each_script_mut<E>(
         &mut self,
         visit: &mut impl FnMut(NodeId, &mut crate::scripts::ScriptDefinition) -> Result<(), E>,

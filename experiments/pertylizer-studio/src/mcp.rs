@@ -1,0 +1,529 @@
+//! Native V2 parameter tools served over MCP stdio by the Studio process.
+
+use crate::{example_project::Error, song::Song};
+use pert_ui::{IntervalTimer, Runtime, RuntimeError};
+use rmcp::{RoleServer, service::RequestContext};
+use rmcp::{
+    ServerHandler, ServiceExt,
+    handler::server::{router::tool::ToolRouter, wrapper::Parameters},
+    model::{CallToolResult, Implementation, ServerCapabilities, ServerInfo},
+    tool, tool_handler, tool_router,
+};
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{cell::RefCell, rc::Rc, sync::mpsc, time::Duration};
+use synth_project_v2::identity::NodeId;
+use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Project {}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Node {
+    /// Open document token returned by v2_project.
+    document: String,
+    /// Stable node ID as an unsigned decimal string.
+    node: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Field {
+    document: String,
+    node: String,
+    /// Field path returned by v2_parameters.
+    path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Write {
+    document: String,
+    node: String,
+    path: String,
+    /// Instance-qualified revision returned by the preceding read.
+    expected_revision: String,
+    /// One complete JSON value in native serialized units. Preserve the numeric token exactly.
+    native_json: String,
+}
+
+enum Operation {
+    Project,
+    List(Node),
+    Read(Field),
+    Write(Write),
+}
+
+fn node_id(text: &str) -> Result<NodeId, Error> {
+    let id = text.parse::<u64>()?;
+    if id.to_string() != text {
+        return Err("Node ID must be a canonical unsigned decimal string".into());
+    }
+    Ok(id.try_into()?)
+}
+
+struct Request {
+    cancellation: CancellationToken,
+    op: Operation,
+    reply: oneshot::Sender<Result<Value, String>>,
+}
+
+impl Operation {
+    fn run(self, ui: &mut Runtime, session: &OpenDocument) -> Result<Value, Error> {
+        let before = session.owner.borrow().core.snapshot().revision();
+        let token = before.instance().to_string();
+        let document = match &self {
+            Self::Project => None,
+            Self::List(args) => Some(&args.document),
+            Self::Read(args) => Some(&args.document),
+            Self::Write(args) => Some(&args.document),
+        };
+        if document.is_some_and(|document| document != &token) {
+            return Err("The requested document is no longer open".into());
+        }
+        let mut result = match self {
+            Self::Project => {
+                let nodes: Vec<_> = session.owner.borrow().parameter_nodes()?.into_iter().map(|(graph,node,variant)| {
+                    json!({"graph":graph.as_u64().to_string(),"node":node.as_u64().to_string(),"variant":variant})
+                }).collect();
+                json!({"nodes":nodes})
+            }
+            Self::List(args) => {
+                json!({"fields":session.owner.borrow().parameters(node_id(&args.node)?)?})
+            }
+            Self::Read(args) => {
+                json!({"field":session.owner.borrow().read_field(node_id(&args.node)?, &args.path)?})
+            }
+            Self::Write(args) => json!({"field":session.write(ui, args)?}),
+        };
+        result["document"] = json!(token);
+        result["revision"] = json!(
+            session
+                .owner
+                .borrow()
+                .core
+                .snapshot()
+                .revision()
+                .to_string()
+        );
+        Ok(result)
+    }
+}
+
+#[derive(Clone)]
+struct Server {
+    sender: mpsc::SyncSender<Request>,
+    tools: ToolRouter<Self>,
+}
+
+impl Server {
+    async fn call(&self, op: Operation, context: RequestContext<RoleServer>) -> CallToolResult {
+        let (reply, receive) = oneshot::channel();
+        let result = match self.sender.try_send(Request {
+            op,
+            reply,
+            cancellation: context.ct.clone(),
+        }) {
+            Ok(()) => match context.ct.run_until_cancelled(receive).await {
+                None => Err("MCP request cancelled".into()),
+                Some(result) => {
+                    result.unwrap_or_else(|_| Err("Studio closed before delivery".into()))
+                }
+            },
+            Err(mpsc::TrySendError::Full(_)) => Err("Studio V2 request queue is full".into()),
+            Err(mpsc::TrySendError::Disconnected(_)) => Err("Studio V2 endpoint is closed".into()),
+        };
+        match result {
+            Ok(value) => CallToolResult::structured(value),
+            Err(message) => CallToolResult::structured_error(json!({"message":message})),
+        }
+    }
+}
+
+#[tool_router]
+impl Server {
+    #[tool(
+        description = "Discover the open native V2 document, its current revision and all parameter node IDs."
+    )]
+    async fn v2_project(
+        &self,
+        Parameters(_args): Parameters<Project>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        self.call(Operation::Project, context).await
+    }
+    #[tool(
+        description = "List this node's static or program-declared fields, native values, units and available range metadata."
+    )]
+    async fn v2_parameters(
+        &self,
+        Parameters(args): Parameters<Node>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        self.call(Operation::List(args), context).await
+    }
+    #[tool(
+        description = "Read one V2 field in native units, including its parameter metadata and current revision."
+    )]
+    async fn v2_read_parameter(
+        &self,
+        Parameters(args): Parameters<Field>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        self.call(Operation::Read(args), context).await
+    }
+    #[tool(
+        description = "Set one V2 field in native serialized units at the expected revision; returns the committed value."
+    )]
+    async fn v2_write_parameter(
+        &self,
+        Parameters(args): Parameters<Write>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        self.call(Operation::Write(args), context).await
+    }
+}
+
+#[tool_handler(router = self.tools)]
+impl ServerHandler for Server {
+    fn get_info(&self) -> ServerInfo {
+        ServerInfo::new(ServerCapabilities::builder().enable_tools().build()).with_server_info(
+            Implementation::new("pertylizer-studio-v2", env!("CARGO_PKG_VERSION")),
+        )
+    }
+}
+
+type CurrentDocument = Rc<RefCell<std::rc::Weak<OpenDocument>>>;
+
+/// Swapping a document changes the handler used by the single MCP transport.
+pub(crate) struct Endpoint {
+    current: CurrentDocument,
+    timer: IntervalTimer,
+    // Drops queued requests even if the cancelled timer is retained by the runtime.
+    _commands: Rc<mpsc::Receiver<Request>>,
+}
+
+impl Drop for Endpoint {
+    fn drop(&mut self) {
+        self.timer.cancel();
+    }
+}
+
+const SERVICE_PERIOD: Duration = Duration::from_millis(100);
+const QUEUE_CAPACITY: usize = 32;
+
+impl Endpoint {
+    fn channel(ui: &mut Runtime) -> Result<(Rc<Self>, Server), RuntimeError> {
+        let current: CurrentDocument = Rc::default();
+        let target = current.clone();
+        let (sender, receiver) = mpsc::sync_channel::<Request>(QUEUE_CAPACITY);
+        let commands = Rc::new(receiver);
+        let queue = Rc::downgrade(&commands);
+        // App intervals run even when every native window is hidden. A widget
+        // notifier would leave requests queued behind its minimized window.
+        let timer = ui.start_interval(SERVICE_PERIOD, move |ui| {
+            let Some(receiver) = queue.upgrade() else {
+                return Ok(());
+            };
+            for request in receiver.try_iter().take(QUEUE_CAPACITY) {
+                if request.reply.is_closed() || request.cancellation.is_cancelled() {
+                    continue;
+                }
+                let result = match target.borrow().upgrade() {
+                    Some(session) => request
+                        .op
+                        .run(ui, &session)
+                        .map_err(|error| error.to_string()),
+                    None => Err("No document is open".into()),
+                };
+                // A caller may have cancelled during the synchronous UI operation.
+                let _cancelled = request.reply.send(result);
+            }
+            Ok(())
+        })?;
+        let server = Server {
+            sender,
+            tools: Server::tool_router(),
+        };
+        Ok((
+            Rc::new(Self {
+                current,
+                timer,
+                _commands: commands,
+            }),
+            server,
+        ))
+    }
+    pub fn start(ui: &mut Runtime) -> Result<Rc<Self>, RuntimeError> {
+        let (endpoint, server) = Self::channel(ui)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(pert_ui::ApplicationError::new)?;
+        std::thread::Builder::new()
+            .name("studio-v2-mcp".into())
+            .spawn(move || {
+                let result = runtime.block_on(async {
+                    let service = server.serve(rmcp::transport::stdio()).await?;
+                    service.waiting().await?;
+                    Ok::<_, Error>(())
+                });
+                if let Err(error) = result {
+                    eprintln!("Studio V2 MCP: {error}");
+                }
+            })
+            .map_err(pert_ui::ApplicationError::new)?;
+        Ok(endpoint)
+    }
+
+    pub fn attach(&self, session: &Rc<OpenDocument>) {
+        self.current.replace(Rc::downgrade(session));
+    }
+}
+
+/// The mounted document and the views which project its edits share one
+/// application-thread owner. Reopening replaces this association atomically.
+pub(crate) struct OpenDocument {
+    owner: Rc<RefCell<Song>>,
+    palette: Rc<crate::app::palette::Palette>,
+}
+
+impl OpenDocument {
+    pub fn new(owner: Rc<RefCell<Song>>, palette: Rc<crate::app::palette::Palette>) -> Rc<Self> {
+        Rc::new(Self { owner, palette })
+    }
+
+    fn write(&self, ui: &mut Runtime, args: Write) -> Result<Value, Error> {
+        let node = node_id(&args.node)?;
+        let mut song = self.owner.borrow_mut();
+        let before = song.core.snapshot().revision();
+        let graph = song.write_field_json(
+            args.expected_revision.parse()?,
+            node,
+            &args.path,
+            &args.native_json,
+        )?;
+        let after = song.core.snapshot().revision();
+        let field = song.read_field(node, &args.path);
+        if after == before {
+            return field;
+        }
+        drop(song);
+        // Both the canonical readback and view reconstruction can refuse the
+        // change. No fallible step after these can leave a committed edit.
+        match field.and_then(|field| {
+            self.palette.refresh_parameters(ui, graph)?;
+            Ok(field)
+        }) {
+            Ok(field) => Ok(field),
+            Err(error) => {
+                crate::app::palette::restore_change(ui, &mut self.owner.borrow_mut(), after)
+                    .map_err(|restore| format!("Edit failed ({error}) and restoring the document also failed ({restore})"))?;
+                Err(format!("Studio restored the document after the edit failed: {error}").into())
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pert_ui::{KeyCode, SemanticValue, Viewport, testing::Driver};
+
+    fn call(
+        ui: &mut Runtime,
+        server: &Server,
+        op: Operation,
+    ) -> Result<Result<Value, String>, Error> {
+        let (reply, mut receive) = oneshot::channel();
+        server
+            .sender
+            .try_send(Request {
+                op,
+                reply,
+                cancellation: CancellationToken::new(),
+            })
+            .map_err(|e| e.to_string())?;
+        // Advance application time through the next MCP service interval.
+        for _ in 0..4 {
+            pert_ui::testing::HostIntegration::flush_windows(ui, ui.now() + SERVICE_PERIOD)?;
+            match receive.try_recv() {
+                Ok(value) => return Ok(value),
+                Err(oneshot::error::TryRecvError::Empty) => (),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err("Studio did not answer the tool".into())
+    }
+
+    mod parameter_round_trip;
+    mod window_delivery;
+
+    fn save_and_reopen(ui: &mut Runtime, root: &pert_ui::WidgetId) -> Result<(), Error> {
+        // Drive File > Save, including its asynchronous directory listing.
+        let open_menu = |ui: &mut Runtime, key: KeyCode| -> Result<(), Error> {
+            let mut driver = Driver::new(ui);
+            for key in [KeyCode::F10, KeyCode::ArrowDown, key, KeyCode::Enter] {
+                driver.key(key).map_err(|e| e.to_string())?;
+            }
+            driver.settle().map_err(|e| e.to_string())?;
+            Ok(())
+        };
+        open_menu(ui, KeyCode::End)?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            ui.flush(ui.now())?;
+            let button = ui.find_descendant(root, "accept")?;
+            if let Some(button) = button
+                && !Driver::new(ui)
+                    .semantics(&button)
+                    .map_err(|e| e.to_string())?
+                    .disabled
+            {
+                Driver::new(ui).click(&button).map_err(|e| e.to_string())?;
+                Driver::new(ui).settle().map_err(|e| e.to_string())?;
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err("Save dialog did not offer a destination".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        open_menu(ui, KeyCode::Home)?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            ui.flush(ui.now())?;
+            if let Some(entries) = ui.find_descendant(root, "entries")?
+                && let Some(row) = ui.children(&entries)?.into_iter().next()
+            {
+                let mut driver = Driver::new(ui);
+                driver.click(&row).map_err(|e| e.to_string())?;
+                let accept = ui.find_descendant(root, "accept")?.ok_or("Open button")?;
+                let mut driver = Driver::new(ui);
+                if !driver
+                    .semantics(&accept)
+                    .map_err(|e| e.to_string())?
+                    .disabled
+                {
+                    driver.click(&accept).map_err(|e| e.to_string())?;
+                    driver.settle().map_err(|e| e.to_string())?;
+                    break;
+                }
+            }
+            if std::time::Instant::now() >= deadline {
+                return Err("File picker did not list the saved archive".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn studio_card_and_mcp_share_the_document_and_revision() -> Result<(), Error> {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
+        let (endpoint, server) = Endpoint::channel(&mut ui)?;
+        let tools = server.tools.list_all();
+        assert_eq!(tools.len(), 4);
+        for tool in tools {
+            assert_eq!(
+                tool.input_schema.get("additionalProperties"),
+                Some(&Value::Bool(false)),
+                "{}",
+                tool.name
+            );
+        }
+        let song = Song::connection_lab()?;
+        let (_, node, _) = song
+            .parameter_nodes()?
+            .into_iter()
+            .find(|(_, _, kind)| kind == "envelope")
+            .ok_or("Fixture envelope")?;
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("envelope.ptz.zip");
+        let root = crate::app::mount_document(
+            &mut ui,
+            Some(song),
+            Some(path.clone()),
+            Some(endpoint.clone()),
+            "studio".into(),
+        )?;
+        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        let project = call(&mut ui, &server, Operation::Project)??;
+        let token = project["document"].as_str().ok_or("Open token")?;
+        let revision = project["revision"].as_str().ok_or("Revision")?.to_owned();
+        let write = |revision: &str| {
+            Operation::Write(Write {
+                document: token.into(),
+                node: node.as_u64().to_string(),
+                path: "/attack".into(),
+                expected_revision: revision.into(),
+                native_json: "0.125".into(),
+            })
+        };
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let (reply, _receive) = oneshot::channel();
+        server
+            .sender
+            .try_send(Request {
+                op: write(&revision),
+                cancellation: cancelled,
+                reply,
+            })
+            .map_err(|e| e.to_string())?;
+        let committed = call(&mut ui, &server, write(&revision))??;
+        assert_eq!(committed["field"]["native_value"], 0.125);
+        assert_ne!(committed["revision"], project["revision"]);
+        assert!(call(&mut ui, &server, write(&revision))?.is_err());
+        Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+        let card = ui
+            .find_descendant(&root, &format!("node-{}", node.as_u64()))?
+            .ok_or("Envelope card")?;
+        let attack = ui.find_descendant(&card, "attack")?.ok_or("Attack field")?;
+        assert_eq!(
+            Driver::new(&mut ui)
+                .semantics(&attack)
+                .map_err(|e| e.to_string())?
+                .value,
+            Some(SemanticValue::Text("0.125".into()))
+        );
+        let mut driver = Driver::new(&mut ui);
+        driver.click(&attack).map_err(|e| e.to_string())?;
+        driver.type_text("12.5").map_err(|e| e.to_string())?;
+        driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
+        driver.settle().map_err(|e| e.to_string())?;
+        let read = call(
+            &mut ui,
+            &server,
+            Operation::Read(Field {
+                document: token.into(),
+                node: node.as_u64().to_string(),
+                path: "/attack".into(),
+            }),
+        )??;
+        assert_eq!(read["field"]["native_value"], 12.5);
+        assert_ne!(read["revision"], committed["revision"]);
+        save_and_reopen(&mut ui, &root)?;
+        let restored = call(&mut ui, &server, Operation::Project)??;
+        let new_token = restored["document"].as_str().ok_or("New document token")?;
+        assert_ne!(token, new_token);
+        let read = |document: &str| {
+            Operation::Read(Field {
+                document: document.into(),
+                node: node.as_u64().to_string(),
+                path: "/attack".into(),
+            })
+        };
+        assert!(call(&mut ui, &server, read(token))?.is_err());
+        assert_eq!(
+            call(&mut ui, &server, read(new_token))??["field"]["native_value"],
+            12.5
+        );
+        Ok(())
+    }
+}

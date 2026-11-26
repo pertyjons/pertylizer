@@ -4,7 +4,7 @@
 #[path = "snapshot_storage/native.rs"]
 mod snapshot_backing;
 
-mod decimal;
+pub(crate) mod decimal;
 mod values;
 use crate::{
     sampling::UnitValue,

@@ -12,7 +12,7 @@ use synth_engine_v2::{
     time::{QuantumOffset, QuantumTimeline},
 };
 
-fn check(kind: ModuleType, params: serde_json::Value) {
+pub(super) fn voice_snapshot(kind: ModuleType, params: &serde_json::Value) -> ProjectSnapshot {
     let mut source = native_dsp::source();
     let id = format!("{}-1", kind.prefix());
     let decl = json!({"id":id,"type":kind,"position":{"x":0.0,"y":0.0},"parameters":params});
@@ -111,6 +111,11 @@ fn check(kind: ModuleType, params: serde_json::Value) {
         data.patterns[0].notes[0].duration = Some(TickSpan::new(960));
         snapshot = capture(data, snapshot.assets().clone());
     }
+    snapshot
+}
+
+fn check(kind: ModuleType, params: serde_json::Value) {
+    let snapshot = voice_snapshot(kind, &params);
     for rate in [
         synth_core::SampleRate::CD_QUALITY,
         synth_core::SampleRate::DVD_QUALITY,

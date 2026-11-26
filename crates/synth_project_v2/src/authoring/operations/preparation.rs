@@ -157,6 +157,12 @@ pub struct ReservedOperation<'a> {
     before: ProjectSnapshot,
 }
 impl ReservedOperation<'_> {
+    /// Result to be published by this exclusive reservation. Dropping the
+    /// reservation abandons the proposed revision and all authored changes.
+    pub fn proposed_result(&self) -> &OperationResult {
+        &self.result
+    }
+
     pub(in crate::authoring) fn refuse(mut self, error: OperationDiagnostic) -> OperationResult {
         refuse(&mut self.result, self.before, error);
         self.result

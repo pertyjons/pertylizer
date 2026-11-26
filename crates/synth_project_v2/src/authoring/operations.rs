@@ -248,6 +248,17 @@ pub enum ProjectOperation {
         node: NodeTarget,
         configuration: NativeNodeFactory,
     },
+    /// Change a registered native field on the latest same-node configuration.
+    SetParameterField {
+        node: NodeId,
+        change: super::parameter_fields::FieldChange,
+    },
+    /// Change one active Script declaration, preserving siblings and retired overrides.
+    SetDeclaredScriptParameter {
+        node: NodeId,
+        parameter: crate::scripts::ScriptParameterId,
+        value: crate::script_parameters::ScriptKnobValue,
+    },
     SetNodeDescription {
         graph: GraphTarget,
         node: NodeTarget,
@@ -893,6 +904,8 @@ enum EditError {
     Allocation(#[from] AllocationError),
     #[error("requested target kind, role or owner is unavailable: {0:?}")]
     Missing(EntityIdentity),
+    #[error(transparent)]
+    ParameterField(#[from] super::parameter_fields::FieldError),
     #[error("parameter value does not match the target node kind")]
     ParameterKind,
     #[error("track dependency must name an earlier CreateTrack in this atomic edit")]
@@ -925,9 +938,11 @@ impl EditError {
                 DiagnosticCode::ReferenceMissing,
                 DiagnosticPath::Entity(*id),
             ),
-            Self::ParameterKind | Self::TrackDependency | Self::Invalid(_) | Self::Script(_) => {
-                (DiagnosticCode::InvalidOperation, path)
-            }
+            Self::ParameterKind
+            | Self::TrackDependency
+            | Self::Invalid(_)
+            | Self::Script(_)
+            | Self::ParameterField(_) => (DiagnosticCode::InvalidOperation, path),
         };
         diagnostic(code, path, self.to_string())
     }
@@ -1032,6 +1047,36 @@ fn apply_operation(
                     samples,
                 },
             )?;
+            Ok(None)
+        }
+        ProjectOperation::SetParameterField { node, change } => {
+            if !super::parameter_fields::nodes(base).any(|(_, id, _)| id == node) {
+                return Err(EditError::Missing(EntityIdentity::of(node)));
+            }
+            let target = candidate
+                .parameter_module_mut(node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+            change.apply(target)?;
+            touched.insert(EditedEntity::Node(node));
+            Ok(None)
+        }
+        ProjectOperation::SetDeclaredScriptParameter {
+            node,
+            parameter,
+            value,
+        } => {
+            let owner = super::parameter_fields::script_owner(base.data(), node)
+                .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+            let module = candidate
+                .parameter_module_mut(owner)
+                .ok_or(EditError::Missing(EntityIdentity::of(owner)))?;
+            module.for_each_script_mut(owner, &mut |id, script| {
+                if id == node {
+                    super::parameter_fields::change_script(script, parameter, value)?;
+                }
+                Ok::<(), EditError>(())
+            })?;
+            touched.insert(EditedEntity::Node(owner));
             Ok(None)
         }
         ProjectOperation::SetNodeDescription {

@@ -13,7 +13,9 @@ fn parameter<T, E>(
 ) -> Result<T> {
     value.map_err(|_| unsupported(node, field))
 }
-fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<(IrNodeKind, Option<&'static str>)> {
+pub(super) fn kind(
+    node: &synth_project_v2::graph::GraphNode,
+) -> Result<(IrNodeKind, Option<&'static str>)> {
     Ok(match &node.definition {
         NodeDefinition::Waveshaper(fx) => (
             IrNodeKind::Waveshaper {

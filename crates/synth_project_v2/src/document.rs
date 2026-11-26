@@ -743,6 +743,25 @@ impl ProjectCandidate {
                 order: Some(&bus.effect_order),
             }))
     }
+    pub(crate) fn parameter_module_mut(
+        &mut self,
+        id: crate::identity::NodeId,
+    ) -> Option<&mut crate::graph::NodeDefinition> {
+        if let Some(grid) = self
+            .mod_grids
+            .iter()
+            .position(|g| g.module_definitions().any(|(owner, _)| owner == id))
+        {
+            return self
+                .mod_grids
+                .get_mut(grid)?
+                .module_definitions_mut()
+                .find_map(|(owner, def)| (owner == id).then_some(def));
+        }
+        self.dsp_nodes_mut()
+            .find(|n| n.id == id)
+            .map(|n| &mut n.definition)
+    }
     pub(crate) fn dsp_graphs_mut(&mut self) -> impl Iterator<Item = &mut GraphDefinition> {
         self.dsp_graph_captures_mut().map(|capture| capture.graph)
     }

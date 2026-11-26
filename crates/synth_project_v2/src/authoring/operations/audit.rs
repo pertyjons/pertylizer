@@ -70,6 +70,12 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
         all.extend(graph.nodes.iter().map(|n| EditedEntity::Node(n.id)));
         all.extend(graph.edges.iter().map(|e| EditedEntity::Edge(e.id)));
     }
+    for grid in &data.mod_grids {
+        all.extend(
+            grid.module_definitions()
+                .map(|(id, _)| EditedEntity::Node(id)),
+        );
+    }
     for instance in &data.instruments {
         all.extend([
             EditedEntity::Instrument(instance.id),
@@ -129,7 +135,8 @@ pub(super) fn entities(data: &ProjectCandidate) -> BTreeSet<EditedEntity> {
 
 // Strip only records covered by the census above, then compare the complete
 // typed root. Song name/transport and editor intent have their own census
-// records; other root fields, tuning and Note/Mod Grids must remain identical.
+// records. Grid modules contribute their native definitions; grid topology,
+// seeds, node descriptions and other grid records must remain identical.
 // No serialization defines this
 // comparison. Collection order and uneditable binding-slot records are checked
 // separately before the covered collections are stripped.
@@ -166,6 +173,19 @@ fn unchanged_remainder(old: &ProjectCandidate, new: &ProjectCandidate) -> bool {
         return false;
     }
     let mut remainder = new.clone();
+    for (before, after) in old.mod_grids.iter().zip(&mut remainder.mod_grids) {
+        // Only module definitions are accounted for by the node census. Leave
+        // their enclosing grid and record metadata in the remainder comparison.
+        for ((old_id, old_module), (new_id, new_module)) in before
+            .module_definitions()
+            .zip(after.module_definitions_mut())
+        {
+            if old_id != new_id {
+                return false;
+            }
+            new_module.clone_from(old_module);
+        }
+    }
     remainder.metadata.name = old.metadata.name.clone();
     remainder.transport = old.transport.clone();
     remainder.allocation = old.allocation.clone();
