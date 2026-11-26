@@ -6262,9 +6262,17 @@ pub fn voice_output(prepared: &PreparedNode, _state: &mut NodeState, io: &mut No
     else {
         return;
     };
-    let source = io.inputs[0];
+    // Dedicated inputs take precedence. A single connected side feeds both channels.
+    let split = match (io.inputs[1], io.inputs[2]) {
+        (InputBuffer::Unpatched, InputBuffer::Unpatched) => None,
+        (side, InputBuffer::Unpatched) | (InputBuffer::Unpatched, side) => Some([side, side]),
+        (l, r) => Some([l, r]),
+    };
     for index in 0..io.out.len() {
-        let input = stage_input(source, io.out, index);
+        let input = match split {
+            Some(sides) => stage_input(sides[index % 2], io.out, index / 2),
+            None => stage_input(io.inputs[0], io.out, index),
+        };
         let gain = if index % 2 == 0 { *left } else { *right };
         let value = if *muted { 0.0 } else { input * gain };
         let result = match limiting {

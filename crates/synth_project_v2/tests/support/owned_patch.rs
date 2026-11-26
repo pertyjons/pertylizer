@@ -1691,6 +1691,8 @@ fn lower_graph_ir(
                 "in",
                 SignalDomain::Audio,
             ) => PortId::new(0),
+            (NodeDefinition::StereoOutput(_), "in_l", SignalDomain::Audio) => PortId::new(1),
+            (NodeDefinition::StereoOutput(_), "in_r", SignalDomain::Audio) => PortId::new(2),
             (NodeDefinition::RingMod(_), "freq_cv", SignalDomain::Control) => PortId::new(1),
             (NodeDefinition::VectorMixer(_), "in_a", SignalDomain::Audio) => PortId::new(0),
             (NodeDefinition::VectorMixer(_), "in_b", SignalDomain::Audio) => PortId::new(1),

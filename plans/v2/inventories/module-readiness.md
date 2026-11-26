@@ -182,7 +182,7 @@ output. Keep source files unchanged.
 | Next | `corpus/v2-reference/projects/instrument-inserts.ptz` | Ordered channel effects and audible parameter edits | The converted channel owns both effects. Reversing their order changes RMS, and separate dyad controls establish shared processing for each effect. |
 | Gap control | `corpus/v2-reference/projects/sends-returns-master.ptz` | Mixer, sends/returns and master processing | The inspected host refuses nonempty return buses before effect mapping (owned_patch.rs, whole-project admission). Reverb is on a return chain and also lacks a mapping. Return routing/admission and the effect are separate gaps. These are identified blockers, not an exhaustive readiness proof. |
 | Gap control | `corpus/v2-reference/projects/yams-control.ptz` and `yams-audio-script.ptz` in the same directory | Script editing, diagnostics, compilation and audible state | Core script kernels exist; canonical owned-patch integration is not established by that fact. |
-| Negative control | `corpus/v2-reference/projects/keyboard-panner-stereo.ptz` | Visible unsupported-module handling | KeyboardPanner is outside the catalogue. Conversion success must not be presented as equivalent sound. |
+| Stereo routing | `corpus/v2-reference/projects/keyboard-panner-stereo.ptz` | Pitch-dependent left/right balance | The native offline host renders the converted project through both authored stereo output inputs. The low, center and high notes match the reference channel balances. |
 | Census control | `assets/examples/projects/all-modules-reference.ptz` | Broad module-browser/import diagnostic coverage | A catalogue fixture, not a playable acceptance target; contains 71 of 75 current types. SidOscillator, SignalMonitor, SpatialPanner and TransientShaper are absent. |
 
 The single-instrument offline host maps polyphonic Oldest to Core's oldest
@@ -192,8 +192,7 @@ for those states. The test varies overlapping releases to identify the victim.
 Instrument detune has no effect during polyphonic allocation. Instrument pan
 spread retains its existing zero-only admission in this subset.
 
-The complete per-project type counts and out-of-catalogue types are retained in
-the snapshot. Do not replace the full 28-project conversion corpus with this
+The November 12 snapshot records the per-project counts and catalogue gaps as of that date. Do not replace the full 28-project conversion corpus with this
 smaller interactive selection. The [four-project offline comparison](../../../corpus/v2-reference/native-comparison.md)
 identifies lane reuse and verifies the ceiling and repeatable victim order on the held-note overlap control;
 the transition envelope exceeds the follow-up's proposed 1 dB screen.

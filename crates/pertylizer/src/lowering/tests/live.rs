@@ -211,11 +211,11 @@ fn the_qualified_gate_opens_and_a_refused_project_still_cannot_play() {
         Err(SongPlaybackError::CapacityUnqualified)
     ));
     assert!(matches!(
-        prepare_song(lowered("keyboard-panner-stereo"), profile()),
+        prepare_song(lowered("shared-instrument-tracks"), profile()),
         Err(SongPlaybackError::Refused(_))
     ));
     assert!(matches!(
-        prepare_unqualified(lowered("keyboard-panner-stereo"), profile()),
+        prepare_unqualified(lowered("shared-instrument-tracks"), profile()),
         Err(SongPlaybackError::Refused(_))
     ));
 }

@@ -1004,12 +1004,12 @@ fn a_saved_script_is_reported() {
     );
 }
 
-/// A choice stored as its numeric index is refused, not treated as absent.
+/// A numeric waveform is refused. Keyboard-panner polarity has its own numeric mapping.
 ///
 /// V1's own descriptor path decodes a numeric waveform, so defaulting here would turn a
 /// saved sawtooth into a sine and render it — the reinterpretation `AGENTS.md` forbids.
 #[test]
-fn a_choice_stored_as_a_number_is_refused_rather_than_defaulted() {
+fn a_numeric_oscillator_waveform_is_refused_rather_than_defaulted() {
     let (mut modules, connections) = corpus_patch("sine");
     for m in &mut modules {
         if m.module_type == ModuleType::Oscillator {
@@ -2762,7 +2762,7 @@ fn a_refused_lowering_does_not_fall_through_to_the_render() {
 /// The fourth arrived with EVD-0021 (`P08-S004`): the corpus insert case's catch-up addresses
 /// exceeded the first provisional session share and fit the reselected one.
 #[test]
-fn exactly_four_saved_projects_in_the_repository_lower_to_a_plan() {
+fn eligible_saved_projects_in_the_repository_lower_to_a_plan() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
 
     let mut eligible: Vec<String> = Vec::new();
@@ -2848,13 +2848,14 @@ fn exactly_four_saved_projects_in_the_repository_lower_to_a_plan() {
         eligible,
         vec![
             "instrument-inserts".to_owned(),
+            "keyboard-panner-stereo".to_owned(),
             "mod-matrix".to_owned(),
             "subtractive-voice".to_owned(),
             "tempo-map-arrangement".to_owned()
         ],
         "P04-R002 recorded two eligible saved projects where the gate asked three, P07-S003 \
          made the corpus's Mod Matrix case the third, and EVD-0021's session share admitted \
-         the insert case as the fourth; this is the measurement behind that number. A change \
+         the insert case as the fourth. Split stereo output admits the keyboard panner as the fifth. A change \
          here is a change to that record."
     );
 }

@@ -230,11 +230,10 @@ fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publica
     }
 }
 #[test]
-fn saved_native_control_and_alternate_audio_ports_do_not_silently_disappear() {
+fn unsupported_phase_outlet_and_filter_control_inlet_are_refused() {
     for (index, side, port, field) in [
         (0, "from", "phase", "source port"),
         (0, "to", "cutoff_cv", "target port/domain"),
-        (3, "to", "in_l", "target port/domain"),
     ] {
         let mut source = source();
         source.connections[index][side][1] = json!(port);

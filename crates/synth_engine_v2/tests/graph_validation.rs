@@ -805,6 +805,26 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
             }
             continue;
         }
+        if matches!(kind, IrNodeKind::VoiceOutput { .. }) {
+            use ChannelLayout::{Mono, Stereo};
+            use PortDirection::{Input, Output};
+            for stream in [Mono, Stereo] {
+                let ports: Vec<_> = synth_engine_v2::node::ports(kind, stream)
+                    .iter()
+                    .map(|port| (port.direction(), port.id(), port.layout()))
+                    .collect();
+                assert_eq!(
+                    ports,
+                    [
+                        (Input, PortId::FIRST, Stereo),
+                        (Input, PortId::new(1), Mono),
+                        (Input, PortId::new(2), Mono),
+                        (Output, PortId::FIRST, Stereo),
+                    ]
+                );
+            }
+            continue;
+        }
         let admitted = if matches!(
             kind,
             IrNodeKind::Channel { .. }
@@ -843,7 +863,6 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::Delay { .. }
                 | IrNodeKind::Compressor { .. }
                 | IrNodeKind::FeedbackDelay
-                | IrNodeKind::VoiceOutput { .. }
                 | IrNodeKind::StereoMonitor
                 | IrNodeKind::StereoVelocityScaler { .. }
         ) {

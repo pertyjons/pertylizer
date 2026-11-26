@@ -51,8 +51,9 @@ The user chose:
 
 ## Evidence
 
-- `exactly_four_saved_projects_in_the_repository_lower_to_a_plan` names the four eligible
-  projects; the Phase 8 corpus record names the refusals of the rest.
+- The saved-project survey found four eligible projects at the time of this decision.
+  The Phase 8 corpus record names the refusals. The current survey runs as
+  `eligible_saved_projects_in_the_repository_lower_to_a_plan`.
 - [EVD-0024](../evidence/phase-09/EVD-0024-live-capacity-qualification.md) concludes that the
   provisional partition is not qualified for production live use.
 - `crates/synth_engine_v2/tests/crate_boundary.rs` holds the dependency confinement.

@@ -859,6 +859,112 @@ pub(super) fn rms(samples: &[f32]) -> f64 {
         .sqrt()
 }
 
+#[test]
+fn keyboard_panner_cables_preserve_stereo_through_application_lowering() {
+    let project = corpus_project("keyboard-panner-stereo");
+    let audio = |project: &crate::project::ProjectFile| {
+        let result = render_project(project, &project.song, 0, OutputPolicy::Parity);
+        assert!(!result.samples.is_empty(), "{:?}", result.diagnostics);
+        result.samples
+    };
+    let original = audio(&project);
+    // The application test profile runs at 48 kHz. Measure each note's sustain.
+    for (start, expected) in [(4800, 4.60), (28800, 0.0), (52800, -4.60)] {
+        let mut energy = [0.0_f64; 2];
+        for [l, r] in &original.as_chunks::<2>().0[start..start + 9600] {
+            energy[0] += f64::from(*l).powi(2);
+            energy[1] += f64::from(*r).powi(2);
+        }
+        let balance = 10.0 * (energy[0] / energy[1]).log10();
+        assert!((balance - expected).abs() < 0.01, "{balance} dB");
+    }
+    for (left, right, common, channels) in [
+        (Some("in_r"), Some("in_l"), false, [1, 0]),
+        (Some("in_l"), None, false, [0, 0]),
+        (None, Some("in_r"), false, [1, 1]),
+        (Some("in_l"), Some("in_r"), true, [0, 1]),
+    ] {
+        let mut modified = project.clone();
+        let wires = &mut modified.instruments[0].patch.connections;
+        wires.retain_mut(|wire| {
+            let port = match wire.to.1.as_str() {
+                "in_l" => left,
+                "in_r" => right,
+                _ => return true,
+            };
+            if let Some(port) = port {
+                wire.to.1 = port.to_owned();
+            }
+            port.is_some()
+        });
+        if common {
+            wires.push(crate::patch::ConnectionState {
+                from: ("amp-1".to_owned(), "out".to_owned()),
+                to: ("out-1".to_owned(), "in".to_owned()),
+            });
+        }
+        let samples = audio(&modified);
+        assert_eq!(samples.len(), original.len());
+        for (expected, actual) in original
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(samples.as_chunks::<2>().0)
+        {
+            assert_eq!(*actual, [expected[channels[0]], expected[channels[1]]]);
+        }
+    }
+    let mut invalid = project;
+    let side = invalid.instruments[0]
+        .patch
+        .connections
+        .iter_mut()
+        .find(|wire| wire.to.1 == "in_l")
+        .unwrap();
+    side.to.1 = "in_left".to_owned();
+    let refused = render_project(&invalid, &invalid.song, 0, OutputPolicy::Parity);
+    assert!(refused.samples.is_empty());
+    assert!(
+        refused
+            .diagnostics
+            .iter()
+            .any(|d| d.severity() == Severity::Refused
+                && matches!(d.reason(), LoweringReason::UnknownPort { port } if port == "in_left"))
+    );
+}
+
+#[test]
+fn keyboard_panner_accepts_exact_polarity_indices_and_names_invalid_values() {
+    let project = corpus_project("keyboard-panner-stereo");
+    let render = |value| {
+        let mut saved = project.clone();
+        let panner = saved.instruments[0]
+            .patch
+            .modules
+            .iter_mut()
+            .find(|m| m.module_type == ModuleType::KeyboardPanner)
+            .unwrap();
+        panner.parameters.insert("invert".to_owned(), value);
+        render_project(&saved, &saved.song, 0, OutputPolicy::Parity)
+    };
+    for (index, name) in [(0, "normal"), (1, "inverted")] {
+        let named = render(ParamValue::Choice(name.to_owned())).samples;
+        assert!(!named.is_empty());
+        assert_eq!(render(ParamValue::Int(index)).samples, named);
+        assert_eq!(render(ParamValue::Float(index as f32)).samples, named);
+    }
+    for invalid in [
+        ParamValue::Int(2),
+        ParamValue::Float(0.5),
+        ParamValue::Bool(true),
+    ] {
+        let result = render(invalid);
+        assert!(result.samples.is_empty());
+        assert!(result.diagnostics.iter().any(|d| d.severity() == Severity::Refused &&
+            matches!(d.subject(), ProjectSubject::Parameter { parameter, .. } if parameter == "invert")));
+    }
+}
+
 /// The corpus's insert chain lowers and renders, under the roomier event partition and,
 /// since EVD-0021 reselected the session share (`P08-S004`), under the engine's default
 /// profile too: its catch-up addresses number 29, which the first provisional share of 24

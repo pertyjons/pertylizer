@@ -347,12 +347,34 @@ def expected_frame(changes, tick):
     return round(RATE * seconds)
 
 
+def keyboard_balance(root):
+    result = {}
+    for arm in ARMS:
+        reference = base.load_pcm(root / "keyboard-panner-stereo" / f"{arm}.wav")
+        assert len(reference) == 110250 * 2
+        balances = []
+        for start, expected in [(4410, 4.60), (26460, 0), (48510, -4.60)]:
+            window = reference[2 * start : 2 * (start + 8820)]
+            left, right = [base.rms(window[i::2]) for i in (0, 1)]
+            balance = 20 * math.log10(left / right)
+            assert abs(balance - expected) < 0.01, (arm, start, balance)
+            balances.append(balance)
+        for label, channels in [("swapped", (1, 0)), ("left", (0, 0)),
+                                ("right", (1, 1)), ("common", (0, 1))]:
+            samples = base.load_pcm(root / f"keyboard-{label}" / f"{arm}.wav")
+            for channel, source in enumerate(channels):
+                assert samples[channel::2] == reference[source::2], (arm, label, channel)
+        result[arm] = balances
+    return result
+
+
 def analyze(root, old, provenance):
     baseline = base.read(old / "measurements.json")
     result = {
         "spectral": spectral(root, old, baseline),
         "poly": poly(root, old, baseline),
         "modulation": modulation(root),
+        "keyboard_balance_db": keyboard_balance(root),
     }
     fx = {}
     for label in (base.FX, "dry-inserts"):

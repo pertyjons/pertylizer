@@ -109,6 +109,20 @@ def variants(project, name):
         yield "final-dry", copy.deepcopy(dry)
         dry["song"]["patterns"][0]["notes"][0]["duration"] += 240
         yield "final-dry-held", dry
+    elif name == "keyboard-panner-stereo":
+        yield name, project
+        for label in ("swapped", "left", "right", "common"):
+            candidate = copy.deepcopy(project)
+            wires = candidate["instruments"][0]["patch"]["connections"]
+            left, right = (next(w for w in wires if w["to"] == ["out-1", port])
+                           for port in ("in_l", "in_r"))
+            if label == "swapped":
+                left["to"], right["to"] = right["to"], left["to"]
+            elif label == "common":
+                wires.append({"from": ["amp-1", "out"], "to": ["out-1", "in"]})
+            else:
+                wires.remove(right if label == "left" else left)
+            yield f"keyboard-{label}", candidate
     elif name == SHARED:
         yield name, project
         fx = base.read(base.CORPUS / "projects" / f"{base.FX}.ptz")

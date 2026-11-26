@@ -102,7 +102,13 @@ fn phase8_corpus_inputs_render_deterministically_or_refuse_with_named_diagnostic
     }
     assert_eq!(
         rendered_cases,
-        ["CORPUS-0001", "CORPUS-0003", "CORPUS-0005", "CORPUS-0009"]
+        [
+            "CORPUS-0001",
+            "CORPUS-0003",
+            "CORPUS-0005",
+            "CORPUS-0006",
+            "CORPUS-0009"
+        ]
     );
 }
 

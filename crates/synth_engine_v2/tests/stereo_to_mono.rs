@@ -1,4 +1,4 @@
-//! Explicit terminal folding: frame/channel arithmetic, admission and host partitions.
+//! Stereo terminal routing and folding: frame/channel arithmetic, admission and host partitions.
 mod common;
 
 use synth_engine_v2::{
@@ -37,6 +37,49 @@ fn kernel(source: &[f32], out: &mut [f32]) -> allocation_counter::AllocationInfo
         scripts: synth_engine_v2::script::ScriptResources::default(),
     };
     allocation_counter::measure(|| kernels::STEREO_TO_MONO.run(&prepared, &mut state, &mut io))
+}
+
+#[test]
+fn voice_output_prefers_mono_sides_and_duplicates_a_single_side() {
+    use InputBuffer::{Patched, Unpatched};
+    let prepared = PreparedNode::VoiceOutput {
+        left: 1.0,
+        right: 1.0,
+        threshold: 1.0,
+        muted: false,
+        limiting: synth_engine_v2::output::OutputLimiting::Unbounded,
+    };
+    let common = [5., 6., 7., 8.];
+    let left = Patched(&[1., 2.]);
+    let right = Patched(&[3., 4.]);
+    for (side_l, side_r, expected) in [
+        (Unpatched, Unpatched, common),
+        (left, Unpatched, [1., 1., 2., 2.]),
+        (Unpatched, right, [3., 3., 4., 4.]),
+        (left, right, [1., 3., 2., 4.]),
+        (right, left, [3., 1., 4., 2.]),
+    ] {
+        let mut inputs = [Unpatched; MAX_INPUTS];
+        inputs[..3].copy_from_slice(&[Patched(&common), side_l, side_r]);
+        let mut out = [0.; 4];
+        let mut state = NodeState::initial(&prepared);
+        let mut io = NodeIo {
+            assignments: Default::default(),
+            auxiliary: [None, None],
+            sampler_maps: Default::default(),
+            out: &mut out,
+            channels: ChannelLayout::Stereo,
+            inputs,
+            timeline: QuantumTimeline::linear(None),
+            controls: &[],
+            ramps: &[],
+            history: &mut [],
+            samples: &[],
+            scripts: Default::default(),
+        };
+        kernels::VOICE_OUTPUT.run(&prepared, &mut state, &mut io);
+        assert_eq!(out, expected);
+    }
 }
 
 #[test]

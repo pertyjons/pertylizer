@@ -320,7 +320,7 @@ pub(super) struct InstrumentLowering {
 /// note is scaled by V1's `(1 − s) + s × v` there as V1 scales it at the voice's output.
 /// `None` lowers the patch as it is, for a caller that lowers no instrument. `channel` is
 /// the instrument's strip; `Some` places a [`IrNodeKind::Channel`] after the velocity stage,
-/// so the cable into the terminating node enters the scaler, the scaler feeds the channel
+/// so the terminating node feeds the scaler, the scaler feeds the channel
 /// and the channel feeds the output. `None` leaves the output fed directly, which is what a
 /// caller lowering a bare patch gets and what every render before `P08-S001` rendered.
 ///
@@ -651,9 +651,6 @@ pub(super) fn lower_instrument_into(
 
     let mut refused = false;
     let mut edges: Vec<(NodeId, NodeId, ConnectionState)> = Vec::new();
-    // The cable into the output module's source, which is what the strip reads where no
-    // stage precedes it, and so what its sends read (`SOUND-INV-034`).
-    let mut terminating: Option<(NodeId, PortId)> = None;
     // An address two nodes claim is an inconsistency between two lowerings — a Mod Grid
     // node read by two instruments under two kinds, say — refused by name rather than
     // overwritten.
@@ -680,7 +677,7 @@ pub(super) fn lower_instrument_into(
         }
     };
 
-    // The output module's address, so the cable into it can be routed through the stages.
+    // The saved output module is the first stage in the voice signal chain.
     let output_node = outputs
         .first()
         .and_then(|module| module.id.parse::<ModuleId>().ok())
@@ -752,9 +749,8 @@ pub(super) fn lower_instrument_into(
     // The strip, the clipper and the sends share the channel's tagged scope, which is how a
     // send says whose send it is (`SOUND-INV-034`).
     let channel_scope = ExecutionScope::Channel(slot.channel_tag());
-    // What the strip reads: the stage before it, once the chain is known, else the cable
-    // into the output module, recorded where that cable is routed below.
-    let strip_reads_stage = stages.channel.map(|_| chain.last().copied());
+    // Sends tap the same stereo signal as the channel, after the voice output and inserts.
+    let strip_source = chain.last().copied();
     if let Some(channel) = stages.channel {
         let id = slot.channel();
         if !place(
@@ -816,10 +812,6 @@ pub(super) fn lower_instrument_into(
         }
         Sink::Node(node) => Some(node),
     };
-    // The stage the cable into the output module enters instead: the first inserted stage,
-    // else the end itself.
-    let into_output = chain.first().copied().or(end);
-
     // V1 applies exactly one Mod Matrix per voice: `Voice::from_graph` asks its `BTreeMap`
     // for the first module of the type, which is the lowest identity, and any other matrix
     // in the patch is stored and never walked. The same one is chosen here, by the same
@@ -968,15 +960,6 @@ pub(super) fn lower_instrument_into(
             &mut diagnostics,
         ) {
             Some((from, to, domain)) => {
-                // ADR-0059: the cable into the output enters the first inserted stage
-                // instead, and the stages feed each other and the end below.
-                let to = match into_output {
-                    Some(stage) if Some(to.0) == output_node => {
-                        terminating = Some(from);
-                        (stage, PortId::FIRST)
-                    }
-                    _ => to,
-                };
                 edges.push((from.0, to.0, connection.clone()));
                 graph.connect(from, to, domain);
             }
@@ -998,13 +981,9 @@ pub(super) fn lower_instrument_into(
     // else the terminating module's own output port — and enters its bus's entry. A
     // post-fader send carries the strip's fader, pan and mute beside its level, forming V1's
     // gain in V1's order (`SOUND-INV-034`); a pre-fader send carries the level and the mute.
-    if let (Some(strip_reads), Some(channel)) = (strip_reads_stage, stages.channel) {
-        let source = match strip_reads {
-            Some(stage) => Some((stage, PortId::FIRST)),
-            None => terminating,
-        };
+    if let Some(channel) = stages.channel {
         for (k, send) in stages.sends.iter().enumerate() {
-            let Some(source) = source else {
+            let Some(source) = strip_source else {
                 diagnostics.push(LoweringDiagnostic::refused(
                     ProjectSubject::Instrument {
                         instrument,
@@ -1038,7 +1017,11 @@ pub(super) fn lower_instrument_into(
             if !place(graph, id, kind, channel_scope, &mut diagnostics) {
                 refused = true;
             }
-            graph.connect(source, (id, PortId::FIRST), SignalDomain::Audio);
+            graph.connect(
+                (source, PortId::FIRST),
+                (id, PortId::FIRST),
+                SignalDomain::Audio,
+            );
             graph.connect(
                 (id, PortId::FIRST),
                 (send.entry, PortId::FIRST),
@@ -3276,23 +3259,30 @@ fn lower_module(
             ) {
                 return None;
             }
-            let key = choice_or_declared_default(
-                module,
-                &declarations,
-                "invert",
-                &parameter,
-                diagnostics,
-            )?;
-            let Some(invert) = (match key.as_str() {
-                "normal" => Some(synth_core::Polarity::Normal),
-                "inverted" => Some(synth_core::Polarity::Inverted),
-                _ => None,
-            }) else {
-                diagnostics.push(LoweringDiagnostic::refused(
-                    parameter("invert"),
-                    LoweringReason::UnsupportedParameterValue { value: key },
-                ));
-                return None;
+            // The saved panner accepts the two exact polarity indices as well as named choices.
+            let invert = match module.parameters.get("invert") {
+                Some(ParamValue::Float(0.0) | ParamValue::Int(0)) => synth_core::Polarity::Normal,
+                Some(ParamValue::Float(1.0) | ParamValue::Int(1)) => synth_core::Polarity::Inverted,
+                _ => {
+                    let key = choice_or_declared_default(
+                        module,
+                        &declarations,
+                        "invert",
+                        &parameter,
+                        diagnostics,
+                    )?;
+                    match key.as_str() {
+                        "normal" => synth_core::Polarity::Normal,
+                        "inverted" => synth_core::Polarity::Inverted,
+                        _ => {
+                            diagnostics.push(LoweringDiagnostic::refused(
+                                parameter("invert"),
+                                LoweringReason::UnsupportedParameterValue { value: key },
+                            ));
+                            return None;
+                        }
+                    }
+                }
             };
             (
                 IrNodeKind::KeyboardPanner {
@@ -4712,6 +4702,8 @@ fn destination_port(module_type: ModuleType, name: &str) -> Option<(PortId, Sign
             | ModuleType::StereoOutput,
             "in",
         ) => Some((PortId::new(0), SignalDomain::Audio)),
+        (ModuleType::StereoOutput, "in_l") => Some((PortId::new(1), SignalDomain::Audio)),
+        (ModuleType::StereoOutput, "in_r") => Some((PortId::new(2), SignalDomain::Audio)),
         (ModuleType::RingMod, "freq_cv") => Some((PortId::new(1), SignalDomain::Control)),
         (ModuleType::VectorMixer, "in_a") => Some((PortId::new(0), SignalDomain::Audio)),
         (ModuleType::VectorMixer, "in_b") => Some((PortId::new(1), SignalDomain::Audio)),

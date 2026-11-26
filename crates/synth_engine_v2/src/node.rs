@@ -7350,7 +7350,22 @@ pub(crate) static VOICE_OUTPUT: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::VoiceOutput,
     name: "voice_output",
     kernel: kernels::VOICE_OUTPUT,
-    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    ports: &[
+        STEREO_AUDIO_IN,
+        PortSpec::new(
+            crate::ir::PortId::new(1),
+            PortDirection::Input,
+            SignalDomain::Audio,
+            ChannelLayout::Mono,
+        ),
+        PortSpec::new(
+            crate::ir::PortId::new(2),
+            PortDirection::Input,
+            SignalDomain::Audio,
+            ChannelLayout::Mono,
+        ),
+        STEREO_AUDIO_OUT,
+    ],
     controls: &[],
     in_place_safe: true,
     note_control: None,

@@ -398,7 +398,7 @@ fn an_edit_while_playing_applies_once_paused() {
 #[test]
 fn v2_mode_refuses_an_unlowerable_project_a_mono_device_and_an_unknown_stream() {
     let (mut control, mut processor, _) = switch();
-    assert!(!control.enable(&corpus_project("keyboard-panner-stereo")));
+    assert!(!control.enable(&corpus_project("shared-instrument-tracks")));
     assert!(!control.is_active());
     assert!(control.take_notices().iter().any(|n| n.contains("refused")));
     assert!(callback(&mut processor).iter().all(|s| *s == V1_LEVEL));
@@ -582,7 +582,7 @@ fn play_waits_for_an_edit_it_cannot_install_yet() {
 #[test]
 fn a_refused_edit_never_plays_the_old_session() {
     let project = corpus_project("subtractive-voice");
-    let refused = corpus_project("keyboard-panner-stereo");
+    let refused = corpus_project("shared-instrument-tracks");
     let (mut control, mut processor, _) = switch();
     assert!(control.enable(&project));
     while control.can_switch() {
@@ -618,7 +618,7 @@ fn a_refused_edit_never_plays_the_old_session() {
 #[test]
 fn a_refused_edit_at_stop_silences_a_playing_session() {
     let project = corpus_project("subtractive-voice");
-    let refused = corpus_project("keyboard-panner-stereo");
+    let refused = corpus_project("shared-instrument-tracks");
     let (mut control, mut processor, _) = switch();
     assert!(control.enable(&project));
     while control.can_switch() {
@@ -674,7 +674,7 @@ fn installs_queued_before_a_stop_stay_silent() {
 #[test]
 fn nothing_but_leaving_lifts_a_refusal() {
     let project = corpus_project("subtractive-voice");
-    let refused = corpus_project("keyboard-panner-stereo");
+    let refused = corpus_project("shared-instrument-tracks");
     let (mut control, mut processor, _) = switch();
     assert!(control.enable(&project));
     control.play(|| project.clone());

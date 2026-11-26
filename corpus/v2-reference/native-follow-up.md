@@ -229,3 +229,19 @@ Subtracting both wet solos from the wet pair leaves −8.83 dBFS. V1 resolves
 the voice's track, applies its static gain, sums the voices, then processes
 the instrument effects. These nonlinear controls distinguish that ordering
 from separate wet solos and a fader after the common insert.
+
+## Keyboard-panned stereo voice
+
+The unmodified CORPUS-0006 project renders 110250 stereo frames at 44100 Hz
+in each engine. In the 100–300 ms sustain window after each note starts,
+left/right energy ratios are +4.598 dB (MIDI 36), 0.000 dB (60) and
+−4.598 dB (84) in both renders. The native regression test
+`keyboard_panner_routes_each_note_to_the_authored_stereo_inputs` checks these
+windows after full project conversion.
+
+Swapping the two destination cables swaps every output sample in each engine.
+Connecting only the left or only the right input copies that side to both
+channels. With both sides present, adding a third cable from the amplifier to
+the common input leaves the output identical to the original in each engine. The follow-up driver checks
+all four cable variants sample by sample and records the measured ratios under
+`keyboard_balance_db` in `measurements.json`.

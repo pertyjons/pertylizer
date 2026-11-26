@@ -291,6 +291,90 @@ fn write_schedule(dir: &Path, program: &owned_patch::NativeProgram) {
     .unwrap();
 }
 
+fn keyboard_panner_audio(project: &serde_json::Value) -> Vec<f32> {
+    let converted = subtractive::convert_corpus_source(
+        &serde_json::to_vec(project).unwrap(),
+        synth_project_v2::conversion::source::SourcePayloadBytes::new(8192),
+    );
+    let mut candidate = converted.document().candidate();
+    candidate.seed = Some(ProjectSeed::new(42));
+    let snapshot = capture(candidate, converted.assets().clone());
+    let placement = snapshot.document().data().placements[0].id();
+    let request = PlacementSourceRequest::new(
+        placement,
+        PlacementPass::new(0),
+        TransportPass::new(0),
+        SongTick::new(3840),
+    );
+    let program = owned_patch::compile(
+        &snapshot,
+        &[request],
+        profile(),
+        limits(),
+        MixPolicy::V1Saturation,
+    )
+    .unwrap();
+    render(&program, 57330 + QUANTUM_FRAMES as usize)
+}
+
+#[test]
+fn keyboard_panner_routes_each_note_to_the_authored_stereo_inputs() {
+    let original: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../corpus/v2-reference/projects/keyboard-panner-stereo.ptz"
+    ))
+    .unwrap();
+    let pcm = keyboard_panner_audio(&original);
+    for (left_port, right_port, common, channels) in [
+        (Some("in_r"), Some("in_l"), false, [1, 0]),
+        (Some("in_l"), None, false, [0, 0]),
+        (None, Some("in_r"), false, [1, 1]),
+        (Some("in_l"), Some("in_r"), true, [0, 1]),
+    ] {
+        let mut project = original.clone();
+        let wires = project["instruments"][0]["patch"]["connections"]
+            .as_array_mut()
+            .unwrap();
+        wires.retain_mut(|wire| {
+            let port = match wire["to"][1].as_str() {
+                Some("in_l") => left_port,
+                Some("in_r") => right_port,
+                _ => return true,
+            };
+            if let Some(port) = port {
+                wire["to"][1] = json!(port);
+            }
+            port.is_some()
+        });
+        if common {
+            wires.push(json!({"from":["amp-1","out"],"to":["out-1","in"]}));
+        }
+        let samples = keyboard_panner_audio(&project);
+        assert_eq!(samples.len(), pcm.len());
+        for (actual, reference) in samples
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .zip(pcm.as_chunks::<2>().0)
+        {
+            assert_eq!(*actual, [reference[channels[0]], reference[channels[1]]]);
+        }
+    }
+    // Measure sustain only, 100–300 ms after each of the three attacks.
+    for (start, expected_db) in [(4410, 4.60), (26460, 0.0), (48510, -4.60)] {
+        let mut energy = [0.0_f64; 2];
+        for frame in pcm[start * 2..(start + 8820) * 2].as_chunks::<2>().0 {
+            for channel in 0..2 {
+                energy[channel] += f64::from(frame[channel]).powi(2);
+            }
+        }
+        let balance = 10.0 * (energy[0] / energy[1]).log10();
+        assert!(
+            (balance - expected_db).abs() < 0.01,
+            "frame {start}: {balance} dB"
+        );
+    }
+}
+
 #[test]
 fn incomplete_legacy_insert_order_reports_the_appended_native_node() {
     let original =

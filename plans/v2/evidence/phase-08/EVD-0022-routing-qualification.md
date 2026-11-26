@@ -14,6 +14,12 @@
 | Related | P08-S008, REV-P08, ADR-0028, ADR-0033, LOWER-INV-003 |
 | Artifacts | `EVD-0022-corpus.jsonl`, `EVD-0022-native-digests.txt`, `EVD-0022-SHA256SUMS` |
 
+The retained artifacts describe the September 10 source revision. On November 26,
+2026, split stereo voice output made CORPUS-0006 playable. The updated corpus
+regression includes the keyboard panner among the
+rendered cases. The September counts below apply to the recorded run.
+[Keyboard panner measurements](../../../../corpus/v2-reference/native-follow-up.md#keyboard-panned-stereo-voice)
+
 ## Question and falsifier
 
 Does every pinned corpus input receive a deterministic bounded V2 render or a
