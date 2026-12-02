@@ -1,9 +1,13 @@
 //! A mixer's input levels and master as a row of faders.
+use super::native::Typed;
 use super::{Commit, Fields, Slot};
 use pert_ui::component::*;
 use pert_ui::parameter::NormalizedValue;
 use std::cell::Cell;
+use synth_core::Gain;
 use synth_project_v2::authoring::revision::ExpectedRevision;
+use synth_project_v2::native::SignedAmplitude;
+use synth_project_v2::values::LinearGain;
 
 pub(super) const HELP: &str = "Drag a fader up or down. The mark is unity gain and the line \
 below it silence; an input below the line is inverted.";
@@ -15,10 +19,45 @@ const THUMB: [f32; 2] = [22.0, 8.0];
 /// The narrowest a fader's column may be, so readouts stay apart.
 const COLUMN: f32 = 44.0;
 
+/// An input level may be negative, which inverts it; master may not.
+enum Level {
+    Input(Typed<SignedAmplitude>),
+    Master(Typed<LinearGain>),
+}
+
+impl Level {
+    fn slot(&self) -> &Slot<f32> {
+        match self {
+            Self::Input(field) => &field.slot,
+            Self::Master(field) => &field.slot,
+        }
+    }
+    fn read(&self, cx: &mut UpdateContext) -> Result<Gain, RuntimeError> {
+        Ok(match self {
+            Self::Input(field) => field.read(cx)?.as_gain(),
+            Self::Master(field) => field.read(cx)?.as_gain(),
+        })
+    }
+    /// A position on the fader as a level its field admits.
+    fn value(&self, raw: f32) -> Result<Gain, RuntimeError> {
+        Ok(match self {
+            Self::Input(field) => field.value(raw)?.as_gain(),
+            Self::Master(field) => field.value(raw)?.as_gain(),
+        })
+    }
+    fn write(&self, gain: Gain) -> Result<(String, String), RuntimeError> {
+        match self {
+            Self::Input(field) => field.write(field.value(gain.as_f32())?),
+            Self::Master(field) => field.write(field.value(gain.as_f32())?),
+        }
+    }
+}
+
 struct Fader {
-    slot: Slot<f32>,
+    level: Level,
     label: String,
-    value: f32,
+    /// None until the first update has read the field.
+    value: Option<Gain>,
 }
 
 struct Drag {
@@ -26,8 +65,8 @@ struct Drag {
     start: f32,
     origin: NormalizedValue,
     /// The value at the press; a release that has not left it writes nothing.
-    before: f32,
-    current: f32,
+    before: Gain,
+    current: Gain,
     revision: ExpectedRevision,
 }
 
@@ -45,16 +84,16 @@ impl Faders {
         let mut faders: Vec<Fader> = (0..8)
             .map_while(|index| {
                 Some(Fader {
-                    slot: fields.number(&format!("input_levels/{index}"))?,
+                    level: Level::Input(fields.typed(&format!("input_levels/{index}"))?),
                     label: (index + 1).to_string(),
-                    value: 0.0,
+                    value: None,
                 })
             })
             .collect();
         faders.push(Fader {
-            slot: fields.number("master")?,
+            level: Level::Master(fields.typed("master")?),
             label: "Master".into(),
-            value: 0.0,
+            value: None,
         });
         (faders.len() > 1).then_some(Self {
             faders,
@@ -78,17 +117,17 @@ impl Faders {
         (0..self.faders.len()).find(|index| at.x() < column * (*index as f32 + 1.0))
     }
 
-    fn shown(&self, index: usize) -> f32 {
+    fn shown(&self, index: usize) -> Option<Gain> {
         match &self.drag {
-            Some(drag) if drag.index == index => drag.current,
-            _ => self.faders.get(index).map_or(0.0, |fader| fader.value),
+            Some(drag) if drag.index == index => Some(drag.current),
+            _ => self.faders.get(index).and_then(|fader| fader.value),
         }
     }
 
     /// Where a value sits on the track, from the top of the frame.
-    fn height(&self, index: usize, value: f32) -> Result<f32, RuntimeError> {
-        let spec = self.faders[index].slot.bound.parameter.spec()?;
-        let position = spec.normalize(&value).map_or(0.5, |p| p.get());
+    fn height(&self, index: usize, value: Gain) -> Result<f32, RuntimeError> {
+        let spec = self.faders[index].level.slot().bound.parameter.spec()?;
+        let position = spec.normalize(&value.as_f32()).map_or(0.5, |p| p.get());
         Ok(TOP + TRACK * (1.0 - position))
     }
 }
@@ -100,7 +139,7 @@ impl Component for Faders {
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         for fader in &mut self.faders {
-            fader.value = fader.slot.read(cx)?;
+            fader.value = Some(fader.level.read(cx)?);
         }
         Ok(())
     }
@@ -138,13 +177,17 @@ impl Component for Faders {
                 let Some(index) = self.index_at(at) else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let value = self.faders[index].value;
-                let spec = self.faders[index].slot.bound.parameter.spec()?;
+                let Some(value) = self.faders[index].value else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                let spec = self.faders[index].level.slot().bound.parameter.spec()?;
                 cx.capture_pointer()?;
                 self.drag = Some(Drag {
                     index,
                     start: at.y(),
-                    origin: spec.normalize(&value).unwrap_or(NormalizedValue::MIN),
+                    origin: spec
+                        .normalize(&value.as_f32())
+                        .unwrap_or(NormalizedValue::MIN),
                     before: value,
                     current: value,
                     revision: self.commit.revision(),
@@ -152,11 +195,12 @@ impl Component for Faders {
             }
             PointerKind::Move => {
                 if let Some(drag) = &self.drag {
-                    let spec = self.faders[drag.index].slot.bound.parameter.spec()?;
+                    let level = &self.faders[drag.index].level;
+                    let spec = level.slot().bound.parameter.spec()?;
                     let position = drag.origin.get() + (drag.start - at.y()) / TRACK;
                     let position =
                         NormalizedValue::try_from(position.clamp(0.0, 1.0)).unwrap_or(drag.origin);
-                    let current = spec.denormalize(position);
+                    let current = level.value(spec.denormalize(position))?;
                     if let Some(drag) = &mut self.drag {
                         drag.current = current;
                     }
@@ -173,9 +217,9 @@ impl Component for Faders {
                     return Ok(InputOutcome::Ignored);
                 };
                 let fader = &self.faders[drag.index];
-                if drag.current != drag.before {
+                if drag.current.as_f32().to_bits() != drag.before.as_f32().to_bits() {
                     self.commit
-                        .send(vec![fader.slot.write(&drag.current)?], drag.revision)?;
+                        .send(vec![fader.level.write(drag.current)?], drag.revision)?;
                 }
             }
             _ => return Ok(InputOutcome::Ignored),
@@ -197,19 +241,25 @@ impl Component for Faders {
         let muted = painter.color(ColorRole::Muted);
         for index in 0..self.faders.len() {
             let center = column * (index as f32 + 0.5);
-            let value = self.shown(index);
-            let height = |value: f32| self.height(index, value).map_err(DrawError::from);
+            let Some(value) = self.shown(index) else {
+                continue;
+            };
+            let height = |value: Gain| self.height(index, value).map_err(DrawError::from);
             // The track, silence and unity.
             painter.fill_rect(Rect::new(center - 1.5, TOP, 3.0, TRACK)?, outline);
-            let zero = height(0.0)?;
-            let unity = height(1.0)?;
+            let zero = height(Gain::new(0.0))?;
+            let unity = height(Gain::new(1.0))?;
             painter.fill_rect(Rect::new(center - 9.0, zero, 18.0, 1.0)?, muted);
             painter.fill_rect(Rect::new(center - 6.0, unity, 12.0, 2.0)?, muted);
             let level = height(value)?;
             let (from, to) = (level.min(zero), level.max(zero));
             painter.fill_rect(
                 Rect::new(center - 1.5, from, 3.0, (to - from).max(0.0))?,
-                if value < 0.0 { inverted } else { accent },
+                if value.as_f32() < 0.0 {
+                    inverted
+                } else {
+                    accent
+                },
             );
             let active = self.drag.as_ref().map(|drag| drag.index).or(self.hovered) == Some(index);
             painter.draw_shape(
@@ -234,7 +284,7 @@ impl Component for Faders {
                 painter.color(ColorRole::OnSurface),
             )?;
             let readout = painter.text(
-                &format!("{:.0}", value * 100.0),
+                &format!("{:.0}", value.as_f32() * 100.0),
                 Some(column),
                 pert_ui::TextStyle::Caption,
             )?;
@@ -252,7 +302,10 @@ impl Component for Faders {
             .faders
             .iter()
             .enumerate()
-            .map(|(index, fader)| (fader.label.to_lowercase(), self.shown(index).to_string()))
+            .map(|(index, fader)| {
+                let shown = self.shown(index).map(|gain| gain.as_f32().to_string());
+                (fader.label.to_lowercase(), shown.unwrap_or_default())
+            })
             .collect();
         let pairs: Vec<(&str, String)> = values
             .iter()
@@ -260,7 +313,7 @@ impl Component for Faders {
             .collect();
         let thumbs: Vec<Point> = (0..self.faders.len())
             .filter_map(|index| {
-                let y = self.height(index, self.shown(index)).ok()?;
+                let y = self.height(index, self.shown(index)?).ok()?;
                 Point::new(self.column() * (index as f32 + 0.5), y).ok()
             })
             .collect();

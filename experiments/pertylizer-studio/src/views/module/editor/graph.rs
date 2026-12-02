@@ -3,6 +3,7 @@
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use pert_ui::{FillRule, PathBuilder};
+use synth_core::Seconds;
 
 /// Space between the frame and the plotted area.
 pub(super) const INSET: f32 = 10.0;
@@ -112,7 +113,8 @@ pub(super) fn caption(
 }
 
 /// Seconds as a reader expects them: milliseconds below one second.
-pub(super) fn seconds(value: f32) -> String {
+pub(super) fn seconds(value: Seconds) -> String {
+    let value = value.as_f32();
     if value < 1.0 {
         format!("{:.0} ms", value * 1000.0)
     } else {

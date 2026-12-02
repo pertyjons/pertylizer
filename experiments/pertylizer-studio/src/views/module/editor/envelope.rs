@@ -1,9 +1,13 @@
 //! An ADSR envelope drawn as V2 plays it, with its four stages as handles.
-use super::{Commit, Fields, Slot, graph};
+use super::native::{Native, Typed, differs};
+use super::{Commit, Fields, graph};
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use std::cell::Cell;
+use synth_core::Seconds;
 use synth_project_v2::authoring::revision::ExpectedRevision;
+use synth_project_v2::native::{AuthoredSeconds, CurveShape};
+use synth_project_v2::sampling::UnitValue;
 
 pub(super) const HELP: &str = "Drag A and R for their times, D for decay time and sustain level, \
 and S for the sustain level. V2 plays straight stages; a stage drawn in the warning colour \
@@ -27,13 +31,20 @@ const HANDLES: [Handle; 4] = [
     Handle::Release,
 ];
 
-/// Attack, decay, sustain and release, in native units.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// Attack, decay, sustain and release, as the document holds them.
+#[derive(Clone, Copy, Debug)]
 struct Stages {
-    attack: f32,
-    decay: f32,
-    sustain: f32,
-    release: f32,
+    attack: AuthoredSeconds,
+    decay: AuthoredSeconds,
+    sustain: UnitValue,
+    release: AuthoredSeconds,
+}
+
+impl Stages {
+    /// Attack, decay and release together: every timed stage.
+    fn timed(self) -> f32 {
+        self.attack.control() + self.decay.control() + self.release.control()
+    }
 }
 
 struct Drag {
@@ -48,18 +59,19 @@ struct Drag {
 }
 
 pub(super) struct Envelope {
-    attack: Slot<f32>,
-    decay: Slot<f32>,
-    sustain: Slot<f32>,
-    release: Slot<f32>,
-    curves: [Slot<f32>; 3],
+    attack: Typed<AuthoredSeconds>,
+    decay: Typed<AuthoredSeconds>,
+    sustain: Typed<UnitValue>,
+    release: Typed<AuthoredSeconds>,
+    curves: [Typed<CurveShape>; 3],
     commit: Commit,
     columns: usize,
-    stages: Stages,
+    /// None until the first update has read the fields.
+    stages: Option<Stages>,
     /// Whether attack, decay and release are bent.
     bent: [bool; 3],
-    /// The longest time each field's control admits.
-    longest: f32,
+    /// The longest time each timed stage's dial admits.
+    longest: [Option<AuthoredSeconds>; 3],
     size: Cell<Size>,
     hovered: Option<Handle>,
     drag: Option<Drag>,
@@ -68,36 +80,35 @@ pub(super) struct Envelope {
 impl Envelope {
     pub fn new(fields: &Fields<'_>, commit: Commit, columns: usize) -> Option<Self> {
         Some(Self {
-            attack: fields.number("attack")?,
-            decay: fields.number("decay")?,
-            sustain: fields.number("sustain")?,
-            release: fields.number("release")?,
+            attack: fields.typed("attack")?,
+            decay: fields.typed("decay")?,
+            sustain: fields.typed("sustain")?,
+            release: fields.typed("release")?,
             curves: [
-                fields.number("attack_curve")?,
-                fields.number("decay_curve")?,
-                fields.number("release_curve")?,
+                fields.typed("attack_curve")?,
+                fields.typed("decay_curve")?,
+                fields.typed("release_curve")?,
             ],
             commit,
             columns,
-            stages: Stages::default(),
+            stages: None,
             bent: [false; 3],
-            longest: 10.0,
+            longest: [None; 3],
             size: Cell::new(Size::ZERO),
             hovered: None,
             drag: None,
         })
     }
 
-    fn shown(&self) -> Stages {
-        self.drag.as_ref().map_or(self.stages, |drag| drag.current)
+    fn shown(&self) -> Option<Stages> {
+        self.drag.as_ref().map(|drag| drag.current).or(self.stages)
     }
 
     fn scale(&self, stages: Stages, plot: Rect) -> f32 {
         if let Some(drag) = &self.drag {
             return drag.scale;
         }
-        let total = stages.attack + stages.decay + stages.release;
-        plot.width() * (1.0 - PLATEAU) / total.max(0.001)
+        plot.width() * (1.0 - PLATEAU) / stages.timed().max(0.001)
     }
 
     /// The start, the peak, the end of decay, the end of sustain and the end
@@ -106,16 +117,16 @@ impl Envelope {
         let plot = graph::area(self.size.get())?;
         let scale = self.scale(stages, plot);
         let bottom = plot.y() + plot.height();
-        let level = bottom - stages.sustain.clamp(0.0, 1.0) * plot.height();
-        let peak = plot.x() + stages.attack * scale;
-        let decayed = peak + stages.decay * scale;
+        let level = bottom - stages.sustain.control() * plot.height();
+        let peak = plot.x() + stages.attack.control() * scale;
+        let decayed = peak + stages.decay.control() * scale;
         let held = decayed + plot.width() * PLATEAU;
         Ok([
             Point::new(plot.x(), bottom)?,
             Point::new(peak, plot.y())?,
             Point::new(decayed, level)?,
             Point::new(held, level)?,
-            Point::new(held + stages.release * scale, bottom)?,
+            Point::new(held + stages.release.control() * scale, bottom)?,
         ])
     }
 
@@ -130,22 +141,28 @@ impl Envelope {
         ])
     }
 
-    fn dragged(&self, drag: &Drag, at: Point) -> Result<Stages, GeometryError> {
+    fn dragged(&self, drag: &Drag, at: Point) -> Result<Stages, RuntimeError> {
         let plot = graph::area(self.size.get())?;
         let seconds = (at.x() - drag.start.x()) / drag.scale;
         // Relative to the press, so a grab beside a handle does not jump it.
-        let level =
-            (drag.origin.sustain + (drag.start.y() - at.y()) / plot.height()).clamp(0.0, 1.0);
-        let time = |origin: f32| (origin + seconds).clamp(0.0, self.longest);
+        let level = || {
+            let raw = drag.origin.sustain.control() + (drag.start.y() - at.y()) / plot.height();
+            self.sustain.value(raw.clamp(0.0, 1.0))
+        };
+        // A time stays inside its own dial's range.
+        let time = |field: &Typed<AuthoredSeconds>, stage: usize, origin: AuthoredSeconds| {
+            let longest = self.longest[stage].map_or(f32::MAX, Native::control);
+            field.value((origin.control() + seconds).clamp(0.0, longest.max(origin.control())))
+        };
         let mut stages = drag.origin;
         match drag.handle {
-            Handle::Attack => stages.attack = time(drag.origin.attack),
+            Handle::Attack => stages.attack = time(&self.attack, 0, drag.origin.attack)?,
             Handle::Decay => {
-                stages.decay = time(drag.origin.decay);
-                stages.sustain = level;
+                stages.decay = time(&self.decay, 1, drag.origin.decay)?;
+                stages.sustain = level()?;
             }
-            Handle::Sustain => stages.sustain = level,
-            Handle::Release => stages.release = time(drag.origin.release),
+            Handle::Sustain => stages.sustain = level()?,
+            Handle::Release => stages.release = time(&self.release, 2, drag.origin.release)?,
         }
         Ok(stages)
     }
@@ -154,16 +171,19 @@ impl Envelope {
         let Some(drag) = self.drag.take() else {
             return Ok(());
         };
+        let (before, after) = (drag.origin, drag.current);
         let mut fields = Vec::new();
-        for (slot, before, after) in [
-            (&self.attack, drag.origin.attack, drag.current.attack),
-            (&self.decay, drag.origin.decay, drag.current.decay),
-            (&self.sustain, drag.origin.sustain, drag.current.sustain),
-            (&self.release, drag.origin.release, drag.current.release),
+        for (field, before, after) in [
+            (&self.attack, before.attack, after.attack),
+            (&self.decay, before.decay, after.decay),
+            (&self.release, before.release, after.release),
         ] {
-            if before != after {
-                fields.push(slot.write(&after)?);
+            if differs(before, after) {
+                fields.push(field.write(after)?);
             }
+        }
+        if differs(before.sustain, after.sustain) {
+            fields.push(self.sustain.write(after.sustain)?);
         }
         self.commit.send(fields, drag.revision)
     }
@@ -175,21 +195,22 @@ impl Component for Envelope {
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.stages = Stages {
+        self.stages = Some(Stages {
             attack: self.attack.read(cx)?,
             decay: self.decay.read(cx)?,
             sustain: self.sustain.read(cx)?,
             release: self.release.read(cx)?,
-        };
-        for (bent, slot) in self.bent.iter_mut().zip(&self.curves) {
-            *bent = slot.read(cx)? != 0.0;
+        });
+        for (bent, curve) in self.bent.iter_mut().zip(&self.curves) {
+            *bent = curve.read(cx)?.control() != 0.0;
         }
-        self.longest = [&self.attack, &self.decay, &self.release]
-            .into_iter()
-            .map(|slot| slot.bound.parameter.spec().map(|spec| spec.maximum()))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .fold(0.0, f32::max);
+        for (longest, field) in
+            self.longest
+                .iter_mut()
+                .zip([&self.attack, &self.decay, &self.release])
+        {
+            *longest = Some(field.maximum()?);
+        }
         Ok(())
     }
 
@@ -220,7 +241,9 @@ impl Component for Envelope {
         };
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) => {
-                let stages = self.stages;
+                let Some(stages) = self.stages else {
+                    return Ok(InputOutcome::Ignored);
+                };
                 let Some(index) = graph::nearest(&self.handles(stages)?, at) else {
                     return Ok(InputOutcome::Ignored);
                 };
@@ -241,9 +264,9 @@ impl Component for Envelope {
                     if let Some(drag) = &mut self.drag {
                         drag.current = current;
                     }
-                } else {
+                } else if let Some(stages) = self.stages {
                     let hovered =
-                        graph::nearest(&self.handles(self.stages)?, at).map(|index| HANDLES[index]);
+                        graph::nearest(&self.handles(stages)?, at).map(|index| HANDLES[index]);
                     if hovered == self.hovered {
                         return Ok(InputOutcome::Ignored);
                     }
@@ -267,7 +290,9 @@ impl Component for Envelope {
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         graph::frame(painter, size)?;
-        let stages = self.shown();
+        let Some(stages) = self.shown() else {
+            return Ok(());
+        };
         let points = self.points(stages)?;
         let plot = graph::area(size)?;
         let baseline = plot.y() + plot.height();
@@ -289,23 +314,24 @@ impl Component for Envelope {
             let active = dragged.or(self.hovered) == Some(*handle);
             graph::handle(painter, center, accent, active, dragged == Some(*handle))?;
         }
-        let total = stages.attack + stages.decay + stages.release;
         graph::caption(
             painter,
-            &format!("A+D+R {}", graph::seconds(total)),
+            &format!("A+D+R {}", graph::seconds(Seconds::new(stages.timed()))),
             Point::new(size.width(), 2.0)?,
             ColorRole::Muted,
         )?;
         if let Some(handle) = dragged.or(self.hovered) {
             let text = match handle {
-                Handle::Attack => format!("Attack {}", graph::seconds(stages.attack)),
+                Handle::Attack => format!("Attack {}", graph::seconds(stages.attack.as_seconds())),
                 Handle::Decay => format!(
                     "Decay {} · Sustain {:.0}%",
-                    graph::seconds(stages.decay),
-                    stages.sustain * 100.0
+                    graph::seconds(stages.decay.as_seconds()),
+                    stages.sustain.control() * 100.0
                 ),
-                Handle::Sustain => format!("Sustain {:.0}%", stages.sustain * 100.0),
-                Handle::Release => format!("Release {}", graph::seconds(stages.release)),
+                Handle::Sustain => format!("Sustain {:.0}%", stages.sustain.control() * 100.0),
+                Handle::Release => {
+                    format!("Release {}", graph::seconds(stages.release.as_seconds()))
+                }
             };
             graph::caption(painter, &text, Point::new(4.0, 2.0)?, ColorRole::OnSurface)?;
         }
@@ -314,15 +340,16 @@ impl Component for Envelope {
 
     fn inspect(&self) -> ComponentDetails {
         let stages = self.shown();
+        let shown = |value: Option<f32>| value.map(|v| v.to_string()).unwrap_or_default();
         super::details(
             "Envelope",
             HELP,
             None,
             &[
-                ("attack", stages.attack.to_string()),
-                ("decay", stages.decay.to_string()),
-                ("sustain", stages.sustain.to_string()),
-                ("release", stages.release.to_string()),
+                ("attack", shown(stages.map(|s| s.attack.control()))),
+                ("decay", shown(stages.map(|s| s.decay.control()))),
+                ("sustain", shown(stages.map(|s| s.sustain.control()))),
+                ("release", shown(stages.map(|s| s.release.control()))),
                 (
                     "hovered",
                     self.hovered
@@ -331,7 +358,8 @@ impl Component for Envelope {
                 ),
                 (
                     "handles",
-                    self.handles(stages)
+                    stages
+                        .and_then(|stages| self.handles(stages).ok())
                         .map(|handles| super::points(&handles))
                         .unwrap_or_default(),
                 ),

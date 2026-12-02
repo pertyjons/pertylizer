@@ -1,9 +1,13 @@
 //! A multi-segment envelope: its active segments, sustain point and loop.
+use super::native::{Native, Typed, differs, index};
 use super::{Commit, Fields, Slot, graph};
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use std::cell::Cell;
+use synth_core::Seconds;
 use synth_project_v2::authoring::revision::ExpectedRevision;
+use synth_project_v2::native::{AuthoredSeconds, CurveShape, MsegActiveCount, MsegSegmentSlot};
+use synth_project_v2::sampling::UnitValue;
 
 pub(super) const HELP: &str = "Drag a node to set its segment's level and where it ends; \
 the next segment gives up or takes the time. Drag a hollow handle up or down to bend a \
@@ -11,23 +15,37 @@ segment. V2 has no MSEG playback yet, so bends are drawn as V1 shaped them.";
 
 #[derive(Clone)]
 struct Segment {
-    time: Slot<f32>,
-    level: Slot<f32>,
-    curve: Slot<f32>,
+    time: Typed<AuthoredSeconds>,
+    level: Typed<UnitValue>,
+    curve: Typed<CurveShape>,
 }
 
-/// A segment's time, level and bend, in native units.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// A segment's time, level and bend, as the document holds them.
+#[derive(Clone, Copy, Debug)]
 struct Shape {
-    time: f32,
-    level: f32,
-    curve: f32,
+    time: AuthoredSeconds,
+    level: UnitValue,
+    curve: CurveShape,
+}
+
+/// Where a slot sits among the segments.
+fn position(slot: MsegSegmentSlot) -> usize {
+    usize::from(slot.as_u8())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Node(usize),
     Bend(usize),
+}
+
+impl Target {
+    /// The segment a node ends or a bend shapes.
+    fn index(self) -> usize {
+        match self {
+            Self::Node(index) | Self::Bend(index) => index,
+        }
+    }
 }
 
 struct Drag {
@@ -48,11 +66,16 @@ pub(super) struct Mseg {
     loop_end: Slot<i64>,
     commit: Commit,
     columns: usize,
+    /// Empty until the first update has read the fields.
     shapes: Vec<Shape>,
-    active: usize,
-    marks: (Option<usize>, Option<(usize, usize)>),
-    /// The longest time each segment's control admits.
-    longest: Vec<f32>,
+    active: Option<MsegActiveCount>,
+    /// The sustain segment and the loop, when they take effect.
+    marks: (
+        Option<MsegSegmentSlot>,
+        Option<(MsegSegmentSlot, MsegSegmentSlot)>,
+    ),
+    /// The longest time each segment's dial admits.
+    longest: Vec<AuthoredSeconds>,
     size: Cell<Size>,
     hovered: Option<Target>,
     drag: Option<Drag>,
@@ -74,9 +97,9 @@ impl Mseg {
         let segments: Vec<Segment> = (0..16)
             .map_while(|index| {
                 Some(Segment {
-                    time: fields.number(&format!("segments/{index}/time"))?,
-                    level: fields.number(&format!("segments/{index}/level"))?,
-                    curve: fields.number(&format!("segments/{index}/curve"))?,
+                    time: fields.typed(&format!("segments/{index}/time"))?,
+                    level: fields.typed(&format!("segments/{index}/level"))?,
+                    curve: fields.typed(&format!("segments/{index}/curve"))?,
                 })
             })
             .collect();
@@ -87,17 +110,24 @@ impl Mseg {
             looping: fields.switch("loop_enabled")?,
             loop_start: fields.integer("loop_start")?,
             loop_end: fields.integer("loop_end")?,
-            shapes: vec![Shape::default(); segments.len()],
+            shapes: Vec::new(),
             segments,
             commit,
             columns,
-            active: 1,
+            active: None,
             marks: (None, None),
             longest: Vec::new(),
             size: Cell::new(Size::ZERO),
             hovered: None,
             drag: None,
         })
+    }
+
+    /// How many segments play.
+    fn active(&self) -> usize {
+        self.active
+            .map_or(0, |count| usize::from(count.as_u8()))
+            .min(self.shapes.len())
     }
 
     fn shown(&self) -> &[Shape] {
@@ -110,7 +140,11 @@ impl Mseg {
         if let Some(drag) = &self.drag {
             return drag.scale;
         }
-        let total: f32 = shapes.iter().take(self.active).map(|s| s.time).sum();
+        let total: f32 = shapes
+            .iter()
+            .take(self.active())
+            .map(|s| s.time.control())
+            .sum();
         plot.width() / total.max(0.001)
     }
 
@@ -121,11 +155,11 @@ impl Mseg {
         let bottom = plot.y() + plot.height();
         let mut x = plot.x();
         let mut nodes = vec![Point::new(x, bottom)?];
-        for shape in shapes.iter().take(self.active) {
-            x += shape.time * scale;
+        for shape in shapes.iter().take(self.active()) {
+            x += shape.time.control() * scale;
             nodes.push(Point::new(
                 x,
-                bottom - shape.level.clamp(0.0, 1.0) * plot.height(),
+                bottom - shape.level.control() * plot.height(),
             )?);
         }
         Ok(nodes)
@@ -140,7 +174,7 @@ impl Mseg {
                 let (from, to) = (pair[0], pair[1]);
                 Point::new(
                     (from.x() + to.x()) / 2.0,
-                    from.y() + (to.y() - from.y()) * bend(shape.curve, 0.5),
+                    from.y() + (to.y() - from.y()) * bend(shape.curve.control(), 0.5),
                 )
             })
             .collect()
@@ -155,38 +189,51 @@ impl Mseg {
         Ok(graph::nearest(&self.bends(shapes, &nodes)?, at).map(Target::Bend))
     }
 
-    fn dragged(&self, drag: &Drag, at: Point) -> Result<Vec<Shape>, GeometryError> {
+    fn dragged(&self, drag: &Drag, at: Point) -> Result<Vec<Shape>, RuntimeError> {
         let plot = graph::area(self.size.get())?;
         let mut shapes = drag.origin.clone();
+        let (Some(shape), Some(segment)) = (
+            drag.origin.get(drag.target.index()),
+            self.segments.get(drag.target.index()),
+        ) else {
+            return Ok(shapes);
+        };
         match drag.target {
             Target::Node(index) => {
                 let moved = (at.x() - drag.start.x()) / drag.scale;
-                let longest = |slot: usize| self.longest.get(slot).copied().unwrap_or(f32::MAX);
-                let own = drag.origin[index].time;
+                let longest =
+                    |slot: usize| self.longest.get(slot).map_or(f32::MAX, |l| l.control());
+                let own = shape.time.control();
                 // The next active segment gives up the time, so later nodes stay.
-                let next = (index + 1 < self.active).then(|| drag.origin[index + 1].time);
+                let next = drag
+                    .origin
+                    .get(index + 1)
+                    .filter(|_| index + 1 < self.active())
+                    .zip(self.segments.get(index + 1));
                 let (mut lowest, mut highest) = (-own, longest(index) - own);
-                if let Some(next) = next {
-                    lowest = lowest.max(next - longest(index + 1));
-                    highest = highest.min(next);
+                if let Some((next, _)) = next {
+                    lowest = lowest.max(next.time.control() - longest(index + 1));
+                    highest = highest.min(next.time.control());
                 }
                 // Holding still keeps both times as authored.
                 let moved = moved.clamp(lowest.min(0.0), highest.max(0.0));
-                shapes[index].time = own + moved;
-                if let Some(next) = next {
-                    shapes[index + 1].time = next - moved;
+                shapes[index].time = segment.time.value(own + moved)?;
+                if let Some((next, field)) = next {
+                    shapes[index + 1].time = field.time.value(next.time.control() - moved)?;
                 }
                 // Relative to the press, so a grab beside a node does not jump it.
-                shapes[index].level = (drag.origin[index].level
-                    + (drag.start.y() - at.y()) / plot.height())
-                .clamp(0.0, 1.0);
+                let level = shape.level.control() + (drag.start.y() - at.y()) / plot.height();
+                shapes[index].level = segment.level.value(level.clamp(0.0, 1.0))?;
             }
             Target::Bend(index) => {
-                let previous = index.checked_sub(1).map_or(0.0, |i| drag.origin[i].level);
-                let rising = drag.origin[index].level >= previous;
+                let previous = index
+                    .checked_sub(1)
+                    .and_then(|i| drag.origin.get(i))
+                    .map_or(0.0, |shape| shape.level.control());
+                let rising = shape.level.control() >= previous;
                 let up = (drag.start.y() - at.y()) / plot.height() * 2.0;
-                let curve = drag.origin[index].curve + if rising { -up } else { up };
-                shapes[index].curve = curve.clamp(-1.0, 1.0);
+                let curve = shape.curve.control() + if rising { -up } else { up };
+                shapes[index].curve = segment.curve.value(curve.clamp(-1.0, 1.0))?;
             }
         }
         Ok(shapes)
@@ -199,14 +246,14 @@ impl Mseg {
         let mut fields = Vec::new();
         for ((segment, before), after) in self.segments.iter().zip(&drag.origin).zip(&drag.current)
         {
-            for (slot, old, new) in [
-                (&segment.time, before.time, after.time),
-                (&segment.level, before.level, after.level),
-                (&segment.curve, before.curve, after.curve),
-            ] {
-                if old != new {
-                    fields.push(slot.write(&new)?);
-                }
+            if differs(before.time, after.time) {
+                fields.push(segment.time.write(after.time)?);
+            }
+            if differs(before.level, after.level) {
+                fields.push(segment.level.write(after.level)?);
+            }
+            if differs(before.curve, after.curve) {
+                fields.push(segment.curve.write(after.curve)?);
             }
         }
         self.commit.send(fields, drag.revision)
@@ -219,40 +266,31 @@ impl Component for Mseg {
     }
 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        for (shape, segment) in self.shapes.iter_mut().zip(&self.segments) {
-            *shape = Shape {
+        let mut shapes = Vec::with_capacity(self.segments.len());
+        let mut longest = Vec::with_capacity(self.segments.len());
+        for segment in &self.segments {
+            shapes.push(Shape {
                 time: segment.time.read(cx)?,
                 level: segment.level.read(cx)?,
                 curve: segment.curve.read(cx)?,
-            };
+            });
+            longest.push(segment.time.maximum()?);
         }
-        let slot = |value: i64| usize::try_from(value).ok();
-        self.active = slot(self.count.read(cx)?)
-            .unwrap_or(1)
-            .clamp(1, self.segments.len());
-        let sustain = slot(self.sustain.read(cx)?).filter(|s| *s < self.active);
+        self.shapes = shapes;
+        self.longest = longest;
+        self.active = Some(index::<MsegActiveCount>(&self.count, cx)?);
+        let active = self.active();
+        let sustain = index::<MsegSegmentSlot>(&self.sustain, cx)?;
         let looped = if self.looping.read(cx)? {
-            slot(self.loop_start.read(cx)?)
-                .zip(slot(self.loop_end.read(cx)?))
-                // A loop with an inactive end does not run; draw none rather
-                // than a different loop.
-                .filter(|(start, end)| start <= end && *end < self.active)
+            let start = index::<MsegSegmentSlot>(&self.loop_start, cx)?;
+            let end = index::<MsegSegmentSlot>(&self.loop_end, cx)?;
+            // An inverted loop, or one with an inactive end, is valid authored
+            // intent that does not run; draw none rather than a different loop.
+            (start <= end && position(end) < active).then_some((start, end))
         } else {
             None
         };
-        self.marks = (sustain, looped);
-        self.longest = self
-            .segments
-            .iter()
-            .map(|segment| {
-                segment
-                    .time
-                    .bound
-                    .parameter
-                    .spec()
-                    .map(|spec| spec.maximum())
-            })
-            .collect::<Result<_, _>>()?;
+        self.marks = ((position(sustain) < active).then_some(sustain), looped);
         Ok(())
     }
 
@@ -332,7 +370,8 @@ impl Component for Mseg {
         let accent = painter.color(ColorRole::Primary);
         let (sustain, looped) = self.marks;
         if let Some((start, end)) = looped
-            && let (Some(from), Some(to)) = (nodes.get(start), nodes.get(end + 1))
+            && let (Some(from), Some(to)) =
+                (nodes.get(position(start)), nodes.get(position(end) + 1))
         {
             painter.fill_rect(
                 Rect::new(
@@ -357,12 +396,12 @@ impl Component for Mseg {
                 let t = step as f32 / 16.0;
                 line.push(Point::new(
                     from.x() + (to.x() - from.x()) * t,
-                    from.y() + (to.y() - from.y()) * bend(shape.curve, t),
+                    from.y() + (to.y() - from.y()) * bend(shape.curve.control(), t),
                 )?);
             }
         }
         graph::curve(painter, &line, plot.y() + plot.height(), accent)?;
-        if let Some(node) = sustain.and_then(|index| nodes.get(index + 1)) {
+        if let Some(node) = sustain.and_then(|slot| nodes.get(position(slot) + 1)) {
             painter.fill_rect(
                 Rect::new(node.x() - 0.75, plot.y(), 1.5, plot.height())?,
                 painter.color(ColorRole::Warning),
@@ -399,10 +438,14 @@ impl Component for Mseg {
                 dragging == target,
             )?;
         }
-        let total: f32 = shapes.iter().take(self.active).map(|s| s.time).sum();
+        let total: f32 = shapes
+            .iter()
+            .take(self.active())
+            .map(|s| s.time.control())
+            .sum();
         graph::caption(
             painter,
-            &graph::seconds(total),
+            &graph::seconds(Seconds::new(total)),
             Point::new(size.width(), 0.0)?,
             ColorRole::Muted,
         )?;
@@ -411,13 +454,17 @@ impl Component for Mseg {
                 format!(
                     "Segment {} · {} · {:.0}%",
                     index + 1,
-                    graph::seconds(shape.time),
-                    shape.level * 100.0
+                    graph::seconds(shape.time.as_seconds()),
+                    shape.level.control() * 100.0
                 )
             }),
-            Some(Target::Bend(index)) => shapes
-                .get(index)
-                .map(|shape| format!("Segment {} curve {:+.0}%", index + 1, shape.curve * 100.0)),
+            Some(Target::Bend(index)) => shapes.get(index).map(|shape| {
+                format!(
+                    "Segment {} curve {:+.0}%",
+                    index + 1,
+                    shape.curve.control() * 100.0
+                )
+            }),
             None => None,
         };
         if let Some(text) = text {
@@ -428,8 +475,15 @@ impl Component for Mseg {
 
     fn inspect(&self) -> ComponentDetails {
         let shapes = self.shown();
-        let describe = |shape: &Shape| format!("{}/{}/{}", shape.time, shape.level, shape.curve);
-        let segments: Vec<String> = shapes.iter().take(self.active).map(describe).collect();
+        let describe = |shape: &Shape| {
+            format!(
+                "{}/{}/{}",
+                shape.time.control(),
+                shape.level.control(),
+                shape.curve.control()
+            )
+        };
+        let segments: Vec<String> = shapes.iter().take(self.active()).map(describe).collect();
         super::details(
             "Multi-segment envelope",
             HELP,
@@ -440,7 +494,7 @@ impl Component for Mseg {
                     "loop",
                     self.marks
                         .1
-                        .map(|(start, end)| format!("{start}-{end}"))
+                        .map(|(start, end)| format!("{}-{}", position(start), position(end)))
                         .unwrap_or_default(),
                 ),
                 (

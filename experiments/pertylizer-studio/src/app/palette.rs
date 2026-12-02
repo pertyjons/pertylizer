@@ -148,7 +148,7 @@ impl Palette {
                 instrument,
                 editor,
                 instance,
-                updated.revision().ordinal().as_u64(),
+                updated.revision().ordinal(),
                 &host,
             )?;
             self.selection.set_active(added)?;
@@ -171,7 +171,7 @@ impl Palette {
         key: &str,
         editor: &InstrumentEditor,
         instance: &synth_project_v2::document::InstrumentInstance,
-        revision: u64,
+        revision: synth_project_v2::authoring::revision::RevisionOrdinal,
         host: &WidgetId,
     ) -> Result<(), Error> {
         let mut canvas = PatchCanvas::instrument(
@@ -191,7 +191,7 @@ impl Palette {
         }
         if let Err(error) = ui.reconcile_children(
             host,
-            vec![Element::new(format!("patch-{revision}"), canvas)],
+            vec![Element::new(format!("patch-{}", revision.as_u64()), canvas)],
         ) {
             if visible {
                 self.browser.set_source(editor.tree.borrow().clone())?;

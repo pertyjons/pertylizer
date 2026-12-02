@@ -30,7 +30,11 @@ for Envelope, faders for Mixer and a segment graph for MSEG. An editor reads the
 same bound parameters as the dials, so either moves the other. A gesture
 previews locally and sends every field it changed as one atomic document edit, which is refused
 if the document changed after the gesture began;
-the axis holds still during a drag so a handle stays under the pointer. Waveform
+the axis holds still during a drag so a handle stays under the pointer. Between
+updates and through a drag an editor holds the document's own types, such as
+`AuthoredSeconds`, `UnitValue`, `CurveShape` and `MsegSegmentSlot`; it converts
+at the dials' plain pert-ui numbers and reports a value outside a type rather
+than replacing it. Each time keeps its own dial's range. Waveform
 buttons replace the card's list and faders replace the level table; every field
 keeps its tree row, where the list still describes each waveform. The ADSR graph
 draws straight stages, as V2 plays them, and marks a bent one in the warning

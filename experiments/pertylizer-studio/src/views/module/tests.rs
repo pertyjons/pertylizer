@@ -1515,3 +1515,54 @@ fn a_waveform_caption_forgets_a_button_the_pointer_left() -> Result<(), Error> {
     assert_eq!(reported(&mounted, "caption")?, selected);
     Ok(())
 }
+
+/// Each envelope stage keeps its own time range: widening attack's range by
+/// a typed value does not let release be dragged past release's own.
+#[test]
+fn an_envelope_stage_keeps_its_own_time_range() -> Result<(), Error> {
+    let (song, node) = document("envelope", &configuration("envelope")?)?;
+    let mut mounted = mount(&song, &node)?;
+    let (_, bounds) = editor(&mounted, "envelope-editor")?;
+    let fling = |mounted: &mut Mounted| -> Result<(), Error> {
+        let release = on_screen(&reported(mounted, "handles")?, bounds)?[3];
+        let far = pert_ui::Point::new(release.x() + 4000.0, release.y())?;
+        pointer(
+            &mut mounted.ui,
+            release,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut mounted.ui, far, PointerKind::Move)?;
+        pointer(
+            &mut mounted.ui,
+            far,
+            PointerKind::Release(PointerButton::Primary),
+        )
+    };
+    // The pointer stops at the window's edge; drag again until release stops.
+    let fling = |mounted: &mut Mounted| -> Result<(), Error> {
+        for _ in 0..8 {
+            fling(mounted)?;
+        }
+        Ok(())
+    };
+    fling(&mut mounted)?;
+    let longest = number(&song, &node, "/release")?;
+    assert!(longest > 0.25, "{longest}");
+    let expected = song.borrow().core.snapshot().revision().expected();
+    let wider = format!("{:.1}", longest + 5.0);
+    song.borrow_mut().write_fields_json(
+        expected,
+        node.id,
+        &[
+            ("/attack".to_owned(), wider),
+            ("/release".to_owned(), "0.25".to_owned()),
+        ],
+    )?;
+    follow_node(&song, node.id)?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    fling(&mut mounted)?;
+    assert_eq!(number(&song, &node, "/release")?, longest);
+    Ok(())
+}

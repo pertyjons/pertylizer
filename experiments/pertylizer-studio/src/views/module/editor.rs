@@ -9,6 +9,7 @@ mod envelope;
 mod faders;
 mod graph;
 mod mseg;
+mod native;
 mod waveform;
 
 use super::{
@@ -101,6 +102,10 @@ impl Fields<'_> {
                 }),
                 _ => None,
             })
+    }
+    /// A dial's field as its native type.
+    fn typed<N: native::Native>(&self, key: &str) -> Option<native::Typed<N>> {
+        self.number(key).map(native::Typed::new)
     }
     pub fn integer(&self, key: &str) -> Option<Slot<i64>> {
         self.0
