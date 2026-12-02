@@ -18,8 +18,6 @@ pub enum FieldError {
     Unknown,
     #[error("parameter encoding is invalid: {0}")]
     Json(#[from] serde_json::Error),
-    #[error(transparent)]
-    Preset(#[from] super::presentation::PresetError),
     #[error("script parameter is unavailable: {0}")]
     Script(String),
     #[error("script parameter value is outside its active declaration")]
@@ -101,17 +99,6 @@ fn encoded_node(node: &NodeDefinition) -> Result<(String, Box<RawValue>), FieldE
     let encoded = serde_json::to_string(node)?;
     let fields: BTreeMap<String, Box<RawValue>> = serde_json::from_str(&encoded)?;
     fields.into_iter().next().ok_or(FieldError::Unknown)
-}
-
-fn creation_defaults(node: &NodeDefinition) -> Result<Option<Value>, FieldError> {
-    use super::presentation::{filter, lfo, oscillator_preset};
-    let encoded = match node {
-        NodeDefinition::Filter(_) => serde_json::to_string(&filter::creation_preset()?)?,
-        NodeDefinition::Lfo(_) => serde_json::to_string(&lfo::creation_preset()?)?,
-        NodeDefinition::Oscillator(_) => serde_json::to_string(&oscillator_preset()?)?,
-        _ => return Ok(None),
-    };
-    Ok(Some(serde_json::from_str(&encoded)?))
 }
 
 fn replace(raw: &RawValue, keys: &[&str], value: &RawValue) -> Result<Box<RawValue>, FieldError> {
@@ -206,18 +193,15 @@ impl ParameterOwner<'_> {
             Self::Native(node) => {
                 let (variant, encoded) = encoded_node(node)?;
                 let object: Value = serde_json::from_str(encoded.get())?;
-                let defaults = creation_defaults(node)?;
                 parameter_domains::fields(&variant)
                     .map(|domain| {
                         let mut descriptor = serde_json::to_value(domain)?;
                         let value = object.pointer(domain.path).ok_or(FieldError::Unknown)?;
                         descriptor["choices"] = serde_json::to_value(domain.choices()?)?;
                         descriptor["native_value"] = value.clone();
-                        descriptor["default_value"] = defaults
-                            .as_ref()
-                            .and_then(|preset| preset.pointer(domain.path))
-                            .cloned()
-                            .unwrap_or(Value::Null);
+                        descriptor["default_value"] = domain
+                            .default_value
+                            .map_or(Ok(Value::Null), serde_json::from_str)?;
                         if value.is_number() {
                             descriptor["display_value"] = if domain.is_integer() {
                                 value.clone()

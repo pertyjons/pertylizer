@@ -1,4 +1,39 @@
-# Studio session checkpoint — 2026-11-24
+# Studio session checkpoint — 2026-12-02
+
+Work is on branch `studio/module-cards`. Every module card and tree row is
+built from the V2 field register by `src/views/module`, through one edit path.
+The register's `default_value` column is filled and tested against the creation
+presets and the catalogue constructors. Studio builds against pert-ui 0.3.130.
+Control Lab is gone. Its Script and canvas tests run on project documents.
+
+The tables under `synth_project_v2::authoring::presentation` describe all 73
+registered types and Script: name, category, groups, labels, captions and
+descriptions. Each registered field has exactly one text. Limits, units and
+defaults stay in the register. Cards take their headings, category colors and
+footer from there, and an advanced group opens when a field differs from its
+default. Texts describe what V2 does. Where the renderer accepts a single value,
+such as an envelope curve of zero, they make no claim about other values.
+
+`presentation::ports` names and describes the 200 sockets of the 53 types that
+have any. A test holds the table to the V1 catalogue, the voice metadata and the
+owned-patch renderer's port map; an input that modulates a field names it.
+Insert effects without sockets run in chain order, and Script binds its sources
+in its text, so neither has entries. Cards draw every declared socket with its
+short name, and keep a socket for a cable whose name the type does not declare.
+Each socket has a tree row with its cables beneath it. Selecting either traces
+the cables on the canvas, and a field with a connected modulation input links
+to that socket, as Cutoff and Amplifier Level do on the Stockholm bass.
+
+Next: register editors for groups of fields: waveform selector, ADSR curve and
+mixer faders.
+
+Card width follows from the cells and the socket names. No module has needed a
+width of its own.
+
+`cargo test --locked contact_sheet -- --ignored` with `STUDIO_SHEET` set to a
+directory writes an image of every card. Set `STUDIO_LIGHT` for the light theme.
+
+## Archived session checkpoint — 2026-11-24
 
 **Resume with LFO modulation of Filter cutoff.** The proposed gesture is to drag
 LFO Out to Filter Cutoff CV. First inspect how V2 represents the modulation

@@ -15,7 +15,7 @@ governs application and file integration.
 | Subject | Metadata and owner | Use in Studio |
 |---|---|---|
 | Module type | The project type supplies stable identity. Its presentation supplies full name, short name, help, category, search tags, parameter order, port order per direction and optional preferred width and control grouping. | The palette can find “Low-frequency oscillator” by “modulation”. A card can display “LFO 1” using the short name and a display ordinal. |
-| Parameter | The authored field owns its stable key, value type and valid domain. Its presentation supplies full and short labels, help, display unit, formatting and reversible editing conversion, widget preference, preferred travel, response curve and any discrete steps. | A card can show “Div” while its tree row shows “Sync division”. A normalized depth can be displayed and entered as a percentage. |
+| Parameter | The register owns limits, units and defaults. The tables in [presentation](../../crates/synth_project_v2/src/authoring/presentation.rs) own text and grouping for every type. The authored field owns its stable key, value type and valid domain. Its presentation supplies full and short labels, help, display unit, formatting and reversible editing conversion, widget preference, preferred travel, response curve and any discrete steps. | A card can show “Div” while its tree row shows “Sync division”. A normalized depth can be displayed and entered as a percentage. |
 | Choices and conditions | Each choice has a stable value, label and optional help. A field may declare when it affects the authored behavior by referring to sibling field keys. | A waveform selector can show previews. Sync can indicate which of Rate and Div applies while preserving both authored values. Help must distinguish authored intent from demonstrated execution. |
 | Creation and reset | Introduce project-side pilot constructors which supply complete typed definitions to the existing node factory. An offered reset identifies its typed value and uses the creation preset when reset means “as created”. | Creation works before an instance exists. Opening or resetting one field preserves other edits. |
 | Authored port | A project-side description identifies the port by module type, direction and project port key. It supplies full and short names, help, display order and any explicit relation to a parameter. | Draw declared sockets including unused ones. A relation such as imported Filter cutoff_cv to cutoff lets the card and tree find the same cables. |
@@ -49,7 +49,7 @@ visible and editable without being clipped on display or on an unrelated edit.
 
 The pilot creation presets are design choices for new nodes. For LFO use Sine,
 1 Hz, full depth, zero phase, Sync off, division one beat and Retrigger off.
-For Filter use the [Studio example](src/example_project.rs) as the initial
+For Filter use the [creation preset](../../crates/synth_project_v2/src/authoring/presentation/filter.rs) as the initial
 preset: the typed default mode and model, cutoff 2400 Hz, resonance 0.24,
 key tracking zero, unity drive, envelope amount zero, cutoff modulation zero
 and morph zero. Test the constructors against these values. Both creation and

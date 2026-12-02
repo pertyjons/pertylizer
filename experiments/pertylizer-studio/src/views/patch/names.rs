@@ -1,9 +1,9 @@
 //! Display names shared by patch cards, the connection tree and the cable picker.
-use crate::example_project::Error;
+use crate::document::Error;
 use std::collections::BTreeMap;
 use synth_project_v2::{
-    authoring::presentation::module_type,
-    graph::{GraphEndpoint, GraphNode, NodeDefinition},
+    authoring::presentation::{module, ports},
+    graph::{GraphEndpoint, GraphNode},
     identity::NodeId,
 };
 fn title(key: &str) -> String {
@@ -14,32 +14,23 @@ fn title(key: &str) -> String {
     })
 }
 
-pub(super) fn port_label<'a>(definition: &NodeDefinition, key: &'a str, output: bool) -> &'a str {
+/// A socket's short name. A name the type does not declare is shown as kept.
+pub(super) fn port_label<'a>(variant: &str, key: &'a str, output: bool) -> &'a str {
     let direction = if output {
         synth_core::PortDirection::Output
     } else {
         synth_core::PortDirection::Input
     };
-    module_type(definition)
-        .and_then(|m| {
-            m.ports
-                .iter()
-                .find(|p| p.key == key && p.direction == direction)
-        })
-        .map_or(
-            match key {
-                "out" => "Out",
-                "in" => "In",
-                "cv" => "CV",
-                _ => key,
-            },
-            |p| p.short_name,
-        )
+    ports(variant)
+        .iter()
+        .find(|p| p.key == key && p.direction == direction)
+        .map_or(key, |p| p.short_name)
 }
 
-pub(crate) struct PatchNames<'a>(BTreeMap<NodeId, (String, &'a NodeDefinition)>);
-impl<'a> PatchNames<'a> {
-    pub fn new(nodes: impl IntoIterator<Item = &'a GraphNode>) -> Result<Self, Error> {
+/// Each node's display name and native variant.
+pub(crate) struct PatchNames(BTreeMap<NodeId, (String, String)>);
+impl PatchNames {
+    pub fn new<'a>(nodes: impl IntoIterator<Item = &'a GraphNode>) -> Result<Self, Error> {
         let mut names = BTreeMap::new();
         let mut occurrences = BTreeMap::new();
         for node in nodes {
@@ -50,9 +41,9 @@ impl<'a> PatchNames<'a> {
                 .ok_or("Missing native node kind")?;
             let number = occurrences.entry(kind.clone()).or_insert(0);
             *number += 1;
-            let caption = module_type(&node.definition)
-                .map_or_else(|| title(kind), |module| module.short_name.to_owned());
-            names.insert(node.id, (format!("{caption} {number}"), &node.definition));
+            let caption =
+                module(kind).map_or_else(|| title(kind), |module| module.short_name.to_owned());
+            names.insert(node.id, (format!("{caption} {number}"), kind.clone()));
         }
         Ok(Self(names))
     }
@@ -64,10 +55,10 @@ impl<'a> PatchNames<'a> {
     }
     pub fn connection(&self, from: &GraphEndpoint, to: &GraphEndpoint) -> Result<String, Error> {
         let endpoint = |ep: &GraphEndpoint, output| -> Result<String, Error> {
-            let (name, definition) = self.0.get(&ep.node).ok_or("Unknown cable endpoint")?;
+            let (name, variant) = self.0.get(&ep.node).ok_or("Unknown cable endpoint")?;
             Ok(format!(
                 "{name} · {}",
-                port_label(definition, ep.port.as_str(), output)
+                port_label(variant, ep.port.as_str(), output)
             ))
         };
         Ok(format!(

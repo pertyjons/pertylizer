@@ -1,6 +1,6 @@
 //! Native V2 parameter tools served over MCP stdio by the Studio process.
 
-use crate::{example_project::Error, song::Song};
+use crate::{document::Error, song::Song};
 use pert_ui::{IntervalTimer, Runtime, RuntimeError};
 use rmcp::{RoleServer, service::RequestContext};
 use rmcp::{
@@ -73,7 +73,7 @@ struct Request {
 }
 
 impl Operation {
-    fn run(self, ui: &mut Runtime, session: &OpenDocument) -> Result<Value, Error> {
+    fn run(self, session: &OpenDocument) -> Result<Value, Error> {
         let before = session.owner.borrow().core.snapshot().revision();
         let token = before.instance().to_string();
         let document = match &self {
@@ -98,7 +98,7 @@ impl Operation {
             Self::Read(args) => {
                 json!({"field":session.owner.borrow().read_field(node_id(&args.node)?, &args.path)?})
             }
-            Self::Write(args) => json!({"field":session.write(ui, args)?}),
+            Self::Write(args) => json!({"field":session.write(args)?}),
         };
         result["document"] = json!(token);
         result["revision"] = json!(
@@ -225,7 +225,7 @@ impl Endpoint {
         let queue = Rc::downgrade(&commands);
         // App intervals run even when every native window is hidden. A widget
         // notifier would leave requests queued behind its minimized window.
-        let timer = ui.start_interval(SERVICE_PERIOD, move |ui| {
+        let timer = ui.start_interval(SERVICE_PERIOD, move |_| {
             let Some(receiver) = queue.upgrade() else {
                 return Ok(());
             };
@@ -234,10 +234,7 @@ impl Endpoint {
                     continue;
                 }
                 let result = match target.borrow().upgrade() {
-                    Some(session) => request
-                        .op
-                        .run(ui, &session)
-                        .map_err(|error| error.to_string()),
+                    Some(session) => request.op.run(&session).map_err(|error| error.to_string()),
                     None => Err("No document is open".into()),
                 };
                 // A caller may have cancelled during the synchronous UI operation.
@@ -285,23 +282,22 @@ impl Endpoint {
     }
 }
 
-/// The mounted document and the views which project its edits share one
-/// application-thread owner. Reopening replaces this association atomically.
+/// The open document. Its controls follow every edit through the document
+/// itself. Reopening replaces this association atomically.
 pub(crate) struct OpenDocument {
     owner: Rc<RefCell<Song>>,
-    palette: Rc<crate::app::palette::Palette>,
 }
 
 impl OpenDocument {
-    pub fn new(owner: Rc<RefCell<Song>>, palette: Rc<crate::app::palette::Palette>) -> Rc<Self> {
-        Rc::new(Self { owner, palette })
+    pub fn new(owner: Rc<RefCell<Song>>) -> Rc<Self> {
+        Rc::new(Self { owner })
     }
 
-    fn write(&self, ui: &mut Runtime, args: Write) -> Result<Value, Error> {
+    fn write(&self, args: Write) -> Result<Value, Error> {
         let node = node_id(&args.node)?;
         let mut song = self.owner.borrow_mut();
         let before = song.core.snapshot().revision();
-        let graph = song.write_field_json(
+        song.write_field_json(
             args.expected_revision.parse()?,
             node,
             &args.path,
@@ -309,21 +305,33 @@ impl OpenDocument {
         )?;
         let after = song.core.snapshot().revision();
         let field = song.read_field(node, &args.path);
+        drop(song);
         if after == before {
             return field;
         }
-        drop(song);
-        // Both the canonical readback and view reconstruction can refuse the
-        // change. No fallible step after these can leave a committed edit.
+        // Both the canonical readback and a control can refuse the change. No
+        // fallible step after these can leave a committed edit.
         match field.and_then(|field| {
-            self.palette.refresh_parameters(ui, graph)?;
+            crate::song::follow_node(&self.owner, node)?;
             Ok(field)
         }) {
             Ok(field) => Ok(field),
             Err(error) => {
-                crate::app::palette::restore_change(ui, &mut self.owner.borrow_mut(), after)
-                    .map_err(|restore| format!("Edit failed ({error}) and restoring the document also failed ({restore})"))?;
-                Err(format!("Studio restored the document after the edit failed: {error}").into())
+                crate::song::restore(&mut self.owner.borrow_mut(), after).map_err(|restore| {
+                    format!(
+                        "Edit failed ({error}) and restoring the document also failed ({restore})"
+                    )
+                })?;
+                // The document is whole again, so a control that still
+                // refuses is only reported.
+                let shown = match crate::song::follow_node(&self.owner, node) {
+                    Ok(()) => String::new(),
+                    Err(view) => format!(" A control could not follow: {view}"),
+                };
+                Err(
+                    format!("Studio restored the document after the edit failed: {error}.{shown}")
+                        .into(),
+                )
             }
         }
     }
@@ -447,7 +455,7 @@ mod tests {
         let path = directory.path().join("envelope.ptz.zip");
         let root = crate::app::mount_document(
             &mut ui,
-            Some(song),
+            song,
             Some(path.clone()),
             Some(endpoint.clone()),
             "studio".into(),
@@ -485,6 +493,9 @@ mod tests {
             .find_descendant(&root, &format!("node-{}", node.as_u64()))?
             .ok_or("Envelope card")?;
         let attack = ui.find_descendant(&card, "attack")?.ok_or("Attack field")?;
+        let attack = ui
+            .find_descendant(&attack, "value")?
+            .ok_or("Attack value")?;
         assert_eq!(
             Driver::new(&mut ui)
                 .semantics(&attack)

@@ -1,0 +1,600 @@
+//! Cards and tree rows for a node, from its fields and their plan.
+use super::{
+    binding::{Control, Live, Target, control},
+    cell::{Marks, NumberCell},
+    field::{self, Field, Readout},
+    layout::CellGrid,
+    number::{NumberValue, Place},
+    plan::{self, Plan, Section},
+};
+use crate::{
+    document::{Error, app_error},
+    song::Song,
+    views::outline::{Outline, OutlineContent, PortLinks},
+};
+use pert_ui::{
+    ArcOrigin, Collapsible, Dynamic, Grid, Knob, TextSource, Toggle, Tooltip, Track,
+    parameter::Parameter, prelude::*,
+};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use synth_project_v2::{
+    authoring::{
+        parameter_fields::{self, ParameterOwner},
+        presentation,
+    },
+    graph::{GraphNode, NodeDefinition},
+    identity::NodeId,
+};
+
+/// Incoming cables, by the key of the field they modulate, `cutoff`.
+#[derive(Default)]
+pub(in crate::views) struct Links(pub Vec<(String, PortLinks)>);
+
+impl Links {
+    fn of(&self, key: &str) -> Option<&PortLinks> {
+        self.0
+            .iter()
+            .find(|(field, _)| field == key)
+            .map(|(_, links)| links)
+    }
+}
+
+/// A field whose starting value can be restored.
+pub(crate) struct Resettable {
+    pub key: String,
+    pub label: String,
+    pub detail: String,
+}
+
+pub(crate) fn resettable(definition: &NodeDefinition) -> Result<Vec<Resettable>, Error> {
+    let owner = match definition {
+        NodeDefinition::Script(script) => ParameterOwner::Script {
+            definition: script,
+            hosted: false,
+        },
+        other => ParameterOwner::Native(other),
+    };
+    Ok(field::read(owner)?
+        .into_iter()
+        .filter(|field| field.reset != field.value)
+        .map(|field| Resettable {
+            key: field.key().to_owned(),
+            detail: format!(
+                "{} → {}",
+                field.shown(&field.value),
+                field.shown(&field.reset)
+            ),
+            label: field.label,
+        })
+        .collect())
+}
+
+pub(in crate::views) struct ModulePanel {
+    pub content: Element,
+    pub title: TextSource,
+    pub fields: Vec<(String, OutlineContent)>,
+}
+
+/// One field with the controls that edit it.
+struct Part {
+    target: Target,
+    key: String,
+    label: String,
+    caption: String,
+    help: String,
+    readout: Readout,
+    control: Control,
+}
+
+impl Part {
+    fn new(ui: &mut Runtime, target: Target, field: Field, live: &mut Live) -> Result<Self, Error> {
+        Ok(Self {
+            control: control(ui, &target, &field, live)?,
+            key: field.key().replace('/', "-"),
+            label: field.label,
+            caption: field.caption,
+            help: field.help,
+            readout: field.readout,
+            target,
+        })
+    }
+
+    fn number(&self, place: Place) -> Option<Element> {
+        self.number_of(&self.control, place)
+    }
+
+    fn number_of(&self, control: &Control, place: Place) -> Option<Element> {
+        let (target, readout) = (self.target.clone(), self.readout.clone());
+        Some(match control {
+            Control::Dial(bound)
+            | Control::Choice {
+                exact: Some(bound), ..
+            } => NumberValue::new(bound.clone(), target, readout, &self.label, place).key("value"),
+            Control::Step(bound) => {
+                NumberValue::new(bound.clone(), target, readout, &self.label, place).key("value")
+            }
+            _ => return None,
+        })
+    }
+
+    /// The control as one cell of a card.
+    fn cell(&self, links: Option<&Links>) -> Element {
+        let links = links.and_then(|links| links.of(&self.key));
+        let anchor = match &self.control {
+            Control::Dial(bound) => {
+                let centered = bound.parameter.spec().is_ok_and(|spec| {
+                    spec.minimum() < 0.0 && spec.maximum() > 0.0 && spec.default_value() == 0.0
+                });
+                let knob = Knob::new(bound.parameter.clone()).arc_origin(if centered {
+                    ArcOrigin::Default
+                } else {
+                    ArcOrigin::Minimum
+                });
+                self.number(Place::Cell).map(|value| {
+                    NumberCell::new(
+                        &self.caption,
+                        Some(knob.key("knob")),
+                        value,
+                        links.map(PortLinks::element),
+                        marks(links),
+                    )
+                    .key("cell")
+                })
+            }
+            Control::Step(_) => self.number(Place::Stepper).map(|value| {
+                NumberCell::new(
+                    &self.caption,
+                    None,
+                    value,
+                    links.map(PortLinks::element),
+                    marks(links),
+                )
+                .key("cell")
+            }),
+            _ => None,
+        };
+        let anchor = anchor.unwrap_or_else(|| self.compact(&self.caption));
+        Tooltip::new(anchor, self.help.clone()).key(self.key.clone())
+    }
+
+    /// The control alone, for a table cell or a row that has its own caption.
+    fn compact(&self, caption: &str) -> Element {
+        match &self.control {
+            Control::Dial(_) | Control::Step(_) => self
+                .number(Place::Row)
+                .unwrap_or_else(|| Label::new(String::new()).key("value")),
+            Control::Switch(bound) => Toggle::for_parameter(bound.parameter.clone())
+                .label(caption.to_owned())
+                .key("toggle"),
+            Control::Choice { choice, .. } => select(&choice.parameter, caption),
+            Control::Reference(token) => reference(token, &self.target),
+        }
+    }
+
+    /// The control with its caption and unit on one line, for a tree.
+    fn row(&self, links: Option<&Links>) -> Element {
+        let mut items = Vec::new();
+        match &self.control {
+            Control::Switch(_) => items.push(self.compact(&self.label)),
+            Control::Choice { .. } => {
+                items.push(self.compact(&self.label));
+                items.extend(self.number(Place::Row));
+            }
+            _ => {
+                items.push(Label::new(self.label.clone()).key("caption"));
+                items.push(self.compact(""));
+            }
+        }
+        if !self.readout.unit.is_empty() && items.iter().any(|item| item.key() == "value") {
+            items.push(Label::new(self.readout.unit.to_string()).key("unit"));
+        }
+        if let Some(links) = links.and_then(|links| links.of(&self.key)) {
+            items.push(links.element());
+        }
+        Tooltip::new(Row::new(items).gap(4).key("row"), self.help.clone()).key("parameter")
+    }
+}
+
+fn select(parameter: &Parameter<pert_ui::parameter::ChoiceId>, caption: &str) -> Element {
+    let shown = parameter.clone();
+    let caption = caption.to_owned();
+    Dynamic::new(parameter.snapshot(), move |cx, _| {
+        let select = pert_ui::InlineSelect::for_parameter(cx, shown.clone());
+        if caption.is_empty() {
+            select.key("selector")
+        } else {
+            select.label(caption.clone()).key("selector")
+        }
+    })
+    .key("choice")
+}
+
+fn reference(token: &Signal<String>, target: &Target) -> Element {
+    let (token, target) = (token.clone(), target.clone());
+    Dynamic::new(token.read_only(), move |_, text| {
+        let target = target.clone();
+        pert_ui::InlineText::controlled(text.clone(), move |_, typed| {
+            // A refusal is reported by the target, and the old token stays.
+            if target.write(target.revision(), typed.trim()).is_ok() {
+                crate::song::follow_field(&target.owner, target.node, &target.path)
+                    .map_err(app_error)?;
+            }
+            Ok(())
+        })
+        .key("value")
+    })
+    .key("reference")
+}
+
+fn table(parts: &[Part], table: &plan::Table) -> Result<Element, Error> {
+    let mut children = vec![Label::new(String::new()).key("corner")];
+    for (index, caption) in table.columns.iter().enumerate() {
+        children.push(
+            Label::new(caption.clone())
+                .style(pert_ui::TextStyle::Caption)
+                .key(format!("column-{index}")),
+        );
+    }
+    for (number, row) in table.rows.iter().enumerate() {
+        children.push(
+            Label::new((number + table.first).to_string())
+                .style(pert_ui::TextStyle::Caption)
+                .key(format!("row-{number}")),
+        );
+        for (column, index) in row.iter().enumerate() {
+            let cell = index.and_then(|index| parts.get(index)).map(|part| {
+                let unit = part.readout.unit.to_string();
+                let mut items = vec![part.compact("")];
+                if !unit.is_empty() {
+                    items.push(
+                        Label::new(unit)
+                            .style(pert_ui::TextStyle::Caption)
+                            .key("unit"),
+                    );
+                }
+                Tooltip::new(Row::new(items).gap(2).key("cell"), part.help.clone())
+                    .key(part.key.clone())
+            });
+            children.push(cell.unwrap_or_else(|| {
+                Label::new(String::new()).key(format!("empty-{number}-{column}"))
+            }));
+        }
+    }
+    let tracks = vec![Track::CONTENT; table.columns.len() + 1];
+    Ok(Collapsible::new(
+        format!("{} ({})", table.title, table.rows.len()),
+        Grid::new(tracks, children)?.gap(6).key("rows"),
+    )
+    .expanded(table.rows.len() <= plan::OPEN_ROWS)
+    .persist(false)
+    .key(format!(
+        "table-{}",
+        table.title.to_lowercase().replace(' ', "-")
+    )))
+}
+
+/// One group's controls. Every group shares the plan's columns.
+fn group_content(
+    parts: &[Part],
+    section: &Section,
+    columns: usize,
+    links: Option<&Links>,
+) -> Result<Vec<Element>, Error> {
+    let at = |indices: &[usize]| -> Vec<Element> {
+        indices
+            .iter()
+            .filter_map(|index| parts.get(*index))
+            .map(|part| part.cell(links))
+            .collect()
+    };
+    let mut content = Vec::new();
+    let wide = if columns >= 4 { 2 } else { columns };
+    for (key, span, indices) in [
+        ("choices", wide, &section.choices),
+        ("numbers", 1, &section.numbers),
+        ("switches", wide, &section.switches),
+    ] {
+        if !indices.is_empty() {
+            content.push(CellGrid::new(columns, span, at(indices)).key(key));
+        }
+    }
+    for index in &section.references {
+        if let Some(part) = parts.get(*index) {
+            content.push(
+                Row::new([
+                    Label::new(part.caption.clone())
+                        .style(pert_ui::TextStyle::Caption)
+                        .key("caption"),
+                    part.cell(None),
+                ])
+                .gap(4)
+                .key(format!("reference-{}", part.key)),
+            );
+        }
+    }
+    for rows in &section.tables {
+        content.push(table(parts, rows)?);
+    }
+    Ok(content)
+}
+
+/// A card's groups. A titled group has a heading, and an advanced one folds.
+fn sections(
+    parts: &[Part],
+    plan: &Plan,
+    links: Option<&Links>,
+    prefix: &str,
+) -> Result<Vec<Element>, Error> {
+    let mut shown = Vec::new();
+    for section in &plan.sections {
+        let key = format!("{prefix}group-{}", section.place.group);
+        let content = group_content(parts, section, plan.columns, links)?;
+        if section.place.advanced {
+            shown.push(
+                Collapsible::new(
+                    section.place.title,
+                    Column::new(content).gap(6).key("fields"),
+                )
+                .expanded(section.open())
+                .persist(false)
+                .key(key),
+            );
+            continue;
+        }
+        let mut items = Vec::new();
+        if !section.place.title.is_empty() {
+            items.push(
+                Label::new(section.place.title)
+                    .style(pert_ui::TextStyle::Caption)
+                    .color_role(pert_ui::ColorRole::Muted)
+                    .key("heading"),
+            );
+        }
+        items.push(Column::new(content).gap(6).key("fields"));
+        shown.push(Column::new(items).gap(2).key(key));
+    }
+    Ok(shown)
+}
+
+/// A node's own fields, and those of the Scripts it hosts.
+struct Group<'a> {
+    node: NodeId,
+    owner: ParameterOwner<'a>,
+    prefix: String,
+}
+
+fn groups(node: NodeId, definition: &NodeDefinition) -> Vec<Group<'_>> {
+    match definition {
+        NodeDefinition::Script(script) => vec![Group {
+            node,
+            owner: ParameterOwner::Script {
+                definition: script,
+                hosted: false,
+            },
+            prefix: String::new(),
+        }],
+        _ => {
+            let mut groups = vec![Group {
+                node,
+                owner: ParameterOwner::Native(definition),
+                prefix: String::new(),
+            }];
+            if let NodeDefinition::ModMatrix(matrix) = definition {
+                groups.extend(matrix.slots().iter().filter_map(|slot| {
+                    let script = slot.script.as_ref()?;
+                    Some(Group {
+                        node: script.id(),
+                        owner: ParameterOwner::Script {
+                            definition: script.definition(),
+                            hosted: true,
+                        },
+                        prefix: format!("slot-{}/", slot.position.as_u8() + 1),
+                    })
+                }));
+            }
+            groups
+        }
+    }
+}
+
+pub(in crate::views) fn panel(
+    ui: &mut Runtime,
+    owner: &Rc<RefCell<Song>>,
+    node: &GraphNode,
+    name: &str,
+    links: Links,
+    live: &mut Live,
+) -> Result<ModulePanel, Error> {
+    let status = ui.signal(String::new());
+    let links = Rc::new(links);
+    let mut content = Vec::new();
+    let mut tree = Vec::new();
+    let mut title = TextSource::from(name.to_owned());
+    for group in groups(node.id, &node.definition) {
+        let fields = match field::read(group.owner) {
+            Ok(fields) => fields,
+            // A Script that does not compile has no fields until it does.
+            Err(error) => {
+                let text = format!("Script parameters: {error}");
+                content.push(
+                    Label::new(text.clone()).key(format!("declaration-{}", group.node.as_u64())),
+                );
+                tree.push((
+                    format!("{}declaration", group.prefix),
+                    OutlineContent::Text(text.into()),
+                ));
+                continue;
+            }
+        };
+        let plan = plan::plan(&fields);
+        let mut parts = Vec::new();
+        let keys: Vec<_> = fields.iter().map(|f| f.key().to_owned()).collect();
+        for field in fields {
+            let target = Target {
+                owner: owner.clone(),
+                node: group.node,
+                path: field.path.clone(),
+                status: status.clone(),
+            };
+            parts.push(Part::new(ui, target, field, live)?);
+        }
+        if let Some(shape) = parts.iter().find(|part| part.key == "waveform")
+            && let Control::Choice { choice, .. } = &shape.control
+        {
+            title = titled(name, &choice.parameter)?;
+        }
+        let prefix = group.prefix.replace('/', "-");
+        if !prefix.is_empty() && !parts.is_empty() {
+            content.push(
+                Label::new(format!(
+                    "Slot {}",
+                    prefix.trim_matches(|c: char| !c.is_ascii_digit())
+                ))
+                .style(pert_ui::TextStyle::Caption)
+                .key(format!("{prefix}heading")),
+            );
+        }
+        content.extend(sections(&parts, &plan, Some(&links), &prefix)?);
+        // An LFO keeps both its rate and its division. Sync says which applies.
+        if matches!(node.definition, NodeDefinition::Lfo(_))
+            && let Some(sync) = parts.iter().find(|part| part.key == "tempo_sync")
+            && let Control::Switch(bound) = &sync.control
+        {
+            let source = bound.parameter.snapshot().map(|state| {
+                let field = if state.base { "Div" } else { "Rate" };
+                format!("Authored cycle: {field}")
+            })?;
+            content.push(
+                Label::new(source)
+                    .style(pert_ui::TextStyle::Caption)
+                    .key("cycle-source"),
+            );
+        }
+        for (key, part) in keys.into_iter().zip(parts) {
+            let links = links.clone();
+            let part = Rc::new(part);
+            tree.push((
+                format!("{}{key}", group.prefix),
+                OutlineContent::Control(Rc::new(move || part.row(Some(&links)))),
+            ));
+        }
+    }
+    let refused = status.map(|text| !text.is_empty())?;
+    content.push(
+        pert_ui::View::new(Label::new(status.read_only()).key("text"))
+            .visible_signal(refused)
+            .key("field-diagnostic"),
+    );
+    Ok(ModulePanel {
+        content: Column::new(content).gap(8).key("content"),
+        title,
+        fields: tree,
+    })
+}
+
+/// A heading that follows the module's selected shape.
+fn titled(
+    name: &str,
+    choice: &Parameter<pert_ui::parameter::ChoiceId>,
+) -> Result<TextSource, Error> {
+    let labels: BTreeMap<_, _> = choice
+        .spec()?
+        .options()
+        .iter()
+        .map(|option| (option.id().clone(), option.label().to_owned()))
+        .collect();
+    let name = name.to_owned();
+    Ok(choice
+        .snapshot()
+        .map(move |state| {
+            labels
+                .get(&state.base)
+                .map_or_else(|| name.clone(), |label| format!("{name} · {label}"))
+        })?
+        .into())
+}
+
+/// Project-owned graphs outside the instrument patch and channel canvases.
+pub(crate) fn project_parameters(
+    ui: &mut Runtime,
+    owner: &Rc<RefCell<Song>>,
+    live: &mut Live,
+) -> Result<Element, RuntimeError> {
+    let snapshot = owner.borrow().core.snapshot();
+    let document = snapshot.document();
+    let project = document.data();
+    let mut graphs = BTreeMap::from([(project.master.effects.id, "Master effects".to_owned())]);
+    for bus in &project.returns {
+        graphs.insert(
+            bus.effects.id,
+            format!("{} · return effects", bus.metadata.name),
+        );
+    }
+    for grid in &project.mod_grids {
+        graphs.insert(
+            grid.data().id,
+            format!("{} · modulation grid", grid.data().name),
+        );
+    }
+    let mut tree = Outline::default();
+    let status = ui.signal(String::new());
+    for (graph, name) in &graphs {
+        tree.add("", &format!("graph-{}", graph.as_u64()), name.clone());
+    }
+    for (graph, id, parameters) in parameter_fields::nodes(document) {
+        if !graphs.contains_key(&graph) {
+            continue;
+        }
+        let variant = parameters.variant().map_err(|e| app_error(e.into()))?;
+        let node = format!("node-{}", id.as_u64());
+        tree.add(
+            &format!("graph-{}", graph.as_u64()),
+            &node,
+            format!(
+                "{} · {}",
+                presentation::module(&variant).map_or(variant.as_str(), |m| m.name),
+                id.as_u64()
+            ),
+        );
+        let fields = match field::read(parameters) {
+            Ok(fields) => fields,
+            Err(error) => {
+                tree.add(&node, &format!("{node}/error"), error.to_string());
+                continue;
+            }
+        };
+        for field in fields {
+            let target = Target {
+                owner: owner.clone(),
+                node: id,
+                path: field.path.clone(),
+                status: status.clone(),
+            };
+            let key = format!("{node}{}", field.path);
+            let part = Rc::new(Part::new(ui, target, field, live).map_err(app_error)?);
+            tree.add_content(
+                &node,
+                &key,
+                OutlineContent::Control(Rc::new(move || part.row(None))),
+            );
+        }
+    }
+    let selection = pert_ui::ListSelection::new(ui, pert_ui::SelectionMode::Single);
+    let controller = pert_ui::TreeController::new(ui, selection, pert_ui::TreeSource::new(tree))?;
+    for graph in graphs.keys() {
+        controller.set_expanded(&format!("graph-{}", graph.as_u64()), true)?;
+    }
+    Ok(Column::new([
+        pert_ui::Tree::new(&controller, 32.)?.key("project-parameters-tree"),
+        Label::new(status.read_only()).key("field-status"),
+    ])
+    .key("project-parameters"))
+}
+
+/// The source marks beside a modulated number.
+fn marks(links: Option<&PortLinks>) -> Marks {
+    links.map_or_else(Marks::default, |links| Marks {
+        lfo: links.from_modulator,
+        envelope: links.from_envelope,
+    })
+}

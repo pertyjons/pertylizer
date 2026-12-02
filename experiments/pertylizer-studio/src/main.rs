@@ -1,7 +1,8 @@
 mod app;
-mod example_project;
-mod filter_controls;
+mod document;
 mod mcp;
+#[cfg(test)]
+mod script_tests;
 mod song;
 mod views;
 
@@ -19,7 +20,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => {
             let mut mcp = false;
             let mut path = None;
-            let mut control = false;
             let mut cables = false;
             let mut iter = args.iter();
             while let Some(arg) = iter.next() {
@@ -29,32 +29,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ));
                 } else if arg == "--mcp" && !mcp {
                     mcp = true;
-                } else if arg == "--control-lab" && !control {
-                    control = true;
                 } else if arg == "--connection-lab" && !cables {
                     cables = true;
                 } else {
-                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --connection-lab] | --control-lab | --capture PATH.png | --conversion-report PATH.json".into());
+                    return Err("Usage: pertylizer-studio [--mcp] [--project FILE.ptz.zip | --connection-lab] | --capture PATH.png | --conversion-report PATH.json".into());
                 }
             }
-            if (control && (mcp || cables || path.is_some())) || (cables && path.is_some()) {
-                return Err("Select one project source. MCP needs a native document.".into());
+            if cables && path.is_some() {
+                return Err("Select one project source.".into());
             }
             App::new("Pertylizer Studio", move |ui| {
-                if control {
-                    app::mount_workspace(ui, None)?;
+                let song = if let Some(path) = &path {
+                    song::Song::open_native(path)
+                } else if cables {
+                    song::Song::connection_lab()
                 } else {
-                    let song = if let Some(path) = &path {
-                        song::Song::open_native(path)
-                    } else if cables {
-                        song::Song::connection_lab()
-                    } else {
-                        song::Song::open()
-                    }
-                    .map_err(pert_ui::ApplicationError::from)?;
-                    let endpoint = mcp.then(|| crate::mcp::Endpoint::start(ui)).transpose()?;
-                    app::mount_document(ui, Some(song), path.clone(), endpoint, "studio".into())?;
+                    song::Song::open()
                 }
+                .map_err(pert_ui::ApplicationError::from)?;
+                let endpoint = mcp.then(|| crate::mcp::Endpoint::start(ui)).transpose()?;
+                app::mount_document(ui, song, path.clone(), endpoint, "studio".into())?;
                 Ok(())
             })
             .size(Size::from([1280, 820]))?

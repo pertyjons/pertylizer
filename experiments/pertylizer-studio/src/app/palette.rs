@@ -1,6 +1,6 @@
 //! Structural edits are followed by a fresh projection of the selected instrument.
 use super::*;
-use crate::{example_project::Error, song::Song, views::patch::CanvasMemory};
+use crate::{document::Error, song::Song, views::patch::CanvasMemory};
 use pert_ui::{
     PickChoice, PickItem, PickMatcher, PickPending, QuickPick, QuickPickController,
     ToolWindowController,
@@ -9,7 +9,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
     authoring::{
         operations::{GraphEdit, GraphTarget, NativeNodeFactory, NodeDraft, ProjectOperation},
-        presentation::{filter, lfo},
+        presentation::{self, filter, lfo},
     },
     editor::NodeLayout,
     identity::InstrumentId,
@@ -32,18 +32,8 @@ pub(crate) struct Palette {
     pub panels: ToolWindowController,
 }
 
-pub(crate) fn restore_change(
-    ui: &Runtime,
-    song: &mut Song,
-    revision: synth_project_v2::authoring::revision::ProjectRevision,
-) -> Result<(), Error> {
-    use synth_project_v2::authoring::operations::HistoryDirection;
-    let prepared = song
-        .core
-        .prepare_history(revision.expected(), HistoryDirection::Undo)?;
-    let signal = song.parameter_revision(ui);
-    crate::example_project::publish_notifying(&mut song.core, prepared, Some(&signal))
-}
+/// Types with a creation path in this experiment.
+const CREATABLE: [&str; 3] = ["lfo", "filter", "oscillator"];
 
 impl Palette {
     fn apply_action(
@@ -74,38 +64,21 @@ impl Palette {
             .patch
             .graph;
         if let Some(address) = kind.strip_prefix("reset/") {
-            let (key, field_key) = address.split_once('/').ok_or("Unknown reset address")?;
-            let node = voice
-                .nodes
-                .iter()
-                .chain(
-                    &initial
-                        .document()
-                        .data()
-                        .instruments
-                        .iter()
-                        .find(|i| i.id == editor.id)
-                        .ok_or("Missing instrument")?
-                        .channel
-                        .inserts
-                        .nodes,
-                )
-                .find(|n| n.id.as_u64().to_string() == key)
-                .ok_or("Module removed")?;
-            let field = reset_fields(&node.definition)?
-                .into_iter()
-                .find(|f| f.key == field_key)
-                .ok_or("Unknown reset field")?;
-            song.write(
-                &synth_project_v2::script_bindings::ScriptParameterAddress::Native {
-                    node: node.id,
-                    parameter: field.key.to_owned().try_into()?,
-                },
-                crate::example_project::EditValue::NativeField(crate::song::FieldEdit {
-                    key: field.key,
-                    encoded: field.value.to_string(),
-                }),
+            let (key, path) = address.split_once('/').ok_or("Unknown reset address")?;
+            let node = key.parse::<u64>()?.try_into()?;
+            let field = song.read_field(node, &format!("/{path}"))?;
+            let expected = initial.revision().expected();
+            song.write_field_json(
+                expected,
+                node,
+                &format!("/{path}"),
+                &field["default_value"].to_string(),
             )?;
+            drop(song);
+            crate::song::follow_node(&editor.song, node)?;
+            self.selection
+                .set_active(Some(format!("module-node-{key}/parameters/{path}")))?;
+            return Ok(());
         } else if kind == "connect" || kind.starts_with("connect/") {
             let cable = match proposal {
                 Some(cable) => cable,
@@ -170,13 +143,6 @@ impl Palette {
                 .iter()
                 .find(|n| !voice.nodes.iter().any(|old| old.id == n.id))
                 .map(|n| format!("module-node-{}", n.id.as_u64()));
-            let selected = if let Some(address) = kind.strip_prefix("reset/") {
-                address
-                    .split_once('/')
-                    .map(|(node, field)| format!("module-node-{node}/parameters/{field}"))
-            } else {
-                added
-            };
             self.rebuild(
                 ui,
                 instrument,
@@ -185,13 +151,13 @@ impl Palette {
                 updated.revision().ordinal().as_u64(),
                 &host,
             )?;
-            self.selection.set_active(selected)?;
+            self.selection.set_active(added)?;
             Ok(())
         })();
         if let Err(error) = projected {
             // A structural edit has just committed. Reconciliation keeps the old
             // tree on failure. Restore that revision's content and browser.
-            restore_change(ui, &mut editor.song.borrow_mut(), updated.revision())?;
+            crate::song::restore(&mut editor.song.borrow_mut(), updated.revision())?;
             self.browser.set_source(editor.tree.borrow().clone())?;
             self.selection.set_active(previous_selection)?;
             return Err(error);
@@ -236,37 +202,6 @@ impl Palette {
         Ok(())
     }
 
-    pub(crate) fn refresh_parameters(
-        &self,
-        ui: &mut Runtime,
-        graph: synth_project_v2::identity::GraphId,
-    ) -> Result<(), Error> {
-        let root = self.root.borrow().clone().ok_or("Studio is closed")?;
-        for (key, editor) in &self.instruments {
-            let snapshot = editor.song.borrow().core.snapshot();
-            let Some(instance) = snapshot.document().data().instruments.iter().find(|i| {
-                i.id == editor.id && (i.patch.graph.id == graph || i.channel.inserts.id == graph)
-            }) else {
-                continue;
-            };
-            let host = ui
-                .find_descendant(&root, &format!("slot-{key}"))?
-                .ok_or("Canvas closed")?;
-            self.rebuild(
-                ui,
-                key,
-                editor,
-                instance,
-                snapshot.revision().ordinal().as_u64(),
-                &host,
-            )?;
-            return Ok(());
-        }
-        // The project-parameter tree reads its values directly from the
-        // document revision signal. Keeping it mounted preserves its expansion.
-        Ok(())
-    }
-
     pub fn element(self: Rc<Self>, ui: &Runtime) -> Element {
         let picker = QuickPickController::new(ui);
         let open = picker.clone();
@@ -290,18 +225,15 @@ impl Palette {
         }
         let button = Button::new("Add module", move |_| {
             if active.get()?.is_some() {
-                let mut items = Vec::from(
-                    [("lfo", &lfo::MODULE), ("filter", &filter::MODULE)].map(|(key, module)| {
-                        PickItem::new(key, module.name)
+                let items = CREATABLE
+                    .into_iter()
+                    .filter_map(presentation::module)
+                    .map(|module| {
+                        PickItem::new(module.variant, module.name)
                             .detail(module.description)
-                            .kind(module.category)
-                    }),
-                );
-                items.push(
-                    PickItem::new("oscillator", "Oscillator")
-                        .detail("Generate a sine wave at 440 Hz.")
-                        .kind("Generators"),
-                );
+                            .kind(module.category.name())
+                    })
+                    .collect::<Vec<_>>();
                 open.open(items)?;
             }
             Ok(())
@@ -399,15 +331,15 @@ impl Palette {
                 .chain(&instance.channel.inserts.nodes)
                 .filter(|n| format!("module-node-{}", n.id.as_u64()) == key)
             {
-                for field in
-                    reset_fields(&node.definition).map_err(pert_ui::ApplicationError::from)?
+                for field in crate::views::module::resettable(&node.definition)
+                    .map_err(pert_ui::ApplicationError::from)?
                 {
                     items.push(
                         PickItem::new(
                             format!("reset/{}/{}", node.id.as_u64(), field.key),
                             field.label,
                         )
-                        .detail(field.description),
+                        .detail(field.detail),
                     );
                 }
             }
@@ -448,13 +380,8 @@ impl Palette {
             Ok(PickChoice::Pending(pending))
         })
         .matcher(PickMatcher::new(|query, item| {
-            if !matches!(item.key.as_str(), "lfo" | "filter") {
+            let Some(info) = presentation::module(&item.key) else {
                 return PickMatcher::fuzzy_score(query, &item.label);
-            }
-            let info = if item.key == "lfo" {
-                &lfo::MODULE
-            } else {
-                &filter::MODULE
             };
             std::iter::once(info.name)
                 .chain([info.short_name])
@@ -464,15 +391,4 @@ impl Palette {
         }))
         .key("module-palette")
     }
-}
-
-fn reset_fields(
-    node: &synth_project_v2::graph::NodeDefinition,
-) -> Result<Vec<synth_project_v2::authoring::presentation::EditorParameter>, Error> {
-    use synth_project_v2::graph::NodeDefinition;
-    Ok(match node {
-        NodeDefinition::Filter(_) => filter::parameters(&filter::creation_preset()?)?,
-        NodeDefinition::Lfo(_) => lfo::parameters(&lfo::creation_preset()?)?,
-        _ => Vec::new(),
-    })
 }

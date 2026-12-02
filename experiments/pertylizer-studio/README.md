@@ -7,7 +7,7 @@ navigation, patch layout and retained views in separate native windows.
 ## Run
 
 For the locked build, place a `pert-ui` checkout beside `pertylizer` at commit
-`840bf332f8c1f9af2faefb7c49b9a74128ec6fba` from
+`9a0c36a` from
 [pertyjons/pert-ui](https://github.com/pertyjons/pert-ui). From this directory:
 
 ```bash
@@ -69,27 +69,36 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   song is converted with the V2 project converter. Both browsers and the canvas
   use its validated document. Select **Pad → Carpenter Strings** to see nine
   voice modules and three ordered channel inserts.
-- Expand **Processors → Filter 1 → Connections** on the bass to see the envelope
-  and LFO feeding `cutoff_cv`. Click the link count beside Cutoff on the dial or
-  in the tree to expand those connections and highlight both cables. Select a
-  source row to highlight its cable and module. Under **Parameters**, click the Cutoff number to
+- Every card draws all the sockets its type declares, each with its short name:
+  audio in blue, control in purple and gates in yellow. A connected socket is
+  filled and a free one is a ring. Hover a socket or its name for what it
+  carries and how many cables it has.
+- Expand **Processors → Filter 1 → Connections** on the bass. Each socket has a
+  row with its cables beneath it. Selecting a socket highlights all its cables;
+  selecting a cable highlights it and the card at its other end. Click the link
+  count beside Cutoff, or beside Amplifier Level, on the card or in the tree to
+  open the socket that modulates it. Under **Parameters**, click the Cutoff number to
   edit it. Enter applies the frequency and Escape cancels. The filter's seven
   dials and its model and mode selectors write to the selected V2 filter.
   Under **Generators**, select **Oscillator 2 · Sine**. Its waveform, frequency
   (Hz) and pulse width (%) can be edited in either the tree or the module. The
   row follows the selected waveform.
-- Enter Envelope attack, decay and release in seconds on the card or in the parameter tree. For a long attack, type 12 and press Enter. Sustain uses percent.
-  Amplifier has a Level knob, a Pan slider and a Bipolar CV toggle. Stereo
-  output exposes Level and Pan sliders plus Mute, Limiter and Dither toggles.
-  The corresponding Parameters rows edit the same in-memory project values.
+- Every module's card and Parameters rows are built from the V2 field register:
+  dials, steppers, dropdowns and switches follow each field's type, travel, unit
+  and default. Enter Envelope attack, decay and release in seconds on either. For
+  a long attack, type 12 and press Enter. Arrays such as MSEG segments and SID
+  steps are tables. Those with more than eight rows start closed.
+- Cards are grouped. Advanced groups start closed unless a field differs from its
+  default. Hover the information icon for the module's description and a control
+  for its limits. The footer tells the category, and whether the type has a
+  playback route.
 - Drag module titles to move them, middle-drag or scroll to pan, and use
   Ctrl/Cmd+wheel to zoom. Fold either left panel independently. Drag a view tab
   out for a separate window and close it to redock.
 - Save the native project from the File menu to retain filter edits. Audio is disconnected.
 - Run `cargo run --locked -- --conversion-report report.json` for the converter's
   full field-level report, including normalization, omissions and unqualified
-  execution behavior. The earlier Warm Pad and YAMS experiment is available with
-  `cargo run --locked -- --control-lab`.
+  execution behavior.
 
 ## Isolation and removal
 
@@ -104,9 +113,10 @@ home; in particular the root `.cargo/config.toml` currently denies build warning
 Delete this directory and remove `experiments/pertylizer-studio` from the root
 manifest's `exclude` array to remove the experiment. The File menu writes native project archives at the selected path. The capture and report commands write to the supplied output path.
 
-`src/app.rs` owns the main frame and view composition; `src/views/patch.rs` owns
-the transient demonstration canvas. The latter is a layout sketch, not a second
-project model. Future V2 adapters belong here and should use the existing typed
+`src/app.rs` owns the main frame and view composition. `src/views/patch.rs` owns
+the canvas. `src/views/module` builds every card and its tree rows: `field` reads
+the register, `plan` places fields on a card, `binding` is the one path between a
+control and the document, and `build` assembles them. Future V2 adapters belong here and should use the existing typed
 Application operations rather than recreate save, history or musical authority.
 Studio uses the V2 archive codec for native I/O.
 
@@ -124,14 +134,15 @@ same project values. Click a numeric readout to type a value, press Enter to
 apply it, or Escape to cancel. Rate starts at 1 Hz. Try 0, 0.125 and 128 Hz.
 Typing outside the initial dial travel extends that dial for the current view.
 Double-click a Filter or LFO knob, or focus it and press Backspace, to restore
-its exact creation-preset value. **Reset parameter** also lets you choose a field
-on the selected module. In an open waveform, filter mode or filter model list,
+its exact creation-preset value. The register holds a default for every field except
+the Sampler's map, so this works on all modules. **Reset parameter** lists the
+selected module's fields that differ from their defaults. In an open waveform, filter mode or filter model list,
 move the highlight to read the description for that option. Filter percentages accept display units, so entering 24 sets the stored
 ratio to 0.24.
 
 On the Stockholm bass, follow the number beside Cutoff to inspect its incoming
-cables. Selecting a source row highlights the source and cable. **Connections**
-lists removable voice cables. Studio edits this song through its V2 document owner.
+cables. Selecting a cable row highlights the cable and the card at its other
+end. The **Connections** picker lists removable voice cables. Studio edits this song through its V2 document owner.
 
 In a song instrument, use **Add module** to create an Oscillator and a Filter.
 Drag the Oscillator output to the Filter audio input, then drag the Filter

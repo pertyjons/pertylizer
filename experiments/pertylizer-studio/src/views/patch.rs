@@ -1,219 +1,41 @@
 //! Patch canvas with session-local layout and project-backed editing panels.
-use super::module_frame::{ModuleFrame, TITLE_ACTIONS_WIDTH, TITLE_HEIGHT};
+use super::module_frame::{Chrome, ModuleFrame, TITLE_ACTIONS_WIDTH, TITLE_HEIGHT};
 use super::ports::{self, Port};
 use pert_ui::component::*;
-use pert_ui::{GeometryError, Label, ListSelection, Runtime, TreeSource, ViewScale};
+use pert_ui::{GeometryError, ListSelection, Runtime, TreeSource, ViewScale};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
-use synth_engine_v2::ir::SignalDomain;
 use synth_engine_v2::validate::PortDirection;
 use synth_project_v2::{
-    authoring::operations::GraphConnection, graph::GraphEndpoint, identity::GraphId,
+    authoring::operations::GraphConnection,
+    graph::GraphEndpoint,
+    identity::{GraphId, NodeId},
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DemoModule {
-    Oscillator,
-    Filter,
-    Amplifier,
-    Envelope,
-    Output,
-    Script,
-    Project(synth_project_v2::identity::NodeId),
-}
-
-impl DemoModule {
-    fn key(self) -> String {
-        match self {
-            Self::Oscillator => "oscillator",
-            Self::Filter => "filter",
-            Self::Amplifier => "amplifier",
-            Self::Envelope => "envelope",
-            Self::Script => "script",
-            Self::Output => "output",
-            Self::Project(id) => return format!("node-{}", id.as_u64()),
-        }
-        .to_owned()
-    }
-
-    fn preview_parameters(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::Oscillator => &[("waveform", "Waveform: Saw"), ("tune", "Tune: 0 st")],
-            Self::Amplifier => &[("level", "Level: -6 dB")],
-            Self::Envelope => &[
-                ("attack", "Attack: 20 ms"),
-                ("decay", "Decay: 180 ms"),
-                ("sustain", "Sustain: 70%"),
-                ("release", "Release: 400 ms"),
-            ],
-            _ => &[],
-        }
-    }
+/// The element key of a node's card.
+fn card_key(node: NodeId) -> String {
+    format!("node-{}", node.as_u64())
 }
 
 #[derive(Clone, Copy)]
 struct Endpoint {
-    module: DemoModule,
+    module: NodeId,
     port: Port,
 }
 
 impl Endpoint {
-    const fn new(module: DemoModule, port: Port) -> Self {
+    const fn new(module: NodeId, port: Port) -> Self {
         Self { module, port }
     }
 }
 
-// Only the fixed example connections. Script parameter reads have their own binding.
-const CABLES: [(Endpoint, Endpoint); 4] = [
-    (
-        Endpoint::new(DemoModule::Oscillator, Port::AUDIO_OUT),
-        Endpoint::new(DemoModule::Filter, Port::AUDIO_IN),
-    ),
-    (
-        Endpoint::new(DemoModule::Filter, Port::AUDIO_OUT),
-        Endpoint::new(DemoModule::Amplifier, Port::AUDIO_IN),
-    ),
-    (
-        Endpoint::new(DemoModule::Amplifier, Port::AUDIO_OUT),
-        Endpoint::new(DemoModule::Output, Port::AUDIO_IN),
-    ),
-    (
-        Endpoint::new(DemoModule::Envelope, Port::CONTROL_OUT),
-        Endpoint::new(DemoModule::Amplifier, Port::CONTROL_IN),
-    ),
-];
-
 struct Node {
-    id: DemoModule,
+    id: NodeId,
     position: Cell<Point>,
-    title: String,
     size: Cell<Size>,
-
     ports: Vec<Port>,
-}
-
-fn module_outline(
-    nodes: &[Node],
-    filter_parameters: Vec<(String, super::outline::OutlineContent)>,
-    script_parameters: Vec<(String, super::outline::OutlineContent)>,
-) -> super::outline::Outline {
-    use DemoModule::*;
-    let mut tree = super::outline::Outline::default();
-    for group in ["Generators", "Processors", "Modulators", "Outputs"] {
-        tree.add("", group, group);
-    }
-    for node in nodes {
-        let group = match node.id {
-            Oscillator => "Generators",
-            Filter | Amplifier => "Processors",
-            Envelope | Script => "Modulators",
-            Output => "Outputs",
-            Project(_) => continue,
-        };
-        let module = format!("module-{}", node.id.key());
-        tree.add(group, &module, node.title.clone());
-        let parameters = format!("{module}/parameters");
-        let connections = format!("{module}/connections");
-        let properties = format!("{module}/properties");
-        tree.add(&module, &parameters, "Parameters");
-        tree.add(&module, &connections, "Connections");
-        tree.add(&module, &properties, "Properties");
-        let fields = match node.id {
-            Filter => filter_parameters.as_slice(),
-            Script => script_parameters.as_slice(),
-            _ => &[],
-        };
-        for (key, text) in fields {
-            tree.add_content(&parameters, &format!("{parameters}/{key}"), text.clone());
-        }
-        for (key, text) in node.id.preview_parameters() {
-            tree.add(&parameters, &format!("{parameters}/{key}"), *text);
-        }
-        tree.add(
-            &properties,
-            &format!("{properties}/source"),
-            if matches!(node.id, Filter | Script) {
-                "Source: V2 project · master effects"
-            } else {
-                "Source: Studio preview"
-            },
-        );
-        tree.add(
-            &properties,
-            &format!("{properties}/type"),
-            format!("Type: {}", node.title),
-        );
-        for port in &node.ports {
-            tree.add(
-                &properties,
-                &format!("{properties}/{}", port.key()),
-                format!("Port: {}", port.caption()),
-            );
-        }
-        if node.id == Output {
-            tree.add(
-                &properties,
-                &format!("{properties}/channels"),
-                "Channels: Stereo",
-            );
-        }
-        for (from, to) in CABLES {
-            if node.id != from.module && node.id != to.module {
-                continue;
-            }
-            let key = format!(
-                "{connections}/{}-{}-{}-{}",
-                from.module.key(),
-                from.port.key(),
-                to.module.key(),
-                to.port.key()
-            );
-            let label = if from.module == node.id {
-                format!(
-                    "{} → {} · {}",
-                    from.port.caption(),
-                    to.module.key(),
-                    to.port.caption()
-                )
-            } else {
-                format!(
-                    "{} ← {} · {}",
-                    to.port.caption(),
-                    from.module.key(),
-                    from.port.caption()
-                )
-            };
-            tree.add(&connections, &key, label);
-        }
-        match node.id {
-            Script => {
-                tree.add(
-                    &connections,
-                    &format!("{connections}/cutoff"),
-                    "Reads Filter · Cutoff",
-                );
-                tree.add(
-                    &connections,
-                    &format!("{connections}/depth"),
-                    "Automation → Depth",
-                );
-                tree.add(
-                    &properties,
-                    &format!("{properties}/domain"),
-                    "Domain: Control rate",
-                );
-            }
-            Filter => tree.add(
-                &connections,
-                &format!("{connections}/script"),
-                "Cutoff → YAMS Script",
-            ),
-            _ => {}
-        }
-    }
-    tree
 }
 
 #[derive(Clone, Copy)]
@@ -225,7 +47,7 @@ enum Gesture {
         hint: Option<Result<(), &'static str>>,
     },
     Move {
-        id: DemoModule,
+        id: NodeId,
         start: Point,
         current: Point,
     },
@@ -235,21 +57,41 @@ enum Gesture {
     },
 }
 
+/// The tree rows that trace a cable: each end's socket group and the cable's
+/// own row beneath it.
+struct Trace {
+    from_socket: String,
+    from_row: String,
+    to_socket: String,
+    to_row: String,
+}
+
 struct Cable {
     from: Endpoint,
     to: Endpoint,
-    // Only modulation of Cutoff participates in the trace experiment.
-    cutoff_rows: Option<(String, String, String)>,
+    trace: Trace,
 }
 impl Cable {
     fn highlighted(&self, active: Option<&str>) -> bool {
-        self.cutoff_rows
-            .as_ref()
-            .is_some_and(|(group, row, source)| {
-                active == Some(group.as_str())
-                    || active == Some(row.as_str())
-                    || active == Some(source.as_str())
-            })
+        let t = &self.trace;
+        active.is_some_and(|active| {
+            [&t.from_socket, &t.from_row, &t.to_socket, &t.to_row]
+                .into_iter()
+                .any(|row| row == active)
+        })
+    }
+
+    /// The module at the far end of a cable row: following a cable from one
+    /// card leads to the other.
+    fn far_end(&self, active: Option<&str>) -> Option<NodeId> {
+        let active = active?;
+        if active == self.trace.to_row {
+            Some(self.from.module)
+        } else if active == self.trace.from_row {
+            Some(self.to.module)
+        } else {
+            None
+        }
     }
 }
 
@@ -269,153 +111,34 @@ impl CanvasMemory {
     }
 }
 
+/// Cards whose authored left edges are this close share a column.
+const COLUMN_REACH: f32 = 80.0;
+
 struct CanvasLayout {
     view: ViewTransform,
-    positions: Vec<(DemoModule, Point)>,
+    positions: Vec<(NodeId, Point)>,
 }
 
 pub(crate) struct PatchCanvas {
     memory: CanvasMemory,
-    song: Option<Rc<RefCell<crate::song::Song>>>,
+    song: Rc<RefCell<crate::song::Song>>,
     sockets: Vec<(Endpoint, GraphId, GraphEndpoint)>,
-    _deliveries: super::editing::Deliveries,
+    _live: super::module::Live,
     nodes: Vec<Node>,
     children: Vec<Element>,
     selection: ListSelection,
     module_tree: TreeSource,
     cables: Vec<Cable>,
     active_row: Option<String>,
-    selected: Option<DemoModule>,
+    selected: Option<NodeId>,
     view: ViewTransform,
     gesture: Gesture,
     place_project_cards: Cell<bool>,
+    /// Cards to place once their size is known.
+    added: RefCell<Vec<NodeId>>,
 }
 
 impl PatchCanvas {
-    pub(crate) fn new(ui: &mut Runtime, selection: ListSelection) -> Result<Self, RuntimeError> {
-        use DemoModule::*;
-        let panels = super::editing::build(ui)?;
-        let mut filter = Some(panels.filter);
-        let mut script = Some(panels.script);
-        let definitions = [
-            (Script, 707.0, 320.0, "YAMS Script"),
-            (Oscillator, 40.0, 85.0, "Oscillator"),
-            (Filter, 240.0, 85.0, "Filter"),
-            (Amplifier, 707.0, 85.0, "Amplifier"),
-            (Envelope, 40.0, 384.0, "Envelope"),
-            (Output, 935.0, 85.0, "Output"),
-        ];
-        let nodes = definitions
-            .into_iter()
-            .map(|(id, x, y, title)| {
-                Ok(Node {
-                    id,
-                    position: Cell::new(Point::new(x, y)?),
-                    title: title.into(),
-                    size: Cell::new(match id {
-                        Script => Size::new(240.0, 278.0)?,
-                        Filter => Size::new(396.0, 312.0)?,
-                        Amplifier => Size::new(185.0, 220.0)?,
-                        Output => Size::new(150.0, 220.0)?,
-                        _ => Size::new(180.0, 220.0)?,
-                    }),
-                    ports: match id {
-                        Filter => ports::filter_ports()?,
-                        Oscillator => vec![Port::AUDIO_OUT],
-                        Amplifier => vec![Port::AUDIO_IN, Port::CONTROL_IN, Port::AUDIO_OUT],
-                        Output => vec![Port::AUDIO_IN],
-                        Envelope => vec![Port::CONTROL_OUT],
-                        Script | Project(_) => Vec::new(),
-                    },
-                })
-            })
-            .collect::<Result<Vec<_>, RuntimeError>>()?;
-        for (from, to) in CABLES {
-            for endpoint in [from, to] {
-                if !nodes
-                    .iter()
-                    .any(|node| node.id == endpoint.module && node.ports.contains(&endpoint.port))
-                {
-                    return Err(
-                        pert_ui::ApplicationError::new(std::io::Error::other(format!(
-                            "Unknown example endpoint on {}: {}",
-                            endpoint.module.key(),
-                            endpoint.port.key()
-                        )))
-                        .into(),
-                    );
-                }
-            }
-        }
-        let children = nodes
-            .iter()
-            .map(|node| {
-                Ok(Element::new(
-                    node.id.key(),
-                    ModuleFrame::new(
-                        ui,
-                        (selection.clone(), format!("module-{}", node.id.key())),
-                        &node.title,
-                        match node.id {
-                            Filter => filter.take().ok_or(RuntimeError::Unmounted)?,
-                            Script => script.take().ok_or(RuntimeError::Unmounted)?,
-                            Output => {
-                                Element::new("content", Label::new("Stereo\n\nAudio disconnected"))
-                            }
-                            _ => Element::new(
-                                "content",
-                                Label::new(
-                                    node.id
-                                        .preview_parameters()
-                                        .iter()
-                                        .map(|(_, text)| *text)
-                                        .collect::<Vec<_>>()
-                                        .join("\n"),
-                                ),
-                            ),
-                        },
-                        &node.ports,
-                        |port| {
-                            CABLES.iter().any(|(from, to)| {
-                                [from, to]
-                                    .iter()
-                                    .any(|e| e.module == node.id && e.port == port)
-                            })
-                        },
-                    )?,
-                ))
-            })
-            .collect::<Result<Vec<_>, RuntimeError>>()?;
-        let module_tree = TreeSource::new(module_outline(
-            &nodes,
-            panels.filter_parameters,
-            panels.script_parameters,
-        ));
-        Ok(Self {
-            memory: CanvasMemory::default(),
-            sockets: Vec::new(),
-            song: None,
-            module_tree,
-            cables: CABLES
-                .iter()
-                .map(|&(from, to)| Cable {
-                    from,
-                    to,
-                    cutoff_rows: None,
-                })
-                .collect(),
-            active_row: None,
-            _deliveries: panels.deliveries,
-            children,
-            nodes,
-            selection,
-            selected: None,
-            view: ViewTransform::IDENTITY,
-            gesture: Gesture::Idle,
-            place_project_cards: Cell::new(false),
-        })
-    }
-
     pub(crate) fn session(&self) -> CanvasMemory {
         self.memory.clone()
     }
@@ -433,19 +156,7 @@ impl PatchCanvas {
                 if let Some((_, point)) = positions.iter().find(|(id, _)| *id == node.id) {
                     node.position.set(*point);
                 } else {
-                    // Keep the sockets of successive additions accessible without moving the first card.
-                    let origin = view.invert(Point::new(40., 40.)?)?;
-                    let mut x = origin.x();
-                    for _ in 0..positions.len() {
-                        if !positions
-                            .iter()
-                            .any(|(_, p)| (p.y() - origin.y()).abs() < 1. && (p.x() - x).abs() < 1.)
-                        {
-                            break;
-                        }
-                        x += 380.;
-                    }
-                    node.position.set(Point::new(x, origin.y())?);
+                    self.added.borrow_mut().push(node.id);
                 }
             }
             self.place_project_cards.set(false);
@@ -492,28 +203,56 @@ impl PatchCanvas {
         Rect::new(position.x(), position.y(), size.width(), size.height())
     }
 
-    // Preserve authored columns and vertical order when taller cards need space.
-    // Only do this on first placement, so dragging remains free.
+    /// Keeps authored columns and their vertical order when cards need more
+    /// room than the layout gave them: columns move right, then cards move down.
+    /// Only done on first placement, so dragging remains free.
     fn space_project_cards(&self) -> Result<(), GeometryError> {
+        const GAP: f32 = 24.0;
         let mut order: Vec<_> = self.nodes.iter().collect();
-        order.sort_by(|a, b| {
-            let a = a.position.get();
-            let b = b.position.get();
-            a.y().total_cmp(&b.y()).then(a.x().total_cmp(&b.x()))
-        });
-        let mut placed: Vec<Rect> = Vec::new();
+        order.sort_by(|a, b| a.position.get().x().total_cmp(&b.position.get().x()));
+        let mut columns: Vec<Vec<&Node>> = Vec::new();
         for node in order {
-            let p = node.position.get();
-            let size = node.size.get();
-            let mut y = p.y();
-            for rect in &placed {
-                if p.x() < rect.x() + rect.width() + 12.0 && rect.x() < p.x() + size.width() + 12.0
-                {
-                    y = y.max(rect.y() + rect.height() + 12.0);
+            let x = node.position.get().x();
+            match columns.last_mut() {
+                Some(column) if x - column[0].position.get().x() < COLUMN_REACH => {
+                    column.push(node);
+                }
+                _ => columns.push(vec![node]),
+            }
+        }
+        let mut free = f32::MIN;
+        for column in columns {
+            let left = column[0].position.get().x().max(free);
+            let mut rows = column;
+            rows.sort_by(|a, b| a.position.get().y().total_cmp(&b.position.get().y()));
+            let mut top = f32::MIN;
+            for node in rows {
+                let y = node.position.get().y().max(top);
+                let size = node.size.get();
+                node.position.set(Point::new(left, y)?);
+                top = y + size.height() + GAP / 2.0;
+                free = free.max(left + size.width() + GAP);
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts new cards at the top left of the view, each beside the one before
+    /// it so that their sockets stay accessible. Cards already there stay put.
+    fn place_added_cards(&self) -> Result<(), GeometryError> {
+        let origin = self.view.invert(Point::new(40., 40.)?)?;
+        let added = std::mem::take(&mut *self.added.borrow_mut());
+        for id in &added {
+            let mut x = origin.x();
+            for other in self.nodes.iter().filter(|n| !added.contains(&n.id)) {
+                let rect = self.rect(other)?;
+                if (rect.y() - origin.y()).abs() < 1. && rect.x() >= origin.x() - 1. {
+                    x = x.max(rect.x() + rect.width() + 12.);
                 }
             }
-            node.position.set(Point::new(p.x(), y)?);
-            placed.push(Rect::new(p.x(), y, size.width(), size.height())?);
+            if let Some(node) = self.nodes.iter().find(|n| n.id == *id) {
+                node.position.set(Point::new(x, origin.y())?);
+            }
         }
         Ok(())
     }
@@ -604,13 +343,18 @@ impl Component for PatchCanvas {
             .as_deref()
             .and_then(|key| key.split('/').next())
             .and_then(|key| key.strip_prefix("module-"))
-            .and_then(|key| self.nodes.iter().find(|n| n.id.key() == key).map(|n| n.id));
-        if let Some(cable) = self.cables.iter().find(|c| {
-            c.cutoff_rows.as_ref().is_some_and(|(_, row, source)| {
-                Some(row) == active.as_ref() || Some(source) == active.as_ref()
-            })
-        }) {
-            self.selected = Some(cable.from.module);
+            .and_then(|key| {
+                self.nodes
+                    .iter()
+                    .find(|n| card_key(n.id) == key)
+                    .map(|n| n.id)
+            });
+        if let Some(far) = self
+            .cables
+            .iter()
+            .find_map(|cable| cable.far_end(active.as_deref()))
+        {
+            self.selected = Some(far);
         }
         // Keep the session's paint and hit-test order together, including after deselection.
         if let Some(selected) = self.selected
@@ -641,7 +385,7 @@ impl Component for PatchCanvas {
         // priorities prevent the runtime from independently raising a child.
         self.nodes
             .iter()
-            .position(|node| node.id.key() == key)
+            .position(|node| card_key(node.id) == key)
             .and_then(|index| i32::try_from(index).ok())
             .unwrap_or(-1)
     }
@@ -660,9 +404,7 @@ impl Component for PatchCanvas {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         for index in 0..cx.len() {
             let key = cx.measurement().key(index)?;
-            if let Some(node) = self.nodes.iter().find(|node| node.id.key() == key)
-                && matches!(node.id, DemoModule::Project(_))
-            {
+            if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key) {
                 node.size.set(cx.measure(index, Constraints::default())?);
             }
         }
@@ -670,10 +412,11 @@ impl Component for PatchCanvas {
             self.space_project_cards()?;
             self.place_project_cards.set(false);
         }
+        self.place_added_cards()?;
         self.remember_session();
         for index in 0..cx.len() {
             let key = cx.measurement().key(index)?;
-            if let Some(node) = self.nodes.iter().find(|node| node.id.key() == key) {
+            if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key) {
                 cx.place(index, self.rect(node)?)?;
             }
         }
@@ -703,7 +446,7 @@ impl Component for PatchCanvas {
                     }
                 }
                 self.selection
-                    .set_active(hit.map(|id| format!("module-{}", id.key())))?;
+                    .set_active(hit.map(|id| format!("module-{}", card_key(id))))?;
                 cx.request_focus();
                 if let Some(start) = self.socket_at(local)? {
                     cx.capture_pointer()?;
@@ -735,13 +478,8 @@ impl Component for PatchCanvas {
                         start,
                         cursor: local,
                         hint: self.socket_at(local)?.map(|end| {
-                            self.propose_cable(start, end).and_then(|cable| {
-                                self.song
-                                    .as_ref()
-                                    .ok_or("No editable patch")?
-                                    .borrow()
-                                    .check_connection(&cable)
-                            })
+                            self.propose_cable(start, end)
+                                .and_then(|cable| self.song.borrow().check_connection(&cable))
                         }),
                     },
                     Gesture::Move { id, start, .. } => Gesture::Move {
@@ -874,16 +612,15 @@ impl Component for PatchCanvas {
             let Some(end) = self.endpoint_position(to)? else {
                 continue;
             };
-            let modulation = from.port.domain == SignalDomain::Control;
+            let signal = from.port.signal;
+            let modulation = signal != super::ports::Signal::Audio;
             let color = painter.color(if traced {
                 ColorRole::FocusRing
-            } else if modulation {
-                ColorRole::Secondary
             } else {
-                ColorRole::Primary
+                signal.role()
             });
             let middle = if modulation {
-                end.x() - (ports::RAIL_WIDTH / 2.0 + 12.0) * view.scale().get()
+                end.x() - (ports::SOCKET_INSET + 12.0) * view.scale().get()
             } else {
                 (start.x() + end.x()) / 2.0
             };
@@ -895,13 +632,7 @@ impl Component for PatchCanvas {
                     end,
                 ],
                 StrokeStyle::new(Length::new(
-                    (if traced {
-                        4.0
-                    } else if modulation {
-                        1.0
-                    } else {
-                        2.5
-                    }) * view.scale().get(),
+                    (if traced { 4.0 } else { signal.weight() }) * view.scale().get(),
                 )?),
                 color,
             )?;
@@ -997,14 +728,14 @@ impl Component for PatchCanvas {
                 ),
                 (
                     "selected_module".to_owned(),
-                    InspectValue::Text(self.selected.map(|id| id.key()).unwrap_or_default()),
+                    InspectValue::Text(self.selected.map(card_key).unwrap_or_default()),
                 ),
             ]
             .into_iter()
             .collect(),
             semantics: Some(
                 Semantics::new(SemanticRole::Group)
-                    .name("Example patch canvas")
+                    .name("Patch canvas")
                     .description(
                         "Drag modules; middle-drag to pan; Ctrl/Cmd+wheel to zoom. No audio.",
                     ),

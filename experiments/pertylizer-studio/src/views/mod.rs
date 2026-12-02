@@ -1,8 +1,5 @@
-mod editing;
-mod knob_cell;
+pub(crate) mod module;
 mod module_frame;
-mod numeric_value;
 pub(crate) mod outline;
 pub(crate) mod patch;
 mod ports;
-pub(crate) use editing::native_controls::registered_controls as parameter_browser;

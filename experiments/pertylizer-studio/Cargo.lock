@@ -1806,7 +1806,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pert-ui"
-version = "0.3.126"
+version = "0.3.130"
 dependencies = [
  "arboard",
  "pert-ui-cpu",
@@ -1819,7 +1819,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-core"
-version = "0.3.126"
+version = "0.3.130"
 dependencies = [
  "loom",
  "thiserror 2.0.21",
@@ -1827,7 +1827,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-cpu"
-version = "0.3.126"
+version = "0.3.130"
 dependencies = [
  "pert-ui-runtime",
  "thiserror 2.0.21",
@@ -1835,7 +1835,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-runtime"
-version = "0.3.126"
+version = "0.3.130"
 dependencies = [
  "miniz_oxide",
  "parley",
@@ -1847,7 +1847,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-wgpu"
-version = "0.3.126"
+version = "0.3.130"
 dependencies = [
  "pert-ui-runtime",
  "pollster",

@@ -17,39 +17,33 @@ fn unavailable(key: &str, caption: &str, icon: Icon) -> Element {
 
 pub(crate) fn mount(ui: &mut Runtime) -> Result<WidgetId, RuntimeError> {
     let song = crate::song::Song::open().map_err(pert_ui::ApplicationError::from)?;
-    mount_workspace(ui, Some(song))
+    mount_workspace(ui, song)
 }
 
 pub(crate) fn mount_workspace(
     ui: &mut Runtime,
-    song: Option<crate::song::Song>,
+    song: crate::song::Song,
 ) -> Result<WidgetId, RuntimeError> {
     mount_document(ui, song, None, None, "studio".into())
 }
 
 pub(crate) fn mount_document(
     ui: &mut Runtime,
-    song: Option<crate::song::Song>,
+    song: crate::song::Song,
     path: Option<PathBuf>,
     endpoint: Option<Rc<crate::mcp::Endpoint>>,
     root_key: String,
 ) -> Result<WidgetId, RuntimeError> {
-    let owner = song.map(|song| Rc::new(std::cell::RefCell::new(song)));
-    let song = owner.as_ref().map(|owner| owner.borrow());
-    let (bpm, meter) = song.as_ref().map_or_else(
-        || ("120".to_owned(), "4/4".to_owned()),
-        |s| {
-            let snapshot = s.core.snapshot();
-            let tr = &snapshot.document().data().transport;
-            (
-                tr.default_tempo.as_f64().to_string(),
-                format!(
-                    "{}/{}",
-                    tr.default_meter.numerator.as_u16(),
-                    tr.default_meter.denominator.as_u16()
-                ),
-            )
-        },
+    let owner = Rc::new(std::cell::RefCell::new(song));
+    let song = owner.borrow();
+    let snapshot = song.core.snapshot();
+    let data = snapshot.document().data();
+    let transport = &data.transport;
+    let bpm = transport.default_tempo.as_f64().to_string();
+    let meter = format!(
+        "{}/{}",
+        transport.default_meter.numerator.as_u16(),
+        transport.default_meter.denominator.as_u16()
     );
     let tempo = ui.signal(bpm);
     let meter = ui.signal(meter);
@@ -109,83 +103,64 @@ pub(crate) fn mount_document(
     let mut canvases = Vec::new();
     let mut editors = std::collections::BTreeMap::new();
     let mounted = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let default;
-    let project_title;
-    if let Some(song) = song.as_ref() {
-        project_title = if song.case.is_some() {
-            "Connection lab".to_owned()
-        } else {
-            song.core.snapshot().document().data().metadata.name.clone()
-        };
-        let owner = owner.as_ref().ok_or(RuntimeError::Unmounted)?;
-        let snapshot = song.core.snapshot();
-        let data = snapshot.document().data();
-        default = data
-            .instruments
-            .iter()
-            .find(|i| i.name == "Carpenter Pulse Bass")
-            .or_else(|| data.instruments.first())
-            .map(|i| format!("instrument-{}", i.id.as_u64()))
-            .unwrap_or_default();
-        for instrument in &data.instruments {
-            let key = format!("instrument-{}", instrument.id.as_u64());
-            let layouts: Vec<_> = data
-                .editor
-                .layouts
-                .iter()
-                .filter(|layout| match layout.scope {
-                    synth_project_v2::editor::EditorLayoutScope::Instrument { instrument: id } => {
-                        id == instrument.id
-                    }
-                    synth_project_v2::editor::EditorLayoutScope::Graph { graph } => {
-                        graph == instrument.patch.graph.id || graph == instrument.channel.inserts.id
-                    }
-                })
-                .flat_map(|l| l.nodes.iter().cloned())
-                .collect();
-            let canvas = PatchCanvas::instrument(
-                ui,
-                selection.clone(),
-                owner.clone(),
-                instrument,
-                &layouts,
-                &modules,
-                &panels,
-            )
-            .map_err(pert_ui::ApplicationError::from)?;
-            let tree = std::rc::Rc::new(std::cell::RefCell::new(canvas.module_tree()));
-            editors.insert(
-                key.clone(),
-                palette::InstrumentEditor {
-                    song: owner.clone(),
-                    id: instrument.id,
-                    layouts,
-                    tree: tree.clone(),
-                    memory: canvas.session(),
-                },
-            );
-            inventory.push(outline::BrowserInstrument {
-                key: key.clone(),
-                name: instrument.name.clone(),
-                category: instrument.category,
-                modules: tree,
-            });
-            canvases.push(
-                pert_ui::Container::new(Element::new(key.clone(), canvas))
-                    .key(format!("slot-{key}")),
-            );
-        }
+    let project_title = if song.case.is_some() {
+        "Connection lab".to_owned()
     } else {
-        project_title = "Control Lab".to_owned();
-        default = outline::WARM_PAD.to_owned();
-        let canvas = PatchCanvas::new(ui, selection.clone())?;
+        data.metadata.name.clone()
+    };
+    let default = data
+        .instruments
+        .iter()
+        .find(|i| i.name == "Carpenter Pulse Bass")
+        .or_else(|| data.instruments.first())
+        .map(|i| format!("instrument-{}", i.id.as_u64()))
+        .unwrap_or_default();
+    for instrument in &data.instruments {
+        let key = format!("instrument-{}", instrument.id.as_u64());
+        let layouts: Vec<_> = data
+            .editor
+            .layouts
+            .iter()
+            .filter(|layout| match layout.scope {
+                synth_project_v2::editor::EditorLayoutScope::Instrument { instrument: id } => {
+                    id == instrument.id
+                }
+                synth_project_v2::editor::EditorLayoutScope::Graph { graph } => {
+                    graph == instrument.patch.graph.id || graph == instrument.channel.inserts.id
+                }
+            })
+            .flat_map(|l| l.nodes.iter().cloned())
+            .collect();
+        let canvas = PatchCanvas::instrument(
+            ui,
+            selection.clone(),
+            owner.clone(),
+            instrument,
+            &layouts,
+            &modules,
+            &panels,
+        )
+        .map_err(pert_ui::ApplicationError::from)?;
+        let tree = std::rc::Rc::new(std::cell::RefCell::new(canvas.module_tree()));
+        editors.insert(
+            key.clone(),
+            palette::InstrumentEditor {
+                song: owner.clone(),
+                id: instrument.id,
+                layouts,
+                tree: tree.clone(),
+                memory: canvas.session(),
+            },
+        );
         inventory.push(outline::BrowserInstrument {
-            key: default.clone(),
-            name: "Warm Pad".into(),
-            category: synth_project_v2::document::InstrumentCategory::Pad,
-            modules: std::rc::Rc::new(std::cell::RefCell::new(canvas.module_tree())),
+            key: key.clone(),
+            name: instrument.name.clone(),
+            category: instrument.category,
+            modules: tree,
         });
-        canvases.push(Element::new(default.clone(), canvas));
+        canvases.push(
+            pert_ui::Container::new(Element::new(key.clone(), canvas)).key(format!("slot-{key}")),
+        );
     }
     let patch_modules = inventory
         .iter()
@@ -234,11 +209,9 @@ pub(crate) fn mount_document(
         panels: panels.clone(),
     });
     let palette = (!projection.instruments.is_empty()).then(|| projection.clone().element(ui));
-    let mcp_document = endpoint.as_ref().and_then(|_| {
-        owner
-            .as_ref()
-            .map(|owner| crate::mcp::OpenDocument::new(owner.clone(), projection.clone()))
-    });
+    let mcp_document = endpoint
+        .as_ref()
+        .map(|_| crate::mcp::OpenDocument::new(owner.clone()));
     let canvas = InstrumentViews {
         children: canvases,
         active: instrument_selection.active(),
@@ -304,14 +277,13 @@ pub(crate) fn mount_document(
         Tab::new("piano-roll", "Piano Roll", Label::new("Piano Roll\n\nThis view is reserved for the next experiment.\nYou can detach it to try a multi-window workspace.").key("placeholder")),
         Tab::new("mixer", "Mixer", Label::new("Mixer\n\nThis view is reserved for the next experiment.\nNo meters or faders are connected.").key("placeholder")),
     ];
-    if let Some(owner) = owner.as_ref() {
-        let view = crate::views::parameter_browser::other_graphs(ui, owner.clone())?;
-        tab_views.push(Tab::new(
-            "parameters",
-            "Project parameters",
-            pert_ui::Container::new(view).key("other-graphs"),
-        ));
-    }
+    let mut live = crate::views::module::Live::default();
+    let view = crate::views::module::project_parameters(ui, &owner, &mut live)?;
+    tab_views.push(Tab::new(
+        "parameters",
+        "Project parameters",
+        Retained::new(view, live).key("other-graphs"),
+    ));
     let tabs = Tabs::new(tab_views).selected("patch").detachable(true);
     let file_status = ui.signal("Audio disconnected".to_owned());
     let workspace = RegionLayout::new()
@@ -320,15 +292,8 @@ pub(crate) fn mount_document(
         .center(tabs.key("views"))
         .bottom(Label::new(file_status.read_only()).key("status"));
     drop(song);
-    let files = owner
-        .map(|owner| files::Files::new(ui, owner, path, file_status, mcp_document.clone()))
-        .transpose()?;
-    let file_items = files.as_ref().map(files::Files::menu).unwrap_or_else(|| {
-        vec![
-            MenuItem::new("open", "Open…", |_| Ok(())).disabled(),
-            MenuItem::new("save", "Save", |_| Ok(())).disabled(),
-        ]
-    });
+    let files = files::Files::new(ui, owner, path, file_status, mcp_document.clone())?;
+    let file_items = files.menu();
     let menus = MenuBar::new(
         ui,
         vec![
@@ -354,22 +319,55 @@ pub(crate) fn mount_document(
         ],
     )?
     .content(workspace.key("workspace"));
-    let element = match files {
-        Some(files) => files.wrap(
-            ui,
-            menus.key("menu"),
-            mounted.clone(),
-            endpoint.clone(),
-            root_key,
-        ),
-        None => menus.key(root_key),
-    };
+    let element = files.wrap(
+        ui,
+        menus.key("menu"),
+        mounted.clone(),
+        endpoint.clone(),
+        root_key,
+    );
     let root = ui.mount_tree(element)?;
     if let (Some(endpoint), Some(mcp_document)) = (&endpoint, &mcp_document) {
         endpoint.attach(mcp_document);
     }
     mounted.replace(Some(root.clone()));
     Ok(root)
+}
+
+/// Keeps the bindings behind a view for as long as the view is mounted.
+struct Retained {
+    child: Vec<Element>,
+    _live: crate::views::module::Live,
+}
+impl Retained {
+    fn new(child: Element, live: crate::views::module::Live) -> Self {
+        Self {
+            child: vec![child],
+            _live: live,
+        }
+    }
+}
+impl pert_ui::component::Component for Retained {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.child)
+    }
+    fn update(&mut self, _: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(
+        &self,
+        cx: &pert_ui::component::MeasureContext<'_>,
+        space: pert_ui::component::Constraints,
+    ) -> Result<Size, RuntimeError> {
+        cx.measure(0, space)
+    }
+    fn arrange(
+        &self,
+        cx: &mut pert_ui::component::ArrangeContext<'_>,
+        size: Size,
+    ) -> Result<(), RuntimeError> {
+        cx.place(0, pert_ui::Rect::from_size(size))
+    }
 }
 
 struct InstrumentViews {
@@ -433,6 +431,29 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+    /// A part of the control that edits one field.
+    fn within(
+        ui: &Runtime,
+        owner: &WidgetId,
+        field: &str,
+        part: &str,
+    ) -> Result<Option<WidgetId>, RuntimeError> {
+        match ui.find_descendant(owner, field)? {
+            Some(control) => ui.find_descendant(&control, part),
+            None => Ok(None),
+        }
+    }
+
+    /// A small document with free room around its cards.
+    fn lab(ui: &mut Runtime) -> Result<WidgetId, Box<dyn std::error::Error>> {
+        ui.set_viewport(Viewport::new(1800.0, 1100.0, 1.0)?)?;
+        let song =
+            crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
+        let root = mount_workspace(ui, song)?;
+        Driver::new(ui).settle()?;
+        Ok(root)
+    }
+
     fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) -> TestResult {
         ui.pointer_input(PointerEvent::new(point, kind))?;
         Driver::new(ui).settle()?;
@@ -465,7 +486,7 @@ mod tests {
             .id;
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         let choose = |ui: &mut Runtime, button: &str, query: &str| -> TestResult {
             let action = ui.find_descendant(&root, button)?.ok_or("action")?;
@@ -494,10 +515,10 @@ mod tests {
             let r = ui.bounds(&port)?.ok_or("socket bounds")?;
             Ok(Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?)
         };
-        let origin = socket(&osc, "output-0")?;
-        let target = socket(&filter, "input-0")?;
-        let filter_out = socket(&filter, "output-2")?;
-        let amplifier_in = socket(&format!("node-{}", amp.as_u64()), "input-0")?;
+        let origin = socket(&osc, "out-out")?;
+        let target = socket(&filter, "in-in")?;
+        let filter_out = socket(&filter, "out-out")?;
+        let amplifier_in = socket(&format!("node-{}", amp.as_u64()), "in-in")?;
         pointer(&mut ui, origin, PointerKind::Press(PointerButton::Primary))?;
         pointer(&mut ui, target, PointerKind::Move)?;
         pointer(
@@ -574,7 +595,7 @@ mod tests {
         let target = format!("node-{}", case.to.node.as_u64());
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         let socket = |module: &str, port: &str| -> Result<Point, Box<dyn std::error::Error>> {
             let card = ui.find_descendant(&root, module)?.ok_or("card")?;
@@ -582,9 +603,9 @@ mod tests {
             let r = ui.bounds(&socket)?.ok_or("port bounds")?;
             Ok(Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?)
         };
-        let start = socket(&source, "output-0")?;
-        let stop = socket(&target, "input-0")?;
-        let cv = socket(&target, "input-1")?;
+        let start = socket(&source, "out-out")?;
+        let stop = socket(&target, "in-in")?;
+        let cv = socket(&target, "in-cutoff_cv")?;
         for (end, expected) in [(cv, "3"), (stop, "4")] {
             pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
             pointer(&mut ui, end, PointerKind::Move)?;
@@ -610,7 +631,7 @@ mod tests {
         let node = song.case.as_ref().ok_or("missing fixture")?.cable.to.node;
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         // Reserve one identity in the next projection so the canvas rebuild fails
         // after the first Connect commits. The original canvas stays interactive.
@@ -643,7 +664,7 @@ mod tests {
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1440., 900., 1.)?)?;
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         for (button, query, count) in [
             (
@@ -685,7 +706,7 @@ mod tests {
         let card = ui
             .find_descendant(&canvas, &selected)?
             .ok_or("created LFO")?;
-        let rate = ui.find_descendant(&card, "rate-help")?.ok_or("rate help")?;
+        let rate = ui.find_descendant(&card, "rate")?.ok_or("rate help")?;
         let text = ui.find_descendant(&rate, "value")?.ok_or("rate input")?;
 
         for rate in ["128", "0", "0.125"] {
@@ -725,8 +746,11 @@ mod tests {
         }
 
         let wave = ui
-            .find_descendant(&card, "wave-selector")?
-            .ok_or("wave selector")?;
+            .find_descendant(&card, "waveform")?
+            .ok_or("waveform cell")?;
+        let wave = ui
+            .find_descendant(&wave, "selector")?
+            .ok_or("waveform selector")?;
         let mut driver = Driver::new(&mut ui);
         let control = driver.exposed_part(&wave, "control")?;
         let options = driver.exposed_part(&wave, "options")?;
@@ -755,7 +779,7 @@ mod tests {
         let card = ui
             .find_descendant(&canvas, &selected)?
             .ok_or("created LFO")?;
-        let rate = ui.find_descendant(&card, "rate-help")?.ok_or("rate help")?;
+        let rate = ui.find_descendant(&card, "rate")?.ok_or("rate help")?;
         let text = ui.find_descendant(&rate, "value")?.ok_or("rate input")?;
         assert_eq!(
             Driver::new(&mut ui).semantics(&text)?.value,
@@ -789,7 +813,7 @@ mod tests {
             .ok_or("filter")?;
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         let views = ui.find_descendant(&root, "canvas")?.ok_or("canvases")?;
         let canvas = ui
@@ -798,18 +822,10 @@ mod tests {
         let module = format!("node-{}", filter.id.as_u64());
         let frame = ui.find(&canvas, &[&module])?.ok_or("filter frame")?;
         let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
-        let readout = ui
-            .find_descendant(&frame, "cutoff-field")?
-            .ok_or("cutoff")?;
-        let badge = ui
-            .find_descendant(&frame, "cutoff-links")?
-            .ok_or("link count")?;
-        let dial = ui
-            .find_descendant(&frame, "cutoff-knob")?
-            .ok_or("cutoff knob")?;
-        let reference = ui
-            .find_descendant(&frame, "resonance-knob")?
-            .ok_or("resonance knob")?;
+        let readout = within(&ui, &frame, "cutoff", "value")?.ok_or("cutoff")?;
+        let badge = within(&ui, &frame, "cutoff", "port-links")?.ok_or("link count")?;
+        let dial = within(&ui, &frame, "cutoff", "knob")?.ok_or("cutoff knob")?;
+        let reference = within(&ui, &frame, "resonance", "knob")?.ok_or("resonance knob")?;
         assert_eq!(
             ui.bounds(&dial)?.map(|r| r.width()),
             ui.bounds(&reference)?.map(|r| r.width())
@@ -839,7 +855,7 @@ mod tests {
         trace(&ui, "0", &module)?;
         Driver::new(&mut ui).click(&badge)?;
         trace(&ui, "2", &module)?;
-        let group = format!("module-{module}/connections/cutoff_cv");
+        let group = format!("module-{module}/connections/in-cutoff_cv");
         let edges: Vec<_> = bass
             .patch
             .graph
@@ -864,8 +880,11 @@ mod tests {
         Driver::new(&mut ui).click(&params)?;
         ui.focus(&modules)?;
         Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+        let cutoff_row = ui
+            .find(&modules, &[&format!("module-{module}/parameters/cutoff")])?
+            .ok_or("cutoff row")?;
         let tree_badge = ui
-            .find_descendant(&modules, "cutoff-links")?
+            .find_descendant(&cutoff_row, "port-links")?
             .ok_or("tree link count")?;
         ui.reveal(&tree_badge)?;
         Driver::new(&mut ui).settle()?;
@@ -886,9 +905,7 @@ mod tests {
         let frame = ui
             .find_descendant(&views, &module)?
             .ok_or("updated filter")?;
-        let badge = ui
-            .find_descendant(&frame, "cutoff-links")?
-            .ok_or("remaining cutoff cable")?;
+        let badge = within(&ui, &frame, "cutoff", "port-links")?.ok_or("remaining cutoff cable")?;
         let mut driver = Driver::new(&mut ui);
         driver.click(&badge)?;
         let remaining = bass
@@ -914,9 +931,7 @@ mod tests {
         ui.reveal(&row)?;
         Driver::new(&mut ui).settle()?;
         Driver::new(&mut ui).click(&row)?;
-        let value = ui
-            .find_descendant(&frame, "cutoff-field")?
-            .ok_or("updated cutoff")?;
+        let value = within(&ui, &frame, "cutoff", "value")?.ok_or("updated cutoff")?;
         assert_eq!(
             Driver::new(&mut ui).semantics(&value)?.value,
             Some(pert_ui::SemanticValue::Text("860".into()))
@@ -980,7 +995,7 @@ mod tests {
         ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
         let song = crate::song::Song::open().map_err(|e| e as Box<dyn std::error::Error>)?;
         let snapshot = song.core.snapshot();
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         let tree = ui
             .find_descendant(&root, "instrument-tree")?
@@ -1074,7 +1089,7 @@ mod tests {
         let [first, second] = oscillator_keys.as_slice() else {
             return Err("expected two oscillators".into());
         };
-        let root = mount_workspace(&mut ui, Some(song))?;
+        let root = mount_workspace(&mut ui, song)?;
         Driver::new(&mut ui).settle()?;
         let tree = ui
             .find_descendant(&root, "instrument-tree")?
@@ -1082,9 +1097,7 @@ mod tests {
         let canvas = ui.find_descendant(&root, "canvas")?.ok_or("canvas")?;
         let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
         let target = ui.find_descendant(&canvas, &bass)?.ok_or("bass canvas")?;
-        let cutoff = ui
-            .find_descendant(&target, "cutoff-field")?
-            .ok_or("cutoff")?;
+        let cutoff = within(&ui, &target, "cutoff", "value")?.ok_or("cutoff")?;
         let mut driver = Driver::new(&mut ui);
         driver.click(&cutoff)?;
         driver.type_text("812")?;
@@ -1097,7 +1110,7 @@ mod tests {
             Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
         }
         let waveform = ui
-            .find_descendant(&modules, "waveform-selector")?
+            .find(&modules, &[&format!("{second_row}/parameters/waveform")])?
             .ok_or("tree waveform")?;
         let anchor = ui
             .find_descendant(&waveform, "select")?
@@ -1110,7 +1123,7 @@ mod tests {
         driver.key(KeyCode::Enter)?;
         let osc = ui.find(&target, &[second])?.ok_or("second oscillator")?;
         let selector = ui
-            .find_descendant(&osc, "waveform-selector")?
+            .find_descendant(&osc, "waveform")?
             .ok_or("canvas waveform selector")?;
         let wave = ui
             .find_descendant(&selector, "select")?
@@ -1118,9 +1131,13 @@ mod tests {
         assert!(
             matches!(Driver::new(&mut ui).semantics(&wave)?.value,Some(pert_ui::SemanticValue::Choice {label:Some(label),..}) if label=="Triangle")
         );
-        for (field, text) in [("frequency-field", "512.5"), ("pulse-width-field", "37.5")] {
+        for (field, text) in [("frequency", "512.5"), ("pulse_width", "37.5")] {
             let tree_editor = ui
-                .find_descendant(&modules, field)?
+                .find_descendant(
+                    &ui.find(&modules, &[&format!("{second_row}/parameters/{field}")])?
+                        .ok_or("numeric tree row")?,
+                    "value",
+                )?
                 .ok_or("numeric tree editor")?;
             ui.reveal(&tree_editor)?;
             Driver::new(&mut ui).settle()?;
@@ -1128,9 +1145,8 @@ mod tests {
             driver.click(&tree_editor)?;
             driver.type_text(text)?;
             driver.key(KeyCode::Enter)?;
-            let canvas_editor = ui
-                .find_descendant(&osc, field)?
-                .ok_or("numeric canvas editor")?;
+            let canvas_editor =
+                within(&ui, &osc, field, "value")?.ok_or("numeric canvas editor")?;
             assert_eq!(
                 Driver::new(&mut ui).semantics(&canvas_editor)?.value,
                 Some(pert_ui::SemanticValue::Text(text.into()))
@@ -1167,7 +1183,7 @@ mod tests {
         for (key, expected) in [(first, "Pulse"), (second, "Triangle")] {
             let osc = ui.find(&target, &[key])?.ok_or("oscillator")?;
             let selector = ui
-                .find_descendant(&osc, "waveform-selector")?
+                .find_descendant(&osc, "waveform")?
                 .ok_or("waveform selector")?;
             let wave = ui.find_descendant(&selector, "select")?.ok_or("waveform")?;
             assert!(
@@ -1182,155 +1198,71 @@ mod tests {
     }
 
     #[test]
-    fn instrument_and_module_browsers_share_the_left_edge() -> TestResult {
-        let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let canvas = ui
-            .find_descendant(
-                &ui.find_descendant(&root, "canvas")?.ok_or("canvas views")?,
-                outline::WARM_PAD,
-            )?
-            .ok_or("canvas")?;
-        let tree = ui
-            .find_descendant(&root, "instrument-tree")?
-            .ok_or("tree")?;
-        let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
-        let row = |ui: &Runtime,
-                   tree: &WidgetId,
-                   key: &str|
-         -> Result<WidgetId, Box<dyn std::error::Error>> {
-            for child in ui.children(tree)? {
-                if ui.key(&child)? == key {
-                    return Ok(child);
-                }
-            }
-            Err(format!("missing {key}").into())
-        };
-        let instrument = row(&ui, &tree, outline::WARM_PAD)?;
-        assert!(row(&ui, &tree, "module-filter").is_err());
-        let module = row(&ui, &modules, "module-filter")?;
-        Driver::new(&mut ui).click(&module)?;
-        let category = row(&ui, &tree, "category-Pad")?;
-        Driver::new(&mut ui).click(&category)?;
-        assert!(row(&ui, &modules, "module-filter").is_err());
-        Driver::new(&mut ui).click(&instrument)?;
-        let filter = row(&ui, &modules, "module-filter")?;
-        Driver::new(&mut ui).click(&filter)?;
-        ui.focus(&modules)?;
-        Driver::new(&mut ui).key(pert_ui::KeyCode::ArrowRight)?;
-        for branch in ["parameters", "connections", "properties"] {
-            row(&ui, &modules, &format!("module-filter/{branch}"))?;
-        }
-        let params = row(&ui, &modules, "module-filter/parameters")?;
-        Driver::new(&mut ui).click(&params)?;
-        ui.focus(&modules)?;
-        Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
-        let editor = ui
-            .find_descendant(&modules, "tree-cutoff-field")?
-            .ok_or("tree cutoff")?;
-        let field = ui
-            .find_descendant(&canvas, "cutoff-field")?
-            .ok_or("canvas cutoff")?;
-        let source = ui
-            .find_descendant(&canvas, "source")?
-            .ok_or("script binding")?;
-        ui.reveal(&editor)?;
-        Driver::new(&mut ui).settle()?;
-        let initial = Driver::new(&mut ui).semantics(&field)?.value;
-        let bounds = ui.bounds(&editor)?.ok_or("tree editor bounds")?;
-        let point = Point::new(
-            bounds.x() + bounds.width() - 12.0,
-            bounds.y() + bounds.height() / 2.0,
-        )?;
-        let click_value = |ui: &mut Runtime| -> TestResult {
-            pointer(ui, point, PointerKind::Press(PointerButton::Primary))?;
-            pointer(ui, point, PointerKind::Release(PointerButton::Primary))
-        };
-        click_value(&mut ui)?;
-        let mut driver = Driver::new(&mut ui);
-        driver.type_text("-1")?;
-        driver.key(KeyCode::Enter)?;
-        assert!(driver.semantics(&editor)?.invalid);
-        assert_eq!(driver.semantics(&field)?.value, initial);
-        driver.key(KeyCode::Escape)?;
-        click_value(&mut ui)?;
-        let mut driver = Driver::new(&mut ui);
-        driver.type_text("1777")?;
-        driver.key(KeyCode::Escape)?;
-        assert_eq!(driver.semantics(&field)?.value, initial);
-        click_value(&mut ui)?;
-        let mut driver = Driver::new(&mut ui);
-        driver.type_text("50000")?;
-        driver.key(KeyCode::Enter)?;
-        assert_eq!(
-            driver.semantics(&source)?.name.as_deref(),
-            Some("Filter cutoff: 50000 Hz")
-        );
-        driver.click(&field)?;
-        driver.type_text("224.07744")?;
-        driver.key(KeyCode::Enter)?;
-        assert_eq!(
-            driver.semantics(&editor)?.value,
-            Some(pert_ui::SemanticValue::Text("224.07744".to_owned()))
-        );
-        assert!(ui.bounds(&canvas)?.is_some());
-        Ok(())
-    }
-
-    #[test]
-    fn filter_cables_meet_the_painted_ports_through_drag_and_zoom() -> TestResult {
+    fn amplifier_cables_meet_the_painted_ports_through_drag_and_zoom() -> TestResult {
         use pert_ui::{PathElement, component::DrawCommand};
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let filter = ui.find_descendant(&root, "filter")?.ok_or("filter")?;
+        let root = lab(&mut ui)?;
+        let amplifier = ui.find_descendant(&root, "node-45")?.ok_or("amplifier")?;
         let input = ui
-            .find_descendant(&filter, "input-0")?
+            .find_descendant(&amplifier, "in-in")?
             .ok_or("audio input")?;
         let output = ui
-            .find_descendant(&filter, "output-0")?
+            .find_descendant(&amplifier, "out-out")?
             .ok_or("audio output")?;
+        let labels = |ui: &Runtime,
+                      keys: &[&str]|
+         -> Result<Vec<pert_ui::Rect>, Box<dyn std::error::Error>> {
+            keys.iter()
+                .map(|key| {
+                    let label = ui
+                        .find_descendant(&amplifier, &format!("name-{key}"))?
+                        .ok_or("socket label")?;
+                    Ok(ui.bounds(&label)?.ok_or("label bounds")?)
+                })
+                .collect()
+        };
         let verify = |ui: &mut Runtime| -> TestResult {
             let left = ui.bounds(&input)?.ok_or("input bounds")?;
             let right = ui.bounds(&output)?.ok_or("output bounds")?;
-            for key in [
-                "cutoff-knob",
-                "cutoff-field",
-                "model",
-                "mode",
-                "resonance",
-                "drive",
-                "morph",
-                "key_tracking",
-                "envelope_amount",
-                "cutoff_mod",
-            ] {
-                let field = ui.find_descendant(&filter, key)?.ok_or("filter control")?;
+            // The controls sit between the widest labels on either side.
+            let inner_left = labels(ui, &["in-in", "in-in_l", "in-in_r", "in-cv", "in-pan_cv"])?
+                .iter()
+                .map(|r| r.x() + r.width())
+                .fold(f32::MIN, f32::max);
+            let inner_right = labels(ui, &["out-out", "out-out_l", "out-out_r"])?
+                .iter()
+                .map(|r| r.x())
+                .fold(f32::MAX, f32::min);
+            let mut body_left = f32::MAX;
+            let mut body_right = f32::MIN;
+            for key in ["level", "pan", "cv_bipolar"] {
+                let field = ui
+                    .find_descendant(&amplifier, key)?
+                    .ok_or("amplifier control")?;
                 let body = ui.bounds(&field)?.ok_or("control bounds")?;
                 assert!(
-                    left.x() + left.width() <= body.x() && body.x() + body.width() <= right.x(),
+                    inner_left <= body.x() && body.x() + body.width() <= inner_right,
                     "{key} outside middle column"
                 );
+                body_left = body_left.min(body.x());
+                body_right = body_right.max(body.x() + body.width());
             }
             let scene = ui.paint()?;
             let title = ui
-                .find_descendant(&filter, "title")?
-                .ok_or("filter title")?;
+                .find_descendant(&amplifier, "title")?
+                .ok_or("amplifier title")?;
             let footer = ui
-                .find_descendant(&filter, "footer")?
-                .ok_or("filter footer")?;
+                .find_descendant(&amplifier, "footer")?
+                .ok_or("amplifier footer")?;
             let title = ui.bounds(&title)?.ok_or("title bounds")?;
             let footer = ui.bounds(&footer)?.ok_or("footer bounds")?;
-            for edge in [left.x() + left.width(), right.x()] {
+            for (from, to) in [(inner_left, body_left), (body_right, inner_right)] {
                 assert!(
                     scene
                         .commands()
                         .iter()
                         .any(|cmd| matches!(cmd,DrawCommand::FillRect {rect,..}
-                            if rect.x() <= edge+0.1 && rect.x()+rect.width() >= edge-0.1
+                            if rect.x() >= from - 0.1 && rect.x() + rect.width() <= to + 0.1
                             && rect.width() < 2.0 && rect.y()>title.y()+title.height()
                             && rect.y()<left.y() && rect.y()+rect.height()>left.y()+left.height()
                             && rect.y()+rect.height()<footer.y()
@@ -1386,7 +1318,7 @@ mod tests {
             Ok(())
         };
         verify(&mut ui)?;
-        let frame = ui.bounds(&filter)?.ok_or("frame")?;
+        let frame = ui.bounds(&amplifier)?.ok_or("frame")?;
         let start = Point::new(frame.x() + 40.0, frame.y() + 18.0)?;
         let end = Point::new(start.x() + 24.0, start.y() + 30.0)?;
         pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
@@ -1398,7 +1330,7 @@ mod tests {
             start,
             PointerKind::Pinch(pert_ui::Magnification::new(1.25)?),
         )?;
-        assert!(ui.bounds(&filter)?.ok_or("zoomed frame")?.width() > frame.width());
+        assert!(ui.bounds(&amplifier)?.ok_or("zoomed frame")?.width() > frame.width());
         verify(&mut ui)?;
         let pan_start = Point::new(205.0, 180.0)?;
         let pan_end = Point::new(221.0, 189.0)?;
@@ -1420,105 +1352,16 @@ mod tests {
     }
 
     #[test]
-    fn compact_dial_drag_updates_the_readout_and_script_source() -> TestResult {
-        let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let dial = ui.find_descendant(&root, "cutoff-knob")?.ok_or("dial")?;
-        let field = ui.find_descendant(&root, "cutoff-field")?.ok_or("field")?;
-        let source = ui.find_descendant(&root, "source")?.ok_or("source")?;
-        let bounds = ui.bounds(&dial)?.ok_or("dial bounds")?;
-        let readout = ui.bounds(&field)?.ok_or("value bounds")?;
-        assert!(bounds.y() + bounds.height() <= readout.y());
-        let driver = Driver::new(&mut ui);
-        let initial = driver.semantics(&field)?.value;
-        let initial_source = driver.semantics(&source)?.name;
-        let start = Point::new(
-            bounds.x() + bounds.width() / 2.0,
-            bounds.y() + bounds.height() / 2.0,
-        )?;
-        let end = Point::new(start.x(), start.y() - 12.0)?;
-        pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, end, PointerKind::Move)?;
-        pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary))?;
-        let driver = Driver::new(&mut ui);
-        assert_ne!(driver.semantics(&field)?.value, initial);
-        assert_ne!(driver.semantics(&source)?.name, initial_source);
-        Ok(())
-    }
-
-    #[test]
-    fn cutoff_and_script_follow_committed_edits_and_declaration_order() -> TestResult {
-        let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let find = |key| {
-            ui.find_descendant(&root, key)?
-                .ok_or(RuntimeError::Unmounted)
-        };
-        let field = find("cutoff-field")?;
-        let knob = find("cutoff-knob")?;
-        let readout = find("source")?;
-        let depth = find("knob-0")?;
-        let offset = find("knob-1")?;
-        let swap = find("swap")?;
-        let mut driver = Driver::new(&mut ui);
-        let initial = driver.semantics(&knob)?.value;
-        driver.click(&field)?;
-        driver.type_text("1234")?;
-        driver.key(KeyCode::Escape)?;
-        assert_eq!(driver.semantics(&knob)?.value, initial);
-        driver.click(&field)?;
-        driver.type_text("1234")?;
-        driver.key(KeyCode::Enter)?;
-        assert_eq!(
-            driver.semantics(&readout)?.name.as_deref(),
-            Some("Filter cutoff: 1234 Hz")
-        );
-        assert_ne!(driver.semantics(&knob)?.value, initial);
-        let default_depth = driver.semantics(&depth)?.value;
-        let bounds = driver.runtime().bounds(&depth)?.ok_or("depth bounds")?;
-        let point = Point::new(
-            bounds.x() + bounds.width() - 12.0,
-            bounds.y() + bounds.height() / 2.0,
-        )?;
-        pointer(&mut ui, point, PointerKind::Press(PointerButton::Primary))?;
-        pointer(&mut ui, point, PointerKind::Release(PointerButton::Primary))?;
-        let mut driver = Driver::new(&mut ui);
-        driver.type_text("0.75")?;
-        driver.key(KeyCode::Enter)?;
-        let accepted_depth = driver.semantics(&depth)?;
-        assert_ne!(accepted_depth.value, default_depth);
-        let above = |ui: &Runtime| -> Result<bool, Box<dyn std::error::Error>> {
-            Ok(ui.bounds(&depth)?.ok_or("depth bounds")?.y()
-                < ui.bounds(&offset)?.ok_or("offset bounds")?.y())
-        };
-        assert!(above(driver.runtime())?);
-        driver.click(&swap)?;
-        assert!(!above(driver.runtime())?);
-        assert_eq!(driver.semantics(&depth)?.value, accepted_depth.value);
-        assert_eq!(driver.semantics(&depth)?.name, accepted_depth.name);
-        assert!(driver.runtime().validation_report().issues.is_empty());
-        Ok(())
-    }
-
-    #[test]
     fn module_drag_survives_detach_and_redock() -> TestResult {
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
+        let root = lab(&mut ui)?;
         let canvas = ui
             .find_descendant(
                 &ui.find_descendant(&root, "canvas")?.ok_or("canvas views")?,
-                outline::WARM_PAD,
+                "instrument-23",
             )?
             .ok_or("canvas")?;
-        let oscillator = ui
-            .find_descendant(&canvas, "oscillator")?
-            .ok_or("oscillator")?;
+        let oscillator = ui.find_descendant(&canvas, "node-42")?.ok_or("node-42")?;
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let start = Point::new(before.x() + 50.0, before.y() + 20.0)?;
         let end = Point::new(start.x() + 60.0, start.y() + 35.0)?;
@@ -1543,7 +1386,7 @@ mod tests {
         Driver::new(&mut ui).settle()?;
         assert_eq!(ui.native_windows().len(), 2);
         assert_eq!(
-            ui.find_descendant(&patch, "oscillator")?,
+            ui.find_descendant(&patch, "node-42")?,
             Some(oscillator.clone())
         );
         ui.redock(&window)?;
@@ -1556,12 +1399,8 @@ mod tests {
     #[test]
     fn interrupted_drag_restores_position_and_transport_is_disabled() -> TestResult {
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let oscillator = ui
-            .find_descendant(&root, "oscillator")?
-            .ok_or("oscillator")?;
+        let root = lab(&mut ui)?;
+        let oscillator = ui.find_descendant(&root, "node-42")?.ok_or("node-42")?;
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let start = Point::new(before.x() + 40.0, before.y() + 20.0)?;
         pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary))?;
@@ -1592,19 +1431,22 @@ mod tests {
     #[test]
     fn pan_and_zoom_preserve_content_coordinates() -> TestResult {
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
+        let root = lab(&mut ui)?;
+        // Start from the view Home returns to.
+        let views = ui.find_descendant(&root, "canvas")?.ok_or("canvas views")?;
+        let focus = ui
+            .find_descendant(&views, "instrument-23")?
+            .ok_or("patch canvas")?;
+        ui.focus(&focus)?;
+        Driver::new(&mut ui).key(KeyCode::Home)?;
         assert!(ui.validation_report().issues.is_empty());
         let canvas = ui
             .find_descendant(
                 &ui.find_descendant(&root, "canvas")?.ok_or("canvas views")?,
-                outline::WARM_PAD,
+                "instrument-23",
             )?
             .ok_or("canvas")?;
-        let oscillator = ui
-            .find_descendant(&root, "oscillator")?
-            .ok_or("oscillator")?;
+        let oscillator = ui.find_descendant(&root, "node-42")?.ok_or("node-42")?;
         let before = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let bounds = ui.bounds(&canvas)?.ok_or("canvas bounds")?;
         let anchor = Point::new(bounds.x() + 10.0, bounds.y() + 10.0)?;
@@ -1654,13 +1496,9 @@ mod tests {
     fn overlapping_modules_drag_the_module_painted_on_top() -> TestResult {
         use pert_ui::component::DrawCommand;
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let oscillator = ui
-            .find_descendant(&root, "oscillator")?
-            .ok_or("oscillator")?;
-        let filter = ui.find_descendant(&root, "filter")?.ok_or("filter")?;
+        let root = lab(&mut ui)?;
+        let oscillator = ui.find_descendant(&root, "node-42")?.ok_or("node-42")?;
+        let filter = ui.find_descendant(&root, "node-43")?.ok_or("filter")?;
         let bounds = ui.bounds(&oscillator)?.ok_or("bounds")?;
         let from = Point::new(bounds.x() + 30.0, bounds.y() + 20.0)?;
         let to = Point::new(from.x() + 150.0, from.y())?;
@@ -1688,7 +1526,9 @@ mod tests {
                 > heading(scene.commands(), filter_before).ok_or("filter heading")?
         );
         let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
-        let row = ui.find(&modules, &["module-filter"])?.ok_or("filter row")?;
+        let row = ui
+            .find(&modules, &["module-node-43"])?
+            .ok_or("filter row")?;
         Driver::new(&mut ui).click(&row)?;
         let scene = ui.paint()?;
         assert!(
@@ -1709,10 +1549,8 @@ mod tests {
     #[test]
     fn module_content_and_menu_do_not_drag_the_title() -> TestResult {
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
-        let root = mount_workspace(&mut ui, None)?;
-        Driver::new(&mut ui).settle()?;
-        let module = ui.find_descendant(&root, "oscillator")?.ok_or("module")?;
+        let root = lab(&mut ui)?;
+        let module = ui.find_descendant(&root, "node-42")?.ok_or("module")?;
         let before = ui.bounds(&module)?.ok_or("bounds")?;
         let from = Point::new(before.x() + 40.0, before.y() + 80.0)?;
         let to = Point::new(from.x() + 50.0, from.y() + 20.0)?;
@@ -1720,7 +1558,7 @@ mod tests {
         pointer(&mut ui, to, PointerKind::Move)?;
         pointer(&mut ui, to, PointerKind::Release(PointerButton::Primary))?;
         assert_eq!(ui.bounds(&module)?, Some(before));
-        let menu = ui.find_descendant(&module, "options")?.ok_or("options")?;
+        let menu = ui.find(&module, &["options"])?.ok_or("options")?;
         let footer = ui.find_descendant(&module, "footer")?.ok_or("footer")?;
         let status = ui.find_descendant(&footer, "status")?.ok_or("status")?;
         let visible = |ui: &Runtime| -> Result<bool, Box<dyn std::error::Error>> {
@@ -1744,6 +1582,185 @@ mod tests {
         driver.click_item(&items, 0)?;
         assert!(visible(driver.runtime())?);
         assert!(driver.runtime().validation_report().issues.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_category_clears_the_module_browser_and_an_instrument_fills_it() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let tree = ui
+            .find_descendant(&root, "instrument-tree")?
+            .ok_or("tree")?;
+        let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
+        let shown = |ui: &Runtime| ui.find(&modules, &["module-node-43"]);
+        assert!(shown(&ui)?.is_some());
+        let category = ui
+            .children(&tree)?
+            .into_iter()
+            .find(|id| ui.key(id).is_ok_and(|key| key.starts_with("category-")))
+            .ok_or("category")?;
+        Driver::new(&mut ui).click(&category)?;
+        assert!(shown(&ui)?.is_none());
+        let instrument = ui.find(&tree, &["instrument-23"])?.ok_or("instrument")?;
+        Driver::new(&mut ui).click(&instrument)?;
+        let filter = shown(&ui)?.ok_or("filter row")?;
+        Driver::new(&mut ui).click(&filter)?;
+        ui.focus(&modules)?;
+        Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+        for branch in ["parameters", "connections", "properties"] {
+            assert!(
+                ui.find(&modules, &[&format!("module-node-43/{branch}")])?
+                    .is_some(),
+                "{branch}"
+            );
+        }
+        Ok(())
+    }
+
+    /// What the patch canvas reports: cables lit and the selected card.
+    fn canvas_trace(ui: &Runtime) -> Result<(String, String), Box<dyn std::error::Error>> {
+        let info = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.details.properties.contains_key("highlighted_cables"))
+            .ok_or("canvas details")?;
+        let text = |key: &str| match info.details.properties.get(key) {
+            Some(pert_ui::InspectValue::Text(text)) => Ok(text.clone()),
+            _ => Err(format!("missing {key}")),
+        };
+        Ok((text("highlighted_cables")?, text("selected_module")?))
+    }
+
+    /// Every socket a type declares is on its card with its short name,
+    /// whether or not a cable uses it.
+    #[test]
+    fn every_declared_socket_is_drawn_with_its_name() -> TestResult {
+        use synth_project_v2::authoring::{parameter_fields::ParameterOwner, presentation};
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let song =
+            crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
+        let snapshot = song.core.snapshot();
+        let graph = &snapshot.document().data().instruments[0].patch.graph;
+        let mut drawn = 0;
+        for node in &graph.nodes {
+            let variant = ParameterOwner::Native(&node.definition)
+                .variant()
+                .map_err(|e| e.to_string())?;
+            let card = ui
+                .find_descendant(&root, &format!("node-{}", node.id.as_u64()))?
+                .ok_or("card")?;
+            for port in presentation::ports(&variant) {
+                let side = match port.direction {
+                    synth_core::PortDirection::Input => "in",
+                    synth_core::PortDirection::Output => "out",
+                };
+                let key = format!("{side}-{}", port.key);
+                assert!(
+                    ui.find_descendant(&card, &key)?.is_some(),
+                    "{variant} {key}"
+                );
+                let label = ui
+                    .find_descendant(&card, &format!("name-{key}"))?
+                    .ok_or("socket label")?;
+                let label = ui.find_descendant(&label, "label")?.ok_or("label text")?;
+                assert_eq!(
+                    Driver::new(&mut ui).semantics(&label)?.name.as_deref(),
+                    Some(port.short_name),
+                    "{variant} {key}"
+                );
+                drawn += 1;
+            }
+        }
+        // Oscillator 9, Filter 4, Envelope 3, Amplifier 8 and Output 6.
+        assert_eq!(drawn, 30);
+        Ok(())
+    }
+
+    /// A field an input modulates links to that input's cables. Following a
+    /// cable's row leads to the card at its other end.
+    #[test]
+    fn a_modulated_field_links_to_its_cables_and_a_cable_row_leads_on() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let song =
+            crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
+        let snapshot = song.core.snapshot();
+        let graph = &snapshot.document().data().instruments[0].patch.graph;
+        let edge = graph
+            .edges
+            .iter()
+            .find(|e| e.to.port.as_str() == "cv")
+            .ok_or("envelope to amplifier cable")?;
+        let amplifier = format!("node-{}", edge.to.node.as_u64());
+        let envelope = format!("node-{}", edge.from.node.as_u64());
+        let card = ui.find_descendant(&root, &amplifier)?.ok_or("amplifier")?;
+        let badge = within(&ui, &card, "level", "port-links")?.ok_or("level links")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&badge)?.name.as_deref(),
+            Some("1")
+        );
+        assert!(within(&ui, &card, "pan", "port-links")?.is_none());
+        Driver::new(&mut ui).click(&badge)?;
+        assert_eq!(canvas_trace(&ui)?, ("1".into(), amplifier.clone()));
+        let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
+        let row = format!("module-{amplifier}/connections/in-cv/{}", edge.id.as_u64());
+        let row = ui.find(&modules, &[&row])?.ok_or("cable row")?;
+        ui.reveal(&row)?;
+        Driver::new(&mut ui).settle()?;
+        Driver::new(&mut ui).click(&row)?;
+        assert_eq!(canvas_trace(&ui)?, ("1".into(), envelope));
+        Ok(())
+    }
+
+    /// A cable on a socket its type does not declare keeps a socket of its own.
+    #[test]
+    fn an_undeclared_socket_name_is_kept_and_drawn() -> TestResult {
+        let mut project =
+            crate::song::Song::fixture().map_err(|e| e as Box<dyn std::error::Error>)?;
+        let edges = project["instruments"][0]["patch"]["graph"]["edges"]
+            .as_array_mut()
+            .ok_or("edges")?;
+        let edge = edges
+            .iter_mut()
+            .find(|e| e["to"]["port"] == "cv")
+            .ok_or("cv cable")?;
+        edge["to"]["port"] = "mystery".into();
+        // The card's own parts must not collide with any port name.
+        let mut heading = edge.clone();
+        heading["id"] = "91".into();
+        heading["to"]["port"] = "heading".into();
+        let mut outlet = edge.clone();
+        outlet["id"] = "92".into();
+        outlet["from"]["port"] = "heading".into();
+        outlet["to"]["port"] = "pan_cv".into();
+        let amplifier = format!("node-{}", edge["to"]["node"].as_str().ok_or("node")?);
+        let envelope = format!("node-{}", edge["from"]["node"].as_str().ok_or("node")?);
+        edges.extend([heading, outlet]);
+        project["allocation"]["high_water"] = "100".into();
+        let song = crate::song::Song::of(serde_json::from_value(project)?)
+            .map_err(|e| e as Box<dyn std::error::Error>)?;
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1800.0, 1100.0, 1.0)?)?;
+        let root = mount_workspace(&mut ui, song)?;
+        Driver::new(&mut ui).settle()?;
+        let card = ui.find_descendant(&root, &amplifier)?.ok_or("amplifier")?;
+        assert!(ui.find_descendant(&card, "in-cv")?.is_some());
+        assert!(ui.find_descendant(&card, "in-heading")?.is_some());
+        assert!(ui.find_descendant(&card, "rail-in")?.is_some());
+        let source = ui.find_descendant(&root, &envelope)?.ok_or("envelope")?;
+        assert!(ui.find_descendant(&source, "out-heading")?.is_some());
+        assert!(ui.find_descendant(&source, "rail-out")?.is_some());
+        let label = ui
+            .find_descendant(&card, "name-in-mystery")?
+            .ok_or("kept socket")?;
+        let label = ui.find_descendant(&label, "label")?.ok_or("label text")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&label)?.name.as_deref(),
+            Some("mystery")
+        );
         Ok(())
     }
 }

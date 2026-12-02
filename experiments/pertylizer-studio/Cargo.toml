@@ -21,6 +21,8 @@ pert-ui = { path = "../../../pert-ui/crates/pert-ui", features = ["cpu"] }
 synth_project_v2 = { path = "../../crates/synth_project_v2" }
 synth_core = { path = "../../crates/synth_core" }
 synth_engine_v2 = { path = "../../crates/synth_engine_v2", default-features = false }
+
+[dev-dependencies]
 synth_script = { path = "../../crates/synth_script" }
 
 [lints.rust]

@@ -52,6 +52,10 @@ def generate():
                            and row["proposed_max"]
                            and float(row["proposed_max"]) == factor * float(row["native_max"]))
         args.extend([f"{factor}.0", str(bool(upper_exclusive)).lower()])
+        default = row["default_value"]
+        if default:
+            json.loads(default)
+        args.append("Some(" + json.dumps(default) + ")" if default else "None")
         lines.append("    domain!(" + ", ".join(args) + "),")
     lines.append("]")
     return "\n".join(lines) + "\n"

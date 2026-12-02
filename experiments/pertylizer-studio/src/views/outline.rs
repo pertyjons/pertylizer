@@ -1,61 +1,42 @@
 //! Retained tree rows for the Studio instrument and module browsers.
-use pert_ui::{Label, Row, RowItem, TextSource, TreeItems, parameter::Parameter, prelude::*};
+use pert_ui::{Label, RowItem, TextSource, TreeItems, prelude::*};
 
+/// The cables on one socket, linked from the field the socket modulates.
 #[derive(Clone)]
-pub(super) struct CutoffLinks {
+pub(super) struct PortLinks {
     pub count: usize,
-    pub has_envelope: bool,
-    pub has_lfo: bool,
-    pub module: String,
+    pub from_envelope: bool,
+    pub from_modulator: bool,
+    /// Tree keys from a root branch down to the socket's row.
+    pub path: Vec<String>,
     pub tree: std::rc::Weak<pert_ui::TreeController>,
     pub panels: pert_ui::ToolWindowController,
 }
-impl CutoffLinks {
+impl PortLinks {
     pub fn element(&self) -> Element {
         let links = self.clone();
         pert_ui::Link::new(self.count.to_string(), move |_| {
             let tree = links.tree.upgrade().ok_or(RuntimeError::Unmounted)?;
+            let socket = links.path.last().ok_or(RuntimeError::Unmounted)?;
             links.panels.expand("modules")?;
-            let connections = format!("{}/connections", links.module);
-            let cutoff = format!("{connections}/cutoff_cv");
-            for key in ["Processors", &links.module, &connections, &cutoff] {
+            for key in &links.path {
                 tree.set_expanded(key, true)?;
             }
-            tree.selection().set_active(Some(cutoff.clone()))?;
+            tree.selection().set_active(Some(socket.clone()))?;
             // Scrolling is best effort. Selection and highlighting already took effect.
-            let _ = tree.reveal(cutoff)?;
+            let _ = tree.reveal(socket.clone())?;
             Ok(())
         })
         .leading_icon(pert_ui::Icon::Link)
         .style(pert_ui::TextStyle::Caption)
-        .key("cutoff-links")
+        .key("port-links")
     }
 }
 
 #[derive(Clone)]
 pub(super) enum OutlineContent {
-    Described(String, Box<Self>),
-    Custom(std::rc::Rc<dyn Fn() -> Element>),
     Text(TextSource),
-    Exact(
-        &'static str,
-        &'static str,
-        &'static str,
-        super::numeric_value::NumericDomain,
-        &'static synth_project_v2::authoring::parameter_domains::ParameterDomain,
-        Parameter<f32>,
-    ),
-    Expandable {
-        label: &'static str,
-        key: &'static str,
-        unit: &'static str,
-        control: Parameter<f32>,
-        travel: super::numeric_value::Travel,
-        links: Option<CutoffLinks>,
-    },
-    Count(&'static str, Parameter<i64>),
-    Toggle(&'static str, Parameter<bool>),
-    Choice(&'static str, Parameter<pert_ui::ChoiceId>),
+    Control(std::rc::Rc<dyn Fn() -> Element>),
 }
 
 #[derive(Default)]
@@ -94,73 +75,14 @@ impl TreeItems for Outline {
 impl OutlineContent {
     pub(super) fn element(&self) -> Element {
         match self {
-            Self::Custom(make) => make(),
-            Self::Described(text, entry) => {
-                pert_ui::Tooltip::new(entry.element(), text.clone()).key("parameter-help")
-            }
+            Self::Control(make) => make(),
             Self::Text(label) => Label::new(label.clone())
                 .overflow(pert_ui::TextOverflow::Ellipsis)
                 .key("label"),
-            Self::Exact(key, label, unit, domain, descriptor, control) => Row::new([
-                pert_ui::Tooltip::new(
-                    Label::new(*label).key("caption"),
-                    crate::filter_controls::help(descriptor),
-                )
-                .key("field-help"),
-                Element::new(
-                    *key,
-                    super::numeric_value::NumericValue::exact(control.clone(), label, *domain),
-                ),
-                Label::new(*unit).key("unit"),
-            ])
-            .gap(2)
-            .key(format!("{key}-row")),
-            Self::Expandable {
-                label,
-                key,
-                unit,
-                control,
-                travel,
-                links,
-            } => {
-                let mut items = vec![
-                    travel.caption(label),
-                    Element::new(
-                        *key,
-                        super::numeric_value::NumericValue::with_travel(
-                            control.clone(),
-                            label,
-                            travel.clone(),
-                        ),
-                    ),
-                    Label::new(*unit).key("unit"),
-                ];
-                if let Some(links) = links {
-                    items.push(links.element());
-                }
-                Row::new(items).gap(2).key(format!("{key}-row"))
-            }
-            Self::Count(label, p) => pert_ui::InlineInteger::for_parameter(p.clone())
-                .label(*label)
-                .key("count"),
-            Self::Toggle(label, control) => pert_ui::Toggle::for_parameter(control.clone())
-                .label(*label)
-                .key("toggle"),
-            Self::Choice(label, control) => {
-                let label = *label;
-                let control = control.clone();
-                pert_ui::Dynamic::new(control.snapshot(), move |cx, _| {
-                    pert_ui::InlineSelect::for_parameter(cx, control.clone())
-                        .label(label)
-                        .key(format!("{}-selector", label.to_ascii_lowercase()))
-                })
-                .key(label.to_ascii_lowercase())
-            }
         }
     }
 }
 
-pub(crate) const WARM_PAD: &str = "warm-pad";
 pub(crate) struct BrowserInstrument {
     pub key: String,
     pub name: String,

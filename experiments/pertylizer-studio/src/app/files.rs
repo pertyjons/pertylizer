@@ -202,7 +202,7 @@ impl Files {
                                 .map_err(pert_ui::ApplicationError::from)?;
                             let key =
                                 format!("studio-{}", song.core.snapshot().revision().instance());
-                            super::mount_document(ui, Some(song), Some(path), endpoint, key)?;
+                            super::mount_document(ui, song, Some(path), endpoint, key)?;
                             ui.unmount(&previous)
                         })();
                         if let Err(error) = result {

@@ -4,6 +4,7 @@ use serde::Serialize;
 mod choices;
 mod display;
 mod format;
+pub use choices::ChoiceOption;
 pub use display::{DisplayValueError, parse_percent};
 pub use format::display_percent;
 
@@ -58,6 +59,9 @@ pub struct ParameterDomain {
     pub maximum: Option<i64>,
     pub upper_exclusive: bool,
     display_units_per_native_unit: f64,
+    /// Native JSON token a new node starts with. A required reference has none.
+    #[serde(skip)]
+    pub default_value: Option<&'static str>,
 }
 
 impl ParameterDomain {
@@ -116,7 +120,7 @@ impl ParameterDomain {
 macro_rules! domain {
     ($variant:expr, $path:expr, $ty:expr, $domain:expr, $unit:expr, $scale:expr,
      $low_reason:expr, $high_reason:expr, $core:expr, $adapter:expr, $route:expr, $behavior:expr, $precision:expr, $min:expr,
-     $max:expr, $native_bounds:expr, $refusals:expr, $native_unit:expr, $factor:expr, $exclusive:expr) => {
+     $max:expr, $native_bounds:expr, $refusals:expr, $native_unit:expr, $factor:expr, $exclusive:expr, $default:expr) => {
         ParameterDomain {
             variant: $variant,
             path: $path,
@@ -138,6 +142,7 @@ macro_rules! domain {
             maximum: $max,
             display_units_per_native_unit: $factor,
             upper_exclusive: $exclusive,
+            default_value: $default,
         }
     };
 }

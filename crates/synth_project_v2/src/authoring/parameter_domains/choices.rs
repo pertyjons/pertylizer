@@ -7,6 +7,32 @@ use synth_core::{params::*, types::Polarity};
 
 type Choices = Vec<(Value, String)>;
 
+/// One selectable value as an editor presents it.
+#[derive(Debug, Clone, PartialEq)]
+#[must_use]
+pub struct ChoiceOption {
+    pub value: Value,
+    pub label: String,
+    pub help: Option<&'static str>,
+}
+
+fn options<T: Serialize>(
+    items: &[T],
+    name: impl Fn(&T) -> &'static str,
+    help: impl Fn(&T) -> Option<&'static str>,
+) -> Result<Vec<ChoiceOption>, serde_json::Error> {
+    items
+        .iter()
+        .map(|item| {
+            Ok(ChoiceOption {
+                value: serde_json::to_value(item)?,
+                label: name(item).to_owned(),
+                help: help(item),
+            })
+        })
+        .collect()
+}
+
 fn encoded<T: Serialize + std::fmt::Debug>(items: &[T]) -> Result<Choices, serde_json::Error> {
     items
         .iter()
@@ -30,6 +56,71 @@ impl ParameterDomain {
             };
         }
         enums!(
+            AntiAliasMode,
+            ChaoticSystem,
+            DelayMode,
+            DistortionMode,
+            EasingCurve,
+            FftSizeOption,
+            FilterMode,
+            FilterModel,
+            FmMode,
+            GrainSource,
+            GrainWindow,
+            ImpulseResponse,
+            KineticLoopMode,
+            LfoWaveform,
+            MathAlgo,
+            MechanicalNoiseType,
+            ModMatrixGridSize,
+            NoiseType,
+            ReverseGateMode,
+            ReverseGateTrigger,
+            SidClock,
+            SidModel,
+            SidQuality,
+            SubOscOctave,
+            SubOscWaveform,
+            TuringScale,
+            Waveform,
+            WaveshaperCurve,
+            WavetableSelect
+        )
+    }
+
+    /// The choices with the domain type's own display names and descriptions.
+    pub fn choice_options(&self) -> Result<Vec<ChoiceOption>, serde_json::Error> {
+        macro_rules! named {
+            ($($ty:ident),+) => {
+                match self.authored_type {
+                    $(stringify!($ty) => options(&$ty::ALL, |v| v.name(), |v| Some(v.description())),)+
+                    "PlayDirection" => options(
+                        &[PlayDirection::Forward, PlayDirection::Reverse, PlayDirection::PingPong],
+                        |v| match v {
+                            PlayDirection::Forward => "Forward",
+                            PlayDirection::Reverse => "Reverse",
+                            PlayDirection::PingPong => "Ping-pong",
+                        },
+                        |_| None,
+                    ),
+                    "SamplerPlayMode" => options(
+                        &[SamplerPlayMode::OneShot, SamplerPlayMode::Sustain, SamplerPlayMode::Loop],
+                        |v| match v {
+                            SamplerPlayMode::OneShot => "One-shot",
+                            SamplerPlayMode::Sustain => "Sustain",
+                            SamplerPlayMode::Loop => "Loop",
+                        },
+                        |_| None,
+                    ),
+                    _ => Ok(self
+                        .choices()?
+                        .into_iter()
+                        .map(|(value, label)| ChoiceOption { value, label, help: None })
+                        .collect()),
+                }
+            };
+        }
+        named!(
             AntiAliasMode,
             ChaoticSystem,
             DelayMode,

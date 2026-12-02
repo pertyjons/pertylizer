@@ -2,13 +2,16 @@
 #[path = "../../../crates/synth_project_v2/tests/support/project_runtime_conversion_limits.rs"]
 mod conversion_limits;
 
-use crate::example_project::Error;
+use crate::document::Error;
+use crate::views::module::{FieldSync, Follow};
 use serde_json::Value;
-use std::path::Path;
-use std::sync::Arc;
+use std::{cell::RefCell, path::Path, rc::Rc, sync::Arc};
 use synth_project_v2::{
     archive::{self, ArchiveLimits, DecodedArchive},
-    authoring::{parameter_fields, revision::ExpectedRevision},
+    authoring::{
+        parameter_fields::{self, ParameterOwner},
+        revision::ExpectedRevision,
+    },
     format::PublicationId,
     identity::{GraphId, NodeId},
 };
@@ -50,13 +53,6 @@ pub(crate) fn load() -> Result<ValidatedProjectConversion, Error> {
     )?
     .validate()?)
 }
-pub(crate) use synth_project_v2::authoring::presentation::FieldSetter;
-
-pub(crate) struct FieldEdit {
-    pub key: &'static str,
-    pub encoded: String,
-}
-
 use synth_project_v2::{
     authoring::operations::{GraphConnection, GraphEdit, ProjectOperation},
     document::ProjectCandidate,
@@ -154,8 +150,83 @@ pub(crate) fn connection_limitation(
     }
     None
 }
+struct Follower {
+    node: NodeId,
+    path: String,
+    sync: std::rc::Weak<Follow>,
+}
+
+/// Brings the controls on one field to the document's value.
+pub(crate) fn follow_field(owner: &RefCell<Song>, node: NodeId, path: &str) -> Result<(), Error> {
+    let followers = owner.borrow().followers(node, Some(path));
+    follow(owner, node, followers)
+}
+
+/// Brings every control on a node to the document's values.
+pub(crate) fn follow_node(owner: &RefCell<Song>, node: NodeId) -> Result<(), Error> {
+    let followers = owner.borrow().followers(node, None);
+    follow(owner, node, followers)
+}
+
+/// Undoes a committed edit whose views could not follow it.
+pub(crate) fn restore(
+    song: &mut Song,
+    revision: synth_project_v2::authoring::revision::ProjectRevision,
+) -> Result<(), Error> {
+    use synth_project_v2::authoring::operations::HistoryDirection;
+    let prepared = song
+        .core
+        .prepare_history(revision.expected(), HistoryDirection::Undo)?;
+    crate::document::publish(&mut song.core, prepared)
+}
+
+fn follow(
+    owner: &RefCell<Song>,
+    node: NodeId,
+    followers: Vec<(String, FieldSync)>,
+) -> Result<(), Error> {
+    if followers.is_empty() {
+        return Ok(());
+    }
+    let Value::Array(fields) = owner.borrow().parameters(node)? else {
+        return Err("Invalid parameter discovery result".into());
+    };
+    let values: std::collections::HashMap<_, _> = fields
+        .iter()
+        .filter_map(|field| Some((field["path"].as_str()?, &field["native_value"])))
+        .collect();
+    // One refusing control must not leave the others behind.
+    let mut refused = None;
+    for (path, sync) in followers {
+        if let Some(value) = values.get(path.as_str())
+            && let Err(error) = sync(value)
+        {
+            refused.get_or_insert(error);
+        }
+    }
+    refused.map_or(Ok(()), |error| Err(error.into()))
+}
+
+/// Controls following fields. Dropped controls are swept whenever the list has
+/// doubled since the last sweep, so registering stays linear overall.
+#[derive(Default)]
+struct Followers {
+    list: Vec<Follower>,
+    swept: usize,
+}
+impl Followers {
+    fn push(&mut self, follower: Follower) {
+        if self.list.len() >= 2 * self.swept.max(64) {
+            self.list
+                .retain(|follower| follower.sync.strong_count() > 0);
+            self.swept = self.list.len();
+        }
+        self.list.push(follower);
+    }
+}
+
 pub(crate) struct Song {
-    revision_signal: std::cell::OnceCell<pert_ui::Signal<ExpectedRevision>>,
+    followers: std::cell::RefCell<Followers>,
     native_file: std::cell::RefCell<Option<(std::path::PathBuf, PublicationId)>>,
     bindings:
         std::cell::RefCell<std::collections::HashMap<pert_ui::ParameterId, pert_ui::ParameterId>>,
@@ -174,27 +245,53 @@ fn open_regular(path: &Path) -> Result<std::fs::File, Error> {
 }
 
 impl Song {
-    pub fn parameter_revision(&self, ui: &pert_ui::Runtime) -> pert_ui::Signal<ExpectedRevision> {
-        self.revision_signal
-            .get_or_init(|| ui.signal(self.core.snapshot().revision().expected()))
-            .clone()
-    }
     pub(crate) fn apply(&mut self, operation: ProjectOperation) -> Result<(), Error> {
-        crate::example_project::apply_notifying(
-            &mut self.core,
-            operation,
-            self.revision_signal.get(),
-        )
+        crate::document::apply(&mut self.core, operation)
+    }
+
+    /// Whether the document's type for a field takes a native token.
+    pub fn accepts_field(&self, node: NodeId, path: &str, token: &str) -> bool {
+        let snapshot = self.core.snapshot();
+        let Some((_, _, owner)) =
+            parameter_fields::nodes(snapshot.document()).find(|(_, id, _)| *id == node)
+        else {
+            return false;
+        };
+        match owner {
+            ParameterOwner::Native(definition) => parameter_fields::FieldChange::new(path, token)
+                .and_then(|change| change.apply(&mut definition.clone()))
+                .is_ok(),
+            ParameterOwner::Script { .. } => owner.operation(node, path, token).is_ok(),
+        }
+    }
+
+    /// Registers a control to follow a field for as long as it lives.
+    pub fn watch_field(&self, node: NodeId, path: &str, sync: &FieldSync) {
+        self.followers.borrow_mut().push(Follower {
+            node,
+            path: path.to_owned(),
+            sync: Rc::downgrade(sync),
+        });
+    }
+
+    fn followers(&self, node: NodeId, path: Option<&str>) -> Vec<(String, FieldSync)> {
+        self.followers
+            .borrow()
+            .list
+            .iter()
+            .filter(|f| f.node == node && path.is_none_or(|path| path == f.path))
+            .filter_map(|f| Some((f.path.clone(), f.sync.upgrade()?)))
+            .collect()
     }
 
     pub fn open() -> Result<Self, Error> {
         let (document, assets, _) = load()?.into_parts();
         Ok(Self {
             bindings: Default::default(),
-            revision_signal: Default::default(),
+            followers: Default::default(),
             native_file: Default::default(),
             case: None,
-            core: crate::example_project::open_core(document.into_candidate(), assets)?,
+            core: crate::document::open_core(document.into_candidate(), assets)?,
         })
     }
     pub fn open_native(path: &Path) -> Result<Self, Error> {
@@ -210,10 +307,10 @@ impl Song {
         };
         Ok(Self {
             bindings: Default::default(),
-            revision_signal: Default::default(),
+            followers: Default::default(),
             native_file: std::cell::RefCell::new(Some((path, publication))),
             case: None,
-            core: crate::example_project::open_core(document.into_candidate(), assets)?,
+            core: crate::document::open_core(document.into_candidate(), assets)?,
         })
     }
 
@@ -307,17 +404,16 @@ impl Song {
         node: NodeId,
         path: &str,
         encoded: &str,
-    ) -> Result<GraphId, Error> {
+    ) -> Result<(), Error> {
         let snapshot = self.core.snapshot();
         if expected != snapshot.revision().expected() {
             return Err("Stale or foreign document revision".into());
         }
-        let (graph, _, owner) = parameter_fields::nodes(snapshot.document())
+        let (_, _, owner) = parameter_fields::nodes(snapshot.document())
             .find(|(_, id, _)| *id == node)
             .ok_or("Unknown project node")?;
         let operation = owner.operation(node, path, encoded)?;
-        self.apply(operation)?;
-        Ok(graph)
+        self.apply(operation)
     }
 
     pub fn binding(
@@ -332,6 +428,25 @@ impl Song {
         bindings.insert(base, binding.clone());
         Ok(binding)
     }
+    /// A document outside any file, as a fixture or a new project provides it.
+    pub(crate) fn of(project: ProjectCandidate) -> Result<Self, Error> {
+        Ok(Self {
+            bindings: Default::default(),
+            followers: Default::default(),
+            native_file: Default::default(),
+            case: None,
+            core: crate::document::open_core(project, Default::default())?,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture() -> Result<Value, Error> {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../crates/synth_project_v2/tests/fixtures/studio_connection.json"
+        ))?;
+        Ok(fixture["project"].clone())
+    }
+
     pub fn connection_lab() -> Result<Self, Error> {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
             "../../../crates/synth_project_v2/tests/fixtures/studio_connection.json"
@@ -347,11 +462,8 @@ impl Song {
             to: serde_json::from_value(example["to"].clone())?,
         };
         Ok(Self {
-            bindings: Default::default(),
-            revision_signal: Default::default(),
-            native_file: Default::default(),
-            core: crate::example_project::open_core(project, Default::default())?,
             case: Some(ConnectionCase { cable }),
+            ..Self::of(project)?
         })
     }
 
@@ -378,29 +490,32 @@ impl Song {
             preview.connection().clone(),
         )))
     }
-    pub fn write(
-        &mut self,
-        address: &synth_project_v2::script_bindings::ScriptParameterAddress,
-        edit: crate::example_project::EditValue,
-    ) -> Result<(), Error> {
-        self.write_at(self.core.snapshot().revision().expected(), address, edit)
-    }
-
-    pub fn write_at(
-        &mut self,
-        expected: ExpectedRevision,
-        address: &synth_project_v2::script_bindings::ScriptParameterAddress,
-        edit: crate::example_project::EditValue,
-    ) -> Result<(), Error> {
-        let (path, encoded) = edit.encode(address)?;
-        self.write_field_json(expected, address.node(), &path, &encoded)
-            .map(|_| ())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Dropped controls are swept as the list grows, and live ones stay.
+    #[test]
+    fn followers_stay_proportional_to_live_controls() -> Result<(), Error> {
+        let node: NodeId = serde_json::from_value(serde_json::json!("1"))?;
+        let kept: FieldSync = Rc::new(|_| Ok(()));
+        let mut followers = Followers::default();
+        let follower = |sync: &FieldSync| Follower {
+            node,
+            path: "/rate".into(),
+            sync: Rc::downgrade(sync),
+        };
+        followers.push(follower(&kept));
+        for _ in 0..10_000 {
+            let dropped: FieldSync = Rc::new(|_| Ok(()));
+            followers.push(follower(&dropped));
+        }
+        assert!(followers.list.len() <= 129, "{}", followers.list.len());
+        assert!(followers.list.iter().any(|f| f.sync.strong_count() > 0));
+        Ok(())
+    }
     #[test]
     fn connection_preflight_preserves_revision_and_edges_on_failure() -> Result<(), Error> {
         let fixture: serde_json::Value = serde_json::from_str(include_str!(
@@ -419,10 +534,8 @@ mod tests {
                 source["definition"] = definition.clone();
             }
             let mut song = Song::connection_lab()?;
-            song.core = crate::example_project::open_core(
-                serde_json::from_value(project)?,
-                Default::default(),
-            )?;
+            song.core =
+                crate::document::open_core(serde_json::from_value(project)?, Default::default())?;
             let initial = song.core.snapshot();
             let cable = GraphConnection {
                 graph: serde_json::from_value(case["graph"].clone())?,
@@ -474,17 +587,14 @@ mod tests {
     fn native_edits_reload_exactly_and_stale_or_invalid_writes_do_not_publish() -> Result<(), Error>
     {
         let mut song = Song::connection_lab()?;
-        let (graph, node, _) = song
+        let (_, node, _) = song
             .parameter_nodes()?
             .into_iter()
             .find(|(_, _, kind)| kind == "envelope")
             .ok_or("envelope")?;
         let first = song.core.snapshot().revision().expected();
         let sibling = song.read_field(node, "/release")?;
-        assert_eq!(
-            song.write_field_json(first, node, "/attack", "12.5")?,
-            graph
-        );
+        song.write_field_json(first, node, "/attack", "12.5")?;
         assert_eq!(song.read_field(node, "/attack")?["native_value"], 12.5);
         assert_eq!(song.read_field(node, "/release")?, sibling);
         let revision = song.core.snapshot().revision().expected();
@@ -506,15 +616,12 @@ mod tests {
                 .write_field_json(revision, node, "/attack", "0.125")
                 .is_err()
         );
-        assert_eq!(
-            reopened.write_field_json(
-                reopened.core.snapshot().revision().expected(),
-                node,
-                "/attack",
-                "0.125",
-            )?,
-            graph
-        );
+        reopened.write_field_json(
+            reopened.core.snapshot().revision().expected(),
+            node,
+            "/attack",
+            "0.125",
+        )?;
         reopened.save_native(&path)?;
         assert_eq!(
             Song::open_native(&path)?.read_field(node, "/attack")?["native_value"],
@@ -595,10 +702,10 @@ mod tests {
         root.candidate.allocation = root.allocation.candidate_snapshot(&root.authority)?;
         let mut song = Song {
             bindings: Default::default(),
-            revision_signal: Default::default(),
+            followers: Default::default(),
             native_file: Default::default(),
             case: None,
-            core: crate::example_project::open_core(root.candidate, Default::default())?,
+            core: crate::document::open_core(root.candidate, Default::default())?,
         };
         assert!(
             song.parameter_nodes()?
@@ -609,33 +716,24 @@ mod tests {
         let depth = fields[0]["path"].as_str().ok_or("depth path")?;
         let frequency = fields[1]["path"].as_str().ok_or("frequency path")?;
         assert_eq!(song.read_field(child, depth)?["stored_value"], Value::Null);
-        assert_eq!(
-            song.write_field_json(
-                song.core.snapshot().revision().expected(),
-                child,
-                frequency,
-                "12",
-            )?,
-            graph
-        );
-        assert_eq!(
-            song.write_field_json(
-                song.core.snapshot().revision().expected(),
-                child,
-                depth,
-                "0.75",
-            )?,
-            graph
-        );
-        assert_eq!(
-            song.write_field_json(
-                song.core.snapshot().revision().expected(),
-                parent,
-                "/slots/14/amount",
-                "-0.5",
-            )?,
-            graph
-        );
+        song.write_field_json(
+            song.core.snapshot().revision().expected(),
+            child,
+            frequency,
+            "12",
+        )?;
+        song.write_field_json(
+            song.core.snapshot().revision().expected(),
+            child,
+            depth,
+            "0.75",
+        )?;
+        song.write_field_json(
+            song.core.snapshot().revision().expected(),
+            parent,
+            "/slots/14/amount",
+            "-0.5",
+        )?;
         assert_eq!(song.read_field(child, frequency)?["native_value"], 12.0);
         assert_eq!(song.read_field(child, depth)?["stored_value"], 0.75);
         assert_eq!(

@@ -1,39 +1,185 @@
 //! Project a converted instrument's voice graph and ordered inserts into both views.
 use super::*;
-use synth_project_v2::authoring::presentation::{PilotSignal, module_type};
+use crate::{
+    document::Error,
+    song::Song,
+    views::{
+        module,
+        module_frame::Socket as Shown,
+        outline::{Outline, PortLinks},
+        ports::{Signal, socket_key},
+    },
+};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use synth_core::PortValueDomain;
+use synth_engine_v2::{ir::PortId, validate::PortDirection};
+use synth_project_v2::{
+    authoring::{
+        parameter_fields::ParameterOwner,
+        presentation::{self, Category, PortPresentation},
+    },
+    document::InstrumentInstance,
+    editor::NodeLayout,
+    graph::{GraphEdge, GraphEndpoint},
+};
+
 fn direction(side: synth_core::PortDirection) -> PortDirection {
     match side {
         synth_core::PortDirection::Input => PortDirection::Input,
         synth_core::PortDirection::Output => PortDirection::Output,
     }
 }
-use crate::{
-    example_project::Error,
-    song::Song,
-    views::{editing, outline::Outline},
-};
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
-use synth_engine_v2::{ir::PortId, validate::PortDirection};
-use synth_project_v2::{
-    document::InstrumentInstance,
-    editor::NodeLayout,
-    graph::{GraphEndpoint, NodeDefinition},
-    identity::NodeId,
-};
 
-fn group(definition: &NodeDefinition, insert: bool) -> &'static str {
-    use NodeDefinition::*;
-    if insert {
-        return "Inserts";
+/// The browser branch of a node's type.
+fn branch(variant: &str) -> &'static str {
+    presentation::module(variant).map_or("Processors", |module| module.category.branch())
+}
+
+/// A socket a card draws: one its type declares, or one kept from a cable
+/// whose name the type does not declare.
+struct Socket {
+    name: String,
+    port: Port,
+    text: Option<&'static PortPresentation>,
+}
+
+/// The tree key of a socket's row, `module-node-4/connections/in-cutoff_cv`.
+fn socket_row(node: NodeId, side: PortDirection, name: &str) -> String {
+    format!(
+        "module-{}/connections/{}",
+        card_key(node),
+        socket_key(side, name)
+    )
+}
+
+/// What each cable carries: what its source declares, else what its target
+/// takes. A socket the type does not declare carries what the declared sockets
+/// at its cables' other ends agree on, so the answer does not depend on the
+/// order of the edges. Without a declared neighbour, or with conflicting ones,
+/// it is drawn as audio.
+fn signals(sockets: &BTreeMap<NodeId, Vec<Socket>>, edges: &[&GraphEdge]) -> Vec<Signal> {
+    let declared = |ep: &GraphEndpoint, side: PortDirection| {
+        sockets.get(&ep.node).and_then(|list| {
+            list.iter()
+                .find(|s| s.name == ep.port.as_str() && s.port.direction == side)
+                .map(|s| s.port.signal)
+        })
+    };
+    let output = |side| matches!(side, PortDirection::Output);
+    let mut evidence: BTreeMap<(NodeId, bool, &str), Vec<Signal>> = BTreeMap::new();
+    for edge in edges {
+        let ends = [
+            (
+                &edge.from,
+                PortDirection::Output,
+                &edge.to,
+                PortDirection::Input,
+            ),
+            (
+                &edge.to,
+                PortDirection::Input,
+                &edge.from,
+                PortDirection::Output,
+            ),
+        ];
+        for (here, side, there, other) in ends {
+            if declared(here, side).is_some() {
+                continue;
+            }
+            let found = evidence
+                .entry((here.node, output(side), here.port.as_str()))
+                .or_default();
+            if let Some(signal) = declared(there, other)
+                && !found.contains(&signal)
+            {
+                found.push(signal);
+            }
+        }
     }
-    if let Some(module) = module_type(definition) {
-        return module.category;
+    let inferred = |ep: &GraphEndpoint, side| match evidence
+        .get(&(ep.node, output(side), ep.port.as_str()))
+        .map(Vec::as_slice)
+    {
+        Some([signal]) => Some(*signal),
+        _ => None,
+    };
+    edges
+        .iter()
+        .map(|edge| {
+            declared(&edge.from, PortDirection::Output)
+                .or_else(|| declared(&edge.to, PortDirection::Input))
+                .or_else(|| inferred(&edge.from, PortDirection::Output))
+                .or_else(|| inferred(&edge.to, PortDirection::Input))
+                .unwrap_or(Signal::Audio)
+        })
+        .collect()
+}
+
+/// The sockets a type declares, in its table's order.
+fn declared(variant: &str) -> Result<Vec<Socket>, Error> {
+    presentation::ports(variant)
+        .iter()
+        .enumerate()
+        .map(|(index, text)| {
+            Ok(Socket {
+                name: text.key.to_owned(),
+                port: Port {
+                    direction: direction(text.direction),
+                    id: PortId::new(u16::try_from(index)?),
+                    signal: Signal::of(text.signal),
+                },
+                text: Some(text),
+            })
+        })
+        .collect()
+}
+
+/// The socket a cable end lands on, added when the type does not declare it.
+fn land(
+    sockets: &mut Vec<Socket>,
+    name: &str,
+    side: PortDirection,
+    signal: Signal,
+) -> Result<Port, Error> {
+    if let Some(socket) = sockets
+        .iter()
+        .find(|s| s.name == name && s.port.direction == side)
+    {
+        return Ok(socket.port);
     }
-    match definition {
-        Oscillator(_) | MathOscillator(_) | Noise(_) => "Generators",
-        Envelope(_) | Lfo(_) | DriftGenerator(_) => "Modulators",
-        StereoOutput(_) => "Outputs",
-        _ => "Processors",
+    let port = Port {
+        direction: side,
+        id: PortId::new(u16::try_from(sockets.len())?),
+        signal,
+    };
+    sockets.push(Socket {
+        name: name.to_owned(),
+        port,
+        text: None,
+    });
+    Ok(port)
+}
+
+/// What a socket's values mean, for its tooltip.
+fn values(domain: PortValueDomain) -> &'static str {
+    match domain {
+        PortValueDomain::Audio => "audio",
+        PortValueDomain::Control => "control",
+        PortValueDomain::Unipolar => "0 to 1",
+        PortValueDomain::Bipolar => "−1 to 1",
+        PortValueDomain::Gate => "gate, high above 0.5",
+        PortValueDomain::Octaves => "octaves",
+        PortValueDomain::Semitones => "semitones",
+        PortValueDomain::SidFrequencyRegisterOffset => "frequency register steps",
+        PortValueDomain::SidPulseWidthRegisterOffset => "pulse width register steps",
+        PortValueDomain::Midi => "MIDI",
+    }
+}
+
+fn count_cables(count: usize) -> String {
+    match count {
+        1 => "1 cable".into(),
+        n => format!("{n} cables"),
     }
 }
 
@@ -63,98 +209,48 @@ impl PatchCanvas {
             .collect::<Result<Vec<_>, _>>()?;
         let all_nodes = voice.nodes.iter().chain(ordered_inserts.iter().copied());
         let names = PatchNames::new(all_nodes.clone())?;
-        let mut sockets: BTreeMap<NodeId, Vec<(String, Port)>> = BTreeMap::new();
+        let mut variants = BTreeMap::new();
+        let mut sockets: BTreeMap<NodeId, Vec<Socket>> = BTreeMap::new();
         for node in all_nodes.clone() {
-            if let Some(module) = module_type(&node.definition) {
-                let mut ports = Vec::new();
-                for spec in module.ports {
-                    ports.push((
-                        spec.key.to_owned(),
-                        Port {
-                            direction: direction(spec.direction),
-                            id: PortId::new(u16::try_from(ports.len())?),
-                            domain: match spec.signal {
-                                PilotSignal::Audio => SignalDomain::Audio,
-                                PilotSignal::Control => SignalDomain::Control,
-                            },
-                        },
-                    ));
-                }
-                sockets.insert(node.id, ports);
-            } else if matches!(node.definition, NodeDefinition::Oscillator(_)) {
-                sockets.insert(node.id, vec![("out".into(), Port::AUDIO_OUT)]);
-            } else if matches!(node.definition, NodeDefinition::Amplifier(_)) {
-                sockets.insert(node.id, vec![("in".into(), Port::AUDIO_IN)]);
-            }
+            let variant = ParameterOwner::Native(&node.definition).variant()?;
+            sockets.insert(node.id, declared(&variant)?);
+            variants.insert(node.id, variant);
         }
+        let edges: Vec<&GraphEdge> = voice.edges.iter().chain(&inserts.edges).collect();
+        let signals = signals(&sockets, &edges);
         let mut cables = Vec::new();
-        let mut endpoint =
-            |ep: &GraphEndpoint, direction: PortDirection, domain| -> Result<Endpoint, Error> {
-                let ports = sockets.entry(ep.node).or_default();
-                let name = ep.port.as_str();
-                let port = if let Some((_, port)) = ports
-                    .iter()
-                    .find(|(k, p)| k == name && p.direction == direction)
-                {
-                    *port
-                } else {
-                    let port = Port {
-                        direction,
-                        id: PortId::new(u16::try_from(ports.len())?),
-                        domain,
-                    };
-                    ports.push((name.to_owned(), port));
-                    port
-                };
-                Ok(Endpoint::new(DemoModule::Project(ep.node), port))
-            };
-        let edges = voice.edges.iter().chain(&inserts.edges);
-        for edge in edges.clone() {
-            let source = all_nodes
-                .clone()
-                .find(|n| n.id == edge.from.node)
-                .ok_or("Missing cable source")?;
-            let domain = if group(&source.definition, false) == "Modulators" {
-                SignalDomain::Control
-            } else {
-                SignalDomain::Audio
-            };
-            let cutoff_rows = if edge.to.port.as_str() == "cutoff_cv"
-                && all_nodes.clone().any(|n| {
-                    n.id == edge.to.node
-                        && module_type(&n.definition).is_some_and(|m| {
-                            m.ports.iter().any(|p| {
-                                p.key == edge.to.port.as_str() && p.parameter == Some("cutoff")
-                            })
-                        })
-                }) {
-                let group = format!(
-                    "module-{}/connections/cutoff_cv",
-                    DemoModule::Project(edge.to.node).key()
-                );
-                Some((
-                    group.clone(),
-                    format!("{group}/{}", edge.id.as_u64()),
-                    format!(
-                        "module-{}/connections/{}",
-                        DemoModule::Project(edge.from.node).key(),
-                        edge.id.as_u64()
-                    ),
+        for (edge, signal) in edges.iter().zip(signals) {
+            let mut end = |ep: &GraphEndpoint, side| -> Result<Endpoint, Error> {
+                let list = sockets.entry(ep.node).or_default();
+                Ok(Endpoint::new(
+                    ep.node,
+                    land(list, ep.port.as_str(), side, signal)?,
                 ))
-            } else {
-                None
             };
+            let from = end(&edge.from, PortDirection::Output)?;
+            let to = end(&edge.to, PortDirection::Input)?;
+            let from_socket = socket_row(
+                edge.from.node,
+                PortDirection::Output,
+                edge.from.port.as_str(),
+            );
+            let to_socket = socket_row(edge.to.node, PortDirection::Input, edge.to.port.as_str());
             cables.push(Cable {
-                from: endpoint(&edge.from, PortDirection::Output, domain)?,
-                to: endpoint(&edge.to, PortDirection::Input, domain)?,
-                cutoff_rows,
+                from,
+                to,
+                trace: Trace {
+                    from_row: format!("{from_socket}/{}", edge.id.as_u64()),
+                    to_row: format!("{to_socket}/{}", edge.id.as_u64()),
+                    from_socket,
+                    to_socket,
+                },
             });
         }
 
         let mut addresses = Vec::new();
         let mut nodes = Vec::new();
         let mut children = Vec::new();
-        let mut deliveries = editing::Deliveries::default();
+        let mut live = module::Live::default();
         let mut tree = Outline::default();
         let mut seen = std::collections::BTreeSet::new();
         let min_x = layouts
@@ -168,42 +264,79 @@ impl PatchCanvas {
             .reduce(f32::min)
             .unwrap_or_default();
         for node in all_nodes.clone() {
-            let id = DemoModule::Project(node.id);
+            let id = node.id;
             let name = names.module(node.id)?;
             let order = instrument
                 .channel
                 .insert_order
                 .iter()
                 .position(|id| *id == node.id);
-            let category = group(&node.definition, order.is_some());
+            let variant = variants.get(&id).ok_or("Missing node variant")?;
+            let category = if order.is_some() {
+                "Inserts"
+            } else {
+                branch(variant)
+            };
             if seen.insert(category) {
                 tree.add("", category, category);
             }
-            let key = format!("module-{}", id.key());
-            let controls = if let NodeDefinition::Oscillator(osc) = &node.definition {
-                Some(editing::song_oscillator(
-                    ui,
-                    owner.clone(),
-                    node.id,
-                    name,
-                    osc,
-                    &mut deliveries,
-                )?)
-            } else {
-                editing::mix_panel(ui, owner.clone(), node, name, &mut deliveries)?
+            let key = format!("module-{}", card_key(id));
+            let connections = format!("{key}/connections");
+            let node_sockets = sockets.remove(&id).unwrap_or_default();
+            // Each socket's cables, with the edge each one draws.
+            let attached = |socket: &Socket| -> Vec<(&Cable, &GraphEdge)> {
+                cables
+                    .iter()
+                    .zip(&edges)
+                    .filter(|(cable, _)| {
+                        let end = match socket.port.direction {
+                            PortDirection::Input => cable.to,
+                            PortDirection::Output => cable.from,
+                        };
+                        end.module == id && end.port == socket.port
+                    })
+                    .map(|(cable, edge)| (cable, *edge))
+                    .collect()
             };
-            let controls = if matches!(node.definition, NodeDefinition::Filter(_)) {
-                None
-            } else {
-                editing::complete_panel(ui, owner.clone(), node, name, controls, &mut deliveries)?
-            };
-            let heading = controls
-                .as_ref()
-                .map_or_else(|| pert_ui::TextSource::from(name), |o| o.title.clone());
-            tree.add(category, &key, heading);
+            // A field an input modulates links to the cables on that input.
+            let mut links = module::Links::default();
+            for socket in &node_sockets {
+                let Some(field) = socket.text.and_then(|text| text.parameter) else {
+                    continue;
+                };
+                let incoming = attached(socket);
+                if incoming.is_empty() {
+                    continue;
+                }
+                let sources = |wanted: Category| {
+                    incoming.iter().any(|(cable, _)| {
+                        variants
+                            .get(&cable.from.module)
+                            .and_then(|variant| presentation::module(variant))
+                            .is_some_and(|module| module.category == wanted)
+                    })
+                };
+                links.0.push((
+                    field.trim_start_matches('/').to_owned(),
+                    PortLinks {
+                        count: incoming.len(),
+                        from_envelope: sources(Category::Envelope),
+                        from_modulator: sources(Category::Modulator),
+                        path: vec![
+                            category.to_owned(),
+                            key.clone(),
+                            connections.clone(),
+                            socket_row(id, socket.port.direction, &socket.name),
+                        ],
+                        tree: Rc::downgrade(browser),
+                        panels: panels.clone(),
+                    },
+                ));
+            }
+            let panel = module::panel(ui, &owner, node, name, links, &mut live)?;
+            tree.add(category, &key, panel.title.clone());
 
             let params = format!("{key}/parameters");
-            let connections = format!("{key}/connections");
             let properties = format!("{key}/properties");
             tree.add(&key, &params, "Parameters");
             tree.add(&key, &connections, "Connections");
@@ -213,7 +346,8 @@ impl PatchCanvas {
                 &format!("{properties}/id"),
                 format!("Node ID: {}", node.id.as_u64()),
             );
-            if let Some(module) = module_type(&node.definition) {
+            let module = presentation::module(variant);
+            if let Some(module) = module {
                 tree.add(
                     &properties,
                     &format!("{properties}/type"),
@@ -234,95 +368,83 @@ impl PatchCanvas {
                     format!("Insert position: {}", index + 1),
                 );
             }
-            let cutoff_group = format!("{connections}/cutoff_cv");
-            let cutoff_count = cables
-                .iter()
-                .filter(|c| c.to.module == id && c.cutoff_rows.is_some())
-                .count();
-            let cutoff_sources = edges
-                .clone()
-                .filter(|e| e.to.node == node.id && e.to.port.as_str() == "cutoff_cv")
-                .filter_map(|e| {
-                    voice
-                        .nodes
-                        .iter()
-                        .chain(&inserts.nodes)
-                        .find(|n| n.id == e.from.node)
-                });
-            let links = (cutoff_count > 0).then(|| super::super::outline::CutoffLinks {
-                module: key.clone(),
-                count: cutoff_count,
-                has_envelope: cutoff_sources
-                    .clone()
-                    .any(|n| matches!(n.definition, NodeDefinition::Envelope(_))),
-                has_lfo: cutoff_sources
-                    .clone()
-                    .any(|n| matches!(n.definition, NodeDefinition::Lfo(_))),
-                tree: Rc::downgrade(browser),
-                panels: panels.clone(),
-            });
-            if links.is_some() {
+            let graph = if order.is_some() { inserts } else { voice };
+            let mut shown = Vec::new();
+            for socket in &node_sockets {
+                let row = socket_row(id, socket.port.direction, &socket.name);
+                let here = attached(socket);
+                let label = socket
+                    .text
+                    .map_or(socket.name.as_str(), |text| text.short_name);
                 tree.add(
                     &connections,
-                    &cutoff_group,
-                    format!("Cutoff CV ({cutoff_count})"),
+                    &row,
+                    match (here.len(), socket.port.direction) {
+                        (0, _) => format!("{label} · free"),
+                        (n, PortDirection::Input) => format!("{label} ← {}", count_cables(n)),
+                        (n, PortDirection::Output) => format!("{label} → {}", count_cables(n)),
+                    },
                 );
-            }
-            for edge in edges
-                .clone()
-                .filter(|e| e.from.node == node.id || e.to.node == node.id)
-            {
-                let parent = if links.is_some()
-                    && edge.to.node == node.id
-                    && edge.to.port.as_str() == "cutoff_cv"
-                {
-                    &cutoff_group
-                } else {
-                    &connections
-                };
-                let graph = if voice.edges.iter().any(|e| e.id == edge.id) {
-                    voice
-                } else {
-                    inserts
-                };
-                let status = crate::song::connection_limitation(graph, &edge.from, &edge.to)
-                    .unwrap_or_else(|| if owner.borrow().case.as_ref().is_some_and(|c| c.cable.graph == graph.id && c.cable.from == edge.from && c.cable.to == edge.to) { "Reference fixture rendered this route. Current patch execution is unverified." } else { "Execution support unverified for this patch" });
-                tree.add(
-                    parent,
-                    &format!("{parent}/{}", edge.id.as_u64()),
-                    format!("{} — {status}", names.connection(&edge.from, &edge.to)?),
+                for (_, edge) in &here {
+                    let status =
+                        crate::song::connection_limitation(graph, &edge.from, &edge.to)
+                            .unwrap_or_else(|| {
+                                let fixture = owner.borrow().case.as_ref().is_some_and(|c| {
+                                    c.cable.graph == graph.id
+                                        && c.cable.from == edge.from
+                                        && c.cable.to == edge.to
+                                });
+                                if fixture {
+                                    "Reference fixture rendered this route. Current patch execution is unverified."
+                                } else {
+                                    "Execution support unverified for this patch"
+                                }
+                            });
+                    tree.add(
+                        &row,
+                        &format!("{row}/{}", edge.id.as_u64()),
+                        format!("{} — {status}", names.connection(&edge.from, &edge.to)?),
+                    );
+                }
+                let help = socket.text.map_or_else(
+                    || {
+                        format!(
+                            "{} — Not a socket of this type. Kept from the project.",
+                            socket.name
+                        )
+                    },
+                    |text| {
+                        format!(
+                            "{} — {} {} · {}",
+                            text.name,
+                            text.description,
+                            socket.port.signal.name(),
+                            values(text.domain),
+                        )
+                    },
                 );
+                shown.push(Shown {
+                    key: socket_key(socket.port.direction, &socket.name),
+                    port: socket.port,
+                    label: label.to_owned(),
+                    help: format!("{help} · {}", count_cables(here.len())),
+                    connected: !here.is_empty(),
+                });
+                addresses.push((
+                    Endpoint::new(id, socket.port),
+                    graph.id,
+                    GraphEndpoint {
+                        node: node.id,
+                        port: socket.name.clone().try_into()?,
+                    },
+                ));
             }
-            let content = if let NodeDefinition::Filter(filter) = &node.definition {
-                let mut widgets = Vec::new();
-                let panel = editing::song_filter(
-                    ui,
-                    owner.clone(),
-                    node.id,
-                    filter,
-                    &mut deliveries,
-                    &mut widgets,
-                    links,
-                )?;
-                for (field, content) in widgets {
-                    tree.add_content(&params, &format!("{params}/{field}"), content);
-                }
-                panel
-            } else {
-                let panel =
-                    controls.ok_or_else(|| format!("Missing parameter controls for {name}"))?;
-                for (key, field) in panel.fields {
-                    tree.add_content(&params, &format!("{params}/{key}"), field);
-                }
-                panel.content
-            };
-            let variant = synth_project_v2::authoring::parameter_fields::ParameterOwner::Native(
-                &node.definition,
-            )
-            .variant()?;
+            for (field, content) in panel.fields {
+                tree.add_content(&params, &format!("{params}/{field}"), content);
+            }
             let playback_group = format!("{properties}/playback");
             tree.add(&properties, &playback_group, "Playback limits");
-            for domain in synth_project_v2::authoring::parameter_domains::fields(&variant) {
+            for domain in synth_project_v2::authoring::parameter_domains::fields(variant) {
                 let note = domain.playback_note();
                 if !note.is_empty() {
                     let caption = domain.path.trim_start_matches('/').replace('_', " ");
@@ -333,95 +455,15 @@ impl PatchCanvas {
                     );
                 }
             }
-            let named_ports = sockets.remove(&node.id).unwrap_or_default();
-            let graph = if order.is_some() {
-                inserts.id
-            } else {
-                voice.id
-            };
-            for (key, port) in &named_ports {
-                addresses.push((
-                    Endpoint::new(id, *port),
-                    graph,
-                    GraphEndpoint {
-                        node: node.id,
-                        port: key.clone().try_into()?,
-                    },
-                ));
-            }
-            let metadata = |name: &str, port: Port| {
-                module_type(&node.definition).and_then(|m| {
-                    m.ports
-                        .iter()
-                        .find(|p| p.key == name && direction(p.direction) == port.direction)
-                })
-            };
-            let connection_count = |port| {
-                cables
-                    .iter()
-                    .filter(|c| {
-                        [c.from, c.to]
-                            .iter()
-                            .any(|e| e.module == id && e.port == port)
-                    })
-                    .count()
-            };
-            for (name, port) in &named_ports {
-                let count = connection_count(*port);
-                tree.add(
-                    &properties,
-                    &format!("{properties}/{}", port.key()),
-                    metadata(name, *port).map_or_else(
-                        || format!("{}: {name} · Connections: {count}", port.caption()),
-                        |p| {
-                            format!(
-                                "{} · {} · Connections: {count} — {}",
-                                port.caption(),
-                                p.name,
-                                p.description
-                            )
-                        },
-                    ),
-                );
-            }
-            let ports: Vec<_> = named_ports.iter().map(|(_, p)| *p).collect();
-            let frame = ModuleFrame::with_port_names(
+            let ports: Vec<_> = node_sockets.iter().map(|s| s.port).collect();
+            let frame = ModuleFrame::new(
                 ui,
-                (selection.clone(), format!("module-{}", id.key())),
-                name,
-                content,
-                &ports,
-                |port| connection_count(port) > 0,
-                |port| {
-                    named_ports.iter().find(|(_, p)| *p == port).map_or_else(
-                        || port.caption(),
-                        |(name, _)| {
-                            metadata(name, port).map_or_else(
-                                || {
-                                    format!(
-                                        "{} · {}",
-                                        port.caption(),
-                                        super::names::port_label(
-                                            &node.definition,
-                                            name,
-                                            port.direction == PortDirection::Output
-                                        )
-                                    )
-                                },
-                                |p| {
-                                    format!(
-                                        "{} · {} — {}",
-                                        port.caption(),
-                                        p.short_name,
-                                        p.description
-                                    )
-                                },
-                            )
-                        },
-                    )
-                },
+                (selection.clone(), key.clone()),
+                Chrome::of(name, module, variant),
+                panel.content,
+                &shown,
             )?;
-            children.push(Element::new(id.key(), frame));
+            children.push(Element::new(card_key(id), frame));
             let position = if let Some(layout) = layouts.iter().find(|l| l.node == node.id) {
                 Point::new(
                     24.0 + (layout.position.x.as_f32() - min_x) * 1.08,
@@ -432,7 +474,6 @@ impl PatchCanvas {
             };
             nodes.push(Node {
                 id,
-                title: name.to_owned(),
                 position: Cell::new(position),
                 ports,
                 size: Cell::new(Size::ZERO),
@@ -441,8 +482,8 @@ impl PatchCanvas {
         Ok(Self {
             memory: CanvasMemory::default(),
             sockets: addresses,
-            song: Some(owner),
-            _deliveries: deliveries,
+            song: owner,
+            _live: live,
             nodes,
             children,
             selection,
@@ -453,6 +494,45 @@ impl PatchCanvas {
             view: ViewTransform::new(ViewScale::new(0.68)?, Point::new(0.0, 0.0)?),
             gesture: Gesture::Idle,
             place_project_cards: Cell::new(true),
+            added: RefCell::default(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edge(id: u64, from: (u64, &str), to: (u64, &str)) -> Result<GraphEdge, Error> {
+        Ok(serde_json::from_value(serde_json::json!({
+            "id": id.to_string(),
+            "from": {"node": from.0.to_string(), "port": from.1},
+            "to": {"node": to.0.to_string(), "port": to.1},
+        }))?)
+    }
+
+    /// An undeclared output feeding an undeclared input and a control input
+    /// carries control on both cables, in either edge order.
+    #[test]
+    fn retained_socket_signals_do_not_depend_on_edge_order() -> Result<(), Error> {
+        let node = |id: u64| -> Result<NodeId, Error> {
+            Ok(serde_json::from_value(serde_json::json!(id.to_string()))?)
+        };
+        let mut sockets = BTreeMap::new();
+        sockets.insert(node(1)?, declared("filter")?);
+        sockets.insert(node(2)?, declared("amplifier")?);
+        let unknown = edge(10, (1, "mystery"), (2, "unknown"))?;
+        let control = edge(11, (1, "mystery"), (2, "cv"))?;
+        let forward = signals(&sockets, &[&unknown, &control]);
+        let backward = signals(&sockets, &[&control, &unknown]);
+        assert_eq!(forward, [Signal::Control, Signal::Control]);
+        assert_eq!(backward, forward);
+        // Conflicting neighbours fall back to audio.
+        let audio = edge(12, (1, "mystery"), (2, "in"))?;
+        assert_eq!(
+            signals(&sockets, &[&unknown, &control, &audio])[0],
+            Signal::Audio
+        );
+        Ok(())
     }
 }

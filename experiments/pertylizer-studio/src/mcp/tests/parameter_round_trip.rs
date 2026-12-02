@@ -10,7 +10,7 @@ fn add(song: &mut Song, description: &str, factory: NativeNodeFactory) -> Result
         .patch
         .graph
         .id;
-    crate::example_project::apply(
+    crate::document::apply(
         &mut song.core,
         ProjectOperation::AddNode {
             graph: GraphTarget::Existing(graph),
@@ -44,14 +44,7 @@ fn enter(
         .ok_or("Missing card")?;
     let row = ui.find_descendant(&card, key)?.ok_or("Missing card row")?;
     let field = ui.find_descendant(&row, "value")?.ok_or("Missing value")?;
-    if key == "seed" {
-        ui.text_command(&field, TextCommand::BeginEdit)?;
-    } else {
-        ui.focus(&field)?;
-        Driver::new(ui)
-            .key(KeyCode::F2)
-            .map_err(|e| e.to_string())?;
-    }
+    ui.text_command(&field, TextCommand::BeginEdit)?;
     let mut driver = Driver::new(ui);
     driver.type_text(text).map_err(|e| e.to_string())?;
     driver.key(KeyCode::Enter).map_err(|e| e.to_string())?;
@@ -89,7 +82,7 @@ fn check_round_trip(seed: u32, rate: &str) -> Result<(), Error> {
     let directory = tempfile::tempdir()?;
     let root = crate::app::mount_document(
         &mut ui,
-        Some(song),
+        song,
         Some(directory.path().join("exact.ptz.zip")),
         Some(endpoint),
         "studio".into(),

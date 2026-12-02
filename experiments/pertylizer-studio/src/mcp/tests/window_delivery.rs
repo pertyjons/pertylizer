@@ -8,7 +8,7 @@ use synth_project_v2::authoring::operations::{
 fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
     let mut song = Song::connection_lab()?;
     let master = song.core.snapshot().document().data().master.effects.id;
-    crate::example_project::apply(
+    crate::document::apply(
         &mut song.core,
         ProjectOperation::AddNode {
             graph: GraphTarget::Existing(master),
@@ -32,13 +32,8 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
-    let root = crate::app::mount_document(
-        &mut ui,
-        Some(song),
-        None,
-        Some(endpoint.clone()),
-        "studio".into(),
-    )?;
+    let root =
+        crate::app::mount_document(&mut ui, song, None, Some(endpoint.clone()), "studio".into())?;
     let tabs = ui.find_descendant(&root, "views")?.ok_or("tabs")?;
     let patch = ui.find(&tabs, &["patch"])?.ok_or("Patch Editor")?;
     let parameters = ui
@@ -141,6 +136,9 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
         .find_descendant(&patch, &format!("node-{}", envelope.as_u64()))?
         .ok_or("envelope card")?;
     let attack = ui.find_descendant(&card, "attack")?.ok_or("attack")?;
+    let attack = ui
+        .find_descendant(&attack, "value")?
+        .ok_or("attack value")?;
     assert_eq!(
         Driver::new(&mut ui)
             .semantics(&attack)
@@ -152,11 +150,8 @@ fn graph_edits_follow_hidden_and_detached_tabs() -> Result<(), Error> {
 }
 
 #[test]
-fn refused_projection_restores_the_edit_and_a_fresh_request_can_retry() -> Result<(), Error> {
+fn refused_view_restores_the_edit_and_a_fresh_request_can_retry() -> Result<(), Error> {
     let song = Song::connection_lab()?;
-    let snapshot = song.core.snapshot();
-    let session = u128::from_be_bytes(snapshot.revision().instance().as_bytes());
-    let filter = song.case.as_ref().ok_or("fixture cable")?.cable.to.node;
     let node = song
         .parameter_nodes()?
         .into_iter()
@@ -169,7 +164,8 @@ fn refused_projection_restores_the_edit_and_a_fresh_request_can_retry() -> Resul
     ui.set_viewport(Viewport::new(1280., 820., 1.)?)?;
     let (endpoint, server) = Endpoint::channel(&mut ui)?;
     let _root =
-        crate::app::mount_document(&mut ui, Some(song), None, Some(endpoint), "studio".into())?;
+        crate::app::mount_document(&mut ui, song, None, Some(endpoint.clone()), "studio".into())?;
+    let session = endpoint.current.borrow().upgrade().ok_or("session")?;
     let project = call(&mut ui, &server, Operation::Project)??;
     let document = project["document"].as_str().ok_or("document")?;
     let read = || {
@@ -189,18 +185,19 @@ fn refused_projection_restores_the_edit_and_a_fresh_request_can_retry() -> Resul
         }))
     };
     let before = call(&mut ui, &server, read())??;
-    let conflict = pert_ui::ParameterId::new(session, u128::from(filter.as_u64()), "cutoff")?
-        .next_incarnation()?;
-    let held = ui.remote_parameter(
-        conflict,
-        pert_ui::ParameterSpec::new("Projected cutoff", 20., 20000., 1200.)?,
-    )?;
+    let refuse: crate::views::module::FieldSync = Rc::new(|_| {
+        Err(pert_ui::ApplicationError::from("The view cannot follow".to_owned()).into())
+    });
+    session
+        .owner
+        .borrow()
+        .watch_field(node_id(&node)?, "/attack", &refuse);
     let error = call(&mut ui, &server, write(&before)?)?.unwrap_err();
     assert!(error.contains("restored the document"), "{error}");
     let restored = call(&mut ui, &server, read())??;
     assert_eq!(restored["field"], before["field"]);
     assert_ne!(restored["revision"], before["revision"]);
-    drop(held);
+    drop(refuse);
     let accepted = call(&mut ui, &server, write(&restored)?)??;
     assert_eq!(accepted["field"]["native_value"], 0.125);
     Ok(())

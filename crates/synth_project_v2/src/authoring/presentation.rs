@@ -1,92 +1,189 @@
-//! Editor hints for authored node fields. Dial travel describes presentation;
-//! each field's native type validates edits independently of that travel.
-use super::operations::NativeNodeFactory;
+//! What an editor says about a module: its name and category, and for each
+//! field a label, a short caption, a description and the group it belongs to.
+//! Limits, units and defaults stay in the field register.
 use crate::graph::NodeDefinition;
 use thiserror::Error;
 
-/// Choice identities are encoded native scalar values, paired with display names.
-#[must_use]
-pub enum WidgetHint {
-    Dial,
-    Toggle,
-    Choice(Vec<EditorChoice>),
-    Count,
+mod effects;
+pub mod filter;
+mod generators;
+pub mod lfo;
+mod modulators;
+mod ports;
+mod processors;
+mod table;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Category {
+    Oscillator,
+    Sampler,
+    Filter,
+    Envelope,
+    Modulator,
+    Spatial,
+    Mixer,
+    Effect,
+    Utility,
+    Analysis,
+    Output,
 }
 
-#[must_use]
-pub struct EditorChoice {
-    pub encoded: String,
-    pub label: &'static str,
-    pub help: Option<&'static str>,
-}
+impl Category {
+    pub const ALL: [Self; 11] = [
+        Self::Oscillator,
+        Self::Sampler,
+        Self::Filter,
+        Self::Envelope,
+        Self::Modulator,
+        Self::Spatial,
+        Self::Mixer,
+        Self::Effect,
+        Self::Utility,
+        Self::Analysis,
+        Self::Output,
+    ];
 
-impl WidgetHint {
-    pub(crate) fn choices<T: serde::Serialize>(
-        values: &[T],
-        label: fn(&T) -> &'static str,
-        help: fn(&T) -> &'static str,
-    ) -> Result<Self, serde_json::Error> {
-        let options = values
-            .iter()
-            .map(|value| {
-                Ok(EditorChoice {
-                    encoded: serde_json::to_string(value)?,
-                    label: label(value),
-                    help: Some(help(value)),
-                })
-            })
-            .collect::<Result<_, serde_json::Error>>()?;
-        Ok(Self::Choice(options))
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Oscillator => "Oscillator",
+            Self::Sampler => "Sampler",
+            Self::Filter => "Filter",
+            Self::Envelope => "Envelope",
+            Self::Modulator => "Modulator",
+            Self::Spatial => "Spatial",
+            Self::Mixer => "Mixer",
+            Self::Effect => "Effect",
+            Self::Utility => "Utility",
+            Self::Analysis => "Analysis",
+            Self::Output => "Output",
+        }
+    }
+
+    /// The branch of a module browser the category belongs to.
+    #[must_use]
+    pub const fn branch(self) -> &'static str {
+        match self {
+            Self::Oscillator | Self::Sampler => "Generators",
+            Self::Envelope | Self::Modulator => "Modulators",
+            Self::Filter | Self::Spatial | Self::Mixer | Self::Effect | Self::Utility => {
+                "Processors"
+            }
+            Self::Analysis | Self::Output => "Outputs",
+        }
     }
 }
 
-#[derive(Debug, Error)]
-pub enum ParameterEditError {
-    #[error("parameter belongs to a different module type")]
-    WrongModule,
-    #[error(transparent)]
-    Value(#[from] serde_json::Error),
+/// How prominent a group is. Advanced groups may start closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    Primary,
+    Advanced,
 }
 
-/// Builds a replacement from the latest node, changing one checked field.
-pub type FieldSetter = fn(&NodeDefinition, &str) -> Result<NativeNodeFactory, ParameterEditError>;
-
+/// A field's text. An array's fields share one entry, `segments/*/time`.
+#[derive(Debug)]
 #[must_use]
-pub struct EditorParameter {
+pub struct FieldText {
     pub key: &'static str,
-    pub short_label: &'static str,
     pub label: &'static str,
+    /// For a card, where the group's title supplies the context.
+    pub caption: &'static str,
     pub description: &'static str,
-    pub hint: WidgetHint,
-    pub value: serde_json::Value,
-    pub set: FieldSetter,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum DialLayout {
-    TwoPerRow,
-    FourPerRow,
+/// Fields shown together, in order. A group without a title opens the card.
+#[derive(Debug)]
+#[must_use]
+pub struct Group {
+    pub title: &'static str,
+    pub tier: Tier,
+    pub fields: &'static [FieldText],
 }
 
+/// Static type information, available before creating a project instance.
+#[derive(Debug)]
 #[must_use]
 pub struct ModulePresentation {
-    pub dial_layout: DialLayout,
-    pub parameters: Vec<EditorParameter>,
-}
-
-/// Static type information is available before creating a project instance.
-#[must_use]
-pub struct ModuleTypePresentation {
-    pub ports: &'static [PortPresentation],
+    pub variant: &'static str,
     pub name: &'static str,
     pub short_name: &'static str,
     pub description: &'static str,
-    pub category: &'static str,
+    pub category: Category,
     pub tags: &'static [&'static str],
+    pub groups: &'static [Group],
 }
 
-/// Authored socket metadata, in display order. Imported endpoints can remain
-/// meaningful in the project even when a renderer cannot execute the edge.
+/// Where a field's text was found.
+#[must_use]
+pub struct Placed {
+    pub group: usize,
+    /// The position among all of the module's entries.
+    pub order: usize,
+    pub text: &'static FieldText,
+}
+
+impl ModulePresentation {
+    /// The text for a field address, `/attack` or `/segments/2/time`.
+    #[must_use]
+    pub fn field(&self, path: &str) -> Option<Placed> {
+        let key = path.trim_start_matches('/');
+        let mut order = 0;
+        for (group, entry) in self.groups.iter().enumerate() {
+            for text in entry.fields {
+                if matches_address(text.key, key) {
+                    return Some(Placed { group, order, text });
+                }
+                order += 1;
+            }
+        }
+        None
+    }
+}
+
+fn matches_address(pattern: &str, key: &str) -> bool {
+    let mut pattern = pattern.split('/');
+    let mut key = key.split('/');
+    loop {
+        match (pattern.next(), key.next()) {
+            (None, None) => return true,
+            (Some("*"), Some(_)) => {}
+            (Some(expected), Some(part)) if expected == part => {}
+            _ => return false,
+        }
+    }
+}
+
+/// Every module type with a presentation.
+pub fn modules() -> impl Iterator<Item = &'static ModulePresentation> {
+    [
+        generators::MODULES,
+        modulators::MODULES,
+        processors::MODULES,
+        effects::MODULES,
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// The presentation of a native node variant.
+#[must_use]
+pub fn module(variant: &str) -> Option<&'static ModulePresentation> {
+    modules().find(|module| module.variant == variant)
+}
+
+/// The presentation of a node's type.
+pub fn module_type(
+    node: &NodeDefinition,
+) -> Result<Option<&'static ModulePresentation>, super::parameter_fields::FieldError> {
+    let variant = super::parameter_fields::ParameterOwner::Native(node).variant()?;
+    Ok(module(&variant))
+}
+
+/// A socket of a module type, in display order. A project may hold a cable on
+/// a socket that a renderer cannot execute; the socket still means this.
+#[derive(Debug)]
 #[must_use]
 pub struct PortPresentation {
     pub key: &'static str,
@@ -94,36 +191,26 @@ pub struct PortPresentation {
     pub short_name: &'static str,
     pub description: &'static str,
     pub direction: synth_core::PortDirection,
-    pub signal: PilotSignal,
+    pub signal: synth_core::PortType,
+    /// The values the socket expects or produces.
+    pub domain: synth_core::PortValueDomain,
+    /// The field an input modulates, `/cutoff`.
     pub parameter: Option<&'static str>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum PilotSignal {
-    Audio,
-    Control,
+/// The sockets of a native node variant. Empty for a type without sockets,
+/// such as an insert effect that runs in chain order.
+#[must_use]
+pub fn ports(variant: &str) -> &'static [PortPresentation] {
+    ports::PORTS
+        .iter()
+        .find(|(name, _)| *name == variant)
+        .map_or(&[], |(_, ports)| ports)
 }
 
-macro_rules! parameters {
-    ($variant:ident, $definition:ident, $config:expr, { $($field:ident => ($short:literal, $label:literal, $description:literal, $hint:expr)),+ $(,)? }) => {{
-        let $definition { $($field),+ } = $config;
-        Ok(vec![$(EditorParameter {
-            key: stringify!($field),
-            short_label: $short,
-            label: $label,
-            description: $description,
-            hint: $hint,
-            value: serde_json::to_value($field)?,
-            set: |node, encoded| {
-                let NodeDefinition::$variant(config) = node else {
-                    return Err(ParameterEditError::WrongModule);
-                };
-                let mut updated = config.clone();
-                updated.$field = serde_json::from_str(encoded)?;
-                Ok(NativeNodeFactory::$variant(updated))
-            },
-        }),+])
-    }};
+/// Every variant with sockets, and its sockets.
+pub fn all_ports() -> impl Iterator<Item = (&'static str, &'static [PortPresentation])> {
+    ports::PORTS.iter().copied()
 }
 
 /// A single-voice sine source for creating an authored audio chain.
@@ -151,31 +238,6 @@ pub fn oscillator_preset() -> Result<crate::graph::OscillatorDefinition, PresetE
         glide_time: Seconds::new(0.).try_into()?,
     })
 }
-pub mod filter;
-pub mod lfo;
-
-pub fn module_type(node: &NodeDefinition) -> Option<&'static ModuleTypePresentation> {
-    match node {
-        NodeDefinition::Lfo(_) => Some(&lfo::MODULE),
-        NodeDefinition::Filter(_) => Some(&filter::MODULE),
-        _ => None,
-    }
-}
-
-/// Returns the preferred card layout and the parameters in browser order.
-pub fn editor_presentation(
-    node: &NodeDefinition,
-) -> Result<Option<ModulePresentation>, serde_json::Error> {
-    let parameters = match node {
-        NodeDefinition::Lfo(config) => lfo::parameters(config)?,
-        NodeDefinition::Filter(config) => filter::parameters(config)?,
-        _ => return Ok(None),
-    };
-    Ok(Some(ModulePresentation {
-        dial_layout: DialLayout::FourPerRow,
-        parameters,
-    }))
-}
 
 #[derive(Debug, Error)]
 pub enum PresetError {
@@ -188,36 +250,95 @@ pub enum PresetError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::authoring::parameter_domains::REGISTER;
     use serde_json::json;
+    use std::collections::BTreeSet;
+
     #[test]
-    fn creation_presets_and_single_field_reset() {
-        let lfo = lfo::creation_preset().unwrap();
+    fn creation_presets_hold_the_authored_values() {
         assert_eq!(
-            serde_json::to_value(&lfo).unwrap(),
+            serde_json::to_value(lfo::creation_preset().unwrap()).unwrap(),
             json!({"waveform":"Sine","rate":1.0,"depth":1.0,"phase":0.0,"tempo_sync":false,"sync_division":1.0,"retrigger":false})
         );
-        let filter = filter::creation_preset().unwrap();
         let expected = json!({"mode":"Lowpass","model":"Standard","cutoff":2400.0,"resonance":0.24,"key_tracking":0.0,"drive":1.0,"envelope_amount":0.0,"cutoff_mod":0.0,"morph":0.0});
-        assert_eq!(filter, serde_json::from_value(expected).unwrap());
-        let mut edited = lfo.clone();
-        edited.tempo_sync = true;
-        edited.rate = synth_core::Hertz::new(128.).try_into().unwrap();
-        let rate = lfo::parameters(&lfo)
-            .unwrap()
-            .into_iter()
-            .find(|p| p.key == "rate")
-            .unwrap();
-        let NativeNodeFactory::Lfo(reset) =
-            (rate.set)(&NodeDefinition::Lfo(edited), &rate.value.to_string()).unwrap()
-        else {
-            panic!("LFO setter changed module kind")
-        };
         assert_eq!(
-            reset,
-            crate::native::LfoDefinition {
-                tempo_sync: true,
-                ..lfo
-            }
+            filter::creation_preset().unwrap(),
+            serde_json::from_value(expected).unwrap()
         );
+    }
+
+    #[test]
+    fn every_registered_type_and_field_has_one_text() {
+        let mut variants: BTreeSet<_> = REGISTER.iter().map(|field| field.variant).collect();
+        variants.insert("script");
+        let described: Vec<_> = modules().map(|module| module.variant).collect();
+        assert_eq!(described.len(), variants.len());
+        assert_eq!(described.into_iter().collect::<BTreeSet<_>>(), variants);
+        let mut used = BTreeSet::new();
+        for field in REGISTER {
+            let module = module(field.variant).unwrap();
+            let matching = module
+                .groups
+                .iter()
+                .flat_map(|group| group.fields)
+                .filter(|text| matches_address(text.key, field.path.trim_start_matches('/')))
+                .count();
+            assert_eq!(matching, 1, "{}{}", field.variant, field.path);
+            let placed = module.field(field.path).unwrap();
+            used.insert((field.variant, placed.text.key));
+        }
+        // No text survives the field it described.
+        for module in modules() {
+            for text in module.groups.iter().flat_map(|group| group.fields) {
+                assert!(
+                    used.contains(&(module.variant, text.key)),
+                    "{} {}",
+                    module.variant,
+                    text.key
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn texts_are_complete_sentences_and_captions_are_distinct() {
+        for module in modules() {
+            let at = module.variant;
+            assert!(module.description.ends_with('.'), "{at}");
+            assert!(!module.tags.is_empty(), "{at}");
+            for (index, group) in module.groups.iter().enumerate() {
+                // Only the opening group may go without a title.
+                assert!(index == 0 || !group.title.is_empty(), "{at}");
+                assert!(!group.fields.is_empty(), "{at} {}", group.title);
+                let mut captions = BTreeSet::new();
+                for text in group.fields {
+                    let at = format!("{at} {}", text.key);
+                    assert!(text.description.ends_with('.'), "{at}");
+                    assert!(captions.insert(text.caption), "{at}: {}", text.caption);
+                    for words in [text.label, text.caption] {
+                        assert!(words.starts_with(|c: char| c.is_uppercase()), "{at}");
+                        assert!(!words.contains('_'), "{at}");
+                    }
+                }
+            }
+            assert!(
+                module
+                    .groups
+                    .first()
+                    .is_none_or(|group| group.tier == Tier::Primary),
+                "{at} opens with an advanced group"
+            );
+            let labels: Vec<_> = module
+                .groups
+                .iter()
+                .flat_map(|g| g.fields)
+                .map(|f| f.label)
+                .collect();
+            assert_eq!(
+                labels.len(),
+                labels.iter().collect::<BTreeSet<_>>().len(),
+                "{at} labels"
+            );
+        }
     }
 }

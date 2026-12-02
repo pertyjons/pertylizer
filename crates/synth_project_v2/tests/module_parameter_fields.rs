@@ -443,3 +443,114 @@ fn every_static_native_leaf_has_a_registered_editor_address() {
         REGISTER.iter().map(|f| f.variant.to_owned()).collect()
     );
 }
+
+/// Every default, applied to a configured node, yields the node a new module starts as.
+fn defaulted(kind: &str, saved: &Value) -> NodeDefinition {
+    use synth_project_v2::authoring::{parameter_domains, parameter_fields::FieldChange};
+    let variant = saved.as_object().unwrap().keys().next().unwrap();
+    let mut node: NodeDefinition = serde_json::from_str(&saved.to_string()).unwrap();
+    for field in parameter_domains::fields(variant) {
+        let Some(token) = field.default_value else {
+            assert_eq!((kind, field.path), ("sampler", "/map"));
+            continue;
+        };
+        FieldChange::new(field.path, token)
+            .unwrap()
+            .apply(&mut node)
+            .unwrap_or_else(|e| panic!("{variant}{} = {token}: {e}", field.path));
+    }
+    node
+}
+
+#[test]
+fn registered_defaults_rebuild_creation_presets_and_catalogue_constructors() {
+    use synth_core::params::ModuleType;
+    use synth_project_v2::{
+        authoring::{
+            native_parameters::convert_native_parameters,
+            presentation::{filter, lfo, oscillator_preset},
+        },
+        conversion::catalogue::Catalogue,
+        format::LegacyProjectVersion,
+    };
+    let catalogue = Catalogue::builtin().unwrap();
+    let mut compared = 0;
+    for (kind, saved) in serialized_cases() {
+        // Script parameters take their defaults from the active program.
+        if kind == "script" || kind == "audio_script" {
+            continue;
+        }
+        let node = defaulted(&kind, &saved);
+        let expected = match kind.as_str() {
+            "filter" => NodeDefinition::Filter(filter::creation_preset().unwrap()),
+            "lfo" => NodeDefinition::Lfo(lfo::creation_preset().unwrap()),
+            "oscillator" => NodeDefinition::Oscillator(oscillator_preset().unwrap()),
+            // The sample map and routing references need a project around them.
+            "sampler" | "mod_matrix" => continue,
+            _ => {
+                let module: ModuleType = serde_json::from_value(json!(kind)).unwrap();
+                let source = catalogue
+                    .module(LegacyProjectVersion::V1_1, module)
+                    .unwrap();
+                convert_native_parameters(1.try_into().unwrap(), module, source.constructor())
+                    .unwrap()
+            }
+        };
+        assert_eq!(node, expected, "{kind}");
+        compared += 1;
+    }
+    assert_eq!(compared, 71);
+}
+
+#[test]
+fn registered_defaults_are_not_among_the_renderers_refused_probes() {
+    use synth_project_v2::authoring::parameter_domains::REGISTER;
+    // Tokens spell one number several ways (`0e-2`, `0.0`, `0`), so numbers
+    // compare by value and anything else by its decoded JSON.
+    let same = |a: &str, b: &str| {
+        let (a, b): (Value, Value) = (
+            serde_json::from_str(a).unwrap(),
+            serde_json::from_str(b).unwrap(),
+        );
+        match (a.as_f64(), b.as_f64()) {
+            (Some(a), Some(b)) => a == b,
+            _ => a == b,
+        }
+    };
+    assert!(same("0e-2", "0.0") && same("100e-2", "1") && !same("0e-2", "1.0"));
+    let mut checked = 0;
+    for field in REGISTER {
+        if let (Some(default), Some(refused)) = (field.default_value, field.probe_refusals) {
+            assert!(
+                !refused.iter().any(|probe| same(probe, default)),
+                "{}{}",
+                field.variant,
+                field.path
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+}
+
+#[test]
+fn choice_options_name_every_registered_choice() {
+    use synth_project_v2::authoring::parameter_domains::REGISTER;
+    for field in REGISTER {
+        let values: Vec<_> = field
+            .choices()
+            .unwrap()
+            .into_iter()
+            .map(|(v, _)| v)
+            .collect();
+        let options = field.choice_options().unwrap();
+        assert_eq!(
+            options.iter().map(|o| o.value.clone()).collect::<Vec<_>>(),
+            values,
+            "{}{}",
+            field.variant,
+            field.path
+        );
+        assert!(options.iter().all(|o| !o.label.trim().is_empty()));
+    }
+}
