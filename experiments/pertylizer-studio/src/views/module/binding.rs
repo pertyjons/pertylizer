@@ -19,6 +19,12 @@ pub(crate) type Follow = dyn Fn(&Value) -> Result<(), RuntimeError>;
 #[derive(Default)]
 pub(crate) struct Live(Vec<Box<dyn Any>>);
 
+impl Live {
+    pub(super) fn keep(&mut self, value: impl Any) {
+        self.0.push(Box::new(value));
+    }
+}
+
 /// The address a binding edits.
 #[derive(Clone)]
 pub(super) struct Target {
@@ -204,7 +210,7 @@ pub(super) fn bind<T: Scalar>(
     let at = target.clone();
     let mailbox: Mailbox<Proposal<T>> = ui.mailbox(
         Capacity::new(1)?,
-        move |(request, expected): Proposal<T>| {
+        move |_: &mut Runtime, (request, expected): Proposal<T>| {
             let accepted = request
                 .value()
                 .token()

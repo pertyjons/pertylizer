@@ -745,9 +745,21 @@ mod tests {
             );
         }
 
+        // The card draws the shapes; the tree's list describes each one.
+        for key in [
+            format!("module-{selected}"),
+            format!("module-{selected}/parameters"),
+        ] {
+            let row = ui.find(&tree, &[&key])?.ok_or("LFO tree row")?;
+            Driver::new(&mut ui).click(&row)?;
+            ui.focus(&tree)?;
+            Driver::new(&mut ui).key(KeyCode::ArrowRight)?;
+        }
         let wave = ui
-            .find_descendant(&card, "waveform")?
-            .ok_or("waveform cell")?;
+            .find(&tree, &[&format!("module-{selected}/parameters/waveform")])?
+            .ok_or("waveform row")?;
+        ui.reveal(&wave)?;
+        Driver::new(&mut ui).settle()?;
         let wave = ui
             .find_descendant(&wave, "selector")?
             .ok_or("waveform selector")?;
@@ -1122,14 +1134,15 @@ mod tests {
         driver.key(KeyCode::ArrowDown)?;
         driver.key(KeyCode::Enter)?;
         let osc = ui.find(&target, &[second])?.ok_or("second oscillator")?;
-        let selector = ui
-            .find_descendant(&osc, "waveform")?
-            .ok_or("canvas waveform selector")?;
+        let shapes = ui
+            .find_descendant(&osc, "waveform-editor")?
+            .ok_or("canvas waveform editor")?;
         let wave = ui
-            .find_descendant(&selector, "select")?
+            .find_descendant(&shapes, "editor")?
             .ok_or("canvas waveform")?;
-        assert!(
-            matches!(Driver::new(&mut ui).semantics(&wave)?.value,Some(pert_ui::SemanticValue::Choice {label:Some(label),..}) if label=="Triangle")
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&wave)?.value,
+            Some(pert_ui::SemanticValue::Text("Triangle".into()))
         );
         for (field, text) in [("frequency", "512.5"), ("pulse_width", "37.5")] {
             let tree_editor = ui
@@ -1182,12 +1195,13 @@ mod tests {
         }
         for (key, expected) in [(first, "Pulse"), (second, "Triangle")] {
             let osc = ui.find(&target, &[key])?.ok_or("oscillator")?;
-            let selector = ui
-                .find_descendant(&osc, "waveform")?
-                .ok_or("waveform selector")?;
-            let wave = ui.find_descendant(&selector, "select")?.ok_or("waveform")?;
-            assert!(
-                matches!(Driver::new(&mut ui).semantics(&wave)?.value,Some(pert_ui::SemanticValue::Choice {label:Some(label),..}) if label==expected)
+            let shapes = ui
+                .find_descendant(&osc, "waveform-editor")?
+                .ok_or("waveform editor")?;
+            let wave = ui.find_descendant(&shapes, "editor")?.ok_or("waveform")?;
+            assert_eq!(
+                Driver::new(&mut ui).semantics(&wave)?.value,
+                Some(pert_ui::SemanticValue::Text(expected.into()))
             );
         }
         assert!(matches!(

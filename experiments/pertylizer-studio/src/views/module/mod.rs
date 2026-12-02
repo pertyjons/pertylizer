@@ -6,6 +6,7 @@
 mod binding;
 mod build;
 mod cell;
+mod editor;
 mod field;
 mod layout;
 mod number;

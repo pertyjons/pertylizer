@@ -88,6 +88,12 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   and default. Enter Envelope attack, decay and release in seconds on either. For
   a long attack, type 12 and press Enter. Arrays such as MSEG segments and SID
   steps are tables. Those with more than eight rows start closed.
+- Some types draw their fields as one picture. Click a waveform button on an
+  Oscillator, LFO or Sub oscillator, or use the arrow keys. Drag the A, D, S and
+  R handles of an Envelope; a stage in the warning colour has a curve V2 does not
+  play. Drag a Mixer fader, or an MSEG node or its hollow bend handle. A drag
+  writes all the fields it changed as one edit when you let go, and the dials and
+  tree follow.
 - Cards are grouped. Advanced groups start closed unless a field differs from its
   default. Hover the information icon for the module's description and a control
   for its limits. The footer tells the category, and whether the type has a
@@ -136,7 +142,7 @@ Typing outside the initial dial travel extends that dial for the current view.
 Double-click a Filter or LFO knob, or focus it and press Backspace, to restore
 its exact creation-preset value. The register holds a default for every field except
 the Sampler's map, so this works on all modules. **Reset parameter** lists the
-selected module's fields that differ from their defaults. In an open waveform, filter mode or filter model list,
+selected module's fields that differ from their defaults. In an open filter mode or filter model list, or a waveform list in the tree,
 move the highlight to read the description for that option. Filter percentages accept display units, so entering 24 sets the stored
 ratio to 0.24.
 

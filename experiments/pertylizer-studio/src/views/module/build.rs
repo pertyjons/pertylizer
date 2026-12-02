@@ -2,6 +2,7 @@
 use super::{
     binding::{Control, Live, Target, control},
     cell::{Marks, NumberCell},
+    editor,
     field::{self, Field, Readout},
     layout::CellGrid,
     number::{NumberValue, Place},
@@ -78,6 +79,8 @@ pub(in crate::views) struct ModulePanel {
 /// One field with the controls that edit it.
 struct Part {
     target: Target,
+    /// The address relative to the node, `segments/2/level`.
+    name: String,
     key: String,
     label: String,
     caption: String,
@@ -90,6 +93,7 @@ impl Part {
     fn new(ui: &mut Runtime, target: Target, field: Field, live: &mut Live) -> Result<Self, Error> {
         Ok(Self {
             control: control(ui, &target, &field, live)?,
+            name: field.key().to_owned(),
             key: field.key().replace('/', "-"),
             label: field.label,
             caption: field.caption,
@@ -279,7 +283,22 @@ fn group_content(
     section: &Section,
     columns: usize,
     links: Option<&Links>,
+    shown: &Shown<'_>,
 ) -> Result<Vec<Element>, Error> {
+    let visible = |index: &usize| {
+        parts
+            .get(*index)
+            .is_some_and(|part| !shown.hides(&part.name))
+    };
+    let section = &Section {
+        place: section.place,
+        changed: section.changed,
+        choices: section.choices.iter().copied().filter(visible).collect(),
+        numbers: section.numbers.iter().copied().filter(visible).collect(),
+        switches: section.switches.iter().copied().filter(visible).collect(),
+        references: section.references.iter().copied().filter(visible).collect(),
+        tables: Vec::new(),
+    };
     let at = |indices: &[usize]| -> Vec<Element> {
         indices
             .iter()
@@ -312,10 +331,29 @@ fn group_content(
             );
         }
     }
-    for rows in &section.tables {
+    // A table stays while any of its fields is not shown by an editor.
+    for rows in shown
+        .section
+        .tables
+        .iter()
+        .filter(|table| table.rows.iter().flatten().flatten().any(&visible))
+    {
         content.push(table(parts, rows)?);
     }
     Ok(content)
+}
+
+/// Which of a card's fields an editor draws instead, and the editors each
+/// group opens with.
+struct Shown<'a> {
+    section: &'a Section,
+    hidden: &'a [fn(&str) -> bool],
+}
+
+impl Shown<'_> {
+    fn hides(&self, name: &str) -> bool {
+        self.hidden.iter().any(|hides| hides(name))
+    }
 }
 
 /// A card's groups. A titled group has a heading, and an advanced one folds.
@@ -324,11 +362,18 @@ fn sections(
     plan: &Plan,
     links: Option<&Links>,
     prefix: &str,
+    hidden: &[fn(&str) -> bool],
+    mut editors: Vec<(usize, Element)>,
 ) -> Result<Vec<Element>, Error> {
     let mut shown = Vec::new();
-    for section in &plan.sections {
+    for (index, section) in plan.sections.iter().enumerate() {
         let key = format!("{prefix}group-{}", section.place.group);
-        let content = group_content(parts, section, plan.columns, links)?;
+        let mut content: Vec<Element> = Vec::new();
+        while let Some(at) = editors.iter().position(|(group, _)| *group == index) {
+            content.push(editors.remove(at).1);
+        }
+        let fields = Shown { section, hidden };
+        content.extend(group_content(parts, section, plan.columns, links, &fields)?);
         if section.place.advanced {
             shown.push(
                 Collapsible::new(
@@ -411,6 +456,12 @@ pub(in crate::views) fn panel(
     let mut tree = Vec::new();
     let mut title = TextSource::from(name.to_owned());
     for group in groups(node.id, &node.definition) {
+        let registered = match group.owner {
+            ParameterOwner::Native(definition) => {
+                editor::registered(&ParameterOwner::Native(definition).variant()?)
+            }
+            ParameterOwner::Script { .. } => Vec::new(),
+        };
         let fields = match field::read(group.owner) {
             Ok(fields) => fields,
             // A Script that does not compile has no fields until it does.
@@ -443,6 +494,26 @@ pub(in crate::views) fn panel(
         {
             title = titled(name, &choice.parameter)?;
         }
+        let mut editors = Vec::new();
+        let mut hidden = Vec::new();
+        for registered in registered {
+            let Some(anchor) = parts.iter().position(|part| part.name == registered.anchor) else {
+                continue;
+            };
+            let Some(section) = plan.sections.iter().position(|s| holds(s, anchor)) else {
+                continue;
+            };
+            let fields = editor::Fields(
+                parts
+                    .iter()
+                    .map(|part| (part.name.as_str(), &part.control, &part.target))
+                    .collect(),
+            );
+            if let Some(shown) = editor::build(ui, registered.kind, &fields, plan.columns, live)? {
+                editors.push((section, shown));
+                hidden.push(registered.hides);
+            }
+        }
         let prefix = group.prefix.replace('/', "-");
         if !prefix.is_empty() && !parts.is_empty() {
             content.push(
@@ -454,7 +525,14 @@ pub(in crate::views) fn panel(
                 .key(format!("{prefix}heading")),
             );
         }
-        content.extend(sections(&parts, &plan, Some(&links), &prefix)?);
+        content.extend(sections(
+            &parts,
+            &plan,
+            Some(&links),
+            &prefix,
+            &hidden,
+            editors,
+        )?);
         // An LFO keeps both its rate and its division. Sync says which applies.
         if matches!(node.definition, NodeDefinition::Lfo(_))
             && let Some(sync) = parts.iter().find(|part| part.key == "tempo_sync")
@@ -597,4 +675,20 @@ fn marks(links: Option<&PortLinks>) -> Marks {
         lfo: links.from_modulator,
         envelope: links.from_envelope,
     })
+}
+
+/// Whether a field is one of a section's.
+fn holds(section: &Section, index: usize) -> bool {
+    [
+        &section.choices,
+        &section.numbers,
+        &section.switches,
+        &section.references,
+    ]
+    .iter()
+    .any(|indices| indices.contains(&index))
+        || section
+            .tables
+            .iter()
+            .any(|table| table.rows.iter().flatten().flatten().any(|i| *i == index))
 }

@@ -398,6 +398,30 @@ impl Song {
             .find(|f| f["path"] == path)
             .ok_or_else(|| "Unknown parameter path".into())
     }
+    /// Writes several fields of one node as one revision, or none of them.
+    pub fn write_fields_json(
+        &mut self,
+        expected: ExpectedRevision,
+        node: NodeId,
+        fields: &[(String, String)],
+    ) -> Result<(), Error> {
+        let snapshot = self.core.snapshot();
+        if expected != snapshot.revision().expected() {
+            return Err("Stale or foreign document revision".into());
+        }
+        let (_, _, owner) = parameter_fields::nodes(snapshot.document())
+            .find(|(_, id, _)| *id == node)
+            .ok_or("Unknown project node")?;
+        let operations = fields
+            .iter()
+            .map(|(path, encoded)| owner.operation(node, path, encoded))
+            .collect::<Result<Vec<_>, _>>()?;
+        crate::document::apply_all(
+            &mut self.core,
+            synth_project_v2::authoring::operations::AtomicEdit::new(operations),
+        )
+    }
+
     pub fn write_field_json(
         &mut self,
         expected: ExpectedRevision,

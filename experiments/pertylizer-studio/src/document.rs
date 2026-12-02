@@ -9,6 +9,9 @@ use synth_project_v2::{
     },
 };
 
+/// The most fields one edit may set together.
+pub(crate) const OPERATIONS: usize = 4;
+
 pub(crate) type Error = Box<dyn std::error::Error + Send + Sync>;
 
 pub(crate) fn app_error(error: Error) -> RuntimeError {
@@ -29,7 +32,9 @@ pub(crate) fn open_core(
     Ok(ApplicationCore::new(
         owner,
         ApplicationLimits {
-            operations: OperationCount::new(1),
+            // One gesture of a composite editor sets at most an MSEG node's
+            // time, level and following time.
+            operations: OperationCount::new(OPERATIONS),
             document_bytes: DocumentByteCount::new(format.json.bytes.get()),
             history_units: HistoryUnitCount::new(32),
             history_bytes: HistoryByteCount::new(4 * snapshot_budget),
@@ -42,15 +47,17 @@ pub(crate) fn open_core(
     )?)
 }
 pub(crate) fn apply(core: &mut ApplicationCore, operation: ProjectOperation) -> Result<(), Error> {
+    apply_all(core, AtomicEdit::single(operation))
+}
+
+/// Applies several operations as one revision, or none of them.
+pub(crate) fn apply_all(core: &mut ApplicationCore, edit: AtomicEdit) -> Result<(), Error> {
     // Studio has no undo command. Release previous history before the next edit.
     let retained = core.history_position().get();
     if retained > 0 {
         let _report = core.trim_history(HistoryUnitCount::new(retained))?;
     }
-    let prepared = core.prepare(
-        core.snapshot().revision().expected(),
-        AtomicEdit::single(operation),
-    )?;
+    let prepared = core.prepare(core.snapshot().revision().expected(), edit)?;
     publish(core, prepared)
 }
 

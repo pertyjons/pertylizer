@@ -38,7 +38,7 @@ impl Files {
             .to_path_buf();
         let controller: Rc<RefCell<Option<FileDialogController>>> = Rc::default();
         let receiver = controller.clone();
-        let listings = ui.mailbox(Capacity::new(128)?, move |response| {
+        let listings = ui.mailbox(Capacity::new(128)?, move |_, response| {
             let controller = receiver.borrow();
             let dialog = controller.as_ref().ok_or(RuntimeError::Unmounted)?;
             let _delivery = dialog.deliver(response)?;

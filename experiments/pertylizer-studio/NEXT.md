@@ -1,9 +1,9 @@
 # Studio session checkpoint — 2026-12-02
 
-Work is on branch `studio/module-cards`. Every module card and tree row is
+Work is on branch `studio/module-editors`. Every module card and tree row is
 built from the V2 field register by `src/views/module`, through one edit path.
 The register's `default_value` column is filled and tested against the creation
-presets and the catalogue constructors. Studio builds against pert-ui 0.3.130.
+presets and the catalogue constructors. Studio builds against pert-ui 0.3.131.
 Control Lab is gone. Its Script and canvas tests run on project documents.
 
 The tables under `synth_project_v2::authoring::presentation` describe all 73
@@ -24,8 +24,21 @@ Each socket has a tree row with its cables beneath it. Selecting either traces
 the cables on the canvas, and a field with a connected modulation input links
 to that socket, as Cutoff and Amplifier Level do on the Stockholm bass.
 
-Next: register editors for groups of fields: waveform selector, ADSR curve and
-mixer faders.
+`src/views/module/editor` registers editors that show several fields as one
+picture: waveform buttons for Oscillator, LFO and Sub oscillator, an ADSR graph
+for Envelope, faders for Mixer and a segment graph for MSEG. An editor reads the
+same bound parameters as the dials, so either moves the other. A gesture
+previews locally and sends every field it changed as one atomic document edit, which is refused
+if the document changed after the gesture began;
+the axis holds still during a drag so a handle stays under the pointer. Waveform
+buttons replace the card's list and faders replace the level table; every field
+keeps its tree row, where the list still describes each waveform. The ADSR graph
+draws straight stages, as V2 plays them, and marks a bent one in the warning
+colour. MSEG has no V2 playback, so its bends are drawn as V1 shaped them.
+
+Next, when asked: try pert-ui 0.3.131's `Grid::equal` and stepped `Knob` in
+place of Studio's own `CellGrid` and steppers, then graphical Mod Matrix and
+Script editors.
 
 Card width follows from the cells and the socket names. No module has needed a
 width of its own.
