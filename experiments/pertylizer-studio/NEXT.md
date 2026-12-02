@@ -3,7 +3,8 @@
 Work is on branch `studio/module-editors`. Every module card and tree row is
 built from the V2 field register by `src/views/module`, through one edit path.
 The register's `default_value` column is filled and tested against the creation
-presets and the catalogue constructors. Studio builds against pert-ui 0.3.131.
+presets and the catalogue constructors. Studio builds against pert-ui 0.3.131 (`459e6b6`); its cards were also checked
+with the uncommitted 0.3.132 and its new tooltips.
 Control Lab is gone. Its Script and canvas tests run on project documents.
 
 The tables under `synth_project_v2::authoring::presentation` describe all 73
@@ -40,9 +41,19 @@ keeps its tree row, where the list still describes each waveform. The ADSR graph
 draws straight stages, as V2 plays them, and marks a bent one in the warning
 colour. MSEG has no V2 playback, so its bends are drawn as V1 shaped them.
 
-Next, when asked: try pert-ui 0.3.131's `Grid::equal` and stepped `Knob` in
-place of Studio's own `CellGrid` and steppers, then graphical Mod Matrix and
-Script editors.
+Card sections are pert-ui `Grid::equal` grids of one cell width with a 4-point
+gap; a card that other content widens shares its width between the columns. A
+whole number with at most 128 values is a stepped `Knob`; registers, masks and
+seeds keep the stepper. A card's tooltip gives the field's description and
+travel; the Parameters row keeps the native range and playback evidence. The MCP
+endpoint receives requests through a `Runtime::mailbox`, so a request wakes the
+application, even with every window hidden, and an idle endpoint schedules no
+wake.
+
+Open with pert-ui: LFO Rate's dial scale. pert-ui declined a per-knob range and
+offers a custom dial or a general knee mapping; Studio has not chosen.
+
+Next, when asked: graphical Mod Matrix and Script editors.
 
 Card width follows from the cells and the socket names. No module has needed a
 width of its own.

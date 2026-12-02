@@ -4,7 +4,6 @@ use super::{
     cell::{Marks, NumberCell},
     editor,
     field::{self, Field, Readout},
-    layout::CellGrid,
     number::{NumberValue, Place},
     plan::{self, Plan, Section},
 };
@@ -85,19 +84,30 @@ struct Part {
     label: String,
     caption: String,
     help: String,
+    hint: String,
     readout: Readout,
     control: Control,
+    /// A whole number whose declared travel is short enough for a dial. Read
+    /// from the register, not the bound value, so a typed value outside the
+    /// travel does not change the control when the document is reopened.
+    dialled: bool,
 }
 
 impl Part {
     fn new(ui: &mut Runtime, target: Target, field: Field, live: &mut Live) -> Result<Self, Error> {
+        let dialled = matches!(
+            field.kind,
+            field::Kind::Step { minimum, maximum } if maximum - minimum < DIALLED_VALUES
+        );
         Ok(Self {
+            dialled,
             control: control(ui, &target, &field, live)?,
             name: field.key().to_owned(),
             key: field.key().replace('/', "-"),
             label: field.label,
             caption: field.caption,
             help: field.help,
+            hint: field.hint,
             readout: field.readout,
             target,
         })
@@ -145,6 +155,28 @@ impl Part {
                     .key("cell")
                 })
             }
+            // A short count turns on a dial, a detent per value; a register,
+            // mask or seed keeps the stepper, whose text takes any value.
+            Control::Step(bound) if self.dialled => {
+                let centered = bound.parameter.spec().is_ok_and(|spec| {
+                    spec.minimum() < 0 && spec.maximum() > 0 && spec.default_value() == 0
+                });
+                let knob = Knob::new(bound.parameter.clone()).arc_origin(if centered {
+                    ArcOrigin::Default
+                } else {
+                    ArcOrigin::Minimum
+                });
+                self.number(Place::Cell).map(|value| {
+                    NumberCell::new(
+                        &self.caption,
+                        Some(knob.key("knob")),
+                        value,
+                        links.map(PortLinks::element),
+                        marks(links),
+                    )
+                    .key("cell")
+                })
+            }
             Control::Step(_) => self.number(Place::Stepper).map(|value| {
                 NumberCell::new(
                     &self.caption,
@@ -158,7 +190,7 @@ impl Part {
             _ => None,
         };
         let anchor = anchor.unwrap_or_else(|| self.compact(&self.caption));
-        Tooltip::new(anchor, self.help.clone()).key(self.key.clone())
+        Tooltip::new(anchor, self.hint.clone()).key(self.key.clone())
     }
 
     /// The control alone, for a table cell or a row that has its own caption.
@@ -256,7 +288,7 @@ fn table(parts: &[Part], table: &plan::Table) -> Result<Element, Error> {
                             .key("unit"),
                     );
                 }
-                Tooltip::new(Row::new(items).gap(2).key("cell"), part.help.clone())
+                Tooltip::new(Row::new(items).gap(2).key("cell"), part.hint.clone())
                     .key(part.key.clone())
             });
             children.push(cell.unwrap_or_else(|| {
@@ -277,11 +309,15 @@ fn table(parts: &[Part], table: &plan::Table) -> Result<Element, Error> {
     )))
 }
 
+/// The most values a stepped field may have and still turn on a dial.
+const DIALLED_VALUES: i64 = 128;
+
 /// One group's controls. Every group shares the plan's columns.
 fn group_content(
     parts: &[Part],
     section: &Section,
     columns: usize,
+    cell: Length,
     links: Option<&Links>,
     shown: &Shown<'_>,
 ) -> Result<Vec<Element>, Error> {
@@ -314,7 +350,16 @@ fn group_content(
         ("switches", wide, &section.switches),
     ] {
         if !indices.is_empty() {
-            content.push(CellGrid::new(columns, span, at(indices)).key(key));
+            let count = std::num::NonZeroU16::new(u16::try_from(columns)?).ok_or("no columns")?;
+            let span = std::num::NonZeroU16::new(u16::try_from(span)?).ok_or("no span")?;
+            let cells = at(indices)
+                .into_iter()
+                .map(|element| element.with_column_span(span));
+            content.push(
+                Grid::equal(count, cell, cells)?
+                    .gap(Length::new(super::cell::GRID_GAP)?)
+                    .key(key),
+            );
         }
     }
     for index in &section.references {
@@ -364,6 +409,7 @@ fn sections(
     prefix: &str,
     hidden: &[fn(&str) -> bool],
     mut editors: Vec<(usize, Element)>,
+    cell: Length,
 ) -> Result<Vec<Element>, Error> {
     let mut shown = Vec::new();
     for (index, section) in plan.sections.iter().enumerate() {
@@ -373,7 +419,14 @@ fn sections(
             content.push(editors.remove(at).1);
         }
         let fields = Shown { section, hidden };
-        content.extend(group_content(parts, section, plan.columns, links, &fields)?);
+        content.extend(group_content(
+            parts,
+            section,
+            plan.columns,
+            cell,
+            links,
+            &fields,
+        )?);
         if section.place.advanced {
             shown.push(
                 Collapsible::new(
@@ -532,6 +585,7 @@ pub(in crate::views) fn panel(
             &prefix,
             &hidden,
             editors,
+            super::cell::minimum(ui)?,
         )?);
         // An LFO keeps both its rate and its division. Sync says which applies.
         if matches!(node.definition, NodeDefinition::Lfo(_))

@@ -7,7 +7,7 @@ navigation, patch layout and retained views in separate native windows.
 ## Run
 
 For the locked build, place a `pert-ui` checkout beside `pertylizer` at commit
-`9a0c36a` from
+`459e6b6` (0.3.131) from
 [pertyjons/pert-ui](https://github.com/pertyjons/pert-ui). From this directory:
 
 ```bash
@@ -85,7 +85,9 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   row follows the selected waveform.
 - Every module's card and Parameters rows are built from the V2 field register:
   dials, steppers, dropdowns and switches follow each field's type, travel, unit
-  and default. Enter Envelope attack, decay and release in seconds on either. For
+  and default. A whole number with at most 128 values, such as Oscillator unison
+  voices or MSEG segments, turns on a stepped dial; a register, mask or seed keeps
+  a stepper for typing any value. Enter Envelope attack, decay and release in seconds on either. For
   a long attack, type 12 and press Enter. Arrays such as MSEG segments and SID
   steps are tables. Those with more than eight rows start closed.
 - Some types draw their fields as one picture. Click a waveform button on an
@@ -95,8 +97,9 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   writes all the fields it changed as one edit when you let go, and the dials and
   tree follow.
 - Cards are grouped. Advanced groups start closed unless a field differs from its
-  default. Hover the information icon for the module's description and a control
-  for its limits. The footer tells the category, and whether the type has a
+  default. Hover the information icon for the module's description, and a card
+  control for what it does and where its dial travels. A Parameters row's help
+  adds the native range and what V2 playback does with the field. The footer tells the category, and whether the type has a
   playback route.
 - Drag module titles to move them, middle-drag or scroll to pan, and use
   Ctrl/Cmd+wheel to zoom. Fold either left panel independently. Drag a view tab

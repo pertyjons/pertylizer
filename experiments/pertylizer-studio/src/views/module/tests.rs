@@ -386,13 +386,14 @@ fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
             Some(token.parse()?)
         );
     }
-    // Unison's preferred travel is 1–7. Arrows stay inside it and typing may leave it.
+    // Unison's preferred travel is 1–7, a short count on a stepped dial.
+    // Arrows stay inside it and typing may leave it.
     let mut configuration = configuration("oscillator")?;
     configuration["unison_voices"] = json!(7);
     let (song, node) = document("oscillator", &configuration)?;
     let mut mounted = mount(&song, &node)?;
-    let value = mounted.part("content", "unison_voices", "value")?;
-    mounted.ui.focus(&value)?;
+    let knob = mounted.part("content", "unison_voices", "knob")?;
+    mounted.ui.focus(&knob)?;
     let mut driver = Driver::new(&mut mounted.ui);
     driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
     assert_eq!(read_back(&song, &node, "/unison_voices")?, 7);
@@ -400,8 +401,64 @@ fn integers_keep_their_travel_and_every_digit() -> Result<(), Error> {
         .key(KeyCode::ArrowDown)
         .map_err(|e| e.to_string())?;
     assert_eq!(read_back(&song, &node, "/unison_voices")?, 6);
+    // A drag visits whole values only, and Backspace restores the default.
+    let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
+    let centre = pert_ui::Point::new(
+        bounds.x() + bounds.width() / 2.0,
+        bounds.y() + bounds.height() / 2.0,
+    )?;
+    pointer(
+        &mut mounted.ui,
+        centre,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    let mut seen = BTreeSet::new();
+    for step in 1..=12 {
+        let at = pert_ui::Point::new(centre.x(), centre.y() + 6.0 * step as f32)?;
+        pointer(&mut mounted.ui, at, PointerKind::Move)?;
+        let Some(SemanticValue::Text(shown)) = mounted.text("content", "unison_voices")? else {
+            return Err("unison readout".into());
+        };
+        seen.insert(shown.parse::<i64>()?);
+    }
+    let end = pert_ui::Point::new(centre.x(), centre.y() + 72.0)?;
+    pointer(
+        &mut mounted.ui,
+        end,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert!(
+        seen.len() > 1 && seen.iter().all(|v| (1..=7).contains(v)),
+        "{seen:?}"
+    );
+    let dragged = read_back(&song, &node, "/unison_voices")?;
+    assert!(dragged.is_i64() && dragged.as_i64() < Some(6), "{dragged}");
+    mounted.ui.focus(&knob)?;
+    let mut driver = Driver::new(&mut mounted.ui);
+    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    driver.key(KeyCode::ArrowUp).map_err(|e| e.to_string())?;
+    let moved = read_back(&song, &node, "/unison_voices")?;
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::Backspace)
+        .map_err(|e| e.to_string())?;
+    let default = super::field::read(ParameterOwner::Native(&definition(
+        "oscillator",
+        &configuration,
+    )?))?
+    .into_iter()
+    .find(|field| field.path == "/unison_voices")
+    .ok_or("unison field")?
+    .reset;
+    assert_ne!(moved, default);
+    assert_eq!(read_back(&song, &node, "/unison_voices")?, default);
     mounted.enter("content", "unison_voices", "12")?;
     assert_eq!(read_back(&song, &node, "/unison_voices")?, 12);
+    // Reopened with a value beyond the declared travel, it is still a dial.
+    let mut configuration = configuration.clone();
+    configuration["unison_voices"] = json!(200);
+    let (song, node) = document("oscillator", &configuration)?;
+    let mounted = mount(&song, &node)?;
+    mounted.part("content", "unison_voices", "knob")?;
     Ok(())
 }
 
@@ -544,7 +601,9 @@ fn a_refused_proposal_keeps_the_value_and_reports_why() -> Result<(), Error> {
     Ok(())
 }
 
-/// Cells share one width, and nothing on a card reaches past its edge.
+/// A card's cells share one width, never narrower than the cell, and nothing
+/// on a card reaches past its edge. A card that other content widens shares
+/// the width between its columns.
 #[test]
 fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
     fn visit(
@@ -570,7 +629,7 @@ fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
         }
         Ok(())
     }
-    let mut widths = BTreeSet::new();
+    let mut narrowest = BTreeSet::new();
     for (variant, configuration) in cases() {
         if variant == "sampler" {
             continue;
@@ -579,9 +638,18 @@ fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
         let Mounted { ui, root, _live } = mount(&song, &node)?;
         let content = ui.find_descendant(&root, "content")?.ok_or("content")?;
         let edge = ui.bounds(&content)?.ok_or("content bounds")?;
+        let mut widths = BTreeSet::new();
         visit(&ui, &content, edge.x() + edge.width(), &mut widths)?;
+        assert!(widths.len() <= 1, "{variant} {widths:?}");
+        narrowest.extend(widths);
     }
-    assert_eq!(widths.len(), 1, "{widths:?}");
+    // Every card's cells are the theme's cell width, or wider.
+    let cell = super::cell::minimum(&Runtime::new())?.get().round() as i32;
+    assert!(
+        narrowest.iter().all(|width| *width >= cell),
+        "{narrowest:?}"
+    );
+    assert!(narrowest.contains(&cell), "{narrowest:?}");
     Ok(())
 }
 
@@ -852,6 +920,26 @@ fn unusual_script_declarations_mount_as_separate_controls() -> Result<(), Error>
         hosted: false,
     })?;
     assert!(fields.iter().all(|field| field.cell().is_none()));
+    // A dial's tooltip gives the travel the program declares; a fixed value has none.
+    let hint = |label: &str| -> Result<String, Error> {
+        Ok(fields
+            .iter()
+            .find(|field| field.label == label)
+            .ok_or(label.to_owned())?
+            .hint
+            .clone())
+    };
+    assert!(
+        hint("Depth")?.ends_with("\nTravel: 0–1"),
+        "{}",
+        hint("Depth")?
+    );
+    assert!(
+        hint("Offset")?.ends_with("\nTravel: -1–1"),
+        "{}",
+        hint("Offset")?
+    );
+    assert!(!hint("Fixed")?.contains("Travel"));
     assert!(
         plan::plan(&fields)
             .sections
@@ -1564,5 +1652,129 @@ fn an_envelope_stage_keeps_its_own_time_range() -> Result<(), Error> {
         .map_err(|e| e.to_string())?;
     fling(&mut mounted)?;
     assert_eq!(number(&song, &node, "/release")?, longest);
+    Ok(())
+}
+
+/// Writes cards with help shown over chosen anchors, to STUDIO_SHEET.
+#[test]
+#[ignore = "writes images; run with STUDIO_SHEET set"]
+fn tooltip_sheet() -> Result<(), Error> {
+    let directory = std::env::var("STUDIO_SHEET")?;
+    let cases = cases();
+    for (variant, anchors) in [
+        ("filter", &["cutoff", "status-icon", "name-in-in"][..]),
+        ("envelope", &["envelope-editor", "attack"][..]),
+        ("mixer", &["faders"][..]),
+        ("lfo", &["waveform-editor", "rate"][..]),
+    ] {
+        let (_, configuration) = cases.iter().find(|(v, _)| *v == variant).ok_or("case")?;
+        for anchor in anchors {
+            let (song, node) = document(variant, configuration)?;
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(900., 900., 1.)?)?;
+            let mut live = Live::default();
+            let module = synth_project_v2::authoring::presentation::module(variant);
+            let shown = panel(&mut ui, &song, &node, variant, Links::default(), &mut live)?;
+            let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
+            let frame = crate::views::module_frame::ModuleFrame::new(
+                &ui,
+                (selection, "card".into()),
+                crate::views::module_frame::Chrome::of(
+                    module.map_or(variant, |module| module.short_name),
+                    module,
+                    variant,
+                ),
+                shown.content,
+                &sockets(variant)?,
+            )?;
+            let row = Row::new([Element::new("card", frame)]).align(pert_ui::Align::Start);
+            let root = ui.mount_tree(Column::new([row.key("row")]).key("root"))?;
+            Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+            let card = ui.find_descendant(&root, "card")?.ok_or("card")?;
+            let target = ui
+                .find_descendant(&card, anchor)?
+                .ok_or_else(|| format!("{variant} {anchor}"))?;
+            let bounds = ui.bounds(&target)?.ok_or("bounds")?;
+            let at = pert_ui::Point::new(
+                bounds.x() + bounds.width() * 0.5,
+                bounds.y() + bounds.height() * 0.5,
+            )?;
+            ui.pointer_input(PointerEvent::new(at, PointerKind::Move))?;
+            let mut driver = Driver::new(&mut ui);
+            driver.settle().map_err(|e| e.to_string())?;
+            driver
+                .advance(std::time::Duration::from_millis(700))
+                .map_err(|e| e.to_string())?;
+            driver.settle().map_err(|e| e.to_string())?;
+            ui.set_capture_support(true);
+            let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(
+                &ui.primary_window(),
+            )));
+            Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+            CpuRenderer::new().serve_captures(&mut ui);
+            let capture = pending
+                .try_reply()
+                .map_err(|e| e.to_string())?
+                .value
+                .map_err(|e| e.to_string())?;
+            std::fs::write(
+                format!("{directory}/{variant}-{anchor}.png"),
+                capture.image.encode_png(),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// A card's small tooltip names the field, describes it and gives its travel;
+/// the tree row keeps the native range and the playback evidence too.
+#[test]
+fn a_card_tooltip_is_short_and_the_tree_keeps_the_detail() -> Result<(), Error> {
+    let (song, node) = document("filter", &configuration("filter")?)?;
+    let mut mounted = mount(&song, &node)?;
+    let mut help = |side: &str| -> Result<String, Error> {
+        let side = mounted
+            .ui
+            .find_descendant(&mounted.root, side)?
+            .ok_or("side")?;
+        let mut anchor = mounted
+            .ui
+            .find_descendant(&side, "cutoff")?
+            .ok_or("cutoff")?;
+        // A tree row's tooltip wraps the row's parameter.
+        if let Some(row) = mounted.ui.find_descendant(&anchor, "parameter")? {
+            anchor = row;
+        }
+        // The anchor's own help, not that of a tooltip inside it.
+        let child = |ui: &Runtime, parent: &WidgetId, key: &str| -> Result<WidgetId, Error> {
+            for child in ui.children(parent)? {
+                if ui.key(&child)? == key {
+                    return Ok(child);
+                }
+            }
+            Err(format!("no {key}").into())
+        };
+        let popup = child(&mounted.ui, &anchor, "popup")?;
+        // pert-ui may wrap the help in panels inside the popup.
+        let text = mounted.ui.find_descendant(&popup, "help")?.ok_or("help")?;
+        Ok(Driver::new(&mut mounted.ui)
+            .semantics(&text)
+            .map_err(|e| e.to_string())?
+            .name
+            .unwrap_or_default())
+    };
+    let (card, tree) = (help("content")?, help("tree")?);
+    assert!(
+        card.starts_with("Cutoff — ") && card.contains("Preferred travel"),
+        "{card}"
+    );
+    for detail in ["Native range", "Playback"] {
+        assert!(!card.contains(detail), "{card}");
+        assert!(tree.contains(detail), "{tree}");
+    }
+    assert!(
+        card.lines()
+            .all(|line| tree.lines().any(|full| full == line))
+    );
     Ok(())
 }

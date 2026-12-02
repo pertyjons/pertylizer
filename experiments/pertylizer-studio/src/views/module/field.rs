@@ -65,7 +65,10 @@ pub(super) struct Field {
     pub label: String,
     /// The caption on a card, where the column or row supplies the context.
     pub caption: String,
+    /// Everything known about the field: shown in the tree.
     pub help: String,
+    /// What the field is and where its dial travels: a card's small tooltip.
+    pub hint: String,
     pub readout: Readout,
     pub kind: Kind,
     pub value: Value,
@@ -297,19 +300,25 @@ pub(super) fn help(domain: &ParameterDomain) -> String {
             domain.authored_type, domain.authored_domain
         ));
     }
-    if let (Some(min), Some(max)) = (domain.minimum, domain.maximum) {
-        let end = if domain.upper_exclusive {
-            " (upper limit excluded)"
-        } else {
-            ""
-        };
-        lines.push(format!(
-            "Preferred travel: {min}–{max} {}{end}. {} {}",
-            domain.display_unit, domain.minimum_reason, domain.maximum_reason
-        ));
-    }
+    lines.extend(travel_note(domain));
     lines.push(domain.playback_note());
     lines.join("\n")
+}
+
+/// Where a field's control travels, and why its ends are there.
+fn travel_note(domain: &ParameterDomain) -> Option<String> {
+    let (Some(min), Some(max)) = (domain.minimum, domain.maximum) else {
+        return None;
+    };
+    let end = if domain.upper_exclusive {
+        " (upper limit excluded)"
+    } else {
+        ""
+    };
+    Some(format!(
+        "Preferred travel: {min}–{max} {}{end}. {} {}",
+        domain.display_unit, domain.minimum_reason, domain.maximum_reason
+    ))
 }
 
 /// The configuration's keys as its type declares them.
@@ -386,9 +395,14 @@ fn native(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
             label = format!("{label} {}", row + first_row(root));
         }
         let kind = kind(domain)?;
-        let help = match about {
-            Some(about) => format!("{label} — {about}\n{}", help(domain)),
-            None => format!("{label}\n{}", help(domain)),
+        let named = match about {
+            Some(about) => format!("{label} — {about}"),
+            None => label.clone(),
+        };
+        let help = format!("{named}\n{}", help(domain));
+        let hint = match travel_note(domain) {
+            Some(travel) => format!("{named}\n{travel}"),
+            None => named,
         };
         let value = descriptor["native_value"].clone();
         let reset = match &descriptor["default_value"] {
@@ -403,6 +417,7 @@ fn native(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
                 label,
                 caption: short,
                 help,
+                hint,
                 readout: Readout::of(domain),
                 kind,
                 value,
@@ -429,23 +444,38 @@ fn script(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
                 .map_or_else(|| caption(name), str::to_owned);
             let unit = text("display_unit").unwrap_or_default();
             let (minimum, maximum) = (number("native_minimum")?, number("native_maximum")?);
+            let readout = Readout {
+                scale: if unit == "%" {
+                    Scale::Percent
+                } else {
+                    Scale::Native
+                },
+                unit: unit.into(),
+            };
+            let named = text("description").map_or_else(
+                || label.clone(),
+                |description| format!("{label} — {description}"),
+            );
+            // The program declares its range; that is where the dial travels.
+            let help = if minimum < maximum {
+                format!(
+                    "{named}\nTravel: {}–{} {unit}",
+                    readout.exact(minimum),
+                    readout.exact(maximum)
+                )
+                .trim_end()
+                .to_owned()
+            } else {
+                named
+            };
             Ok(Field {
                 place: Place::OPENING,
                 path: text("path").ok_or("Missing Script address")?.to_owned(),
-                help: text("description").map_or_else(
-                    || label.clone(),
-                    |description| format!("{label} — {description}"),
-                ),
+                help: help.clone(),
+                hint: help,
                 caption: label.clone(),
                 label,
-                readout: Readout {
-                    scale: if unit == "%" {
-                        Scale::Percent
-                    } else {
-                        Scale::Native
-                    },
-                    unit: unit.into(),
-                },
+                readout,
                 // A declaration may fix its value with an empty range, which
                 // no dial can travel.
                 kind: if minimum < maximum {

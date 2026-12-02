@@ -1,7 +1,7 @@
 //! Native V2 parameter tools served over MCP stdio by the Studio process.
 
 use crate::{document::Error, song::Song};
-use pert_ui::{IntervalTimer, Runtime, RuntimeError};
+use pert_ui::{Capacity, Mailbox, Runtime, RuntimeError, SendError, UiSender};
 use rmcp::{RoleServer, service::RequestContext};
 use rmcp::{
     ServerHandler, ServiceExt,
@@ -12,7 +12,7 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{cell::RefCell, rc::Rc, sync::mpsc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 use synth_project_v2::identity::NodeId;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -116,14 +116,14 @@ impl Operation {
 
 #[derive(Clone)]
 struct Server {
-    sender: mpsc::SyncSender<Request>,
+    sender: UiSender<Request>,
     tools: ToolRouter<Self>,
 }
 
 impl Server {
     async fn call(&self, op: Operation, context: RequestContext<RoleServer>) -> CallToolResult {
         let (reply, receive) = oneshot::channel();
-        let result = match self.sender.try_send(Request {
+        let result = match self.sender.send(Request {
             op,
             reply,
             cancellation: context.ct.clone(),
@@ -134,8 +134,8 @@ impl Server {
                     result.unwrap_or_else(|_| Err("Studio closed before delivery".into()))
                 }
             },
-            Err(mpsc::TrySendError::Full(_)) => Err("Studio V2 request queue is full".into()),
-            Err(mpsc::TrySendError::Disconnected(_)) => Err("Studio V2 endpoint is closed".into()),
+            Err(SendError::Full(_)) => Err("Studio V2 request queue is full".into()),
+            Err(SendError::Closed(_)) => Err("Studio V2 endpoint is closed".into()),
         };
         match result {
             Ok(value) => CallToolResult::structured(value),
@@ -202,36 +202,23 @@ type CurrentDocument = Rc<RefCell<std::rc::Weak<OpenDocument>>>;
 /// Swapping a document changes the handler used by the single MCP transport.
 pub(crate) struct Endpoint {
     current: CurrentDocument,
-    timer: IntervalTimer,
-    // Drops queued requests even if the cancelled timer is retained by the runtime.
-    _commands: Rc<mpsc::Receiver<Request>>,
+    // Dropping it closes the queue, so a later request fails at once.
+    _requests: Mailbox<Request>,
 }
 
-impl Drop for Endpoint {
-    fn drop(&mut self) {
-        self.timer.cancel();
-    }
-}
-
-const SERVICE_PERIOD: Duration = Duration::from_millis(100);
 const QUEUE_CAPACITY: usize = 32;
 
 impl Endpoint {
     fn channel(ui: &mut Runtime) -> Result<(Rc<Self>, Server), RuntimeError> {
         let current: CurrentDocument = Rc::default();
         let target = current.clone();
-        let (sender, receiver) = mpsc::sync_channel::<Request>(QUEUE_CAPACITY);
-        let commands = Rc::new(receiver);
-        let queue = Rc::downgrade(&commands);
-        // App intervals run even when every native window is hidden. A widget
-        // notifier would leave requests queued behind its minimized window.
-        let timer = ui.start_interval(SERVICE_PERIOD, move |_| {
-            let Some(receiver) = queue.upgrade() else {
-                return Ok(());
-            };
-            for request in receiver.try_iter().take(QUEUE_CAPACITY) {
+        // A sent request wakes the application and is delivered even while
+        // every native window is hidden; an empty queue schedules no wake.
+        let requests = ui.mailbox(
+            Capacity::new(QUEUE_CAPACITY)?,
+            move |_: &mut Runtime, request: Request| {
                 if request.reply.is_closed() || request.cancellation.is_cancelled() {
-                    continue;
+                    return Ok(());
                 }
                 let result = match target.borrow().upgrade() {
                     Some(session) => request.op.run(&session).map_err(|error| error.to_string()),
@@ -239,18 +226,17 @@ impl Endpoint {
                 };
                 // A caller may have cancelled during the synchronous UI operation.
                 let _cancelled = request.reply.send(result);
-            }
-            Ok(())
-        })?;
+                Ok(())
+            },
+        )?;
         let server = Server {
-            sender,
+            sender: requests.sender(),
             tools: Server::tool_router(),
         };
         Ok((
             Rc::new(Self {
                 current,
-                timer,
-                _commands: commands,
+                _requests: requests,
             }),
             server,
         ))
@@ -348,24 +334,33 @@ mod tests {
         op: Operation,
     ) -> Result<Result<Value, String>, Error> {
         let (reply, mut receive) = oneshot::channel();
-        server
-            .sender
-            .try_send(Request {
-                op,
-                reply,
-                cancellation: CancellationToken::new(),
-            })
-            .map_err(|e| e.to_string())?;
-        // Advance application time through the next MCP service interval.
-        for _ in 0..4 {
-            pert_ui::testing::HostIntegration::flush_windows(ui, ui.now() + SERVICE_PERIOD)?;
-            match receive.try_recv() {
-                Ok(value) => return Ok(value),
-                Err(oneshot::error::TryRecvError::Empty) => (),
-                Err(error) => return Err(error.into()),
-            }
-        }
-        Err("Studio did not answer the tool".into())
+        // Sent from another thread, as the MCP transport does.
+        let sender = server.sender.clone();
+        std::thread::spawn(move || {
+            sender
+                .send(Request {
+                    op,
+                    reply,
+                    cancellation: CancellationToken::new(),
+                })
+                .map_err(|e| format!("{e:?}"))
+        })
+        .join()
+        .map_err(|_| "sender thread panicked")??;
+        // The request is due at once; one pass at the same time delivers it.
+        let now = ui.now();
+        assert_eq!(
+            pert_ui::testing::HostIntegration::service_deadline(ui),
+            Some(now)
+        );
+        pert_ui::testing::HostIntegration::flush_windows(ui, now)?;
+        let answer = receive.try_recv()?;
+        // Delivered once: nothing stays queued and nothing schedules a wake.
+        assert_eq!(
+            pert_ui::testing::HostIntegration::service_deadline(ui),
+            None
+        );
+        Ok(answer)
     }
 
     mod parameter_round_trip;
@@ -478,12 +473,12 @@ mod tests {
         let (reply, _receive) = oneshot::channel();
         server
             .sender
-            .try_send(Request {
+            .send(Request {
                 op: write(&revision),
                 cancellation: cancelled,
                 reply,
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("{e:?}"))?;
         let committed = call(&mut ui, &server, write(&revision))??;
         assert_eq!(committed["field"]["native_value"], 0.125);
         assert_ne!(committed["revision"], project["revision"]);

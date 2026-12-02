@@ -8,7 +8,6 @@ mod build;
 mod cell;
 mod editor;
 mod field;
-mod layout;
 mod number;
 mod plan;
 #[cfg(test)]

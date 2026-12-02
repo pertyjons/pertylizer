@@ -12,9 +12,24 @@ pub(super) const CAPTION: f32 = 16.0;
 pub(super) const READOUT: f32 = 18.0;
 const GAP: f32 = 2.0;
 
+/// Room beside the dial for a caption or readout wider than it.
+const SIDES: f32 = 46.0;
+/// Space between the columns, and the rows, of a card's grids.
+pub(super) const GRID_GAP: f32 = 4.0;
+
 /// The width every cell has, whatever its caption and unit.
 pub(super) fn width(cx: &MeasureContext<'_>) -> f32 {
-    cx.metric(MetricRole::KnobDiameter) + 46.0
+    cx.metric(MetricRole::KnobDiameter) + SIDES
+}
+
+/// The same width for a grid built now. Studio keeps one density, and a cell
+/// that measures wider widens its column.
+pub(super) fn minimum(ui: &pert_ui::Runtime) -> Result<Length, RuntimeError> {
+    let theme = ui.theme();
+    let metrics = theme.metrics(theme.density()?)?;
+    Ok(Length::new(
+        metrics.metric(MetricRole::KnobDiameter) + SIDES,
+    )?)
 }
 
 pub(super) struct NumberCell {
