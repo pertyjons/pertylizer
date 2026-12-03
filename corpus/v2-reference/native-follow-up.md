@@ -230,6 +230,12 @@ the voice's track, applies its static gain, sums the voices, then processes
 the instrument effects. These nonlinear controls distinguish that ordering
 from separate wet solos and a fader after the common insert.
 
+**Decision deferred (2026-11-23).** The proposed track-gain field in V2's
+note-on protocol is on hold. Revisit it once the intended V2 behavior is
+defined: where track volume acts relative to shared instrument effects and
+whether moving the control affects notes already sounding. Matching V1's
+static gain alone is insufficient reason to extend the protocol.
+
 ## Keyboard-panned stereo voice
 
 The unmodified CORPUS-0006 project renders 110250 stereo frames at 44100 Hz
