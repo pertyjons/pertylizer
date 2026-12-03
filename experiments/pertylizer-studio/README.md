@@ -17,12 +17,13 @@ cargo run --locked
 Or, from the Pertylizer repository root:
 
 ```bash
-cargo +1.100.0 run --locked --manifest-path experiments/pertylizer-studio/Cargo.toml
+cargo +1.100.1 run --locked --manifest-path experiments/pertylizer-studio/Cargo.toml
 ```
 
-This experiment uses Rust 1.100.0, as required by pert-ui, independently of the
-main application's MSRV. The default renderer is GPU-backed. Linux native windows
-require Wayland; other platforms retain pert-ui's experimental native support.
+This experiment pins Rust 1.100.1 in its `rust-toolchain.toml`, which meets
+pert-ui's 1.100.0 requirement. The default renderer is GPU-backed. Linux native
+windows require Wayland; other platforms retain pert-ui's experimental native
+support.
 
 For a headless CPU image of the actual mounted interface:
 

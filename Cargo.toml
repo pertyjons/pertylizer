@@ -31,7 +31,7 @@ egui-remixicon = { path = "third_party/egui-remixicon" }
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.100.1"
 authors = ["Per Jonsson"]
 license = "MIT"
 repository = "https://github.com/pertyjons/pertylizer"

@@ -103,7 +103,7 @@ Pertylizer Studio lives in `experiments/pertylizer-studio` as a separate Cargo
 workspace and binary. The root workspace excludes it. It uses the sibling
 pert-ui checkout; no existing application or V2 source was changed for it.
 
-Run from this directory with `cargo run --locked` (Rust 1.100.0). The user explicitly
+Run from this directory with `cargo run --locked` (Rust 1.100.1). The user explicitly
 accepted keeping pert-ui's `cpu` feature for headless captures; ordinary native
 execution still uses GPU rendering.
 

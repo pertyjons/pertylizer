@@ -2,7 +2,7 @@
 name = "sample_map_editor_probe"
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.100.1"
 publish = false
 
 # Non-shipping native widget witness, separate from serialization's no-GUI probe.
