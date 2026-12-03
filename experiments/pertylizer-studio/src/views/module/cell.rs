@@ -1,5 +1,5 @@
 //! A dial or stepper with its caption and readout, one grid cell wide.
-use pert_ui::{IntoElement, component::*};
+use pert_ui::{ColumnMinimum, IntoElement, component::*};
 
 /// The modulation marks beside a dial.
 #[derive(Clone, Copy, Default)]
@@ -13,23 +13,20 @@ pub(super) const READOUT: f32 = 18.0;
 const GAP: f32 = 2.0;
 
 /// Room beside the dial for a caption or readout wider than it.
-const SIDES: f32 = 46.0;
-/// Space between the columns, and the rows, of a card's grids.
-pub(super) const GRID_GAP: f32 = 4.0;
+const SIDES: u16 = 46;
+/// Space between the rows of a card's grids. Columns touch: each cell already
+/// holds the room its caption and readout need.
+pub(super) const ROW_GAP: u16 = 4;
 
 /// The width every cell has, whatever its caption and unit.
 pub(super) fn width(cx: &MeasureContext<'_>) -> f32 {
-    cx.metric(MetricRole::KnobDiameter) + SIDES
+    cx.metric(MetricRole::KnobDiameter) + f32::from(SIDES)
 }
 
-/// The same width for a grid built now. Studio keeps one density, and a cell
-/// that measures wider widens its column.
-pub(super) fn minimum(ui: &pert_ui::Runtime) -> Result<Length, RuntimeError> {
-    let theme = ui.theme();
-    let metrics = theme.metrics(theme.density()?)?;
-    Ok(Length::new(
-        metrics.metric(MetricRole::KnobDiameter) + SIDES,
-    )?)
+/// The same width as a grid's column minimum, resolved at every layout so it
+/// follows the theme's density. A cell that measures wider widens its column.
+pub(super) fn minimum() -> ColumnMinimum {
+    ColumnMinimum::metric_plus(MetricRole::KnobDiameter, Length::from(SIDES))
 }
 
 pub(super) struct NumberCell {

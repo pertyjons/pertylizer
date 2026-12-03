@@ -14,7 +14,7 @@ use crate::{
     views::outline::{Outline, OutlineContent, PortLinks},
 };
 use pert_ui::{
-    ArcOrigin, Collapsible, Dynamic, Grid, Knob, TextSource, Toggle, Tooltip, Track,
+    ArcOrigin, Collapsible, ColumnMinimum, Dynamic, Grid, Knob, TextSource, Toggle, Tooltip, Track,
     parameter::Parameter, prelude::*,
 };
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
@@ -332,7 +332,7 @@ fn group_content(
     parts: &[Part],
     section: &Section,
     columns: usize,
-    cell: Length,
+    cell: ColumnMinimum,
     links: Option<&Links>,
     shown: &Shown<'_>,
 ) -> Result<Vec<Element>, Error> {
@@ -372,7 +372,8 @@ fn group_content(
                 .map(|element| element.with_column_span(span));
             content.push(
                 Grid::equal(count, cell, cells)?
-                    .gap(Length::new(super::cell::GRID_GAP)?)
+                    .row_gap(super::cell::ROW_GAP)
+                    .column_gap(0)
                     .key(key),
             );
         }
@@ -424,7 +425,7 @@ fn sections(
     prefix: &str,
     hidden: &[fn(&str) -> bool],
     mut editors: Vec<(usize, Element)>,
-    cell: Length,
+    cell: ColumnMinimum,
 ) -> Result<Vec<Element>, Error> {
     let mut shown = Vec::new();
     for (index, section) in plan.sections.iter().enumerate() {
@@ -600,7 +601,7 @@ pub(in crate::views) fn panel(
             &prefix,
             &hidden,
             editors,
-            super::cell::minimum(ui)?,
+            super::cell::minimum(),
         )?);
         // An LFO keeps both its rate and its division. Sync says which applies.
         if matches!(node.definition, NodeDefinition::Lfo(_))

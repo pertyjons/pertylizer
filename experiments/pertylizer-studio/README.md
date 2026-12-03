@@ -7,7 +7,7 @@ navigation, patch layout and retained views in separate native windows.
 ## Run
 
 For the locked build, place a `pert-ui` checkout beside `pertylizer` at commit
-`459e6b6` (0.3.131) from
+`fd2b4aa` (0.3.135) from
 [pertyjons/pert-ui](https://github.com/pertyjons/pert-ui). From this directory:
 
 ```bash

@@ -8,7 +8,9 @@ use crate::{
     document::Error,
     song::{Song, follow_node},
 };
-use pert_ui::{Element, KeyCode, Runtime, SemanticValue, Viewport, prelude::*, testing::*};
+use pert_ui::{
+    Density, Element, KeyCode, Runtime, SemanticValue, Viewport, prelude::*, testing::*,
+};
 use serde_json::{Value, json};
 use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 use synth_engine_v2::validate::PortDirection;
@@ -644,12 +646,103 @@ fn cards_line_up_and_contain_their_controls() -> Result<(), Error> {
         narrowest.extend(widths);
     }
     // Every card's cells are the theme's cell width, or wider.
-    let cell = super::cell::minimum(&Runtime::new())?.get().round() as i32;
+    let ui = Runtime::new();
+    let theme = ui.theme();
+    let diameter = theme
+        .metrics(theme.density()?)?
+        .metric(MetricRole::KnobDiameter);
+    let cell = (diameter + 46.0).round() as i32;
     assert!(
         narrowest.iter().all(|width| *width >= cell),
         "{narrowest:?}"
     );
     assert!(narrowest.contains(&cell), "{narrowest:?}");
+    Ok(())
+}
+
+/// Every grid of a card keeps the card's columns one cell wide, whether or not
+/// it shows a dial, and the floor follows a density change without a rebuild.
+#[test]
+fn every_grid_keeps_dial_wide_columns_through_a_density_change() -> Result<(), Error> {
+    fn grids(ui: &Runtime, id: &WidgetId, found: &mut Vec<(String, f32)>) -> Result<(), Error> {
+        for child in ui.children(id)? {
+            let key = ui.key(&child)?;
+            if ["choices", "numbers", "switches"].contains(&key) {
+                // A grid in a closed section is hidden and has no bounds.
+                if let Some(bounds) = ui.bounds(&child)? {
+                    found.push((key.to_owned(), bounds.width()));
+                }
+            } else {
+                grids(ui, &child, found)?;
+            }
+        }
+        Ok(())
+    }
+    let cell = |ui: &Runtime| -> Result<f32, Error> {
+        let theme = ui.theme();
+        Ok(theme
+            .metrics(theme.density()?)?
+            .metric(MetricRole::KnobDiameter)
+            + 46.0)
+    };
+    let mut dial_free = Vec::new();
+    for (variant, configuration) in cases() {
+        if variant == "sampler" {
+            continue;
+        }
+        let (song, node) = document(variant, &configuration)?;
+        let plan = plan::plan(&field::read(ParameterOwner::Native(&node.definition))?);
+        let columns = plan.columns;
+        let has_grid = plan.sections.iter().any(|section| {
+            !(section.choices.is_empty()
+                && section.numbers.is_empty()
+                && section.switches.is_empty())
+        });
+        let Mounted {
+            mut ui,
+            root,
+            _live,
+        } = mount(&song, &node)?;
+        let content = ui.find_descendant(&root, "content")?.ok_or("content")?;
+        // Per density: the floor and the narrowest grid observed.
+        let mut seen = Vec::new();
+        let mut dials = false;
+        for density in [Density::Standard, Density::Comfortable, Density::Compact] {
+            ui.theme().set_density(density)?;
+            Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+            let floor = columns as f32 * cell(&ui)?;
+            let mut found = Vec::new();
+            grids(&ui, &content, &mut found)?;
+            // A closed section takes no width, so the floor must come from a
+            // grid that stays visible.
+            assert!(!found.is_empty() || !has_grid, "{variant} shows no grid");
+            let Some(narrowest) = found.iter().map(|(_, width)| *width).reduce(f32::min) else {
+                break;
+            };
+            assert!(
+                narrowest >= floor - 0.01,
+                "{variant} {density:?} {narrowest} < {floor}"
+            );
+            dials |= found.iter().any(|(key, _)| key == "numbers");
+            seen.push((floor, narrowest));
+        }
+        // A card at its floor follows the density both ways, observed. A card
+        // that other content widens may stay wider than its floor.
+        if seen.len() == 3 && (seen[0].1 - seen[0].0).abs() < 0.5 {
+            assert!(
+                seen[1].0 > seen[0].0 && seen[2].0 < seen[0].0,
+                "{variant} {seen:?}"
+            );
+            for (floor, narrowest) in &seen {
+                assert!((narrowest - floor).abs() < 0.5, "{variant} {seen:?}");
+            }
+            if !dials {
+                dial_free.push(variant);
+            }
+        }
+    }
+    // Cards that show no dial hold the floor by themselves.
+    assert!(dial_free.contains(&"mod_matrix"), "{dial_free:?}");
     Ok(())
 }
 

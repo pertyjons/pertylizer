@@ -278,8 +278,7 @@ pub(super) fn points(points: &[Point]) -> String {
         .join(" ")
 }
 
-/// How wide an editor is: the card's columns.
+/// How wide an editor is: the card's columns, which touch.
 pub(super) fn width(cx: &MeasureContext<'_>, columns: usize) -> f32 {
-    let columns = columns.max(2) as f32;
-    cell::width(cx) * columns + cell::GRID_GAP * (columns - 1.0)
+    cell::width(cx) * columns.max(2) as f32
 }
