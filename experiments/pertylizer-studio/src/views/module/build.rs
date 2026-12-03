@@ -6,6 +6,7 @@ use super::{
     field::{self, Field, Readout},
     number::{NumberValue, Place},
     plan::{self, Plan, Section},
+    progressive::{LogScale, ProgressiveKnob},
 };
 use crate::{
     document::{Error, app_error},
@@ -87,6 +88,8 @@ struct Part {
     hint: String,
     readout: Readout,
     control: Control,
+    /// The fixed scale of a progressive dial.
+    scale: Option<LogScale>,
     /// A whole number whose declared travel is short enough for a dial. Read
     /// from the register, not the bound value, so a typed value outside the
     /// travel does not change the control when the document is reopened.
@@ -99,7 +102,12 @@ impl Part {
             field.kind,
             field::Kind::Step { minimum, maximum } if maximum - minimum < DIALLED_VALUES
         );
+        let scale = match &field.kind {
+            field::Kind::Dial(travel) => travel.scale,
+            _ => None,
+        };
         Ok(Self {
+            scale,
             dialled,
             control: control(ui, &target, &field, live)?,
             name: field.key().to_owned(),
@@ -139,15 +147,22 @@ impl Part {
                 let centered = bound.parameter.spec().is_ok_and(|spec| {
                     spec.minimum() < 0.0 && spec.maximum() > 0.0 && spec.default_value() == 0.0
                 });
-                let knob = Knob::new(bound.parameter.clone()).arc_origin(if centered {
-                    ArcOrigin::Default
-                } else {
-                    ArcOrigin::Minimum
-                });
+                let knob = match self.scale {
+                    Some(scale) => {
+                        Element::new("knob", ProgressiveKnob::new(bound.parameter.clone(), scale))
+                    }
+                    None => Knob::new(bound.parameter.clone())
+                        .arc_origin(if centered {
+                            ArcOrigin::Default
+                        } else {
+                            ArcOrigin::Minimum
+                        })
+                        .key("knob"),
+                };
                 self.number(Place::Cell).map(|value| {
                     NumberCell::new(
                         &self.caption,
-                        Some(knob.key("knob")),
+                        Some(knob),
                         value,
                         links.map(PortLinks::element),
                         marks(links),

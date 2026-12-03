@@ -10,6 +10,7 @@ mod editor;
 mod field;
 mod number;
 mod plan;
+mod progressive;
 #[cfg(test)]
 mod tests;
 

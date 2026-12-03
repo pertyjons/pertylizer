@@ -279,6 +279,11 @@ pub(super) fn dial_spec(
     reset: f32,
 ) -> Result<ParameterSpec<f32>, Error> {
     let minimum = travel.minimum.min(initial).min(reset);
+    // A progressive dial keeps its scale and holds a typed value beyond it,
+    // so the field holds every finite value above its minimum.
+    if travel.scale.is_some() {
+        return Ok(ParameterSpec::new(label, minimum, f32::MAX, reset)?);
+    }
     let maximum = travel.maximum.max(initial).max(reset);
     let mapping = match travel.curve {
         Curve::Logarithmic if minimum > 0. => ParameterMapping::Logarithmic,

@@ -50,8 +50,16 @@ endpoint receives requests through a `Runtime::mailbox`, so a request wakes the
 application, even with every window hidden, and an idle endpoint schedules no
 wake.
 
-Open with pert-ui: LFO Rate's dial scale. pert-ui declined a per-knob range and
-offers a custom dial or a general knee mapping; Studio has not chosen.
+LFO Rate has Studio's own progressive dial (`views/module/progressive.rs`), the
+custom component pert-ui suggested instead of a per-knob range. It drives the
+field's parameter directly over a fixed logarithmic scale from 0.01 Hz to 1 kHz.
+Its face follows the Orbit study in pert-ui's knob lab, with a track that widens
+along the turn and turns to the warning colour from 20 Hz, where modulation is
+heard as sidebands. A typed rate outside the scale keeps its value; the pointer
+rests at the nearer end with a dot beyond it. The `PROGRESSIVE` list in
+`field.rs` names each field with its scale and warm value; other open-ended dials
+(envelope and MSEG times, glide, delay) could join it. The native format still
+accepts every finite rate; a hard upper limit would be a format change.
 
 Next, when asked: graphical Mod Matrix and Script editors.
 

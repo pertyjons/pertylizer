@@ -1778,3 +1778,100 @@ fn a_card_tooltip_is_short_and_the_tree_keeps_the_detail() -> Result<(), Error> 
     );
     Ok(())
 }
+
+/// LFO Rate's progressive dial keeps one scale. A typed rate keeps its place
+/// on it, touching the dial keeps that rate, and the same drag from 1 Hz moves
+/// the rate by the same amount before and after it.
+#[test]
+fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
+    let mut configuration = configuration("lfo")?;
+    configuration["rate"] = json!(1.0);
+    let (song, node) = document("lfo", &configuration)?;
+    let mut mounted = mount(&song, &node)?;
+    let knob = mounted.part("content", "rate", "knob")?;
+    let bounds = mounted.ui.bounds(&knob)?.ok_or("knob bounds")?;
+    let centre = pert_ui::Point::new(
+        bounds.x() + bounds.width() / 2.0,
+        bounds.y() + bounds.height() / 2.0,
+    )?;
+    let rate = |song: &Rc<RefCell<Song>>| -> Result<f64, Error> {
+        read_back(song, &node, "/rate")?
+            .as_f64()
+            .ok_or_else(|| "rate".into())
+    };
+    // Twelve points upward from below the centre, then release. Starting away
+    // from the centre keeps a drag right after a click from being its second
+    // click, which would restore the default.
+    let drag = |mounted: &mut Mounted| -> Result<(), Error> {
+        let from = pert_ui::Point::new(centre.x(), centre.y() + 8.0)?;
+        let up = pert_ui::Point::new(centre.x(), centre.y() - 4.0)?;
+        pointer(
+            &mut mounted.ui,
+            from,
+            PointerKind::Press(PointerButton::Primary),
+        )?;
+        pointer(&mut mounted.ui, up, PointerKind::Move)?;
+        pointer(
+            &mut mounted.ui,
+            up,
+            PointerKind::Release(PointerButton::Primary),
+        )?;
+        Ok(())
+    };
+    // The progressive dial is the only one on the card to report its position.
+    let position = |mounted: &mut Mounted| -> Result<f64, Error> {
+        mounted
+            .ui
+            .inspect()
+            .components
+            .into_iter()
+            .filter(|component| component.key == "knob")
+            .find_map(
+                |component| match component.details.properties.get("position") {
+                    Some(InspectValue::Number(position)) => Some(*position),
+                    _ => None,
+                },
+            )
+            .ok_or_else(|| "knob position".into())
+    };
+
+    assert_eq!(rate(&song)?, 1.0);
+    let start = position(&mut mounted)?;
+    drag(&mut mounted)?;
+    let before = rate(&song)? - 1.0;
+    assert!(before > 0.0);
+
+    mounted.enter("content", "rate", "128")?;
+    assert_eq!(rate(&song)?, 128.0);
+    // 128 Hz lies in the top decade of 0.01 Hz to 1 kHz.
+    let typed = position(&mut mounted)?;
+    assert!(typed > 0.8 && typed < 1.0, "{typed}");
+    // A press and release without movement keeps the typed rate.
+    pointer(
+        &mut mounted.ui,
+        centre,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(
+        &mut mounted.ui,
+        centre,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(rate(&song)?, 128.0);
+    // The first deliberate drag from 128 Hz moves on from its place.
+    drag(&mut mounted)?;
+    assert!(rate(&song)? > 128.0);
+
+    mounted.enter("content", "rate", "1")?;
+    assert_eq!(position(&mut mounted)?, start);
+    drag(&mut mounted)?;
+    let after = rate(&song)? - 1.0;
+    assert!((after - before).abs() < 1e-6, "{before} {after}");
+    // Backspace restores the exact default.
+    mounted.ui.focus(&knob)?;
+    Driver::new(&mut mounted.ui)
+        .key(KeyCode::Backspace)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(rate(&song)?, 1.0);
+    Ok(())
+}

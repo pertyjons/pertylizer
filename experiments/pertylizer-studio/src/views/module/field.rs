@@ -1,5 +1,6 @@
 //! A node's fields as an editor sees them: the register's limits, units and
 //! choices, with the authored presentation where one exists.
+use super::progressive::LogScale;
 use crate::document::Error;
 use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::Value;
@@ -16,7 +17,16 @@ pub(super) struct Travel {
     pub minimum: f32,
     pub maximum: f32,
     pub curve: Curve,
+    /// A progressive dial's fixed logarithmic scale, which a typed value
+    /// never widens. See `progressive`.
+    pub scale: Option<LogScale>,
 }
+
+/// Fields with a progressive dial: the lowest and highest value of its scale,
+/// and the value from which it is drawn warm, in native units. The native
+/// range must hold the whole scale. LFO Rate turns warm at 20 Hz, where its
+/// modulation stops being heard as movement and is heard as sidebands.
+const PROGRESSIVE: &[(&str, &str, f32, f32, f32)] = &[("lfo", "/rate", 0.01, 1000.0, 20.0)];
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Curve {
     Linear,
@@ -214,8 +224,18 @@ impl Readout {
 fn travel(domain: &ParameterDomain) -> Option<Travel> {
     let minimum = domain.to_native(domain.minimum? as f64) as f32;
     let maximum = domain.to_native(domain.maximum? as f64) as f32;
+    let scale = PROGRESSIVE
+        .iter()
+        .find(|(variant, path, ..)| (*variant, *path) == (domain.variant, domain.path))
+        .filter(|(.., low, high, _)| {
+            domain.native_bounds.is_some_and(|bounds| {
+                bounds.minimum <= f64::from(*low) && bounds.maximum >= f64::from(*high)
+            })
+        })
+        .and_then(|(.., low, high, warm)| LogScale::new(*low, *high, *warm));
     Some(Travel {
         minimum,
+        scale,
         maximum: if domain.upper_exclusive {
             maximum.next_down()
         } else {
@@ -480,6 +500,7 @@ fn script(owner: ParameterOwner<'_>) -> Result<Vec<Field>, Error> {
                 // no dial can travel.
                 kind: if minimum < maximum {
                     Kind::Dial(Travel {
+                        scale: None,
                         minimum,
                         maximum,
                         curve: Curve::Linear,

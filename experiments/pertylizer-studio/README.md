@@ -142,7 +142,13 @@ Open an instrument and choose **Add module**. Search for “modulation” to see
 the LFO description and create one. Its card and **Parameters** tree share the
 same project values. Click a numeric readout to type a value, press Enter to
 apply it, or Escape to cancel. Rate starts at 1 Hz. Try 0, 0.125 and 128 Hz.
-Typing outside the initial dial travel extends that dial for the current view.
+LFO Rate has a progressive dial: each decade from 0.01 Hz to 1 kHz takes an
+equal share of its turn, its track widens along the turn, and from 20 Hz, where
+modulation is heard as sidebands, it is drawn in the warning colour. Its
+scale never changes, so the same drag moves the rate by the same amount before
+and after typing 128 Hz. A typed rate outside the scale keeps its value, and a
+dot beyond the nearer end shows it. On other dials, typing outside the initial travel extends that
+dial for the current view.
 Double-click a Filter or LFO knob, or focus it and press Backspace, to restore
 its exact creation-preset value. The register holds a default for every field except
 the Sampler's map, so this works on all modules. **Reset parameter** lists the
