@@ -600,6 +600,39 @@ changed before it is retired.
   with atomic activation; bounding only one `Vec` would leave the wider RT
   violation intact.
 
+### Rust 1.100 adoption
+
+The workspace requires Rust 1.100.1 since `a77b6e30`. These are candidates from
+the 1.99 and 1.100 release notes, not commitments; each is a separate small change.
+
+- [ ] **Replace `strip_prefix(..).unwrap_or(..)` with `str::trim_prefix` / `trim_suffix`.**
+  12 sites match the shape. Convert only those whose fallback is the original
+  string; a different fallback is not the same operation.
+- [ ] **Replace `x = !x` with `bool::toggle()`.** 18 sites across `crates`,
+  `visualizer` and `experiments` (`ast-grep --pattern '$X = !$X'`). Purely
+  cosmetic; do it alongside other edits to those files rather than as a sweep.
+- [ ] **Evaluate `core::mem::DropGuard` for the hand-written guards.**
+  `DenormalGuard`, `TimingGuard`, `ProcessorGuard`, the two `AllocationGuard`s
+  and `SharedSongWriteGuard` implement `Drop` themselves. Replace only a guard
+  whose whole job is "run this on scope exit"; a guard with its own API or
+  `Deref` (such as `SharedSongWriteGuard`) stays.
+- [ ] **Consider a Cargo dependency cooldown (minimum publish age).** It keeps
+  newly published crate versions out of resolution for a set period, which limits
+  exposure to a hijacked release. Check the exact configuration key and how it
+  interacts with `cargo update` and CI before enabling; it is a build
+  configuration change and takes the complete gate.
+- [ ] **Decide whether `cargo::unused_dependencies` should fail the build.**
+  The lint already warns by default on Rust 1.100.1, so the workspace is checked
+  today. Making it an error would mean `unused_dependencies = "deny"` under
+  `[workspace.lints.cargo]` (members already inherit `[workspace.lints]`); a
+  virtual workspace cannot take `[lints.cargo]`. Cargo does not check
+  `[dev-dependencies]` even with `--all-targets`, so those stay unchecked either
+  way. Build configuration change, complete gate.
+- [ ] **Custom allocators (`Allocator` API) for real-time arenas — design only.**
+  Could let prepared audio-thread storage use a bounded arena with ordinary
+  collection types. Large design touching the real-time boundary; only pursue
+  together with the `LIMIT-0075` and deferred-drop items above.
+
 ### Trigger-based hardening (do when the symptom appears)
 
 #### Real-time safety: replace HashMap usage on the audio thread
