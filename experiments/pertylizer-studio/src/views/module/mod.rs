@@ -11,9 +11,11 @@ mod field;
 mod number;
 mod plan;
 mod progressive;
+mod routes;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use binding::{FieldSync, Follow, Live};
 pub(super) use build::{Links, panel};
 pub(crate) use build::{project_parameters, resettable};
+pub(crate) use routes::{Scope, ShowRoute};

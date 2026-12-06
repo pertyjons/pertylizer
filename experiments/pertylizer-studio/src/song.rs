@@ -503,6 +503,37 @@ impl Song {
             .ok_or("Choose ports in the instrument voice patch")?;
         check_cable(graph, cable)
     }
+    /// The route a cable proposal stands for in its instrument's voice patch.
+    pub fn route_plan(
+        &self,
+        cable: &GraphConnection,
+    ) -> Result<crate::matrix::RoutePlan, crate::matrix::NoRoute> {
+        let snapshot = self.core.snapshot();
+        let graph = snapshot
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .map(|i| &i.patch.graph)
+            .find(|g| g.id == cable.graph)
+            .ok_or(crate::matrix::NoRoute::Ineligible)?;
+        crate::matrix::plan(graph, cable)
+    }
+
+    /// What releasing a cable proposal would do, or why it would do nothing.
+    /// A cable the patch does not take may still be a matrix route.
+    pub fn cable_hint(&self, cable: &GraphConnection) -> Result<&'static str, &'static str> {
+        use crate::matrix::NoRoute;
+        match self.check_connection(cable) {
+            Ok(()) => Ok("Release to connect"),
+            Err(reason) => match self.route_plan(cable) {
+                Ok(_) => Ok("Release to add a Mod matrix route"),
+                Err(NoRoute::Refused(why)) => Err(why),
+                Err(NoRoute::Ineligible) => Err(reason),
+            },
+        }
+    }
+
     pub fn connect(&mut self, cable: GraphConnection) -> Result<(), Error> {
         self.check_connection(&cable)?;
         let initial = self.core.snapshot();

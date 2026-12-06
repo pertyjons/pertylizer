@@ -1,5 +1,6 @@
 mod app;
 mod document;
+mod matrix;
 mod mcp;
 #[cfg(test)]
 mod script_tests;

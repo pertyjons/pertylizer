@@ -196,6 +196,8 @@ impl<'de> Deserialize<'de> for Pan {
 #[must_use]
 pub struct BipolarAmount(synth_core::BipolarValue);
 impl BipolarAmount {
+    /// No modulation.
+    pub const ZERO: Self = Self(synth_core::BipolarValue::CENTER);
     pub const fn as_bipolar(self) -> synth_core::BipolarValue {
         self.0
     }

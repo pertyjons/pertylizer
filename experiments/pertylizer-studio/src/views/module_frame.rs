@@ -86,6 +86,9 @@ pub(crate) struct ModuleFrame {
     ports: Vec<Port>,
     keys: Vec<(String, Port)>,
     connected: Vec<Port>,
+    /// The keys of the outputs Mod Matrix routes read, and their last value.
+    routed: Option<ReadSignal<Vec<String>>>,
+    routed_now: Vec<String>,
     children: Vec<Element>,
     /// The input and output rail widths of the last arrangement.
     rails: Cell<(f32, f32)>,
@@ -201,6 +204,8 @@ impl ModuleFrame {
                 .filter(|socket| socket.connected)
                 .map(|socket| socket.port)
                 .collect(),
+            routed: None,
+            routed_now: Vec::new(),
             ports: sockets.iter().map(|socket| socket.port).collect(),
             keys: sockets
                 .iter()
@@ -211,12 +216,35 @@ impl ModuleFrame {
     }
 }
 
+impl ModuleFrame {
+    /// Marks the outputs whose socket keys the signal lists as read by a Mod
+    /// Matrix route.
+    pub(crate) fn routed(mut self, keys: ReadSignal<Vec<String>>) -> Self {
+        self.routed = Some(keys);
+        self
+    }
+}
+
 impl Component for ModuleFrame {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }
 
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    fn inspect(&self) -> ComponentDetails {
+        ComponentDetails {
+            properties: [(
+                "routed_outputs".to_owned(),
+                InspectValue::Text(self.routed_now.join(" ")),
+            )]
+            .into_iter()
+            .collect(),
+            ..ComponentDetails::default()
+        }
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if let Some(routed) = &self.routed {
+            self.routed_now = cx.read_paint(routed)?;
+        }
         Ok(())
     }
 
@@ -431,6 +459,16 @@ impl Component for ModuleFrame {
                 Shape::rounded(Length::new(r)?),
                 ShapeStyle::fill(fill).with_border(Length::new(1.75)?, color),
             )?;
+            // A matrix route reads the output: a square at its center, in
+            // the colour the fill leaves free.
+            let key = self.keys.iter().find(|(_, p)| p == port).map(|(k, _)| k);
+            if key.is_some_and(|key| self.routed_now.contains(key)) {
+                let mark = if fill == color { surface } else { color };
+                painter.fill_rect(
+                    Rect::new(center.x() - 2.5, center.y() - 2.5, 5.0, 5.0)?,
+                    mark,
+                );
+            }
         }
         Ok(())
     }

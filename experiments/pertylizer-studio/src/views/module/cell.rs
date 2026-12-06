@@ -32,6 +32,9 @@ pub(super) fn minimum() -> ColumnMinimum {
 pub(super) struct NumberCell {
     children: Vec<Element>,
     marks: Marks,
+    /// The fields Mod Matrix routes target on this card, and this cell's.
+    routed: Option<(pert_ui::ReadSignal<Vec<String>>, String)>,
+    matrix: bool,
     has_dial: bool,
     badge: bool,
 }
@@ -58,9 +61,17 @@ impl NumberCell {
                 .chain(badge)
                 .collect(),
             marks,
+            routed: None,
+            matrix: false,
             has_dial,
             badge: has_badge,
         }
+    }
+
+    /// Marks the cell while the signal lists its field as a route's target.
+    pub fn routed(mut self, fields: Option<pert_ui::ReadSignal<Vec<String>>>, key: &str) -> Self {
+        self.routed = fields.map(|fields| (fields, key.to_owned()));
+        self
     }
 }
 
@@ -68,7 +79,27 @@ impl Component for NumberCell {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    fn inspect(&self) -> ComponentDetails {
+        let marks = [
+            (self.marks.lfo, "lfo"),
+            (self.marks.envelope, "envelope"),
+            (self.matrix, "matrix"),
+        ]
+        .into_iter()
+        .filter_map(|(shown, name)| shown.then_some(name))
+        .collect::<Vec<_>>()
+        .join(" ");
+        ComponentDetails {
+            properties: [("marks".to_owned(), InspectValue::Text(marks))]
+                .into_iter()
+                .collect(),
+            ..ComponentDetails::default()
+        }
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if let Some((fields, key)) = &self.routed {
+            self.matrix = cx.read_paint(fields)?.contains(key);
+        }
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
@@ -132,6 +163,13 @@ impl Component for NumberCell {
                     StrokeStyle::new(Length::new(1.08)?).with_cap(pert_ui::LineCap::Round),
                     color,
                 )?;
+            }
+        }
+        // A two-by-two grid of cells under the LFO mark.
+        if self.matrix {
+            let color = p.color(ColorRole::Secondary);
+            for (dx, dy) in [(0., 0.), (3.5, 0.), (0., 3.5), (3.5, 3.5)] {
+                p.fill_rect(Rect::new(2.0 + dx, y + 10.0 + dy, 2.5, 2.5)?, color);
             }
         }
         Ok(())

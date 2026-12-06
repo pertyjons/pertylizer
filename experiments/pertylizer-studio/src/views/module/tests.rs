@@ -78,7 +78,15 @@ fn mount(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted, Error> {
     let mut live = Live::default();
     let ModulePanel {
         content, fields, ..
-    } = panel(&mut ui, song, node, "Module", Links::default(), &mut live)?;
+    } = panel(
+        &mut ui,
+        song,
+        node,
+        "Module",
+        Links::default(),
+        None,
+        &mut live,
+    )?;
     let rows = fields
         .iter()
         .map(|(key, entry)| Container::new(entry.element()).key(key.replace('/', "-")));
@@ -1103,7 +1111,15 @@ fn contact_sheet() -> Result<(), Error> {
         }
         let mut live = Live::default();
         let module = synth_project_v2::authoring::presentation::module(variant);
-        let shown = panel(&mut ui, &song, &node, variant, Links::default(), &mut live)?;
+        let shown = panel(
+            &mut ui,
+            &song,
+            &node,
+            variant,
+            Links::default(),
+            None,
+            &mut live,
+        )?;
         let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
         let frame = crate::views::module_frame::ModuleFrame::new(
             &ui,
@@ -1767,7 +1783,15 @@ fn tooltip_sheet() -> Result<(), Error> {
             ui.set_viewport(Viewport::new(900., 900., 1.)?)?;
             let mut live = Live::default();
             let module = synth_project_v2::authoring::presentation::module(variant);
-            let shown = panel(&mut ui, &song, &node, variant, Links::default(), &mut live)?;
+            let shown = panel(
+                &mut ui,
+                &song,
+                &node,
+                variant,
+                Links::default(),
+                None,
+                &mut live,
+            )?;
             let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
             let frame = crate::views::module_frame::ModuleFrame::new(
                 &ui,
@@ -1966,5 +1990,479 @@ fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
         .key(KeyCode::Backspace)
         .map_err(|e| e.to_string())?;
     assert_eq!(rate(&song)?, 1.0);
+    Ok(())
+}
+
+/// The fixture's voice with an LFO and an empty matrix beside it.
+fn matrix_document() -> Result<(Rc<RefCell<Song>>, GraphNode), Error> {
+    let mut project = Song::fixture()?;
+    let graph = &mut project["instruments"][0]["patch"]["graph"];
+    let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
+    nodes
+        .push(json!({"id": "60", "description": "", "definition": {"lfo": configuration("lfo")?}}));
+    nodes.push(
+        json!({"id": "61", "description": "", "definition": {"mod_matrix": {
+            "grid_size": "Grid2x2",
+            "slots": (0..16).map(|position| json!({"position": position, "source": null,
+                "destination": null, "amount": 0, "enabled": true, "script": null}))
+                .collect::<Vec<_>>()
+        }}}),
+    );
+    project["allocation"]["high_water"] = json!("100");
+    let candidate: ProjectCandidate = serde_json::from_str(&project.to_string())?;
+    let song = Song::of(candidate)?;
+    let node = song.core.snapshot().document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+        .ok_or("matrix")?
+        .clone();
+    Ok((Rc::new(RefCell::new(song)), node))
+}
+
+/// Mounts a matrix's card within its graph, as the instrument canvas does.
+fn mount_in_graph(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted, Error> {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(1000., 4000., 1.)?)?;
+    let mut live = Live::default();
+    let graph = song.borrow().core.snapshot().document().data().instruments[0]
+        .patch
+        .graph
+        .clone();
+    let names = crate::views::patch::PatchNames::new(&graph.nodes)?;
+    let scope = super::Scope {
+        graph: &graph,
+        names: &names,
+        show: None,
+    };
+    let ModulePanel {
+        content, fields, ..
+    } = panel(
+        &mut ui,
+        song,
+        node,
+        "Mod matrix 1",
+        Links::default(),
+        Some(&scope),
+        &mut live,
+    )?;
+    let rows = fields
+        .iter()
+        .map(|(key, entry)| Container::new(entry.element()).key(key.replace('/', "-")));
+    let root = ui.mount_tree(
+        Row::new([content, Column::new(rows.collect::<Vec<_>>()).key("tree")]).key("root"),
+    )?;
+    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    Ok(Mounted {
+        ui,
+        root,
+        _live: live,
+    })
+}
+
+impl Mounted {
+    /// The routes the card shows, by slot.
+    fn routes(&self) -> Vec<usize> {
+        // A view stays and hides its content: the route's frame says.
+        let shown = |slot: usize| -> Option<bool> {
+            let route = self
+                .ui
+                .find_descendant(&self.root, &format!("route-{slot}"))
+                .ok()??;
+            let frame = self.ui.find_descendant(&route, "frame").ok()??;
+            let id = self.ui.inspection_id(&frame).ok()?;
+            let found = self.ui.query(&pert_ui::InspectionQuery::components(
+                pert_ui::Selector::id(id),
+            ));
+            found.components.first().map(|c| c.visible)
+        };
+        (0..16).filter(|slot| shown(*slot) == Some(true)).collect()
+    }
+    /// The text of a label inside a route.
+    fn route_text(&mut self, slot: usize, part: &str) -> Result<String, Error> {
+        let route = self
+            .ui
+            .find_descendant(&self.root, &format!("route-{slot}"))?
+            .ok_or("route")?;
+        let part = self.ui.find_descendant(&route, part)?.ok_or("part")?;
+        let text = self.ui.find_descendant(&part, "text")?.ok_or("text")?;
+        Ok(Driver::new(&mut self.ui)
+            .semantics(&text)
+            .map_err(|e| e.to_string())?
+            .name
+            .unwrap_or_default())
+    }
+}
+
+fn route_write(
+    song: &Rc<RefCell<Song>>,
+    node: &GraphNode,
+    fields: &[(&str, &str)],
+) -> Result<(), Error> {
+    let expected = song.borrow().core.snapshot().revision().expected();
+    let fields: Vec<_> = fields
+        .iter()
+        .map(|(path, token)| ((*path).to_owned(), (*token).to_owned()))
+        .collect();
+    song.borrow_mut()
+        .write_fields_json(expected, node.id, &fields)?;
+    follow_node(song, node.id)
+}
+
+/// A slot reads any output of its graph or a voice macro and modulates any
+/// continuous field of another node there; the owned-patch path plays only
+/// a cable-free LFO into a filter's cutoff or an oscillator's pitch.
+#[test]
+fn a_matrix_offers_its_graphs_outputs_and_continuous_fields() -> Result<(), Error> {
+    let (song, node) = matrix_document()?;
+    let mounted = mount_in_graph(&song, &node)?;
+    let snapshot = song.borrow().core.snapshot();
+    let graph = &snapshot.document().data().instruments[0].patch.graph;
+    let names = crate::views::patch::PatchNames::new(&graph.nodes)?;
+    let scope = super::Scope {
+        graph,
+        names: &names,
+        show: None,
+    };
+    let mut fields = fields("mod_matrix", &configuration("mod_matrix")?)?;
+    super::routes::Choices::new(&scope, node.id)?.apply(&mut fields, &scope);
+    let options = |key: &str| -> Result<Vec<String>, Error> {
+        match &fields.iter().find(|f| f.key() == key).ok_or("field")?.kind {
+            Kind::Choice { options, .. } => Ok(options.iter().map(|o| o.label.clone()).collect()),
+            _ => Err("not a choice".into()),
+        }
+    };
+    let sources = options("slots/0/source")?;
+    for wanted in [
+        "None",
+        "Velocity",
+        "Mod wheel",
+        "LFO 1 · Out",
+        "Envelope 1 · Out",
+    ] {
+        assert!(sources.iter().any(|s| s == wanted), "{wanted}: {sources:?}");
+    }
+    assert!(!sources.iter().any(|s| s.starts_with("Mod matrix")));
+    let destinations = options("slots/0/destination")?;
+    for wanted in [
+        "Filter 1 · Cutoff",
+        "Oscillator 1 · Pitch",
+        "Oscillator 1 · Detune",
+        "LFO 1 · Modulation rate",
+    ] {
+        assert!(
+            destinations.iter().any(|s| s == wanted),
+            "{wanted}: {destinations:?}"
+        );
+    }
+    // Choices, switches and nested fields are not modulation targets.
+    for absent in ["Filter 1 · Mode", "Oscillator 1 · Waveform"] {
+        assert!(!destinations.iter().any(|s| s == absent), "{absent}");
+    }
+    drop(mounted);
+    Ok(())
+}
+
+/// A route's From menu lists None, then a submenu for the macros and one per
+/// module of the graph, each naming its own rows. Choosing a row writes the
+/// field, and the trigger and the row's mark follow the document.
+#[test]
+fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
+    let (song, node) = matrix_document()?;
+    let mut mounted = mount_in_graph(&song, &node)?;
+    let route = mounted
+        .ui
+        .find_descendant(&mounted.root, "route-0")?
+        .ok_or("route")?;
+    let source = mounted
+        .ui
+        .find_descendant(&route, "source")?
+        .ok_or("source")?;
+    let menu = mounted.ui.find_descendant(&source, "menu")?.ok_or("menu")?;
+    let mut d = Driver::new(&mut mounted.ui);
+    let names = |d: &mut Driver<'_>, list: &pert_ui::WidgetId| -> Result<Vec<String>, Error> {
+        Ok(d.semantics(list)
+            .map_err(|e| e.to_string())?
+            .items
+            .into_iter()
+            .map(|item| item.name.unwrap_or_default())
+            .collect())
+    };
+    let trigger = d
+        .exposed_part(&menu, "trigger")
+        .map_err(|e| e.to_string())?;
+    assert_eq!(
+        d.semantics(&trigger)
+            .map_err(|e| e.to_string())?
+            .name
+            .as_deref(),
+        Some("None")
+    );
+    d.click(&trigger).map_err(|e| e.to_string())?;
+    let items = d.exposed_part(&menu, "items").map_err(|e| e.to_string())?;
+    let top = names(&mut d, &items)?;
+    assert_eq!(top[..2], ["None", "Macros"]);
+    assert!(top.iter().any(|n| n == "LFO 1"), "{top:?}");
+    assert!(!top.iter().any(|n| n.contains(" · ")), "{top:?}");
+    let lfo = top.iter().position(|n| n == "LFO 1").ok_or("LFO row")?;
+    d.click_item(&items, lfo).map_err(|e| e.to_string())?;
+    let submenu = d
+        .exposed_part(&menu, &format!("submenu/group-{lfo}"))
+        .map_err(|e| e.to_string())?;
+    let rows = d
+        .exposed_part(&submenu, "items")
+        .map_err(|e| e.to_string())?;
+    let outputs = names(&mut d, &rows)?;
+    let out = outputs.iter().position(|n| n == "Out").ok_or("Out row")?;
+    d.click_item(&rows, out).map_err(|e| e.to_string())?;
+    d.settle().map_err(|e| e.to_string())?;
+    let written = song.borrow().core.snapshot().document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| n.id == node.id)
+        .map(|n| serde_json::to_value(&n.definition))
+        .transpose()?
+        .ok_or("matrix")?;
+    assert_eq!(
+        written["mod_matrix"]["slots"][0]["source"],
+        json!({"signal": {"node": "60", "port": "out"}})
+    );
+    assert_eq!(
+        d.semantics(&trigger)
+            .map_err(|e| e.to_string())?
+            .name
+            .as_deref(),
+        Some("LFO 1 · Out")
+    );
+    d.click(&trigger).map_err(|e| e.to_string())?;
+    d.click_item(&items, lfo).map_err(|e| e.to_string())?;
+    let marked = d
+        .semantics(&rows)
+        .map_err(|e| e.to_string())?
+        .items
+        .iter()
+        .position(|item| item.selected);
+    assert_eq!(marked, Some(out));
+    Ok(())
+}
+
+/// A new matrix shows one route to fill. Choosing both ends shows the next,
+/// the status follows the owned-patch limits, and Remove clears the slot in
+/// one edit, which hides the extra route again.
+#[test]
+fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error> {
+    let (song, node) = matrix_document()?;
+    let mut mounted = mount_in_graph(&song, &node)?;
+    assert_eq!(mounted.routes(), [0]);
+    assert_eq!(mounted.route_text(0, "heading")?, "New route");
+    assert_eq!(mounted.route_text(0, "status")?, "");
+
+    let lfo = r#"{"signal":{"node":"60","port":"out"}}"#;
+    let envelope = r#"{"signal":{"node":"44","port":"out"}}"#;
+    let cutoff = r#"{"node":"43","parameter":{"native":"cutoff"}}"#;
+    route_write(&song, &node, &[("/slots/0/source", lfo)])?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(mounted.routes(), [0, 1]);
+    assert_eq!(mounted.route_text(0, "heading")?, "Route 1");
+    assert_eq!(mounted.route_text(0, "status")?, "Choose a destination");
+
+    route_write(&song, &node, &[("/slots/0/destination", cutoff)])?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(mounted.route_text(0, "status")?, "Zero amount");
+    route_write(&song, &node, &[("/slots/0/amount", "-0.25")])?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(mounted.route_text(0, "status")?, "Playable");
+    route_write(&song, &node, &[("/slots/0/source", envelope)])?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(mounted.route_text(0, "status")?, "Source not played");
+    route_write(&song, &node, &[("/slots/0/enabled", "false")])?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(mounted.route_text(0, "status")?, "Off");
+
+    // The tree's rows edit the same fields: their lists name the choices.
+    let tree = mounted
+        .ui
+        .find_descendant(&mounted.root, "tree")?
+        .ok_or("tree")?;
+    let row = mounted
+        .ui
+        .find_descendant(&tree, "slots-0-source")?
+        .ok_or("tree row")?;
+    let select = mounted.ui.find_descendant(&row, "select")?.ok_or("list")?;
+    assert!(matches!(
+        Driver::new(&mut mounted.ui).semantics(&select).map_err(|e| e.to_string())?.value,
+        Some(SemanticValue::Choice { label: Some(label), .. }) if label == "Envelope 1 · Out"
+    ));
+
+    let before = revision(&song);
+    let route = mounted
+        .ui
+        .find_descendant(&mounted.root, "route-0")?
+        .ok_or("route")?;
+    let remove = mounted
+        .ui
+        .find_descendant(&route, "button")?
+        .ok_or("remove")?;
+    let mut driver = Driver::new(&mut mounted.ui);
+    driver.click(&remove).map_err(|e| e.to_string())?;
+    driver.settle().map_err(|e| e.to_string())?;
+    assert_eq!(revision(&song), before + 1);
+    for (path, value) in [
+        ("/slots/0/source", Value::Null),
+        ("/slots/0/destination", Value::Null),
+        ("/slots/0/amount", json!(0.0)),
+        ("/slots/0/enabled", json!(true)),
+    ] {
+        assert_eq!(read_back(&song, &node, path)?, value, "{path}");
+    }
+    assert_eq!(mounted.routes(), [0]);
+    assert_eq!(mounted.route_text(0, "heading")?, "New route");
+    Ok(())
+}
+
+/// A source the graph does not offer, such as another node's parameter, is
+/// kept and named instead of being replaced.
+#[test]
+fn a_source_the_graph_does_not_offer_is_kept_and_named() -> Result<(), Error> {
+    let (song, node) = matrix_document()?;
+    let kept = r#"{"parameter":{"address":{"node":"43","parameter":{"native":"resonance"}},"layer":"base"}}"#;
+    route_write(&song, &node, &[("/slots/2/source", kept)])?;
+    // A card is built from the document as it is when the card is made.
+    let node = song.borrow().core.snapshot().document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| n.id == node.id)
+        .ok_or("matrix")?
+        .clone();
+    let mut mounted = mount_in_graph(&song, &node)?;
+    // The first free slot is the new route; the slot between stays hidden.
+    assert_eq!(mounted.routes(), [0, 2]);
+    assert_eq!(mounted.route_text(2, "status")?, "Choose a destination");
+    let tree = mounted
+        .ui
+        .find_descendant(&mounted.root, "tree")?
+        .ok_or("tree")?;
+    let row = mounted
+        .ui
+        .find_descendant(&tree, "slots-2-source")?
+        .ok_or("tree row")?;
+    let select = mounted.ui.find_descendant(&row, "select")?.ok_or("list")?;
+    assert!(matches!(
+        Driver::new(&mut mounted.ui).semantics(&select).map_err(|e| e.to_string())?.value,
+        Some(SemanticValue::Choice { label: Some(label), .. })
+            if label == "Filter 1 · resonance (Base value)"
+    ));
+    assert!(read_back(&song, &node, "/slots/2/source")?.is_object());
+    Ok(())
+}
+
+/// The matrix card within its graph, with a playable route, a route outside
+/// the owned-patch path and the next free slot. Run with `contact_sheet`.
+#[test]
+#[ignore = "writes an image to STUDIO_SHEET"]
+fn contact_sheet_matrix() -> Result<(), Error> {
+    let directory = std::env::var("STUDIO_SHEET")?;
+    let (song, node) = matrix_document()?;
+    route_write(
+        &song,
+        &node,
+        &[
+            (
+                "/slots/0/source",
+                r#"{"signal":{"node":"60","port":"out"}}"#,
+            ),
+            (
+                "/slots/0/destination",
+                r#"{"node":"43","parameter":{"native":"cutoff"}}"#,
+            ),
+            ("/slots/0/amount", "0.4"),
+        ],
+    )?;
+    route_write(
+        &song,
+        &node,
+        &[
+            ("/slots/1/source", r#"{"macro":"mod_wheel"}"#),
+            (
+                "/slots/1/destination",
+                r#"{"node":"43","parameter":{"native":"resonance"}}"#,
+            ),
+            ("/slots/1/amount", "-0.25"),
+        ],
+    )?;
+    let graph = song.borrow().core.snapshot().document().data().instruments[0]
+        .patch
+        .graph
+        .clone();
+    let node = graph
+        .nodes
+        .iter()
+        .find(|n| n.id == node.id)
+        .ok_or("matrix")?
+        .clone();
+    let names = crate::views::patch::PatchNames::new(&graph.nodes)?;
+    let scope = super::Scope {
+        graph: &graph,
+        names: &names,
+        show: None,
+    };
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(700., 1400., 1.)?)?;
+    if std::env::var_os("STUDIO_LIGHT").is_some() {
+        ui.theme().set_mode(pert_ui::ThemeMode::Light)?;
+    }
+    let mut live = Live::default();
+    let module = synth_project_v2::authoring::presentation::module("mod_matrix");
+    let shown = panel(
+        &mut ui,
+        &song,
+        &node,
+        "Mod matrix 1",
+        Links::default(),
+        Some(&scope),
+        &mut live,
+    )?;
+    let selection = pert_ui::ListSelection::new(&ui, pert_ui::SelectionMode::Single);
+    let frame = crate::views::module_frame::ModuleFrame::new(
+        &ui,
+        (selection, "card".into()),
+        crate::views::module_frame::Chrome::of("Mod matrix 1", module, "mod_matrix"),
+        shown.content,
+        &sockets("mod_matrix")?,
+    )?;
+    let row = Row::new([Element::new("card", frame)]).align(pert_ui::Align::Start);
+    ui.mount_tree(Column::new([row.key("row")]).key("root"))?;
+    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    ui.set_capture_support(true);
+    let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::window(
+        &ui.primary_window(),
+    )));
+    Driver::new(&mut ui).settle().map_err(|e| e.to_string())?;
+    CpuRenderer::new().serve_captures(&mut ui);
+    let capture = pending
+        .try_reply()
+        .map_err(|e| e.to_string())?
+        .value
+        .map_err(|e| e.to_string())?;
+    std::fs::write(
+        format!("{directory}/mod_matrix-routes.png"),
+        capture.image.encode_png(),
+    )?;
     Ok(())
 }

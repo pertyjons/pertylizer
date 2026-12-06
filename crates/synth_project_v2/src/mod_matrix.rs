@@ -208,6 +208,24 @@ impl ModMatrixDefinition {
         }
         Ok(Self { grid_size, slots })
     }
+    /// Sixteen enabled routes with neither source nor destination and no
+    /// amount, as a newly added matrix has them.
+    pub fn empty(grid_size: ModMatrixGridSize) -> Self {
+        let mut position = 0;
+        let slots = std::array::from_fn(|_| {
+            let slot = ModMatrixSlot {
+                position: ModMatrixPosition(position),
+                source: None,
+                destination: None,
+                amount: BipolarAmount::ZERO,
+                enabled: true,
+                script: None,
+            };
+            position += 1;
+            slot
+        });
+        Self { grid_size, slots }
+    }
     pub const fn grid_size(&self) -> ModMatrixGridSize {
         self.grid_size
     }

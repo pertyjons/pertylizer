@@ -158,7 +158,7 @@ pub(super) struct Commit {
 }
 
 impl Commit {
-    fn new(ui: &mut Runtime, target: &Target, live: &mut Live) -> Result<Self, Error> {
+    pub(super) fn new(ui: &mut Runtime, target: &Target, live: &mut Live) -> Result<Self, Error> {
         let at = target.clone();
         let mailbox: Mailbox<Proposal> = ui.mailbox(
             Capacity::new(1)?,

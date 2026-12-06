@@ -7,6 +7,7 @@ use super::{
     number::{NumberValue, Place},
     plan::{self, Plan, Section},
     progressive::{LogScale, ProgressiveKnob},
+    routes::{self, Choices, Scope},
 };
 use crate::{
     document::{Error, app_error},
@@ -27,13 +28,18 @@ use synth_project_v2::{
     identity::NodeId,
 };
 
-/// Incoming cables, by the key of the field they modulate, `cutoff`.
+/// What modulates a card's fields, by field key, `cutoff`.
 #[derive(Default)]
-pub(in crate::views) struct Links(pub Vec<(String, PortLinks)>);
+pub(in crate::views) struct Links {
+    /// Incoming cables.
+    pub cables: Vec<(String, PortLinks)>,
+    /// The fields Mod Matrix routes target, as they change.
+    pub routed: Option<pert_ui::ReadSignal<Vec<String>>>,
+}
 
 impl Links {
     fn of(&self, key: &str) -> Option<&PortLinks> {
-        self.0
+        self.cables
             .iter()
             .find(|(field, _)| field == key)
             .map(|(_, links)| links)
@@ -77,17 +83,17 @@ pub(in crate::views) struct ModulePanel {
 }
 
 /// One field with the controls that edit it.
-struct Part {
-    target: Target,
+pub(super) struct Part {
+    pub target: Target,
     /// The address relative to the node, `segments/2/level`.
-    name: String,
+    pub name: String,
     key: String,
     label: String,
     caption: String,
     help: String,
     hint: String,
     readout: Readout,
-    control: Control,
+    pub control: Control,
     /// The fixed scale of a progressive dial.
     scale: Option<LogScale>,
     /// A whole number whose declared travel is short enough for a dial. Read
@@ -140,7 +146,8 @@ impl Part {
     }
 
     /// The control as one cell of a card.
-    fn cell(&self, links: Option<&Links>) -> Element {
+    pub(super) fn cell(&self, links: Option<&Links>) -> Element {
+        let routed = links.and_then(|links| links.routed.clone());
         let links = links.and_then(|links| links.of(&self.key));
         let anchor = match &self.control {
             Control::Dial(bound) => {
@@ -167,6 +174,7 @@ impl Part {
                         links.map(PortLinks::element),
                         marks(links),
                     )
+                    .routed(routed.clone(), &self.key)
                     .key("cell")
                 })
             }
@@ -189,6 +197,7 @@ impl Part {
                         links.map(PortLinks::element),
                         marks(links),
                     )
+                    .routed(routed.clone(), &self.key)
                     .key("cell")
                 })
             }
@@ -200,6 +209,7 @@ impl Part {
                     links.map(PortLinks::element),
                     marks(links),
                 )
+                .routed(routed.clone(), &self.key)
                 .key("cell")
             }),
             _ => None,
@@ -209,7 +219,7 @@ impl Part {
     }
 
     /// The control alone, for a table cell or a row that has its own caption.
-    fn compact(&self, caption: &str) -> Element {
+    pub(super) fn compact(&self, caption: &str) -> Element {
         match &self.control {
             Control::Dial(_) | Control::Step(_) => self
                 .number(Place::Row)
@@ -517,6 +527,7 @@ pub(in crate::views) fn panel(
     node: &GraphNode,
     name: &str,
     links: Links,
+    scope: Option<&Scope<'_>>,
     live: &mut Live,
 ) -> Result<ModulePanel, Error> {
     let status = ui.signal(String::new());
@@ -531,8 +542,20 @@ pub(in crate::views) fn panel(
             }
             ParameterOwner::Script { .. } => Vec::new(),
         };
+        // A matrix routes within its graph: its references become choices.
+        let matrix = match (group.owner, scope) {
+            (ParameterOwner::Native(NodeDefinition::ModMatrix(matrix)), Some(scope)) => {
+                Some((matrix, Rc::new(Choices::new(scope, group.node)?), scope))
+            }
+            _ => None,
+        };
         let fields = match field::read(group.owner) {
-            Ok(fields) => fields,
+            Ok(mut fields) => {
+                if let Some((_, choices, scope)) = &matrix {
+                    choices.apply(&mut fields, scope);
+                }
+                fields
+            }
             // A Script that does not compile has no fields until it does.
             Err(error) => {
                 let text = format!("Script parameters: {error}");
@@ -581,6 +604,24 @@ pub(in crate::views) fn panel(
             if let Some(shown) = editor::build(ui, registered.kind, &fields, plan.columns, live)? {
                 editors.push((section, shown));
                 hidden.push(registered.hides);
+            }
+        }
+        if let Some((definition, choices, _)) = matrix
+            && let Some(anchor) = parts.iter().position(|part| part.name == "grid_size")
+            && let Some(section) = plan.sections.iter().position(|s| holds(s, anchor))
+        {
+            let commit = editor::Commit::new(ui, &parts[anchor].target, live)?;
+            if let Some(list) = routes::list(
+                ui,
+                &parts,
+                choices,
+                definition,
+                commit,
+                scope.and_then(|scope| scope.show.clone()),
+                live,
+            )? {
+                editors.push((section, list));
+                hidden.push(routes::hides);
             }
         }
         let prefix = group.prefix.replace('/', "-");

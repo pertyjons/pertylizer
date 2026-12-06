@@ -50,11 +50,14 @@ pub struct SamplerParameters {
 macro_rules! native_factories {
     ($($variant:ident($definition:ty)),* $(,)?) => {
         /// Factory payloads never contain caller-supplied creation identities.
-        /// Mod Matrix hosted-module/reference factories remain a separate scope.
+        /// A Mod Matrix is created empty: its routes are set by field edits,
+        /// which the document's reference rules check. Factories for hosted
+        /// modules or references remain a separate scope.
         #[derive(Debug, Clone, PartialEq)]
         pub enum NativeNodeFactory {
             $($variant($definition),)*
             Mseg(Box<crate::native::MsegDefinition>),
+            ModMatrix(synth_core::params::ModMatrixGridSize),
             Sampler {map:SampleMapTarget,parameters:SamplerParameters},
             Script { domain: ScriptDomain, source: ScriptSourceText, reserve_names: Vec<ParameterKey> },
         }
@@ -63,6 +66,7 @@ macro_rules! native_factories {
                 Ok(match self {
                     $(Self::$variant(config) => NodeDefinition::$variant(config),)*
                     Self::Mseg(config)=>NodeDefinition::Mseg(*config),
+                    Self::ModMatrix(grid_size)=>NodeDefinition::ModMatrix(Box::new(crate::mod_matrix::ModMatrixDefinition::empty(grid_size))),
                     Self::Sampler {map,parameters} => {
                         let map=samples.resolve_map(base,map)?;
                         let SamplerParameters {pitch_tracking,level,play_mode,direction,velocity_sensitivity,fine_tune,start_offset}=parameters;

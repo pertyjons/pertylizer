@@ -167,6 +167,19 @@ cable, remove that cable under **Connections** first. The same menu lists
 available routes with the module and port names shown on the patch for keyboard selection. Hover over an input
 during a drag to see whether the cable can be added. Escape cancels.
 
+**Add module** also offers a Mod matrix. Its card lists its routes, each with a
+source, an amount dial, an On switch and a destination, followed by one
+**New route**. The From and To menus open None, a Macros group and a submenu
+per module with its outputs or parameters. Choose a source and a destination there to add a route. The
+status beside each route says whether the owned-patch path plays it, and its
+tooltip says why not. Run `cargo run --locked -- --connection-lab`, add an LFO
+and drag its output onto the Filter's **Cutoff CV**. The owned-patch path
+takes no cable there, so the drop adds a route to the patch's matrix instead,
+adding a matrix when the patch has none with a free slot. A route marks its
+source socket with a square and its destination dial with a small grid. The
+eye button on a route selects the matrix and outlines the cards the route
+joins.
+
 Run `cargo run --locked -- --connection-lab` from the experiment directory
 for a smaller starting patch. Studio can save the edited graph in a native project archive. Audio rendering
 is exercised by the owned-patch integration test with the creation presets.

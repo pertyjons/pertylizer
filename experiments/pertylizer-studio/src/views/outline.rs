@@ -16,21 +16,31 @@ impl PortLinks {
     pub fn element(&self) -> Element {
         let links = self.clone();
         pert_ui::Link::new(self.count.to_string(), move |_| {
-            let tree = links.tree.upgrade().ok_or(RuntimeError::Unmounted)?;
-            let socket = links.path.last().ok_or(RuntimeError::Unmounted)?;
-            links.panels.expand("modules")?;
-            for key in &links.path {
-                tree.set_expanded(key, true)?;
-            }
-            tree.selection().set_active(Some(socket.clone()))?;
-            // Scrolling is best effort. Selection and highlighting already took effect.
-            let _ = tree.reveal(socket.clone())?;
-            Ok(())
+            reveal(&links.tree, &links.panels, &links.path)
         })
         .leading_icon(pert_ui::Icon::Link)
         .style(pert_ui::TextStyle::Caption)
         .key("port-links")
     }
+}
+
+/// Opens the module browser down a tree path and selects its last row, which
+/// the canvas traces.
+pub(super) fn reveal(
+    tree: &std::rc::Weak<pert_ui::TreeController>,
+    panels: &pert_ui::ToolWindowController,
+    path: &[String],
+) -> Result<(), RuntimeError> {
+    let tree = tree.upgrade().ok_or(RuntimeError::Unmounted)?;
+    let row = path.last().ok_or(RuntimeError::Unmounted)?;
+    panels.expand("modules")?;
+    for key in path {
+        tree.set_expanded(key, true)?;
+    }
+    tree.selection().set_active(Some(row.clone()))?;
+    // Scrolling is best effort. Selection and highlighting already took effect.
+    let _ = tree.reveal(row.clone())?;
+    Ok(())
 }
 
 #[derive(Clone)]

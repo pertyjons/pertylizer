@@ -1785,6 +1785,104 @@ fn factories_never_authorize_predicted_graph_node_or_pattern_ids() {
     assert_unchanged(&f.core, &before, &result);
 }
 #[test]
+fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph() {
+    use synth_project_v2::authoring::{parameter_fields::FieldChange, presentation};
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let data = before.document().data();
+    let voice = data.instruments[0].patch.graph.id;
+    let elsewhere = data.master.effects.nodes[0].id;
+    let add = |factory| ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(voice),
+        draft: NodeDraft {
+            description: String::new(),
+            factory,
+        },
+    };
+    let created = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                add(NativeNodeFactory::Lfo(
+                    presentation::lfo::creation_preset().unwrap(),
+                )),
+                add(NativeNodeFactory::Filter(
+                    presentation::filter::creation_preset().unwrap(),
+                )),
+                add(NativeNodeFactory::ModMatrix(
+                    synth_core::params::ModMatrixGridSize::Grid2x2,
+                )),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(created.effect(), OperationEffect::Complete);
+    let snapshot = f.core.snapshot();
+    let nodes = &snapshot.document().data().instruments[0].patch.graph.nodes;
+    let find =
+        |wanted: fn(&NodeDefinition) -> bool| nodes.iter().find(|n| wanted(&n.definition)).unwrap();
+    let lfo = find(|d| matches!(d, NodeDefinition::Lfo(_))).id;
+    let filter = find(|d| matches!(d, NodeDefinition::Filter(_))).id;
+    let matrix = find(|d| matches!(d, NodeDefinition::ModMatrix(_)));
+    let NodeDefinition::ModMatrix(definition) = &matrix.definition else {
+        unreachable!()
+    };
+    assert_eq!(
+        definition.grid_size(),
+        synth_core::params::ModMatrixGridSize::Grid2x2
+    );
+    for (index, slot) in definition.slots().iter().enumerate() {
+        assert_eq!(usize::from(slot.position.as_u8()), index);
+        assert!(slot.enabled && slot.source.is_none() && slot.destination.is_none());
+        assert!(slot.script.is_none());
+        assert_eq!(slot.amount.as_bipolar().as_f32(), 0.0);
+    }
+    let matrix = matrix.id;
+    let write = |path: &str, token: String| ProjectOperation::SetParameterField {
+        node: matrix,
+        change: FieldChange::new(path, &token).unwrap(),
+    };
+    let source = |node: NodeId| {
+        format!(
+            r#"{{"signal":{{"node":"{}","port":"out"}}}}"#,
+            node.as_u64()
+        )
+    };
+    let destination = |node: NodeId| {
+        format!(
+            r#"{{"node":"{}","parameter":{{"native":"cutoff"}}}}"#,
+            node.as_u64()
+        )
+    };
+    let routed = f
+        .core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::new(vec![
+                write("/slots/3/source", source(lfo)),
+                write("/slots/3/destination", destination(filter)),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(routed.effect(), OperationEffect::Complete);
+    // A node of another graph, or of none, refuses the whole edit.
+    let current = f.core.snapshot();
+    let missing =
+        NodeId::try_from(current.document().data().allocation.high_water().as_u64() + 7).unwrap();
+    for operation in [elsewhere, missing].into_iter().flat_map(|node| {
+        [
+            write("/slots/4/source", source(node)),
+            write("/slots/4/destination", destination(node)),
+        ]
+    }) {
+        let refused = f
+            .core
+            .execute(current.revision().expected(), AtomicEdit::single(operation))
+            .unwrap();
+        assert_unchanged(&f.core, &current, &refused);
+    }
+}
+#[test]
 fn script_factory_and_source_commit_preserve_invalid_text_state_and_reservation_history() {
     let (mut core, _, _) = core(limits());
     let before = core.snapshot();

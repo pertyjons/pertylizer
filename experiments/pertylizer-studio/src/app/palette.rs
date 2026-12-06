@@ -33,7 +33,7 @@ pub(crate) struct Palette {
 }
 
 /// Types with a creation path in this experiment.
-const CREATABLE: [&str; 3] = ["lfo", "filter", "oscillator"];
+const CREATABLE: [&str; 4] = ["lfo", "filter", "oscillator", "mod_matrix"];
 
 impl Palette {
     fn apply_action(
@@ -53,6 +53,8 @@ impl Palette {
             .ok_or("Canvas closed")?;
         let previous_selection = self.selection.active().get()?;
         let mut song = editor.song.borrow_mut();
+        // The matrix that took a route made from a cable.
+        let mut routed = None;
         let initial = song.core.snapshot();
         let voice = &initial
             .document()
@@ -94,7 +96,15 @@ impl Palette {
                     )?
                 }
             };
-            song.connect(cable)?;
+            // A cable the patch does not take may be a matrix route instead.
+            match (song.check_connection(&cable), song.route_plan(&cable)) {
+                (Err(_), Ok(plan)) => routed = Some(crate::matrix::apply(&mut song, plan)?),
+                (Err(reason), Err(crate::matrix::NoRoute::Ineligible)) => {
+                    return Err(reason.into());
+                }
+                (Err(_), Err(crate::matrix::NoRoute::Refused(why))) => return Err(why.into()),
+                (Ok(()), _) => song.connect(cable)?,
+            }
         } else if let Some(edge) = kind.strip_prefix("disconnect-") {
             let id = voice
                 .edges
@@ -113,6 +123,9 @@ impl Palette {
                 ),
                 "lfo" => NativeNodeFactory::Lfo(lfo::creation_preset()?),
                 "filter" => NativeNodeFactory::Filter(filter::creation_preset()?),
+                // Grid size is presentation only; a new matrix takes the
+                // register's default.
+                "mod_matrix" => NativeNodeFactory::ModMatrix(Default::default()),
                 _ => return Err("Unknown module type".into()),
             };
             song.apply(ProjectOperation::AddNode {
@@ -142,7 +155,9 @@ impl Palette {
                 .nodes
                 .iter()
                 .find(|n| !voice.nodes.iter().any(|old| old.id == n.id))
-                .map(|n| format!("module-node-{}", n.id.as_u64()));
+                .map(|n| n.id)
+                .or(routed)
+                .map(|id| format!("module-node-{}", id.as_u64()));
             self.rebuild(
                 ui,
                 instrument,
@@ -214,10 +229,18 @@ impl Palette {
             let feedback = status.clone();
             instrument.memory.on_connect(move |ui, cable| {
                 let owner = owner.upgrade().ok_or(RuntimeError::Unmounted)?;
+                // A cable the patch does not take is made as a matrix route.
+                let routed = match (&cable, owner.instruments.get(&instrument_key)) {
+                    (Ok(cable), Some(editor)) => {
+                        editor.song.borrow().check_connection(cable).is_err()
+                    }
+                    _ => false,
+                };
                 let result = cable.map_err(Error::from).and_then(|cable| {
                     owner.apply_action(ui, &instrument_key, "connect", Some(cable))
                 });
                 feedback.set(match result {
+                    Ok(()) if routed => "Added a Mod matrix route".to_owned(),
                     Ok(()) => "Connected".to_owned(),
                     Err(e) => e.to_string(),
                 })

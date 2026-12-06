@@ -44,7 +44,8 @@ enum Gesture {
     Cable {
         start: Endpoint,
         cursor: Point,
-        hint: Option<Result<(), &'static str>>,
+        /// What releasing here would do, or why it would do nothing.
+        hint: Option<Result<&'static str, &'static str>>,
     },
     Move {
         id: NodeId,
@@ -131,6 +132,12 @@ pub(crate) struct PatchCanvas {
     cables: Vec<Cable>,
     active_row: Option<String>,
     selected: Option<NodeId>,
+    /// The Mod Matrix routes of the patch, as their fields change.
+    routes: ReadSignal<Vec<crate::matrix::RouteEnds>>,
+    /// The route its matrix card last showed, by matrix and slot.
+    shown_route: Signal<Option<(NodeId, synth_project_v2::mod_matrix::ModMatrixPosition)>>,
+    /// The cards the shown route joins, while its matrix is selected.
+    related: Vec<NodeId>,
     view: ViewTransform,
     gesture: Gesture,
     place_project_cards: Cell<bool>,
@@ -365,6 +372,15 @@ impl Component for PatchCanvas {
             cx.request_layout();
         }
         self.active_row = active;
+        let routes = cx.read_paint(&self.routes)?;
+        self.related = match cx.read_paint(&self.shown_route.read_only())? {
+            Some((matrix, slot)) if self.selected == Some(matrix) => routes
+                .iter()
+                .find(|r| r.matrix == matrix && r.slot == slot)
+                .map(|route| route.ends().filter(|id| *id != matrix).collect())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
         Ok(())
     }
 
@@ -479,7 +495,7 @@ impl Component for PatchCanvas {
                         cursor: local,
                         hint: self.socket_at(local)?.map(|end| {
                             self.propose_cable(start, end)
-                                .and_then(|cable| self.song.borrow().check_connection(&cable))
+                                .and_then(|cable| self.song.borrow().cable_hint(&cable))
                         }),
                     },
                     Gesture::Move { id, start, .. } => Gesture::Move {
@@ -658,11 +674,8 @@ impl Component for PatchCanvas {
                 }),
             )?;
             if let Some(result) = hint {
-                let text = painter.text(
-                    result.err().unwrap_or("Release to connect"),
-                    None,
-                    pert_ui::TextStyle::Caption,
-                )?;
+                let (Ok(text) | Err(text)) = result;
+                let text = painter.text(text, None, pert_ui::TextStyle::Caption)?;
                 let size = text.size();
                 let x = (cursor.x() + 10.)
                     .min(painter.size().width() - size.width() - 6.)
@@ -679,11 +692,19 @@ impl Component for PatchCanvas {
                 )?;
             }
         }
-        if let Some(node) = self
+        // The selected card, and the cards its shown route joins.
+        let outlined = self
             .nodes
             .iter()
-            .find(|node| Some(node.id) == self.selected)
-        {
+            .filter(|node| self.related.contains(&node.id))
+            .map(|node| (node, ColorRole::FocusRing))
+            .chain(
+                self.nodes
+                    .iter()
+                    .filter(|node| Some(node.id) == self.selected)
+                    .map(|node| (node, ColorRole::Primary)),
+            );
+        for (node, role) in outlined {
             let rect = self.rect(node)?;
             let view = self.transform();
             let origin = view.apply(Point::new(rect.x(), rect.y())?)?;
@@ -693,7 +714,7 @@ impl Component for PatchCanvas {
                 rect.width() * view.scale().get(),
                 rect.height() * view.scale().get(),
             )?;
-            let color = painter.color(ColorRole::Primary);
+            let color = painter.color(role);
             painter.stroke_polyline(
                 &[
                     Point::new(rect.x(), rect.y())?,
@@ -727,8 +748,28 @@ impl Component for PatchCanvas {
                     ),
                 ),
                 (
+                    "cable_hint".to_owned(),
+                    InspectValue::Text(match self.gesture {
+                        Gesture::Cable {
+                            hint: Some(Ok(text) | Err(text)),
+                            ..
+                        } => text.to_owned(),
+                        _ => String::new(),
+                    }),
+                ),
+                (
                     "selected_module".to_owned(),
                     InspectValue::Text(self.selected.map(card_key).unwrap_or_default()),
+                ),
+                (
+                    "route_modules".to_owned(),
+                    InspectValue::Text(
+                        self.related
+                            .iter()
+                            .map(|id| card_key(*id))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    ),
                 ),
             ]
             .into_iter()

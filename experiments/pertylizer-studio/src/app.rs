@@ -623,6 +623,183 @@ mod tests {
         }
         Ok(())
     }
+    /// An LFO dropped on Filter Cutoff CV, which takes no direct cable on the
+    /// owned-patch path, becomes a route in a matrix added for it. The same
+    /// drop again is refused without an edit; another source shares the matrix.
+    #[test]
+    fn dragging_a_modulator_onto_a_cv_input_adds_a_matrix_route() -> TestResult {
+        let song =
+            crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
+        let case = &song.case.as_ref().ok_or("fixture")?.cable;
+        let filter = format!("node-{}", case.to.node.as_u64());
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
+        let root = mount_workspace(&mut ui, song)?;
+        Driver::new(&mut ui).settle()?;
+        let add = ui.find_descendant(&root, "add-module")?.ok_or("add")?;
+        let mut d = Driver::new(&mut ui);
+        d.click(&add)?;
+        d.type_text("LFO")?;
+        d.key(KeyCode::Enter)?;
+        d.settle()?;
+        let selected = |ui: &Runtime| {
+            ui.inspect().components.into_iter().find_map(|c| {
+                match c.details.properties.get("selected_module") {
+                    Some(pert_ui::InspectValue::Text(s)) if !s.is_empty() => Some(s.clone()),
+                    _ => None,
+                }
+            })
+        };
+        let lfo = selected(&ui).ok_or("new LFO")?;
+        let socket =
+            |ui: &Runtime, module: &str, port: &str| -> Result<Point, Box<dyn std::error::Error>> {
+                let card = ui.find_descendant(&root, module)?.ok_or("card")?;
+                let socket = ui.find_descendant(&card, port)?.ok_or("port")?;
+                let r = ui.bounds(&socket)?.ok_or("port bounds")?;
+                Ok(Point::new(r.x() + r.width() / 2., r.y() + r.height() / 2.)?)
+            };
+        let status = |ui: &mut Runtime| -> Result<String, Box<dyn std::error::Error>> {
+            let status = ui
+                .find_descendant(&root, "cable-status")?
+                .ok_or("feedback")?;
+            Ok(Driver::new(ui).semantics(&status)?.name.unwrap_or_default())
+        };
+        let hint = |ui: &Runtime| {
+            ui.inspect().components.into_iter().find_map(|c| {
+                match c.details.properties.get("cable_hint") {
+                    Some(pert_ui::InspectValue::Text(s)) if !s.is_empty() => Some(s.clone()),
+                    _ => None,
+                }
+            })
+        };
+        // Drags from a module's output to the filter's Cutoff CV, and
+        // returns the hint shown before release.
+        let drag =
+            |ui: &mut Runtime, from: &str| -> Result<Option<String>, Box<dyn std::error::Error>> {
+                let (start, end) = (
+                    socket(ui, from, "out-out")?,
+                    socket(ui, &filter, "in-cutoff_cv")?,
+                );
+                pointer(ui, start, PointerKind::Press(PointerButton::Primary))?;
+                pointer(ui, end, PointerKind::Move)?;
+                let shown = hint(ui);
+                pointer(ui, end, PointerKind::Release(PointerButton::Primary))?;
+                Ok(shown)
+            };
+        assert_eq!(
+            drag(&mut ui, &lfo)?.as_deref(),
+            Some("Release to add a Mod matrix route")
+        );
+        assert_eq!(status(&mut ui)?, "Added a Mod matrix route");
+        let matrix = selected(&ui).ok_or("matrix selected")?;
+        let card = ui.find_descendant(&root, &matrix)?.ok_or("matrix card")?;
+        let route = ui.find_descendant(&card, "route-0")?.ok_or("route")?;
+        let heading = ui.find_descendant(&route, "heading")?.ok_or("heading")?;
+        let text = ui.find_descendant(&heading, "text")?.ok_or("text")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&text)?.name.as_deref(),
+            Some("Route 1")
+        );
+        let route_status = ui.find_descendant(&route, "status")?.ok_or("status")?;
+        let text = ui.find_descendant(&route_status, "text")?.ok_or("text")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&text)?.name.as_deref(),
+            Some("Zero amount")
+        );
+
+        // The same route again is refused before release and makes no edit.
+        assert_eq!(
+            drag(&mut ui, &lfo)?.as_deref(),
+            Some("This route already exists")
+        );
+        assert_eq!(status(&mut ui)?, "This route already exists");
+
+        // Another source takes the next slot of the same matrix.
+        let envelope = "node-44";
+        assert!(ui.find_descendant(&root, envelope)?.is_some());
+        assert_eq!(
+            drag(&mut ui, envelope)?.as_deref(),
+            Some("Release to add a Mod matrix route")
+        );
+        assert_eq!(status(&mut ui)?, "Added a Mod matrix route");
+        assert_eq!(selected(&ui).as_deref(), Some(matrix.as_str()));
+        let card = ui.find_descendant(&root, &matrix)?.ok_or("matrix card")?;
+        let route = ui.find_descendant(&card, "route-1")?.ok_or("route")?;
+        let heading = ui.find_descendant(&route, "heading")?.ok_or("heading")?;
+        let text = ui.find_descendant(&heading, "text")?.ok_or("text")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&text)?.name.as_deref(),
+            Some("Route 2")
+        );
+        // Both sources' sockets and the destination's dial carry the matrix mark.
+        let property = |ui: &Runtime,
+                        widget: &WidgetId,
+                        name: &str|
+         -> Result<String, Box<dyn std::error::Error>> {
+            let id = ui.inspection_id(widget)?;
+            let found = ui.query(
+                &pert_ui::InspectionQuery::components(pert_ui::Selector::id(id))
+                    .detail(pert_ui::Detail::Full),
+            );
+            match found
+                .components
+                .first()
+                .and_then(|c| c.details.properties.get(name))
+            {
+                Some(pert_ui::InspectValue::Text(text)) => Ok(text.clone()),
+                _ => Err(format!("no {name}").into()),
+            }
+        };
+        let outputs = |ui: &Runtime, card: &str| -> Result<String, Box<dyn std::error::Error>> {
+            let card = ui.find_descendant(&root, card)?.ok_or("card")?;
+            property(ui, &card, "routed_outputs")
+        };
+        let cutoff = |ui: &Runtime| -> Result<String, Box<dyn std::error::Error>> {
+            let card = ui.find_descendant(&root, &filter)?.ok_or("filter card")?;
+            let cell = within(ui, &card, "cutoff", "cell")?.ok_or("cutoff cell")?;
+            property(ui, &cell, "marks")
+        };
+        assert_eq!(outputs(&ui, &lfo)?, "out-out");
+        assert_eq!(outputs(&ui, envelope)?, "out-out");
+        assert!(cutoff(&ui)?.contains("matrix"));
+
+        // Showing a route outlines the cards it joins.
+        let action = |ui: &mut Runtime, slot: usize, part: &str| -> TestResult {
+            let card = ui.find_descendant(&root, &matrix)?.ok_or("matrix card")?;
+            let route = ui
+                .find_descendant(&card, &format!("route-{slot}"))?
+                .ok_or("route")?;
+            let part = ui.find_descendant(&route, part)?.ok_or("action")?;
+            let button = ui.find_descendant(&part, "button")?.ok_or("button")?;
+            let mut d = Driver::new(ui);
+            d.click(&button)?;
+            d.settle()?;
+            Ok(())
+        };
+        let outlined = |ui: &Runtime| {
+            ui.inspect().components.into_iter().find_map(|c| {
+                match c.details.properties.get("route_modules") {
+                    Some(pert_ui::InspectValue::Text(s)) => Some(s.clone()),
+                    _ => None,
+                }
+            })
+        };
+        action(&mut ui, 0, "show")?;
+        assert_eq!(selected(&ui).as_deref(), Some(matrix.as_str()));
+        assert_eq!(outlined(&ui), Some(format!("{lfo} {filter}")));
+
+        // Removing a route takes its marks at once; the dial keeps the
+        // envelope route's mark until that route goes too.
+        action(&mut ui, 0, "remove")?;
+        assert_eq!(outputs(&ui, &lfo)?, "");
+        assert_eq!(outlined(&ui).as_deref(), Some(""));
+        assert!(cutoff(&ui)?.contains("matrix"));
+        action(&mut ui, 1, "remove")?;
+        assert_eq!(outputs(&ui, envelope)?, "");
+        assert!(!cutoff(&ui)?.contains("matrix"));
+        Ok(())
+    }
+
     #[test]
     fn a_failed_canvas_projection_can_retry_the_same_project_edit() -> TestResult {
         let song =

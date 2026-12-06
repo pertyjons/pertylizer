@@ -249,7 +249,7 @@ fn travel(domain: &ParameterDomain) -> Option<Travel> {
     })
 }
 
-fn kind(domain: &ParameterDomain) -> Result<Kind, Error> {
+pub(super) fn kind(domain: &ParameterDomain) -> Result<Kind, Error> {
     if domain.authored_type == "bool" {
         return Ok(Kind::Switch);
     }
@@ -271,7 +271,7 @@ pub(super) fn first_row(array: &str) -> usize {
 }
 
 /// A sentence-case caption for an address without authored text.
-fn caption(key: &str) -> String {
+pub(super) fn caption(key: &str) -> String {
     let words: Vec<String> = key
         .split('_')
         .enumerate()

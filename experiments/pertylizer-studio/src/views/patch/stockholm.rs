@@ -20,7 +20,7 @@ use synth_project_v2::{
     },
     document::InstrumentInstance,
     editor::NodeLayout,
-    graph::{GraphEdge, GraphEndpoint},
+    graph::{GraphEdge, GraphEndpoint, NodeDefinition},
 };
 
 fn direction(side: synth_core::PortDirection) -> PortDirection {
@@ -251,6 +251,36 @@ impl PatchCanvas {
         let mut nodes = Vec::new();
         let mut children = Vec::new();
         let mut live = module::Live::default();
+        // The matrices' routes follow their slot fields, so marks on other
+        // cards change with each edit rather than at the next rebuild.
+        let order: Rc<[NodeId]> = all_nodes.clone().map(|n| n.id).collect();
+        let routes = ui.signal(
+            crate::matrix::routes(voice)
+                .into_iter()
+                .chain(crate::matrix::routes(inserts))
+                .collect::<Vec<_>>(),
+        );
+        for node in all_nodes.clone() {
+            let NodeDefinition::ModMatrix(matrix) = &node.definition else {
+                continue;
+            };
+            for slot in matrix.slots().iter().map(|entry| entry.position) {
+                for end in crate::matrix::End::BOTH {
+                    let (list, order, matrix) = (routes.clone(), order.clone(), node.id);
+                    let sync: module::FieldSync = Rc::new(move |value| {
+                        let mut followed = Ok(());
+                        list.update(|list| {
+                            followed =
+                                crate::matrix::follow(list, &order, matrix, slot, end, value);
+                        })?;
+                        followed.map_err(crate::document::app_error)
+                    });
+                    owner.borrow().watch_field(node.id, &end.path(slot), &sync);
+                    live.keep(sync);
+                }
+            }
+        }
+        let shown_route = ui.signal(None);
         let mut tree = Outline::default();
         let mut seen = std::collections::BTreeSet::new();
         let min_x = layouts
@@ -316,7 +346,7 @@ impl PatchCanvas {
                             .is_some_and(|module| module.category == wanted)
                     })
                 };
-                links.0.push((
+                links.cables.push((
                     field.trim_start_matches('/').to_owned(),
                     PortLinks {
                         count: incoming.len(),
@@ -333,7 +363,29 @@ impl PatchCanvas {
                     },
                 ));
             }
-            let panel = module::panel(ui, &owner, node, name, links, &mut live)?;
+            let graph = if order.is_some() { inserts } else { voice };
+            links.routed = Some(routes.read_only().map(move |list| {
+                list.iter()
+                    .filter_map(crate::matrix::RouteEnds::field)
+                    .filter(|(node, _)| *node == id)
+                    .map(|(_, field)| field.to_owned())
+                    .collect::<Vec<_>>()
+            })?);
+            let show: Option<module::ShowRoute> =
+                matches!(node.definition, NodeDefinition::ModMatrix(_)).then(|| {
+                    let (selection, card, shown) =
+                        (selection.clone(), key.clone(), shown_route.clone());
+                    Rc::new(move |slot| {
+                        shown.set(Some((id, slot)))?;
+                        selection.set_active(Some(card.clone()))
+                    }) as module::ShowRoute
+                });
+            let scope = module::Scope {
+                graph,
+                names: &names,
+                show,
+            };
+            let panel = module::panel(ui, &owner, node, name, links, Some(&scope), &mut live)?;
             tree.add(category, &key, panel.title.clone());
 
             let params = format!("{key}/parameters");
@@ -368,7 +420,6 @@ impl PatchCanvas {
                     format!("Insert position: {}", index + 1),
                 );
             }
-            let graph = if order.is_some() { inserts } else { voice };
             let mut shown = Vec::new();
             for socket in &node_sockets {
                 let row = socket_row(id, socket.port.direction, &socket.name);
@@ -456,13 +507,21 @@ impl PatchCanvas {
                 }
             }
             let ports: Vec<_> = node_sockets.iter().map(|s| s.port).collect();
+            let outputs = routes.read_only().map(move |list| {
+                list.iter()
+                    .filter_map(crate::matrix::RouteEnds::socket)
+                    .filter(|(node, _)| *node == id)
+                    .map(|(_, port)| socket_key(PortDirection::Output, port))
+                    .collect::<Vec<_>>()
+            })?;
             let frame = ModuleFrame::new(
                 ui,
                 (selection.clone(), key.clone()),
                 Chrome::of(name, module, variant),
                 panel.content,
                 &shown,
-            )?;
+            )?
+            .routed(outputs);
             children.push(Element::new(card_key(id), frame));
             let position = if let Some(layout) = layouts.iter().find(|l| l.node == node.id) {
                 Point::new(
@@ -491,6 +550,9 @@ impl PatchCanvas {
             module_tree: TreeSource::new(tree),
             cables,
             active_row: None,
+            routes: routes.read_only(),
+            shown_route,
+            related: Vec::new(),
             view: ViewTransform::new(ViewScale::new(0.68)?, Point::new(0.0, 0.0)?),
             gesture: Gesture::Idle,
             place_project_cards: Cell::new(true),

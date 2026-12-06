@@ -20,7 +20,7 @@ pub(crate) type Follow = dyn Fn(&Value) -> Result<(), RuntimeError>;
 pub(crate) struct Live(Vec<Box<dyn Any>>);
 
 impl Live {
-    pub(super) fn keep(&mut self, value: impl Any) {
+    pub(crate) fn keep(&mut self, value: impl Any) {
         self.0.push(Box::new(value));
     }
 }
