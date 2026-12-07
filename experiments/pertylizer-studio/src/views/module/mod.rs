@@ -12,10 +12,11 @@ mod number;
 mod plan;
 mod progressive;
 mod routes;
+pub(crate) mod script_editor;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use binding::{FieldSync, Follow, Live};
 pub(super) use build::{Links, panel};
 pub(crate) use build::{project_parameters, resettable};
-pub(crate) use routes::{Scope, ShowRoute};
+pub(crate) use routes::{EditScript, Scope, ShowRoute};

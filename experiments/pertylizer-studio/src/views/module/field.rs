@@ -43,10 +43,13 @@ pub(super) enum Kind {
     },
     Switch,
     /// A fixed set of values. `exact` adds typed entry where the authored type
-    /// also admits values between the renderer's settings.
+    /// also admits values between the renderer's settings. `groups` names the
+    /// heading an option is listed under, by its value's JSON token; a grouped
+    /// option's label is its name within the group.
     Choice {
         options: Vec<ChoiceOption>,
         exact: Option<Travel>,
+        groups: BTreeMap<String, String>,
     },
     /// An identity shown and typed as its native JSON token.
     Reference,
@@ -97,10 +100,18 @@ impl Field {
     /// A value of this field as a reader sees it.
     pub fn shown(&self, value: &Value) -> String {
         match &self.kind {
-            Kind::Choice { options, .. } => options
+            Kind::Choice {
+                options, groups, ..
+            } => options
                 .iter()
                 .find(|option| option.value == *value)
-                .map_or_else(|| value.to_string(), |option| option.label.clone()),
+                .map_or_else(
+                    || value.to_string(),
+                    |option| match groups.get(&option.value.to_string()) {
+                        Some(group) => format!("{group} › {}", option.label),
+                        None => option.label.clone(),
+                    },
+                ),
             Kind::Switch => if value == &Value::Bool(true) {
                 "On"
             } else {
@@ -256,7 +267,11 @@ pub(super) fn kind(domain: &ParameterDomain) -> Result<Kind, Error> {
     let options = domain.choice_options()?;
     if !options.is_empty() {
         let exact = travel(domain).filter(|_| !domain.is_integer());
-        return Ok(Kind::Choice { options, exact });
+        return Ok(Kind::Choice {
+            options,
+            exact,
+            groups: BTreeMap::new(),
+        });
     }
     Ok(match (domain.minimum, domain.maximum) {
         (Some(minimum), Some(maximum)) if domain.is_integer() => Kind::Step { minimum, maximum },

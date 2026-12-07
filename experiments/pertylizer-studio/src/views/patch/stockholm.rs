@@ -183,6 +183,14 @@ fn count_cables(count: usize) -> String {
     }
 }
 
+/// What a canvas reaches outside itself: the module browser and tool
+/// windows its cards reveal rows in, and the Script editor.
+pub(crate) struct Surroundings<'a> {
+    pub browser: &'a Rc<pert_ui::TreeController>,
+    pub panels: &'a pert_ui::ToolWindowController,
+    pub edit: Option<module::EditScript>,
+}
+
 impl PatchCanvas {
     pub(crate) fn instrument(
         ui: &mut Runtime,
@@ -190,9 +198,13 @@ impl PatchCanvas {
         owner: Rc<RefCell<Song>>,
         instrument: &InstrumentInstance,
         layouts: &[NodeLayout],
-        browser: &Rc<pert_ui::TreeController>,
-        panels: &pert_ui::ToolWindowController,
+        around: Surroundings<'_>,
     ) -> Result<Self, Error> {
+        let Surroundings {
+            browser,
+            panels,
+            edit,
+        } = around;
         let voice = &instrument.patch.graph;
         let inserts = &instrument.channel.inserts;
         let ordered_inserts = instrument
@@ -368,7 +380,7 @@ impl PatchCanvas {
                 list.iter()
                     .filter_map(crate::matrix::RouteEnds::field)
                     .filter(|(node, _)| *node == id)
-                    .map(|(_, field)| field.to_owned())
+                    .map(|(_, field)| field)
                     .collect::<Vec<_>>()
             })?);
             let show: Option<module::ShowRoute> =
@@ -384,6 +396,7 @@ impl PatchCanvas {
                 graph,
                 names: &names,
                 show,
+                edit: edit.clone(),
             };
             let panel = module::panel(ui, &owner, node, name, links, Some(&scope), &mut live)?;
             tree.add(category, &key, panel.title.clone());

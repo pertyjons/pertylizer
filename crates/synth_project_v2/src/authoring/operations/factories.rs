@@ -601,6 +601,28 @@ pub(super) fn script_source(
     Ok(())
 }
 
+/// Replaces a root Script's binding table. The document checks each row when
+/// the edit publishes.
+pub(super) fn script_bindings(
+    candidate: &mut ProjectCandidate,
+    graph: GraphId,
+    node: NodeId,
+    bindings: crate::script_bindings::ScriptBindingTable,
+    touched: &mut BTreeSet<EditedEntity>,
+) -> Result<(), EditError> {
+    let target = candidate
+        .dsp_graphs_mut()
+        .find(|g| g.id == graph)
+        .and_then(|g| g.nodes.iter_mut().find(|n| n.id == node))
+        .ok_or(EditError::Missing(EntityIdentity::of(node)))?;
+    let NodeDefinition::Script(definition) = &mut target.definition else {
+        return Err(EditError::ParameterKind);
+    };
+    *definition = definition.with_bindings(bindings);
+    touched.insert(EditedEntity::Node(node));
+    Ok(())
+}
+
 /// Existing structural identities survive; every replacement child is minted anew.
 pub(super) fn replace_patch(
     candidate: &mut ProjectCandidate,

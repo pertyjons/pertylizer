@@ -296,6 +296,19 @@ pub enum ProjectOperation {
         source: crate::scripts::ScriptSourceText,
         reserve_names: Vec<crate::values::ParameterKey>,
     },
+    /// Replace a root Script's binding table. The document checks that a
+    /// signal or native parameter target names a root node of the Script's
+    /// graph, that a Script parameter target names a reserved parameter of a
+    /// root Script or of a Script hosted in a Mod Matrix slot of that graph,
+    /// and that a parameter address matches its node's kind. A constant names
+    /// no node. It does not check that a port or a native parameter key exists
+    /// on the node; a caller offers only targets the node declares. A binding
+    /// the source does not read is kept.
+    SetScriptBindings {
+        graph: GraphTarget,
+        node: NodeTarget,
+        bindings: crate::script_bindings::ScriptBindingTable,
+    },
     CreateTrack(CreateTrack),
     SetParameterBase {
         graph: GraphId,
@@ -1198,6 +1211,16 @@ fn apply_operation(
             let graph = locals::graph(base, factories, graph)?;
             let node = locals::node(base, factories, graph, node)?;
             factories::script_source(candidate, graph, node, source, reserve_names, touched)?;
+            Ok(None)
+        }
+        ProjectOperation::SetScriptBindings {
+            graph,
+            node,
+            bindings,
+        } => {
+            let graph = locals::graph(base, factories, graph)?;
+            let node = locals::node(base, factories, graph, node)?;
+            factories::script_bindings(candidate, graph, node, bindings, touched)?;
             Ok(None)
         }
         ProjectOperation::ForkInstrument(_) => Err(EditError::Invalid(

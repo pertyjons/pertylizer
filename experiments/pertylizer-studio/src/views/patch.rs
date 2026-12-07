@@ -789,3 +789,4 @@ impl Component for PatchCanvas {
 mod names;
 pub(crate) use names::PatchNames;
 mod stockholm;
+pub(crate) use stockholm::Surroundings;

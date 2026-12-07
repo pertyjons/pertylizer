@@ -1,18 +1,24 @@
 //! Structural edits are followed by a fresh projection of the selected instrument.
 use super::*;
-use crate::{document::Error, song::Song, views::patch::CanvasMemory};
+use crate::{
+    document::Error,
+    song::Song,
+    views::{module::script_editor, patch::CanvasMemory},
+};
 use pert_ui::{
     PickChoice, PickItem, PickMatcher, PickPending, QuickPick, QuickPickController,
     ToolWindowController,
 };
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
+    authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
     authoring::{
         operations::{GraphEdit, GraphTarget, NativeNodeFactory, NodeDraft, ProjectOperation},
         presentation::{self, filter, lfo},
     },
     editor::NodeLayout,
-    identity::InstrumentId,
+    graph::NodeDefinition,
+    identity::{InstrumentId, NodeId},
 };
 
 pub(super) struct InstrumentEditor {
@@ -21,6 +27,8 @@ pub(super) struct InstrumentEditor {
     pub layouts: Vec<NodeLayout>,
     pub tree: Rc<RefCell<TreeSource>>,
     pub memory: CanvasMemory,
+    /// Opens one of the instrument's Scripts in the Script editor.
+    pub edit: crate::views::module::EditScript,
 }
 
 pub(crate) struct Palette {
@@ -32,8 +40,27 @@ pub(crate) struct Palette {
     pub panels: ToolWindowController,
 }
 
+/// The Script the Script editor shows. Each reload from the document counts
+/// a new generation, so the editor reads the Script again.
+#[derive(Clone, PartialEq)]
+pub(crate) struct Editing {
+    pub instrument: String,
+    pub node: NodeId,
+    pub generation: u64,
+}
+
+impl Editing {
+    /// Whether both name the same Script, whatever their generation.
+    fn same_script(&self, other: &Self) -> bool {
+        self.instrument == other.instrument && self.node == other.node
+    }
+}
+
+/// Apply's outcome, with the Script it was for.
+type Feedback = Option<(Editing, String)>;
+
 /// Types with a creation path in this experiment.
-const CREATABLE: [&str; 4] = ["lfo", "filter", "oscillator", "mod_matrix"];
+const CREATABLE: [&str; 5] = ["lfo", "filter", "oscillator", "mod_matrix", "script"];
 
 impl Palette {
     fn apply_action(
@@ -51,7 +78,6 @@ impl Palette {
         let host = ui
             .find_descendant(&root, &format!("slot-{instrument}"))?
             .ok_or("Canvas closed")?;
-        let previous_selection = self.selection.active().get()?;
         let mut song = editor.song.borrow_mut();
         // The matrix that took a route made from a cable.
         let mut routed = None;
@@ -126,6 +152,15 @@ impl Palette {
                 // Grid size is presentation only; a new matrix takes the
                 // register's default.
                 "mod_matrix" => NativeNodeFactory::ModMatrix(Default::default()),
+                "script" => NativeNodeFactory::Script {
+                    domain: synth_project_v2::scripts::ScriptDomain::Control,
+                    source: crate::script::STARTER.to_owned().into(),
+                    reserve_names: crate::script::check(
+                        synth_project_v2::scripts::ScriptDomain::Control,
+                        crate::script::STARTER,
+                    )
+                    .parameters,
+                },
                 _ => return Err("Unknown module type".into()),
             };
             song.apply(ProjectOperation::AddNode {
@@ -141,6 +176,39 @@ impl Palette {
         if updated.revision() == initial.revision() {
             return Ok(());
         }
+        let added = updated
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .find(|i| i.id == editor.id)
+            .and_then(|instance| {
+                instance
+                    .patch
+                    .graph
+                    .nodes
+                    .iter()
+                    .find(|n| !voice.nodes.iter().any(|old| old.id == n.id))
+            })
+            .map(|n| n.id)
+            .or(routed);
+        self.settle(ui, instrument, editor, &updated, added, &host)
+    }
+
+    /// Projects the instrument again after a structural edit committed, and
+    /// selects the module it concerns. On failure the previous tree and
+    /// selection stay.
+    fn settle(
+        &self,
+        ui: &mut Runtime,
+        instrument: &str,
+        editor: &InstrumentEditor,
+        updated: &ProjectSnapshot,
+        focus: Option<NodeId>,
+        host: &WidgetId,
+    ) -> Result<(), Error> {
+        // An edit leaves the selection as it was; only projecting moves it.
+        let previous_selection = self.selection.active().get()?;
         let projected = (|| -> Result<(), Error> {
             let instance = updated
                 .document()
@@ -149,24 +217,16 @@ impl Palette {
                 .iter()
                 .find(|i| i.id == editor.id)
                 .ok_or("Instrument removed")?;
-            let added = instance
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .find(|n| !voice.nodes.iter().any(|old| old.id == n.id))
-                .map(|n| n.id)
-                .or(routed)
-                .map(|id| format!("module-node-{}", id.as_u64()));
             self.rebuild(
                 ui,
                 instrument,
                 editor,
                 instance,
                 updated.revision().ordinal(),
-                &host,
+                host,
             )?;
-            self.selection.set_active(added)?;
+            self.selection
+                .set_active(focus.map(|id| format!("module-node-{}", id.as_u64())))?;
             Ok(())
         })();
         if let Err(error) = projected {
@@ -178,6 +238,197 @@ impl Palette {
             return Err(error);
         }
         Ok(())
+    }
+
+    /// Writes a Script's draft and bindings as one edit, and says what the
+    /// Script holds now.
+    fn apply_script(
+        &self,
+        ui: &mut Runtime,
+        instrument: &str,
+        node: NodeId,
+        draft: &str,
+        bindings: &script_editor::Bindings,
+    ) -> Result<&'static str, Error> {
+        let editor = self
+            .instruments
+            .get(instrument)
+            .ok_or("The Script's instrument is closed")?;
+        let root = self.root.borrow().clone().ok_or("Studio is closed")?;
+        let host = ui
+            .find_descendant(&root, &format!("slot-{instrument}"))?
+            .ok_or("Canvas closed")?;
+        let mut song = editor.song.borrow_mut();
+        let initial = song.core.snapshot();
+        let instance = initial
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .find(|i| i.id == editor.id)
+            .ok_or("Instrument removed")?;
+        let graph = [&instance.patch.graph, &instance.channel.inserts]
+            .into_iter()
+            .find(|g| g.nodes.iter().any(|n| n.id == node))
+            .ok_or("The Script was removed")?;
+        let NodeDefinition::Script(definition) = &graph
+            .nodes
+            .iter()
+            .find(|n| n.id == node)
+            .ok_or("The Script was removed")?
+            .definition
+        else {
+            return Err("The module is not a Script".into());
+        };
+        let operations = crate::script::operations(graph, node, definition, draft, bindings)?;
+        if operations.is_empty() {
+            return Ok("Nothing to apply.");
+        }
+        let check = crate::script::check(definition.domain(), draft);
+        crate::document::apply_all(&mut song.core, AtomicEdit::new(operations))?;
+        let updated = song.core.snapshot();
+        drop(song);
+        self.settle(ui, instrument, editor, &updated, Some(node), &host)?;
+        Ok(if !check.compiled {
+            "Applied. The source does not compile: the Script has no parameters and does not \
+             run until it does."
+        } else if check.references.iter().any(|r| !bindings.contains_key(r)) {
+            "Applied. A reference is unbound: the Script does not run until it is bound."
+        } else {
+            "Applied."
+        })
+    }
+
+    /// The Script editor's content: the Script the canvas last opened, or how
+    /// to open one. Apply's outcome stays below it.
+    pub fn script_editor(
+        self: Rc<Self>,
+        ui: &Runtime,
+        editing: Signal<Option<Editing>>,
+    ) -> Element {
+        let feedback: Signal<Feedback> = ui.signal(None);
+        let palette = Rc::downgrade(&self);
+        let (shown, said) = (editing.clone(), feedback.clone());
+        let content = Dynamic::new(editing.read_only(), move |cx, target| {
+            let Some(target) = target.clone() else {
+                return Label::new("Choose Edit source on a Script card.")
+                    .style(pert_ui::TextStyle::Caption)
+                    .key("hint");
+            };
+            let Some(palette) = palette.upgrade() else {
+                return Label::new("Studio is closed").key("error");
+            };
+            match palette.open_script(cx, &target, &shown, &said) {
+                Ok(element) => element,
+                Err(error) => Label::new(error.to_string()).key("error"),
+            }
+        });
+        // An outcome is shown only beside the Script it was for.
+        let said = match ReadSignal::combine(
+            (&editing.read_only(), &feedback.read_only()),
+            |(shown, feedback)| match (shown, feedback) {
+                (Some(shown), Some((target, text))) if shown.same_script(target) => text.clone(),
+                _ => String::new(),
+            },
+        ) {
+            Ok(said) => said,
+            Err(error) => return Label::new(error.to_string()).key("script"),
+        };
+        Column::new([
+            content.key("session"),
+            Label::new(said)
+                .style(pert_ui::TextStyle::Caption)
+                .key("feedback"),
+        ])
+        .gap(8)
+        .key("script")
+    }
+
+    fn open_script(
+        self: &Rc<Self>,
+        cx: &pert_ui::DescribeContext<'_>,
+        target: &Editing,
+        editing: &Signal<Option<Editing>>,
+        feedback: &Signal<Feedback>,
+    ) -> Result<Element, Error> {
+        let editor = self
+            .instruments
+            .get(&target.instrument)
+            .ok_or("The Script's instrument is closed")?;
+        let snapshot = editor.song.borrow().core.snapshot();
+        let instance = snapshot
+            .document()
+            .data()
+            .instruments
+            .iter()
+            .find(|i| i.id == editor.id)
+            .ok_or("Instrument removed")?;
+        let graph = [&instance.patch.graph, &instance.channel.inserts]
+            .into_iter()
+            .find(|g| g.nodes.iter().any(|n| n.id == target.node))
+            .ok_or("The Script was removed")?;
+        // Cards are named over the voice and then the inserts in their order.
+        let inserts = &instance.channel.inserts;
+        let ordered = instance
+            .channel
+            .insert_order
+            .iter()
+            .filter_map(|id| inserts.nodes.iter().find(|n| n.id == *id));
+        let names =
+            crate::views::patch::PatchNames::new(instance.patch.graph.nodes.iter().chain(ordered))?;
+        let reload = {
+            let (editing, target) = (editing.clone(), target.clone());
+            move || {
+                editing.set(Some(Editing {
+                    generation: target.generation + 1,
+                    ..target.clone()
+                }))
+            }
+        };
+        let apply: script_editor::Apply = {
+            let palette = Rc::downgrade(self);
+            let (target, feedback, reload) = (target.clone(), feedback.clone(), reload.clone());
+            Rc::new(move |cx, draft, bindings| {
+                let (palette, target, feedback, reload) = (
+                    palette.clone(),
+                    target.clone(),
+                    feedback.clone(),
+                    reload.clone(),
+                );
+                cx.defer(move |ui| {
+                    let palette = palette.upgrade().ok_or(RuntimeError::Unmounted)?;
+                    let applied = palette.apply_script(
+                        ui,
+                        &target.instrument,
+                        target.node,
+                        &draft,
+                        &bindings,
+                    );
+                    match applied {
+                        Ok(said) => {
+                            feedback.set(Some((target.clone(), said.to_owned())))?;
+                            reload()
+                        }
+                        Err(error) => feedback.set(Some((target.clone(), error.to_string()))),
+                    }
+                })
+                .map(|_| ())
+            })
+        };
+        let revert: script_editor::Revert = {
+            let feedback = feedback.clone();
+            Rc::new(move |_| {
+                feedback.set(None)?;
+                reload()
+            })
+        };
+        script_editor::editor(
+            cx,
+            graph,
+            target.node,
+            &names,
+            script_editor::Actions { apply, revert },
+        )
     }
 
     fn rebuild(
@@ -195,8 +446,11 @@ impl Palette {
             editor.song.clone(),
             instance,
             &editor.layouts,
-            &self.browser,
-            &self.panels,
+            crate::views::patch::Surroundings {
+                browser: &self.browser,
+                panels: &self.panels,
+                edit: Some(editor.edit.clone()),
+            },
         )?;
         canvas.restore_session(editor.memory.clone())?;
         let tree = canvas.module_tree();

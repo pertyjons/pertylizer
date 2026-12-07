@@ -1995,6 +1995,13 @@ fn lfo_rate_keeps_one_scale_through_a_typed_rate() -> Result<(), Error> {
 
 /// The fixture's voice with an LFO and an empty matrix beside it.
 fn matrix_document() -> Result<(Rc<RefCell<Song>>, GraphNode), Error> {
+    matrix_document_with(|_| Ok(()))
+}
+
+/// The matrix fixture after `edit` changes the instrument's graph.
+fn matrix_document_with(
+    edit: impl FnOnce(&mut Value) -> Result<(), Error>,
+) -> Result<(Rc<RefCell<Song>>, GraphNode), Error> {
     let mut project = Song::fixture()?;
     let graph = &mut project["instruments"][0]["patch"]["graph"];
     let nodes = graph["nodes"].as_array_mut().ok_or("nodes")?;
@@ -2008,6 +2015,7 @@ fn matrix_document() -> Result<(Rc<RefCell<Song>>, GraphNode), Error> {
                 .collect::<Vec<_>>()
         }}}),
     );
+    edit(graph)?;
     project["allocation"]["high_water"] = json!("100");
     let candidate: ProjectCandidate = serde_json::from_str(&project.to_string())?;
     let song = Song::of(candidate)?;
@@ -2036,6 +2044,7 @@ fn mount_in_graph(song: &Rc<RefCell<Song>>, node: &GraphNode) -> Result<Mounted,
         graph: &graph,
         names: &names,
         show: None,
+        edit: None,
     };
     let ModulePanel {
         content, fields, ..
@@ -2125,32 +2134,36 @@ fn a_matrix_offers_its_graphs_outputs_and_continuous_fields() -> Result<(), Erro
         graph,
         names: &names,
         show: None,
+        edit: None,
     };
     let mut fields = fields("mod_matrix", &configuration("mod_matrix")?)?;
     super::routes::Choices::new(&scope, node.id)?.apply(&mut fields, &scope);
     let options = |key: &str| -> Result<Vec<String>, Error> {
-        match &fields.iter().find(|f| f.key() == key).ok_or("field")?.kind {
-            Kind::Choice { options, .. } => Ok(options.iter().map(|o| o.label.clone()).collect()),
+        let field = fields.iter().find(|f| f.key() == key).ok_or("field")?;
+        match &field.kind {
+            Kind::Choice { options, .. } => {
+                Ok(options.iter().map(|o| field.shown(&o.value)).collect())
+            }
             _ => Err("not a choice".into()),
         }
     };
     let sources = options("slots/0/source")?;
     for wanted in [
         "None",
-        "Velocity",
-        "Mod wheel",
-        "LFO 1 · Out",
-        "Envelope 1 · Out",
+        "Macros › Velocity",
+        "Macros › Mod wheel",
+        "LFO 1 › Out",
+        "Envelope 1 › Out",
     ] {
         assert!(sources.iter().any(|s| s == wanted), "{wanted}: {sources:?}");
     }
     assert!(!sources.iter().any(|s| s.starts_with("Mod matrix")));
     let destinations = options("slots/0/destination")?;
     for wanted in [
-        "Filter 1 · Cutoff",
-        "Oscillator 1 · Pitch",
-        "Oscillator 1 · Detune",
-        "LFO 1 · Modulation rate",
+        "Filter 1 › Cutoff",
+        "Oscillator 1 › Pitch",
+        "Oscillator 1 › Detune",
+        "LFO 1 › Modulation rate",
     ] {
         assert!(
             destinations.iter().any(|s| s == wanted),
@@ -2158,16 +2171,31 @@ fn a_matrix_offers_its_graphs_outputs_and_continuous_fields() -> Result<(), Erro
         );
     }
     // Choices, switches and nested fields are not modulation targets.
-    for absent in ["Filter 1 · Mode", "Oscillator 1 · Waveform"] {
+    for absent in ["Filter 1 › Mode", "Oscillator 1 › Waveform"] {
         assert!(!destinations.iter().any(|s| s == absent), "{absent}");
     }
     drop(mounted);
     Ok(())
 }
 
-/// A route's From menu lists None, then a submenu for the macros and one per
-/// module of the graph, each naming its own rows. Choosing a row writes the
-/// field, and the trigger and the row's mark follow the document.
+/// A closed dropdown's choice as its value names it: "Group › Label" for a
+/// grouped one, as the dropdown shows it.
+fn chosen(d: &mut Driver<'_>, select: &pert_ui::WidgetId) -> Result<String, Error> {
+    let semantics = d.semantics(select).map_err(|e| e.to_string())?;
+    let Some(SemanticValue::Choice {
+        label: Some(label),
+        group,
+        ..
+    }) = semantics.value
+    else {
+        return Err("no choice".into());
+    };
+    Ok(group.map_or_else(|| label.clone(), |group| format!("{group} › {label}")))
+}
+
+/// A route's From dropdown lists None, then the macros and every module of
+/// the graph under their own headings, each option named within its group.
+/// Choosing one writes the field, and the closed dropdown names its group.
 #[test]
 fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
     let (song, node) = matrix_document()?;
@@ -2180,43 +2208,46 @@ fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
         .ui
         .find_descendant(&route, "source")?
         .ok_or("source")?;
-    let menu = mounted.ui.find_descendant(&source, "menu")?.ok_or("menu")?;
+    let select = mounted
+        .ui
+        .find_descendant(&source, "selector")?
+        .ok_or("selector")?;
     let mut d = Driver::new(&mut mounted.ui);
-    let names = |d: &mut Driver<'_>, list: &pert_ui::WidgetId| -> Result<Vec<String>, Error> {
-        Ok(d.semantics(list)
-            .map_err(|e| e.to_string())?
-            .items
-            .into_iter()
-            .map(|item| item.name.unwrap_or_default())
-            .collect())
+    let control = d
+        .exposed_part(&select, "control")
+        .map_err(|e| e.to_string())?;
+    let options = d
+        .exposed_part(&select, "options")
+        .map_err(|e| e.to_string())?;
+    assert_eq!(chosen(&mut d, &control)?, "None");
+    d.click(&control).map_err(|e| e.to_string())?;
+    let items = d.semantics(&options).map_err(|e| e.to_string())?.items;
+    let named = |index: usize| {
+        items.get(index).map(|item| {
+            (
+                item.group.clone().unwrap_or_default(),
+                item.name.clone().unwrap_or_default(),
+            )
+        })
     };
-    let trigger = d
-        .exposed_part(&menu, "trigger")
-        .map_err(|e| e.to_string())?;
-    assert_eq!(
-        d.semantics(&trigger)
-            .map_err(|e| e.to_string())?
-            .name
-            .as_deref(),
-        Some("None")
+    assert_eq!(named(0), Some((String::new(), "None".into())));
+    assert_eq!(named(1), Some(("Macros".into(), "Velocity".into())));
+    assert!(
+        !items
+            .iter()
+            .any(|item| item.name.as_deref().is_some_and(|n| n.contains(" · ")))
     );
-    d.click(&trigger).map_err(|e| e.to_string())?;
-    let items = d.exposed_part(&menu, "items").map_err(|e| e.to_string())?;
-    let top = names(&mut d, &items)?;
-    assert_eq!(top[..2], ["None", "Macros"]);
-    assert!(top.iter().any(|n| n == "LFO 1"), "{top:?}");
-    assert!(!top.iter().any(|n| n.contains(" · ")), "{top:?}");
-    let lfo = top.iter().position(|n| n == "LFO 1").ok_or("LFO row")?;
-    d.click_item(&items, lfo).map_err(|e| e.to_string())?;
-    let submenu = d
-        .exposed_part(&menu, &format!("submenu/group-{lfo}"))
-        .map_err(|e| e.to_string())?;
-    let rows = d
-        .exposed_part(&submenu, "items")
-        .map_err(|e| e.to_string())?;
-    let outputs = names(&mut d, &rows)?;
-    let out = outputs.iter().position(|n| n == "Out").ok_or("Out row")?;
-    d.click_item(&rows, out).map_err(|e| e.to_string())?;
+    let out = items
+        .iter()
+        .position(|item| {
+            item.group.as_deref() == Some("LFO 1") && item.name.as_deref() == Some("Out")
+        })
+        .ok_or("LFO 1 › Out")?;
+    // The keyboard passes over the headings, one option per step.
+    for _ in 0..out {
+        d.key(KeyCode::ArrowDown).map_err(|e| e.to_string())?;
+    }
+    d.key(KeyCode::Enter).map_err(|e| e.to_string())?;
     d.settle().map_err(|e| e.to_string())?;
     let written = song.borrow().core.snapshot().document().data().instruments[0]
         .patch
@@ -2231,22 +2262,8 @@ fn a_route_picker_groups_choices_by_module() -> Result<(), Error> {
         written["mod_matrix"]["slots"][0]["source"],
         json!({"signal": {"node": "60", "port": "out"}})
     );
-    assert_eq!(
-        d.semantics(&trigger)
-            .map_err(|e| e.to_string())?
-            .name
-            .as_deref(),
-        Some("LFO 1 · Out")
-    );
-    d.click(&trigger).map_err(|e| e.to_string())?;
-    d.click_item(&items, lfo).map_err(|e| e.to_string())?;
-    let marked = d
-        .semantics(&rows)
-        .map_err(|e| e.to_string())?
-        .items
-        .iter()
-        .position(|item| item.selected);
-    assert_eq!(marked, Some(out));
+    let mut d = Driver::new(&mut mounted.ui);
+    assert_eq!(chosen(&mut d, &control)?, "LFO 1 › Out");
     Ok(())
 }
 
@@ -2303,10 +2320,10 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
         .find_descendant(&tree, "slots-0-source")?
         .ok_or("tree row")?;
     let select = mounted.ui.find_descendant(&row, "select")?.ok_or("list")?;
-    assert!(matches!(
-        Driver::new(&mut mounted.ui).semantics(&select).map_err(|e| e.to_string())?.value,
-        Some(SemanticValue::Choice { label: Some(label), .. }) if label == "Envelope 1 · Out"
-    ));
+    assert_eq!(
+        chosen(&mut Driver::new(&mut mounted.ui), &select)?,
+        "Envelope 1 › Out"
+    );
 
     let before = revision(&song);
     let route = mounted
@@ -2363,12 +2380,56 @@ fn a_source_the_graph_does_not_offer_is_kept_and_named() -> Result<(), Error> {
         .find_descendant(&tree, "slots-2-source")?
         .ok_or("tree row")?;
     let select = mounted.ui.find_descendant(&row, "select")?.ok_or("list")?;
-    assert!(matches!(
-        Driver::new(&mut mounted.ui).semantics(&select).map_err(|e| e.to_string())?.value,
-        Some(SemanticValue::Choice { label: Some(label), .. })
-            if label == "Filter 1 · resonance (Base value)"
-    ));
+    assert_eq!(
+        chosen(&mut Driver::new(&mut mounted.ui), &select)?,
+        "Filter 1 · resonance (Base value)"
+    );
     assert!(read_back(&song, &node, "/slots/2/source")?.is_object());
+    Ok(())
+}
+
+/// A route is playable only as the owned-patch path plays it: from an LFO
+/// with no cable in either direction, into a destination cabled to the
+/// graph's output.
+#[test]
+fn route_status_follows_cables_at_both_ends() -> Result<(), Error> {
+    let lfo = r#"{"signal":{"node":"60","port":"out"}}"#;
+    let cutoff = r#"{"node":"43","parameter":{"native":"cutoff"}}"#;
+    let status = |song: Rc<RefCell<Song>>, node: GraphNode| -> Result<String, Error> {
+        let mut mounted = mount_in_graph(&song, &node)?;
+        route_write(
+            &song,
+            &node,
+            &[
+                ("/slots/0/source", lfo),
+                ("/slots/0/destination", cutoff),
+                ("/slots/0/amount", "0.5"),
+            ],
+        )?;
+        Driver::new(&mut mounted.ui)
+            .settle()
+            .map_err(|e| e.to_string())?;
+        mounted.route_text(0, "status")
+    };
+    let (song, node) = matrix_document()?;
+    assert_eq!(status(song, node)?, "Playable");
+
+    let (song, node) = matrix_document_with(|graph| {
+        graph["edges"]
+            .as_array_mut()
+            .ok_or("edges")?
+            .push(json!({"id": "90",
+            "from": {"node": "44", "port": "out"}, "to": {"node": "60", "port": "rate_cv"}}));
+        Ok(())
+    })?;
+    assert_eq!(status(song, node)?, "Source not played");
+
+    let (song, node) = matrix_document_with(|graph| {
+        let edges = graph["edges"].as_array_mut().ok_or("edges")?;
+        edges.retain(|e| e["from"]["node"] != "43" && e["to"]["node"] != "43");
+        Ok(())
+    })?;
+    assert_eq!(status(song, node)?, "Destination not played");
     Ok(())
 }
 
@@ -2421,6 +2482,7 @@ fn contact_sheet_matrix() -> Result<(), Error> {
         graph: &graph,
         names: &names,
         show: None,
+        edit: None,
     };
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(700., 1400., 1.)?)?;

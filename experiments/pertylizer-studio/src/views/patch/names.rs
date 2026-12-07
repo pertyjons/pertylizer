@@ -28,6 +28,7 @@ pub(super) fn port_label<'a>(variant: &str, key: &'a str, output: bool) -> &'a s
 }
 
 /// Each node's display name and native variant.
+#[derive(Clone)]
 pub(crate) struct PatchNames(BTreeMap<NodeId, (String, String)>);
 impl PatchNames {
     pub fn new<'a>(nodes: impl IntoIterator<Item = &'a GraphNode>) -> Result<Self, Error> {

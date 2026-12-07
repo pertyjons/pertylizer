@@ -2,6 +2,7 @@ mod app;
 mod document;
 mod matrix;
 mod mcp;
+mod script;
 #[cfg(test)]
 mod script_tests;
 mod song;

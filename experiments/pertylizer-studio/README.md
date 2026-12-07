@@ -169,8 +169,9 @@ during a drag to see whether the cable can be added. Escape cancels.
 
 **Add module** also offers a Mod matrix. Its card lists its routes, each with a
 source, an amount dial, an On switch and a destination, followed by one
-**New route**. The From and To menus open None, a Macros group and a submenu
-per module with its outputs or parameters. Choose a source and a destination there to add a route. The
+**New route**. The From and To dropdowns list None, then the macros and each
+module's outputs or parameters under a heading of their own; a chosen one reads
+as "LFO 1 › Out". Choose a source and a destination there to add a route. The
 status beside each route says whether the owned-patch path plays it, and its
 tooltip says why not. Run `cargo run --locked -- --connection-lab`, add an LFO
 and drag its output onto the Filter's **Cutoff CV**. The owned-patch path
@@ -179,6 +180,17 @@ adding a matrix when the patch has none with a free slot. A route marks its
 source socket with a square and its destination dial with a small grid. The
 eye button on a route selects the matrix and outlines the cards the route
 joins.
+
+**Add module** also offers a Script. **Edit source** on a Script card opens the
+**Script** panel on the right. Type in the source: the line under it says whether
+it compiles, or where and why not. A module reference such as `lfo-1.out` or
+`flt-1.cutoff` reads the node its binding names, and the **Bindings** table lists
+one row per reference with a dropdown of the graph's outputs and dials under a
+heading per module. An unbound reference is marked, and **Use …** offers the module of that
+name and number for you to confirm. Nothing is written until **Apply**, which
+stores the source and its bindings as one edit; a source that does not compile
+may be applied, and the panel says the Script will not run until it does.
+**Revert** reads the Script from the project again.
 
 Run `cargo run --locked -- --connection-lab` from the experiment directory
 for a smaller starting patch. Studio can save the edited graph in a native project archive. Audio rendering

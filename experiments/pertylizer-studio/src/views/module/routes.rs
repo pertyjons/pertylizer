@@ -5,18 +5,18 @@
 //! list and its tree rows edit one value. A route's identity is its slot: the
 //! list shows the slots that hold a route and the first that does not.
 use super::{
-    binding::{self, Control, FieldSync, Live},
+    binding::Control,
     build::Part,
     editor::Commit,
     field::{self, Field, Kind},
 };
 use crate::{document::Error, views::patch::PatchNames};
 use pert_ui::{
-    Button, ColorRole, Container, Dynamic, Group, Icon, Label, Menu, MenuItem, ReadSignal, Runtime,
-    TextStyle, Tooltip, View, prelude::*,
+    Button, ColorRole, Container, Dynamic, Group, Icon, Label, ReadSignal, Runtime, TextStyle,
+    Tooltip, View, prelude::*,
 };
 use serde_json::Value;
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::BTreeMap, rc::Rc};
 use synth_core::params::MacroSource;
 use synth_project_v2::{
     authoring::{
@@ -37,7 +37,12 @@ pub(crate) struct Scope<'a> {
     pub names: &'a PatchNames,
     /// Shows a slot's route on the canvas.
     pub show: Option<ShowRoute>,
+    /// Opens a Script's source in the Script editor.
+    pub edit: Option<EditScript>,
 }
+
+/// Opens a root Script, by node, in the Script editor.
+pub(crate) type EditScript = Rc<dyn Fn(NodeId) -> Result<(), pert_ui::RuntimeError>>;
 
 /// Shows a route, by slot, on the canvas: selects its matrix and outlines the
 /// cards it joins.
@@ -75,8 +80,9 @@ fn macro_text(source: MacroSource) -> (&'static str, &'static str) {
 pub(super) struct Choices {
     sources: Vec<ChoiceOption>,
     destinations: Vec<ChoiceOption>,
-    /// Where each offered value sits in a card's menus, by token.
-    places: HashMap<String, Place>,
+    /// The heading each offered value is listed under, a module's name or
+    /// Macros, by token.
+    groups: BTreeMap<String, String>,
     playable_sources: Vec<Value>,
     playable_destinations: Vec<Value>,
 }
@@ -91,20 +97,21 @@ impl Choices {
         let mut choices = Self {
             sources: vec![none()],
             destinations: vec![none()],
-            places: HashMap::new(),
+            groups: BTreeMap::new(),
             playable_sources: Vec::new(),
             playable_destinations: Vec::new(),
         };
         for source in MacroSource::ALL {
             let (label, help) = macro_text(source);
             let value = serde_json::to_value(ModulationSource::Macro(source))?;
-            choices.place(&value, "Macros", label);
+            choices.group(&value, "Macros");
             choices.sources.push(ChoiceOption {
                 value,
                 label: label.into(),
                 help: Some(help),
             });
         }
+        let audible = audible(scope.graph);
         for node in scope.graph.nodes.iter().filter(|n| n.id != matrix) {
             let name = scope.names.module(node.id)?;
             if let NodeDefinition::Script(script) = &node.definition {
@@ -131,10 +138,10 @@ impl Choices {
                         node: node.id,
                         parameter,
                     })?;
-                    choices.place(&value, name, label);
+                    choices.group(&value, name);
                     choices.destinations.push(ChoiceOption {
                         value,
-                        label: format!("{name} · {label}"),
+                        label: label.to_owned(),
                         help: None,
                     });
                 }
@@ -149,18 +156,19 @@ impl Choices {
                     node: node.id,
                     port: PortKey::try_from(port.key.to_owned())?,
                 })?;
+                // The owned-patch path refuses an LFO with any cable, in or out.
                 let cabled = scope
                     .graph
                     .edges
                     .iter()
-                    .any(|e| e.from.node == node.id && e.from.port.as_str() == port.key);
+                    .any(|e| e.from.node == node.id || e.to.node == node.id);
                 if variant == "lfo" && port.key == "out" && !cabled {
                     choices.playable_sources.push(value.clone());
                 }
-                choices.place(&value, name, port.short_name);
+                choices.group(&value, name);
                 choices.sources.push(ChoiceOption {
                     value,
-                    label: format!("{name} · {}", port.short_name),
+                    label: port.short_name.to_owned(),
                     help: Some(port.description),
                 });
             }
@@ -193,31 +201,25 @@ impl Choices {
                     node: node.id,
                     parameter: ParameterSelector::Native(ParameterKey::try_from(key.clone())?),
                 })?;
-                if matches!(
-                    (variant.as_str(), key.as_str()),
-                    ("filter", "cutoff") | ("oscillator", "pitch" | "detune" | "frequency")
-                ) {
+                if audible.contains(&node.id)
+                    && matches!(
+                        (variant.as_str(), key.as_str()),
+                        ("filter", "cutoff") | ("oscillator", "pitch" | "detune" | "frequency")
+                    )
+                {
                     choices.playable_destinations.push(value.clone());
                 }
-                choices.place(&value, name, &label);
-                choices.destinations.push(ChoiceOption {
-                    value,
-                    label: format!("{name} · {label}"),
-                    help,
-                });
+                choices.group(&value, name);
+                choices
+                    .destinations
+                    .push(ChoiceOption { value, label, help });
             }
         }
         Ok(choices)
     }
 
-    fn place(&mut self, value: &Value, group: &str, leaf: &str) {
-        self.places.insert(
-            value.to_string(),
-            Place {
-                group: group.to_owned(),
-                leaf: leaf.to_owned(),
-            },
-        );
+    fn group(&mut self, value: &Value, group: &str) {
+        self.groups.insert(value.to_string(), group.to_owned());
     }
 
     /// Turns a matrix's source and destination fields into choices over its
@@ -242,6 +244,7 @@ impl Choices {
             field.kind = Kind::Choice {
                 options,
                 exact: None,
+                groups: self.groups.clone(),
             };
         }
     }
@@ -287,14 +290,15 @@ impl Choices {
         } else if !self.playable_sources.contains(&source) {
             warning(
                 "Source not played",
-                "The owned-patch path plays a route only from an LFO output that has no \
-                 cables.",
+                "The owned-patch path plays a route only from an LFO that has no \
+                 cables, in or out.",
             )
         } else if !self.playable_destinations.contains(&destination) {
             warning(
                 "Destination not played",
-                "The owned-patch path plays a route only into a filter's cutoff or an \
-                 oscillator's pitch, detune or frequency.",
+                "The owned-patch path plays a route only into the cutoff of a filter, or \
+                 the pitch, detune or frequency of an oscillator, that is cabled to the \
+                 graph's output.",
             )
         } else if route.amount.abs().to_bits() == 0 {
             muted(
@@ -342,99 +346,6 @@ fn describe(value: &Value, source: bool, scope: &Scope<'_>) -> String {
     }
 }
 
-/// The submenu an offered value sits in, a module's or the macros', and its
-/// row there.
-struct Place {
-    group: String,
-    leaf: String,
-}
-
-/// A slot field's picker: a menu with a submenu per module, and one for the
-/// macros, over the field's own choices. A choice with no place, such as None
-/// or a value kept from the project, is a row of its own. Choosing sends the
-/// value through the card's commit; the mark follows the document.
-fn picker(
-    ui: &mut Runtime,
-    caption: &'static str,
-    part: &Part,
-    choices: &Choices,
-    commit: &Commit,
-    live: &mut Live,
-) -> Result<Option<Element>, Error> {
-    let Control::Choice { choice, .. } = &part.control else {
-        return Ok(None);
-    };
-    let spec = choice.parameter.spec()?;
-    let committed = choice
-        .parameter
-        .snapshot()
-        .map(|state| state.base.as_str().to_owned())?;
-    let picked = ui.signal(committed.get()?);
-    let follower = picked.clone();
-    let sync: FieldSync = Rc::new(move |value| follower.set(value.to_string()));
-    binding::follow(&part.target, sync, live);
-    let row = |key: String, option: &pert_ui::ChoiceOption, label: &str| {
-        let (picked, committed, commit) = (picked.clone(), committed.clone(), commit.clone());
-        let path = part.target.path.clone();
-        MenuItem::radio(
-            key,
-            picked.clone(),
-            option.id().as_str().to_owned(),
-            label.to_owned(),
-        )
-        .on_change(move |_, _| {
-            // The document decides: the mark returns to the committed
-            // value and follows the write once it is accepted.
-            let chosen = picked.get()?;
-            picked.set(committed.get()?)?;
-            commit.send(vec![(path.clone(), chosen)], commit.revision())
-        })
-    };
-    // Rows and submenus in the order of their first choice.
-    let mut items: Vec<Result<MenuItem, (String, Vec<MenuItem>)>> = Vec::new();
-    for (index, option) in spec.options().iter().enumerate() {
-        let key = format!("choice-{index}");
-        match choices.places.get(option.id().as_str()) {
-            None => items.push(Ok(row(key, option, option.label()))),
-            Some(place) => {
-                let item = row(key, option, &place.leaf);
-                match items.iter_mut().find_map(|item| {
-                    item.as_mut()
-                        .err()
-                        .filter(|(group, _)| *group == place.group)
-                }) {
-                    Some((_, rows)) => rows.push(item),
-                    None => items.push(Err((place.group.clone(), vec![item]))),
-                }
-            }
-        }
-    }
-    let items = items
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            item.unwrap_or_else(|(group, rows)| {
-                MenuItem::submenu(format!("group-{index}"), group, rows)
-            })
-        })
-        .collect();
-    let labels: HashMap<String, String> = spec
-        .options()
-        .iter()
-        .map(|o| (o.id().as_str().to_owned(), o.label().to_owned()))
-        .collect();
-    let shown =
-        committed.map(move |token| labels.get(token).cloned().unwrap_or_else(|| token.clone()))?;
-    Ok(Some(
-        Row::new([
-            Label::new(caption).style(TextStyle::Caption).key("caption"),
-            Menu::new(ui, shown, items)?.key("menu"),
-        ])
-        .gap(6)
-        .key("picker"),
-    ))
-}
-
 /// What a route's fields hold, as its status reads them.
 #[derive(Clone, PartialEq)]
 struct Route {
@@ -475,15 +386,38 @@ impl<'a> Slot<'a> {
         })
     }
 
-    /// A field's committed native token.
-    fn token(part: &Part) -> Option<ReadSignal<String>> {
+    /// A field's committed native token, or none when the field is not a
+    /// choice.
+    fn token(part: &Part) -> Result<Option<ReadSignal<String>>, Error> {
         match &part.control {
-            Control::Choice { choice, .. } => choice
-                .parameter
-                .snapshot()
-                .map(|state| state.base.as_str().to_owned())
-                .ok(),
-            _ => None,
+            Control::Choice { choice, .. } => Ok(Some(
+                choice
+                    .parameter
+                    .snapshot()
+                    .map(|state| state.base.as_str().to_owned())?,
+            )),
+            _ => Ok(None),
+        }
+    }
+}
+
+/// The nodes the owned-patch path counts as audible: those joined to the
+/// graph's output by cables in either direction. A graph without an output
+/// has none.
+fn audible(graph: &GraphDefinition) -> Vec<NodeId> {
+    let mut audible: Vec<NodeId> = graph.output.iter().map(|o| o.node).collect();
+    loop {
+        let before = audible.len();
+        for edge in &graph.edges {
+            let (from, to) = (edge.from.node, edge.to.node);
+            match (audible.contains(&from), audible.contains(&to)) {
+                (true, false) => audible.push(to),
+                (false, true) => audible.push(from),
+                _ => {}
+            }
+        }
+        if audible.len() == before {
+            return audible;
         }
     }
 }
@@ -499,7 +433,6 @@ pub(super) fn list(
     matrix: &ModMatrixDefinition,
     commit: Commit,
     show: Option<ShowRoute>,
-    live: &mut Live,
 ) -> Result<Option<Element>, Error> {
     let mut slots = Vec::new();
     for entry in matrix.slots() {
@@ -516,7 +449,7 @@ pub(super) fn list(
     for (position, hosted, slot) in &slots {
         let (position, hosted, index) = (*position, *hosted, position.as_u8());
         let (Some(source), Some(destination)) =
-            (Slot::token(slot.source), Slot::token(slot.destination))
+            (Slot::token(slot.source)?, Slot::token(slot.destination)?)
         else {
             return Ok(None);
         };
@@ -618,10 +551,8 @@ pub(super) fn list(
         ])
         .gap(8)
         .key("amount");
-        let from = picker(ui, "From", slot.source, &choices, &commit, live)?
-            .unwrap_or_else(|| slot.source.compact("From"));
-        let to = picker(ui, "To", slot.destination, &choices, &commit, live)?
-            .unwrap_or_else(|| slot.destination.compact("To"));
+        let from = slot.source.compact("From");
+        let to = slot.destination.compact("To");
         let content = Column::new([
             header,
             Container::new(from).key("source"),

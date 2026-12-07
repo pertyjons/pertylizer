@@ -49,13 +49,16 @@ impl RouteEnds {
         }
     }
 
-    /// The node and native field the route modulates.
-    pub fn field(&self) -> Option<(NodeId, &str)> {
+    /// The node and the key of the dial the route modulates: a native
+    /// field, `cutoff`, or a Script parameter as its card keys it,
+    /// `parameters-3`.
+    pub fn field(&self) -> Option<(NodeId, String)> {
         let destination = self.destination.as_ref()?;
-        match &destination.parameter {
-            ParameterSelector::Native(key) => Some((destination.node, key.as_str())),
-            ParameterSelector::Script(_) => None,
-        }
+        let key = match &destination.parameter {
+            ParameterSelector::Native(key) => key.as_str().to_owned(),
+            ParameterSelector::Script(id) => format!("parameters-{}", id.as_u16()),
+        };
+        Some((destination.node, key))
     }
 
     /// The nodes the route joins, other than its matrix.
@@ -362,7 +365,15 @@ mod tests {
         let slots =
             |list: &[RouteEnds]| list.iter().map(|r| (r.matrix, r.slot)).collect::<Vec<_>>();
         assert_eq!(slots(&list), [(first, p1), (first, p4), (second, p0)]);
-        assert_eq!(list[1].field(), Some((id(43)?, "cutoff")));
+        assert_eq!(list[1].field(), Some((id(43)?, "cutoff".to_owned())));
+        // A Script parameter is named as its card keys the dial.
+        let script = RouteEnds {
+            destination: Some(serde_json::from_value(
+                serde_json::json!({"node": "70", "parameter": {"script": "3"}}),
+            )?),
+            ..list[1].clone()
+        };
+        assert_eq!(script.field(), Some((id(70)?, "parameters-3".to_owned())));
         assert_eq!(list[2].socket(), Some((id(60)?, "out")));
         assert_eq!(list[0].socket(), None);
         follow(

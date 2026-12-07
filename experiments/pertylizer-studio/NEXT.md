@@ -1,8 +1,10 @@
 # Studio checkpoint — 2026-12-04
 
-Studio builds against pert-ui 0.3.135 (`fd2b4aa`). The Mod Matrix work below is
-on the `studio/mod-matrix` branch until it is merged to `main`. See the
-[README](README.md) for running, MCP use and the interaction walkthrough, and
+Studio builds against the local pert-ui checkout at 0.3.138 (commit
+`e621c83`), which added grouped choices and reports a chosen option's group in
+its value. The Mod Matrix work below is on the `studio/mod-matrix` branch,
+and the Script editor on `studio/script-editor` built from it, until they are
+merged to `main`. See the [README](README.md) for running, MCP use and the interaction walkthrough, and
 the [parameter consistency plan](parameter-consistency-plan.md) for the field
 register and its playback evidence.
 
@@ -58,9 +60,9 @@ receives requests through a `Runtime::mailbox`, so a request wakes the
 application even with every window hidden.
 
 A Mod Matrix card lists its routes (`views/module/routes.rs`): the slots that
-hold a route and the first free one, each with source and destination menus
-over its graph (a submenu per module, plus Macros; the tree rows keep flat
-selects), an amount dial, an On switch, a remove button and a status that
+hold a route and the first free one, each with source and destination
+dropdowns over its graph (pert-ui grouped choices: a heading per module, plus
+Macros, in the card and the tree rows alike), an amount dial, an On switch, a remove button and a status that
 says whether the owned-patch path plays the route. The slot fields keep their
 tree rows. A control output dropped on an input that modulates a field, where
 the owned-patch path takes no cable, becomes a matrix route (`src/matrix.rs`).
@@ -69,6 +71,17 @@ document refuses the route. A new route starts at amount 0, as in V1. Routes
 mark their source sockets and destination dials through a signal that the
 matrices' slot fields update, so the marks follow every edit. A route's eye
 button selects its matrix and outlines the cards it joins.
+
+The Script editor (`views/module/script_editor.rs`, `src/script.rs`) is a tool
+window that **Edit source** on a root Script's card opens. It compiles the
+draft as it is typed and lists one binding row per module reference, with
+a grouped dropdown over the graph's outputs and dial fields and a name-based
+proposal for an unbound one, offered only when the dropdown holds the same
+target. A draft whose parameter range is not finite or does not hold its
+default is refused, as the document refuses it. **Apply** writes `SetScriptSource` (reserving
+newly declared names) and the new `SetScriptBindings` as one edit, then reads
+the Script again; **Revert** only reads it again. **Add module** offers a
+control Script with a starter source.
 
 LFO Rate has Studio's own progressive dial (`views/module/progressive.rs`): a
 fixed logarithmic scale from 0.01 Hz to 1 kHz with a track that widens along the
@@ -85,7 +98,27 @@ a format change and needs approval.
   would need to keep their identities. A hosted Script in a slot shows as a
   route that only its Script removes. A new card is placed at the view's top
   left and can cover an existing card; this applies to every added module.
-- **Script editor.** Graphical editing of a Script and its bindings.
+- **Script editor follow-ups.** A Script hosted in a Mod Matrix slot has no
+  editor. Bindings offer native outputs and dial fields only: not another
+  Script's parameters, constants or audio-signal targets, and a parameter is
+  bound at its normalized base value. The menus show the graph as the editor
+  opened it; **Revert** reads it again. Studio does not yet show what a
+  compiled Script computes. `SetScriptBindings` checks only that a target node
+  is in the Script's graph, not that its port or field exists; a stricter check
+  must use the converter's key scheme (`seg3_time`, `slot_1_amount`) and a port
+  table for every type.
+- **Envelope curves and time scale do not play.** V2's voice envelope has
+  straight stages only, and the owned-patch path refuses an Envelope whose
+  `attack_curve`, `decay_curve` or `release_curve` differs from 0, or whose
+  `time_scale` differs from 1×: the whole patch then does not render. The ADSR
+  graph draws such a stage in the warning colour, but the **Curves** and
+  **Time scale** dials say nothing. Studio: mark such a dial and give it a
+  short status such as "Not played by V2", ideally for every field whose value
+  the owned-patch path refuses, as the register records. Core V2, not Studio:
+  playing curves needs an implemented curve law in the V2 envelope
+  ([owned-patch integration](../../plans/v2/phase-10a-owned-patch-integration.md),
+  "Envelope curves/time-scale ... must execute or receive specific refusals");
+  Studio's graph should then draw the bends as V2 plays them.
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
 - **Not connected.** Audio output, Undo/Redo, Settings → Audio, Help → About and

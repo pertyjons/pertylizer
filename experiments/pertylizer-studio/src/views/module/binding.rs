@@ -336,16 +336,24 @@ pub(super) fn control(
             let initial = bool::decode(&field.value)?;
             Control::Switch(bind(ui, target, "", spec, initial, live)?)
         }
-        Kind::Choice { options, exact } => {
+        Kind::Choice {
+            options,
+            exact,
+            groups,
+        } => {
             let initial = ChoiceId::decode(&field.value)?;
             let reset = ChoiceId::decode(&field.reset)?;
             let mut items = Vec::new();
             for option in options {
                 let item = ChoiceOption::new(ChoiceId::decode(&option.value)?, &option.label);
-                items.push(match option.help {
+                let item = match option.help {
                     Some(help) => item.with_description(help),
                     None => item,
-                });
+                };
+                match groups.get(&option.value.to_string()) {
+                    Some(group) => items.extend(ChoiceOptionGroup::new(group, [item])),
+                    None => items.push(item),
+                }
             }
             for value in [&initial, &reset] {
                 if !items.iter().any(|item| item.id() == value) {

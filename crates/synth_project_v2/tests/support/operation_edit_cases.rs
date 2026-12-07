@@ -1785,6 +1785,115 @@ fn factories_never_authorize_predicted_graph_node_or_pattern_ids() {
     assert_unchanged(&f.core, &before, &result);
 }
 #[test]
+fn script_bindings_replace_the_table_and_must_name_nodes_of_the_scripts_graph() {
+    use synth_project_v2::{
+        authoring::presentation,
+        script_bindings::{
+            ScriptBinding, ScriptBindingTable, ScriptBindingTarget, ScriptModuleInstance,
+            ScriptModuleSelector,
+        },
+        scripts::ScriptDomain,
+        values::{ParameterKey, PortKey},
+    };
+    let mut f = routed();
+    let before = f.core.snapshot();
+    let data = before.document().data();
+    let voice = data.instruments[0].patch.graph.id;
+    let elsewhere = data.master.effects.nodes[0].id;
+    let add = |factory| ProjectOperation::AddNode {
+        graph: GraphTarget::Existing(voice),
+        draft: NodeDraft {
+            description: String::new(),
+            factory,
+        },
+    };
+    let created = f
+        .core
+        .execute(
+            before.revision().expected(),
+            AtomicEdit::new(vec![
+                add(NativeNodeFactory::Lfo(
+                    presentation::lfo::creation_preset().unwrap(),
+                )),
+                add(NativeNodeFactory::Script {
+                    domain: ScriptDomain::Control,
+                    source: "src wobble = lfo-1.out\nout1 = wobble".to_owned().into(),
+                    reserve_names: Vec::new(),
+                }),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(created.effect(), OperationEffect::Complete);
+    let snapshot = f.core.snapshot();
+    let nodes = &snapshot.document().data().instruments[0].patch.graph.nodes;
+    let find =
+        |wanted: fn(&NodeDefinition) -> bool| nodes.iter().find(|n| wanted(&n.definition)).unwrap();
+    let lfo = find(|d| matches!(d, NodeDefinition::Lfo(_))).id;
+    let script = find(|d| matches!(d, NodeDefinition::Script(_))).id;
+    let table = |node: NodeId| {
+        ScriptBindingTable::new(vec![ScriptBinding {
+            selector: ScriptModuleSelector::new(
+                ParameterKey::try_from("lfo".to_owned()).unwrap(),
+                ScriptModuleInstance::new(1),
+                ParameterKey::try_from("out".to_owned()).unwrap(),
+            )
+            .unwrap(),
+            target: ScriptBindingTarget::Signal {
+                node,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+        }])
+        .unwrap()
+    };
+    let bind = |node: NodeId, target: NodeId| ProjectOperation::SetScriptBindings {
+        graph: GraphTarget::Existing(voice),
+        node: NodeTarget::Existing(node),
+        bindings: table(target),
+    };
+    // Source and bindings change together in one edit.
+    let bound = f
+        .core
+        .execute(
+            snapshot.revision().expected(),
+            AtomicEdit::new(vec![
+                ProjectOperation::SetScriptSource {
+                    graph: GraphTarget::Existing(voice),
+                    node: NodeTarget::Existing(script),
+                    source: "src wobble = lfo-1.out\nout1 = wobble * 0.5"
+                        .to_owned()
+                        .into(),
+                    reserve_names: Vec::new(),
+                },
+                bind(script, lfo),
+            ]),
+        )
+        .unwrap();
+    assert_eq!(bound.effect(), OperationEffect::Complete);
+    let current = f.core.snapshot();
+    let NodeDefinition::Script(definition) = &current.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| n.id == script)
+        .unwrap()
+        .definition
+    else {
+        unreachable!()
+    };
+    assert_eq!(definition.bindings(), &table(lfo));
+    assert!(definition.source().as_str().ends_with("* 0.5"));
+    // A target in another graph, or a node that is no Script, refuses the edit.
+    for operation in [bind(script, elsewhere), bind(lfo, lfo)] {
+        let refused = f
+            .core
+            .execute(current.revision().expected(), AtomicEdit::single(operation))
+            .unwrap();
+        assert_unchanged(&f.core, &current, &refused);
+    }
+}
+
+#[test]
 fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph() {
     use synth_project_v2::authoring::{parameter_fields::FieldChange, presentation};
     let mut f = routed();

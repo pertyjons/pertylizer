@@ -99,6 +99,8 @@ pub(crate) fn mount_document(
         TreeSource::new(outline::Outline::default()),
     )?);
     let panels = pert_ui::ToolWindowController::new();
+    // The Script the Script editor shows, by instrument and node.
+    let editing = ui.signal(None::<palette::Editing>);
     let mut inventory = Vec::new();
     let mut canvases = Vec::new();
     let mut editors = std::collections::BTreeMap::new();
@@ -131,14 +133,35 @@ pub(crate) fn mount_document(
             })
             .flat_map(|l| l.nodes.iter().cloned())
             .collect();
+        let edit: crate::views::module::EditScript = {
+            let (editing, panels, key) = (editing.clone(), panels.clone(), key.clone());
+            std::rc::Rc::new(move |node| {
+                // The Script already shown keeps its draft.
+                let current = editing.get()?;
+                if current
+                    .as_ref()
+                    .is_none_or(|shown| shown.instrument != key || shown.node != node)
+                {
+                    editing.set(Some(palette::Editing {
+                        instrument: key.clone(),
+                        node,
+                        generation: current.map_or(0, |shown| shown.generation + 1),
+                    }))?;
+                }
+                panels.expand("script").map(|_| ())
+            })
+        };
         let canvas = PatchCanvas::instrument(
             ui,
             selection.clone(),
             owner.clone(),
             instrument,
             &layouts,
-            &modules,
-            &panels,
+            crate::views::patch::Surroundings {
+                browser: &modules,
+                panels: &panels,
+                edit: Some(edit.clone()),
+            },
         )
         .map_err(pert_ui::ApplicationError::from)?;
         let tree = std::rc::Rc::new(std::cell::RefCell::new(canvas.module_tree()));
@@ -150,6 +173,7 @@ pub(crate) fn mount_document(
                 layouts,
                 tree: tree.clone(),
                 memory: canvas.session(),
+                edit,
             },
         );
         inventory.push(outline::BrowserInstrument {
@@ -209,6 +233,7 @@ pub(crate) fn mount_document(
         panels: panels.clone(),
     });
     let palette = (!projection.instruments.is_empty()).then(|| projection.clone().element(ui));
+    let script_editor = projection.clone().script_editor(ui, editing.clone());
     let mcp_document = endpoint
         .as_ref()
         .map(|_| crate::mcp::OpenDocument::new(owner.clone()));
@@ -249,6 +274,13 @@ pub(crate) fn mount_document(
             .icon(Icon::Folder)
             .extent(Length::new(224.0)?)
             .expanded(true),
+        )
+        .edge(ToolEdge::Right, EdgeMode::Stripe)
+        .window(
+            ToolWindow::new("script", "Script", script_editor)
+                .edge(ToolEdge::Right)
+                .icon(Icon::Edit)
+                .extent(Length::new(420.0)?),
         );
     let header = vec![
         Label::new(heading).key("instrument"),
@@ -623,6 +655,211 @@ mod tests {
         }
         Ok(())
     }
+    /// A Script's source is checked as it is typed, its reference bound by
+    /// confirming a proposal and both applied as one edit; a source that does
+    /// not compile may be applied, and Revert reads the document again.
+    #[test]
+    fn a_script_is_edited_bound_and_applied_from_its_card() -> TestResult {
+        let song =
+            crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
+        let root = mount_workspace(&mut ui, song)?;
+        Driver::new(&mut ui).settle()?;
+        let selected = |ui: &Runtime| {
+            ui.inspect().components.into_iter().find_map(|c| {
+                match c.details.properties.get("selected_module") {
+                    Some(pert_ui::InspectValue::Text(s)) if !s.is_empty() => Some(s.clone()),
+                    _ => None,
+                }
+            })
+        };
+        let add = |ui: &mut Runtime, kind: &str| -> TestResult {
+            let add = ui.find_descendant(&root, "add-module")?.ok_or("add")?;
+            let mut d = Driver::new(ui);
+            d.click(&add)?;
+            d.type_text(kind)?;
+            d.key(KeyCode::Enter)?;
+            d.settle()?;
+            Ok(())
+        };
+        add(&mut ui, "LFO")?;
+        add(&mut ui, "Script")?;
+        let script = selected(&ui).ok_or("new Script")?;
+        let card = ui.find_descendant(&root, &script)?.ok_or("Script card")?;
+        let edit = ui.find_descendant(&card, "edit-script")?.ok_or("edit")?;
+        Driver::new(&mut ui).click(&edit)?;
+        Driver::new(&mut ui).settle()?;
+        let named =
+            |ui: &mut Runtime, path: &[&str]| -> Result<String, Box<dyn std::error::Error>> {
+                let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+                let found = ui.find(&session, path)?.ok_or(path.join("/"))?;
+                Ok(Driver::new(ui).semantics(&found)?.name.unwrap_or_default())
+            };
+        let status = |ui: &mut Runtime| named(ui, &["editor", "status", "text"]);
+        let chosen =
+            |ui: &mut Runtime, path: &[&str]| -> Result<String, Box<dyn std::error::Error>> {
+                let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+                let select = ui.find(&session, path)?.ok_or(path.join("/"))?;
+                let d = Driver::new(ui);
+                let control = d.exposed_part(&select, "control")?;
+                // A closed dropdown shows a grouped choice as "Group › Label".
+                let Some(pert_ui::SemanticValue::Choice {
+                    label: Some(label),
+                    group,
+                    ..
+                }) = d.semantics(&control)?.value
+                else {
+                    return Ok(String::new());
+                };
+                Ok(group.map_or_else(|| label.clone(), |group| format!("{group} › {label}")))
+            };
+        assert!(status(&mut ui)?.starts_with("Compiles · 1 parameter · 0 references"));
+        // Typing checks the draft; a reference names a module lexically.
+        let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+        let source = ui.find(&session, &["editor", "source"])?.ok_or("source")?;
+        let mut d = Driver::new(&mut ui);
+        d.click(&source)?;
+        d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+        d.type_text("param rate = 2 [0, 10] \"Rate\"")?;
+        d.key(KeyCode::Enter)?;
+        d.type_text("src wobble = lfo-1.out")?;
+        d.key(KeyCode::Enter)?;
+        d.type_text("out1 = wobble * ")?;
+        d.settle()?;
+        assert!(
+            status(&mut ui)?.starts_with("Line 3, column"),
+            "{}",
+            status(&mut ui)?
+        );
+        let mut d = Driver::new(&mut ui);
+        d.type_text("rate")?;
+        d.settle()?;
+        assert_eq!(
+            status(&mut ui)?,
+            "Compiles · 1 parameter · 1 reference · 1 unbound"
+        );
+        let reference = ["editor", "bindings", "rows", "reference-0", "row"];
+        let at = |leaf: &[&'static str]| -> Vec<&'static str> {
+            reference
+                .iter()
+                .copied()
+                .chain(leaf.iter().copied())
+                .collect()
+        };
+        assert_eq!(named(&mut ui, &at(&["line", "reference"]))?, "lfo-1.out");
+        assert_eq!(
+            named(&mut ui, &at(&["state", "proposal", "text"]))?,
+            "Unbound"
+        );
+        // The name match is a proposal the user confirms.
+        let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+        let suggest = ui
+            .find(&session, &at(&["state", "proposal", "suggest", "button"]))?
+            .ok_or("suggestion")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&suggest)?.name.as_deref(),
+            Some("Use LFO 1 › Out")
+        );
+        Driver::new(&mut ui).click(&suggest)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
+        let apply = ui
+            .find(&session, &["editor", "actions", "apply"])?
+            .ok_or("apply")?;
+        Driver::new(&mut ui).click(&apply)?;
+        Driver::new(&mut ui).settle()?;
+        let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
+        assert_eq!(
+            Driver::new(&mut ui).semantics(&feedback)?.name.as_deref(),
+            Some("Applied.")
+        );
+        // The editor reads the Script again: the document holds the source
+        // and the binding, and the card the new parameter.
+        assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
+        assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
+        assert_eq!(selected(&ui).as_deref(), Some(script.as_str()));
+        // Every name on the Script's card.
+        let card = ui.find_descendant(&root, &script)?.ok_or("Script card")?;
+        let mut on_card = Vec::new();
+        let mut open = vec![card];
+        while let Some(widget) = open.pop() {
+            open.extend(ui.children(&widget)?);
+            // A widget without semantics, such as a layout, names nothing.
+            if let Ok(pert_ui::testing::Semantics {
+                name: Some(name), ..
+            }) = Driver::new(&mut ui).semantics(&widget)
+            {
+                on_card.push(name);
+            }
+        }
+        assert!(on_card.iter().any(|n| n == "Rate"), "{on_card:?}");
+        assert!(!on_card.iter().any(|n| n == "Depth"), "{on_card:?}");
+
+        // A source that does not compile may be applied, with a warning, and
+        // Revert reads the document again.
+        let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+        let source = ui.find(&session, &["editor", "source"])?.ok_or("source")?;
+        let mut d = Driver::new(&mut ui);
+        d.click(&source)?;
+        d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+        d.type_text("out1 = ")?;
+        d.settle()?;
+        let revert = ui
+            .find(&session, &["editor", "actions", "revert"])?
+            .ok_or("revert")?;
+        Driver::new(&mut ui).click(&revert)?;
+        Driver::new(&mut ui).settle()?;
+        assert_eq!(status(&mut ui)?, "Compiles · 1 parameter · 1 reference");
+        let session = ui.find_descendant(&root, "session")?.ok_or("session")?;
+        let source = ui.find(&session, &["editor", "source"])?.ok_or("source")?;
+        let mut d = Driver::new(&mut ui);
+        d.click(&source)?;
+        d.chord(pert_ui::KeyChord::primary('a'), KeyCode::KeyA)?;
+        d.type_text("out1 = ")?;
+        d.settle()?;
+        let apply = ui
+            .find(&session, &["editor", "actions", "apply"])?
+            .ok_or("apply")?;
+        Driver::new(&mut ui).click(&apply)?;
+        Driver::new(&mut ui).settle()?;
+        let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
+        let said = Driver::new(&mut ui)
+            .semantics(&feedback)?
+            .name
+            .unwrap_or_default();
+        assert!(
+            said.starts_with("Applied. The source does not compile"),
+            "{said}"
+        );
+        assert!(status(&mut ui)?.starts_with("Line 1, column"));
+        // The binding stays with the Script while its source does not compile.
+        assert_eq!(chosen(&mut ui, &at(&["line", "target"]))?, "LFO 1 › Out");
+
+        // Another Script opens without the first one's outcome.
+        add(&mut ui, "Script")?;
+        let other = selected(&ui).ok_or("second Script")?;
+        assert_ne!(other, script);
+        let card = ui.find_descendant(&root, &other)?.ok_or("second card")?;
+        // Wide enough that the open editor panel does not cover the card.
+        ui.set_viewport(Viewport::new(2600., 1000., 1.)?)?;
+        Driver::new(&mut ui).settle()?;
+        let edit = ui.find_descendant(&card, "edit-script")?.ok_or("edit")?;
+        Driver::new(&mut ui).click(&edit)?;
+        Driver::new(&mut ui).settle()?;
+        let feedback = ui.find_descendant(&root, "feedback")?.ok_or("feedback")?;
+        let said = Driver::new(&mut ui)
+            .semantics(&feedback)?
+            .name
+            .unwrap_or_default();
+        assert_eq!(
+            named(&mut ui, &["editor", "heading"])?,
+            "Source of Script 2"
+        );
+        assert_eq!(said, "");
+        Ok(())
+    }
+
     /// An LFO dropped on Filter Cutoff CV, which takes no direct cable on the
     /// owned-patch path, becomes a route in a matrix added for it. The same
     /// drop again is refused without an edit; another source shares the matrix.

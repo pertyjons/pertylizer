@@ -536,6 +536,13 @@ pub(in crate::views) fn panel(
     let mut tree = Vec::new();
     let mut title = TextSource::from(name.to_owned());
     for group in groups(node.id, &node.definition) {
+        // A root Script's source and bindings are edited in the Script editor.
+        if let (ParameterOwner::Script { hosted: false, .. }, Some(edit)) =
+            (&group.owner, scope.and_then(|scope| scope.edit.clone()))
+        {
+            let id = group.node;
+            content.push(pert_ui::Button::new("Edit source", move |_| edit(id)).key("edit-script"));
+        }
         let registered = match group.owner {
             ParameterOwner::Native(definition) => {
                 editor::registered(&ParameterOwner::Native(definition).variant()?)
@@ -618,7 +625,6 @@ pub(in crate::views) fn panel(
                 definition,
                 commit,
                 scope.and_then(|scope| scope.show.clone()),
-                live,
             )? {
                 editors.push((section, list));
                 hidden.push(routes::hides);
