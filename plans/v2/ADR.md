@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0104`.
+Next free identifier: `ADR-0105`.
 
 ## Status vocabulary
 
@@ -89,7 +89,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0037 | Render quantum frame count                  | Accepted | 0A/1                  | [ADR](decisions/ADR-0037-render-quantum-value.md)                  | `Q` = 64, final after EVD-0012's escalation |
 | ADR-0038 | Engine-egress queue classification          | Accepted | 0A/1                  | [ADR](decisions/ADR-0038-engine-egress-queue-classification.md)    | —                                        |
 | ADR-0039 | Initial multi-client hub omission           | Accepted | 0A/10E                | [ADR](decisions/ADR-0039-multi-client-hub-delivery-contract.md)    | Initial hub omission approved in 0B-09; future service delivery remains a 10E gate; ADR-0101 owns current scope |
-| ADR-0040 | V2 owns its DSP                             | Accepted | 2                     | [ADR](decisions/ADR-0040-v2-owns-its-dsp.md)                       | Accepted with ADR-0041 as its clause 7 requires |
+| ADR-0040 | V2 owns its DSP                             | Accepted | 2                     | [ADR](decisions/ADR-0040-v2-owns-its-dsp.md)                       | Accepted with ADR-0041 as its clause 7 requires; clause 1 dependency allowance withdrawn and open catalog follow-up answered by ADR-0104 |
 | ADR-0041 | Interleaved internal channel layout         | Accepted | 2                     | [ADR](decisions/ADR-0041-interleaved-internal-channel-layout.md)   | Supersedes ADR-0002 in full; P02-T013 converts the crate |
 | ADR-0042 | Envelope segment shape                      | Accepted | 2                     | [ADR](decisions/ADR-0042-envelope-segment-shape.md)                | EVD-0013's envelope shape difference; `CORPUS-0001-C2` added 2026-08-20. CORPUS-0001-P2 untouched |
 | ADR-0043 | Event deferral and the late clamp           | Accepted | 3                     | [ADR](decisions/ADR-0043-event-deferral-and-late-clamp.md)         | Capacity-deferral half superseded by ADR-0046. The preserving late clamp, immutable stamp and control-response rule remain accepted |
@@ -154,6 +154,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0101 | Phase 0B migration scope and consumer gates | Accepted | 0B/10A/10D/10E/11/12 | [ADR](decisions/ADR-0101-phase-00b-migration-scope.md) | Approved 22/4/49 catalog, named simplifications, retained OSC/contracts and Linux priority |
 | ADR-0102 | Best-effort V1 project import | Accepted | 10A/10D/12 | [ADR](decisions/ADR-0102-best-effort-v1-project-import.md) | User-selected one-way conversion with explicit losses; native V2 semantics and safety remain authoritative |
 | ADR-0103 | Recording commit custody and bounded retries | Accepted | 10B | [ADR](decisions/ADR-0103-recording-commit-custody-and-retries.md) | Exact attempt/result acknowledgements, final publication cut, Arm-loss enumeration and explicit close/disposal; independent semantic review complete |
+| ADR-0104 | V2 catalogue rewrite and V1 crate independence | Accepted | 10D/11/12 | [ADR](decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 rewrite, no V1 crates in V2 normal/build closures, serialization-free `synth_core_v2`, `synth_script_v2` keeping YAMS text, isolated `synth_v1_import`, test-only V1 oracles; amends `SOUND-INV-013` |
 
 ### Reversible decisions
 

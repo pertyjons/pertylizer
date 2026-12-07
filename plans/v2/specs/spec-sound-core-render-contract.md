@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 1–10B |
 | Created | 2026-08-19 |
-| Last reviewed | 2026-11-05, SOUND-INV-026 direct sampler and reverse playback |
-| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081 |
+| Last reviewed | 2026-12-07, ADR-0104 SOUND-INV-013 V1 crate independence |
+| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081, ADR-0104 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
 | Superseded by | — |
@@ -52,7 +52,7 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0027](../decisions/ADR-0027-observation-and-analyzer-ownership.md) | An observation tap is a compiler artifact a node kind declares, present in the plan whether or not it is read, and passive toward every downstream signal |
 | [ADR-0032](../decisions/ADR-0032-sample-time-and-event-timestamps.md) | Engine time, plan position, epoch, and quantum-local offsets remain distinct |
 | [ADR-0037](../decisions/ADR-0037-render-quantum-value.md) | `Q` is 64 frames, and ADR-0037 fixes it finally rather than provisionally |
-| [ADR-0040](../decisions/ADR-0040-v2-owns-its-dsp.md) | V2 owns the DSP it renders; no kernel is shared with V1 and no kernel carries a two-engine policy |
+| [ADR-0040](../decisions/ADR-0040-v2-owns-its-dsp.md) | V2 owns the DSP it renders; no kernel is shared with V1 and no kernel carries a two-engine policy (clause 1's V1 dependency allowance is withdrawn by ADR-0104) |
 | [ADR-0041](../decisions/ADR-0041-interleaved-internal-channel-layout.md) | One signal is one interleaved arena region of `Q` frames of `c` channels, at a recorded offset and length |
 | [ADR-0080](../decisions/ADR-0080-explicit-terminal-mono-fold.md) | Explicit terminal half-sum with wider intermediates; direct narrowing edges still refuse |
 | [ADR-0043](../decisions/ADR-0043-event-deferral-and-late-clamp.md) | A late event is clamped forward without rewriting its stamp; its sample and control effects follow the clamped render position |
@@ -62,6 +62,7 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0049](../decisions/ADR-0049-tempo-ramp-law.md) | A tempo ramp interpolates the beat's length, not the tempo number, so the conversion stays inside the four operations |
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md) | A rendering stream moves to a new mapping through one activation value adopted whole at a quantum boundary |
 | [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | A loop-bearing activation is refused at the runtime offer until sample-exact wrapping exists; the interval cannot become active-but-unenforced state |
+| [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 catalogue rewrite; ADR-0040 clause 1's V1 dependency allowance is withdrawn immediately, and all twelve V1/non-V2 workspace crates are forbidden from V2 normal/build closures upon Stage 0 completion (existing `synth_core`/`synth_script` edges are transitional until Stage 0 completes) |
 
 ## Invariants
 
@@ -142,13 +143,25 @@ storage assigned to compiled signal lifetimes.
 12. **SOUND-INV-012 — Closed render entry.** Admission resolves the node's
     prepared data, mutable state shape, ports, controls, kernel entry, and
     in-place eligibility. Adding a node does not add renderer control flow.
-13. **SOUND-INV-013 — V2 owns its rendered DSP.** Every kernel reachable from
-    the render loop lives in this crate. Audio is not routed through a function
-    whose behavior V1's corpus digests pin, and no kernel takes a parameter that
-    selects between a V1 law and a V2 law. A dependency may still supply a value,
-    a table, or a mathematical primitive that is not a kernel. Each node kind
-    justifies itself by executable checks of its own rather than by likeness to
-    V1.
+13. **SOUND-INV-013 — V2 owns its rendered DSP and isolates V1 crates.** Every
+    kernel reachable from the render loop lives in this crate. Audio is not
+    routed through a function whose behavior V1's corpus digests pin, and no
+    kernel takes a parameter that selects between a V1 law and a V2 law. Under
+    [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md),
+    ADR-0040 clause 1's allowance to depend on `synth_dsp` or another V1 crate
+    for a value, a table, or a non-kernel primitive is withdrawn immediately:
+    no new normal or build dependency on any of the twelve V1/non-V2 workspace
+    crates (`synth_core`, `synth_config`, `synth_dsp`, `synth_sequencer`,
+    `synth_modules`, `synth_script`, `synth_sampler`, `synth_engine`,
+    `synth_mcp`, `synth_osc`, `synth_osc_protocol`, `pertylizer`) may be added,
+    and `synth_dsp` and `synth_modules` are forbidden immediately. Existing
+    normal dependencies on `synth_core` and `synth_script` remain transitional
+    only until Stage 0 of
+    [native-catalogue-completion.md](../native-catalogue-completion.md) moves
+    V2 onto `synth_core_v2` and `synth_script_v2` and removes both from the
+    closure, after which none of the twelve crates may appear in normal or
+    build dependencies. Each node kind justifies itself by executable checks of
+    its own rather than by likeness to V1.
 14. **SOUND-INV-014 — Explicit conversion.** The only implicit conversion this
     phase inserts is mono to stereo, duplicating each sample into both channels
     of one wider region. A direct stereo-to-mono edge is a compile error naming
@@ -2109,7 +2122,7 @@ no stopped playhead, scheduler reconciliation or capture coupling is implied.
 | SOUND-INV-011 | `arena_reuse` |
 | SOUND-INV-012 | Three source scans in `render_loop_purity`, each mutation-verified: `the_render_loop_makes_no_topology_or_naming_decision` forbids `IrNodeKind` anywhere in the real-time region, so the loop cannot branch on a kind; `the_render_loop_dispatches_every_node_through_one_site` holds the hot path to exactly one `Kernel::run` site and no kernel called by name, so a kind cannot be reached by a second path; and `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel` keeps the callee set enumerable. The admission half — that a kind's facts are resolved once, from one place — is `P05-S001`'s `NodeDeclaration`: `a_declared_kinds_registry_facts_derive_from_its_declaration` reads the sawtooth's descriptor, ports and byte attributions back through the registry and finds the declaration's values, and `a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration` holds every arm of a declared kind to a deferring form. Every kind but the output node is declared — the output node has no kernel and is the renderer's boundary rather than a node's work — and the scan takes a stated list of declared kinds so a kind added to `declaration` behind its back fails. Preparation is the declaration's too: each names the function that builds its prepared record from its IR fields, the registry's `prepare` forwards, and a declaration handed another kind's IR is refused rather than rendered as silence. Discovery derives from the same value: `node::catalog()` presents every declared kind's ports and parameters — name, unit, default, rate, note magnitude — and `discovery_is_derived_from_the_declarations_admission_reads` and `discovery_and_validation_describe_the_same_ports` hold it to the declaration and to `ports()` |
 | SOUND-INV-016 | `note_events`, over the compiled path, and the envelope kernel's own edge tests in `kernels`. **The clamped branch is covered separately**, because `note_events` runs offline where a late event cannot be presented: `render_contract`'s `a_late_note_edge_takes_effect_at_its_clamped_render_position` drives a late note-on and an on-time note-off through one live render and asserts an exact value per frame for both, so an edge dropped, held to a boundary, or applied at the head of the call fails it — a one-frame error is mutation-verified to fail. The count-only `a_late_event_is_clamped_forward_and_counted` cannot see any of that. `note_events` places each edge at an offset that is **not** a multiple of `Q` and asserts an exact value per frame, so an edge quantized to a boundary fails it; it renders the same edge through three host-block partitions and through both payloads and requires all of them bit-identical; and `an_edge_mid_ramp_starts_from_the_level_that_frame_would_have_had` covers the case the instantaneous-segment fixtures cannot see, where the level a frame starts from and the sample before it differ by one step. `layout_baseline` cannot cover any of this — every edge in its fixtures is on a boundary — so it is a regression control here rather than a placement check |
-| SOUND-INV-013 | Two mechanisms, and what each one carries is stated rather than blurred. **The type system** enforces exactly one thing: a `Kernel` cannot be *constructed outside* `node::kernels`, its field being private — so a descriptor elsewhere naming any function does not compile (`E0423`, mutation-verified). Every descriptor lives in `node.rs`, so every registered pointer is necessarily one of that module's constants; what those constants wrap is not settled by privacy, and an in-module `Kernel(foreign)` is well-typed. **A bounded source scan** carries the rest — `render_loop_purity`'s `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel` requires every construction site it recognises in that one file to be a declared constant, and checks the entries and constants it can parse agree in both directions. Nine forging routes are mutation-checked. What the scan is not is under *Unresolved questions* |
+| SOUND-INV-013 | Two mechanisms enforce kernel ownership today, and `crate_boundary` enforces the V1 crate boundary as Stage 0 progresses. **The type system** enforces exactly one thing: a `Kernel` cannot be *constructed outside* `node::kernels`, its field being private — so a descriptor elsewhere naming any function does not compile (`E0423`, mutation-verified). Every descriptor lives in `node.rs`, so every registered pointer is necessarily one of that module's constants; what those constants wrap is not settled by privacy, and an in-module `Kernel(foreign)` is well-typed. **A bounded source scan** carries the rest — `render_loop_purity`'s `the_kernel_registry_is_closed_and_no_scanned_form_forges_a_kernel` requires every construction site it recognises in that one file to be a declared constant, and checks the entries and constants it can parse agree in both directions. Nine forging routes are mutation-checked. What the scan is not is under *Unresolved questions*. **V1 crate independence** under [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) forbids new V1 dependencies immediately (`synth_dsp` and `synth_modules` are absent from `Cargo.toml` today, though still on `crate_boundary`'s Phase 1 allowlist until Stage 0 updates it) and treats the existing `synth_core` and `synth_script` normal dependencies as transitional until Stage 0 of [native-catalogue-completion.md](../native-catalogue-completion.md) lands `synth_core_v2`, `synth_script_v2`, and `synth_v1_import`; Stage 0's boundary slice enforces refusal of all twelve V1/non-V2 workspace crates in `crate_boundary` via `cargo tree --edges normal,build` |
 | SOUND-INV-009, 010, 014 | `layout_baseline` for ADR-0041 clause 16's per-quantum digest comparison over its five fixtures, `arena_reuse` for the structural check over physical sample ranges and for `reuse_renders_bit_identically_to_no_reuse`, and `lowering`'s `a_mono_source_into_a_stereo_stream_widens_into_one_wider_region`, `a_mono_stream_compiles_exactly_one_output_operation` and `an_inserted_conversion_is_reported_and_not_only_scheduled` |
 | SOUND-INV-038 | `stereo_to_mono` pins literal arithmetic, subnormal/extreme values, channel symmetry, headroom, zero heap activity, separate arena regions, unchanged direct-edge refusal and host partitions. `lowering::render::evd_0026::mono_saved_lowering_keeps_the_stereo_graph_and_marks_the_explicit_terminal_fold` compares saved mono/stereo graphs and folded audio at all four rates and refuses stereo parity. |
 | SOUND-INV-015 | The macro-generated `graph_validation` catalog pins the port layouts in `every_kernel_admits_exactly_one_channel_on_every_port`: Mono kinds, Stereo stages, and the fixed Stereo-input/Mono-output exception `StereoToMono`. `mix_channel` and `mix_stages` exercise stereo processing; `stereo_to_mono` exercises the explicit mixed-layout kernel. `kernels`' `the_widening_writes_every_channel_of_every_frame` covers the inserted widening operation. |

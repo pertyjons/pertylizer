@@ -5,8 +5,8 @@
 | Status           | Current                                |
 | Phase            | 00A                                    |
 | Created          | 2026-08-13                             |
-| Last reviewed    | 2026-09-11 |
-| Based on         | ADR-0021, ADR-0001, ADR-0032, ADR-0037, ADR-0038, ADR-0043, ADR-0046, ADR-0050, ADR-0053, ADR-0054, ADR-0027, ADR-0024, ADR-0036 |
+| Last reviewed    | 2026-12-07 |
+| Based on         | ADR-0021, ADR-0001, ADR-0032, ADR-0037, ADR-0038, ADR-0043, ADR-0046, ADR-0050, ADR-0053, ADR-0054, ADR-0027, ADR-0024, ADR-0036, ADR-0104 |
 | Invariant prefix | HOST                                   |
 | Supersedes       | —                                      |
 | Superseded by    | —                                      |
@@ -804,14 +804,15 @@ applies one row up: ADR-0021 part 3 replaces V1's clamping `VoiceCount` rather t
 clamps for the same reason and gets the same treatment. V2's `SampleRate` has a private field and a fallible constructor
 that rejects a non-finite or non-positive rate.
 
-**The conversion is one-way, and the asymmetry is the point.** V2 to `synth_core` is infallible and provided: the value
-has already passed V2's validation, and the permitted `synth_dsp` kernels take `synth_core::SampleRate`, so without it
-the only way to reach a kernel would be to unwrap to `f32` and rebuild — an untyped hop at exactly the boundary this
-rule protects. `synth_core` to V2 does **not** exist. A third revision offered it as fallible and claimed that kept
-clamped values out; it cannot. `SampleRate::new(0.0)`, a negative rate, and `NaN` all arrive as `1.0`, which no
-conversion can tell from a rate of one hertz, so a fallible signature would advertise a guarantee it does not hold. A
-phase that must
-admit a rate from a V1 surface validates the raw value where it is still available, and constructs V2's type directly.
+**No conversion from `synth_core::SampleRate`, and the one-way bridge is transitional.**
+`synth_core` to V2 does **not** exist: `SampleRate::new(0.0)`, a negative rate, and `NaN` all arrive as `1.0`, which
+no conversion can tell from a genuine 1 Hz rate, so a fallible signature would advertise a guarantee it does not hold.
+A V1 boundary that must admit a rate validates the raw value where it is still available and constructs V2's type
+directly. A one-way `V2 -> synth_core::SampleRate` conversion still exists today solely as a transitional bridge while
+`synth_core` remains in V2's dependency closure; under
+[ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md), ADR-0040 clause 1's `synth_dsp` allowance is
+withdrawn, and Stage 0 of [native-catalogue-completion.md](../native-catalogue-completion.md) retires the bridge when
+V2's `SampleRate` moves to `synth_core_v2`.
 
 **Ownership.** The application constructs the profile off the audio thread and hands it to the compiler. The compiler
 reads it and produces a prepared plan plus a `ResourceReport`. The renderer reads the prepared plan and never the

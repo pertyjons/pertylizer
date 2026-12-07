@@ -1,12 +1,11 @@
-# Native catalogue completion — draft
+# Native catalogue completion
 
-Status: **draft for the maintainer's review, 2026-12-06.** Nothing here binds
-until it is accepted, and its first deliverable is an ADR (below). It changes no
-persisted format or host limit, and it does not lift the Phase 10D stop on
-native-format application integration. Its dependency changes follow from the
-maintainer's decision of 2026-12-07 below: the V2 crates lose `synth_core`,
-`synth_script` and the other V1 crates and gain `synth_core_v2`, and V1 import
-may move to a crate of its own.
+Status: **accepted 2026-12-07 under [ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md).**
+It changes no persisted format or host limit, and it does not lift the Phase
+10D stop on native-format application integration. Its dependency changes are
+governed by ADR-0104: the V2 crates lose `synth_core`, `synth_script`, and the
+other V1 crates, gain `synth_core_v2` and `synth_script_v2`, and V1 import
+moves to a dedicated crate (`synth_v1_import`).
 
 Phase 10A is complete under [REV-P10A](reviews/phase-10a-exit-review.md). That
 review assigns "otherwise unqualified native execution" to the first compiler or
@@ -56,68 +55,82 @@ Measured on 2026-12-06 from the register and the compiler:
   plan (see [out of scope](#out-of-scope)).
 - **Fields that do nothing**: see [register check](#register-check).
 
-## Decision this plan records, to be made an ADR
+## Decision this plan executes (ADR-0104)
 
-On 2026-12-06 the maintainer decided that **every module is written in V2 and
-nothing is reused from V1.** This answers ADR-0040's open follow-up with
-"rewrite" for the whole catalogue. It is a durable decision binding several
-phases, so `PROCESS.md` requires an ADR: the first deliverable of this plan is
-**ADR-0104**, which records it. Until that ADR is accepted, this plan's stages
-do not start.
+On 2026-12-06 and 2026-12-07 the maintainer decided that **every module is
+written in V2 and nothing is reused from V1**, and accepted
+**[ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md)** to
+bind this plan across phases. This answers ADR-0040's open follow-up with
+"rewrite" for the whole catalogue.
 
-What the ADR must settle, because ADR-0040 clause 1 already permits more than
-"nothing from V1":
+What ADR-0104 binds, superseding ADR-0040 clause 1's earlier allowance:
 
-- **Decided 2026-12-07: `synth_core` is V1.** No V2 code may reach
-  `synth_core`, `synth_dsp` or `synth_modules`, and V2 does not extract their
-  code into a shared crate. V1's code may be read as a description, never
-  linked or copied. The only exceptions are the ones ADR-0104 names below: V1
-  import, which reads V1 data by nature, and any test-only oracle the ADR
-  admits. ADR-0104 records the decision and makes its consequences binding:
+- **Decided 2026-12-07: `synth_core` and `synth_script` are V1.** Once Stage 0
+  completes, no V2 library crate (`synth_core_v2`, `synth_script_v2`,
+  `synth_engine_v2`, `synth_project_v2`) or native-only standalone probe may
+  depend on any of the twelve V1/non-V2 workspace crates (`synth_core`,
+  `synth_config`, `synth_dsp`, `synth_sequencer`, `synth_modules`,
+  `synth_script`, `synth_sampler`, `synth_engine`, `synth_mcp`, `synth_osc`,
+  `synth_osc_protocol`, `pertylizer`) in normal or build dependencies, and V2
+  does not extract V1 code into a shared crate. V1's code may be read as a
+  description, never linked or copied. The only exceptions are the two ADR-0104
+  names below: isolated V1 import (`synth_v1_import`), which reads V1 data by
+  nature (and which application frontends such as `experiments/pertylizer-studio`
+  use for V1 import after dropping direct `synth_core`/`synth_script` edges),
+  and gated dev-only V1 comparison oracles in `synth_project_v2`. ADR-0104 makes
+  these consequences binding:
   - it withdraws ADR-0040 clause 1's allowance to use `synth_dsp` for a value,
-    a table or a non-kernel mathematical primitive, and amends
+    a table or a non-kernel mathematical primitive immediately, and amends
     `SOUND-INV-013` in the
-    [render contract](specs/spec-sound-core-render-contract.md), whose
-    sentence "A dependency may still supply a value, a table, or a
-    mathematical primitive that is not a kernel" carries that allowance;
+    [render contract](specs/spec-sound-core-render-contract.md);
   - it supersedes the Phase 1 work list's dependency surface in the
     [master plan](master-plan.md), which fixed `synth_core` "for existing
-    domain newtypes", and the allowlist in `synth_engine_v2`'s
-    `tests/crate_boundary.rs` that enforces it;
+    domain newtypes", and the V1 entries in `synth_engine_v2`'s
+    `tests/crate_boundary.rs` allowlist;
   - V2 builds its own vocabulary crate, `synth_core_v2`, to V2's standards
     rather than V1's. Stage 0 below says what it holds and how V2 moves to it.
     The owned-patch compiler's use of `synth_modules` modulation-depth
     constants goes too.
 - **Measured scope, 2026-12-07:** `synth_engine_v2` and `synth_project_v2` both
   depend on `synth_core` directly, and on `synth_script`, which depends on it
-  too. Counting Rust files, `synth_core` is named in 207 files under the two
-  crates' `src`, 142 under `tests` and one example.
-- **Still to settle in ADR-0104:**
+  too; `experiments/pertylizer-studio` also depends on both directly and uses
+  `synth_project_v2`'s V1 conversion APIs. Counting Rust files, `synth_core` is
+  named in 207 files under the two V2 crates' `src` (64 in `synth_engine_v2`,
+  143 in `synth_project_v2`), 142 under `tests` (17 in `synth_engine_v2`, 125 in
+  `synth_project_v2`) and one example.
+- **Settled in ADR-0104 (2026-12-07):**
   - **V1 import.** [ADR-0102](decisions/ADR-0102-best-effort-v1-project-import.md)'s
     import reads V1 projects in `synth_core`'s vocabulary (`ModuleType`,
     `ModuleParam`, the `params` enums, `InstrumentId`, `SampleId`). It spans
-    the 60 Rust files of `src/conversion` and at least 23 files under
-    `src/authoring` that name that vocabulary: mostly the saved-V1-project
-    readers (`saved_legacy_project`, `saved_mod_*`, `saved_parameters`,
-    `legacy_sample_assets`, `copy/legacy_*`), and a few native authoring files
-    (`presentation`, `native_parameters`, `operations/factories`) whose use the
-    stage 0 inventory classifies. Of the two standalone consumer fixtures,
-    `serialization_probe` depends on `synth_core` both for V1 decoding checks
-    (`legacy_parameters`, part of `strict_json`) and for units and choices in
-    native checks; `sample_map_editor_probe` depends on it only for units in
-    its native fixtures. The ADR says where V1 import lives so that it alone
-    touches V1; the proposal is a separate crate that depends on both V1 and
-    V2, and `serialization_probe`'s V1 checks go with it.
+    all 132 Rust files of `src/conversion` (60 of which name `synth_core`) and
+    saved-V1-project readers among the 51 Rust files under `src/authoring` that
+    name `synth_core` (mostly `saved_legacy_project`, `saved_mod_*`,
+    `saved_parameters`, `legacy_sample_assets`, `copy/legacy_*`, alongside
+    native authoring files such as `presentation`, `native_parameters`, and
+    `operations/factories` whose use the stage 0 inventory classifies). Of the
+    two standalone consumer fixtures, `serialization_probe` depends on
+    `synth_core` both for V1 decoding checks (`legacy_parameters`, part of
+    `strict_json`) and for units and choices in native checks;
+    `sample_map_editor_probe` depends on it only for units in its native
+    fixtures. Under ADR-0104, V1 import moves into a separate bridge crate
+    (`synth_v1_import`) that depends on both V1 and V2, taking
+    `serialization_probe`'s V1 checks with it; neither V2 crate depends on it,
+    and Studio reaches V1 solely through `synth_v1_import` for V1 import.
   - **Scripts.** `synth_script`, the script compiler that P07-S005 added,
     depends on `synth_core`, whose `script` module (`CompiledScript`, `Op`,
     `RegisterFile`, `EvalContext`) is the runtime V2's Script nodes execute.
-    Under the decision above V2 cannot keep either, so the ADR says what V2
-    compiles and runs scripts with, and whether the script language's text
-    stays as it is.
-  - **Test oracles.** `synth_project_v2`'s dev-dependencies on `synth_engine`,
-    `synth_modules` and `synth_sequencer` serve as conformance oracles. Under
-    falsifier 4 below, no kernel may be judged only by likeness to V1. The
-    ADR says whether these oracles stay as test-only edges.
+    Under ADR-0104, YAMS source text stays unchanged and a clean V2 crate
+    (`synth_script_v2`) replaces both `synth_script` and `synth_core::script`,
+    built on `synth_core_v2` with zero V1 dependencies.
+  - **Test oracles.** `synth_engine_v2` drops all V1 dependencies (normal,
+    build, and dev). `synth_project_v2`'s dev-dependencies on `synth_engine`,
+    `synth_modules`, `synth_sequencer`, and `synth_core` (the last solely to
+    drive those V1 oracle traits and descriptors) remain explicitly permitted
+    by ADR-0104 only in named V1 comparison-oracle test modules (never normal
+    or build dependencies, never `src/`, never native tests, never owned-patch
+    execution arithmetic, and under falsifier 4 never a kernel's sole
+    acceptance criterion). V1-import-specific test oracles move with
+    `synth_v1_import`.
 - **Serialized meaning is not open.** Moving to `synth_core_v2` changes no
   byte of the native format. A value V2 has persisted reads back with the same
   meaning, or the native format changes version; a stored value never changes
@@ -144,9 +157,11 @@ A slice is wrong if, after it, any of these holds for the kinds it covers:
    the compiler refuses it, or as refused when it plays;
 4. a kernel's own criteria are asserted only as likeness to V1 output;
 5. V2 code reaches code the accepted ADR-0104 excludes. This covers every V2
-   crate's normal dependencies and its test support, the owned-patch compiler
-   included, and exempts only V1 import and the test-only oracles the ADR
-   admits.
+   library crate's normal and build dependencies, `synth_engine_v2`'s dev
+   dependencies, and the owned-patch compiler's execution logic; it exempts
+   only `synth_v1_import` (and application V1 import through it) and the named
+   dev-only V1 comparison-oracle modules ADR-0104 clause 7 admits in
+   `synth_project_v2`.
 
 Three classes are handled in the register rather than by the default-value
 counterfactual:
@@ -384,8 +399,8 @@ It does not hold:
   `synth_engine_v2::node::kernels`, each written from its own contract with its
   own tests.
 - **Catalogue choices.** Waveforms, filter modes, grain windows, SID settings
-  and the other per-module choices belong to the catalogue. The proposal for
-  ADR-0104: the native format owns each choice's persisted spelling in
+  and the other per-module choices belong to the catalogue. Under ADR-0104:
+  the native format owns each choice's persisted spelling in
   `synth_project_v2`, the engine owns the variants a kernel executes in
   `synth_engine_v2`, and the owned-patch compiler maps one to the other, so a
   format version and an engine plan change under their own contracts.
@@ -396,10 +411,11 @@ It does not hold:
   `synth_core::tuning::TuningTable`. No unit converts a note to a frequency
   without a tuning.
 - **V1 vocabulary.** `ModuleType`, `ModuleParam`, the `params` enums, V1's
-  `InstrumentId` and `SampleId` exist for V1 import and stay with it, wherever
-  ADR-0104 puts it.
-- **Scripts.** ADR-0104 decides what replaces `synth_script` and
-  `synth_core::script`; the stage's scripts slice carries it out.
+  `InstrumentId` and `SampleId` exist for V1 import and move with it into
+  `synth_v1_import`.
+- **Scripts.** Under ADR-0104, `synth_script_v2` replaces `synth_script` and
+  `synth_core::script` while keeping YAMS source text unchanged; the stage's
+  scripts slice carries it out.
 
 ### Standards every type meets
 
@@ -434,50 +450,79 @@ It does not hold:
 
 ### Slices
 
-1. **Inventory.** A table of every `synth_core` item the two V2 crates and
-   their two standalone consumer fixtures name, each with its destination:
+1. **Inventory.** A table of every `synth_core` item the two V2 crates, their
+   two standalone consumer fixtures, and `experiments/pertylizer-studio` name,
+   each with its destination:
    `synth_core_v2`, an engine or format type, a kernel, the catalogue, tuning,
-   V1 import or scripts. It names the V2 type each `synth_core_v2` type
-   replaces, every persisted field that holds a `synth_core` unit directly,
-   and every place where a V2 call depends on a silent clamp or replacement.
-   It is accepted before the crate is written.
+   `synth_v1_import`, or `synth_script_v2`. It names the V2 type each
+   `synth_core_v2` type replaces, every persisted field that holds a
+   `synth_core` unit directly, and every place where a V2 call depends on a
+   silent clamp or replacement. It is accepted before the crate is written.
 2. **The crate.** `synth_core_v2` with the inventory's types and the tests the
    standards require. `crate_boundary`'s allowlist admits it, with its
-   comment citing ADR-0104 instead of the Phase 1 work list, and `CLAUDE.md`'s
-   newtype table gains a row for it.
+   comment citing ADR-0104 instead of the Phase 1 work list (removing the
+   already-unused `synth_dsp` and `synth_modules` allowlist entries at the same
+   time), and crate documentation records `synth_core_v2`'s unit domain rules.
 3. **Moves.** One slice per area: engine quantities and node settings,
-   kernels' helpers, tuning, project and format types, then V1 import's move.
+   kernels' helpers, tuning, project and format types, `experiments/pertylizer-studio`'s
+   direct `synth_core` usage, then V1 import's move into `synth_v1_import`.
    Each slice compiles, passes the gates and leaves no `synth_core` use in the
-   area it covers. Each call that relied on a silent clamp now either refuses
-   or saturates by a documented choice, and the slice lists which.
-4. **Scripts.** The replacement ADR-0104 decides, after which neither V2 crate
-   depends on `synth_script`.
-5. **The boundary.** Both V2 crates drop the dependency, `crate_boundary`
-   refuses `synth_core`, `synth_dsp`, `synth_modules` and `synth_script` in
-   each V2 crate's normal dependency closure. `sample_map_editor_probe` drops
-   `synth_core`, `serialization_probe` keeps it only for V1 import's checks
-   unless those move with V1 import, and `crate_boundary`'s checks of both
-   fixtures' manifests change to match.
+   area it covers (except `synth_v1_import` and `synth_project_v2`'s named
+   dev-only V1 comparison-oracle modules). Each in-memory call that relied on a
+   silent clamp now either refuses or saturates by a documented choice, and the
+   slice lists which; any persisted native field that previously deserialized
+   directly through `synth_core` keeps its exact accepted and rejected JSON
+   domain (verified with boundary and out-of-range deserialization tests) unless
+   a separate approved format change says otherwise.
+4. **Scripts.** `synth_script_v2` (unchanged YAMS source text, compiler plus
+   runtime on `synth_core_v2`), after which neither V2 crate nor Studio depends
+   directly on `synth_script` or `synth_core::script`.
+5. **The boundary.** `synth_engine_v2` drops `synth_core` and `synth_script`
+   completely (zero normal, build, or dev V1 dependencies); `synth_project_v2`
+   drops `synth_core` and `synth_script` from `[dependencies]` and pins its
+   dev-only V1 comparison oracles (`synth_engine`, `synth_modules`,
+   `synth_sequencer`, and oracle-driving `synth_core`) to their named test
+   modules. `crate_boundary` refuses all twelve V1/non-V2 workspace crates
+   (`synth_core`, `synth_config`, `synth_dsp`, `synth_sequencer`,
+   `synth_modules`, `synth_script`, `synth_sampler`, `synth_engine`,
+   `synth_mcp`, `synth_osc`, `synth_osc_protocol`, `pertylizer`) in the normal
+   and build dependency closure of `synth_core_v2`, `synth_script_v2`,
+   `synth_engine_v2`, and `synth_project_v2`. `sample_map_editor_probe` and
+   `serialization_probe` both drop `synth_core` (with `serialization_probe`'s
+   V1 checks moved to `synth_v1_import`), Studio's manifest drops direct
+   `synth_core` and `synth_script` entries (reaching V1 only through
+   `synth_v1_import`), and `crate_boundary`'s checks of both fixtures'
+   manifests change to match.
 
 ### Stage 0 is wrong if
 
-- after the boundary slice, `cargo tree -e normal` for either V2 crate shows
-  `synth_core`, `synth_dsp`, `synth_modules` or `synth_script`;
+- after the boundary slice, `cargo tree -e normal,build` for `synth_core_v2`,
+  `synth_script_v2`, `synth_engine_v2`, or `synth_project_v2` shows any of the
+  twelve V1/non-V2 workspace crates (`synth_core`, `synth_config`, `synth_dsp`,
+  `synth_sequencer`, `synth_modules`, `synth_script`, `synth_sampler`,
+  `synth_engine`, `synth_mcp`, `synth_osc`, `synth_osc_protocol`, `pertylizer`),
+  or `synth_engine_v2` retains any V1 dev-dependency, or a non-oracle file in
+  `synth_project_v2` names a V1 crate;
 - a `synth_core_v2` type accepts a non-finite value or a value outside its
   unit's domain through any constructor, or two V2 types share a unit, a
   domain and an owning contract;
 - a native file that the current tests save, signed zeros included, does not
-  read back to the same values and re-save byte for byte;
+  read back to the same values and re-save byte for byte, or a persisted native
+  field that previously deserialized through `synth_core` silently changes
+  which JSON inputs (including boundary and out-of-range values) it accepts or
+  rejects;
 - an accepted fixture renders differently after a move slice and the
   difference is not listed in that slice as a changed clamp or a corrected
   defect.
 
 ## Decisions this plan needs
 
-- Acceptance of this plan, and **ADR-0104** with the decision above, its
-  three open points (where V1 import lives, scripts, test oracles), the
-  amendment of `SOUND-INV-013`, and stage 0's two proposals: a vocabulary
-  without serialization, and where catalogue choices live.
+- **Decided 2026-12-07:** plan acceptance and
+  [ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md)
+  (full V2 rewrite, V1 crate independence, `SOUND-INV-013` amendment,
+  serialization-free `synth_core_v2`, per-contract catalogue choices, isolated
+  `synth_v1_import`, `synth_script_v2` keeping YAMS source text, and test-only
+  V1 comparison oracles).
 - Stage 4: the envelope curve law, and whether time scale also scales modulated
   times.
 - Stage 5: the amplifier level's smoothing, under `P05-R001`.

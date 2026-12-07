@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-11-16
+Last updated: 2026-12-07
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -17,6 +17,18 @@ in [`archive/phase-06/`](archive/phase-06/INDEX.md). Phase 7's durable record is
 [REV-P07](reviews/phase-07-exit-review.md) with its section in the
 [master plan](master-plan.md#phase-7-yams-mod-grid-and-unified-modulation); its slice table is
 archived in [`archive/phase-07/`](archive/phase-07/INDEX.md).
+
+## Native catalogue completion (ADR-0104) — active
+
+On 2026-12-07 the maintainer accepted
+[ADR-0104](decisions/ADR-0104-v2-catalogue-and-crate-independence.md) and
+[native-catalogue-completion.md](native-catalogue-completion.md). Every native
+V2 module is written in V2, ADR-0040 clause 1's `synth_dsp` dependency
+allowance is withdrawn immediately, and Stage 0 isolates V2 crates onto
+`synth_core_v2` and `synth_script_v2` while moving V1 import into
+`synth_v1_import`. This does not lift the Phase 10D stop below on native-format
+application integration. Next actions: Stage 0 slice 1 (`synth_core` usage
+inventory) and Stage 1 (register honesty).
 
 ## Phase 10D — paused before native-format app integration
 
