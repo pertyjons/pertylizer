@@ -2,8 +2,11 @@
 
 Status: **draft for the maintainer's review, 2026-12-06.** Nothing here binds
 until it is accepted, and its first deliverable is an ADR (below). It changes no
-shipping dependency, persisted format or host limit, and it does not lift the
-Phase 10D stop on native-format application integration.
+persisted format or host limit, and it does not lift the Phase 10D stop on
+native-format application integration. Its dependency changes follow from the
+maintainer's decision of 2026-12-07 below: the V2 crates lose `synth_core`,
+`synth_script` and the other V1 crates and gain `synth_core_v2`, and V1 import
+may move to a crate of its own.
 
 Phase 10A is complete under [REV-P10A](reviews/phase-10a-exit-review.md). That
 review assigns "otherwise unqualified native execution" to the first compiler or
@@ -65,17 +68,60 @@ do not start.
 What the ADR must settle, because ADR-0040 clause 1 already permits more than
 "nothing from V1":
 
-- **Proposed reading:** no V1 kernel, from `synth_modules` or `synth_dsp`, is
-  reachable from V2's render loop, and V2 does not extract one into a shared
-  crate. V1's code may be read as a description of a module, never linked.
-- **To decide:** whether V2 keeps ADR-0040 clause 1's allowance to use
-  `synth_dsp` for a value, a table or a non-kernel mathematical primitive, and
-  whether the shared `synth_core` types and helpers V2 already uses (for example
-  its one-pole filter state and easing functions) count as V1. The draft's
-  proposal is that `synth_core` is shared domain vocabulary, not V1, and stays
-  usable; `synth_dsp` and `synth_modules` become unreachable from V2's render
-  loop. The compiler's use of `synth_modules` modulation-depth constants is a
-  lowering input, not a kernel, and the ADR says whether it may stay.
+- **Decided 2026-12-07: `synth_core` is V1.** No V2 code may reach
+  `synth_core`, `synth_dsp` or `synth_modules`, and V2 does not extract their
+  code into a shared crate. V1's code may be read as a description, never
+  linked or copied. The only exceptions are the ones ADR-0104 names below: V1
+  import, which reads V1 data by nature, and any test-only oracle the ADR
+  admits. ADR-0104 records the decision and makes its consequences binding:
+  - it withdraws ADR-0040 clause 1's allowance to use `synth_dsp` for a value,
+    a table or a non-kernel mathematical primitive, and amends
+    `SOUND-INV-013` in the
+    [render contract](specs/spec-sound-core-render-contract.md), whose
+    sentence "A dependency may still supply a value, a table, or a
+    mathematical primitive that is not a kernel" carries that allowance;
+  - it supersedes the Phase 1 work list's dependency surface in the
+    [master plan](master-plan.md), which fixed `synth_core` "for existing
+    domain newtypes", and the allowlist in `synth_engine_v2`'s
+    `tests/crate_boundary.rs` that enforces it;
+  - V2 builds its own vocabulary crate, `synth_core_v2`, to V2's standards
+    rather than V1's. Stage 0 below says what it holds and how V2 moves to it.
+    The owned-patch compiler's use of `synth_modules` modulation-depth
+    constants goes too.
+- **Measured scope, 2026-12-07:** `synth_engine_v2` and `synth_project_v2` both
+  depend on `synth_core` directly, and on `synth_script`, which depends on it
+  too. Counting Rust files, `synth_core` is named in 207 files under the two
+  crates' `src`, 142 under `tests` and one example.
+- **Still to settle in ADR-0104:**
+  - **V1 import.** [ADR-0102](decisions/ADR-0102-best-effort-v1-project-import.md)'s
+    import reads V1 projects in `synth_core`'s vocabulary (`ModuleType`,
+    `ModuleParam`, the `params` enums, `InstrumentId`, `SampleId`). It spans
+    the 60 Rust files of `src/conversion` and at least 23 files under
+    `src/authoring` that name that vocabulary: mostly the saved-V1-project
+    readers (`saved_legacy_project`, `saved_mod_*`, `saved_parameters`,
+    `legacy_sample_assets`, `copy/legacy_*`), and a few native authoring files
+    (`presentation`, `native_parameters`, `operations/factories`) whose use the
+    stage 0 inventory classifies. Of the two standalone consumer fixtures,
+    `serialization_probe` depends on `synth_core` both for V1 decoding checks
+    (`legacy_parameters`, part of `strict_json`) and for units and choices in
+    native checks; `sample_map_editor_probe` depends on it only for units in
+    its native fixtures. The ADR says where V1 import lives so that it alone
+    touches V1; the proposal is a separate crate that depends on both V1 and
+    V2, and `serialization_probe`'s V1 checks go with it.
+  - **Scripts.** `synth_script`, the script compiler that P07-S005 added,
+    depends on `synth_core`, whose `script` module (`CompiledScript`, `Op`,
+    `RegisterFile`, `EvalContext`) is the runtime V2's Script nodes execute.
+    Under the decision above V2 cannot keep either, so the ADR says what V2
+    compiles and runs scripts with, and whether the script language's text
+    stays as it is.
+  - **Test oracles.** `synth_project_v2`'s dev-dependencies on `synth_engine`,
+    `synth_modules` and `synth_sequencer` serve as conformance oracles. Under
+    falsifier 4 below, no kernel may be judged only by likeness to V1. The
+    ADR says whether these oracles stay as test-only edges.
+- **Serialized meaning is not open.** Moving to `synth_core_v2` changes no
+  byte of the native format. A value V2 has persisted reads back with the same
+  meaning, or the native format changes version; a stored value never changes
+  meaning silently. Stage 0 carries the check.
 
 Each kind justifies itself by its own executable criteria rather than by
 likeness to V1, and a deliberate difference from V1 is recorded, as
@@ -97,7 +143,10 @@ A slice is wrong if, after it, any of these holds for the kinds it covers:
 3. the register's playback column, or Studio, describes a value as played when
    the compiler refuses it, or as refused when it plays;
 4. a kernel's own criteria are asserted only as likeness to V1 output;
-5. a V2 kernel reaches code the accepted ADR-0104 excludes.
+5. V2 code reaches code the accepted ADR-0104 excludes. This covers every V2
+   crate's normal dependencies and its test support, the owned-patch compiler
+   included, and exempts only V1 import and the test-only oracles the ADR
+   admits.
 
 Three classes are handled in the register rather than by the default-value
 counterfactual:
@@ -192,8 +241,14 @@ arithmetic.
 ## Order
 
 Each stage is one or more slices on its own branch, accepted on its own. The
-order follows what a patch meets first.
+order follows what a patch meets first, after one stage that clears the
+ground.
 
+0. **`synth_core_v2`.** V2's own vocabulary crate, then the move of both V2
+   crates onto it until neither reaches `synth_core`. Specified in the
+   section "Stage 0: `synth_core_v2`" below. Its first two slices, the
+   inventory and the crate, precede stage 2, so every kernel this plan writes
+   uses `synth_core_v2` from the start; stage 1 does not wait for them.
 1. **Register honesty.** Add the audio counterfactual to the probe with
    fixtures that can show every audio-affecting field, classify presentation,
    observation, reference and declared-inert fields, and declare every row of
@@ -236,10 +291,193 @@ are not in this plan: REV-P10A assigns observation runtime, subscriptions and
 their consumers to 10E and Phase 11 under ADR-0027, and their settings are
 classified in stage 1 as observation fields.
 
+## Stage 0: `synth_core_v2`
+
+### Why a new crate rather than a cleaned `synth_core`
+
+`synth_core` has about 27,000 lines, and much of it is V1's: the module
+parameter catalogue (`params/`, of which `kind_impls.rs` alone is 3,647 lines),
+V1's module traits (`ModuleParam`, `PolyModule`, `AudioEffect` and others, in
+the 2,626 lines of `module_traits.rs`) and V1's script runtime. The master plan
+already meant to move the catalogue out of it after V1's removal. While V2
+depends on it, V1 cannot change it freely and V2 inherits its habits, several
+of which break this repository's own newtype rules. Measured on 2026-12-07:
+
+- `NormalizedValue::new` and `BipolarValue::new` clamp silently, and both
+  deserialize through the same clamp (`serde(from = "f32")`), so a stored
+  `5.0` reads as `1.0`. `NormalizedValue::new` appears on 162 lines of V2's
+  source.
+- `Hertz::new` accepts any `f32`, NaN and both infinities included, and its
+  `serde(transparent)` deserialization does too.
+- `SampleRate::new` replaces any value that is not above zero, NaN included,
+  with `1.0`, and accepts infinity. Its deserialization goes through an
+  unchecked `From<f32>` and accepts every value.
+- Pitch helpers convert a MIDI note to hertz in twelve-tone equal temperament
+  directly (`MidiNote::to_frequency`, `Hertz::from_midi`), which ADR-0025
+  permits only when the selected tuning is twelve-tone equal temperament.
+- Units carry DSP: `Hertz::apply_cv`, `apply_fm`, `to_tan_coeff`,
+  `to_exp_coeff` and `Milliseconds::to_exp_coeff` are kernel arithmetic that
+  ADR-0040 places in V2's kernels.
+- The crate depends on `serde`, `schemars`, `strum`, `ringbuf` and `libm`,
+  where `synth_engine_v2`'s own allowlist admits only `thiserror` beside the
+  V1 and script crates.
+
+V2 already has a better shape in its own code, and `synth_core_v2` generalizes
+it. `synth_engine_v2`'s `quantities.rs` follows `HOST-INV-018`: private fields,
+fallible constructors, a `thiserror` error naming the type and value, separate
+constructors for capacity and measured amounts. `synth_project_v2`'s format
+types in `values.rs`, `sampling.rs`, `transport.rs` and `native/values.rs`
+refuse non-finite and out-of-range input and deserialize through the same
+check. Most read the JSON number's text before narrowing it (the `values.rs`
+scalars, `UnitValue`, `SampleVelocity`, `TempoBpm` and the `native/values.rs`
+effect values); `ZoneGain` and `ZoneFineTune` decode through `synth_core`'s
+plain `f32` deserialization and check afterwards. A move keeps the JSON each
+type accepts exactly as it is: making `ZoneGain` or `ZoneFineTune` strict is
+a format change of its own, not part of stage 0. Each type states its zero
+law: `UnitValue` and `LinearGain` store `-0.0` as `0.0`, while
+`ZoneGain`, `AuthoredCents` and `ScaleCents` keep the sign as part of the
+native contract.
+
+What V2 lacks is one place for the units underneath. `synth_engine_v2` has its
+own `SampleRate`, `Seconds` and `Cents` beside `synth_core`'s and converts
+between them, and the format types wrap `synth_core` units
+(`UnitValue(NormalizedValue)`, `ZoneGain(Gain)`, `ZoneFineTune(Cents)`).
+
+### Two layers
+
+`synth_core_v2` is the **unit layer**: what a value is and what keeps it
+valid as that unit. Domains that belong to one contract stay with that
+contract's owner, one layer up:
+
+- the engine's quantities and settings, such as `CutoffFrequency` (above zero)
+  or `Cents` bounded to ±12,000 for rendering, stay in `synth_engine_v2`;
+- the native format's types, such as `ShiftFrequency` (−1,000 to 1,000 Hz,
+  because a frequency shift is signed), `LinearGain` and the signed
+  `ZoneGain`, stay in `synth_project_v2`, together with everything about how a
+  value is written: the strict JSON decimal law, the zero law and the
+  persisted spelling.
+
+So `synth_core_v2` has **no serialization**. The format types already own it,
+and they wrap `synth_core_v2` units instead of `synth_core`'s. Where a
+persisted struct holds a `synth_core` unit directly today, the move slice
+gives that field the format's law, through a format type or field-level
+functions, and the round-trip check proves the bytes unchanged. The engine,
+which serializes nothing, gains no `serde`.
+
+"One type per concept" means one type per unit, domain and owning contract.
+Two engine types for one rendering domain are a duplicate. A unit type in
+`synth_core_v2` and a format type that bounds and spells it are not.
+
+### What `synth_core_v2` holds, and what it does not
+
+It holds the units and identities both V2 crates need, because
+`synth_project_v2` has no normal dependency on `synth_engine_v2`: frequency,
+time, gain, decibels, cents, semitones, unit and bipolar values, phase, sample
+rate, tempo, MIDI note, channel, velocity and controller number, and the counts
+both crates share. A type only one crate uses stays in that crate.
+
+It does not hold:
+
+- **DSP.** One-pole smoothing, filter and allpass state, noise and random
+  generators, buffer indexing, phase advance and waveform shapes, easing, and
+  the unit methods listed above are kernels. Under ADR-0040 they live in
+  `synth_engine_v2::node::kernels`, each written from its own contract with its
+  own tests.
+- **Catalogue choices.** Waveforms, filter modes, grain windows, SID settings
+  and the other per-module choices belong to the catalogue. The proposal for
+  ADR-0104: the native format owns each choice's persisted spelling in
+  `synth_project_v2`, the engine owns the variants a kernel executes in
+  `synth_engine_v2`, and the owned-patch compiler maps one to the other, so a
+  format version and an engine plan change under their own contracts.
+- **Tuning.** ADR-0025 gives tuning its owners. `synth_project_v2`'s `tuning`
+  module owns tuning definitions and built-in presets, in place of
+  `synth_core::tuning::TuningPreset`. `synth_engine_v2`'s `tuning` module owns
+  the prepared 128-note table, written for V2 in place of
+  `synth_core::tuning::TuningTable`. No unit converts a note to a frequency
+  without a tuning.
+- **V1 vocabulary.** `ModuleType`, `ModuleParam`, the `params` enums, V1's
+  `InstrumentId` and `SampleId` exist for V1 import and stay with it, wherever
+  ADR-0104 puts it.
+- **Scripts.** ADR-0104 decides what replaces `synth_script` and
+  `synth_core::script`; the stage's scripts slice carries it out.
+
+### Standards every type meets
+
+1. **Checked construction.** Construction from a raw value is `TryFrom` or a
+   `Result`-returning constructor. Non-finite values and values outside the
+   unit's domain are refused with a `thiserror` error that names the type and
+   the value. Saturation exists only where it is the documented domain
+   behaviour, under a constructor whose name says so, never as `new`.
+2. **No unchecked constructor outside the crate.** No public `new_unchecked`
+   and no invariant held only by `debug_assert!`. A constructor that skips the
+   check is private, or `pub(crate)` where the value comes from already
+   checked values.
+3. **The value given is the value kept.** A `synth_core_v2` type stores
+   exactly the value it was built from, the sign of zero included. The zero
+   law is the format's: a format type canonicalizes or keeps the sign as it
+   does today, and a move never changes one. Each type documents its equality;
+   where it needs ordering it uses `total_cmp`, and no float is an identity or
+   a map key.
+4. **Width and precision from the contract.** Each type's representation
+   follows the V2 contract that uses it, such as ADR-0032's sample time, not
+   V1's habit of `f32` everywhere. A persisted value keeps its stored width.
+5. **Only meaningful arithmetic.** A type implements the operations its unit
+   has. Unit conversions are named functions with their law in the
+   documentation, such as milliseconds to seconds. Conversions that need
+   context, such as a note to a frequency, take that context.
+6. **The repository's rules.** Private fields, `#[must_use]`, `Self` in impls,
+   no `unwrap`, `expect` or `unsafe`, documentation stating each type's unit
+   and domain.
+7. **A small closure.** The only normal dependency is `thiserror`; any other
+   needs a recorded reason. The crate stays inside the EVD-0016 simulator's
+   system-library-free closure.
+
+### Slices
+
+1. **Inventory.** A table of every `synth_core` item the two V2 crates and
+   their two standalone consumer fixtures name, each with its destination:
+   `synth_core_v2`, an engine or format type, a kernel, the catalogue, tuning,
+   V1 import or scripts. It names the V2 type each `synth_core_v2` type
+   replaces, every persisted field that holds a `synth_core` unit directly,
+   and every place where a V2 call depends on a silent clamp or replacement.
+   It is accepted before the crate is written.
+2. **The crate.** `synth_core_v2` with the inventory's types and the tests the
+   standards require. `crate_boundary`'s allowlist admits it, with its
+   comment citing ADR-0104 instead of the Phase 1 work list, and `CLAUDE.md`'s
+   newtype table gains a row for it.
+3. **Moves.** One slice per area: engine quantities and node settings,
+   kernels' helpers, tuning, project and format types, then V1 import's move.
+   Each slice compiles, passes the gates and leaves no `synth_core` use in the
+   area it covers. Each call that relied on a silent clamp now either refuses
+   or saturates by a documented choice, and the slice lists which.
+4. **Scripts.** The replacement ADR-0104 decides, after which neither V2 crate
+   depends on `synth_script`.
+5. **The boundary.** Both V2 crates drop the dependency, `crate_boundary`
+   refuses `synth_core`, `synth_dsp`, `synth_modules` and `synth_script` in
+   each V2 crate's normal dependency closure. `sample_map_editor_probe` drops
+   `synth_core`, `serialization_probe` keeps it only for V1 import's checks
+   unless those move with V1 import, and `crate_boundary`'s checks of both
+   fixtures' manifests change to match.
+
+### Stage 0 is wrong if
+
+- after the boundary slice, `cargo tree -e normal` for either V2 crate shows
+  `synth_core`, `synth_dsp`, `synth_modules` or `synth_script`;
+- a `synth_core_v2` type accepts a non-finite value or a value outside its
+  unit's domain through any constructor, or two V2 types share a unit, a
+  domain and an owning contract;
+- a native file that the current tests save, signed zeros included, does not
+  read back to the same values and re-save byte for byte;
+- an accepted fixture renders differently after a move slice and the
+  difference is not listed in that slice as a changed clamp or a corrected
+  defect.
+
 ## Decisions this plan needs
 
-- Acceptance of this plan, and **ADR-0104** with the reading of "nothing from
-  V1" above.
+- Acceptance of this plan, and **ADR-0104** with the decision above, its
+  three open points (where V1 import lives, scripts, test oracles), the
+  amendment of `SOUND-INV-013`, and stage 0's two proposals: a vocabulary
+  without serialization, and where catalogue choices live.
 - Stage 4: the envelope curve law, and whether time scale also scales modulated
   times.
 - Stage 5: the amplifier level's smoothing, under `P05-R001`.
