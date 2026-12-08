@@ -246,7 +246,7 @@ reach no arithmetic.
 | Filter `cutoff_mod` | Accepted only at 0 (the register default) and 1 (the V1 import default), then not lowered, for the same reason | Declared inert until stage 3; both accepted values stay accepted |
 | Shimmer reverb `decay`, `damping` | The delay network's internal feedback passes a high-pass with coefficient zero, whose output is exactly zero, so the network's own recirculation is absent and these two fields reach nothing. The outer shimmer feedback loop does recirculate, so the reverb has a tail. V1 has the same arithmetic | Declared inert until stage 10 builds the internal feedback network |
 | Granular oscillator `freeze` | Carried into the settings and never read by the kernel; V1 also only stores it | Declared inert until stage 9 implements it |
-| Granular oscillator `pan_spread` | Range-checked, then the drawn pan is discarded: the declared output is mono | Declared inert until stage 9 gives the module a stereo output, which changes its port contract and needs the maintainer's decision. If the maintainer decides instead that the module stays mono, that decision is recorded and the field moves to the not-audio-affecting class; it stays in the format either way |
+| Granular oscillator `pan_spread` | Range-checked, then the drawn pan is discarded: the declared output is mono | Declared inert until stage 9 adds constant-power stereo `out_l`/`out_r` outputs and sets mono `out = (out_l + out_r) * 0.5` (-3.01 dB at center vs pre-stage-9 pan-discarding mono; maintainer decision 2026-12-08; extends `presentation/ports.rs` port contract) |
 | Compressor `sidechain_enabled`, `sidechain_filter` | Lowered, but an insert chain wires only the main input, so the external detector never runs | Declared inert until stage 11 builds a sidechain route |
 | Delay `sync_division` | Kept dormant because tempo sync refuses | Declared inert until stage 10 builds tempo sync |
 | Mod Matrix `grid_size` | Presentation only, by the format's contract | Register classifies it as presentation, not a playback route |
@@ -286,19 +286,27 @@ ground.
    above 0.99; the cutoff CV input with `envelope_amount` and `cutoff_mod`.
 4. **Envelope.** Curves for attack, decay and release, and time scale. Needs an
    ADR that amends ADR-0042: its clause 1 makes straight segments the intended
-   behaviour, and its revisit condition names a curve control. The curve law is
-   the maintainer's choice; exact segment frame counts stay.
+   behaviour, and its revisit condition names a curve control. Exact segment
+   frame counts stay; the maintainer's 2026-12-08 decision selects normalized
+   power-curve progress shaping (`t^(1 + 4c)` for `c > 0`,
+   `1 - (1 - t)^(1 + 4|c|)` for `c < 0`) and `time_scale` scaling the slot's
+   resolved segment time (see [decisions](#decisions-this-plan-needs)).
 5. **Amplifier and output.** Level other than one, which first discharges
-   `P05-R001`: its smoothing policy is decided against V1's per-block ramp with
-   an A/B measurement. Then bipolar CV and output dither.
+   `P05-R001`: the maintainer's 2026-12-08 target policy is
+   `Smoothing::Quantum`, subject to the Stage 5 A/B measurement and
+   discontinuity falsifier (see [decisions](#decisions-this-plan-needs)). Then
+   bipolar CV and output dither.
 6. **LFO.** Tempo sync and sync division, retrigger, Sample and Hold, Smooth
    Random, rate zero.
 7. **Glide** on every oscillator kind, then instrument glide.
 8. **Modulation.** Every registered source and destination of the Mod Matrix,
    direct LFO cables, and hosted Scripts.
 9. **Missing modules and unfinished module features.** Noise, MSEG, Wavetable
-   oscillator, Mixer, Audio input; the granular oscillator's freeze, and its
-   pan spread as decided.
+   oscillator, Mixer, Audio input; the granular oscillator's freeze, and
+   constant-power stereo `out_l`/`out_r` outputs with mono
+   `out = (out_l + out_r) * 0.5` for `pan_spread` (maintainer decision
+   2026-12-08; deliberate -3.01 dB center shift on `out` vs pre-stage-9
+   pan-discarding mono).
 10. **Missing effects and modes.** Reverb, Chorus, EQ, Limiter and the shimmer
     reverb's internal feedback. Delay's Stereo and PingPong modes and tempo
     sync first discharge `P08-R002`: a law, an explicit graph representation
@@ -539,11 +547,66 @@ It does not hold:
   serialization-free `synth_core_v2`, per-contract catalogue choices, isolated
   `synth_v1_import`, `synth_script_v2` keeping YAMS source text, and test-only
   V1 comparison oracles).
-- Stage 4: the envelope curve law, and whether time scale also scales modulated
-  times.
-- Stage 5: the amplifier level's smoothing, under `P05-R001`.
-- Granular oscillator `pan_spread`: a stereo output, or a recorded decision
-  that the module stays mono and the field has no effect.
+- **Decided by the maintainer 2026-12-08 (Stage 4 — Envelope curves and
+  `time_scale`):** keep exact frame-counted segment lengths and shape
+  normalized segment progress `t in [0, 1]` by `t^(1 + 4c)` for `c > 0` (convex
+  progress: slow start, fast finish on both rising and falling segments —
+  convex rise on attack, concave fall on decay/release),
+  `1 - (1 - t)^(1 + 4|c|)` for `c < 0` (concave progress: fast start, slow
+  finish — concave rise on attack, convex exponential-like fall on
+  decay/release), and linear at `c = 0.0`. This power law (factor 4 on
+  normalized progress `t`) is a deliberate difference from V1's envelope curve
+  helper `apply_curve_shaping` (`synth_modules/src/math.rs`, factor 3 on a
+  one-pole coefficient, opposite sign-comment convention), and matches V1's
+  MSEG helper `interpolate_with_curve` in the same file. `time_scale` scales
+  the slot's resolved segment time (after base, controller, override,
+  expression, and modulation layers). A formal ADR amending
+  [ADR-0042](decisions/ADR-0042-envelope-segment-shape.md) lands before Stage 4
+  code and fixes whether `time_scale` itself is addressable/modulated, how
+  preparation's `frames_in` refusal (`node.rs`) and runtime `frames_of`
+  rounding/saturation (`kernels.rs`) apply to the `resolved_time * time_scale`
+  product, and how `synth_v1_import` reports V1-to-V2 envelope curve conversion
+  differences.
+- **Target policy chosen by the maintainer 2026-12-08 (Stage 5 — Amplifier
+  `level` smoothing / `P05-R001`):** target `Smoothing::Quantum` (`64` frames),
+  subject to the Stage 5 A/B measurement required by `P05-R001`. Under
+  falsifier 4, V1's block-size-dependent per-block ramp is an informative
+  oracle that records the difference rather than an acceptance criterion.
+  **Pre-declared falsifier (fixed ahead of Stage 5 measurement):** render
+  `1024` samples at 44.1 kHz of carrier `sin(2 * pi * 1000 * n / 44100)`
+  (phase 0 at `n = 0`) with an amplifier `level` step from `0.0` to `1.0`
+  issued at sample `n = 256` (a quantum boundary, `4 * 64`), repeated across
+  host block sizes `37` (quantum-misaligned, matching `SOUND-INV-018`), `64`,
+  `256`, and `512` frames. `Smoothing::Quantum` is rejected (and Stage 5 must
+  revise the policy before closing `P05-R001`) if any of these holds: (a) in a
+  1024-sample Hann-windowed DFT over `n = 0..1024`, the summed squared-magnitude
+  energy of all bins with frequency `> 4000 Hz` divided by the summed
+  squared-magnitude energy of bins in `1000 ± 300 Hz` exceeds `-50 dB` (the
+  same formula yields `-31.4 dB` for an unsmoothed step and `-60.6 dB` for a
+  64-frame linear ramp), (b) maximum sample-to-sample delta across
+  `n = 255..325` exceeds `1.5x` the steady-state carrier peak delta
+  `2 * pi * 1000 / 44100`, or (c) the rendered samples differ across host
+  block sizes `37`, `64`, `256`, and `512`.
+- **Decided by the maintainer 2026-12-08 (Stage 9 — Granular oscillator
+  `pan_spread`):** add constant-power stereo `out_l` and `out_r` outputs and
+  set mono `out = (out_l + out_r) * 0.5` (matching `SOUND-INV-037`'s stereo
+  and arithmetic-mean mono law). **Deliberate difference from pre-Stage-9 V2
+  and V1:** because constant-power pan has gain `sqrt(0.5)` (`-3.01 dB`) per
+  channel at center (`pan_spread = 0.0`) and `0.5` at hard pan, existing
+  patches wired to `out` drop `3.01 dB` at center relative to the prior
+  pan-discarding mono output, and `pan_spread` also introduces up to `3.01 dB`
+  of per-grain gain variation on `out` (not pan-invariant). This is documented
+  as an explicit unversioned change to rendered mono output level for saved
+  `granular_osc` patches while keeping all document schema fields unchanged
+  (per `CLAUDE.md`'s persisted-meaning rule, Stage 9 confirms whether to keep
+  this `-3.01 dB` center shift or apply `sqrt(2)` mono-sum compensation before
+  code). The `pan_spread` audio counterfactual exercises a stereo fixture wired
+  to `out_l` and `out_r` to verify genuine stereo separation (`out_l != out_r`)
+  rather than only mono-sum gain droop. `PortKey` validates port names
+  syntactically on load, while adding `out_l`/`out_r` extends `granular_osc`'s
+  declared port contract in `presentation/ports.rs` and the engine node
+  (pre-Stage-9 builds refuse cables naming `out_l`/`out_r` at compilation);
+  Stage 9 records the port-contract extension explicitly before code.
 - For each kind whose V1 behaviour is not a sound design target, whether V2
   follows V1's audible result or records a difference, as ADR-0042 did.
 
