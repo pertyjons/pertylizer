@@ -298,6 +298,19 @@ pub enum Fault {
     #[error("Core admission: {0}")]
     Core(#[from] CompileError),
 }
+impl Fault {
+    // Called by synth_v1_import's v1_owned_patch_bridge parameter_domains suite.
+    #[allow(dead_code)]
+    pub(crate) fn is_named_parameter_refusal(&self) -> bool {
+        match self {
+            Self::Unsupported { field, .. } => !field.is_empty(),
+            Self::Core(
+                CompileError::NodeNotPreparable { .. } | CompileError::DirectionNotBuilt { .. },
+            ) => true,
+            _ => false,
+        }
+    }
+}
 type Result<T> = std::result::Result<T, Fault>;
 fn unsupported<I: PersistentId>(owner: I, field: &'static str) -> Fault {
     Fault::Unsupported {

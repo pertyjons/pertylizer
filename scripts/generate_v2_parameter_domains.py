@@ -9,6 +9,72 @@ SOURCE = ROOT / "crates/synth_project_v2/src/authoring/parameter_domains/v2-para
 DEST = ROOT / "crates/synth_project_v2/src/authoring/parameter_domains/register.rs"
 
 
+STAGE_VARIANTS = {
+    f"Stage {n}": f"CatalogueStage::Stage{n}" for n in range(2, 12)
+}
+
+
+def playback_class_expr(key, row):
+    kind = row["playback_class"]
+    stage = row["inert_until_stage"]
+    probe = row["probe_refusals"]
+    route = row["playback_route"]
+    behavior = row["effective_behavior"]
+    if kind == "declared_inert":
+        if stage not in STAGE_VARIANTS:
+            raise ValueError(f"{key}: invalid inert_until_stage {stage!r}")
+        if not probe:
+            raise ValueError(f"{key}: declared_inert field must be executable")
+        if route != f"Declared inert until {stage}" or stage not in behavior:
+            raise ValueError(f"{key}: declared_inert playback columns must name {stage}")
+        return f"PlaybackClass::DeclaredInert {{ stage: {STAGE_VARIANTS[stage]} }}"
+    if stage:
+        raise ValueError(f"{key}: inert_until_stage only valid for declared_inert")
+    if kind == "played":
+        if not probe:
+            raise ValueError(f"{key}: played field must be executable")
+        if route.startswith(("Unavailable", "Declared inert", "Presentation")):
+            raise ValueError(f"{key}: played field has non-played playback_route {route!r}")
+        if "changed rendered audio" not in behavior:
+            raise ValueError(f"{key}: played field effective_behavior must confirm audio change")
+        return "PlaybackClass::Played"
+    if kind == "reference":
+        if not probe:
+            raise ValueError(f"{key}: reference field must be executable")
+        if route.startswith(("Unavailable", "Declared inert", "Presentation")):
+            raise ValueError(f"{key}: reference field has non-played playback_route {route!r}")
+        if "changed rendered audio" not in behavior:
+            raise ValueError(f"{key}: reference field effective_behavior must confirm audio change")
+        return "PlaybackClass::Reference"
+    if kind == "refused":
+        if probe:
+            if not json.loads(probe):
+                raise ValueError(f"{key}: executable refused field must record probe_refusals")
+            if route != "Owned-patch default only (alternatives refused)":
+                raise ValueError(f"{key}: executable refused field playback_route must state default-only refusal")
+            if "accepts only the register default" not in behavior:
+                raise ValueError(f"{key}: executable refused field effective_behavior must note single-value refusal")
+        else:
+            if not route.startswith("Unavailable"):
+                raise ValueError(f"{key}: unavailable refused field must start with Unavailable")
+        return "PlaybackClass::Refused"
+    if kind == "presentation":
+        if not probe:
+            raise ValueError(f"{key}: presentation field must be executable")
+        if not route.startswith("Presentation only") or "unchanged" not in behavior:
+            raise ValueError(f"{key}: presentation field playback columns must declare non-audio invariance")
+        return "PlaybackClass::Presentation"
+    if kind == "observation":
+        if probe:
+            raise ValueError(f"{key}: observation field is not probed yet")
+        if not route.startswith("Unavailable") or "observation" not in route.lower():
+            raise ValueError(f"{key}: observation field playback_route must declare unavailable observation setting")
+        if "Observation" not in behavior:
+            raise ValueError(f"{key}: observation field effective_behavior must classify observation setting")
+        return "PlaybackClass::Observation"
+    raise ValueError(f"{key}: unknown playback_class {kind!r}")
+
+
 def generate():
     with SOURCE.open() as stream:
         rows = list(csv.DictReader(stream))
@@ -56,6 +122,7 @@ def generate():
         if default:
             json.loads(default)
         args.append("Some(" + json.dumps(default) + ")" if default else "None")
+        args.append(playback_class_expr(key, row))
         lines.append("    domain!(" + ", ".join(args) + "),")
     lines.append("]")
     return "\n".join(lines) + "\n"

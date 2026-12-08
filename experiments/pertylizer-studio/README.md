@@ -52,8 +52,8 @@ its own endpoint.
 For a static numeric field, `native_bounds` and its inclusion flags describe the
 serialized domain in `native_unit`. `minimum`, `maximum`, `scale` and
 `display_unit` describe the editor gesture. The field reports its current
-`native_value` and `display_value`. Read `playback_route`, `core_check`,
-`adapter_check` and `effective_behavior` for the documented preparation
+`native_value` and `display_value`. Read `playback_class`, `playback_route`,
+`core_check`, `adapter_check` and `effective_behavior` for the documented preparation
 conditions and limits. Open the **Project parameters** tab to edit master
 effects, return effects and modulation grid nodes. Instrument patch and channel
 insert nodes appear in the Patch Editor. A script's active declaration supplies

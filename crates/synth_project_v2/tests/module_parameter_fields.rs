@@ -532,3 +532,132 @@ fn choice_options_name_every_registered_choice() {
         assert!(options.iter().all(|o| !o.label.trim().is_empty()));
     }
 }
+
+#[test]
+fn playback_classifications_and_notes_cover_all_register_roles() {
+    use synth_project_v2::authoring::parameter_domains::{
+        CatalogueStage, PlaybackClass, REGISTER, field,
+    };
+    let mut counts = BTreeMap::new();
+    for entry in REGISTER {
+        let note = entry.playback_note();
+        assert!(
+            note.contains("Classification:"),
+            "{}{} missing classification in playback_note",
+            entry.variant,
+            entry.path
+        );
+        let key = match entry.playback_class {
+            PlaybackClass::Played => "played",
+            PlaybackClass::Reference => "reference",
+            PlaybackClass::Refused => "refused",
+            PlaybackClass::DeclaredInert { .. } => "declared_inert",
+            PlaybackClass::Presentation => "presentation",
+            PlaybackClass::Observation => "observation",
+        };
+        *counts.entry(key).or_insert(0_usize) += 1;
+    }
+    assert_eq!(counts["played"], 370);
+    assert_eq!(counts["reference"], 33);
+    assert_eq!(counts["refused"], 135);
+    assert_eq!(counts["declared_inert"], 9);
+    assert_eq!(counts["presentation"], 1);
+    assert_eq!(counts["observation"], 10);
+
+    assert_eq!(
+        field("filter", "/envelope_amount").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage3
+        }
+    );
+    assert_eq!(
+        field("filter", "/cutoff_mod").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage3
+        }
+    );
+    assert_eq!(
+        field("shimmer_reverb", "/decay").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage10
+        }
+    );
+    assert_eq!(
+        field("shimmer_reverb", "/damping").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage10
+        }
+    );
+    assert_eq!(
+        field("granular_osc", "/freeze").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage9
+        }
+    );
+    assert_eq!(
+        field("granular_osc", "/pan_spread").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage9
+        }
+    );
+    assert_eq!(
+        field("compressor", "/sidechain_enabled")
+            .unwrap()
+            .playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage11
+        }
+    );
+    assert_eq!(
+        field("compressor", "/sidechain_filter")
+            .unwrap()
+            .playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage11
+        }
+    );
+    assert_eq!(
+        field("delay", "/sync_division").unwrap().playback_class,
+        PlaybackClass::DeclaredInert {
+            stage: CatalogueStage::Stage10
+        }
+    );
+    assert_eq!(
+        field("mod_matrix", "/grid_size").unwrap().playback_class,
+        PlaybackClass::Presentation
+    );
+    for observer in [
+        "oscilloscope",
+        "signal_monitor",
+        "spectrum_analyzer",
+        "level_meter",
+    ] {
+        let mut seen = 0_usize;
+        for entry in synth_project_v2::authoring::parameter_domains::fields(observer) {
+            assert_eq!(entry.playback_class, PlaybackClass::Observation);
+            seen += 1;
+        }
+        assert!(seen > 0, "expected registered fields for {observer}");
+    }
+
+    // Pin the serialized descriptor JSON representation of PlaybackClass / CatalogueStage.
+    for (variant, path, expected_json) in [
+        ("oscillator", "/level", json!({"kind": "played"})),
+        ("sampler", "/map", json!({"kind": "reference"})),
+        ("oscillator", "/frequency", json!({"kind": "refused"})),
+        (
+            "filter",
+            "/envelope_amount",
+            json!({"kind": "declared_inert", "stage": "Stage 3"}),
+        ),
+        ("mod_matrix", "/grid_size", json!({"kind": "presentation"})),
+        ("oscilloscope", "/gain", json!({"kind": "observation"})),
+    ] {
+        let domain = field(variant, path).unwrap();
+        let serialized = serde_json::to_value(domain).unwrap();
+        assert_eq!(
+            serialized["playback_class"], expected_json,
+            "{variant}{path} playback_class JSON"
+        );
+    }
+}

@@ -32,7 +32,7 @@ Measured on 2026-12-06 from the register and the compiler:
 - **13 types execute nothing**: MSEG, Wavetable oscillator, Noise, Mixer, Audio
   input, Reverb, Chorus, EQ, Limiter, and the observers Oscilloscope, Signal
   monitor, Spectrum analyzer and Level meter (108 fields).
-- **14 types execute a subset**: the register's probe finds 44 fields refusing
+- **14 types execute a subset**: the register's probe finds 43 fields refusing
   at least one of their limits or choices, and the compiler often refuses every
   value but one. Examples: the oscillator plays only Sine and Saw with
   frequency, detune, octave, phase, FM, cross modulation and unison at fixed
@@ -304,7 +304,8 @@ ground.
     sync first discharge `P08-R002`: a law, an explicit graph representation
     and a same-input V1 oracle. Under ADR-0102 and falsifier 4 that oracle
     measures and records a difference; it is not the kernel's acceptance
-    criterion. The sampler's PingPong direction and Loop mode.
+    criterion. The sampler's PingPong direction (Loop mode already renders when
+    the selected zone defines a loop region).
 11. **Instrument settings.** Mono and legato allocation, every stealing strategy
     in every plan shape (including Oldest in grouped multi-instrument plans and
     under mixed voice ownership), unison, velocity-to-filter, sidechain, wider transposition.
