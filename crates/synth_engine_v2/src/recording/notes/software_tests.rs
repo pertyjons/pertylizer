@@ -64,7 +64,7 @@ fn arm(
     epoch: StreamEpoch,
 ) -> TakeReservation {
     let context = NoteArmContext::software_performance(
-        synth_core::InstrumentId::FIRST,
+        crate::recording::notes::SessionInstrumentId::FIRST,
         CaptureWindow::new(epoch, SampleTime::new(10), SampleTime::new(100)).unwrap(),
         crate::quantities::SampleRate::new(48_000.0).unwrap(),
     )
@@ -312,7 +312,7 @@ fn full_software_outcome_storage_is_charged_before_source_admission() {
 fn software_arm_rejects_another_frame_rate_without_consuming_a_take() {
     let (mut recorder, sources, epoch) = prepared();
     let context = NoteArmContext::software_performance(
-        synth_core::InstrumentId::FIRST,
+        crate::recording::notes::SessionInstrumentId::FIRST,
         CaptureWindow::new(epoch, SampleTime::new(10), SampleTime::new(100)).unwrap(),
         crate::quantities::SampleRate::new(96_000.0).unwrap(),
     )

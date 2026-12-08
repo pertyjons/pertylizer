@@ -2,7 +2,7 @@
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use synth_core::Gain;
+use synth_core_v2::Gain;
 use synth_project_v2::{
     authoring::{
         AllocationAuthority,
@@ -94,14 +94,16 @@ fn level(snapshot: &ProjectSnapshot, node: NodeId, gain: f32) -> ProjectOperatio
     ProjectOperation::SetParameterBase {
         graph: snapshot.document().data().master.effects.id,
         node,
-        value: ParameterBaseValue::AmplifierLevel(LinearGain::try_from(Gain::from(gain)).unwrap()),
+        value: ParameterBaseValue::AmplifierLevel(
+            LinearGain::try_from(Gain::new(gain).unwrap()).unwrap(),
+        ),
     }
 }
 fn placement(snapshot: &ProjectSnapshot, track: TrackTarget) -> ProjectOperation {
     ProjectOperation::PlaceClip(PlaceClip {
         source: ClipSource::Pattern {
             pattern: snapshot.document().data().patterns[0].id,
-            transpose: Transpose::try_from(synth_core::Semitones::ZERO).unwrap(),
+            transpose: Transpose::try_from(synth_core_v2::Semitones::ZERO).unwrap(),
             gain: LinearGain::try_from(Gain::UNITY).unwrap(),
         },
         track,
@@ -255,7 +257,7 @@ fn three_real_edits_commit_one_revision_and_history_unit_with_fresh_ids() {
     else {
         panic!()
     };
-    assert_eq!(config.level.as_gain(), Gain::from(0.5));
+    assert_eq!(config.level.as_gain(), Gain::new(0.5).unwrap());
     assert_compound_history_round_trip(&mut core, &before, &after);
 }
 
@@ -413,7 +415,7 @@ fn missing_wrong_owner_wrong_parameter_and_bad_local_dependencies_refuse() {
             graph,
             node,
             value: ParameterBaseValue::OscillatorFrequency(
-                synth_project_v2::values::Frequency::try_from(synth_core::Hertz::A4).unwrap(),
+                synth_project_v2::values::Frequency::try_from(synth_core_v2::Hertz::A4).unwrap(),
             ),
         },
         placement(&before, TrackTarget::CreatedBy(OperationPosition::new(1))),
@@ -948,12 +950,12 @@ fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() 
     let graph = batch.allocate().unwrap();
     let oscillator = batch.allocate().unwrap();
     let definition = serde_json::from_value(serde_json::json!({"oscillator": {
-        "waveform": synth_core::params::Waveform::Sine, "frequency":440.0, "detune":0.0,
+        "waveform": synth_project_v2::choices::Waveform::Sine, "frequency":440.0, "detune":0.0,
         "octave":0.0, "pulse_width":0.5, "level":1.0, "phase":0.0,
-        "fm_mode":synth_core::params::FmMode::default(), "fm_amount":0.0,
+        "fm_mode":synth_project_v2::choices::FmMode::default(), "fm_amount":0.0,
         "unison_voices":1, "unison_detune":0.0, "unison_spread":0.0,
         "unison_phase_random":0.0, "cross_mod_amount":0.0,
-        "anti_alias":synth_core::params::AntiAliasMode::default(), "glide_time":0.0
+        "anti_alias":synth_project_v2::choices::AntiAliasMode::default(), "glide_time":0.0
     }}))
     .unwrap();
     let Track::Instrument(track) = &candidate.tracks[0] else {
@@ -985,7 +987,8 @@ fn parameter_owner_is_exact_and_oscillator_frequency_commits_on_its_own_graph() 
     let mut core = ApplicationCore::new(owner, limits()).unwrap();
     let before = core.snapshot();
     let frequency =
-        synth_project_v2::values::Frequency::try_from(synth_core::Hertz::from(880.0)).unwrap();
+        synth_project_v2::values::Frequency::try_from(synth_core_v2::Hertz::new(880.0).unwrap())
+            .unwrap();
     let refused = core
         .execute(
             before.revision().expected(),

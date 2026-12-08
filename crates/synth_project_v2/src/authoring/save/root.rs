@@ -2,13 +2,12 @@
 //! Runtime replacement still uses the managed guard; cold staging never retires it.
 mod native;
 pub use native::*;
-mod import;
-pub use import::*;
+mod pending;
+pub use pending::*;
 
 use super::*;
 use crate::{
     authoring::{NamespaceGenerationError, NamespaceGenerator, revision::OpenInstanceCount},
-    conversion::project::{FreshProjectRootError, prepare_fresh_project_root},
     identity::ProjectNamespace,
 };
 
@@ -49,6 +48,8 @@ pub enum FileOpenError<E: std::error::Error + 'static> {
     Initial(#[from] FreshProjectRootError),
     #[error("open request belongs to another root or is no longer pending")]
     ExpiredRequest,
+    #[error("loaded project namespace does not match the pending open reservation")]
+    NamespaceMismatch,
     #[error("the incumbent changed after this open request was captured")]
     ChangedIncumbent,
     #[error("open request metadata capacity is exhausted")]
@@ -59,7 +60,6 @@ type OpenResult<T, B> = Result<T, FileOpenError<<B as SaveBackend>::Error>>;
 struct AdmittedNamespace {
     session: SaveSessionId,
     namespace: ProjectNamespace,
-    inspection: Option<Arc<ImportInspection>>,
 }
 struct PendingNamespace {
     session: SaveSessionId,
@@ -122,19 +122,15 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         &self.host
     }
 
-    /// Session-bound import evidence, retained outside native project persistence.
-    pub fn import_inspection(
-        &self,
-        session: &SaveSessionId,
-    ) -> OpenResult<Option<&ImportInspection>, B> {
+    /// Verify that `session` is currently admitted on this file root.
+    pub fn check_session(&self, session: &SaveSessionId) -> OpenResult<(), B> {
         self.host.session_index(session)?;
-        let row = self
-            .admitted
+        self.admitted
             .iter()
             .flatten()
             .find(|row| &row.session == session)
             .ok_or(SaveError::ExpiredSession)?;
-        Ok(row.inspection.as_deref())
+        Ok(())
     }
     fn vacant_admission(&mut self) -> OpenResult<&mut Option<AdmittedNamespace>, B> {
         self.admitted
@@ -188,7 +184,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         *row = Some(AdmittedNamespace {
             session: session.clone(),
             namespace,
-            inspection: None,
         });
         Ok((session, application))
     }
@@ -219,7 +214,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         *row = Some(AdmittedNamespace {
             session: session.clone(),
             namespace,
-            inspection: None,
         });
         Ok((session, application))
     }
@@ -274,7 +268,6 @@ impl<B: SaveBackend> ProjectFileRoot<B> {
         *row = Some(AdmittedNamespace {
             session: opened.session.clone(),
             namespace,
-            inspection: None,
         });
         Ok(opened)
     }

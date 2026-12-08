@@ -9,7 +9,7 @@ use crate::{
     },
     values::PitchOffset,
 };
-use synth_core::Semitones;
+use synth_core_v2::Semitones;
 pub(super) fn limits() -> NoteTransformLimits {
     NoteTransformLimits {
         graph: NoteGridAnalysisLimits {
@@ -65,7 +65,7 @@ pub(super) fn setup(configs: &[String], shared: bool) -> (ProjectDocument, Place
         spacing_curve: OrnamentSpacing::Even,
         dynamics: OrnamentDynamics::Flat,
         placement: OrnamentPlacement::OnBeat,
-        pitch_offset: PitchOffset::try_from(Semitones::new(0.0)).unwrap(),
+        pitch_offset: PitchOffset::try_from(Semitones::ZERO).unwrap(),
         grace_gate: UnitValue::try_from(0.5).unwrap(),
     });
     template.note_graph = shared.then_some(graph);
@@ -76,7 +76,7 @@ pub(super) fn setup(configs: &[String], shared: bool) -> (ProjectDocument, Place
             note.id = batch.allocate().unwrap();
         }
         note.start = ClipTick::new(if index == 1 { 120 } else { 0 });
-        note.pitch = MidiNote::new(if index == 2 { 60 } else { 64 });
+        note.pitch = MidiNote::new(if index == 2 { 60 } else { 64 }).unwrap();
         data.patterns[0].notes.push(note);
     }
     data.patterns[0].note_order = data.patterns[0]

@@ -5,9 +5,8 @@ use crate::{
 };
 use pert_ui::{KeyCode, SemanticValue, Viewport, testing::Driver};
 use synth_project_v2::{
-    authoring::{operations::*, presentation::filter},
+    authoring::{operations::*, presentation::filter, save::prepare_fresh_project_root},
     automation::{AbsoluteTarget, ProjectAutomationLane, TargetOwner},
-    conversion::project::prepare_fresh_project_root,
     graph::{GraphNode, NodeDefinition},
     identity::{GraphId, NodeId, ProjectNamespace},
     mod_matrix::ModulationParameterLayer,
@@ -16,7 +15,7 @@ use synth_project_v2::{
     scripts::{ScriptDefinition, ScriptDomain},
     values::ParameterKey,
 };
-use synth_script::{CompileOptions, CompiledProgram};
+use synth_script_v2::{CompileOptions, CompiledProgram};
 
 pub(crate) const DEPTH: &str = "param depth = 0.5 [0, 1] \"Depth\"";
 pub(crate) const OFFSET: &str = "param offset = 0 [-1, 1] \"Offset\"";
@@ -31,7 +30,7 @@ fn source(reversed: bool) -> String {
 }
 
 fn compile(text: &str) -> Result<CompiledProgram, Error> {
-    let (program, diagnostics) = synth_script::compile(
+    let (program, diagnostics) = synth_script_v2::compile(
         text,
         &CompileOptions {
             control_ports: true,
@@ -46,7 +45,7 @@ pub(crate) fn key(name: &str) -> Result<ParameterKey, Error> {
 }
 
 fn names(program: &CompiledProgram) -> Result<Vec<ParameterKey>, Error> {
-    program.params.iter().map(|p| key(p.name_str)).collect()
+    program.params.iter().map(|p| key(p.name())).collect()
 }
 
 /// A master chain whose Script reads the Filter before it. An automation lane
@@ -253,7 +252,7 @@ fn project_edits_preserve_script_targets_and_other_overrides() -> Result<(), Err
     assert!(!project.targeted(script, "offset")?);
     let program = compile(edited.source().as_str())?;
     assert_eq!(
-        program.params.first().ok_or("declaration")?.name_str,
+        program.params.first().ok_or("declaration")?.name(),
         "offset"
     );
     let resolved = edited

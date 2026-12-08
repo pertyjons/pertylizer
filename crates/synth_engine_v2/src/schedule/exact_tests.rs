@@ -18,8 +18,8 @@ use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, Cents, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-    NormalizedLevel, NoteVelocity, SampleRate, Seconds,
+    Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    SampleRate, Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, EventPayload, NoteEdge, PreparedRenderer};
 use crate::schedule::{
@@ -63,7 +63,7 @@ fn voice(notes: u32, stealing: StealingPolicy) -> GraphIr {
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.25).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -73,9 +73,9 @@ fn voice(notes: u32, stealing: StealingPolicy) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -120,12 +120,12 @@ fn oldest() -> StealingPolicy {
     }
 }
 
-fn key(midi: u8) -> KeyIdentity {
-    KeyIdentity::new(midi).expect("a keyboard position")
+fn key(midi: u8) -> MidiNote {
+    MidiNote::new(midi).expect("a keyboard position")
 }
 
-fn half() -> NoteVelocity {
-    NoteVelocity::saturating(0.5)
+fn half() -> Velocity {
+    Velocity::saturating(0.5)
 }
 
 /// The gain the fade applies `i` frames in, as the sum kernel computes it.
@@ -137,7 +137,7 @@ fn fade_gain(i: u64) -> f32 {
 #[derive(Debug, Clone, Copy)]
 struct Note {
     reference: ExactNoteReference,
-    key: KeyIdentity,
+    key: MidiNote,
 }
 
 /// One exact stream in program order, from one issuer. Sorting is stable, so events at one
@@ -172,7 +172,7 @@ impl<'a> Exact<'a> {
             .push(ExactPlanEvent::new(PlanPosition::new(at), payload));
     }
 
-    fn on(&mut self, midi: u8, velocity: NoteVelocity, at: u64) -> Note {
+    fn on(&mut self, midi: u8, velocity: Velocity, at: u64) -> Note {
         let reference = self.issuer.issue().expect("a reference");
         let note = Note {
             reference,
@@ -225,7 +225,7 @@ impl<'a> Exact<'a> {
                 key: note.key,
                 note: note.reference,
                 expression: crate::controller::NoteExpression::Pressure(
-                    NormalizedLevel::new(level).expect("a level"),
+                    NormalizedValue::new(level).expect("a level"),
                 ),
             },
         );
@@ -337,7 +337,7 @@ fn keyed(
     PlanEvent::new(PlanPosition::new(at), payload(slot))
 }
 
-fn keyed_on(plan: &CompiledPlan, midi: u8, velocity: NoteVelocity, at: u64) -> PlanEvent {
+fn keyed_on(plan: &CompiledPlan, midi: u8, velocity: Velocity, at: u64) -> PlanEvent {
     keyed(plan, at, |slot| CompiledPayload::NoteOn {
         slot,
         key: key(midi),
@@ -416,7 +416,7 @@ fn an_exact_release_ends_its_own_note_where_equal_key_lifetimes_cross() {
     let crossed = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             let b = x.on(60, half(), 4 * Q);
             x.off(a, 12 * Q);
             x.off(b, 20 * Q);
@@ -426,7 +426,7 @@ fn an_exact_release_ends_its_own_note_where_equal_key_lifetimes_cross() {
     let alone_a = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             x.off(a, 12 * Q);
         },
         frames,
@@ -451,7 +451,7 @@ fn an_exact_release_ends_its_own_note_where_equal_key_lifetimes_cross() {
     let keyed = render_keyed(
         &plan,
         &[
-            keyed_on(&plan, 60, NoteVelocity::FULL, 0),
+            keyed_on(&plan, 60, Velocity::FULL, 0),
             keyed_on(&plan, 60, half(), 4 * Q),
             keyed_off(&plan, 60, 12 * Q),
             keyed_off(&plan, 60, 20 * Q),
@@ -477,7 +477,7 @@ fn an_exact_bend_and_expression_reach_only_the_occurrence_they_name() {
     let together = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             let b = x.on(60, half(), 2 * Q);
             x.bend(a, p, -350.0);
             x.off(a, 30 * Q);
@@ -489,7 +489,7 @@ fn an_exact_bend_and_expression_reach_only_the_occurrence_they_name() {
     let alone_a_bent = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             x.bend(a, p, -350.0);
             x.off(a, 30 * Q);
         },
@@ -499,7 +499,7 @@ fn an_exact_bend_and_expression_reach_only_the_occurrence_they_name() {
     let alone_a = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             x.off(a, 30 * Q);
         },
         frames,
@@ -526,7 +526,7 @@ fn an_exact_bend_and_expression_reach_only_the_occurrence_they_name() {
     let keyed = render_keyed(
         &plan,
         &[
-            keyed_on(&plan, 60, NoteVelocity::FULL, 0),
+            keyed_on(&plan, 60, Velocity::FULL, 0),
             keyed_on(&plan, 60, half(), 2 * Q),
             keyed_bend(&plan, 60, p, -350.0),
             keyed_off(&plan, 60, 30 * Q),
@@ -539,7 +539,7 @@ fn an_exact_bend_and_expression_reach_only_the_occurrence_they_name() {
     // Expression resolves the same way, on the stamped list: each pressure names the
     // occurrence its reference opened, in the order written, whatever the key shares.
     let mut x = Exact::new(&plan);
-    let a = x.on(60, NoteVelocity::FULL, 0);
+    let a = x.on(60, Velocity::FULL, 0);
     let b = x.on(60, half(), 2 * Q);
     x.pressure(a, p, 0.25);
     x.pressure(b, p + 1, 0.75);
@@ -569,9 +569,9 @@ fn a_stolen_sources_later_update_and_release_never_reach_its_successor() {
     let together = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
-            let b = x.on(67, NoteVelocity::FULL, 2 * Q);
-            let c = x.on(60, NoteVelocity::FULL, p);
+            let a = x.on(60, Velocity::FULL, 0);
+            let b = x.on(67, Velocity::FULL, 2 * Q);
+            let c = x.on(60, Velocity::FULL, p);
             x.bend(a, p + 3 * Q, 50.0);
             x.off(a, 20 * Q);
             x.off(b, 32 * Q);
@@ -590,7 +590,7 @@ fn a_stolen_sources_later_update_and_release_never_reach_its_successor() {
     let alone_a = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             x.off(a, 20 * Q);
         },
         frames,
@@ -599,7 +599,7 @@ fn a_stolen_sources_later_update_and_release_never_reach_its_successor() {
     let alone_b = exact_render(
         &plan,
         |x| {
-            let b = x.on(67, NoteVelocity::FULL, 2 * Q);
+            let b = x.on(67, Velocity::FULL, 2 * Q);
             x.off(b, 32 * Q);
         },
         frames,
@@ -609,7 +609,7 @@ fn a_stolen_sources_later_update_and_release_never_reach_its_successor() {
     let alone_c = exact_render(
         &plan,
         |x| {
-            let c = x.on(60, NoteVelocity::FULL, 0);
+            let c = x.on(60, Velocity::FULL, 0);
             x.off(c, 34 * Q);
         },
         frames,
@@ -634,9 +634,9 @@ fn a_stolen_sources_later_update_and_release_never_reach_its_successor() {
     let keyed = render_keyed(
         &plan,
         &[
-            keyed_on(&plan, 60, NoteVelocity::FULL, 0),
-            keyed_on(&plan, 67, NoteVelocity::FULL, 2 * Q),
-            keyed_on(&plan, 60, NoteVelocity::FULL, p),
+            keyed_on(&plan, 60, Velocity::FULL, 0),
+            keyed_on(&plan, 67, Velocity::FULL, 2 * Q),
+            keyed_on(&plan, 60, Velocity::FULL, p),
             keyed_bend(&plan, 60, p + 3 * Q, 50.0),
             keyed_off(&plan, 60, 20 * Q),
             keyed_off(&plan, 67, 32 * Q),
@@ -665,8 +665,8 @@ fn a_same_note_retrigger_leaves_the_successor_to_its_own_release() {
     let together = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
-            let b = x.on(67, NoteVelocity::FULL, 2 * Q);
+            let a = x.on(60, Velocity::FULL, 0);
+            let b = x.on(67, Velocity::FULL, 2 * Q);
             let again = x.on(60, half(), p);
             x.off(a, 20 * Q);
             x.off(again, again_ends);
@@ -678,7 +678,7 @@ fn a_same_note_retrigger_leaves_the_successor_to_its_own_release() {
     let held_a = exact_render(
         &plan,
         |x| {
-            let a = x.on(60, NoteVelocity::FULL, 0);
+            let a = x.on(60, Velocity::FULL, 0);
             x.off(a, 40 * Q);
         },
         frames,
@@ -687,7 +687,7 @@ fn a_same_note_retrigger_leaves_the_successor_to_its_own_release() {
     let alone_b = exact_render(
         &plan,
         |x| {
-            let b = x.on(67, NoteVelocity::FULL, 2 * Q);
+            let b = x.on(67, Velocity::FULL, 2 * Q);
             x.off(b, 30 * Q);
         },
         frames,
@@ -721,11 +721,11 @@ fn displaced_updates_precede_their_release_and_post_release_updates_are_refused(
     let plan = admit(&voice(2, oldest()));
     let p = 4 * Q + 5;
     let build = |x: &mut Exact<'_>, after_release: bool| {
-        let a = x.on(60, NoteVelocity::FULL, 0);
-        let b = x.on(67, NoteVelocity::FULL, 2 * Q);
-        let c = x.on(72, NoteVelocity::FULL, p);
+        let a = x.on(60, Velocity::FULL, 0);
+        let b = x.on(67, Velocity::FULL, 2 * Q);
+        let c = x.on(72, Velocity::FULL, p);
         x.off(c, p + 50);
-        let d = x.on(72, NoteVelocity::FULL, p + 100);
+        let d = x.on(72, Velocity::FULL, p + 100);
         x.pressure(c, p + if after_release { 120 } else { 40 }, 0.25);
         x.pressure(d, p + 130, 0.75);
         x.off(a, 30 * Q);
@@ -788,7 +788,7 @@ fn malformed_references_are_refused_over_the_whole_artifact() {
     let on = |note, midi| ExactCompiledPayload::NoteOn {
         slot,
         key: key(midi),
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
         note,
     };
     let off = |note, midi| ExactCompiledPayload::NoteOff {
@@ -806,7 +806,7 @@ fn malformed_references_are_refused_over_the_whole_artifact() {
         slot,
         key: key(midi),
         note,
-        expression: crate::controller::NoteExpression::Pressure(NormalizedLevel::FULL),
+        expression: crate::controller::NoteExpression::Pressure(NormalizedValue::FULL),
     };
     let admit =
         |events: &[ExactPlanEvent]| AdmittedExactCompiledStream::admit(&plan, &issuer, events);
@@ -896,7 +896,7 @@ fn malformed_references_are_refused_over_the_whole_artifact() {
             ExactCompiledPayload::NoteOn {
                 slot: foreign_slot,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
                 note: r,
             }
         )]),
@@ -948,7 +948,7 @@ fn a_refused_exact_preparation_leaves_the_minter_as_it_found_it() {
             CompiledPayload::NoteOn {
                 slot,
                 key: key(50),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )],
     )
@@ -956,10 +956,10 @@ fn a_refused_exact_preparation_leaves_the_minter_as_it_found_it() {
     assert_eq!(control.minter_mut().live(), 1);
 
     let mut x = Exact::new(&plan);
-    let first = x.on(60, NoteVelocity::FULL, 0);
+    let first = x.on(60, Velocity::FULL, 0);
     x.off(first, Q);
-    let second = x.on(62, NoteVelocity::FULL, 2 * Q);
-    let third = x.on(64, NoteVelocity::FULL, 3 * Q);
+    let second = x.on(62, Velocity::FULL, 2 * Q);
+    let third = x.on(64, Velocity::FULL, 3 * Q);
     x.off(second, 10 * Q);
     x.off(third, 10 * Q);
     let stream = x
@@ -980,7 +980,7 @@ fn a_refused_exact_preparation_leaves_the_minter_as_it_found_it() {
             CompiledPayload::NoteOn {
                 slot,
                 key: key(70),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )],
     )
@@ -1000,7 +1000,7 @@ fn a_refused_exact_preparation_leaves_the_minter_as_it_found_it() {
 fn exact_preparation_keeps_the_keyed_stream_refusals() {
     let plan = admit(&voice(2, StealingPolicy::None));
     let mut x = Exact::new(&plan);
-    let a = x.on(60, NoteVelocity::FULL, 0);
+    let a = x.on(60, Velocity::FULL, 0);
     x.off(a, Q);
     let stream = x.admit().expect("the exact stream admits");
 
@@ -1047,7 +1047,7 @@ fn large_plan_coordinates_admit_and_render_like_the_same_relative_timeline() {
     let plan = admit(&voice(1, oldest()));
     let build = |base: u64| {
         let mut x = Exact::new(&plan);
-        let a = x.on(60, NoteVelocity::FULL, base);
+        let a = x.on(60, Velocity::FULL, base);
         let b = x.on(67, half(), base + 100);
         x.off(a, base + 160);
         x.off(b, base + 180);
@@ -1090,7 +1090,7 @@ fn large_plan_coordinates_admit_and_render_like_the_same_relative_timeline() {
 fn callback_partitions_render_one_exact_stream_identically_and_end_in_silence() {
     let plan = admit(&voice(4, StealingPolicy::None));
     let mut x = Exact::new(&plan);
-    let a = x.on(60, NoteVelocity::FULL, 0);
+    let a = x.on(60, Velocity::FULL, 0);
     let b = x.on(60, half(), 2 * Q + 7);
     x.bend(b, 3 * Q, 120.0);
     x.off(a, 5 * Q + 3);
@@ -1119,7 +1119,7 @@ fn reference_values_are_labels_that_reach_no_output() {
     // identical, so no reference value reaches rendering or anything seeded from it.
     let plan = admit(&voice(4, StealingPolicy::None));
     let build = |x: &mut Exact<'_>| {
-        let a = x.on(60, NoteVelocity::FULL, 0);
+        let a = x.on(60, Velocity::FULL, 0);
         let b = x.on(60, half(), 4 * Q);
         x.bend(a, 5 * Q, 30.0);
         x.off(a, 12 * Q);

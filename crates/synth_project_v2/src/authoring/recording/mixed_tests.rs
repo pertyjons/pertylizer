@@ -12,7 +12,7 @@ use crate::{
     sampling::UnitValue,
 };
 use std::{cell::Cell, rc::Rc};
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Take {
@@ -171,7 +171,7 @@ impl CaptureBackend for Backend {
                 ),
                 start: SongTick::new(11),
                 end: SongTick::new(20),
-                pitch: MidiNote::from(64),
+                pitch: MidiNote::new(64).unwrap(),
                 velocity: NoteVelocity::new(UnitValue::MAX),
                 onset_error: NativeFrameError::new(0),
                 release_error: NativeFrameError::new(0),

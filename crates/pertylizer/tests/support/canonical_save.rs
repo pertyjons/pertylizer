@@ -480,8 +480,10 @@ fn canonical_save_remains_pinned_while_edits_and_real_audio_render_during_atomic
                 graph: graph.id,
                 node,
                 value: ParameterBaseValue::AmplifierLevel(
-                    synth_project_v2::values::LinearGain::try_from(synth_core::Gain::new(0.125))
-                        .unwrap(),
+                    synth_project_v2::values::LinearGain::try_from(
+                        synth_core_v2::Gain::new(0.125).unwrap(),
+                    )
+                    .unwrap(),
                 ),
             }),
         )
@@ -715,7 +717,7 @@ fn import_pcm(service: &mut ApplicationService<()>) {
     };
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(262_144).unwrap(),
         ),

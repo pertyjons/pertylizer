@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use synth_core::MidiChannel;
+use crate::quantities::MidiChannel;
 
 use super::{
     EventPayload, MixedCollection, MixedCollectionEnd, MixedIngressOriginId, MixedIngressOutcome,
@@ -3348,8 +3348,8 @@ fn in_flight_full_keeps_the_source_head_for_retry() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(100),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     assert_eq!(control.ingress_outstanding.as_usize(), 1);

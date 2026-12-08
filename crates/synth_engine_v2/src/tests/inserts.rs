@@ -5,7 +5,7 @@ use crate::compile::{RenderConfig, compile};
 use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, NormalizedLevel, SampleRate,
+    Amplitude, ChannelLayout, DelayFeedback, DelayTime, NormalizedValue, SampleRate,
 };
 use crate::stream::StreamControl;
 use crate::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
@@ -28,8 +28,8 @@ fn delay() -> IrNodeKind {
         time_left: DelayTime::new(0.25).expect("in range"),
         time_right: DelayTime::new(0.25).expect("in range"),
         feedback: DelayFeedback::new(0.45).expect("in range"),
-        mix: NormalizedLevel::new(0.5).expect("a level"),
-        tone: NormalizedLevel::new(0.4).expect("a level"),
+        mix: NormalizedValue::new(0.5).expect("a level"),
+        tone: NormalizedValue::new(0.4).expect("a level"),
     }
 }
 
@@ -113,7 +113,7 @@ fn a_voice_scope_delay_keeps_one_line_per_instance() {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: crate::quantities::Frequency::new(440.0).expect("finite"),
+                frequency: crate::quantities::Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,

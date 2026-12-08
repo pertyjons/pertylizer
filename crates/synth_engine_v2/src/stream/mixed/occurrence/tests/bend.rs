@@ -33,7 +33,7 @@ use super::{
 };
 use crate::{
     ingress::{MixedBendOrigin, ReleaseCause},
-    quantities::{Cents, ChannelLayout, EventCount, HeldNoteCount, NoteVelocity},
+    quantities::{Cents, ChannelLayout, EventCount, HeldNoteCount, Velocity},
     render::{AudioBlockMut, EventPayload, NoteEdge},
     time::SampleTime,
 };
@@ -143,7 +143,7 @@ fn full_command_ring_keeps_bent_onsets_release_place_and_inherited_credit() {
             bent_scope,
             SampleTime::new(102),
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::PhysicalPush)
     );
@@ -198,7 +198,7 @@ fn full_command_ring_keeps_unbent_onsets_release_place_without_bend_credit() {
             scope(1, 2),
             SampleTime::new(101),
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::PhysicalPush)
     );
@@ -222,7 +222,7 @@ fn full_command_ring_moves_key_up_place_to_pending_command_at_teardown() {
             scope(1, 1),
             SampleTime::new(100),
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -1687,13 +1687,7 @@ fn at_minimum_depth_an_inflight_bend_refuses_a_bent_onset_until_credits_return()
     // before a handle or command identity is minted, and keeps its input.
     let (last, open) = (control.last_ingress_id, control.occurrence_ledger.held());
     assert_eq!(
-        control.submit_onset(
-            ORIGIN,
-            s,
-            SampleTime::new(300),
-            key(100),
-            NoteVelocity::FULL
-        ),
+        control.submit_onset(ORIGIN, s, SampleTime::new(300), key(100), Velocity::FULL),
         Err(MixedOnsetSubmitError::BendCredit)
     );
     assert_eq!(control.last_ingress_id, last);

@@ -47,7 +47,7 @@ use synth_engine_v2::ir::{
 };
 
 use synth_engine_v2::quantities::{
-    Amplitude, CutoffFrequency, EventCount, Frequency, HeldNoteCount, NormalizedLevel, Resonance,
+    Amplitude, CutoffFrequency, EventCount, HeldNoteCount, Hertz, NormalizedValue, Resonance,
     Seconds,
 };
 use synth_engine_v2::tuning::PreparedTuning;
@@ -67,10 +67,10 @@ use crate::patch::{ConnectionState, ModuleState, ParamValue};
 /// Concert A is chosen for being recognisable in a spectrum rather than for being right: an
 /// arrangement whose notes all lie past the end of their patterns lowers to a plan with no
 /// note at all, and this is the pitch that plan would sound if anything ever opened its gate.
-fn placeholder_frequency() -> Frequency {
+fn placeholder_frequency() -> Hertz {
     // 440 Hz is finite, so this cannot fail; the fallback is silence rather than a panic
     // because a lowerer has no business unwrapping.
-    Frequency::new(440.0).unwrap_or(Frequency::ZERO)
+    Hertz::new(440.0).unwrap_or(Hertz::ZERO)
 }
 
 /// Which V2 oscillator a saved waveform selects.
@@ -129,7 +129,7 @@ pub struct ChannelStrip {
     /// The saved instrument volume, a linear amplitude.
     pub fader: synth_engine_v2::quantities::Amplitude,
     /// The saved instrument pan.
-    pub pan: synth_engine_v2::controller::BipolarLevel,
+    pub pan: synth_engine_v2::controller::BipolarValue,
     /// The saved mute.
     pub muted: bool,
 }
@@ -146,7 +146,7 @@ pub struct TrackStage {
     /// The saved track volume, a linear amplitude in `0..1`.
     pub level: synth_engine_v2::quantities::Amplitude,
     /// The saved track pan.
-    pub pan: synth_engine_v2::controller::BipolarLevel,
+    pub pan: synth_engine_v2::controller::BipolarValue,
     /// Whether the stage starts muted. A track that plays a note is audible, so this is
     /// `false` for every stage the project lowering inserts; a lane may raise it.
     pub muted: bool,
@@ -180,7 +180,7 @@ pub struct InstrumentStages {
     /// Constant transport tempo for the voice rhythm clocks.
     pub rhythm_tempo: Option<synth_core::Bpm>,
     /// V1's voice-output velocity stage (ADR-0059), from the instrument's saved sensitivity.
-    pub velocity: Option<NormalizedLevel>,
+    pub velocity: Option<NormalizedValue>,
     /// V1's per-voice track control (`P08-S002`).
     pub track: Option<TrackStage>,
     /// V1's instrument channel (`P08-S001`).
@@ -342,7 +342,7 @@ pub fn lower_voice_patch_with(
     connections: &[ConnectionState],
     effect_chain_order: &[String],
     events_per_quantum: EventCount,
-    velocity_amp_sensitivity: Option<NormalizedLevel>,
+    velocity_amp_sensitivity: Option<NormalizedValue>,
     channel: Option<ChannelStrip>,
     modulators: &SongModulators,
 ) -> LoweredGraph {
@@ -1263,7 +1263,7 @@ pub(super) fn lower_insert(
     };
     let level = |key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
         let value = v1_value(module, &declarations, key, &parameter, diagnostics)?;
-        quantity(NormalizedLevel::new(value), parameter(key), diagnostics)
+        quantity(NormalizedValue::new(value), parameter(key), diagnostics)
     };
     let authored = |effect: &str, key: &str, diagnostics: &mut Vec<LoweringDiagnostic>| {
         let selected = v1_value(module, &declarations, key, &parameter, diagnostics)?;
@@ -1324,11 +1324,31 @@ pub(super) fn lower_insert(
             };
             let settings = quantity(
                 synth_engine_v2::dynamics::CompressorSettings::new(
-                    synth_core::Decibels::new(threshold),
-                    synth_core::Ratio::new(ratio),
-                    synth_core::Milliseconds::new(attack),
-                    synth_core::Milliseconds::new(release),
-                    synth_core::Decibels::new(makeup),
+                    quantity(
+                        synth_engine_v2::quantities::Decibels::new(threshold),
+                        parameter("threshold"),
+                        diagnostics,
+                    )?,
+                    quantity(
+                        synth_engine_v2::quantities::Ratio::new(ratio),
+                        parameter("ratio"),
+                        diagnostics,
+                    )?,
+                    quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(attack),
+                        parameter("attack"),
+                        diagnostics,
+                    )?,
+                    quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(release),
+                        parameter("release"),
+                        diagnostics,
+                    )?,
+                    quantity(
+                        synth_engine_v2::quantities::Decibels::new(makeup),
+                        parameter("makeup"),
+                        diagnostics,
+                    )?,
                     mix,
                     detector,
                 ),
@@ -1354,7 +1374,7 @@ pub(super) fn lower_insert(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(curve) = synth_core::WaveshaperCurve::ALL
+            let Some(curve) = synth_engine_v2::inserts::WaveshaperCurve::ALL
                 .into_iter()
                 .find(|c| c.id() == curve_key)
             else {
@@ -1368,12 +1388,12 @@ pub(super) fn lower_insert(
                 settings: synth_engine_v2::inserts::WaveshaperSettings {
                     curve,
                     drive: quantity(
-                        NormalizedLevel::new(authored("Waveshaper", "drive", diagnostics)?),
+                        NormalizedValue::new(authored("Waveshaper", "drive", diagnostics)?),
                         parameter("drive"),
                         diagnostics,
                     )?,
                     bias: quantity(
-                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                        synth_engine_v2::controller::BipolarValue::new(authored(
                             "Waveshaper",
                             "bias",
                             diagnostics,
@@ -1382,7 +1402,7 @@ pub(super) fn lower_insert(
                         diagnostics,
                     )?,
                     symmetry: quantity(
-                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                        synth_engine_v2::controller::BipolarValue::new(authored(
                             "Waveshaper",
                             "symmetry",
                             diagnostics,
@@ -1391,7 +1411,7 @@ pub(super) fn lower_insert(
                         diagnostics,
                     )?,
                     mix: quantity(
-                        NormalizedLevel::new(authored("Waveshaper", "mix", diagnostics)?),
+                        NormalizedValue::new(authored("Waveshaper", "mix", diagnostics)?),
                         parameter("mix"),
                         diagnostics,
                     )?,
@@ -1410,14 +1430,22 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::Phaser {
                 settings: synth_engine_v2::inserts::PhaserSettings {
-                    rate: synth_core::Hertz::new(authored("Phaser", "rate", diagnostics)?),
+                    rate: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "Phaser",
+                            "rate",
+                            diagnostics,
+                        )?),
+                        parameter("rate"),
+                        diagnostics,
+                    )?,
                     depth: quantity(
-                        NormalizedLevel::new(authored("Phaser", "depth", diagnostics)?),
+                        NormalizedValue::new(authored("Phaser", "depth", diagnostics)?),
                         parameter("depth"),
                         diagnostics,
                     )?,
                     feedback: quantity(
-                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                        synth_engine_v2::controller::BipolarValue::new(authored(
                             "Phaser",
                             "feedback",
                             diagnostics,
@@ -1425,13 +1453,17 @@ pub(super) fn lower_insert(
                         parameter("feedback"),
                         diagnostics,
                     )?,
-                    center_freq: synth_core::Hertz::new(authored(
-                        "Phaser",
-                        "center_freq",
+                    center_freq: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "Phaser",
+                            "center_freq",
+                            diagnostics,
+                        )?),
+                        parameter("center_freq"),
                         diagnostics,
-                    )?),
+                    )?,
                     mix: quantity(
-                        NormalizedLevel::new(authored("Phaser", "mix", diagnostics)?),
+                        NormalizedValue::new(authored("Phaser", "mix", diagnostics)?),
                         parameter("mix"),
                         diagnostics,
                     )?,
@@ -1450,19 +1482,27 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::Univibe {
                 settings: synth_engine_v2::inserts::UnivibeSettings {
-                    rate: synth_core::Hertz::new(authored("Univibe", "rate", diagnostics)?),
+                    rate: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "Univibe",
+                            "rate",
+                            diagnostics,
+                        )?),
+                        parameter("rate"),
+                        diagnostics,
+                    )?,
                     depth: quantity(
-                        NormalizedLevel::new(authored("Univibe", "depth", diagnostics)?),
+                        NormalizedValue::new(authored("Univibe", "depth", diagnostics)?),
                         parameter("depth"),
                         diagnostics,
                     )?,
                     feedback: quantity(
-                        NormalizedLevel::new(authored("Univibe", "feedback", diagnostics)?),
+                        NormalizedValue::new(authored("Univibe", "feedback", diagnostics)?),
                         parameter("feedback"),
                         diagnostics,
                     )?,
                     mix: quantity(
-                        NormalizedLevel::new(authored("Univibe", "mix", diagnostics)?),
+                        NormalizedValue::new(authored("Univibe", "mix", diagnostics)?),
                         parameter("mix"),
                         diagnostics,
                     )?,
@@ -1481,14 +1521,22 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::Flanger {
                 settings: synth_engine_v2::inserts::FlangerSettings {
-                    rate: synth_core::Hertz::new(authored("Flanger", "rate", diagnostics)?),
+                    rate: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "Flanger",
+                            "rate",
+                            diagnostics,
+                        )?),
+                        parameter("rate"),
+                        diagnostics,
+                    )?,
                     depth: quantity(
-                        NormalizedLevel::new(authored("Flanger", "depth", diagnostics)?),
+                        NormalizedValue::new(authored("Flanger", "depth", diagnostics)?),
                         parameter("depth"),
                         diagnostics,
                     )?,
                     feedback: quantity(
-                        synth_engine_v2::controller::BipolarLevel::new(authored(
+                        synth_engine_v2::controller::BipolarValue::new(authored(
                             "Flanger",
                             "feedback",
                             diagnostics,
@@ -1496,13 +1544,17 @@ pub(super) fn lower_insert(
                         parameter("feedback"),
                         diagnostics,
                     )?,
-                    delay: synth_core::Milliseconds::new(authored(
-                        "Flanger",
-                        "delay",
+                    delay: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "Flanger",
+                            "delay",
+                            diagnostics,
+                        )?),
+                        parameter("delay"),
                         diagnostics,
-                    )?),
+                    )?,
                     mix: quantity(
-                        NormalizedLevel::new(authored("Flanger", "mix", diagnostics)?),
+                        NormalizedValue::new(authored("Flanger", "mix", diagnostics)?),
                         parameter("mix"),
                         diagnostics,
                     )?,
@@ -1530,9 +1582,9 @@ pub(super) fn lower_insert(
             }
             let count = authored("Ensemble Chorus", "voices", diagnostics)?;
             let voices = if count == 2.0 {
-                synth_core::VoiceCount::DUAL
+                synth_engine_v2::inserts::NodeVoiceCount::DUAL
             } else if count == 3.0 {
-                synth_core::VoiceCount::new(3)
+                synth_engine_v2::inserts::NodeVoiceCount::new(3)
             } else {
                 diagnostics.push(LoweringDiagnostic::refused(
                     parameter("voices"),
@@ -1544,34 +1596,50 @@ pub(super) fn lower_insert(
             };
             Some(IrNodeKind::EnsembleChorus {
                 settings: synth_engine_v2::inserts::EnsembleChorusSettings {
-                    rate: synth_core::Hertz::new(authored("Ensemble Chorus", "rate", diagnostics)?),
-                    depth: synth_core::Milliseconds::new(authored(
-                        "Ensemble Chorus",
-                        "depth",
+                    rate: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "Ensemble Chorus",
+                            "rate",
+                            diagnostics,
+                        )?),
+                        parameter("rate"),
                         diagnostics,
-                    )?),
-                    base_delay: synth_core::Milliseconds::new(authored(
-                        "Ensemble Chorus",
-                        "base_delay",
+                    )?,
+                    depth: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "Ensemble Chorus",
+                            "depth",
+                            diagnostics,
+                        )?),
+                        parameter("depth"),
                         diagnostics,
-                    )?),
+                    )?,
+                    base_delay: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "Ensemble Chorus",
+                            "base_delay",
+                            diagnostics,
+                        )?),
+                        parameter("base_delay"),
+                        diagnostics,
+                    )?,
                     mix: quantity(
-                        NormalizedLevel::new(authored("Ensemble Chorus", "mix", diagnostics)?),
+                        NormalizedValue::new(authored("Ensemble Chorus", "mix", diagnostics)?),
                         parameter("mix"),
                         diagnostics,
                     )?,
                     tone: quantity(
-                        NormalizedLevel::new(authored("Ensemble Chorus", "tone", diagnostics)?),
+                        NormalizedValue::new(authored("Ensemble Chorus", "tone", diagnostics)?),
                         parameter("tone"),
                         diagnostics,
                     )?,
                     noise: quantity(
-                        NormalizedLevel::new(authored("Ensemble Chorus", "noise", diagnostics)?),
+                        NormalizedValue::new(authored("Ensemble Chorus", "noise", diagnostics)?),
                         parameter("noise"),
                         diagnostics,
                     )?,
                     stereo_width: quantity(
-                        NormalizedLevel::new(authored(
+                        NormalizedValue::new(authored(
                             "Ensemble Chorus",
                             "stereo_width",
                             diagnostics,
@@ -1595,31 +1663,47 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::TransientShaper {
                 settings: synth_engine_v2::inserts::TransientShaperSettings {
-                    attack: synth_core::Decibels::new(authored(
-                        "TransientShaper",
-                        "attack",
+                    attack: quantity(
+                        synth_engine_v2::quantities::Decibels::new(authored(
+                            "TransientShaper",
+                            "attack",
+                            diagnostics,
+                        )?),
+                        parameter("attack"),
                         diagnostics,
-                    )?),
-                    sustain: synth_core::Decibels::new(authored(
-                        "TransientShaper",
-                        "sustain",
+                    )?,
+                    sustain: quantity(
+                        synth_engine_v2::quantities::Decibels::new(authored(
+                            "TransientShaper",
+                            "sustain",
+                            diagnostics,
+                        )?),
+                        parameter("sustain"),
                         diagnostics,
-                    )?),
-                    sensitivity: synth_core::NormalizedValue::new(authored(
-                        "TransientShaper",
-                        "sensitivity",
+                    )?,
+                    sensitivity: quantity(
+                        NormalizedValue::new(authored(
+                            "TransientShaper",
+                            "sensitivity",
+                            diagnostics,
+                        )?),
+                        parameter("sensitivity"),
                         diagnostics,
-                    )?),
-                    window: synth_core::Milliseconds::new(authored(
-                        "TransientShaper",
-                        "window",
+                    )?,
+                    window: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "TransientShaper",
+                            "window",
+                            diagnostics,
+                        )?),
+                        parameter("window"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "TransientShaper",
-                        "mix",
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("TransientShaper", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -1635,26 +1719,38 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::CrossoverSplitter {
                 settings: synth_engine_v2::inserts::CrossoverSplitterSettings {
-                    frequency: synth_core::Hertz::new(authored(
-                        "CrossoverSplitter",
-                        "frequency",
+                    frequency: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "CrossoverSplitter",
+                            "frequency",
+                            diagnostics,
+                        )?),
+                        parameter("frequency"),
                         diagnostics,
-                    )?),
-                    low_gain: synth_core::NormalizedValue::new(authored(
-                        "CrossoverSplitter",
-                        "low_gain",
+                    )?,
+                    low_gain: quantity(
+                        NormalizedValue::new(authored(
+                            "CrossoverSplitter",
+                            "low_gain",
+                            diagnostics,
+                        )?),
+                        parameter("low_gain"),
                         diagnostics,
-                    )?),
-                    high_gain: synth_core::NormalizedValue::new(authored(
-                        "CrossoverSplitter",
-                        "high_gain",
+                    )?,
+                    high_gain: quantity(
+                        NormalizedValue::new(authored(
+                            "CrossoverSplitter",
+                            "high_gain",
+                            diagnostics,
+                        )?),
+                        parameter("high_gain"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "CrossoverSplitter",
-                        "mix",
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("CrossoverSplitter", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -1670,21 +1766,25 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::FrequencyShifter {
                 settings: synth_engine_v2::inserts::FrequencyShifterSettings {
-                    shift: synth_core::Hertz::new(authored(
-                        "FrequencyShifter",
-                        "shift",
+                    shift: quantity(
+                        synth_engine_v2::quantities::Hertz::new(authored(
+                            "FrequencyShifter",
+                            "shift",
+                            diagnostics,
+                        )?),
+                        parameter("shift"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "FrequencyShifter",
-                        "mix",
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("FrequencyShifter", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
-                    mode: synth_core::NormalizedValue::new(authored(
-                        "FrequencyShifter",
-                        "mode",
+                    )?,
+                    mode: quantity(
+                        NormalizedValue::new(authored("FrequencyShifter", "mode", diagnostics)?),
+                        parameter("mode"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -1708,7 +1808,11 @@ pub(super) fn lower_insert(
                 ));
                 return None;
             }
-            let base_note = synth_core::MidiNote::new(saved as u8);
+            let base_note = quantity(
+                synth_engine_v2::quantities::MidiNote::new(saved as u8),
+                parameter("base_note"),
+                diagnostics,
+            )?;
             let saved = authored("ModalResonator", "modes", diagnostics)?;
             if saved.fract() != 0.0 {
                 diagnostics.push(LoweringDiagnostic::refused(
@@ -1719,31 +1823,35 @@ pub(super) fn lower_insert(
                 ));
                 return None;
             }
-            let modes = synth_core::VoiceCount::new(saved as u8);
+            let modes = synth_engine_v2::inserts::NodeVoiceCount::new(saved as u8);
             Some(IrNodeKind::ModalResonator {
                 settings: synth_engine_v2::inserts::ModalResonatorSettings {
                     base_note,
-                    spread: synth_core::NormalizedValue::new(authored(
-                        "ModalResonator",
-                        "spread",
+                    spread: quantity(
+                        NormalizedValue::new(authored("ModalResonator", "spread", diagnostics)?),
+                        parameter("spread"),
                         diagnostics,
-                    )?),
+                    )?,
                     modes,
-                    decay: synth_core::NormalizedValue::new(authored(
-                        "ModalResonator",
-                        "decay",
+                    decay: quantity(
+                        NormalizedValue::new(authored("ModalResonator", "decay", diagnostics)?),
+                        parameter("decay"),
                         diagnostics,
-                    )?),
-                    brightness: synth_core::NormalizedValue::new(authored(
-                        "ModalResonator",
-                        "brightness",
+                    )?,
+                    brightness: quantity(
+                        NormalizedValue::new(authored(
+                            "ModalResonator",
+                            "brightness",
+                            diagnostics,
+                        )?),
+                        parameter("brightness"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "ModalResonator",
-                        "mix",
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("ModalResonator", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -1766,32 +1874,40 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::BbdDelay {
                 settings: synth_engine_v2::inserts::BbdDelaySettings {
-                    time: synth_core::Seconds::new(authored("BbdDelay", "time", diagnostics)?),
-                    feedback: synth_core::NormalizedValue::new(authored(
-                        "BbdDelay",
-                        "feedback",
+                    time: quantity(
+                        synth_engine_v2::quantities::Seconds::new(authored(
+                            "BbdDelay",
+                            "time",
+                            diagnostics,
+                        )?),
+                        parameter("time"),
                         diagnostics,
-                    )?),
-                    tone: synth_core::NormalizedValue::new(authored(
-                        "BbdDelay",
-                        "tone",
+                    )?,
+                    feedback: quantity(
+                        NormalizedValue::new(authored("BbdDelay", "feedback", diagnostics)?),
+                        parameter("feedback"),
                         diagnostics,
-                    )?),
-                    wow_flutter: synth_core::NormalizedValue::new(authored(
-                        "BbdDelay",
-                        "wow_flutter",
+                    )?,
+                    tone: quantity(
+                        NormalizedValue::new(authored("BbdDelay", "tone", diagnostics)?),
+                        parameter("tone"),
                         diagnostics,
-                    )?),
-                    clock_noise: synth_core::NormalizedValue::new(authored(
-                        "BbdDelay",
-                        "clock_noise",
+                    )?,
+                    wow_flutter: quantity(
+                        NormalizedValue::new(authored("BbdDelay", "wow_flutter", diagnostics)?),
+                        parameter("wow_flutter"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "BbdDelay",
-                        "mix",
+                    )?,
+                    clock_noise: quantity(
+                        NormalizedValue::new(authored("BbdDelay", "clock_noise", diagnostics)?),
+                        parameter("clock_noise"),
                         diagnostics,
-                    )?),
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("BbdDelay", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
                 },
             })
         }
@@ -1807,7 +1923,7 @@ pub(super) fn lower_insert(
             }
             let key =
                 choice_or_declared_default(module, &declarations, "mode", &parameter, diagnostics)?;
-            let Some(mode) = synth_core::ReverseGateMode::ALL
+            let Some(mode) = synth_engine_v2::inserts::ReverseGateMode::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -1824,7 +1940,7 @@ pub(super) fn lower_insert(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(trigger) = synth_core::ReverseGateTrigger::ALL
+            let Some(trigger) = synth_engine_v2::inserts::ReverseGateTrigger::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -1836,28 +1952,40 @@ pub(super) fn lower_insert(
             };
             Some(IrNodeKind::ReverseGateReverb {
                 settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
-                    window: synth_core::Milliseconds::new(authored(
-                        "ReverseGateReverb",
-                        "window",
+                    window: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "ReverseGateReverb",
+                            "window",
+                            diagnostics,
+                        )?),
+                        parameter("window"),
                         diagnostics,
-                    )?),
+                    )?,
                     mode,
                     trigger,
-                    threshold: synth_core::Decibels::new(authored(
-                        "ReverseGateReverb",
-                        "threshold",
+                    threshold: quantity(
+                        synth_engine_v2::quantities::Decibels::new(authored(
+                            "ReverseGateReverb",
+                            "threshold",
+                            diagnostics,
+                        )?),
+                        parameter("threshold"),
                         diagnostics,
-                    )?),
-                    gate_time: synth_core::Milliseconds::new(authored(
-                        "ReverseGateReverb",
-                        "gate_time",
+                    )?,
+                    gate_time: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "ReverseGateReverb",
+                            "gate_time",
+                            diagnostics,
+                        )?),
+                        parameter("gate_time"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "ReverseGateReverb",
-                        "mix",
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("ReverseGateReverb", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -1884,47 +2012,55 @@ pub(super) fn lower_insert(
             let freeze = authored("Granular FX", "freeze", diagnostics)? > 0.5;
             Some(IrNodeKind::GranularFx {
                 settings: synth_engine_v2::inserts::GranularFxSettings {
-                    buffer: synth_core::Seconds::new(authored(
-                        "Granular FX",
-                        "buffer",
+                    buffer: quantity(
+                        synth_engine_v2::quantities::Seconds::new(authored(
+                            "Granular FX",
+                            "buffer",
+                            diagnostics,
+                        )?),
+                        parameter("buffer"),
                         diagnostics,
-                    )?),
-                    grain_size: synth_core::Milliseconds::new(authored(
-                        "Granular FX",
-                        "grain_size",
+                    )?,
+                    grain_size: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "Granular FX",
+                            "grain_size",
+                            diagnostics,
+                        )?),
+                        parameter("grain_size"),
                         diagnostics,
-                    )?),
-                    density: synth_core::NormalizedValue::new(authored(
-                        "Granular FX",
-                        "density",
+                    )?,
+                    density: quantity(
+                        NormalizedValue::new(authored("Granular FX", "density", diagnostics)?),
+                        parameter("density"),
                         diagnostics,
-                    )?),
-                    position: synth_core::NormalizedValue::new(authored(
-                        "Granular FX",
-                        "position",
+                    )?,
+                    position: quantity(
+                        NormalizedValue::new(authored("Granular FX", "position", diagnostics)?),
+                        parameter("position"),
                         diagnostics,
-                    )?),
-                    pos_spread: synth_core::NormalizedValue::new(authored(
-                        "Granular FX",
-                        "pos_spread",
+                    )?,
+                    pos_spread: quantity(
+                        NormalizedValue::new(authored("Granular FX", "pos_spread", diagnostics)?),
+                        parameter("pos_spread"),
                         diagnostics,
-                    )?),
-                    pitch_spread: synth_core::NormalizedValue::new(authored(
-                        "Granular FX",
-                        "pitch_spread",
+                    )?,
+                    pitch_spread: quantity(
+                        NormalizedValue::new(authored("Granular FX", "pitch_spread", diagnostics)?),
+                        parameter("pitch_spread"),
                         diagnostics,
-                    )?),
-                    pan_spread: synth_core::NormalizedValue::new(authored(
-                        "Granular FX",
-                        "pan_spread",
+                    )?,
+                    pan_spread: quantity(
+                        NormalizedValue::new(authored("Granular FX", "pan_spread", diagnostics)?),
+                        parameter("pan_spread"),
                         diagnostics,
-                    )?),
+                    )?,
                     freeze,
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "Granular FX",
-                        "mix",
+                    mix: quantity(
+                        NormalizedValue::new(authored("Granular FX", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -1948,41 +2084,49 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::ShimmerReverb {
                 settings: synth_engine_v2::inserts::ShimmerReverbSettings {
-                    room_size: synth_core::NormalizedValue::new(authored(
-                        "ShimmerReverb",
-                        "room_size",
+                    room_size: quantity(
+                        NormalizedValue::new(authored("ShimmerReverb", "room_size", diagnostics)?),
+                        parameter("room_size"),
                         diagnostics,
-                    )?),
-                    decay: synth_core::NormalizedValue::new(authored(
-                        "ShimmerReverb",
-                        "decay",
+                    )?,
+                    decay: quantity(
+                        NormalizedValue::new(authored("ShimmerReverb", "decay", diagnostics)?),
+                        parameter("decay"),
                         diagnostics,
-                    )?),
-                    damping: synth_core::NormalizedValue::new(authored(
-                        "ShimmerReverb",
-                        "damping",
+                    )?,
+                    damping: quantity(
+                        NormalizedValue::new(authored("ShimmerReverb", "damping", diagnostics)?),
+                        parameter("damping"),
                         diagnostics,
-                    )?),
-                    pre_delay: synth_core::Seconds::new(authored(
-                        "ShimmerReverb",
-                        "pre_delay",
+                    )?,
+                    pre_delay: quantity(
+                        synth_engine_v2::quantities::Seconds::new(authored(
+                            "ShimmerReverb",
+                            "pre_delay",
+                            diagnostics,
+                        )?),
+                        parameter("pre_delay"),
                         diagnostics,
-                    )?),
-                    pitch: synth_core::Semitones::new(authored(
-                        "ShimmerReverb",
-                        "pitch",
+                    )?,
+                    pitch: quantity(
+                        synth_engine_v2::quantities::Semitones::new(authored(
+                            "ShimmerReverb",
+                            "pitch",
+                            diagnostics,
+                        )?),
+                        parameter("pitch"),
                         diagnostics,
-                    )?),
-                    shimmer: synth_core::NormalizedValue::new(authored(
-                        "ShimmerReverb",
-                        "shimmer",
+                    )?,
+                    shimmer: quantity(
+                        NormalizedValue::new(authored("ShimmerReverb", "shimmer", diagnostics)?),
+                        parameter("shimmer"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "ShimmerReverb",
-                        "mix",
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("ShimmerReverb", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -2010,7 +2154,7 @@ pub(super) fn lower_insert(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(ir_type) = synth_core::ImpulseResponse::ALL
+            let Some(ir_type) = synth_engine_v2::inserts::ImpulseResponse::ALL
                 .into_iter()
                 .find(|ir| ir.id() == key)
             else {
@@ -2020,36 +2164,48 @@ pub(super) fn lower_insert(
                 ));
                 return None;
             };
-            let decay = synth_core::DecayTrim::new(authored("Convolver", "decay", diagnostics)?);
+            let decay = quantity(
+                synth_engine_v2::inserts::ConvolverDecay::new(authored(
+                    "Convolver",
+                    "decay",
+                    diagnostics,
+                )?),
+                parameter("decay"),
+                diagnostics,
+            )?;
             let decay = if (decay.as_f32() - 1.0).abs() > 0.01 {
                 decay
             } else {
-                synth_core::DecayTrim::FULL
+                synth_engine_v2::inserts::ConvolverDecay::FULL
             };
             Some(IrNodeKind::Convolver {
                 settings: synth_engine_v2::inserts::ConvolverSettings {
                     ir_type,
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "Convolver",
-                        "mix",
+                    mix: quantity(
+                        NormalizedValue::new(authored("Convolver", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
-                    pre_delay: synth_core::Milliseconds::new(authored(
-                        "Convolver",
-                        "pre_delay",
+                    )?,
+                    pre_delay: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "Convolver",
+                            "pre_delay",
+                            diagnostics,
+                        )?),
+                        parameter("pre_delay"),
                         diagnostics,
-                    )?),
+                    )?,
                     decay,
-                    brightness: synth_core::NormalizedValue::new(authored(
-                        "Convolver",
-                        "brightness",
+                    brightness: quantity(
+                        NormalizedValue::new(authored("Convolver", "brightness", diagnostics)?),
+                        parameter("brightness"),
                         diagnostics,
-                    )?),
-                    dynamic: synth_core::NormalizedValue::new(authored(
-                        "Convolver",
-                        "dynamic",
+                    )?,
+                    dynamic: quantity(
+                        NormalizedValue::new(authored("Convolver", "dynamic", diagnostics)?),
+                        parameter("dynamic"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -2070,7 +2226,7 @@ pub(super) fn lower_insert(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(fft_size) = synth_core::FftSizeOption::ALL
+            let Some(fft_size) = synth_engine_v2::inserts::FftSizeOption::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -2087,17 +2243,21 @@ pub(super) fn lower_insert(
             Some(IrNodeKind::PhaseVocoder {
                 settings: synth_engine_v2::inserts::PhaseVocoderSettings {
                     fft_size,
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "PhaseVocoder",
-                        "mix",
+                    mix: quantity(
+                        NormalizedValue::new(authored("PhaseVocoder", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                     freeze: authored("PhaseVocoder", "freeze", diagnostics)? >= 0.5,
-                    pitch_shift: synth_core::Semitones::new(authored(
-                        "PhaseVocoder",
-                        "pitch_shift",
+                    pitch_shift: quantity(
+                        synth_engine_v2::quantities::Semitones::new(authored(
+                            "PhaseVocoder",
+                            "pitch_shift",
+                            diagnostics,
+                        )?),
+                        parameter("pitch_shift"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -2118,7 +2278,7 @@ pub(super) fn lower_insert(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(fft_size) = synth_core::FftSizeOption::ALL
+            let Some(fft_size) = synth_engine_v2::inserts::FftSizeOption::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -2135,22 +2295,22 @@ pub(super) fn lower_insert(
             Some(IrNodeKind::SpectralBlur {
                 settings: synth_engine_v2::inserts::SpectralBlurSettings {
                     fft_size,
-                    mix: synth_core::NormalizedValue::new(authored(
-                        "SpectralBlur",
-                        "mix",
+                    mix: quantity(
+                        NormalizedValue::new(authored("SpectralBlur", "mix", diagnostics)?),
+                        parameter("mix"),
                         diagnostics,
-                    )?),
+                    )?,
                     freeze: authored("SpectralBlur", "freeze", diagnostics)? >= 0.5,
-                    blur_time: synth_core::NormalizedValue::new(authored(
-                        "SpectralBlur",
-                        "blur_time",
+                    blur_time: quantity(
+                        NormalizedValue::new(authored("SpectralBlur", "blur_time", diagnostics)?),
+                        parameter("blur_time"),
                         diagnostics,
-                    )?),
-                    blur_freq: synth_core::NormalizedValue::new(authored(
-                        "SpectralBlur",
-                        "blur_freq",
+                    )?,
+                    blur_freq: quantity(
+                        NormalizedValue::new(authored("SpectralBlur", "blur_freq", diagnostics)?),
+                        parameter("blur_freq"),
                         diagnostics,
-                    )?),
+                    )?,
                 },
             })
         }
@@ -2166,17 +2326,25 @@ pub(super) fn lower_insert(
             }
             Some(IrNodeKind::Vocoder {
                 settings: synth_engine_v2::inserts::VocoderSettings {
-                    order: synth_core::NormalizedValue::new(authored(
-                        "Vocoder",
-                        "order",
+                    order: quantity(
+                        NormalizedValue::new(authored("Vocoder", "order", diagnostics)?),
+                        parameter("order"),
                         diagnostics,
-                    )?),
-                    window_size: synth_core::Milliseconds::new(authored(
-                        "Vocoder",
-                        "window_size",
+                    )?,
+                    window_size: quantity(
+                        synth_engine_v2::quantities::Milliseconds::new(authored(
+                            "Vocoder",
+                            "window_size",
+                            diagnostics,
+                        )?),
+                        parameter("window_size"),
                         diagnostics,
-                    )?),
-                    mix: synth_core::NormalizedValue::new(authored("Vocoder", "mix", diagnostics)?),
+                    )?,
+                    mix: quantity(
+                        NormalizedValue::new(authored("Vocoder", "mix", diagnostics)?),
+                        parameter("mix"),
+                        diagnostics,
+                    )?,
                 },
             })
         }
@@ -2193,21 +2361,21 @@ pub(super) fn lower_insert(
             let gain = |key, diagnostics: &mut Vec<LoweringDiagnostic>| {
                 let db = synth_core::Decibels::new(authored("Mid/Side", key, diagnostics)?);
                 quantity(
-                    synth_engine_v2::quantities::GainFactor::new(db.to_linear()),
+                    synth_engine_v2::quantities::Gain::new(db.to_linear()),
                     parameter(key),
                     diagnostics,
                 )
             };
             Some(IrNodeKind::MidSide {
                 width: quantity(
-                    NormalizedLevel::new(authored("Mid/Side", "width", diagnostics)?),
+                    NormalizedValue::new(authored("Mid/Side", "width", diagnostics)?),
                     parameter("width"),
                     diagnostics,
                 )?,
                 mid_gain: gain("mid_gain", diagnostics)?,
                 side_gain: gain("side_gain", diagnostics)?,
                 rotation: quantity(
-                    synth_engine_v2::controller::BipolarLevel::new(authored(
+                    synth_engine_v2::controller::BipolarValue::new(authored(
                         "Mid/Side",
                         "rotation",
                         diagnostics,
@@ -2216,7 +2384,7 @@ pub(super) fn lower_insert(
                     diagnostics,
                 )?,
                 mix: quantity(
-                    NormalizedLevel::new(authored("Mid/Side", "mix", diagnostics)?),
+                    NormalizedValue::new(authored("Mid/Side", "mix", diagnostics)?),
                     parameter("mix"),
                     diagnostics,
                 )?,
@@ -2236,7 +2404,7 @@ pub(super) fn lower_insert(
             let center = authored("Tilt EQ", "center_freq", diagnostics)?;
             Some(IrNodeKind::TiltEq {
                 tilt: quantity(
-                    synth_engine_v2::controller::BipolarLevel::new(tilt),
+                    synth_engine_v2::controller::BipolarValue::new(tilt),
                     parameter("tilt"),
                     diagnostics,
                 )?,
@@ -2246,7 +2414,7 @@ pub(super) fn lower_insert(
                     diagnostics,
                 )?,
                 mix: quantity(
-                    NormalizedLevel::new(authored("Tilt EQ", "mix", diagnostics)?),
+                    NormalizedValue::new(authored("Tilt EQ", "mix", diagnostics)?),
                     parameter("mix"),
                     diagnostics,
                 )?,
@@ -2570,17 +2738,34 @@ fn lower_module(
             (
                 IrNodeKind::BodyResonance {
                     settings: synth_engine_v2::voice::BodyResonanceSettings {
-                        freq: synth_core::Hertz::new(voice_value("freq", diagnostics)?),
-                        resonance: synth_core::NormalizedValue::new(voice_value(
-                            "resonance",
+                        freq: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "freq",
+                                diagnostics,
+                            )?),
+                            parameter("freq"),
                             diagnostics,
-                        )?),
-                        size: synth_core::NormalizedValue::new(voice_value("size", diagnostics)?),
-                        bright: synth_core::NormalizedValue::new(voice_value(
-                            "bright",
+                        )?,
+                        resonance: quantity(
+                            NormalizedValue::new(voice_value("resonance", diagnostics)?),
+                            parameter("resonance"),
                             diagnostics,
-                        )?),
-                        mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
+                        )?,
+                        size: quantity(
+                            NormalizedValue::new(voice_value("size", diagnostics)?),
+                            parameter("size"),
+                            diagnostics,
+                        )?,
+                        bright: quantity(
+                            NormalizedValue::new(voice_value("bright", diagnostics)?),
+                            parameter("bright"),
+                            diagnostics,
+                        )?,
+                        mix: quantity(
+                            NormalizedValue::new(voice_value("mix", diagnostics)?),
+                            parameter("mix"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2592,8 +2777,22 @@ fn lower_module(
             }
             (
                 IrNodeKind::VectorMixer {
-                    x: synth_core::BipolarValue::new(voice_value("x", diagnostics)?),
-                    y: synth_core::BipolarValue::new(voice_value("y", diagnostics)?),
+                    x: quantity(
+                        synth_engine_v2::controller::BipolarValue::new(voice_value(
+                            "x",
+                            diagnostics,
+                        )?),
+                        parameter("x"),
+                        diagnostics,
+                    )?,
+                    y: quantity(
+                        synth_engine_v2::controller::BipolarValue::new(voice_value(
+                            "y",
+                            diagnostics,
+                        )?),
+                        parameter("y"),
+                        diagnostics,
+                    )?,
                 },
                 ExecutionScope::Voice,
             )
@@ -2611,12 +2810,27 @@ fn lower_module(
             (
                 IrNodeKind::LadderFilter {
                     settings: synth_engine_v2::voice::LadderFilterSettings {
-                        cutoff: synth_core::Hertz::new(voice_value("cutoff", diagnostics)?),
-                        resonance: synth_core::NormalizedValue::new(voice_value(
-                            "resonance",
+                        cutoff: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "cutoff",
+                                diagnostics,
+                            )?),
+                            parameter("cutoff"),
                             diagnostics,
-                        )?),
-                        drive: synth_core::Gain::new(voice_value("drive", diagnostics)?),
+                        )?,
+                        resonance: quantity(
+                            NormalizedValue::new(voice_value("resonance", diagnostics)?),
+                            parameter("resonance"),
+                            diagnostics,
+                        )?,
+                        drive: quantity(
+                            synth_engine_v2::quantities::Gain::new(voice_value(
+                                "drive",
+                                diagnostics,
+                            )?),
+                            parameter("drive"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2635,13 +2849,29 @@ fn lower_module(
             (
                 IrNodeKind::FormantFilter {
                     settings: synth_engine_v2::voice::FormantFilterSettings {
-                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
-                        cutoff: synth_core::Hertz::new(voice_value("cutoff", diagnostics)?),
-                        resonance: synth_core::NormalizedValue::new(voice_value(
-                            "resonance",
+                        vowel: quantity(
+                            NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                            parameter("vowel"),
                             diagnostics,
-                        )?),
-                        mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
+                        )?,
+                        cutoff: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "cutoff",
+                                diagnostics,
+                            )?),
+                            parameter("cutoff"),
+                            diagnostics,
+                        )?,
+                        resonance: quantity(
+                            NormalizedValue::new(voice_value("resonance", diagnostics)?),
+                            parameter("resonance"),
+                            diagnostics,
+                        )?,
+                        mix: quantity(
+                            NormalizedValue::new(voice_value("mix", diagnostics)?),
+                            parameter("mix"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2663,12 +2893,24 @@ fn lower_module(
                         seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(u64::from(
                             node.as_raw(),
                         )),
-                        rate: synth_core::Hertz::new(voice_value("rate", diagnostics)?),
-                        depth: synth_core::NormalizedValue::new(voice_value("depth", diagnostics)?),
-                        smoothness: synth_core::NormalizedValue::new(voice_value(
-                            "smoothness",
+                        rate: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "rate",
+                                diagnostics,
+                            )?),
+                            parameter("rate"),
                             diagnostics,
-                        )?),
+                        )?,
+                        depth: quantity(
+                            NormalizedValue::new(voice_value("depth", diagnostics)?),
+                            parameter("depth"),
+                            diagnostics,
+                        )?,
+                        smoothness: quantity(
+                            NormalizedValue::new(voice_value("smoothness", diagnostics)?),
+                            parameter("smoothness"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2691,7 +2933,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(waveform) = synth_core::SubOscWaveform::ALL
+            let Some(waveform) = synth_engine_v2::voice::SubOscWaveform::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -2709,8 +2951,8 @@ fn lower_module(
                 diagnostics,
             )?;
             let Some(octave) = (match key.as_str() {
-                "minus1" => Some(synth_core::SubOscOctave::MinusOne),
-                "minus2" => Some(synth_core::SubOscOctave::MinusTwo),
+                "minus1" => Some(synth_engine_v2::voice::SubOscOctave::MinusOne),
+                "minus2" => Some(synth_engine_v2::voice::SubOscOctave::MinusTwo),
                 _ => None,
             }) else {
                 diagnostics.push(LoweringDiagnostic::refused(
@@ -2734,8 +2976,19 @@ fn lower_module(
                     settings: synth_engine_v2::voice::SubOscillatorSettings {
                         waveform,
                         octave,
-                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
-                        glide_time: synth_core::Seconds::new(glide),
+                        level: quantity(
+                            synth_engine_v2::quantities::Gain::new(voice_value(
+                                "level",
+                                diagnostics,
+                            )?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
+                        glide_time: quantity(
+                            Seconds::new(glide),
+                            parameter("glide_time"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2772,25 +3025,41 @@ fn lower_module(
             (
                 IrNodeKind::AdditiveOsc {
                     settings: synth_engine_v2::voice::AdditiveOscSettings {
-                        tilt: synth_core::NormalizedValue::new(voice_value("tilt", diagnostics)?),
-                        odd_even: synth_core::NormalizedValue::new(voice_value(
-                            "odd_even",
+                        tilt: quantity(
+                            NormalizedValue::new(voice_value("tilt", diagnostics)?),
+                            parameter("tilt"),
                             diagnostics,
-                        )?),
-                        brightness: synth_core::NormalizedValue::new(voice_value(
-                            "brightness",
+                        )?,
+                        odd_even: quantity(
+                            NormalizedValue::new(voice_value("odd_even", diagnostics)?),
+                            parameter("odd_even"),
                             diagnostics,
-                        )?),
-                        stretch: synth_core::NormalizedValue::new(voice_value(
-                            "stretch",
+                        )?,
+                        brightness: quantity(
+                            NormalizedValue::new(voice_value("brightness", diagnostics)?),
+                            parameter("brightness"),
                             diagnostics,
-                        )?),
-                        randomize: synth_core::NormalizedValue::new(voice_value(
-                            "randomize",
+                        )?,
+                        stretch: quantity(
+                            NormalizedValue::new(voice_value("stretch", diagnostics)?),
+                            parameter("stretch"),
                             diagnostics,
-                        )?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
-                        glide_time: synth_core::Seconds::new(glide),
+                        )?,
+                        randomize: quantity(
+                            NormalizedValue::new(voice_value("randomize", diagnostics)?),
+                            parameter("randomize"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
+                        glide_time: quantity(
+                            Seconds::new(glide),
+                            parameter("glide_time"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2809,13 +3078,26 @@ fn lower_module(
             (
                 IrNodeKind::AmFormant {
                     settings: synth_engine_v2::voice::AmFormantSettings {
-                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
-                        carrier_ratio: synth_core::NormalizedValue::new(voice_value(
-                            "carrier_ratio",
+                        vowel: quantity(
+                            NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                            parameter("vowel"),
                             diagnostics,
-                        )?),
-                        depth: synth_core::NormalizedValue::new(voice_value("depth", diagnostics)?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        )?,
+                        carrier_ratio: quantity(
+                            NormalizedValue::new(voice_value("carrier_ratio", diagnostics)?),
+                            parameter("carrier_ratio"),
+                            diagnostics,
+                        )?,
+                        depth: quantity(
+                            NormalizedValue::new(voice_value("depth", diagnostics)?),
+                            parameter("depth"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2844,7 +3126,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(carrier_wave) = synth_core::Waveform::ALL
+            let Some(carrier_wave) = synth_engine_v2::voice::Waveform::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -2857,20 +3139,30 @@ fn lower_module(
             (
                 IrNodeKind::RingMod {
                     settings: synth_engine_v2::voice::RingModSettings {
-                        carrier_freq: synth_core::Hertz::new(voice_value(
-                            "carrier_freq",
+                        carrier_freq: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "carrier_freq",
+                                diagnostics,
+                            )?),
+                            parameter("carrier_freq"),
                             diagnostics,
-                        )?),
+                        )?,
                         carrier_wave,
-                        mix: synth_core::NormalizedValue::new(voice_value("mix", diagnostics)?),
-                        freq_ratio: synth_core::NormalizedValue::new(voice_value(
-                            "freq_ratio",
+                        mix: quantity(
+                            NormalizedValue::new(voice_value("mix", diagnostics)?),
+                            parameter("mix"),
                             diagnostics,
-                        )?),
-                        key_track: synth_core::NormalizedValue::new(voice_value(
-                            "key_track",
+                        )?,
+                        freq_ratio: quantity(
+                            NormalizedValue::new(voice_value("freq_ratio", diagnostics)?),
+                            parameter("freq_ratio"),
                             diagnostics,
-                        )?),
+                        )?,
+                        key_track: quantity(
+                            NormalizedValue::new(voice_value("key_track", diagnostics)?),
+                            parameter("key_track"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2888,7 +3180,7 @@ fn lower_module(
             }
             let key =
                 choice_or_declared_default(module, &declarations, "type", &parameter, diagnostics)?;
-            let Some(noise_type) = synth_core::MechanicalNoiseType::ALL
+            let Some(noise_type) = synth_engine_v2::voice::MechanicalNoiseType::ALL
                 .into_iter()
                 .find(|choice| choice.id() == key)
             else {
@@ -2905,16 +3197,35 @@ fn lower_module(
                             node.as_raw(),
                         )),
                         noise_type,
-                        duration: synth_core::Milliseconds::new(voice_value(
-                            "duration",
+                        duration: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "duration",
+                                diagnostics,
+                            )?),
+                            parameter("duration"),
                             diagnostics,
-                        )?),
-                        cutoff: synth_core::Hertz::new(voice_value("cutoff", diagnostics)?),
-                        vel_sens: synth_core::NormalizedValue::new(voice_value(
-                            "vel_sens",
+                        )?,
+                        cutoff: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "cutoff",
+                                diagnostics,
+                            )?),
+                            parameter("cutoff"),
                             diagnostics,
-                        )?),
-                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
+                        )?,
+                        vel_sens: quantity(
+                            NormalizedValue::new(voice_value("vel_sens", diagnostics)?),
+                            parameter("vel_sens"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            synth_engine_v2::quantities::Gain::new(voice_value(
+                                "level",
+                                diagnostics,
+                            )?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -2944,7 +3255,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(curve) = synth_core::EasingCurve::ALL
+            let Some(curve) = synth_engine_v2::voice::EasingCurve::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -2961,7 +3272,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(loop_mode) = synth_core::KineticLoopMode::ALL
+            let Some(loop_mode) = synth_engine_v2::voice::KineticLoopMode::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -2974,12 +3285,20 @@ fn lower_module(
             (
                 IrNodeKind::KineticModulator {
                     settings: synth_engine_v2::voice::KineticModulatorSettings {
-                        duration: synth_core::Seconds::new(voice_value("duration", diagnostics)?),
-                        curve,
-                        overshoot: synth_core::NormalizedValue::new(voice_value(
-                            "overshoot",
+                        duration: quantity(
+                            synth_engine_v2::quantities::Seconds::new(voice_value(
+                                "duration",
+                                diagnostics,
+                            )?),
+                            parameter("duration"),
                             diagnostics,
-                        )?),
+                        )?,
+                        curve,
+                        overshoot: quantity(
+                            NormalizedValue::new(voice_value("overshoot", diagnostics)?),
+                            parameter("overshoot"),
+                            diagnostics,
+                        )?,
                         loop_mode,
                         bipolar: voice_value("bipolar", diagnostics)? > 0.5,
                         retrigger: voice_value("retrigger", diagnostics)? > 0.5,
@@ -3001,17 +3320,31 @@ fn lower_module(
             (
                 IrNodeKind::Fooglers {
                     settings: synth_engine_v2::voice::FooglersSettings {
-                        tap1: synth_core::NormalizedValue::new(voice_value("tap1", diagnostics)?),
-                        tap2: synth_core::NormalizedValue::new(voice_value("tap2", diagnostics)?),
-                        feedback: synth_core::NormalizedValue::new(voice_value(
-                            "feedback",
+                        tap1: quantity(
+                            NormalizedValue::new(voice_value("tap1", diagnostics)?),
+                            parameter("tap1"),
                             diagnostics,
-                        )?),
-                        damping: synth_core::NormalizedValue::new(voice_value(
-                            "damping",
+                        )?,
+                        tap2: quantity(
+                            NormalizedValue::new(voice_value("tap2", diagnostics)?),
+                            parameter("tap2"),
                             diagnostics,
-                        )?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        )?,
+                        feedback: quantity(
+                            NormalizedValue::new(voice_value("feedback", diagnostics)?),
+                            parameter("feedback"),
+                            diagnostics,
+                        )?,
+                        damping: quantity(
+                            NormalizedValue::new(voice_value("damping", diagnostics)?),
+                            parameter("damping"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3036,26 +3369,37 @@ fn lower_module(
             (
                 IrNodeKind::LaSynth {
                     settings: synth_engine_v2::voice::LaSynthSettings {
-                        attack_type: synth_core::NormalizedValue::new(voice_value(
-                            "attack_type",
+                        attack_type: quantity(
+                            NormalizedValue::new(voice_value("attack_type", diagnostics)?),
+                            parameter("attack_type"),
                             diagnostics,
-                        )?),
-                        attack_time: synth_core::Milliseconds::new(voice_value(
-                            "attack_time",
+                        )?,
+                        attack_time: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "attack_time",
+                                diagnostics,
+                            )?),
+                            parameter("attack_time"),
                             diagnostics,
-                        )?),
-                        attack_level: synth_core::NormalizedValue::new(voice_value(
-                            "attack_level",
+                        )?,
+                        attack_level: quantity(
+                            NormalizedValue::new(voice_value("attack_level", diagnostics)?),
+                            parameter("attack_level"),
                             diagnostics,
-                        )?),
-                        x_fade_time: synth_core::Milliseconds::new(voice_value(
-                            "x_fade_time",
+                        )?,
+                        x_fade_time: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "x_fade_time",
+                                diagnostics,
+                            )?),
+                            parameter("x_fade_time"),
                             diagnostics,
-                        )?),
-                        brightness: synth_core::NormalizedValue::new(voice_value(
-                            "brightness",
+                        )?,
+                        brightness: quantity(
+                            NormalizedValue::new(voice_value("brightness", diagnostics)?),
+                            parameter("brightness"),
                             diagnostics,
-                        )?),
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3074,17 +3418,34 @@ fn lower_module(
             (
                 IrNodeKind::PadSynth {
                     settings: synth_engine_v2::voice::PadSynthSettings {
-                        bandwidth: synth_core::NormalizedValue::new(voice_value(
-                            "bandwidth",
+                        bandwidth: quantity(
+                            NormalizedValue::new(voice_value("bandwidth", diagnostics)?),
+                            parameter("bandwidth"),
                             diagnostics,
-                        )?),
-                        tilt: synth_core::NormalizedValue::new(voice_value("tilt", diagnostics)?),
-                        detune: synth_core::NormalizedValue::new(voice_value(
-                            "detune",
+                        )?,
+                        tilt: quantity(
+                            NormalizedValue::new(voice_value("tilt", diagnostics)?),
+                            parameter("tilt"),
                             diagnostics,
-                        )?),
-                        base_freq: synth_core::Hertz::new(voice_value("base_freq", diagnostics)?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        )?,
+                        detune: quantity(
+                            NormalizedValue::new(voice_value("detune", diagnostics)?),
+                            parameter("detune"),
+                            diagnostics,
+                        )?,
+                        base_freq: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "base_freq",
+                                diagnostics,
+                            )?),
+                            parameter("base_freq"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3107,7 +3468,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(system) = synth_core::ChaoticSystem::ALL
+            let Some(system) = synth_engine_v2::voice::ChaoticSystem::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3121,9 +3482,24 @@ fn lower_module(
                 IrNodeKind::ChaoticOsc {
                     settings: synth_engine_v2::voice::ChaoticOscSettings {
                         system,
-                        rate: synth_core::Hertz::new(voice_value("rate", diagnostics)?),
-                        chaos: synth_core::NormalizedValue::new(voice_value("chaos", diagnostics)?),
-                        depth: synth_core::NormalizedValue::new(voice_value("depth", diagnostics)?),
+                        rate: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "rate",
+                                diagnostics,
+                            )?),
+                            parameter("rate"),
+                            diagnostics,
+                        )?,
+                        chaos: quantity(
+                            NormalizedValue::new(voice_value("chaos", diagnostics)?),
+                            parameter("chaos"),
+                            diagnostics,
+                        )?,
+                        depth: quantity(
+                            NormalizedValue::new(voice_value("depth", diagnostics)?),
+                            parameter("depth"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3154,7 +3530,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(algorithm) = synth_core::MathAlgo::ALL
+            let Some(algorithm) = synth_engine_v2::voice::MathAlgo::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3168,24 +3544,45 @@ fn lower_module(
                 IrNodeKind::MathOscillator {
                     settings: synth_engine_v2::voice::MathOscillatorSettings {
                         algorithm,
-                        frequency: synth_core::Hertz::new(voice_value("frequency", diagnostics)?),
-                        param_a: synth_core::NormalizedValue::new(voice_value(
-                            "param_a",
+                        frequency: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "frequency",
+                                diagnostics,
+                            )?),
+                            parameter("frequency"),
                             diagnostics,
-                        )?),
-                        param_b: synth_core::NormalizedValue::new(voice_value(
-                            "param_b",
+                        )?,
+                        param_a: quantity(
+                            NormalizedValue::new(voice_value("param_a", diagnostics)?),
+                            parameter("param_a"),
                             diagnostics,
-                        )?),
-                        param_c: synth_core::NormalizedValue::new(voice_value(
-                            "param_c",
+                        )?,
+                        param_b: quantity(
+                            NormalizedValue::new(voice_value("param_b", diagnostics)?),
+                            parameter("param_b"),
                             diagnostics,
-                        )?),
-                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
-                        glide_time: synth_core::Seconds::new(voice_value(
-                            "glide_time",
+                        )?,
+                        param_c: quantity(
+                            NormalizedValue::new(voice_value("param_c", diagnostics)?),
+                            parameter("param_c"),
                             diagnostics,
-                        )?),
+                        )?,
+                        level: quantity(
+                            synth_engine_v2::quantities::Gain::new(voice_value(
+                                "level",
+                                diagnostics,
+                            )?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
+                        glide_time: quantity(
+                            synth_engine_v2::quantities::Seconds::new(voice_value(
+                                "glide_time",
+                                diagnostics,
+                            )?),
+                            parameter("glide_time"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3204,18 +3601,27 @@ fn lower_module(
             (
                 IrNodeKind::BeatDetector {
                     settings: synth_engine_v2::voice::BeatDetectorSettings {
-                        sensitivity: synth_core::NormalizedValue::new(voice_value(
-                            "sensitivity",
+                        sensitivity: quantity(
+                            NormalizedValue::new(voice_value("sensitivity", diagnostics)?),
+                            parameter("sensitivity"),
                             diagnostics,
-                        )?),
-                        filter_freq: synth_core::Hertz::new(voice_value(
-                            "filter_freq",
+                        )?,
+                        filter_freq: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "filter_freq",
+                                diagnostics,
+                            )?),
+                            parameter("filter_freq"),
                             diagnostics,
-                        )?),
-                        hold_time: synth_core::Milliseconds::new(voice_value(
-                            "hold_time",
+                        )?,
+                        hold_time: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "hold_time",
+                                diagnostics,
+                            )?),
+                            parameter("hold_time"),
                             diagnostics,
-                        )?),
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3234,16 +3640,32 @@ fn lower_module(
             (
                 IrNodeKind::PitchTracker {
                     settings: synth_engine_v2::voice::PitchTrackerSettings {
-                        sensitivity: synth_core::NormalizedValue::new(voice_value(
-                            "sensitivity",
+                        sensitivity: quantity(
+                            NormalizedValue::new(voice_value("sensitivity", diagnostics)?),
+                            parameter("sensitivity"),
                             diagnostics,
-                        )?),
-                        min_freq: synth_core::Hertz::new(voice_value("min_freq", diagnostics)?),
-                        max_freq: synth_core::Hertz::new(voice_value("max_freq", diagnostics)?),
-                        smoothing: synth_core::NormalizedValue::new(voice_value(
-                            "smoothing",
+                        )?,
+                        min_freq: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "min_freq",
+                                diagnostics,
+                            )?),
+                            parameter("min_freq"),
                             diagnostics,
-                        )?),
+                        )?,
+                        max_freq: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "max_freq",
+                                diagnostics,
+                            )?),
+                            parameter("max_freq"),
+                            diagnostics,
+                        )?,
+                        smoothing: quantity(
+                            NormalizedValue::new(voice_value("smoothing", diagnostics)?),
+                            parameter("smoothing"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3261,8 +3683,12 @@ fn lower_module(
             }
             // The saved panner accepts the two exact polarity indices as well as named choices.
             let invert = match module.parameters.get("invert") {
-                Some(ParamValue::Float(0.0) | ParamValue::Int(0)) => synth_core::Polarity::Normal,
-                Some(ParamValue::Float(1.0) | ParamValue::Int(1)) => synth_core::Polarity::Inverted,
+                Some(ParamValue::Float(0.0) | ParamValue::Int(0)) => {
+                    synth_engine_v2::voice::Polarity::Normal
+                }
+                Some(ParamValue::Float(1.0) | ParamValue::Int(1)) => {
+                    synth_engine_v2::voice::Polarity::Inverted
+                }
                 _ => {
                     let key = choice_or_declared_default(
                         module,
@@ -3272,8 +3698,8 @@ fn lower_module(
                         diagnostics,
                     )?;
                     match key.as_str() {
-                        "normal" => synth_core::Polarity::Normal,
-                        "inverted" => synth_core::Polarity::Inverted,
+                        "normal" => synth_engine_v2::voice::Polarity::Normal,
+                        "inverted" => synth_engine_v2::voice::Polarity::Inverted,
                         _ => {
                             diagnostics.push(LoweringDiagnostic::refused(
                                 parameter("invert"),
@@ -3287,12 +3713,28 @@ fn lower_module(
             (
                 IrNodeKind::KeyboardPanner {
                     settings: synth_engine_v2::voice::KeyboardPannerSettings {
-                        spread: synth_core::NormalizedValue::new(voice_value(
-                            "spread",
+                        spread: quantity(
+                            NormalizedValue::new(voice_value("spread", diagnostics)?),
+                            parameter("spread"),
                             diagnostics,
-                        )?),
-                        center: synth_core::MidiNote::new(byte("center", 127, diagnostics)?),
-                        curve: synth_core::BipolarValue::new(voice_value("curve", diagnostics)?),
+                        )?,
+                        center: quantity(
+                            synth_engine_v2::quantities::MidiNote::new(byte(
+                                "center",
+                                127,
+                                diagnostics,
+                            )?),
+                            parameter("center"),
+                            diagnostics,
+                        )?,
+                        curve: quantity(
+                            synth_engine_v2::controller::BipolarValue::new(voice_value(
+                                "curve",
+                                diagnostics,
+                            )?),
+                            parameter("curve"),
+                            diagnostics,
+                        )?,
                         invert,
                     },
                 },
@@ -3319,27 +3761,39 @@ fn lower_module(
             (
                 IrNodeKind::FractalOsc {
                     settings: synth_engine_v2::voice::FractalOscSettings {
-                        roughness: synth_core::NormalizedValue::new(voice_value(
-                            "roughness",
+                        roughness: quantity(
+                            NormalizedValue::new(voice_value("roughness", diagnostics)?),
+                            parameter("roughness"),
                             diagnostics,
-                        )?),
-                        spacing: synth_core::NormalizedValue::new(voice_value(
-                            "spacing",
+                        )?,
+                        spacing: quantity(
+                            NormalizedValue::new(voice_value("spacing", diagnostics)?),
+                            parameter("spacing"),
                             diagnostics,
-                        )?),
-                        dispersion: synth_core::NormalizedValue::new(voice_value(
-                            "dispersion",
+                        )?,
+                        dispersion: quantity(
+                            NormalizedValue::new(voice_value("dispersion", diagnostics)?),
+                            parameter("dispersion"),
                             diagnostics,
-                        )?),
-                        spread: synth_core::NormalizedValue::new(voice_value(
-                            "spread",
+                        )?,
+                        spread: quantity(
+                            NormalizedValue::new(voice_value("spread", diagnostics)?),
+                            parameter("spread"),
                             diagnostics,
-                        )?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
-                        glide_time: synth_core::Seconds::new(voice_value(
-                            "glide_time",
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
                             diagnostics,
-                        )?),
+                        )?,
+                        glide_time: quantity(
+                            synth_engine_v2::quantities::Seconds::new(voice_value(
+                                "glide_time",
+                                diagnostics,
+                            )?),
+                            parameter("glide_time"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3365,14 +3819,35 @@ fn lower_module(
             ) {
                 return None;
             }
+            let tempo = quantity(
+                synth_engine_v2::tempo::Bpm::try_from(f64::from(tempo.as_f32())),
+                subject(),
+                diagnostics,
+            )?;
             (
                 IrNodeKind::Euclidean {
                     settings: synth_engine_v2::voice::EuclideanSettings {
                         tempo,
-                        steps: synth_core::StepCount::new(byte("steps", 32, diagnostics)?),
-                        pulses: synth_core::StepCount::new(byte("pulses", 32, diagnostics)?),
-                        rotation: synth_core::StepCount::new(byte("rotation", 31, diagnostics)?),
-                        swing: synth_core::NormalizedValue::new(voice_value("swing", diagnostics)?),
+                        steps: synth_engine_v2::voice::StepCount::new(byte(
+                            "steps",
+                            32,
+                            diagnostics,
+                        )?),
+                        pulses: synth_engine_v2::voice::StepCount::new(byte(
+                            "pulses",
+                            32,
+                            diagnostics,
+                        )?),
+                        rotation: synth_engine_v2::voice::StepCount::new(byte(
+                            "rotation",
+                            31,
+                            diagnostics,
+                        )?),
+                        swing: quantity(
+                            NormalizedValue::new(voice_value("swing", diagnostics)?),
+                            parameter("swing"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3402,24 +3877,35 @@ fn lower_module(
                 subject(),
                 LoweringReason::RandomGateSequence,
             ));
+            let tempo = quantity(
+                synth_engine_v2::tempo::Bpm::try_from(f64::from(tempo.as_f32())),
+                subject(),
+                diagnostics,
+            )?;
             (
                 IrNodeKind::RandomGates {
                     settings: synth_engine_v2::voice::RandomGatesSettings {
                         tempo,
-                        density: synth_core::NormalizedValue::new(voice_value(
-                            "density",
+                        density: quantity(
+                            NormalizedValue::new(voice_value("density", diagnostics)?),
+                            parameter("density"),
                             diagnostics,
-                        )?),
+                        )?,
                         seed: synth_engine_v2::voice::VoiceNoiseSeed::new(integer(
                             "seed",
                             u32::MAX,
                             diagnostics,
                         )?),
-                        burst: synth_core::NormalizedValue::new(voice_value("burst", diagnostics)?),
-                        gate_len: synth_core::NormalizedValue::new(voice_value(
-                            "gate_len",
+                        burst: quantity(
+                            NormalizedValue::new(voice_value("burst", diagnostics)?),
+                            parameter("burst"),
                             diagnostics,
-                        )?),
+                        )?,
+                        gate_len: quantity(
+                            NormalizedValue::new(voice_value("gate_len", diagnostics)?),
+                            parameter("gate_len"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3436,6 +3922,11 @@ fn lower_module(
                 ));
                 return None;
             };
+            let tempo = quantity(
+                synth_engine_v2::tempo::Bpm::try_from(f64::from(tempo.as_f32())),
+                subject(),
+                diagnostics,
+            )?;
             if !audit_parameters(
                 module,
                 &declarations,
@@ -3452,7 +3943,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(scale) = synth_core::TuringScale::ALL
+            let Some(scale) = synth_engine_v2::voice::TuringScale::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3466,13 +3957,18 @@ fn lower_module(
                 IrNodeKind::TuringMachine {
                     settings: synth_engine_v2::voice::TuringMachineSettings {
                         tempo,
-                        mutation: synth_core::NormalizedValue::new(voice_value(
-                            "mutation",
+                        mutation: quantity(
+                            NormalizedValue::new(voice_value("mutation", diagnostics)?),
+                            parameter("mutation"),
                             diagnostics,
-                        )?),
-                        range: synth_core::NormalizedValue::new(voice_value("range", diagnostics)?),
+                        )?,
+                        range: quantity(
+                            NormalizedValue::new(voice_value("range", diagnostics)?),
+                            parameter("range"),
+                            diagnostics,
+                        )?,
                         scale,
-                        length: synth_core::StepCount::new(
+                        length: synth_engine_v2::voice::StepCount::new(
                             if byte("length", 16, diagnostics)? > 12 {
                                 16
                             } else {
@@ -3513,7 +4009,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(window) = synth_core::GrainWindow::ALL
+            let Some(window) = synth_engine_v2::voice::GrainWindow::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3530,7 +4026,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(source) = synth_core::GrainSource::ALL
+            let Some(source) = synth_engine_v2::voice::GrainSource::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3543,38 +4039,58 @@ fn lower_module(
             (
                 IrNodeKind::GranularOsc {
                     settings: synth_engine_v2::voice::GranularOscSettings {
-                        grain_size: synth_core::Milliseconds::new(voice_value(
-                            "grain_size",
+                        grain_size: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "grain_size",
+                                diagnostics,
+                            )?),
+                            parameter("grain_size"),
                             diagnostics,
-                        )?),
-                        density: synth_core::NormalizedValue::new(voice_value(
-                            "density",
+                        )?,
+                        density: quantity(
+                            NormalizedValue::new(voice_value("density", diagnostics)?),
+                            parameter("density"),
                             diagnostics,
-                        )?),
-                        position: synth_core::NormalizedValue::new(voice_value(
-                            "position",
+                        )?,
+                        position: quantity(
+                            NormalizedValue::new(voice_value("position", diagnostics)?),
+                            parameter("position"),
                             diagnostics,
-                        )?),
-                        pos_spread: synth_core::NormalizedValue::new(voice_value(
-                            "pos_spread",
+                        )?,
+                        pos_spread: quantity(
+                            NormalizedValue::new(voice_value("pos_spread", diagnostics)?),
+                            parameter("pos_spread"),
                             diagnostics,
-                        )?),
-                        pitch_spread: synth_core::NormalizedValue::new(voice_value(
-                            "pitch_spread",
+                        )?,
+                        pitch_spread: quantity(
+                            NormalizedValue::new(voice_value("pitch_spread", diagnostics)?),
+                            parameter("pitch_spread"),
                             diagnostics,
-                        )?),
-                        pan_spread: synth_core::NormalizedValue::new(voice_value(
-                            "pan_spread",
+                        )?,
+                        pan_spread: quantity(
+                            NormalizedValue::new(voice_value("pan_spread", diagnostics)?),
+                            parameter("pan_spread"),
                             diagnostics,
-                        )?),
+                        )?,
                         freeze: voice_value("freeze", diagnostics)? > 0.5,
                         window,
                         source,
-                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
-                        glide_time: synth_core::Seconds::new(voice_value(
-                            "glide_time",
+                        level: quantity(
+                            synth_engine_v2::quantities::Gain::new(voice_value(
+                                "level",
+                                diagnostics,
+                            )?),
+                            parameter("level"),
                             diagnostics,
-                        )?),
+                        )?,
+                        glide_time: quantity(
+                            synth_engine_v2::quantities::Seconds::new(voice_value(
+                                "glide_time",
+                                diagnostics,
+                            )?),
+                            parameter("glide_time"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3601,28 +4117,41 @@ fn lower_module(
             (
                 IrNodeKind::VocalTract {
                     settings: synth_engine_v2::voice::VocalTractSettings {
-                        tongue: synth_core::NormalizedValue::new(voice_value(
-                            "tongue",
+                        tongue: quantity(
+                            NormalizedValue::new(voice_value("tongue", diagnostics)?),
+                            parameter("tongue"),
                             diagnostics,
-                        )?),
-                        constriction: synth_core::NormalizedValue::new(voice_value(
-                            "constriction",
+                        )?,
+                        constriction: quantity(
+                            NormalizedValue::new(voice_value("constriction", diagnostics)?),
+                            parameter("constriction"),
                             diagnostics,
-                        )?),
-                        lips: synth_core::NormalizedValue::new(voice_value("lips", diagnostics)?),
-                        length: synth_core::NormalizedValue::new(voice_value(
-                            "length",
+                        )?,
+                        lips: quantity(
+                            NormalizedValue::new(voice_value("lips", diagnostics)?),
+                            parameter("lips"),
                             diagnostics,
-                        )?),
-                        nasality: synth_core::NormalizedValue::new(voice_value(
-                            "nasality",
+                        )?,
+                        length: quantity(
+                            NormalizedValue::new(voice_value("length", diagnostics)?),
+                            parameter("length"),
                             diagnostics,
-                        )?),
-                        breathiness: synth_core::NormalizedValue::new(voice_value(
-                            "breathiness",
+                        )?,
+                        nasality: quantity(
+                            NormalizedValue::new(voice_value("nasality", diagnostics)?),
+                            parameter("nasality"),
                             diagnostics,
-                        )?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        )?,
+                        breathiness: quantity(
+                            NormalizedValue::new(voice_value("breathiness", diagnostics)?),
+                            parameter("breathiness"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3651,33 +4180,60 @@ fn lower_module(
             (
                 IrNodeKind::SpatialPanner {
                     settings: synth_engine_v2::voice::SpatialPannerSettings {
-                        x: synth_core::BipolarValue::new(voice_value("x", diagnostics)?),
-                        y: synth_core::BipolarValue::new(voice_value("y", diagnostics)?),
-                        z: synth_core::BipolarValue::new(voice_value("z", diagnostics)?),
-                        diffusion: synth_core::NormalizedValue::new(voice_value(
-                            "diffusion",
+                        x: quantity(
+                            synth_engine_v2::controller::BipolarValue::new(voice_value(
+                                "x",
+                                diagnostics,
+                            )?),
+                            parameter("x"),
                             diagnostics,
-                        )?),
-                        er_level: synth_core::NormalizedValue::new(voice_value(
-                            "er_level",
+                        )?,
+                        y: quantity(
+                            synth_engine_v2::controller::BipolarValue::new(voice_value(
+                                "y",
+                                diagnostics,
+                            )?),
+                            parameter("y"),
                             diagnostics,
-                        )?),
-                        direct_level: synth_core::NormalizedValue::new(voice_value(
-                            "direct_level",
+                        )?,
+                        z: quantity(
+                            synth_engine_v2::controller::BipolarValue::new(voice_value(
+                                "z",
+                                diagnostics,
+                            )?),
+                            parameter("z"),
                             diagnostics,
-                        )?),
-                        absorption: synth_core::NormalizedValue::new(voice_value(
-                            "absorption",
+                        )?,
+                        diffusion: quantity(
+                            NormalizedValue::new(voice_value("diffusion", diagnostics)?),
+                            parameter("diffusion"),
                             diagnostics,
-                        )?),
-                        air_absorption: synth_core::NormalizedValue::new(voice_value(
-                            "air_absorption",
+                        )?,
+                        er_level: quantity(
+                            NormalizedValue::new(voice_value("er_level", diagnostics)?),
+                            parameter("er_level"),
                             diagnostics,
-                        )?),
-                        distance: synth_core::NormalizedValue::new(voice_value(
-                            "distance",
+                        )?,
+                        direct_level: quantity(
+                            NormalizedValue::new(voice_value("direct_level", diagnostics)?),
+                            parameter("direct_level"),
                             diagnostics,
-                        )?),
+                        )?,
+                        absorption: quantity(
+                            NormalizedValue::new(voice_value("absorption", diagnostics)?),
+                            parameter("absorption"),
+                            diagnostics,
+                        )?,
+                        air_absorption: quantity(
+                            NormalizedValue::new(voice_value("air_absorption", diagnostics)?),
+                            parameter("air_absorption"),
+                            diagnostics,
+                        )?,
+                        distance: quantity(
+                            NormalizedValue::new(voice_value("distance", diagnostics)?),
+                            parameter("distance"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3708,41 +4264,70 @@ fn lower_module(
             (
                 IrNodeKind::Fof {
                     settings: synth_engine_v2::voice::FofSettings {
-                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
-                        formant_shift: synth_core::NormalizedValue::new(voice_value(
-                            "formant_shift",
+                        vowel: quantity(
+                            NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                            parameter("vowel"),
                             diagnostics,
-                        )?),
-                        skirt: synth_core::NormalizedValue::new(voice_value("skirt", diagnostics)?),
-                        bandwidth: synth_core::NormalizedValue::new(voice_value(
-                            "bandwidth",
+                        )?,
+                        formant_shift: quantity(
+                            NormalizedValue::new(voice_value("formant_shift", diagnostics)?),
+                            parameter("formant_shift"),
                             diagnostics,
-                        )?),
-                        breathiness: synth_core::NormalizedValue::new(voice_value(
-                            "breathiness",
+                        )?,
+                        skirt: quantity(
+                            NormalizedValue::new(voice_value("skirt", diagnostics)?),
+                            parameter("skirt"),
                             diagnostics,
-                        )?),
-                        vibrato_rate: synth_core::Hertz::new(voice_value(
-                            "vibrato_rate",
+                        )?,
+                        bandwidth: quantity(
+                            NormalizedValue::new(voice_value("bandwidth", diagnostics)?),
+                            parameter("bandwidth"),
                             diagnostics,
-                        )?),
-                        vibrato_depth: synth_core::Cents::new(voice_value(
-                            "vibrato_depth",
+                        )?,
+                        breathiness: quantity(
+                            NormalizedValue::new(voice_value("breathiness", diagnostics)?),
+                            parameter("breathiness"),
                             diagnostics,
-                        )?),
-                        unison_voices: synth_core::NormalizedValue::new(voice_value(
-                            "unison_voices",
+                        )?,
+                        vibrato_rate: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "vibrato_rate",
+                                diagnostics,
+                            )?),
+                            parameter("vibrato_rate"),
                             diagnostics,
-                        )?),
-                        unison_detune: synth_core::Cents::new(voice_value(
-                            "unison_detune",
+                        )?,
+                        vibrato_depth: quantity(
+                            synth_engine_v2::quantities::PitchCents::new(voice_value(
+                                "vibrato_depth",
+                                diagnostics,
+                            )?),
+                            parameter("vibrato_depth"),
                             diagnostics,
-                        )?),
-                        unison_spread: synth_core::NormalizedValue::new(voice_value(
-                            "unison_spread",
+                        )?,
+                        unison_voices: quantity(
+                            NormalizedValue::new(voice_value("unison_voices", diagnostics)?),
+                            parameter("unison_voices"),
                             diagnostics,
-                        )?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        )?,
+                        unison_detune: quantity(
+                            synth_engine_v2::quantities::PitchCents::new(voice_value(
+                                "unison_detune",
+                                diagnostics,
+                            )?),
+                            parameter("unison_detune"),
+                            diagnostics,
+                        )?,
+                        unison_spread: quantity(
+                            NormalizedValue::new(voice_value("unison_spread", diagnostics)?),
+                            parameter("unison_spread"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3773,41 +4358,70 @@ fn lower_module(
             (
                 IrNodeKind::VoiceSynth {
                     settings: synth_engine_v2::voice::VoiceSynthSettings {
-                        vowel: synth_core::NormalizedValue::new(voice_value("vowel", diagnostics)?),
-                        formant_shift: synth_core::NormalizedValue::new(voice_value(
-                            "formant_shift",
+                        vowel: quantity(
+                            NormalizedValue::new(voice_value("vowel", diagnostics)?),
+                            parameter("vowel"),
                             diagnostics,
-                        )?),
-                        breathiness: synth_core::NormalizedValue::new(voice_value(
-                            "breathiness",
+                        )?,
+                        formant_shift: quantity(
+                            NormalizedValue::new(voice_value("formant_shift", diagnostics)?),
+                            parameter("formant_shift"),
                             diagnostics,
-                        )?),
-                        open_quotient: synth_core::NormalizedValue::new(voice_value(
-                            "open_quotient",
+                        )?,
+                        breathiness: quantity(
+                            NormalizedValue::new(voice_value("breathiness", diagnostics)?),
+                            parameter("breathiness"),
                             diagnostics,
-                        )?),
-                        tilt: synth_core::NormalizedValue::new(voice_value("tilt", diagnostics)?),
-                        vibrato_rate: synth_core::Hertz::new(voice_value(
-                            "vibrato_rate",
+                        )?,
+                        open_quotient: quantity(
+                            NormalizedValue::new(voice_value("open_quotient", diagnostics)?),
+                            parameter("open_quotient"),
                             diagnostics,
-                        )?),
-                        vibrato_depth: synth_core::Cents::new(voice_value(
-                            "vibrato_depth",
+                        )?,
+                        tilt: quantity(
+                            NormalizedValue::new(voice_value("tilt", diagnostics)?),
+                            parameter("tilt"),
                             diagnostics,
-                        )?),
-                        unison_voices: synth_core::NormalizedValue::new(voice_value(
-                            "unison_voices",
+                        )?,
+                        vibrato_rate: quantity(
+                            synth_engine_v2::quantities::Hertz::new(voice_value(
+                                "vibrato_rate",
+                                diagnostics,
+                            )?),
+                            parameter("vibrato_rate"),
                             diagnostics,
-                        )?),
-                        unison_detune: synth_core::Cents::new(voice_value(
-                            "unison_detune",
+                        )?,
+                        vibrato_depth: quantity(
+                            synth_engine_v2::quantities::PitchCents::new(voice_value(
+                                "vibrato_depth",
+                                diagnostics,
+                            )?),
+                            parameter("vibrato_depth"),
                             diagnostics,
-                        )?),
-                        unison_spread: synth_core::NormalizedValue::new(voice_value(
-                            "unison_spread",
+                        )?,
+                        unison_voices: quantity(
+                            NormalizedValue::new(voice_value("unison_voices", diagnostics)?),
+                            parameter("unison_voices"),
                             diagnostics,
-                        )?),
-                        level: synth_core::NormalizedValue::new(voice_value("level", diagnostics)?),
+                        )?,
+                        unison_detune: quantity(
+                            synth_engine_v2::quantities::PitchCents::new(voice_value(
+                                "unison_detune",
+                                diagnostics,
+                            )?),
+                            parameter("unison_detune"),
+                            diagnostics,
+                        )?,
+                        unison_spread: quantity(
+                            NormalizedValue::new(voice_value("unison_spread", diagnostics)?),
+                            parameter("unison_spread"),
+                            diagnostics,
+                        )?,
+                        level: quantity(
+                            NormalizedValue::new(voice_value("level", diagnostics)?),
+                            parameter("level"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -3884,7 +4498,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(model) = synth_core::SidModel::ALL
+            let Some(model) = synth_engine_v2::voice::SidModel::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3901,7 +4515,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(clock) = synth_core::SidClock::ALL
+            let Some(clock) = synth_engine_v2::voice::SidClock::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3918,7 +4532,7 @@ fn lower_module(
                 &parameter,
                 diagnostics,
             )?;
-            let Some(quality) = synth_core::SidQuality::ALL
+            let Some(quality) = synth_engine_v2::voice::SidQuality::ALL
                 .into_iter()
                 .find(|x| x.id() == key)
             else {
@@ -3931,231 +4545,235 @@ fn lower_module(
             (
                 IrNodeKind::SidOscillator {
                     settings: synth_engine_v2::voice::SidOscillatorSettings {
-                        noise_seed: synth_core::SidNoiseSeed::new(integer(
-                            "noise_seed",
-                            8388607,
+                        noise_seed: quantity(
+                            synth_engine_v2::voice::SidNoiseSeed::new(integer(
+                                "noise_seed",
+                                8388607,
+                                diagnostics,
+                            )?),
+                            parameter("noise_seed"),
                             diagnostics,
-                        )?),
-                        freq_reg: synth_core::SidFrequencyRegister::try_from(integer(
+                        )?,
+                        freq_reg: synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                             "freq_reg",
                             65535,
                             diagnostics,
                         )?)
                         .ok()?,
-                        pw_reg: synth_core::SidPulseWidthRegister::try_from(integer(
+                        pw_reg: synth_engine_v2::voice::SidPulseWidthRegister::try_from(integer(
                             "pw_reg",
                             4095,
                             diagnostics,
                         )?)
                         .ok()?,
-                        seq_len: synth_core::SidSequenceLength::try_from(byte(
+                        seq_len: synth_engine_v2::voice::SidSequenceLength::try_from(byte(
                             "seq_len",
                             16,
                             diagnostics,
                         )?)
                         .ok()?,
-                        seq_rate: synth_core::SidSequenceRate::try_from(byte(
+                        seq_rate: synth_engine_v2::voice::SidSequenceRate::try_from(byte(
                             "seq_rate",
                             16,
                             diagnostics,
                         )?)
                         .ok()?,
                         waveform_steps: [
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_0",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_1",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_2",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_3",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_4",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_5",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_6",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_7",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_8",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_9",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_10",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_11",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_12",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_13",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_14",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidWaveformMask::try_from(byte(
+                            synth_engine_v2::voice::SidWaveformMask::try_from(byte(
                                 "seq_step_15",
                                 15,
                                 diagnostics,
                             )?)
                             .ok()?,
                         ],
-                        seq_freq_mask: synth_core::SidFrequencyMask::try_from(integer(
+                        seq_freq_mask: synth_engine_v2::voice::SidFrequencyMask::try_from(integer(
                             "seq_freq_mask",
                             65535,
                             diagnostics,
                         )?)
                         .ok()?,
                         frequency_steps: [
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_0",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_1",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_2",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_3",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_4",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_5",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_6",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_7",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_8",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_9",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_10",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_11",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_12",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_13",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_14",
                                 65535,
                                 diagnostics,
                             )?)
                             .ok()?,
-                            synth_core::SidFrequencyRegister::try_from(integer(
+                            synth_engine_v2::voice::SidFrequencyRegister::try_from(integer(
                                 "seq_step_freq_15",
                                 65535,
                                 diagnostics,
@@ -4174,11 +4792,22 @@ fn lower_module(
                         clock,
                         quality,
                         dc_block: voice_value("dc_block", diagnostics)? > 0.5,
-                        level: synth_core::Gain::new(voice_value("level", diagnostics)?),
-                        glide_time: synth_core::Seconds::new(voice_value(
-                            "glide_time",
+                        level: quantity(
+                            synth_engine_v2::quantities::Gain::new(voice_value(
+                                "level",
+                                diagnostics,
+                            )?),
+                            parameter("level"),
                             diagnostics,
-                        )?),
+                        )?,
+                        glide_time: quantity(
+                            synth_engine_v2::quantities::Seconds::new(voice_value(
+                                "glide_time",
+                                diagnostics,
+                            )?),
+                            parameter("glide_time"),
+                            diagnostics,
+                        )?,
                         seq_loop: voice_value("seq_loop", diagnostics)? > 0.5,
                     },
                 },
@@ -4198,15 +4827,27 @@ fn lower_module(
             (
                 IrNodeKind::EnvelopeFollower {
                     settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
-                        attack: synth_core::Milliseconds::new(voice_value("attack", diagnostics)?),
-                        release: synth_core::Milliseconds::new(voice_value(
-                            "release",
+                        attack: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "attack",
+                                diagnostics,
+                            )?),
+                            parameter("attack"),
                             diagnostics,
-                        )?),
-                        sensitivity: synth_core::NormalizedValue::new(voice_value(
-                            "sensitivity",
+                        )?,
+                        release: quantity(
+                            synth_engine_v2::quantities::Milliseconds::new(voice_value(
+                                "release",
+                                diagnostics,
+                            )?),
+                            parameter("release"),
                             diagnostics,
-                        )?),
+                        )?,
+                        sensitivity: quantity(
+                            NormalizedValue::new(voice_value("sensitivity", diagnostics)?),
+                            parameter("sensitivity"),
+                            diagnostics,
+                        )?,
                     },
                 },
                 ExecutionScope::Voice,
@@ -4302,7 +4943,7 @@ fn lower_module(
                         diagnostics,
                     )?,
                     sustain: quantity(
-                        NormalizedLevel::new(v1_value(
+                        NormalizedValue::new(v1_value(
                             module,
                             &declarations,
                             "sustain",
@@ -4326,7 +4967,7 @@ fn lower_module(
                     // ADR-0059: V1's `vel_sens`, the envelope's own velocity sensitivity, read
                     // with V1's default where the key is omitted.
                     velocity_sensitivity: quantity(
-                        NormalizedLevel::new(v1_value(
+                        NormalizedValue::new(v1_value(
                             module,
                             &declarations,
                             "vel_sens",
@@ -4359,7 +5000,7 @@ fn lower_module(
 
             let pan = v1_value(module, &declarations, "pan", &parameter, diagnostics)?;
             let pan = quantity(
-                synth_engine_v2::controller::BipolarLevel::new(pan),
+                synth_engine_v2::controller::BipolarValue::new(pan),
                 parameter("pan"),
                 diagnostics,
             )?;
@@ -4385,13 +5026,13 @@ fn lower_module(
             }
             let master = v1_value(module, &declarations, "master", &parameter, diagnostics)?;
             let master = quantity(
-                NormalizedLevel::new(master),
+                NormalizedValue::new(master),
                 parameter("master"),
                 diagnostics,
             )?;
             let pan = v1_value(module, &declarations, "pan", &parameter, diagnostics)?;
             let pan = quantity(
-                synth_engine_v2::controller::BipolarLevel::new(pan),
+                synth_engine_v2::controller::BipolarValue::new(pan),
                 parameter("pan"),
                 diagnostics,
             )?;

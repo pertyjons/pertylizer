@@ -1,30 +1,9 @@
 //! Typed controller addresses and note-source vocabulary (`P07-S004`).
 
 use crate::plan::{CompiledPlan, ParameterSlot};
-use crate::quantities::{ParameterValue, QuantityError};
+use crate::quantities::{NormalizedValue, ParameterValue, QuantityError};
 
-/// A MIDI continuous-controller number, including CC 1 (the mod wheel).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[must_use]
-pub struct MidiController(u8);
-impl MidiController {
-    /// Reject numbers outside MIDI's seven-bit domain.
-    pub const fn new(value: u8) -> Result<Self, QuantityError> {
-        if value < 128 {
-            Ok(Self(value))
-        } else {
-            Err(QuantityError::OutOfRange {
-                quantity: "MidiController",
-                value: value as u64,
-                maximum: 127,
-            })
-        }
-    }
-    /// The protocol number.
-    pub const fn as_u8(self) -> u8 {
-        self.0
-    }
-}
+pub use synth_core_v2::{BipolarValue, MidiCcNumber};
 
 /// A controller source's semantic role; adapter-side MIDI routing belongs to Phase 9.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -36,41 +15,7 @@ pub enum ControllerKind {
     /// Normalized bipolar channel bend; edge depth supplies the range in semitones.
     PitchBend,
     /// A continuous controller.
-    MidiCc(MidiController),
-}
-
-/// A value in the closed bipolar interval.
-#[derive(Debug, Clone, Copy, PartialEq)]
-#[must_use]
-pub struct BipolarLevel(f32);
-impl BipolarLevel {
-    /// The neutral value.
-    pub const ZERO: Self = Self(0.0);
-    /// Reject nonfinite or out-of-domain input.
-    pub fn new(value: f32) -> Result<Self, QuantityError> {
-        if !value.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "BipolarLevel",
-                value,
-            });
-        }
-        if !(-1.0..=1.0).contains(&value) {
-            return Err(QuantityError::OutsideInterval {
-                quantity: "BipolarLevel",
-                value,
-                minimum: -1.0,
-                maximum: 1.0,
-            });
-        }
-        Ok(Self(value))
-    }
-    /// The normalized value.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-    pub(crate) fn parameter(self) -> ParameterValue {
-        ParameterValue::saturating(self.0)
-    }
+    MidiCc(MidiCcNumber),
 }
 
 /// A note's control-rate source, independent of its sample-positioned magnitudes.
@@ -91,9 +36,9 @@ pub enum NoteSource {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NoteExpression {
     /// Polyphonic pressure.
-    Pressure(crate::quantities::NormalizedLevel),
+    Pressure(NormalizedValue),
     /// Velocity of the release edge.
-    ReleaseVelocity(crate::quantities::NormalizedLevel),
+    ReleaseVelocity(NormalizedValue),
 }
 impl NoteExpression {
     pub(crate) const fn source(self) -> NoteSource {
@@ -126,7 +71,7 @@ impl ControllerSlot {
         self.kind
     }
     /// A replacement-layer write. `None` removes the replacement and reveals automation.
-    pub fn change(self, value: Option<BipolarLevel>) -> Result<ControllerChange, QuantityError> {
+    pub fn change(self, value: Option<BipolarValue>) -> Result<ControllerChange, QuantityError> {
         if let Some(value) = value
             && self.kind != ControllerKind::PitchBend
             && value.as_f32() < 0.0
@@ -140,7 +85,7 @@ impl ControllerSlot {
         }
         Ok(ControllerChange {
             slot: self,
-            value: value.map(BipolarLevel::parameter),
+            value: value.map(ParameterValue::from_bipolar),
         })
     }
 }

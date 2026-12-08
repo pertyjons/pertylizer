@@ -1,9 +1,88 @@
 //! Direct binaural path and six room reflections, using the admitted voice history.
 use super::SpatialPannerSettings;
-use synth_core::{
-    BipolarValue, BufferIndex, FilterState, Meters, MetersPerSecond, NormalizedValue,
-    OnePoleSmooth, Position3, SampleOffset, SampleRate, Seconds,
-};
+use crate::controller::BipolarValue;
+use crate::dsp::{BufferIndex, FilterState, OnePoleSmooth};
+use crate::quantities::{NormalizedValue, SampleRate, Seconds};
+
+/// Local length in meters for room geometry.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+struct Meters(f32);
+
+impl Meters {
+    #[inline]
+    const fn new(value: f32) -> Self {
+        Self(value)
+    }
+
+    #[inline]
+    const fn as_f32(self) -> f32 {
+        self.0
+    }
+
+    #[inline]
+    fn max(self, other: Self) -> Self {
+        Self(self.0.max(other.0))
+    }
+}
+
+/// Local speed in meters per second.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+struct MetersPerSecond(f32);
+
+impl MetersPerSecond {
+    #[inline]
+    const fn new(value: f32) -> Self {
+        Self(value)
+    }
+
+    #[inline]
+    const fn as_f32(self) -> f32 {
+        self.0
+    }
+}
+
+/// Local fractional sample offset for interpolated binaural / early-reflection taps.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
+struct SampleOffset(f32);
+
+impl SampleOffset {
+    #[inline]
+    const fn new(value: f32) -> Self {
+        Self(value)
+    }
+
+    #[inline]
+    const fn as_f32(self) -> f32 {
+        self.0
+    }
+}
+
+/// Local 3D position in meters.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Position3([Meters; 3]);
+
+impl Position3 {
+    #[inline]
+    fn as_f32(self) -> [f32; 3] {
+        [self.0[0].as_f32(), self.0[1].as_f32(), self.0[2].as_f32()]
+    }
+}
+
+impl From<[f32; 3]> for Position3 {
+    #[inline]
+    fn from(value: [f32; 3]) -> Self {
+        Self([
+            Meters::new(value[0]),
+            Meters::new(value[1]),
+            Meters::new(value[2]),
+        ])
+    }
+}
+
 pub(crate) const HISTORY: usize = 16384 + 64;
 const ROOM_LENGTH_M: f32 = 12.0;
 const ROOM_WIDTH_M: f32 = 9.0;
@@ -26,14 +105,16 @@ const SPEED_OF_SOUND: MetersPerSecond = MetersPerSecond::new(343.0);
 const MAX_EARLY_TAPS: usize = 6;
 
 /// Maximum delay in seconds for ISM calculations.
-const MAX_DELAY_SECONDS: Seconds = Seconds::new(1.0);
+const MAX_DELAY_SECONDS: f32 = 1.0;
 
 /// Maximum per-tap jitter in seconds for diffusion.
-const MAX_JITTER_SECONDS: Seconds = synth_core::Seconds::from_millis(3.0);
+const MAX_JITTER_SECONDS: f32 = 0.003;
 
 /// Time constant for smoothing per-tap delay + gains (~5 ms), matching the
 /// direct-path spatializer so both halves glide at the same rate on movement.
-const SMOOTH_SECONDS: Seconds = Seconds::new(0.005);
+fn smooth_seconds() -> Seconds {
+    Seconds::new(0.005).unwrap_or(Seconds::ZERO)
+}
 
 /// Deterministic jitter pattern per tap (scaled by diffusion).
 const JITTER_PATTERN: [f32; MAX_EARLY_TAPS] = [-0.9, 0.7, -0.4, 1.0, -0.6, 0.3];
@@ -76,18 +157,18 @@ pub(crate) struct EarlyTap {
 impl EarlyTap {
     /// A silent tap: unit read delay, zero gain, smoothers pre-seeded to match.
     fn silent() -> Self {
-        let mut delay_smooth = OnePoleSmooth::new(SMOOTH_SECONDS, SampleRate::DVD_QUALITY);
-        synth_core::OnePoleSmooth::set(&mut delay_smooth, 1.0);
+        let mut delay_smooth = OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY);
+        delay_smooth.set(1.0);
         Self {
             target_delay: SampleOffset::new(1.0),
             target_gain_left: 0.0,
             target_gain_right: 0.0,
-            lp_coeff: NormalizedValue::new(0.3),
-            hp_coeff: NormalizedValue::new(0.997),
+            lp_coeff: NormalizedValue::saturating(0.3),
+            hp_coeff: NormalizedValue::saturating(0.997),
             delay_smooth,
             // OnePoleSmooth defaults to state 0.0, matching the zero gains.
-            gain_left_smooth: OnePoleSmooth::new(SMOOTH_SECONDS, SampleRate::DVD_QUALITY),
-            gain_right_smooth: OnePoleSmooth::new(SMOOTH_SECONDS, SampleRate::DVD_QUALITY),
+            gain_left_smooth: OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY),
+            gain_right_smooth: OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY),
             lp_state: FilterState::ZERO,
             hp_state: FilterState::ZERO,
         }
@@ -98,8 +179,8 @@ const MAX_SHADOW: f32 = 0.6;
 
 /// Build a gain smoother initialised at unity (centred, no attenuation).
 fn unity_gain_smoother() -> OnePoleSmooth {
-    let mut s = OnePoleSmooth::new(SMOOTH_SECONDS, SampleRate::DVD_QUALITY);
-    synth_core::OnePoleSmooth::set(&mut s, 1.0);
+    let mut s = OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY);
+    s.set(1.0);
     s
 }
 
@@ -135,7 +216,7 @@ pub struct SpatialPannerState {
 impl Default for SpatialPannerState {
     fn default() -> Self {
         let mut er_level_smooth = OnePoleSmooth::default();
-        synth_core::OnePoleSmooth::set(&mut er_level_smooth, 0.4);
+        er_level_smooth.set(0.4);
         Self {
             taps: [EarlyTap::silent(); 6],
             initialized: false,
@@ -151,8 +232,8 @@ impl Default for SpatialPannerState {
             target_shadow_right: 0.0,
             gain_left_smooth: unity_gain_smoother(),
             gain_right_smooth: unity_gain_smoother(),
-            shadow_left_smooth: OnePoleSmooth::new(SMOOTH_SECONDS, SampleRate::DVD_QUALITY),
-            shadow_right_smooth: OnePoleSmooth::new(SMOOTH_SECONDS, SampleRate::DVD_QUALITY),
+            shadow_left_smooth: OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY),
+            shadow_right_smooth: OnePoleSmooth::new(smooth_seconds(), SampleRate::DVD_QUALITY),
             shadow_state_left: FilterState::ZERO,
             shadow_state_right: FilterState::ZERO,
         }
@@ -165,12 +246,9 @@ impl SpatialPannerState {
         sample_rate: SampleRate,
         cv: [f32; 4],
     ) {
-        synth_core::OnePoleSmooth::set_time(&mut self.er_level_smooth, SMOOTH_SECONDS, sample_rate);
-        synth_core::OnePoleSmooth::set_time(
-            &mut self.direct_level_smooth,
-            SMOOTH_SECONDS,
-            sample_rate,
-        );
+        self.er_level_smooth.set_time(smooth_seconds(), sample_rate);
+        self.direct_level_smooth
+            .set_time(smooth_seconds(), sample_rate);
         let distance = (settings.distance.as_f32() + cv[3]).clamp(0.0, 1.0);
         let ex = (settings.x.as_f32() + cv[0]).clamp(-1.0, 1.0) * distance;
         let ey = (settings.y.as_f32() + cv[1]).clamp(-1.0, 1.0) * distance;
@@ -209,15 +287,17 @@ impl SpatialPannerState {
             + absorption_mid.as_f32() * 0.5
             + absorption_high.as_f32() * 0.3;
 
-        let max_delay = SampleOffset::new(MAX_DELAY_SECONDS.as_f32() * sample_rate.as_f32());
-        let reflection_coeff = NormalizedValue::new(1.0 - weighted_avg.clamp(0.0, 0.99));
-        let jitter_max = SampleOffset::new(MAX_JITTER_SECONDS.as_f32() * sample_rate.as_f32());
+        let max_delay = SampleOffset::new(MAX_DELAY_SECONDS * sample_rate.as_f32());
+        let reflection_coeff = NormalizedValue::saturating(1.0 - weighted_avg.clamp(0.0, 0.99));
+        let jitter_max = SampleOffset::new(MAX_JITTER_SECONDS * sample_rate.as_f32());
 
-        // Frequency-dependent damping: sqrt() mapping for perceptual spread.
+        // Hertz-dependent damping: sqrt() mapping for perceptual spread.
         let abs_high_eff = absorption_high.as_f32().sqrt();
         let abs_low_eff = absorption_low.as_f32().sqrt();
-        let lp_damping = NormalizedValue::new((0.15 + abs_high_eff * 0.75).clamp(0.0, 0.999));
-        let hp_damping = NormalizedValue::new((0.997 - abs_low_eff * 0.40).clamp(0.0, 0.999));
+        let lp_damping =
+            NormalizedValue::saturating((0.15 + abs_high_eff * 0.75).clamp(0.0, 0.999));
+        let hp_damping =
+            NormalizedValue::saturating((0.997 - abs_low_eff * 0.40).clamp(0.0, 0.999));
 
         // Snap (not glide) on the first update after construction / reset.
         let snap = !self.initialized;
@@ -238,17 +318,17 @@ impl SpatialPannerState {
 
             // Pan based on X-axis offset between mirror source and listener.
             let mut pan = if room_length_f > 0.0 {
-                BipolarValue::new((mx - lx) / room_length_f)
+                BipolarValue::saturating((mx - lx) / room_length_f)
             } else {
                 BipolarValue::CENTER
             };
             // Diffusion reduces directional cues.
-            pan = BipolarValue::new(pan.as_f32() * (1.0 - diffusion.as_f32() * 0.6));
+            pan = BipolarValue::saturating(pan.as_f32() * (1.0 - diffusion.as_f32() * 0.6));
 
             // Boost LP damping proportional to air_absorption and tap distance.
             let air_lp_boost = air_absorption.as_f32() * (distance.as_f32() / 20.0).min(1.0) * 0.3;
             let tap_lp =
-                NormalizedValue::new((lp_damping.as_f32() + air_lp_boost).clamp(0.0, 0.999));
+                NormalizedValue::saturating((lp_damping.as_f32() + air_lp_boost).clamp(0.0, 0.999));
 
             let tap = &mut self.taps[i];
             tap.target_delay = SampleOffset::new(delay_clamped);
@@ -259,49 +339,30 @@ impl SpatialPannerState {
             // Filter states are preserved across updates for smooth transitions.
 
             // Keep the smoothing time correct if the sample rate changed.
-            synth_core::OnePoleSmooth::set_time(&mut tap.delay_smooth, SMOOTH_SECONDS, sample_rate);
-            synth_core::OnePoleSmooth::set_time(
-                &mut tap.gain_left_smooth,
-                SMOOTH_SECONDS,
-                sample_rate,
-            );
-            synth_core::OnePoleSmooth::set_time(
-                &mut tap.gain_right_smooth,
-                SMOOTH_SECONDS,
-                sample_rate,
-            );
+            tap.delay_smooth.set_time(smooth_seconds(), sample_rate);
+            tap.gain_left_smooth.set_time(smooth_seconds(), sample_rate);
+            tap.gain_right_smooth
+                .set_time(smooth_seconds(), sample_rate);
 
             // First update after a reset: snap so note-on lands at the right
             // geometry; afterwards the per-sample smoothers glide.
             if snap {
-                synth_core::OnePoleSmooth::set(&mut tap.delay_smooth, tap.target_delay.as_f32());
-                synth_core::OnePoleSmooth::set(&mut tap.gain_left_smooth, tap.target_gain_left);
-                synth_core::OnePoleSmooth::set(&mut tap.gain_right_smooth, tap.target_gain_right);
+                tap.delay_smooth.set(tap.target_delay.as_f32());
+                tap.gain_left_smooth.set(tap.target_gain_left);
+                tap.gain_right_smooth.set(tap.target_gain_right);
             }
         }
         self.initialized = true;
 
         // Keep the smoothing time correct if the sample rate changed.
-        synth_core::OnePoleSmooth::set_time(
-            &mut self.gain_left_smooth,
-            SMOOTH_SECONDS,
-            sample_rate,
-        );
-        synth_core::OnePoleSmooth::set_time(
-            &mut self.gain_right_smooth,
-            SMOOTH_SECONDS,
-            sample_rate,
-        );
-        synth_core::OnePoleSmooth::set_time(
-            &mut self.shadow_left_smooth,
-            SMOOTH_SECONDS,
-            sample_rate,
-        );
-        synth_core::OnePoleSmooth::set_time(
-            &mut self.shadow_right_smooth,
-            SMOOTH_SECONDS,
-            sample_rate,
-        );
+        self.gain_left_smooth
+            .set_time(smooth_seconds(), sample_rate);
+        self.gain_right_smooth
+            .set_time(smooth_seconds(), sample_rate);
+        self.shadow_left_smooth
+            .set_time(smooth_seconds(), sample_rate);
+        self.shadow_right_smooth
+            .set_time(smooth_seconds(), sample_rate);
 
         let dx = sx - lx;
         let dy = sy - ly;
@@ -357,23 +418,14 @@ impl SpatialPannerState {
         let shadow_left = self.shadow_left_smooth.process(self.target_shadow_left);
         let shadow_right = self.shadow_right_smooth.process(self.target_shadow_right);
 
-        let left_raw = synth_core::BufferIndex::read_interpolated_newest(
-            self.direct_write,
-            direct,
-            self.itd_left.as_f32().min(63.0),
-        );
-        let right_raw = synth_core::BufferIndex::read_interpolated_newest(
-            self.direct_write,
-            direct,
-            self.itd_right.as_f32().min(63.0),
-        );
-        let left_filtered =
-            synth_core::FilterState::one_pole(&mut self.shadow_state_left, left_raw, shadow_left);
-        let right_filtered = synth_core::FilterState::one_pole(
-            &mut self.shadow_state_right,
-            right_raw,
-            shadow_right,
-        );
+        let left_raw = self
+            .direct_write
+            .read_interpolated_newest(direct, self.itd_left.as_f32().min(63.0));
+        let right_raw = self
+            .direct_write
+            .read_interpolated_newest(direct, self.itd_right.as_f32().min(63.0));
+        let left_filtered = self.shadow_state_left.one_pole(left_raw, shadow_left);
+        let right_filtered = self.shadow_state_right.one_pole(right_raw, shadow_right);
 
         let mut left = 0.0_f32;
         let mut right = 0.0_f32;
@@ -383,19 +435,12 @@ impl SpatialPannerState {
             let gain_left = tap.gain_left_smooth.process(tap.target_gain_left);
             let gain_right = tap.gain_right_smooth.process(tap.target_gain_right);
 
-            let raw = synth_core::BufferIndex::read_interpolated(
-                self.reflection_write,
-                reflections,
-                delay.clamp(0.0, 16383.0),
-            );
+            let raw = self
+                .reflection_write
+                .read_interpolated(reflections, delay.clamp(0.0, 16383.0));
             // LP removes highs (material HF absorption); HP removes lows (LF absorption).
-            let lp_out =
-                synth_core::FilterState::one_pole(&mut tap.lp_state, raw, tap.lp_coeff.as_f32());
-            let filtered = synth_core::FilterState::one_pole_hp(
-                &mut tap.hp_state,
-                lp_out,
-                tap.hp_coeff.as_f32(),
-            );
+            let lp_out = tap.lp_state.one_pole(raw, tap.lp_coeff.as_f32());
+            let filtered = tap.hp_state.one_pole_hp(lp_out, tap.hp_coeff.as_f32());
             left += gain_left * filtered;
             right += gain_right * filtered;
         }

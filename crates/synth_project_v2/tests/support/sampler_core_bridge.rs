@@ -7,8 +7,8 @@ use synth_engine_v2::{
     },
     profile::HostProfile,
     quantities::{
-        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel,
-        NoteVelocity, PreparedBytes, SampleRate, Seconds,
+        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue,
+        PreparedBytes, SampleRate, Seconds, Velocity,
     },
     sample::{
         KeyRange, LoopRegion, PitchTracking, PlayDirection, PlayMode, PlaybackRegion,
@@ -67,17 +67,15 @@ type Result<T> = std::result::Result<T, BridgeError>;
 /// Exact integer renderer profile; fractional rates are refused, never rounded.
 pub fn preparation_profile(host: HostProfile) -> Result<PcmPreparationProfile> {
     let rate = u32::try_from(
-        host.capabilities()
-            .sample_rate()
-            .frames_per_second()
-            .as_u64(),
+        synth_engine_v2::time::FrameCount::per_second(host.capabilities().sample_rate()).as_u64(),
     )
     .map_err(|_| BridgeError::Unsupported("integer renderer rate"))?;
     if f64::from(rate) != f64::from(host.capabilities().sample_rate().as_f32()) {
         return Err(BridgeError::Unsupported("integer renderer rate"));
     }
     Ok(PcmPreparationProfile::linear_clamped_v1(
-        synth_core::audio::DeviceSampleRate::new(rate),
+        synth_core_v2::DeviceSampleRate::new(rate)
+            .map_err(|_| BridgeError::Unsupported("integer renderer rate"))?,
     )?)
 }
 
@@ -182,9 +180,19 @@ fn region(value: synth_project_v2::sampling::SampleRegion) -> Result<PlaybackReg
 }
 pub fn prepare_tuning(tuning: &TuningDefinition) -> Result<PreparedTuning> {
     let derived = checked(tuning.derive_frequencies(), "authored tuning")?;
-    let frequencies = std::array::from_fn(|raw| {
-        derived.frequency_at(synth_core::MidiNote::new(u8::try_from(raw).unwrap_or(127)))
-    });
+    let mut frequencies = [synth_engine_v2::quantities::Hertz::ZERO; 128];
+    for (raw, slot) in frequencies.iter_mut().enumerate() {
+        let hz = derived
+            .frequency_at(
+                synth_core_v2::MidiNote::new(u8::try_from(raw).unwrap_or(127))
+                    .unwrap_or(synth_core_v2::MidiNote::MAX),
+            )
+            .as_f32();
+        *slot = checked(
+            synth_engine_v2::quantities::Hertz::new(hz),
+            "authored tuning",
+        )?;
+    }
     let prepared_tuning = checked(
         PreparedTuning::from_frequencies(frequencies),
         "prepared tuning",
@@ -355,10 +363,10 @@ impl SamplerResourceBank {
                 "zone fine tuning outside Core domain",
             )?;
             let key =
-                |note: synth_core::MidiNote| checked(KeyIdentity::new(note.as_u8()), "key range");
+                |note: synth_core_v2::MidiNote| checked(MidiNote::new(note.as_u8()), "key range");
             let velocity = |value: synth_project_v2::sampling::SampleVelocity| {
                 checked(
-                    NoteVelocity::new(value.as_unit().as_normalized().as_f32()),
+                    Velocity::new(value.as_unit().as_normalized().as_f32()),
                     "velocity range",
                 )
             };
@@ -376,9 +384,7 @@ impl SamplerResourceBank {
                 )?)
                 .tuned_by(fine)
                 .at_gain(checked(
-                    synth_engine_v2::quantities::GainFactor::new(
-                        settings.gain().as_gain().as_f32(),
-                    ),
+                    synth_engine_v2::quantities::Gain::new(settings.gain().as_gain().as_f32()),
                     "zone gain",
                 )?);
             if let Some(looping) = settings.loop_region() {
@@ -475,14 +481,14 @@ impl SamplerResourceBank {
             storage::push(&mut decoded, sample, "PCM staging")?;
         }
         let play_mode = match node.play_mode {
-            synth_core::params::SamplerPlayMode::OneShot => PlayMode::OneShot,
-            synth_core::params::SamplerPlayMode::Sustain => PlayMode::Sustain,
-            synth_core::params::SamplerPlayMode::Loop => PlayMode::Loop,
+            synth_project_v2::choices::SamplerPlayMode::OneShot => PlayMode::OneShot,
+            synth_project_v2::choices::SamplerPlayMode::Sustain => PlayMode::Sustain,
+            synth_project_v2::choices::SamplerPlayMode::Loop => PlayMode::Loop,
         };
         let direction = match node.direction {
-            synth_core::params::PlayDirection::Forward => PlayDirection::Forward,
-            synth_core::params::PlayDirection::Reverse => PlayDirection::Reverse,
-            synth_core::params::PlayDirection::PingPong => PlayDirection::PingPong,
+            synth_project_v2::choices::PlayDirection::Forward => PlayDirection::Forward,
+            synth_project_v2::choices::PlayDirection::Reverse => PlayDirection::Reverse,
+            synth_project_v2::choices::PlayDirection::PingPong => PlayDirection::PingPong,
         };
         let kind = IrNodeKind::Sampler {
             map: SampleMapRef::new(0),
@@ -494,11 +500,11 @@ impl SamplerResourceBank {
             fine_tune: node_fine,
             level: checked(Amplitude::new(node.level.as_gain().as_f32()), "node level")?,
             velocity_sensitivity: checked(
-                NormalizedLevel::new(node.velocity_sensitivity.as_normalized().as_f32()),
+                NormalizedValue::new(node.velocity_sensitivity.as_normalized().as_f32()),
                 "velocity sensitivity",
             )?,
             start_offset: checked(
-                NormalizedLevel::new(node.start_offset.as_normalized().as_f32()),
+                NormalizedValue::new(node.start_offset.as_normalized().as_f32()),
                 "start offset",
             )?,
             play_mode,
@@ -570,9 +576,9 @@ pub fn lower(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )

@@ -33,14 +33,15 @@ mixed-transfer-rehearsal = ["simulated-ingress"]
 [lints]
 workspace = true
 
-# The Phase 1 work list fixes this dependency surface: `synth_core` for existing
-# domain newtypes and selected DSP kernels. P07-S005 adds the existing off-thread
-# YAMS compiler required by Phase 7. No GUI, MCP, OSC,
-# CPAL, filesystem, or project-loading dependency may appear here — a test in
-# `tests/crate_boundary.rs` reads this manifest and fails if one does.
+# ADR-0104 governs this dependency surface: `synth_core_v2` is the shared V2
+# unit layer, `synth_script_v2` is the V2 YAMS compiler and bytecode VM, and
+# `thiserror` is the repository's mandated error-derive crate. Zero V1 crates
+# and no GUI, MCP, OSC, CPAL, filesystem, or project-loading dependency may
+# appear here — a test in `tests/crate_boundary.rs` reads this manifest and
+# fails if one does.
 [dependencies]
-synth_core = { path = "../synth_core" }
-synth_script = { path = "../synth_script" }
+synth_core_v2 = { path = "../synth_core_v2" }
+synth_script_v2 = { path = "../synth_script_v2" }
 thiserror = { workspace = true }
 
 # Test-only. The Phase 1 work list fixes this crate's `[dependencies]` surface, and

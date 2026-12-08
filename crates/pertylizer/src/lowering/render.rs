@@ -400,7 +400,7 @@ fn channel_strip(
             return None;
         }
     };
-    let pan = match synth_engine_v2::controller::BipolarLevel::new(saved.pan.as_f32()) {
+    let pan = match synth_engine_v2::controller::BipolarValue::new(saved.pan.as_f32()) {
         Ok(pan) => pan,
         Err(error) => {
             diagnostics.push(LoweringDiagnostic::refused(
@@ -723,7 +723,7 @@ fn lower_project_with(
     struct Prepared<'a> {
         saved: &'a InstrumentState,
         strip: ChannelStrip,
-        amp_sensitivity: synth_engine_v2::quantities::NormalizedLevel,
+        amp_sensitivity: synth_engine_v2::quantities::NormalizedValue,
         playing: Option<super::performance::PlayingTracks>,
         modulators: super::modulation::SongModulators,
         sends: Vec<super::graph::ChannelSend>,
@@ -737,7 +737,7 @@ fn lower_project_with(
             instrument: saved.id,
             name: saved.name.clone(),
         };
-        let amp_sensitivity = match synth_engine_v2::quantities::NormalizedLevel::new(
+        let amp_sensitivity = match synth_engine_v2::quantities::NormalizedValue::new(
             saved.velocity_amp_sensitivity.as_f32(),
         ) {
             Ok(level) => level,

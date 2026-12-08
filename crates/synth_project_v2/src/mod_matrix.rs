@@ -6,8 +6,8 @@
 #[path = "snapshot_storage/mod_matrix.rs"]
 mod snapshot_backing;
 
+use crate::choices::{MacroSource, ModMatrixGridSize};
 use serde::{Deserialize, Serialize, de};
-use synth_core::params::{MacroSource, ModMatrixGridSize};
 use thiserror::Error;
 
 use crate::{

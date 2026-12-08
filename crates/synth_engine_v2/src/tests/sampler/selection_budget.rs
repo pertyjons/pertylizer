@@ -20,8 +20,8 @@ fn graph() -> (GraphIr, SelectionRequirements) {
         pitch_tracking: crate::sample::PitchTracking::Follow,
         fine_tune: crate::quantities::Cents::ZERO,
         level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedLevel::FULL,
-        start_offset: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::FULL,
+        start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::Sustain,
         direction: PlayDirection::Forward,
     };
@@ -47,9 +47,9 @@ fn graph() -> (GraphIr, SelectionRequirements) {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )

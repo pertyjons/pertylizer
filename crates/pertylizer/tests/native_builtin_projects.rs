@@ -11,15 +11,6 @@ use std::{
     sync::Arc,
 };
 use synth_project_v2::{
-    conversion::{
-        catalogue::Catalogue,
-        project::{ValidatedProjectConversion, prepare_project_conversion},
-        report::{Omission, ReportAction, ReportDestination},
-        source::{
-            CaptureLimits, JsonPointerBytes, JsonValueCount, SourceCapture, SourceMemberCount,
-            SourceNameBytes, SourcePayloadBytes,
-        },
-    },
     format::{
         DecodedEnvelope, FormatReadLimits, LegacyProjectVersion, SemanticProjectDigest,
         encode_envelope,
@@ -29,8 +20,17 @@ use synth_project_v2::{
     json::CanonicalJsonDepth,
 };
 use synth_sequencer::Song;
+use synth_v1_import::conversion::{
+    catalogue::Catalogue,
+    project::{ValidatedProjectConversion, prepare_project_conversion},
+    report::{Omission, ReportAction, ReportDestination},
+    source::{
+        CaptureLimits, JsonPointerBytes, JsonValueCount, SourceCapture, SourceMemberCount,
+        SourceNameBytes, SourcePayloadBytes,
+    },
+};
 
-#[path = "../../synth_project_v2/tests/support/project_runtime_conversion_limits.rs"]
+#[path = "../../synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
 mod conversion_limits;
 #[path = "support/native_builtin_oracle.rs"]
 mod oracle;
@@ -62,7 +62,7 @@ fn check_source_dispositions(source: &serde_json::Value, converted: &ValidatedPr
         .key_range;
     assert_eq!(
         source["instruments"][0]["key_range"],
-        serde_json::to_value([range.low(), range.high()]).unwrap()
+        serde_json::to_value([range.low().as_u8(), range.high().as_u8()]).unwrap()
     );
     assert!(rows.iter().any(|row| {
         row.path().as_str() == "/instruments/0/key_range"
@@ -207,16 +207,13 @@ fn every_programmatic_patch_converts_as_project_and_round_trips_native_json() {
 
 #[test]
 fn every_builtin_has_direct_standalone_source_and_root_graph_decomposition() {
-    use synth_project_v2::{
-        authoring::AllocationAuthority,
-        conversion::{
-            graph_parts::{GraphConversionOutcome, InstrumentGraphTargets, convert_graph_parts},
-            source::{
-                ConversionSourceKind, JsonPointer, SourceDocument, SourceLimits,
-                StandaloneSourceKind as Kind,
-            },
+    use synth_project_v2::{authoring::AllocationAuthority, identity::AllocationState};
+    use synth_v1_import::conversion::{
+        graph_parts::{GraphConversionOutcome, InstrumentGraphTargets, convert_graph_parts},
+        source::{
+            ConversionSourceKind, JsonPointer, SourceDocument, SourceLimits,
+            StandaloneSourceKind as Kind,
         },
-        identity::AllocationState,
     };
     let catalogue = Catalogue::builtin().unwrap();
     let mut inputs = Vec::new();
@@ -448,6 +445,12 @@ fn converted_programmatic_presets_with_capture(
     Arc<synth_project_v2::format::package::ValidatedPackage>,
 )> {
     use synth_project_v2::{
+        document::{ChannelMix, InstrumentCategory, PerformanceSettings},
+        format::package::{DecodedPackage, ValidatedPackage},
+        standalone::PresetContent,
+        values::LinearGain,
+    };
+    use synth_v1_import::{
         authoring::{
             copy::legacy_modules::{
                 connections::LegacyConnectionCount, effects::LegacyEffectOrderCount,
@@ -462,10 +465,6 @@ fn converted_programmatic_presets_with_capture(
             source::{SourceDocument, SourceLimits, StandaloneSourceKind},
             standalone::*,
         },
-        document::{ChannelMix, InstrumentCategory, PerformanceSettings},
-        format::package::{DecodedPackage, ValidatedPackage},
-        standalone::PresetContent,
-        values::LinearGain,
     };
     fn creation() -> StandalonePresetCreation {
         let performance: PerformanceSettings = serde_json::from_value(serde_json::json!({
@@ -476,7 +475,7 @@ fn converted_programmatic_presets_with_capture(
         })).unwrap();
         let mix: ChannelMix =
             serde_json::from_str(r#"{"volume":1.0,"pan":0.0,"mute":false}"#).unwrap();
-        let unity = LinearGain::try_from(synth_core::Gain::new(1.0)).unwrap();
+        let unity = LinearGain::try_from(synth_core_v2::Gain::UNITY).unwrap();
         StandalonePresetCreation {
             description: String::new(),
             category: InstrumentCategory::Uncategorized,
@@ -579,7 +578,7 @@ fn converted_programmatic_presets_with_capture(
 
 fn check_standalone_dispositions(
     source_value: &serde_json::Value,
-    report: &synth_project_v2::conversion::report::ConversionReport,
+    report: &synth_v1_import::conversion::report::ConversionReport,
     name: &str,
 ) {
     fn leaves(value: &serde_json::Value, path: String, result: &mut Vec<String>) {
@@ -639,6 +638,12 @@ fn converted_programmatic_templates_with_capture(
     Arc<synth_project_v2::format::package::ValidatedPackage>,
 )> {
     use synth_project_v2::{
+        editor::CanvasPosition,
+        format::package::{DecodedPackage, ValidatedPackage},
+        standalone::TemplateOrigin,
+        values::CanvasCoordinate,
+    };
+    use synth_v1_import::{
         authoring::{
             copy::legacy_modules::connections::LegacyConnectionCount,
             saved_metadata::SavedMetadataTagCount, saved_modules::SavedModuleCount,
@@ -650,10 +655,6 @@ fn converted_programmatic_templates_with_capture(
             source::{SourceDocument, SourceLimits, StandaloneSourceKind},
             standalone::*,
         },
-        editor::CanvasPosition,
-        format::package::{DecodedPackage, ValidatedPackage},
-        standalone::TemplateOrigin,
-        values::CanvasCoordinate,
     };
     let templates = builtin_group_templates();
     assert_eq!(templates.len(), 12);

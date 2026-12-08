@@ -7,8 +7,16 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use synth_project_v2::{
+    authoring::AllocationAuthority,
+    format::FormatReadLimits,
+    identity::{AllocationState, ProjectNamespace},
+};
+use synth_sequencer::{
+    ArrangementSection, Duration, ModGraph, ModGraphId, NoteGraph, NoteGraphId, Pattern, PatternId,
+    ReturnBus, ReturnBusId, SectionId, SectionKind, SequencerTrack, Song, Tick, TrackId,
+};
+use synth_v1_import::{
     authoring::{
-        AllocationAuthority,
         copy::legacy_modules::library::instruments::{
             LegacyInstrumentCount,
             mixer::{
@@ -25,12 +33,6 @@ use synth_project_v2::{
         saved_note_pool::LegacyNotePoolGraphCount,
     },
     conversion::{catalogue::Catalogue, graph_parts::*, project::*, source::*},
-    format::FormatReadLimits,
-    identity::{AllocationState, ProjectNamespace},
-};
-use synth_sequencer::{
-    ArrangementSection, Duration, ModGraph, ModGraphId, NoteGraph, NoteGraphId, Pattern, PatternId,
-    ReturnBus, ReturnBusId, SectionId, SectionKind, SequencerTrack, Song, Tick, TrackId,
 };
 
 const INSTRUMENT: &[&str] = &[
@@ -702,8 +704,8 @@ fn instrument_controls_source_control(root: &Value) {
         synth_core::MidiNote::new(legacy.key_range.0),
         synth_core::MidiNote::new(legacy.key_range.1),
     );
-    assert_eq!(v.key_range.low(), range.low);
-    assert_eq!(v.key_range.high(), range.high);
+    assert_eq!(v.key_range.low().as_u8(), range.low.as_u8());
+    assert_eq!(v.key_range.high().as_u8(), range.high.as_u8());
     let requested_transpose = legacy.transpose.as_f32();
     if requested_transpose.is_finite() {
         assert_eq!(
@@ -715,9 +717,15 @@ fn instrument_controls_source_control(root: &Value) {
         let mut engine = synth_engine::Instrument::new(legacy.id, "Source setter control");
         engine.set_transpose(legacy.transpose);
         if requested_transpose.is_finite() {
-            assert_ne!(v.transpose.as_semitones(), engine.transpose());
+            assert_ne!(
+                v.transpose.as_semitones().as_f32(),
+                engine.transpose().as_f32()
+            );
         } else {
-            assert_eq!(v.transpose.as_semitones(), engine.transpose());
+            assert_eq!(
+                v.transpose.as_semitones().as_f32(),
+                engine.transpose().as_f32()
+            );
         }
     }
     let row = &root["instruments"][0];

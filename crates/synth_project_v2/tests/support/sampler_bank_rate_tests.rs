@@ -10,7 +10,7 @@ use synth_project_v2::{
 
 fn host(rate: u32) -> HostProfile {
     HostProfile::harness(
-        SampleRate::new(synth_core::audio::DeviceSampleRate::new(rate).as_f32()).unwrap(),
+        SampleRate::new(synth_core_v2::DeviceSampleRate::new(rate).unwrap().as_f32()).unwrap(),
         synth_engine_v2::time::FrameCount::new(256),
         ChannelLayout::Mono,
     )
@@ -92,7 +92,7 @@ fn cropped(looping: bool) -> (ProjectSnapshot, SamplerDefinition) {
         .unwrap()
     };
     let zones = if looping {
-        node.play_mode = synth_core::params::SamplerPlayMode::Loop;
+        node.play_mode = synth_project_v2::choices::SamplerPlayMode::Loop;
         vec![AuthoredZone::new(
             original.id(),
             original.sample(),
@@ -238,7 +238,7 @@ fn fractional_host_rate_refuses_before_bank_allocation_or_mutation() {
 fn unrepresentable_core_frame_count_refuses_in_borrowed_shape_preflight() {
     use synth_project_v2::assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate};
     let shape = PcmShape::new(
-        SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::new(8_000)).unwrap(),
+        SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::new(8_000).unwrap()).unwrap(),
         SourceChannelCount::try_from(1).unwrap(),
         SourceFrameCount::try_from(u64::from(u32::MAX) + 1).unwrap(),
     );

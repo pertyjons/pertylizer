@@ -39,7 +39,7 @@ impl<T: Copy> OriginalOpenNotes<T> {
         &mut self,
         now: u64,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         tag: T,
     ) -> Opened<T> {
         self.open_at(now, NoteAddress::keyed(slot, key), tag)
@@ -102,7 +102,7 @@ impl<T: Copy> OriginalOpenNotes<T> {
         &mut self,
         now: u64,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Closed<T> {
         self.close_at(now, NoteAddress::keyed(slot, key))
     }
@@ -136,7 +136,7 @@ impl<T: Copy> OriginalOpenNotes<T> {
         &mut self,
         now: u64,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Option<OpenNote<T>> {
         self.find_at(now, NoteAddress::keyed(slot, key))
     }
@@ -156,7 +156,7 @@ impl<T: Copy> OriginalOpenNotes<T> {
     pub(crate) fn taken(
         &self,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> bool {
         self.taken_at(NoteAddress::keyed(slot, key))
     }
@@ -181,7 +181,7 @@ impl<T: Copy> OriginalOpenNotes<T> {
         &mut self,
         now: u64,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         tag: T,
     ) {
         self.record_at(now, NoteAddress::keyed(slot, key), tag);
@@ -215,7 +215,7 @@ impl<T: Copy> OriginalOpenNotes<T> {
         &self,
         victim: &OpenNote<T>,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> StealShape {
         match self.policy {
             crate::ir::StealingPolicy::SameNote { fade } => {

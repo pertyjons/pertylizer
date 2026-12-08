@@ -360,7 +360,7 @@ pub(crate) enum Slot {
         note: crate::plan::NoteSlot,
         /// The key the note-on named, so a `SameNote` steal can find a held note of its key
         /// (ADR-0058).
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// The table's mint counter when this note was minted: its age, for `Oldest`.
         sequence: u64,
     },
@@ -475,7 +475,7 @@ pub(crate) struct LiveNote {
     pub(super) generation: u32,
     pub(super) note: crate::plan::NoteSlot,
     /// The key the note-on named, so a bend can re-resolve the pitch it moves from.
-    pub(super) key: crate::quantities::KeyIdentity,
+    pub(super) key: crate::quantities::MidiNote,
 }
 
 /// Which occurrences are currently sounding, and on which node.

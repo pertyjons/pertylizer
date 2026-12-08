@@ -10,7 +10,7 @@
 mod common;
 
 use common::{OUTPUT, SOURCE, profile};
-use synth_engine_v2::controller::BipolarLevel;
+use synth_engine_v2::controller::BipolarValue;
 use synth_engine_v2::diagnostics::CompileError;
 use synth_engine_v2::ir::{
     BusTag, ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain,
@@ -18,7 +18,7 @@ use synth_engine_v2::ir::{
 };
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::{CompiledPlan, SendSource, SendTap};
-use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Frequency, ParameterValue};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue};
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::report::{ResourceAmount, ResourceField};
 use synth_engine_v2::schedule::CompiledPayload;
@@ -59,7 +59,7 @@ fn constant(value: f32) -> IrNodeKind {
 
 fn sine(hz: f32) -> IrNodeKind {
     IrNodeKind::Sine {
-        frequency: Frequency::new(hz).expect("finite"),
+        frequency: Hertz::new(hz).expect("finite"),
         amplitude: level(0.5),
     }
 }
@@ -67,7 +67,7 @@ fn sine(hz: f32) -> IrNodeKind {
 fn channel(fader: f32, pan: f32, muted: bool) -> IrNodeKind {
     IrNodeKind::Channel {
         fader: level(fader),
-        pan: BipolarLevel::new(pan).expect("in range"),
+        pan: BipolarValue::new(pan).expect("in range"),
         muted,
     }
 }
@@ -75,7 +75,7 @@ fn channel(fader: f32, pan: f32, muted: bool) -> IrNodeKind {
 fn post_fader_send(fader: f32, pan: f32, muted: bool, amount: f32) -> IrNodeKind {
     IrNodeKind::PostFaderSend {
         fader: level(fader),
-        pan: BipolarLevel::new(pan).expect("in range"),
+        pan: BipolarValue::new(pan).expect("in range"),
         muted,
         level: level(amount),
     }
@@ -169,7 +169,13 @@ fn frames(interleaved: &[f32]) -> impl Iterator<Item = (f32, f32)> + '_ {
 /// V1's channel gain per side, as `mix_channel_busses` forms it: the pan coefficient from
 /// V1's own function times the fader.
 fn v1_sides(fader: f32, pan: f32) -> (f32, f32) {
-    let (left, right) = synth_core::Gain::from_pan(synth_core::BipolarValue::new(pan));
+    let (left, right) = {
+        let angle = ((pan) + 1.0) * std::f32::consts::FRAC_PI_4;
+        (
+            synth_engine_v2::quantities::Gain::new(angle.cos()).unwrap(),
+            synth_engine_v2::quantities::Gain::new(angle.sin()).unwrap(),
+        )
+    };
     (left.as_f32() * fader, right.as_f32() * fader)
 }
 

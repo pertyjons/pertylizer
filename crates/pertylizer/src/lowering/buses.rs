@@ -247,7 +247,7 @@ pub(super) fn lower_buses(
                 continue;
             }
         };
-        let pan = match synth_engine_v2::controller::BipolarLevel::new(bus.pan.as_f32()) {
+        let pan = match synth_engine_v2::controller::BipolarValue::new(bus.pan.as_f32()) {
             Ok(pan) => pan,
             Err(error) => {
                 diagnostics.push(LoweringDiagnostic::refused(

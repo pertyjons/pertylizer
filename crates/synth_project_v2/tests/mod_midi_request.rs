@@ -47,7 +47,9 @@ fn every_saved_request_survives_complete_grid_serialization_without_collapsing()
         let effective = ModMidiChannelSelection::ChannelRequest(request).effective();
         assert_eq!(
             effective,
-            MidiChannelSelection::Channel(synth_core::MidiChannel::new(raw.min(15) + 1))
+            MidiChannelSelection::Channel(
+                synth_core_v2::MidiChannel::new(raw.min(15) + 1).unwrap(),
+            )
         );
         assert_eq!(request.as_u8(), raw, "derivation cannot rewrite storage");
     }

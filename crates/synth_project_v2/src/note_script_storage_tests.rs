@@ -1,6 +1,6 @@
 //! Allocation witnesses without adding a dependency to the language crate.
 use super::*;
-use synth_script::{
+use synth_script_v2::{
     PortableLexStorageQuote, PortableScriptStorageError,
     lexer::{Token, TokenKind, lex_bounded_note},
 };
@@ -66,8 +66,8 @@ fn canonical_script_compilation_preserves_typed_resource_refusal_without_a_parti
     ));
 }
 
-fn ast_expr_bytes(expr: &synth_script::ast::Expr) -> usize {
-    use synth_script::ast::Expr;
+fn ast_expr_bytes(expr: &synth_script_v2::ast::Expr) -> usize {
+    use synth_script_v2::ast::Expr;
     let child = |expr: &Expr| size_of::<Expr>() + ast_expr_bytes(expr);
     match expr {
         Expr::Number { .. } | Expr::Error { .. } => 0,
@@ -85,8 +85,8 @@ fn ast_expr_bytes(expr: &synth_script::ast::Expr) -> usize {
         Expr::Index { name, index, .. } => name.capacity() + child(index),
     }
 }
-fn ast_retained(program: &synth_script::ast::Program, diags: &Vec<Diagnostic>) -> usize {
-    use synth_script::ast::*;
+fn ast_retained(program: &synth_script_v2::ast::Program, diags: &Vec<Diagnostic>) -> usize {
+    use synth_script_v2::ast::*;
     let mut bytes = program.bindings.capacity() * size_of::<Binding>()
         + program.arrays.capacity() * size_of::<ArrayDecl>()
         + program.states.capacity() * size_of::<StateDecl>()
@@ -134,10 +134,10 @@ fn actual_portable_parser_construction_reallocation_and_compaction_fit_the_prele
         format!("out.pitch = f({})",vec!["0";512].join(",")),
         format!("arr a = [{}]\nout.pitch = a[0]",vec!["0";512].join(","))]{
         let mut quote=None;
-        let q=allocation_counter::measure(||{quote=Some(synth_script::PortableParserStorageQuote::for_source(&source).unwrap());});
+        let q=allocation_counter::measure(||{quote=Some(synth_script_v2::PortableParserStorageQuote::for_source(&source).unwrap());});
         assert_eq!(q.count_total,0);
         let mut result=None;
-        let info=allocation_counter::measure(||{result=Some(synth_script::parse_note_portable(&source).unwrap());});
+        let info=allocation_counter::measure(||{result=Some(synth_script_v2::parse_note_portable(&source).unwrap());});
         let (program,diags)=result.unwrap();
         assert!(info.bytes_max<=quote.unwrap().construction_backing_bound().as_u64());
         assert_eq!(u64::try_from(info.bytes_current).unwrap(),u64::try_from(ast_retained(&program,&diags)).unwrap());
@@ -146,7 +146,7 @@ fn actual_portable_parser_construction_reallocation_and_compaction_fit_the_prele
     let source = " ".repeat(4097);
     let info = allocation_counter::measure(|| {
         assert!(matches!(
-            synth_script::parse_note_portable(&source),
+            synth_script_v2::parse_note_portable(&source),
             Err(PortableScriptStorageError::SourceLength { .. })
         ));
     });
@@ -155,7 +155,7 @@ fn actual_portable_parser_construction_reallocation_and_compaction_fit_the_prele
 
 #[test]
 fn real_portable_compiler_peak_compaction_and_retention_fit_its_allocation_free_quote() {
-    use synth_script::{PortableCompileStorageQuote, SourceInput};
+    use synth_script_v2::{PortableCompileStorageQuote, SourceInput};
     for source in [
         "".to_owned(), "out.vel = 1".to_owned(),
         "arr a = [0,1,2]\nstate s = 0\nlet v = lag(note_vel,in1)\ns = v\nout.pitch = table_lin(a,v)\nout.vel = s".to_owned(),
@@ -170,7 +170,7 @@ fn real_portable_compiler_peak_compaction_and_retention_fit_its_allocation_free_
         assert_eq!(count.count_total,0);
         let quote=quote.unwrap();
         let mut result = None;
-        let info=allocation_counter::measure(||{result=Some(synth_script::compile_note_portable(&source).unwrap());});
+        let info=allocation_counter::measure(||{result=Some(synth_script_v2::compile_note_portable(&source).unwrap());});
         let (program,diags)=result.unwrap();
         assert!(info.bytes_max<=quote.construction_backing_bound().as_u64(),"{source}");
         let program_bytes=program.as_ref().map_or(0,|p| {

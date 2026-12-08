@@ -2,13 +2,15 @@
 use super::*;
 use std::sync::Arc;
 use synth_project_v2::{
-    authoring::{
-        AllocationAuthority, copy::legacy_modules::connections::LegacyConnectionCount,
-        saved_modules::SavedModuleCount,
-    },
-    conversion::{catalogue::Catalogue, graph_parts::*, source::*},
+    authoring::AllocationAuthority,
     format::FormatReadLimits,
     identity::{AllocationState, GraphId, ProjectNamespace},
+};
+use synth_v1_import::{
+    authoring::{
+        copy::legacy_modules::connections::LegacyConnectionCount, saved_modules::SavedModuleCount,
+    },
+    conversion::{catalogue::Catalogue, graph_parts::*, source::*},
 };
 fn convert(modules: &str, connections: &str) -> GraphParts {
     let source = Arc::new(SourceDocument::decode(Arc::from(format!(r#"{{"file_type":"project","version":"1.1","patch":{{"modules":{modules},"connections":{connections}}}}}"#)),SourceLimits {

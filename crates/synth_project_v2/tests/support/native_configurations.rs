@@ -1,6 +1,6 @@
 //! Shared authored cases, including values outside initial V1 execution subsets.
 use serde_json::{Value, json};
-use synth_core::params::{
+use synth_project_v2::choices::{
     DelayMode, DistortionMode, FilterMode, FilterModel, LfoWaveform, NoiseType, WavetableSelect,
 };
 pub fn cases() -> Vec<(&'static str, Value)> {

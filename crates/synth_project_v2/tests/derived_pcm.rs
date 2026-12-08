@@ -6,7 +6,7 @@ mod renderer;
 #[path = "support/sample_map_fixture.rs"]
 mod sample_map_fixture;
 
-use synth_core::audio::DeviceSampleRate;
+use synth_core_v2::DeviceSampleRate;
 use synth_project_v2::{
     assets::{
         AssetEncoding, CanonicalAsset, CanonicalAssetLease, PcmPreparationError,
@@ -22,12 +22,12 @@ fn region(start: u64, end: u64) -> SampleRegion {
     SampleRegion::new(SampleFrame::new(start), SampleFrame::new(end)).unwrap()
 }
 fn profile(rate: u32) -> PcmPreparationProfile {
-    PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(rate)).unwrap()
+    PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(rate).unwrap()).unwrap()
 }
 fn source(rate: u32, channels: u32, values: &[f32]) -> CanonicalAssetLease {
     CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::new(rate)).unwrap(),
+            SourceSampleRate::try_from(DeviceSampleRate::new(rate).unwrap()).unwrap(),
             SourceChannelCount::try_from(channels).unwrap(),
             SourceFrameCount::try_from(u64::try_from(values.len()).unwrap() / u64::from(channels))
                 .unwrap(),
@@ -155,7 +155,7 @@ fn ordinary_storage_and_work_refusals_allocate_nothing_and_exact_quote_admits() 
 
 #[test]
 fn invalid_rate_region_encoding_and_overflow_refuse() {
-    assert!(PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(0)).is_err());
+    assert!(DeviceSampleRate::new(0).is_err());
     let pcm = source(4, 1, &[0.0]);
     assert!(matches!(
         prepare_derived_pcm(&pcm, region(0, 2), profile(4), limits()),
@@ -172,7 +172,7 @@ fn invalid_rate_region_encoding_and_overflow_refuse() {
         Err(PcmPreparationError::Encoding)
     ));
     let huge = PcmShape::new(
-        SourceSampleRate::try_from(DeviceSampleRate::new(1)).unwrap(),
+        SourceSampleRate::try_from(DeviceSampleRate::new(1).unwrap()).unwrap(),
         SourceChannelCount::try_from(u32::MAX).unwrap(),
         SourceFrameCount::try_from(u64::MAX).unwrap(),
     );

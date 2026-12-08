@@ -20,8 +20,8 @@ use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, ParameterValue, PhaseOffset, SampleRate, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    ParameterValue, PhaseOffset, SampleRate, Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent};
@@ -50,8 +50,8 @@ fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> Prepar
         waveform,
         polarity,
         phase_offset: f64::from(offset),
-        rate: Frequency::ONE,
-        depth: NormalizedLevel::FULL,
+        rate: Hertz::ONE,
+        depth: NormalizedValue::FULL,
     }
 }
 
@@ -225,8 +225,8 @@ fn constant_source(offset: f32) -> IrNodeKind {
     IrNodeKind::Lfo {
         restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
-        rate: Frequency::ZERO,
-        depth: NormalizedLevel::FULL,
+        rate: Hertz::ZERO,
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(offset).expect("in range"),
         polarity: LfoPolarity::Bipolar,
     }
@@ -248,8 +248,8 @@ fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
             IrNodeKind::Lfo {
                 restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
-                rate: Frequency::ZERO,
-                depth: NormalizedLevel::new(0.5).expect("in range"),
+                rate: Hertz::ZERO,
+                depth: NormalizedValue::new(0.5).expect("in range"),
                 phase_offset: PhaseOffset::new(0.25).expect("in range"),
                 polarity: LfoPolarity::Bipolar,
             },
@@ -339,8 +339,8 @@ fn lfo_builder(restart_on_assignment: bool, scope: ExecutionScope) -> crate::ir:
         IrNodeKind::Lfo {
             restart_on_assignment,
             waveform: LfoWaveform::Sine,
-            rate: Frequency::new(2.0).expect("finite"),
-            depth: NormalizedLevel::FULL,
+            rate: Hertz::new(2.0).expect("finite"),
+            depth: NormalizedValue::FULL,
             phase_offset: PhaseOffset::ZERO,
             polarity: LfoPolarity::Bipolar,
         },
@@ -362,7 +362,7 @@ fn voice_with_policy(builder: crate::ir::GraphIrBuilder, stealing: StealingPolic
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.25).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -372,9 +372,9 @@ fn voice_with_policy(builder: crate::ir::GraphIrBuilder, stealing: StealingPolic
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.002).expect("finite"),
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.004).expect("finite"),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -450,8 +450,8 @@ fn note_on(plan: &CompiledPlan, key: u8, at: u64) -> PlanEvent {
         PlanPosition::new(at),
         CompiledPayload::NoteOn {
             slot: plan.resolve_note(ENVELOPE).expect("playable"),
-            key: KeyIdentity::new(key).expect("a keyboard position"),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(key).expect("a keyboard position"),
+            velocity: Velocity::FULL,
         },
     )
 }
@@ -461,7 +461,7 @@ fn note_off(plan: &CompiledPlan, key: u8, at: u64) -> PlanEvent {
         PlanPosition::new(at),
         CompiledPayload::NoteOff {
             slot: plan.resolve_note(ENVELOPE).expect("playable"),
-            key: KeyIdentity::new(key).expect("a keyboard position"),
+            key: MidiNote::new(key).expect("a keyboard position"),
         },
     )
 }
@@ -581,8 +581,8 @@ fn assignment_reaches_an_ordinary_clock_in_the_main_schedule() {
     let clock = IrNodeKind::Lfo {
         restart_on_assignment: true,
         waveform: LfoWaveform::Sine,
-        rate: Frequency::new(2.0).unwrap(),
-        depth: NormalizedLevel::FULL,
+        rate: Hertz::new(2.0).unwrap(),
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::ZERO,
         polarity: LfoPolarity::Bipolar,
     };
@@ -811,9 +811,9 @@ fn an_audio_script_resets_at_the_taken_voices_exact_sample() {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -869,9 +869,9 @@ fn an_audio_script_resets_at_the_taken_voices_exact_sample() {
             })
             .collect::<Vec<_>>()
     };
-    let code = synth_script::compile::compile(
+    let code = synth_script_v2::compile::compile(
         "out = accum(0.125)",
-        &synth_script::compile::CompileOptions::default(),
+        &synth_script_v2::compile::CompileOptions::default(),
     )
     .0
     .expect("oracle program")
@@ -880,12 +880,12 @@ fn an_audio_script_resets_at_the_taken_voices_exact_sample() {
         let states = states(events);
         assert_eq!(states.len(), 2);
         for ((actual, seed), count) in states.into_iter().zip(evaluations) {
-            let mut expected = synth_core::script::RegisterFile::new(0, seed.as_u64());
+            let mut expected = synth_script_v2::RegisterFile::new(0, seed.as_u64());
             for _ in 0..count {
                 let _ = code.eval(
                     &[],
                     &mut expected,
-                    &synth_core::script::EvalContext::audio(RATE),
+                    &synth_script_v2::EvalContext::audio(RATE),
                 );
             }
             assert_eq!(

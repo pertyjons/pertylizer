@@ -506,12 +506,12 @@ mod random_profile_tests {
             ]
         );
         assert_eq!(draw.vm_seed().get(), 0xd8353e15afb7dd90);
-        let (program, _) = synth_script::compile_note_portable("out.vel = rand(0, 1)").unwrap();
+        let (program, _) = synth_script_v2::compile_note_portable("out.vel = rand(0, 1)").unwrap();
         let actual = program
             .unwrap()
             .eval_note(
                 &[],
-                &mut synth_core::script::RegisterFile::new(0, draw.vm_seed().get()),
+                &mut synth_script_v2::RegisterFile::new(0, draw.vm_seed().get()),
             )
             .unwrap();
         assert_eq!(actual.vel.unwrap().to_bits(), 0x3d5e4b60);

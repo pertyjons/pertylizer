@@ -543,7 +543,7 @@ impl PreparedDocumentSnapshot {
     pub(super) fn encoded_length(&self) -> usize {
         self.content.encoded.len()
     }
-    pub(super) fn assets(&self) -> &CanonicalAssets {
+    pub fn assets(&self) -> &CanonicalAssets {
         &self.content.assets
     }
     pub fn candidate(&self) -> &ProjectDocument {
@@ -673,7 +673,7 @@ impl InitialDocument {
     pub(super) fn document(&self) -> &ProjectDocument {
         &self.content.document
     }
-    pub(super) fn assets(&self) -> &CanonicalAssets {
+    pub fn assets(&self) -> &CanonicalAssets {
         &self.content.assets
     }
     pub(super) fn encoded_length(&self) -> usize {
@@ -698,7 +698,7 @@ mod tests {
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: pattern.id,
                 note: pattern.note_order[0],
-                pitch: synth_core::MidiNote::from(62),
+                pitch: synth_core_v2::MidiNote::new(62).unwrap(),
             })
         };
         let mut draft = core.begin_gesture(initial.revision().expected()).unwrap();
@@ -720,7 +720,7 @@ mod tests {
                 AtomicEdit::single(ProjectOperation::SetNotePitch {
                     pattern: pattern.id,
                     note: pattern.note_order[0],
-                    pitch: synth_core::MidiNote::from(63),
+                    pitch: synth_core_v2::MidiNote::new(63).unwrap(),
                 }),
             )
             .unwrap();

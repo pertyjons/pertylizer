@@ -13,8 +13,8 @@ use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, SampleRate, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    SampleRate, Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent};
@@ -196,7 +196,7 @@ fn voice(monitored: bool) -> GraphIr {
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Voice,
@@ -206,9 +206,9 @@ fn voice(monitored: bool) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -271,8 +271,8 @@ fn events(plan: &CompiledPlan) -> Vec<PlanEvent> {
         PlanPosition::ZERO,
         CompiledPayload::NoteOn {
             slot: note,
-            key: KeyIdentity::new(69).expect("A4"),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(69).expect("A4"),
+            velocity: Velocity::FULL,
         },
     )]
 }

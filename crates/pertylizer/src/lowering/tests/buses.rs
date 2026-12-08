@@ -200,15 +200,15 @@ fn the_bus_graph_is_lowered_in_v1s_shape_and_scopes() {
     let bus = BusSlot::of(ReturnBusId::new(0)).expect("fits");
     let stages = InstrumentStages {
         rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
-        velocity: Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
+        velocity: Some(synth_engine_v2::quantities::NormalizedValue::FULL),
         track: Some(super::super::graph::TrackStage {
             level: synth_engine_v2::quantities::Amplitude::UNITY,
-            pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+            pan: synth_engine_v2::controller::BipolarValue::ZERO,
             muted: false,
         }),
         channel: Some(super::super::graph::ChannelStrip {
             fader: synth_engine_v2::quantities::Amplitude::new(0.7).expect("finite"),
-            pan: synth_engine_v2::controller::BipolarLevel::new(0.2).expect("in range"),
+            pan: synth_engine_v2::controller::BipolarValue::new(0.2).expect("in range"),
             muted: false,
         }),
         soft_clip: true,

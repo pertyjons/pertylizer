@@ -39,9 +39,7 @@ use synth_engine_v2::ir::{
 use synth_engine_v2::plan::ParameterSlot;
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::publish::{ProducerClass, PublicationArbiter, WindowRow};
-use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, Frequency, ParameterValue, SampleRate,
-};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue, SampleRate};
 use synth_engine_v2::render::{EventEnvelope, EventPayload, TimedEvent};
 use synth_engine_v2::time::{FrameCount, QUANTUM_FRAMES, SampleTime, StreamEpoch, TimeSource};
 
@@ -66,7 +64,7 @@ fn parameter_slot(host: HostProfile) -> ParameterSlot {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,

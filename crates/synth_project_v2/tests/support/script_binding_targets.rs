@@ -1,7 +1,7 @@
 //! Binding reference qualification against actual validated Project documents.
 
 use super::*;
-use synth_core::params::ModMatrixGridSize;
+use synth_project_v2::choices::ModMatrixGridSize;
 use synth_project_v2::{
     mod_matrix::{
         ControlScriptNode, ModMatrixDefinition, ModMatrixPosition, ModMatrixSlot,

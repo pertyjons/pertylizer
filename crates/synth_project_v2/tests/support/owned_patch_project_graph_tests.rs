@@ -265,7 +265,7 @@ fn differing_rate_material_upper_bound_refuses_before_any_allocation() {
     let selected = requests(&snapshot);
     let mut limits = limits();
     limits.pcm_profile = synth_project_v2::assets::PcmPreparationProfile::linear_clamped_v1(
-        synth_core::audio::DeviceSampleRate::DVD_QUALITY,
+        synth_core_v2::DeviceSampleRate::DVD_QUALITY,
     )
     .unwrap();
     let input = ProjectBindings::prepare(&snapshot, &selected, &limits).unwrap();
@@ -776,7 +776,7 @@ fn managed_whole_project_prices_before_ownership_and_enters_the_public_core_comp
     for rate in [44_100, 48_000, 96_000] {
         let target = HostProfile::harness(
             synth_engine_v2::quantities::SampleRate::new(
-                synth_core::audio::DeviceSampleRate::new(rate).as_f32(),
+                synth_core_v2::DeviceSampleRate::new(rate).unwrap().as_f32(),
             )
             .unwrap(),
             synth_engine_v2::time::FrameCount::new(256),

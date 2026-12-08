@@ -1,6 +1,6 @@
 //! Deliberately empty resource export for the actual resource-free builtin corpus.
 use super::*;
-use synth_project_v2::{
+use synth_v1_import::{
     authoring::legacy_sample_assets::{
         LegacyMetadataEntryCount, LegacyPcmBytes, LegacyWaveBytes, LegacyWaveLimits,
     },

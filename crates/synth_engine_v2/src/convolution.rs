@@ -1,7 +1,9 @@
 //! Stereo overlap-save convolution. Each channel reserves its spectra and delay
 //! history at admission. Impulse responses are generated before rendering.
-use crate::{inserts::ConvolverSettings, spectral::Direction};
-use synth_core::{FftSizeOption, ImpulseResponse, SampleRate};
+use crate::dsp::NoiseState;
+use crate::inserts::{ConvolverSettings, FftSizeOption, ImpulseResponse};
+use crate::quantities::SampleRate;
+use crate::spectral::Direction;
 
 const HALF: usize = 512;
 const FFT: usize = 2 * HALF;
@@ -109,7 +111,7 @@ pub(crate) fn initialize(
         .chunks_exact_mut(layout.partitions * PLANE_PAIR)
         .enumerate()
     {
-        let mut random = synth_core::NoiseState::DEFAULT;
+        let mut random = NoiseState::DEFAULT;
         for (partition, spectrum) in bank.as_chunks_mut::<PLANE_PAIR>().0.iter_mut().enumerate() {
             ch.re.fill(0.0);
             ch.im.fill(0.0);
@@ -303,7 +305,8 @@ pub(crate) fn process(
                 ch.wet[state.pos]
             };
             state.low[side] += brightness * (wet - state.low[side]);
-            frame[side] = settings.mix.blend(frame[side], state.low[side]);
+            let mix = settings.mix.as_f32();
+            frame[side] = frame[side] * (1.0 - mix) + state.low[side] * mix;
         }
     }
 }

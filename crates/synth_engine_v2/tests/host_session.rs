@@ -307,7 +307,7 @@ fn legacy_stop_cannot_bypass_the_ordered_lane() {
 #[test]
 fn resume_cuts_crossing_notes_and_keeps_later_note_edges_partition_invariant() {
     use synth_engine_v2::ir::{ExecutionScope, GraphIr, NodeId, PortId, SignalDomain};
-    use synth_engine_v2::quantities::{NormalizedLevel, Seconds};
+    use synth_engine_v2::quantities::{NormalizedValue, Seconds};
     use synth_engine_v2::schedule::{CompiledPayload, PlanEvent};
     const SOURCE: NodeId = NodeId::new(1);
     const OUTPUT: NodeId = NodeId::new(2);
@@ -326,9 +326,9 @@ fn resume_cuts_crossing_notes_and_keeps_later_note_edges_partition_invariant() {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )

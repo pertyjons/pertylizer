@@ -51,7 +51,7 @@ pub(super) fn setup() -> (SessionControl, SessionAudio) {
 }
 pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
     use crate::ir::{NoteProducerDeclaration, PlanDeclarations};
-    use crate::quantities::{HeldNoteCount, KeyIdentity, NormalizedLevel, NoteVelocity, Seconds};
+    use crate::quantities::{HeldNoteCount, MidiNote, NormalizedValue, Seconds, Velocity};
     use crate::schedule::{CompiledPayload, PlanEvent};
     let graph = GraphIr::builder()
         .node(
@@ -66,9 +66,9 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).unwrap(),
                 decay: Seconds::new(0.0).unwrap(),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).unwrap(),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -103,7 +103,7 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
         .into_plan()
         .unwrap();
     let slot = plan.resolve_note(NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let events = [(0, true), (128, false), (192, true), (256, false)].map(|(position, on)| {
         PlanEvent::new(
             PlanPosition::new(position),
@@ -111,7 +111,7 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
                 CompiledPayload::NoteOn {
                     slot,
                     key,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 }
             } else {
                 CompiledPayload::NoteOff { slot, key }

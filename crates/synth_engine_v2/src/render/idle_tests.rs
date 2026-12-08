@@ -2,7 +2,7 @@ use super::*;
 use crate::compile::{RenderConfig, compile};
 use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use crate::profile::HostProfile;
-use crate::quantities::{Amplitude, Frequency, SampleRate};
+use crate::quantities::{Amplitude, Hertz, SampleRate};
 use crate::stream::StreamControl;
 use crate::time::PlanPosition;
 
@@ -11,7 +11,7 @@ fn renderer(layout: ChannelLayout) -> PreparedRenderer {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::new(0.5).unwrap(),
             },
             ExecutionScope::Global,

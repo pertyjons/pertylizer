@@ -17,7 +17,7 @@ use super::{
     SimulatedNoteRecorder,
 };
 use crate::host::ConnectionGeneration;
-use crate::quantities::{KeyIdentity, NoteVelocity, PreparedBytes, ProjectionTickCount};
+use crate::quantities::{MidiNote, PreparedBytes, ProjectionTickCount, Velocity};
 use crate::recording::projection::{
     AllocationBudget, FrameProjectionError, ProjectionTable, TickProjection,
 };
@@ -44,9 +44,9 @@ pub enum ProjectedEnding {
 #[must_use]
 pub struct ProjectedNote {
     occurrence: PerformedOccurrenceId,
-    channel: synth_core::MidiChannel,
-    key: KeyIdentity,
-    velocity: NoteVelocity,
+    channel: crate::quantities::MidiChannel,
+    key: MidiNote,
+    velocity: Velocity,
     onset: TickProjection,
     release: TickProjection,
     start: MusicalTick,
@@ -57,13 +57,13 @@ impl ProjectedNote {
     pub const fn occurrence(self) -> PerformedOccurrenceId {
         self.occurrence
     }
-    pub const fn channel(self) -> synth_core::MidiChannel {
+    pub const fn channel(self) -> crate::quantities::MidiChannel {
         self.channel
     }
-    pub const fn key(self) -> KeyIdentity {
+    pub const fn key(self) -> MidiNote {
         self.key
     }
-    pub const fn velocity(self) -> NoteVelocity {
+    pub const fn velocity(self) -> Velocity {
         self.velocity
     }
     pub const fn onset(self) -> TickProjection {

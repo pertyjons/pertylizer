@@ -25,7 +25,7 @@ use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::publish::PublicationArbiter;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedLevel, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedValue, Seconds,
 };
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::schedule::{
@@ -70,9 +70,9 @@ fn two_voices_declaring(declarations: PlanDeclarations) -> GraphIr {
     let envelope = |release: Seconds| IrNodeKind::Envelope {
         attack: Seconds::new(0.0).expect("not negative"),
         decay: Seconds::new(0.0).expect("not negative"),
-        sustain: NormalizedLevel::FULL,
+        sustain: NormalizedValue::FULL,
         release,
-        velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
     };
     GraphIr::builder()
         .node(

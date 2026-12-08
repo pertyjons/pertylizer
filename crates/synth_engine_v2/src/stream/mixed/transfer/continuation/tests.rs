@@ -8,8 +8,8 @@ use crate::{
     },
     profile::HostProfile,
     quantities::{
-        Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, Frequency, HeldNoteCount,
-        KeyIdentity, NormalizedLevel, NoteVelocity, SampleRate, Seconds,
+        Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, HeldNoteCount, Hertz,
+        MidiNote, NormalizedValue, SampleRate, Seconds, Velocity,
     },
     render_allocation::count_allocs,
     schedule::{AdmittedCompiledStream, CompiledPayload, PlanEvent},
@@ -98,7 +98,7 @@ fn targets_built(
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(shape.frequency).unwrap(),
+                frequency: Hertz::new(shape.frequency).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             voice,
@@ -108,9 +108,9 @@ fn targets_built(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         )
@@ -121,8 +121,8 @@ fn targets_built(
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.3).unwrap(),
-                mix: NormalizedLevel::new(0.5).unwrap(),
-                tone: NormalizedLevel::FULL,
+                mix: NormalizedValue::new(0.5).unwrap(),
+                tone: NormalizedValue::FULL,
             },
             if internal_producers.is_empty() {
                 voice
@@ -208,8 +208,8 @@ fn targets_built(
                     time_left: DelayTime::new(0.003).unwrap(),
                     time_right: DelayTime::new(0.004).unwrap(),
                     feedback: DelayFeedback::new(0.5).unwrap(),
-                    mix: NormalizedLevel::new(0.5).unwrap(),
-                    tone: NormalizedLevel::FULL,
+                    mix: NormalizedValue::new(0.5).unwrap(),
+                    tone: NormalizedValue::FULL,
                 },
                 global,
             )
@@ -245,9 +245,9 @@ fn targets_built(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             global,
         );
@@ -271,30 +271,30 @@ fn targets_built(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(60).unwrap(),
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::new(60).unwrap(),
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
             PlanPosition::new(if producer_load { 1 } else { 8192 }),
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(64).unwrap(),
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::new(64).unwrap(),
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
             PlanPosition::new(if producer_load { 128 } else { 16384 }),
             CompiledPayload::NoteOff {
                 slot,
-                key: KeyIdentity::new(60).unwrap(),
+                key: MidiNote::new(60).unwrap(),
             },
         ),
         PlanEvent::new(
             PlanPosition::new(if producer_load { 129 } else { 16448 }),
             CompiledPayload::NoteOff {
                 slot,
-                key: KeyIdentity::new(64).unwrap(),
+                key: MidiNote::new(64).unwrap(),
             },
         ),
     ];
@@ -1041,25 +1041,25 @@ fn exact_successor_refuses_unproved_continuation_and_returns_its_original_source
             PlanPosition::ZERO,
             ExactCompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(60).unwrap(),
+                key: MidiNote::new(60).unwrap(),
                 note: a,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         ExactPlanEvent::new(
             PlanPosition::new(8192),
             ExactCompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(64).unwrap(),
+                key: MidiNote::new(64).unwrap(),
                 note: b,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         ExactPlanEvent::new(
             PlanPosition::new(16384),
             ExactCompiledPayload::NoteOff {
                 slot,
-                key: KeyIdentity::new(60).unwrap(),
+                key: MidiNote::new(60).unwrap(),
                 note: a,
             },
         ),
@@ -1067,7 +1067,7 @@ fn exact_successor_refuses_unproved_continuation_and_returns_its_original_source
             PlanPosition::new(16448),
             ExactCompiledPayload::NoteOff {
                 slot,
-                key: KeyIdentity::new(64).unwrap(),
+                key: MidiNote::new(64).unwrap(),
                 note: b,
             },
         ),

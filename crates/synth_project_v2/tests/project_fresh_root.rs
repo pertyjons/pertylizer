@@ -1,8 +1,8 @@
 //! Production conversion root: actual 12-TET, unpublished central allocation.
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_project_v2::{
     assets::CanonicalAssets,
-    conversion::project::prepare_fresh_project_root,
+    authoring::save::prepare_fresh_project_root,
     identity::{PersistentId, ProjectNamespace, TrackId},
 };
 
@@ -39,7 +39,7 @@ fn fresh_root_has_twelve_degrees_and_correct_pitch_across_every_midi_key() {
     assert_eq!(tuning.reference_key(), MidiNote::A4);
     assert_eq!(tuning.reference_frequency().as_hertz().as_f32(), 440.0);
     for key in 0_u8..128 {
-        let note = MidiNote::new(key);
+        let note = MidiNote::new(key).unwrap();
         assert_eq!(
             tuning.mapping().degree_at(note).as_i32(),
             i32::from(key) - 69
@@ -88,88 +88,4 @@ fn root_allocations_are_unique_and_the_original_uncommitted_batch_continues() {
     );
     root.allocation.commit(&mut root.authority).unwrap();
     assert_eq!(root.authority.snapshot(), &native.data().allocation);
-}
-
-#[test]
-fn source_owner_reservation_continues_the_root_batch_without_reusing_root_ids() {
-    use std::sync::Arc;
-    use synth_project_v2::{
-        authoring::{
-            copy::legacy_modules::library::instruments::{
-                LegacyInstrumentCount,
-                mixer::{
-                    LegacyReturnCount, LegacyTrackCount,
-                    song::{LegacySectionCount, timeline::LegacyPatternCount},
-                },
-            },
-            saved_mod_pool::LegacyModGraphCount,
-            saved_note_pool::LegacyNotePoolGraphCount,
-        },
-        conversion::{project::*, source::*},
-        format::FormatReadLimits,
-        json::CanonicalJsonDepth,
-    };
-    let mut root = prepare_fresh_project_root(ProjectNamespace::from_bytes([73; 16])).unwrap();
-    let original_floor = root.candidate.allocation.high_water();
-    let capture = Arc::new(SourceCapture::plain(br#"{"file_type":"project","version":"1.1","instruments":[{"id":0}],"song":{"tracks":[],"patterns":[]}}"#, CaptureLimits {
-        members: SourceMemberCount::new(1), names: SourceNameBytes::new(100), payload: SourcePayloadBytes::new(10_000),
-        values: JsonValueCount::new(1000), pointers: JsonPointerBytes::new(10_000), depth: CanonicalJsonDepth::MAX, primary: FormatReadLimits::DEFAULT,
-    }).unwrap());
-    let census = ProjectOwnerCensus::capture(
-        capture.primary().clone(),
-        ProjectCensusLimits {
-            instruments: LegacyInstrumentCount::new(1),
-            tracks: LegacyTrackCount::new(0),
-            patterns: LegacyPatternCount::new(0),
-            returns: LegacyReturnCount::new(0),
-            sections: LegacySectionCount::new(0),
-            note_graphs: LegacyNotePoolGraphCount::new(0),
-            mod_graphs: LegacyModGraphCount::new(0),
-            total: ProjectOwnerCount::new(1),
-        },
-    )
-    .unwrap();
-    let (owners, batch) = reserve_project_owners(census, root.allocation, &root.authority)
-        .unwrap()
-        .into_parts();
-    let key = ProjectOwnerKey::Instrument(synth_core::InstrumentId::new(0));
-    let ReservedOwnerResolution::Reserved(ReservedProjectOwner::Instrument(owner)) = owners
-        .resolve(capture.primary(), &batch, &root.authority, key)
-        .unwrap()
-    else {
-        panic!("reserved instrument")
-    };
-    for id in [
-        owner.instrument().ordinal(),
-        owner.patch().ordinal(),
-        owner.channel().ordinal(),
-        owner.graphs().voice().ordinal(),
-        owner.graphs().effects().ordinal(),
-    ] {
-        assert!(id.as_u64() > original_floor.as_u64());
-    }
-    assert!(
-        owners
-            .resolve(
-                capture.primary(),
-                &root.authority.begin(),
-                &root.authority,
-                key
-            )
-            .is_err()
-    );
-    root.candidate.allocation = batch.candidate_snapshot(&root.authority).unwrap();
-    assert_eq!(
-        root.candidate.allocation.high_water().as_u64(),
-        original_floor.as_u64() + 5
-    );
-    assert_eq!(root.authority.snapshot().high_water().as_u64(), 0);
-    let native = root
-        .candidate
-        .validate(&CanonicalAssets::default())
-        .unwrap();
-    assert_eq!(
-        native.data().allocation.namespace(),
-        root.authority.snapshot().namespace()
-    );
 }

@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::quantities::Cents;
+use crate::quantities::MidiChannel;
 use ringbuf::traits::Producer;
-use synth_core::MidiChannel;
 
 #[allow(
     dead_code,
@@ -319,8 +319,8 @@ fn a_late_bend_returns_a_terminal_result_and_releases_its_stage_place() {
             MixedIngressOriginId(1),
             scope,
             SampleTime::new(200),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -378,8 +378,8 @@ fn same_source_bends_keep_channel_and_command_order() {
                 MixedIngressOriginId(origin),
                 scope,
                 SampleTime::new(at),
-                crate::quantities::KeyIdentity::new(key).unwrap(),
-                crate::quantities::NoteVelocity::FULL,
+                crate::quantities::MidiNote::new(key).unwrap(),
+                crate::quantities::Velocity::FULL,
             )
             .unwrap()
     })
@@ -652,8 +652,8 @@ fn actual_source_head_keeps_its_stamp_and_raw_original_through_stage_refusal() {
             MixedIngressOriginId(190),
             BendBridge::scope(Source::First),
             SampleTime::new(190),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -806,8 +806,8 @@ fn actual_source_bends_keep_stage_places_and_order_when_the_command_ring_is_full
             MixedIngressOriginId(100),
             scope,
             SampleTime::new(100),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -818,7 +818,10 @@ fn actual_source_bends_keep_stage_places_and_order_when_the_command_ring_is_full
     let mut pressed = 0;
     while control.ingress_room() > 1 {
         let id = u64::try_from(1000 + pressed).unwrap();
-        let peer_scope = MixedLiveScope::new(MixedLiveSource::new(id), MidiChannel::new(1));
+        let peer_scope = MixedLiveScope::new(
+            MixedLiveSource::new(id),
+            MidiChannel::new(1).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(
@@ -1123,8 +1126,8 @@ fn actual_source_bends_retry_a_full_command_ring_into_callback_order() {
             MixedIngressOriginId(1),
             scope,
             SampleTime::new(100),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -1137,7 +1140,10 @@ fn actual_source_bends_retry_a_full_command_ring_into_callback_order() {
     let mut pressed = 0;
     while control.ingress_room() > 1 {
         let id = u64::try_from(1000 + pressed).unwrap();
-        let peer = MixedLiveScope::new(MixedLiveSource::new(id), MidiChannel::new(1));
+        let peer = MixedLiveScope::new(
+            MixedLiveSource::new(id),
+            MidiChannel::new(1).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(MixedIngressOriginId(id), peer, SampleTime::new(90), true)
@@ -1263,8 +1269,8 @@ fn actual_source_bends_retry_a_full_command_ring_into_callback_order() {
             MixedIngressOriginId(1),
             scope,
             SampleTime::new(100),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     reference.service_test_ingress_queue();
@@ -1382,8 +1388,8 @@ fn raw_full_preserves_the_next_bend_without_minting_or_faulting() {
             MixedIngressOriginId(90),
             BendBridge::scope(Source::First),
             SampleTime::new(90),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -1506,8 +1512,8 @@ fn raw_and_stage_keep_exact_bend_heads_until_credits_return() {
                 MixedIngressOriginId(u64::from(key)),
                 first_scope,
                 SampleTime::new(100),
-                crate::quantities::KeyIdentity::new(key).unwrap(),
-                crate::quantities::NoteVelocity::FULL,
+                crate::quantities::MidiNote::new(key).unwrap(),
+                crate::quantities::Velocity::FULL,
             )
             .unwrap();
     }
@@ -1629,8 +1635,8 @@ fn a_full_command_ring_keeps_the_selected_bend_ahead_of_its_peer() {
             MixedIngressOriginId(60),
             first_scope,
             SampleTime::new(100),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -1652,7 +1658,7 @@ fn a_full_command_ring_keeps_the_selected_bend_ahead_of_its_peer() {
     while control.ingress_room() > 1 {
         let scope = MixedLiveScope::new(
             MixedLiveSource::new(u64::try_from(1000 + pressed).unwrap()),
-            MidiChannel::new(1),
+            MidiChannel::new(1).expect("valid channel"),
         );
         assert!(matches!(
             control
@@ -1762,8 +1768,8 @@ fn bent_onset_keeps_its_raw_and_stage_custody_at_the_minimum_bend_budget() {
             MixedIngressOriginId(60),
             scope,
             SampleTime::new(100),
-            crate::quantities::KeyIdentity::new(60).unwrap(),
-            crate::quantities::NoteVelocity::FULL,
+            crate::quantities::MidiNote::new(60).unwrap(),
+            crate::quantities::Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -3572,7 +3578,10 @@ fn six_channels_keep_bend_scope_places_with_a_five_place_command_ring() {
     assert_eq!(issued.len(), 7);
     assert_eq!(control.bend_scopes.iter().flatten().count(), 5);
     for channel in 1..=6 {
-        let scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(channel));
+        let scope = MixedLiveScope::new(
+            MixedLiveSource::new(1),
+            MidiChannel::new(channel).expect("valid channel"),
+        );
         assert_eq!(
             audio.occurrences.bend_of(scope),
             if channel == 1 {
@@ -3838,7 +3847,10 @@ fn quiescent_pedal_down_full_splits_and_redeems_its_staged_lift() {
     assert_eq!(control.pedal_ledger.reserved(), reserved);
     assert_eq!(control.pedal_ledger.redundant(), redundant);
     assert_eq!(control.ingress_room(), room);
-    let split_scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(3));
+    let split_scope = MixedLiveScope::new(
+        MixedLiveSource::new(1),
+        MidiChannel::new(3).expect("valid channel"),
+    );
     assert!(!control.pedal_ledger.is_down(split_scope));
     assert!(!audio.occurrences.pedals_down().contains(&split_scope));
     assert_eq!(bridge.stage.pressure(Source::First), (0, 2));
@@ -3883,7 +3895,10 @@ fn in_flight_pedal_full_retains_selected_head_until_quiescent_split() {
         )
         .unwrap();
     for channel in 10..13 {
-        let scope = MixedLiveScope::new(MixedLiveSource::new(2), MidiChannel::new(channel));
+        let scope = MixedLiveScope::new(
+            MixedLiveSource::new(2),
+            MidiChannel::new(channel).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(
@@ -3901,7 +3916,10 @@ fn in_flight_pedal_full_retains_selected_head_until_quiescent_split() {
             MixedIngressOutcome::PedalDown(Ok(_))
         ));
     }
-    let fourth = MixedLiveScope::new(MixedLiveSource::new(2), MidiChannel::new(13));
+    let fourth = MixedLiveScope::new(
+        MixedLiveSource::new(2),
+        MidiChannel::new(13).expect("valid channel"),
+    );
     assert!(matches!(
         control
             .submit_pedal(MixedIngressOriginId(13), fourth, SampleTime::new(95), true)
@@ -3968,7 +3986,10 @@ fn split_pedal_latches_fill_only_the_prepared_stage_bound() {
         )
         .unwrap();
     for channel in 10..14 {
-        let scope = MixedLiveScope::new(MixedLiveSource::new(3), MidiChannel::new(channel));
+        let scope = MixedLiveScope::new(
+            MixedLiveSource::new(3),
+            MidiChannel::new(channel).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(
@@ -4039,7 +4060,10 @@ fn split_pedal_latch_redeems_a_later_lift_then_allows_a_new_scope() {
         )
         .unwrap();
     for channel in 10..14 {
-        let scope = MixedLiveScope::new(MixedLiveSource::new(3), MidiChannel::new(channel));
+        let scope = MixedLiveScope::new(
+            MixedLiveSource::new(3),
+            MidiChannel::new(channel).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(
@@ -4109,10 +4133,16 @@ fn split_pedal_latch_redeems_a_later_lift_then_allows_a_new_scope() {
     assert_eq!(bridge.stage.pressure(Source::First), (0, 0));
     assert_eq!(control.ingress_room(), 1);
     assert_eq!(control.last_ingress_id, last_id);
-    let split_scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(3));
+    let split_scope = MixedLiveScope::new(
+        MixedLiveSource::new(1),
+        MidiChannel::new(3).expect("valid channel"),
+    );
     assert!(!control.pedal_ledger.is_down(split_scope));
     assert!(!audio.occurrences.pedals_down().contains(&split_scope));
-    let prior = MixedLiveScope::new(MixedLiveSource::new(3), MidiChannel::new(10));
+    let prior = MixedLiveScope::new(
+        MixedLiveSource::new(3),
+        MidiChannel::new(10).expect("valid channel"),
+    );
     assert!(matches!(
         control
             .submit_pedal(
@@ -4149,7 +4179,12 @@ fn split_pedal_latch_redeems_a_later_lift_then_allows_a_new_scope() {
     assert!(teardown.split_pedals.is_empty());
     assert_eq!(
         teardown.pedal_lifts,
-        vec![(Source::First, MidiChannel::new(4), admitted, admitted_raw)]
+        vec![(
+            Source::First,
+            MidiChannel::new(4).expect("valid channel"),
+            admitted,
+            admitted_raw
+        )]
     );
     let issued = teardown.raw_issued.clone();
     assert_eq!(
@@ -4172,7 +4207,10 @@ fn quiescent_bend_keeps_one_command_place_after_maximum_pedal_reservations() {
         )
         .unwrap();
     for channel in 1..=4 {
-        let scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(channel));
+        let scope = MixedLiveScope::new(
+            MixedLiveSource::new(1),
+            MidiChannel::new(channel).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(
@@ -4196,7 +4234,10 @@ fn quiescent_bend_keeps_one_command_place_after_maximum_pedal_reservations() {
         control.ingress_outstanding,
         super::super::MixedIngressQueueCount::NONE
     );
-    let bend_scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(5));
+    let bend_scope = MixedLiveScope::new(
+        MixedLiveSource::new(1),
+        MidiChannel::new(5).expect("valid channel"),
+    );
     let first_value = Cents::new(50.0).unwrap();
     let (first_id, first_request) = control
         .submit_bend(
@@ -4407,7 +4448,10 @@ fn split_pedal_latch_consumes_staged_repeat_after_peer_frees_command_room() {
     assert_eq!(control.ingress_room(), 2);
     assert_eq!(control.pedal_ledger.reserved(), reserved);
     assert_eq!(control.pedal_ledger.redundant(), redundant);
-    let scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(3));
+    let scope = MixedLiveScope::new(
+        MixedLiveSource::new(1),
+        MidiChannel::new(3).expect("valid channel"),
+    );
     assert!(!control.pedal_ledger.is_down(scope));
     assert!(!audio.occurrences.pedals_down().contains(&scope));
     let (teardown, raw, _ended) = bridge.tear_down(control, audio);
@@ -4471,7 +4515,7 @@ fn split_pedal_teardown_names_either_reserved_or_staged_lift() {
         assert_eq!(split.occurrence, down);
         let latch = SplitPedalLatch {
             source: Source::First,
-            channel: MidiChannel::new(3),
+            channel: MidiChannel::new(3).expect("valid channel"),
             occurrence: down,
             down_raw: split.handoff.raw,
         };
@@ -4517,7 +4561,10 @@ fn actual_source_key_up_waits_behind_an_onset_refused_by_open_handle_reservation
     // Direct private pedal commands create the pressure; the source carries
     // only the ordered notes and key-up tested below.
     for channel in 1..=16 {
-        let scope = MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(channel));
+        let scope = MixedLiveScope::new(
+            MixedLiveSource::new(1),
+            MidiChannel::new(channel).expect("valid channel"),
+        );
         assert!(matches!(
             control
                 .submit_pedal(MixedIngressOriginId(1), scope, SampleTime::new(100), true)

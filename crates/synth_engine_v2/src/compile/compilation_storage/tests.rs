@@ -6,7 +6,7 @@ use crate::{
         sampler_map_tests, sampler_preparation_tests,
     },
     ir::{ExecutionScope, SignalDomain},
-    quantities::{KeyIdentity, NormalizedLevel, SampleRate, Seconds},
+    quantities::{MidiNote, NormalizedValue, SampleRate, Seconds},
     render_allocation::measure_allocations,
     sample::{
         SampleMap,
@@ -27,9 +27,9 @@ fn envelope() -> IrNodeKind {
     IrNodeKind::Envelope {
         attack: Seconds::ZERO,
         decay: Seconds::ZERO,
-        sustain: NormalizedLevel::FULL,
+        sustain: NormalizedValue::FULL,
         release: Seconds::ZERO,
-        velocity_sensitivity: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::ZERO,
     }
 }
 fn producers() -> GraphIr {
@@ -209,14 +209,14 @@ fn events(plan: &CompiledPlan) -> Vec<PlanEvent> {
         .into_iter()
         .find_map(|id| plan.resolve_note(NodeId::new(id)))
         .map_or_else(Vec::new, |slot| {
-            let key = KeyIdentity::new(60).unwrap();
+            let key = MidiNote::new(60).unwrap();
             vec![
                 PlanEvent::new(
                     PlanPosition::ZERO,
                     CompiledPayload::NoteOn {
                         slot,
                         key,
-                        velocity: crate::quantities::NoteVelocity::FULL,
+                        velocity: crate::quantities::Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(

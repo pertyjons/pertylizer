@@ -7,9 +7,7 @@ use synth_engine_v2::{
     },
     offline::{OfflineEvent, render_offline},
     plan::CompiledPlan,
-    quantities::{
-        ChannelLayout, EventCount, KeyIdentity, NoteVelocity, ParameterValue, SampleRate,
-    },
+    quantities::{ChannelLayout, EventCount, MidiNote, ParameterValue, SampleRate, Velocity},
     schedule::CompiledPayload,
     script::{ProjectSeed, ScriptIdentity, ScriptStateId},
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime},
@@ -142,8 +140,8 @@ fn events(plan: &CompiledPlan, ir: &GraphIr, oracle: bool, automation: bool) -> 
         SampleTime::ZERO,
         CompiledPayload::NoteOn {
             slot: plan.resolve_note(envelope).expect("note target"),
-            key: KeyIdentity::new(60).expect("key"),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(60).expect("key"),
+            velocity: Velocity::FULL,
         },
     )];
     let (node, parameter) = ir.modulations()[0].target();

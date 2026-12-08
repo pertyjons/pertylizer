@@ -79,7 +79,7 @@ fn unlocked_pitch_moves_a_resolved_tone_by_the_authored_octave() {
 
 #[test]
 fn unsmeared_blur_reconstructs_the_input_across_every_window_wrap() {
-    use synth_core::NormalizedValue;
+    use crate::quantities::NormalizedValue;
     for size in FftSizeOption::ALL {
         let n = size.size();
         let processing = Processing::Blur {
@@ -118,7 +118,7 @@ fn unsmeared_blur_reconstructs_the_input_across_every_window_wrap() {
 
 #[test]
 fn nonfinite_input_leaves_future_fft_blocks_finite() {
-    use synth_core::NormalizedValue;
+    use crate::quantities::NormalizedValue;
     let size = FftSizeOption::Fft512;
     for operation in [
         Processing::Blur {

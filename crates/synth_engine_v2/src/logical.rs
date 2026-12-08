@@ -208,7 +208,7 @@ impl<'graph> LogicalNodeMap<'graph> {
     ) -> Result<
         (
             crate::ir::NodeId,
-            crate::node::InstalledParameterDescription,
+            crate::node::InstalledParameterDescription<'graph>,
         ),
         LogicalNodeMapError,
     > {
@@ -359,7 +359,7 @@ pub(crate) struct LogicalSourceClaim {
 /// One actual compiled input and its checked full-identity source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LogicalScriptBinding {
-    pub input: synth_script::compile::SourceInput,
+    pub input: synth_script_v2::compile::SourceInput,
     pub source: LogicalScriptSource,
 }
 

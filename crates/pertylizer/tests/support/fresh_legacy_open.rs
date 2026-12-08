@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use synth_v1_import::prelude::*;
 // Included in the actual ProjectFile source-oracle module to share its fixtures.
 use std::convert::Infallible;
 use synth_project_v2::{
@@ -155,7 +157,7 @@ fn actual_project_opens_fresh_at_revision_zero_with_source_receipts_and_authored
     // Compare the full keyboard with the actual legacy Hertz conversion. Native
     // derivation uses f64 intermediates; V1 uses f32 arithmetic throughout.
     for key in 0_u8..=127 {
-        let midi = synth_core::MidiNote::new(key);
+        let midi = synth_core_v2::MidiNote::new(key).unwrap();
         let actual = tuning.frequency_at(midi).unwrap().as_f32();
         let legacy = synth_core::Hertz::from_midi(key).as_f32();
         assert!(

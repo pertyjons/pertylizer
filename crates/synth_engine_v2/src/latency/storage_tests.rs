@@ -226,7 +226,7 @@ fn latency_reservation_faults_release_every_buffer_and_preserve_typed_compiler_r
 #[test]
 fn voice_compensation_and_private_metadata_filter_refusals_match_parent() {
     use crate::ir::{ModulationDepth, ModulationUnit, NoteProducerDeclaration};
-    use crate::quantities::{EventCount, Frequency, HeldNoteCount, VoiceCount};
+    use crate::quantities::{EventCount, HeldNoteCount, Hertz, VoiceCount};
     let mut builder = GraphIr::builder().declaring(PlanDeclarations {
         note_producers: vec![NoteProducerDeclaration {
             compiled: true,
@@ -322,7 +322,7 @@ fn voice_compensation_and_private_metadata_filter_refusals_match_parent() {
         .node(
             NodeId::new(2),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Global,

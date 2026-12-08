@@ -25,8 +25,8 @@ use synth_engine_v2::ir::{
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::publish::PublicationArbiter;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue, Seconds,
+    Velocity,
 };
 use synth_engine_v2::render::AudioBlockMut;
 use synth_engine_v2::schedule::{
@@ -96,8 +96,8 @@ const PRESSURE: [Edge; 12] = [
     off(27 * Q, 5),
 ];
 
-fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("a keyboard position")
+fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("a keyboard position")
 }
 
 fn oldest() -> StealingPolicy {
@@ -150,7 +150,7 @@ fn seeded_voice(declarations: PlanDeclarations, seed: Option<u64>) -> CompiledPl
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: synth_engine_v2::quantities::Frequency::new(220.0).expect("finite"),
+                frequency: synth_engine_v2::quantities::Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.25).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -160,9 +160,9 @@ fn seeded_voice(declarations: PlanDeclarations, seed: Option<u64>) -> CompiledPl
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.002).expect("finite"),
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.004).expect("finite"),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -191,8 +191,8 @@ fn seeded_voice(declarations: PlanDeclarations, seed: Option<u64>) -> CompiledPl
                 rate,
                 ChannelLayout::Mono,
                 &[ScriptBinding {
-                    input: synth_script::compile::SourceInput::AudioIn(
-                        synth_core::script::AudioInputChannel::Left,
+                    input: synth_script_v2::compile::SourceInput::AudioIn(
+                        synth_script_v2::AudioInputChannel::Left,
                     ),
                     source: ScriptSource::AudioSignal {
                         node: AMPLIFIER,
@@ -240,7 +240,7 @@ fn compiled_events(plan: &CompiledPlan, edges: &[Edge]) -> Vec<PlanEvent> {
                     CompiledPayload::NoteOn {
                         slot,
                         key: key(edge.key),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     }
                 }
                 Some(of) => CompiledPayload::NoteOff {
@@ -333,7 +333,7 @@ fn render_live(plan: &CompiledPlan) -> (Vec<f32>, u64) {
                             SampleTime::new(edge.at),
                             slot,
                             key(edge.key),
-                            NoteVelocity::FULL,
+                            Velocity::FULL,
                         )
                         .expect("the note-on is admitted");
                     identities.push(identity);

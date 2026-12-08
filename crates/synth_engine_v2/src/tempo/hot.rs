@@ -1,6 +1,6 @@
 //! Bounded allocation-free queries over an immutable admitted tempo map.
 use super::{
-    EXACT_INTEGER_LIMIT, MusicalTick, PlanPosition, Segment, TICKS_PER_QUARTER, TempoError,
+    Bpm, EXACT_INTEGER_LIMIT, MusicalTick, PlanPosition, Segment, TICKS_PER_QUARTER, TempoError,
     TempoMap,
 };
 impl TempoMap {
@@ -53,7 +53,7 @@ impl TempoMap {
         // the function total rather than relying on that argument at an index.
         self.segments.first().copied().unwrap_or(Segment {
             start_tick: 0,
-            bpm: 120.0,
+            bpm: Bpm::DEFAULT,
             start_seconds: 0.0,
             ramp: None,
         })
@@ -100,12 +100,12 @@ impl TempoMap {
 /// boundary.
 pub(super) fn segment_seconds(segment: &Segment, tick: u64) -> f64 {
     let beats = beats_from(segment.start_tick, tick);
-    let linear = beats * 60.0 / segment.bpm;
+    let linear = beats * 60.0 / segment.bpm.as_f64();
     let Some(end) = segment.ramp else {
         return linear;
     };
-    let period = 60.0 / segment.bpm;
-    let end_period = 60.0 / end.end_bpm;
+    let period = 60.0 / segment.bpm.as_f64();
+    let end_period = 60.0 / end.end_bpm.as_f64();
     let full = beats_from(segment.start_tick, end.end_tick);
     linear + (end_period - period) * beats * beats / (2.0 * full)
 }

@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use synth_v1_import::prelude::*;
 mod reference_imports {
     use super::*;
     use synth_project_v2::mod_matrix::ModulationSource;

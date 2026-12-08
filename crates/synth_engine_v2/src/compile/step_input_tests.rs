@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     compile::storage::{PreparationStage, PreparationStorageError, faults},
     ir::{ExecutionScope, NoteProducerDeclaration, SignalDomain},
-    quantities::{Amplitude, Frequency, VoiceCount},
+    quantities::{Amplitude, Hertz, VoiceCount},
     render_allocation::measure_allocations,
 };
 fn summed(voice: bool) -> GraphIr {
@@ -22,7 +22,7 @@ fn summed(voice: bool) -> GraphIr {
             .node(
                 NodeId::new(1),
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(317.0).unwrap(),
+                    frequency: Hertz::new(317.0).unwrap(),
                     amplitude: Amplitude::UNITY,
                 },
                 ExecutionScope::Voice,

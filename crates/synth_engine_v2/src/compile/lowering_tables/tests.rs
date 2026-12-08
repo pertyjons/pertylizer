@@ -3,7 +3,7 @@ use crate::{
     compile::storage::faults,
     compile::{lookup_original, lowering_tables_original, post_lowering_tests},
     ir::{ExecutionScope, SignalDomain, StealingPolicy},
-    quantities::{Amplitude, Frequency, NormalizedLevel, Seconds, VoiceCount},
+    quantities::{Amplitude, Hertz, NormalizedValue, Seconds, VoiceCount},
     render_allocation::measure_allocations,
     tuning::PreparedTuning,
 };
@@ -37,7 +37,7 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
         (
             10,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.4).unwrap(),
             },
             voice,
@@ -51,9 +51,9 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
                     Seconds::ZERO
                 },
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         ),
@@ -77,12 +77,12 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
             17,
             IrNodeKind::Compressor {
                 settings: crate::dynamics::CompressorSettings::new(
-                    synth_core::Decibels::new(-20.0),
-                    synth_core::Ratio::MEDIUM,
-                    synth_core::Milliseconds::new(10.0),
-                    synth_core::Milliseconds::new(100.0),
-                    synth_core::Decibels::new(0.0),
-                    NormalizedLevel::FULL,
+                    crate::quantities::Decibels::new(-20.0).unwrap(),
+                    crate::quantities::Ratio::new(4.0).unwrap(),
+                    crate::quantities::Milliseconds::new(10.0).unwrap(),
+                    crate::quantities::Milliseconds::new(100.0).unwrap(),
+                    crate::quantities::Decibels::ZERO,
+                    NormalizedValue::FULL,
                     crate::dynamics::CompressorDetector::External {
                         cutoff: crate::quantities::CutoffFrequency::new(20.0).unwrap(),
                     },

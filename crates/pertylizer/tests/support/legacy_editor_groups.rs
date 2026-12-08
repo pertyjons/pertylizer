@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use synth_v1_import::prelude::*;
 // Actual V1 ProjectFile groups pass through the complete fresh-namespace route.
 use synth_project_v2::{
     authoring::copy::{CopyByteCount, CopyChoiceCount, CopyEntityCount, CopyLimits},

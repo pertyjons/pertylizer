@@ -5,7 +5,7 @@
 
 use ringbuf::traits::{Consumer, Producer};
 
-use synth_core::MidiChannel;
+use crate::quantities::MidiChannel;
 
 use super::{
     super::{
@@ -20,7 +20,7 @@ use super::{
     service_without_allocation,
 };
 use crate::{
-    quantities::{ChannelLayout, EventCount, HeldNoteCount, NoteVelocity},
+    quantities::{ChannelLayout, EventCount, HeldNoteCount, Velocity},
     render::{AudioBlockMut, EventPayload, NoteEdge},
     time::SampleTime,
 };
@@ -40,7 +40,10 @@ pub(super) fn armed_with(
 }
 
 pub(super) fn scope(source: u64, channel: u8) -> MixedLiveScope {
-    MixedLiveScope::new(MixedLiveSource::new(source), MidiChannel::new(channel))
+    MixedLiveScope::new(
+        MixedLiveSource::new(source),
+        MidiChannel::new(channel).expect("valid channel"),
+    )
 }
 
 pub(super) fn onset_in(
@@ -50,13 +53,7 @@ pub(super) fn onset_in(
     raw: u8,
 ) -> LiveOccurrenceId {
     let (_, request) = control
-        .submit_onset(
-            ORIGIN,
-            scope,
-            SampleTime::new(at),
-            key(raw),
-            NoteVelocity::FULL,
-        )
+        .submit_onset(ORIGIN, scope, SampleTime::new(at), key(raw), Velocity::FULL)
         .expect("onset and its release place fit");
     let MixedIngressRequest::Onset { occurrence, .. } = request else {
         panic!("an onset submit returns its onset request");
@@ -76,7 +73,7 @@ pub(super) fn onset_request_in(
         scope,
         at: SampleTime::new(at),
         key: key(raw),
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
     }
 }
 
@@ -226,7 +223,7 @@ fn sixteen_pedal_reservations_and_audio_refused_handles_exhaust_onset_room() {
     assert_eq!(control.release_reserved.as_usize(), 3);
     assert_eq!(control.pedal_ledger.reserved(), 16);
     assert_eq!(
-        control.submit_onset(ORIGIN, s, SampleTime::new(111), key(63), NoteVelocity::FULL),
+        control.submit_onset(ORIGIN, s, SampleTime::new(111), key(63), Velocity::FULL),
         Err(MixedOnsetSubmitError::Full)
     );
     // A release submitted directly can use its reserved place and restore room.
@@ -754,13 +751,7 @@ fn a_full_command_ring_refuses_a_new_pedal_down_but_never_a_key_up_or_lift() {
     for raw in 0..(capacity - 2) / 2 {
         let raw = u8::try_from(raw).expect("small key");
         let (id, request) = control
-            .submit_onset(
-                ORIGIN,
-                s,
-                SampleTime::new(110),
-                key(raw),
-                NoteVelocity::FULL,
-            )
+            .submit_onset(ORIGIN, s, SampleTime::new(110), key(raw), Velocity::FULL)
             .expect("onset fits");
         let MixedIngressRequest::Onset { occurrence, .. } = request else {
             panic!("onset request");

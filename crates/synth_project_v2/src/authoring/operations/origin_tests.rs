@@ -7,7 +7,7 @@ fn pitch(core: &ApplicationCore, value: u8) -> AtomicEdit {
     AtomicEdit::single(ProjectOperation::SetNotePitch {
         pattern: pattern.id,
         note: pattern.note_order[0],
-        pitch: synth_core::MidiNote::from(value),
+        pitch: synth_core_v2::MidiNote::new(value).unwrap(),
     })
 }
 fn commit(core: &mut ApplicationCore, value: u8, origin: OperationOrigin) -> OperationResult {

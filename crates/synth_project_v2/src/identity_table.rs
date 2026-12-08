@@ -138,7 +138,7 @@ impl OwnedEntityClosure {
 }
 
 impl IdentityTable {
-    pub(crate) fn identities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
+    pub fn identities(&self) -> impl Iterator<Item = EntityIdentity> + '_ {
         self.entries.values().map(|entry| entry.identity)
     }
     /// Build privately. Duplicate declarations, even identical ones, are errors.

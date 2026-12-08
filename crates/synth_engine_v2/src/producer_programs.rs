@@ -32,7 +32,7 @@ pub(crate) struct ProducerPrograms {
     pub(crate) authored: Box<[ParameterProgram]>,
     pub(crate) internal: Box<[InternalProgram]>,
     pub(crate) internal_bound: EventCount,
-    pub(crate) internal_clear_work: synth_core::SampleCount,
+    pub(crate) internal_clear_work: crate::quantities::SampleCount,
 }
 fn refuse(reason: &'static str) -> CompileError {
     CompileError::ProducerProgram { reason }
@@ -240,7 +240,7 @@ impl ProducerPrograms {
             authored: authored.into_boxed_slice(),
             internal: internal.into_boxed_slice(),
             internal_bound: EventCount::measured(internal_bound),
-            internal_clear_work: synth_core::SampleCount::new(internal_clear_work),
+            internal_clear_work: crate::quantities::SampleCount::new(internal_clear_work),
         })
     }
     #[cfg(feature = "simulated-ingress")]
@@ -361,7 +361,7 @@ impl Default for ProducerPrograms {
             authored: Box::default(),
             internal: Box::default(),
             internal_bound: EventCount::NONE,
-            internal_clear_work: synth_core::SampleCount::ZERO,
+            internal_clear_work: crate::quantities::SampleCount::ZERO,
         }
     }
 }
@@ -453,7 +453,7 @@ mod tests {
         },
         profile::HostProfile,
         quantities::{
-            Amplitude, ChannelLayout, Frequency, HeldNoteCount, NormalizedLevel, ParameterValue,
+            Amplitude, ChannelLayout, HeldNoteCount, Hertz, NormalizedValue, ParameterValue,
             SampleRate, Seconds,
         },
         time::FrameCount,
@@ -488,7 +488,7 @@ mod tests {
                 .node(
                     source,
                     IrNodeKind::Sine {
-                        frequency: Frequency::new(317.0).unwrap(),
+                        frequency: Hertz::new(317.0).unwrap(),
                         amplitude: Amplitude::UNITY,
                     },
                     ExecutionScope::Global,
@@ -505,9 +505,9 @@ mod tests {
                     IrNodeKind::Envelope {
                         attack: Seconds::ZERO,
                         decay: Seconds::ZERO,
-                        sustain: NormalizedLevel::FULL,
+                        sustain: NormalizedValue::FULL,
                         release: Seconds::ZERO,
-                        velocity_sensitivity: NormalizedLevel::ZERO,
+                        velocity_sensitivity: NormalizedValue::ZERO,
                     },
                     ExecutionScope::Voice,
                 )

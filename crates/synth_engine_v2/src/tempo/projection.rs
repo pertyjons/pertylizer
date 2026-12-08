@@ -187,7 +187,7 @@ pub enum IntervalProjectionError {
     #[error(transparent)]
     Storage(#[from] TempoStorageError),
     #[error("interval projection requires a supported arithmetic environment: {0}")]
-    Environment(#[from] synth_script::PortableNoteEvaluationError),
+    Environment(#[from] synth_script_v2::PortableNoteEvaluationError),
     #[error("projection needs {required:?} inputs, capacity is {capacity:?}")]
     Inputs {
         required: ProjectionInputCount,
@@ -217,7 +217,7 @@ pub fn project_intervals<T>(
     inputs: Vec<IntervalProjectionInput<T>>,
     limits: ProjectionLimits,
 ) -> Result<PreparedIntervalProjection<T>, IntervalProjectionError> {
-    synth_script::validate_portable_note_environment()?;
+    synth_script_v2::validate_portable_note_environment()?;
     if inputs.len() > limits.inputs.get() {
         return Err(IntervalProjectionError::Inputs {
             required: ProjectionInputCount::new(inputs.len()),

@@ -1,6 +1,6 @@
 //! Bounded lookup and owner validation; scanned with the renderer.
 use super::{FirstMatchSelector, SelectedZone, SelectionError, VelocityCode, ZoneOrdinal};
-use crate::quantities::{KeyIdentity, NoteVelocity};
+use crate::quantities::{MidiNote, Velocity};
 use crate::sample::SampleZone;
 impl FirstMatchSelector {
     /// Exact float-domain lookup, with no allocation or linear zone traversal.
@@ -8,8 +8,8 @@ impl FirstMatchSelector {
     /// An impossible private storage inconsistency is distinct from a range miss.
     pub fn select(
         &self,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
     ) -> Result<Option<SelectedZone<'_>>, SelectionError> {
         let row = self
             .rows
@@ -69,7 +69,7 @@ impl FirstMatchSelector {
 }
 
 impl VelocityCode {
-    pub(super) fn of(value: NoteVelocity) -> Self {
+    pub(super) fn of(value: Velocity) -> Self {
         let value = value.as_f32();
         Self(if value == 0.0 { 0 } else { value.to_bits() })
     }

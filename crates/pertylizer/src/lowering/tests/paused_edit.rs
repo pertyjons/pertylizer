@@ -4,7 +4,7 @@ use crate::lowering::app::InstallSequence;
 use synth_engine_v2::{
     compile::{RenderConfig, compile},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
-    quantities::{Amplitude, ChannelLayout, EventCount, Frequency, GainFactor, SampleRate},
+    quantities::{Amplitude, ChannelLayout, EventCount, Gain, Hertz, SampleRate},
     render::AudioBlockMut,
     time::FrameCount,
 };
@@ -30,7 +30,7 @@ fn lowered_with_live_range(extra: bool, live: bool) -> LoweredProject {
         .node(
             source,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,
@@ -41,7 +41,7 @@ fn lowered_with_live_range(extra: bool, live: bool) -> LoweredProject {
             .node(
                 gain,
                 IrNodeKind::Gain {
-                    factor: GainFactor::new(1.0).unwrap(),
+                    factor: Gain::new(1.0).unwrap(),
                 },
                 ExecutionScope::Global,
             )

@@ -1,5 +1,5 @@
 use super::*;
-use crate::quantities::NoteVelocity;
+use crate::quantities::Velocity;
 
 #[test]
 fn actual_mixed_tokenizer_enforces_group_shares_without_minting_or_lending() {
@@ -7,14 +7,14 @@ fn actual_mixed_tokenizer_enforces_group_shares_without_minting_or_lending() {
     let producer = plan.compiled_note_producer().unwrap();
     let span = Range { start: 0, len: 2 };
     let a = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
-    let key = crate::quantities::KeyIdentity::new(60).unwrap();
+    let key = crate::quantities::MidiNote::new(60).unwrap();
     let on = |slot, at| {
         crate::schedule::CompiledEvent::new(
             SampleTime::new(at),
             crate::schedule::CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )
     };
@@ -71,8 +71,8 @@ fn mixed_tokenizer_keeps_later_structural_fault_ahead_of_earlier_group_overclaim
             SampleTime::new(at),
             crate::schedule::CompiledPayload::NoteOn {
                 slot,
-                key: crate::quantities::KeyIdentity::new(60).unwrap(),
-                velocity: NoteVelocity::FULL,
+                key: crate::quantities::MidiNote::new(60).unwrap(),
+                velocity: Velocity::FULL,
             },
         )
     };
@@ -136,7 +136,7 @@ fn split_born_mixed_source_group_denial_keeps_holds_bend_credits_and_other_group
     let aa = plan.resolve_note(crate::ir::NodeId::new(22)).unwrap();
     let b = plan.resolve_note(crate::ir::NodeId::new(12)).unwrap();
     let (_control, mut audio, mut store) = group_source(plan);
-    let key = crate::quantities::KeyIdentity::new(60).unwrap();
+    let key = crate::quantities::MidiNote::new(60).unwrap();
     let bend = Some(crate::quantities::Cents::new(1.0).unwrap());
     let first = store
         .offer_mixed_note_on(
@@ -144,7 +144,7 @@ fn split_born_mixed_source_group_denial_keeps_holds_bend_credits_and_other_group
             SampleTime::ZERO,
             a,
             key,
-            NoteVelocity::FULL,
+            Velocity::FULL,
             bend,
         )
         .unwrap();
@@ -160,7 +160,7 @@ fn split_born_mixed_source_group_denial_keeps_holds_bend_credits_and_other_group
                         SampleTime::new(1),
                         target,
                         key,
-                        NoteVelocity::FULL,
+                        Velocity::FULL,
                         bend
                     ),
                     Err(crate::ingress::IngressRefused::Dropped {
@@ -181,7 +181,7 @@ fn split_born_mixed_source_group_denial_keeps_holds_bend_credits_and_other_group
             SampleTime::ZERO,
             b,
             key,
-            NoteVelocity::FULL,
+            Velocity::FULL,
             bend,
         )
         .unwrap();
@@ -209,7 +209,7 @@ fn split_born_mixed_source_missing_grant_and_foreign_target_preserve_acceptance_
     let (_control, mut audio, mut store) = group_source(plan);
     let before = format!("{:?}", audio.live_minter);
     let credits = store.mixed_bend_budget_for_test();
-    let key = crate::quantities::KeyIdentity::new(60).unwrap();
+    let key = crate::quantities::MidiNote::new(60).unwrap();
     for (target, expected) in [
         (
             b,
@@ -233,7 +233,7 @@ fn split_born_mixed_source_missing_grant_and_foreign_target_preserve_acceptance_
                         SampleTime::new(1),
                         target,
                         key,
-                        NoteVelocity::FULL,
+                        Velocity::FULL,
                         Some(crate::quantities::Cents::new(1.0).unwrap())
                     ),
                     Err(expected)
@@ -252,7 +252,7 @@ fn split_born_mixed_source_missing_grant_and_foreign_target_preserve_acceptance_
             SampleTime::ZERO,
             audio.note,
             key,
-            NoteVelocity::FULL,
+            Velocity::FULL,
             None,
         )
         .unwrap();

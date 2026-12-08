@@ -10,8 +10,8 @@ use synth_engine_v2::{
     profile::HostProfile,
     publish::PublicationArbiter,
     quantities::{
-        Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-        NormalizedLevel, NoteVelocity, SampleRate, Seconds,
+        Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+        SampleRate, Seconds, Velocity,
     },
     render::AudioBlockMut,
     schedule::{
@@ -43,7 +43,7 @@ fn plan(voices: HeldNoteCount, stealing: StealingPolicy) -> CompiledPlan {
         .node(
             oscillator,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).unwrap(),
+                frequency: Hertz::new(220.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Voice,
@@ -53,9 +53,9 @@ fn plan(voices: HeldNoteCount, stealing: StealingPolicy) -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -132,10 +132,10 @@ fn intent(source: u64, target: Option<ExactNoteTarget>) -> Intent {
         target_reads: Cell::new(0),
     }
 }
-fn target(plan: &CompiledPlan, velocity: NoteVelocity) -> ExactNoteTarget {
+fn target(plan: &CompiledPlan, velocity: Velocity) -> ExactNoteTarget {
     ExactNoteTarget::new(
         plan.resolve_note(ENVELOPE).unwrap(),
-        KeyIdentity::new(60).unwrap(),
+        MidiNote::new(60).unwrap(),
         velocity,
     )
 }
@@ -144,7 +144,7 @@ fn note(
     source: u64,
     start: u64,
     end: u64,
-    velocity: NoteVelocity,
+    velocity: Velocity,
 ) -> IntervalProjectionInput<Intent> {
     IntervalProjectionInput::Interval {
         interval: ProjectionInterval::new(MusicalTick::new(start), MusicalTick::new(end)).unwrap(),
@@ -217,8 +217,8 @@ fn render(
 #[test]
 fn crossing_equal_keys_release_their_own_voices_and_render_independently_of_callback_partition() {
     let plan = plan(HeldNoteCount::measured(2), StealingPolicy::None);
-    let soft = NoteVelocity::new(0.25).unwrap();
-    let loud = NoteVelocity::new(0.75).unwrap();
+    let soft = Velocity::new(0.25).unwrap();
+    let loud = Velocity::new(0.75).unwrap();
     let both = build(
         &plan,
         vec![note(&plan, 1, 0, 128, soft), note(&plan, 2, 32, 192, loud)],
@@ -268,7 +268,7 @@ fn crossing_equal_keys_release_their_own_voices_and_render_independently_of_call
     assert!(whole[256..].iter().all(|v| *v == 0.0));
     // The same keyed source program releases the newest equal key at frame 128.
     let slot = plan.resolve_note(ENVELOPE).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let keyed = AdmittedCompiledStream::admit(
         &plan,
         &[
@@ -330,8 +330,8 @@ fn a_full_capacity_release_retrigger_tie_does_not_steal() {
     let result = build(
         &plan,
         vec![
-            note(&plan, 1, 0, 64, NoteVelocity::FULL),
-            note(&plan, 2, 64, 256, NoteVelocity::FULL),
+            note(&plan, 1, 0, 64, Velocity::FULL),
+            note(&plan, 2, 64, 256, Velocity::FULL),
         ],
         3000.0,
     );
@@ -359,8 +359,8 @@ fn quantized_subframe_overlap_releases_before_an_earlier_tick_start_without_stea
     let result = build(
         &plan,
         vec![
-            note(&plan, 1, 0, 14, NoteVelocity::FULL),
-            note(&plan, 2, 11, 200, NoteVelocity::FULL),
+            note(&plan, 1, 0, 14, Velocity::FULL),
+            note(&plan, 2, 11, 200, Velocity::FULL),
         ],
         30000.0,
     );
@@ -392,8 +392,8 @@ fn musical_ticks_order_quantized_starts_but_exact_tick_ties_use_declared_input_o
     let result = build(
         &plan,
         vec![
-            note(&plan, 2, 2, 200, NoteVelocity::FULL),
-            note(&plan, 1, 1, 100, NoteVelocity::new(0.25).unwrap()),
+            note(&plan, 2, 2, 200, Velocity::FULL),
+            note(&plan, 1, 1, 100, Velocity::new(0.25).unwrap()),
         ],
         30000.0,
     );
@@ -406,8 +406,8 @@ fn musical_ticks_order_quantized_starts_but_exact_tick_ties_use_declared_input_o
     let tied = build(
         &plan,
         vec![
-            note(&plan, 2, 1, 200, NoteVelocity::FULL),
-            note(&plan, 1, 1, 100, NoteVelocity::new(0.25).unwrap()),
+            note(&plan, 2, 1, 200, Velocity::FULL),
+            note(&plan, 1, 1, 100, Velocity::new(0.25).unwrap()),
         ],
         30000.0,
     );
@@ -421,14 +421,14 @@ fn omitted_and_collapsed_inputs_have_no_reference_and_empty_batches_admit() {
     let result = build(
         &plan,
         vec![
-            note(&plan, 1, 0, 128, NoteVelocity::FULL),
+            note(&plan, 1, 0, 128, Velocity::FULL),
             IntervalProjectionInput::Interval {
                 interval: ProjectionInterval::new(MusicalTick::new(1), MusicalTick::new(2))
                     .unwrap(),
                 payload: intent(2, None),
             },
             IntervalProjectionInput::Omitted(intent(3, None)),
-            note(&plan, 4, 128, 256, NoteVelocity::FULL),
+            note(&plan, 4, 128, 256, Velocity::FULL),
         ],
         30000.0,
     );
@@ -487,8 +487,8 @@ fn declared_exact_tick_tie_order_can_change_the_audible_steal_result() {
             fade: FrameCount::new(128),
         },
     );
-    let soft = NoteVelocity::new(0.25).unwrap();
-    let loud = NoteVelocity::new(0.75).unwrap();
+    let soft = Velocity::new(0.25).unwrap();
+    let loud = Velocity::new(0.75).unwrap();
     let a_first = build(
         &plan,
         vec![note(&plan, 1, 1, 200, soft), note(&plan, 2, 1, 240, loud)],
@@ -549,7 +549,7 @@ fn bindings_rates_and_composite_bookkeeping_limits_refuse_before_a_stream_escape
     let foreign = projection(
         vec![IntervalProjectionInput::Omitted(intent(
             1,
-            Some(target(&other, NoteVelocity::FULL)),
+            Some(target(&other, Velocity::FULL)),
         ))],
         3000.0,
     );
@@ -578,9 +578,9 @@ fn bindings_rates_and_composite_bookkeeping_limits_refuse_before_a_stream_escape
     let input = || {
         projection(
             vec![
-                note(&plan, 1, 0, 128, NoteVelocity::FULL),
+                note(&plan, 1, 0, 128, Velocity::FULL),
                 IntervalProjectionInput::Omitted(intent(3, None)),
-                note(&plan, 2, 32, 192, NoteVelocity::FULL),
+                note(&plan, 2, 32, 192, Velocity::FULL),
             ],
             3000.0,
         )
@@ -617,7 +617,7 @@ fn existing_exact_admission_refusals_retain_edge_origins_and_leave_a_runtime_str
     .unwrap();
     let dense = projection(
         (0..512)
-            .map(|i| note(&plan, i, 0, 1, NoteVelocity::FULL))
+            .map(|i| note(&plan, i, 0, 1, Velocity::FULL))
             .collect(),
         3000.0,
     );
@@ -629,10 +629,6 @@ fn existing_exact_admission_refusals_retain_edge_origins_and_leave_a_runtime_str
     assert_eq!(failure.event_inputs().len(), 1024);
     assert_eq!(failure.event_inputs()[0].get(), 0);
     assert_eq!(failure.event_inputs()[512].get(), 0);
-    let valid = build(
-        &plan,
-        vec![note(&plan, 1, 0, 128, NoteVelocity::FULL)],
-        3000.0,
-    );
+    let valid = build(&plan, vec![note(&plan, 1, 0, 128, Velocity::FULL)], 3000.0);
     assert!(CompiledEventScheduler::prepare_exact(&mut control, valid.stream()).is_ok());
 }

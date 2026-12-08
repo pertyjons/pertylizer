@@ -1840,7 +1840,7 @@ impl CompiledPlan {
 
     /// Admitted maximum full-history clear writes, excluded from the uncalibrated
     /// advisory CPU ratio. These first consumers are load tooling only.
-    pub const fn internal_clear_sample_writes_per_quantum(&self) -> synth_core::SampleCount {
+    pub const fn internal_clear_sample_writes_per_quantum(&self) -> crate::quantities::SampleCount {
         self.producer_programs.internal_clear_work
     }
 
@@ -2126,19 +2126,19 @@ impl CompiledPlan {
     /// receives an ordinary control value.
     ///
     /// Real-time legal: bounded array access and scalar arithmetic, with no operation scan
-    /// or allocation. `KeyIdentity` is `0..=127` and a prepared tuning has 128 entries.
+    /// or allocation. `MidiNote` is `0..=127` and a prepared tuning has 128 entries.
     /// A foreign parameter owner, missing prepared record or tuning, or unmatched sampler
     /// range returns `None`, leaving the destination unwritten. Internal trigger callers
     /// count that absence as outside the zone; it is not a separate corruption diagnostic.
     ///
-    /// Both conversions are infallible: a `Frequency` and a `NoteVelocity` are inside the
+    /// Both conversions are infallible: a `Hertz` and a `Velocity` are inside the
     /// finite floats a `ParameterValue` admits.
     #[must_use]
     pub fn magnitude_value(
         &self,
         magnitude: &NoteMagnitudeTarget,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Option<crate::quantities::ParameterValue> {
         if magnitude.parameter.plan() != self.id
             || magnitude.prepared.plan() != self.id

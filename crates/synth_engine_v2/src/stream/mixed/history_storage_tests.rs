@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     host::mixed_targets::storage_controller_plan,
-    quantities::NormalizedLevel,
+    quantities::NormalizedValue,
     schedule::{
         AdmittedCompiledStream, PlanEvent, ScheduleStorageError,
         exact::{
@@ -13,8 +13,8 @@ use crate::{
 fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamAudio) {
     let a = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
     let b = plan.resolve_note(crate::ir::NodeId::new(12)).unwrap_or(a);
-    let ka = KeyIdentity::new(60).unwrap();
-    let kb = KeyIdentity::new(61).unwrap();
+    let ka = MidiNote::new(60).unwrap();
+    let kb = MidiNote::new(61).unwrap();
     let binding = if exact {
         let mut issuer = ExactNoteIssuer::new().unwrap();
         let first = issuer.issue().unwrap();
@@ -26,7 +26,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 ExactCompiledPayload::NoteOn {
                     slot: a,
                     key: ka,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                     note: first,
                 },
             ),
@@ -44,7 +44,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 ExactCompiledPayload::NoteOn {
                     slot: b,
                     key: kb,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                     note: second,
                 },
             ),
@@ -61,7 +61,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 ExactCompiledPayload::Expression {
                     slot: b,
                     key: kb,
-                    expression: crate::controller::NoteExpression::Pressure(NormalizedLevel::FULL),
+                    expression: crate::controller::NoteExpression::Pressure(NormalizedValue::FULL),
                     note: second,
                 },
             ),
@@ -70,7 +70,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 ExactCompiledPayload::NoteOn {
                     slot: a,
                     key: ka,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                     note: third,
                 },
             ),
@@ -103,7 +103,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 CompiledPayload::NoteOn {
                     slot: a,
                     key: ka,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             (
@@ -119,7 +119,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 CompiledPayload::NoteOn {
                     slot: b,
                     key: kb,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             (20, CompiledPayload::NoteOff { slot: a, key: ka }),
@@ -128,7 +128,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 CompiledPayload::Expression {
                     slot: b,
                     key: kb,
-                    expression: crate::controller::NoteExpression::Pressure(NormalizedLevel::FULL),
+                    expression: crate::controller::NoteExpression::Pressure(NormalizedValue::FULL),
                 },
             ),
             (
@@ -136,7 +136,7 @@ fn control(plan: CompiledPlan, exact: bool) -> (MixedStreamControl, MixedStreamA
                 CompiledPayload::NoteOn {
                     slot: a,
                     key: ka,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             (40, CompiledPayload::NoteOff { slot: b, key: kb }),
@@ -483,14 +483,14 @@ fn pure_gate_price_matches_independently_measured_rows_and_shape_overflows_alloc
 fn semantic_suffix_refusal_prices_live_working_arrays_and_returns_original_history() {
     let plan = storage_controller_plan();
     let slot = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let events = [
         PlanEvent::new(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(

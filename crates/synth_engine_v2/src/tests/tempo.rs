@@ -164,7 +164,11 @@ fn a_tempo_outside_its_domain_is_refused_at_construction() {
     // would let an invalid persisted tempo reach the map as a different, valid one.
     for value in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         match Bpm::new(value) {
-            Err(TempoError::TempoOutsideDomain { bpm: named }) => {
+            Err(
+                crate::quantities::UnitError::NotFiniteF64 { value: named, .. }
+                | crate::quantities::UnitError::NotPositiveF64 { value: named, .. }
+                | crate::quantities::UnitError::NonFiniteBeatPeriod { bpm: named },
+            ) => {
                 assert!(
                     named.is_nan() || named == value,
                     "the refusal names the value it refused"
@@ -353,7 +357,7 @@ fn the_conversion_uses_only_the_four_operations() {
     // out that `segment_seconds` could otherwise call a harmlessly named helper containing
     // `x.ln()`. The allowlist below is what closes that: every call these bodies make is
     // either to one of the three, or to a method whose name is in the arithmetic set.
-    const CALLABLE: [&str; 16] = [
+    const CALLABLE: [&str; 17] = [
         // The functions that are themselves scanned below, so a call to one is covered.
         "beats_from",
         "segment_for",
@@ -364,16 +368,21 @@ fn the_conversion_uses_only_the_four_operations() {
         "clamp",
         "is_finite",
         // Slice, iterator, `Option` and newtype accessors, which move a value without
-        // computing one.
+        // computing one (`as_f64` resolves to `synth_core_v2::Bpm::as_f64`, a const
+        // field read in `crates/synth_core_v2/src/time.rs`).
         "unwrap_or",
         "copied",
         "first",
         "rev",
         "iter",
         "as_u64",
-        // Pattern, constructor and conversion names the crude `name(` match also catches.
+        "as_f64",
+        // Pattern, constructor and conversion names the crude `name(` match also catches:
+        // `try_from` resolves to `synth_core_v2::Bpm::try_from` in
+        // `crates/synth_core_v2/src/time.rs`, which checks `is_finite`, `<= 0.0`, and
+        // `(60.0 / bpm).is_finite()` (four-operation arithmetic only).
         "Some",
-        "Bpm",
+        "try_from",
         "from",
     ];
 

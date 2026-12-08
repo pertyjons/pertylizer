@@ -58,13 +58,12 @@
 //! sound is retained at its stamp, as V1 retains every change; every refusal is reported,
 //! and none is reported as applied.
 
-use synth_core::MidiChannel;
 use synth_engine_v2::controller::{
-    BipolarLevel, ControllerChange, ControllerKind, ControllerSlot, MidiController,
+    BipolarValue, ControllerChange, ControllerKind, ControllerSlot, MidiCcNumber,
 };
 use synth_engine_v2::ir::{NodeId, parameters};
 use synth_engine_v2::plan::{CompiledPlan, PlanId};
-use synth_engine_v2::quantities::{NormalizedLevel, QuantityError};
+use synth_engine_v2::quantities::{MidiChannel, NormalizedValue, QuantityError, UnitError};
 use thiserror::Error;
 
 /// MIDI 1's control-change status nibble.
@@ -83,14 +82,14 @@ const CONTROLLERS: usize = 128;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[must_use]
 pub struct MidiCcSelector {
-    controller: MidiController,
+    controller: MidiCcNumber,
     /// `None` is omni.
     channel: Option<MidiChannel>,
 }
 
 impl MidiCcSelector {
     /// A cell by its controller and channel; `None` is omni.
-    pub const fn new(controller: MidiController, channel: Option<MidiChannel>) -> Self {
+    pub const fn new(controller: MidiCcNumber, channel: Option<MidiChannel>) -> Self {
         Self {
             controller,
             channel,
@@ -102,17 +101,16 @@ impl MidiCcSelector {
     /// `None` for a controller above 127 or a channel index above 15: V1 clamps either into
     /// range, which reads a cell the project never named.
     pub fn from_saved(controller: u8, channel: Option<u8>) -> Option<Self> {
-        let controller = MidiController::new(controller).ok()?;
+        let controller = MidiCcNumber::new(controller).ok()?;
         let channel = match channel {
             None => None,
-            Some(index) if usize::from(index) < CHANNELS => Some(MidiChannel::new(index + 1)),
-            Some(_) => return None,
+            Some(index) => Some(MidiChannel::from_zero_based(index).ok()?),
         };
         Some(Self::new(controller, channel))
     }
 
     /// The controller number.
-    pub const fn controller(self) -> MidiController {
+    pub const fn controller(self) -> MidiCcNumber {
         self.controller
     }
 
@@ -135,8 +133,8 @@ impl MidiCcSelector {
 #[must_use]
 pub struct MidiCcInput {
     channel: MidiChannel,
-    controller: MidiController,
-    value: NormalizedLevel,
+    controller: MidiCcNumber,
+    value: NormalizedValue,
 }
 
 impl MidiCcInput {
@@ -160,10 +158,10 @@ impl MidiCcInput {
             return Err(MidiCcError::AllNotesOff);
         }
         Ok(Self {
-            // The status nibble proved the channel is one of sixteen.
-            channel: MidiChannel::new((status & 0x0F) + 1),
-            controller: MidiController::new(controller)?,
-            value: NormalizedLevel::new(f32::from(value) / 127.0)?,
+            // The status nibble is 0..=15, mapping to MIDI channels 1..=16.
+            channel: MidiChannel::from_zero_based(status & 0x0F)?,
+            controller: MidiCcNumber::new(controller)?,
+            value: NormalizedValue::new(f32::from(value) / 127.0)?,
         })
     }
 
@@ -173,12 +171,12 @@ impl MidiCcInput {
     }
 
     /// The controller number.
-    pub const fn controller(self) -> MidiController {
+    pub const fn controller(self) -> MidiCcNumber {
         self.controller
     }
 
     /// The value V1 reads, `byte / 127`.
-    pub const fn value(self) -> NormalizedLevel {
+    pub const fn value(self) -> NormalizedValue {
         self.value
     }
 }
@@ -198,6 +196,9 @@ pub enum MidiCcError {
     /// A value the V2 quantity refused.
     #[error(transparent)]
     Quantity(#[from] QuantityError),
+    /// A value the V2 unit layer refused.
+    #[error(transparent)]
+    Unit(#[from] UnitError),
 }
 
 /// Why a plan's Mod Grid controllers cannot be routed.
@@ -268,7 +269,7 @@ impl Ord for MidiCcOrder {
 /// One retained cell: its value and, in the mixed host, where its writer stands.
 #[derive(Debug, Clone, Copy)]
 struct Cell {
-    value: NormalizedLevel,
+    value: NormalizedValue,
     /// `None` for a change no mixed owner stamped, which every later change follows.
     #[cfg(feature = "v2-mixed-app")]
     order: Option<MidiCcOrder>,
@@ -290,12 +291,12 @@ impl Retained {
     }
 
     /// The index of the cell `(controller, channel)`; `None` is omni.
-    fn index(controller: MidiController, channel: Option<MidiChannel>) -> usize {
-        let row = channel.map_or(CHANNELS, |channel| usize::from(channel.as_index()));
+    fn index(controller: MidiCcNumber, channel: Option<MidiChannel>) -> usize {
+        let row = channel.map_or(CHANNELS, |channel| channel.as_index());
         row * CONTROLLERS + usize::from(controller.as_u8())
     }
 
-    fn value(&self, selector: MidiCcSelector) -> Option<NormalizedLevel> {
+    fn value(&self, selector: MidiCcSelector) -> Option<NormalizedValue> {
         self.cells
             .get(Self::index(selector.controller(), selector.channel()))
             .copied()
@@ -305,7 +306,7 @@ impl Retained {
 
     /// Write `cell` into `(controller, channel)` unless the cell's writer comes later in
     /// its owner's merge.
-    fn write(&mut self, controller: MidiController, channel: Option<MidiChannel>, cell: Cell) {
+    fn write(&mut self, controller: MidiCcNumber, channel: Option<MidiChannel>, cell: Cell) {
         if let Some(held) = self.cells.get_mut(Self::index(controller, channel))
             && cell.supersedes(*held)
         {
@@ -450,7 +451,7 @@ impl MidiCcRouter {
     /// The value V1 would read from `selector` now; `None` until one arrives, which V1 reads
     /// as zero.
     #[must_use]
-    pub fn value(&self, selector: MidiCcSelector) -> Option<NormalizedLevel> {
+    pub fn value(&self, selector: MidiCcSelector) -> Option<NormalizedValue> {
         self.retained.value(selector)
     }
 
@@ -509,6 +510,6 @@ fn routes_of(plan: &CompiledPlan) -> Result<Vec<Route>, MidiCcBindError> {
 }
 
 /// The replacement-layer write of `value` into a unipolar controller.
-fn change(slot: ControllerSlot, value: NormalizedLevel) -> Result<ControllerChange, QuantityError> {
-    slot.change(Some(BipolarLevel::new(value.as_f32())?))
+fn change(slot: ControllerSlot, value: NormalizedValue) -> Result<ControllerChange, QuantityError> {
+    slot.change(Some(BipolarValue::new(value.as_f32())?))
 }

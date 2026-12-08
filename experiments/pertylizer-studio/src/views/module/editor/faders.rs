@@ -4,7 +4,7 @@ use super::{Commit, Fields, Slot};
 use pert_ui::component::*;
 use pert_ui::parameter::NormalizedValue;
 use std::cell::Cell;
-use synth_core::Gain;
+use synth_core_v2::Gain;
 use synth_project_v2::authoring::revision::ExpectedRevision;
 use synth_project_v2::native::SignedAmplitude;
 use synth_project_v2::values::LinearGain;
@@ -247,8 +247,8 @@ impl Component for Faders {
             let height = |value: Gain| self.height(index, value).map_err(DrawError::from);
             // The track, silence and unity.
             painter.fill_rect(Rect::new(center - 1.5, TOP, 3.0, TRACK)?, outline);
-            let zero = height(Gain::new(0.0))?;
-            let unity = height(Gain::new(1.0))?;
+            let zero = height(Gain::SILENT)?;
+            let unity = height(Gain::UNITY)?;
             painter.fill_rect(Rect::new(center - 9.0, zero, 18.0, 1.0)?, muted);
             painter.fill_rect(Rect::new(center - 6.0, unity, 12.0, 2.0)?, muted);
             let level = height(value)?;

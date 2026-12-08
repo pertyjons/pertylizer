@@ -9,8 +9,8 @@ use crate::ir::{
 use crate::plan::{CompiledPlan, ControlRate, ParameterSlot};
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, Cents, ChannelLayout, EventCount, Frequency, KeyIdentity, NormalizedLevel,
-    NoteVelocity, SampleRate, Seconds,
+    Amplitude, Cents, ChannelLayout, EventCount, Hertz, MidiNote, NormalizedValue, SampleRate,
+    Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
 use crate::sample::{
@@ -33,8 +33,8 @@ impl MixedOneShotAudio {
     pub(super) fn arm_test_live_on(
         &mut self,
         at: SampleTime,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
     ) -> Result<NoteIdentity, MixedOneShotTestLiveError> {
         use MixedOneShotTestLiveError as Refused;
         #[cfg(feature = "simulated-ingress")]
@@ -71,8 +71,8 @@ impl MixedOneShotAudio {
     }
 }
 
-pub(super) fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("valid key")
+pub(super) fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("valid key")
 }
 
 fn bound(compiled_first: bool) -> MixedJoinedPrepared {
@@ -83,7 +83,7 @@ fn bound(compiled_first: bool) -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -91,7 +91,7 @@ fn bound(compiled_first: bool) -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(72),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -120,7 +120,7 @@ fn bound_with_compiled_note_held_at_boundary(compiled_first: bool) -> MixedJoine
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -128,7 +128,7 @@ fn bound_with_compiled_note_held_at_boundary(compiled_first: bool) -> MixedJoine
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(72),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -357,7 +357,7 @@ pub(super) fn one_shot_with_one_live_hold() -> (MixedJoinedPrepared, MixedStampe
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )]
     });
@@ -382,7 +382,7 @@ pub(super) fn one_shot_with_live(
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )]
     });
@@ -404,7 +404,7 @@ fn one_shot_with_boundary_on_at(
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )]
     });
@@ -434,7 +434,7 @@ fn one_shot_at_compiled_share(
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ));
             events.push(PlanEvent::new(
@@ -496,7 +496,7 @@ fn mixed_plan_with_spans(
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite frequency"),
+                frequency: Hertz::new(220.0).expect("finite frequency"),
                 amplitude: Amplitude::new(0.8).expect("finite amplitude"),
             },
             ExecutionScope::Voice,
@@ -506,9 +506,9 @@ fn mixed_plan_with_spans(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -530,7 +530,7 @@ fn mixed_plan_with_spans(
         .node(
             GLOBAL,
             IrNodeKind::Sine {
-                frequency: Frequency::new(110.0).expect("finite frequency"),
+                frequency: Hertz::new(110.0).expect("finite frequency"),
                 amplitude: Amplitude::new(0.1).expect("finite amplitude"),
             },
             ExecutionScope::Global,
@@ -606,7 +606,7 @@ fn one_shot_rehearsal(
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let live = audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("one admitted test live onset");
     assert_eq!(audio.audio.live_minter.resolve(live), Resolution::Live);
     let mut samples = vec![0.0_f32; partition.iter().sum()];
@@ -633,7 +633,7 @@ fn private_mixed_channel_reports_conflict_with_direct_test_live_ownership() {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let _identity = audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("direct test live owner");
     let (id, request) = control
         .submit_onset(
@@ -641,7 +641,7 @@ fn private_mixed_channel_reports_conflict_with_direct_test_live_ownership() {
             super::TEST_SCOPE,
             SampleTime::ZERO,
             key(49),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("queued request");
     audio.service_test_ingress_queue();
@@ -672,7 +672,7 @@ fn private_mixed_ingress_reuses_only_after_ordered_release() {
             .arm_one_shot(candidate, &mixed_profile())
             .expect("private arm");
         let first = audio
-            .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("first onset");
         assert_eq!(
             audio.test_ingress.holds_outstanding(),
@@ -687,14 +687,14 @@ fn private_mixed_ingress_reuses_only_after_ordered_release() {
             Err(IngressRefused::OrphanRelease { identity: first })
         );
         assert_eq!(
-            audio.offer_test_note_on(SampleTime::new(15), key(49), NoteVelocity::FULL),
+            audio.offer_test_note_on(SampleTime::new(15), key(49), Velocity::FULL),
             Err(IngressRefused::NonMonotoneStamp {
                 time: SampleTime::new(15),
                 last: SampleTime::new(16),
             })
         );
         let second = audio
-            .offer_test_note_on(SampleTime::new(16), key(49), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::new(16), key(49), Velocity::FULL)
             .expect("same-time reused onset");
         assert_eq!(first.index(), second.index());
         assert_ne!(first, second);
@@ -725,7 +725,7 @@ fn private_mixed_ingress_reuses_only_after_ordered_release() {
             .expect("published compiled onset ended at the boundary")
             .identity;
         let held = audio
-            .offer_test_note_on(SampleTime::new(256), key(50), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::new(256), key(50), Velocity::FULL)
             .expect("hold for the orphan check");
         assert_ne!(held, compiled);
         assert_eq!(
@@ -794,17 +794,17 @@ fn private_mixed_ingress_counts_each_resource_and_preserves_release_slot() {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let first = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("first hold");
     let second = audio
-        .offer_test_note_on(SampleTime::ZERO, key(49), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(49), Velocity::FULL)
         .expect("second hold");
     assert_eq!(
         audio.test_ingress.adopted_by(),
         Some(audio.audio.renderer.epoch())
     );
     assert_eq!(
-        audio.offer_test_note_on(SampleTime::ZERO, key(50), NoteVelocity::FULL),
+        audio.offer_test_note_on(SampleTime::ZERO, key(50), Velocity::FULL),
         Err(IngressRefused::Dropped {
             resource: ExhaustedResource::Hold,
         })
@@ -825,17 +825,17 @@ fn private_mixed_ingress_counts_each_resource_and_preserves_release_slot() {
     // hold; an inherited bend takes a bend credit instead. One pair and one onset
     // inheriting a bend leave no ordinary unit free while a hold still is.
     let identity = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("queued onset");
     audio
         .offer_live_note_off(SampleTime::ZERO, identity)
         .expect("queued release");
     let bend = crate::quantities::Cents::new(25.0).expect("bend");
     let protected = audio
-        .offer_live_note_on_inheriting(SampleTime::ZERO, key(49), NoteVelocity::FULL, Some(bend))
+        .offer_live_note_on_inheriting(SampleTime::ZERO, key(49), Velocity::FULL, Some(bend))
         .expect("onset reserves its release slot");
     assert_eq!(
-        audio.offer_test_note_on(SampleTime::ZERO, key(50), NoteVelocity::FULL),
+        audio.offer_test_note_on(SampleTime::ZERO, key(50), Velocity::FULL),
         Err(IngressRefused::Dropped {
             resource: ExhaustedResource::Slot,
         })
@@ -854,7 +854,7 @@ fn private_mixed_ingress_counts_each_resource_and_preserves_release_slot() {
     audio.audio.live_minter.retire_first_generation_for_test();
     for raw in [48, 49] {
         let identity = audio
-            .offer_test_note_on(SampleTime::ZERO, key(raw), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::ZERO, key(raw), Velocity::FULL)
             .expect("first generation in range");
         audio
             .offer_live_note_off(SampleTime::ZERO, identity)
@@ -867,7 +867,7 @@ fn private_mixed_ingress_counts_each_resource_and_preserves_release_slot() {
         .expect("drain");
     assert_eq!(audio.test_ingress.len(), 0);
     assert_eq!(
-        audio.offer_test_note_on(SampleTime::ZERO, key(50), NoteVelocity::FULL),
+        audio.offer_test_note_on(SampleTime::ZERO, key(50), Velocity::FULL),
         Err(IngressRefused::Dropped {
             resource: ExhaustedResource::Identity,
         })
@@ -901,7 +901,7 @@ fn private_mixed_ingress_late_full_queue_fits_adoption_partition() {
                 super::TEST_SCOPE,
                 SampleTime::ZERO,
                 key(raw),
-                NoteVelocity::FULL,
+                Velocity::FULL,
             )
             .expect("late onset");
         let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -964,7 +964,7 @@ fn private_mixed_ingress_teardown_classifies_pending_and_faulted_release() {
             .arm_one_shot(candidate, &mixed_profile())
             .expect("private arm");
         let live = audio
-            .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("onset");
         audio
             .offer_live_note_off(SampleTime::new(8), live)
@@ -983,7 +983,7 @@ fn private_mixed_ingress_teardown_classifies_pending_and_faulted_release() {
             let queued = audio.test_ingress.len();
             let counters = audio.test_ingress.counters();
             assert_eq!(
-                audio.offer_test_note_on(SampleTime::new(16), key(49), NoteVelocity::FULL),
+                audio.offer_test_note_on(SampleTime::new(16), key(49), Velocity::FULL),
                 Err(crate::ingress::IngressRefused::TerminalOwner)
             );
             assert_eq!(
@@ -1027,13 +1027,13 @@ fn private_mixed_ingress_fault_retains_earlier_quantum_charges() {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let first = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("first onset");
     audio
         .offer_live_note_off(SampleTime::ZERO, first)
         .expect("first release");
     let second = audio
-        .offer_test_note_on(SampleTime::new(64), key(49), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::new(64), key(49), Velocity::FULL)
         .expect("second onset");
     audio
         .offer_live_note_off(SampleTime::new(64), second)
@@ -1092,7 +1092,7 @@ fn private_mixed_ingress_resumed_teardown_keeps_pending_release() {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let live = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("onset");
     let mut samples = [0.0_f32; 129];
     audio
@@ -1134,13 +1134,13 @@ fn mixed_ingress_audio(partition: &[usize]) -> (Vec<f32>, Vec<f32>) {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let first = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("before-boundary onset");
     audio
         .offer_live_note_off(SampleTime::new(80), first)
         .expect("before-boundary release");
     let second = audio
-        .offer_test_note_on(SampleTime::new(144), key(49), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::new(144), key(49), Velocity::FULL)
         .expect("after-boundary onset");
     audio
         .offer_live_note_off(SampleTime::new(208), second)
@@ -1153,7 +1153,7 @@ fn mixed_ingress_audio(partition: &[usize]) -> (Vec<f32>, Vec<f32>) {
                 edge: NoteEdge::On {
                     slot: audio.audio.note,
                     key: key(48),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             },
         ),
@@ -1171,7 +1171,7 @@ fn mixed_ingress_audio(partition: &[usize]) -> (Vec<f32>, Vec<f32>) {
                 edge: NoteEdge::On {
                     slot: audio.audio.note,
                     key: key(49),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             },
         ),
@@ -1296,13 +1296,13 @@ fn private_mixed_ingress_live_rows_match_reference_before_and_after_adoption() {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let first = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("first onset");
     audio
         .offer_live_note_off(SampleTime::new(80), first)
         .expect("first release");
     let second = audio
-        .offer_test_note_on(SampleTime::new(144), key(49), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::new(144), key(49), Velocity::FULL)
         .expect("second onset");
     audio
         .offer_live_note_off(SampleTime::new(208), second)
@@ -1320,7 +1320,7 @@ fn private_mixed_ingress_live_rows_match_reference_before_and_after_adoption() {
             NoteEdge::On {
                 slot: audio.audio.note,
                 key: key(48),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         event(80, first, NoteEdge::Off),
@@ -1330,7 +1330,7 @@ fn private_mixed_ingress_live_rows_match_reference_before_and_after_adoption() {
             NoteEdge::On {
                 slot: audio.audio.note,
                 key: key(49),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         event(208, second, NoteEdge::Off),
@@ -1590,7 +1590,7 @@ fn private_one_shot_audio_leaves_old_boundary_event_in_retired_list() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -1765,7 +1765,7 @@ fn private_one_shot_audio_preserves_held_live_output_after_compiled_release() {
             .arm_one_shot(candidate, &mixed_profile())
             .expect("private arm");
         let live = audio
-            .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("test live onset");
         let mut reference =
             PreparedRenderer::prepare(plan, anchor, epoch, table).expect("reference renderer");
@@ -1777,7 +1777,7 @@ fn private_one_shot_audio_preserves_held_live_output_after_compiled_release() {
                 edge: NoteEdge::On {
                     slot: audio.audio.note,
                     key: key(48),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             },
         );
@@ -1813,7 +1813,7 @@ fn private_mixed_sounding_snapshot_separates_unpublished_and_boundary_released_i
             .arm_one_shot(candidate, &mixed_profile())
             .expect("private arm");
         let live = audio
-            .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("mint test-live identity");
         let before = audio
             .audio
@@ -1890,7 +1890,7 @@ fn private_pending_collection_discards_unpublished_reservations() {
             .arm_one_shot(candidate, &mixed_profile())
             .expect("private arm");
         let unpublished = audio
-            .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("test-live reservation");
         let MixedCollection::Ended(ended) = control.collect(audio).expect("pending teardown")
         else {
@@ -1911,7 +1911,7 @@ fn private_teardown_keeps_charged_but_unregistered_live_distinct() {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let live = audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test-live reservation");
     // Model a renderer refusal after the arbiter accepted the Live charge but
     // before the registry admitted the note.
@@ -1938,7 +1938,7 @@ fn private_pending_collection_classifies_sounding_compiled_and_live_separately()
             .arm_one_shot(candidate, &mixed_profile())
             .expect("arm");
         let live = audio
-            .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("live onset");
         let mut samples = [0.0_f32; 128];
         audio
@@ -2446,7 +2446,7 @@ fn equal_position_order_and_repeated_key_pairing_are_retained() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2454,7 +2454,7 @@ fn equal_position_order_and_repeated_key_pairing_are_retained() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2469,7 +2469,7 @@ fn equal_position_order_and_repeated_key_pairing_are_retained() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(72),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2562,7 +2562,7 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
             .sample(sample)
             .sample_map(SampleMap::new(vec![SampleZone::new(
                 SampleRef::new(0),
-                KeyIdentity::LOWEST,
+                MidiNote::MIN,
                 region,
             )]))
             .node(
@@ -2572,8 +2572,8 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
                     fine_tune: crate::quantities::Cents::ZERO,
                     map: SampleMapRef::new(0),
                     level: Amplitude::UNITY,
-                    velocity_sensitivity: NormalizedLevel::FULL,
-                    start_offset: NormalizedLevel::ZERO,
+                    velocity_sensitivity: NormalizedValue::FULL,
+                    start_offset: NormalizedValue::ZERO,
                     play_mode: PlayMode::Sustain,
                     direction: PlayDirection::Forward,
                 },
@@ -2584,9 +2584,9 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
                 IrNodeKind::Envelope {
                     attack: Seconds::ZERO,
                     decay: Seconds::ZERO,
-                    sustain: NormalizedLevel::FULL,
+                    sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
-                    velocity_sensitivity: NormalizedLevel::ZERO,
+                    velocity_sensitivity: NormalizedValue::ZERO,
                 },
                 ExecutionScope::Voice,
             )
@@ -2638,15 +2638,15 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
                 PlanPosition::ZERO,
                 CompiledPayload::NoteOn {
                     slot: note,
-                    key: KeyIdentity::LOWEST,
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::MIN,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
                 PlanPosition::new(30),
                 CompiledPayload::NoteOff {
                     slot: note,
-                    key: KeyIdentity::LOWEST,
+                    key: MidiNote::MIN,
                 },
             ),
         ];
@@ -2677,7 +2677,7 @@ fn suffix_pairs_repeated_keys_first_and_counts_only_crossing_obligations() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2685,7 +2685,7 @@ fn suffix_pairs_repeated_keys_first_and_counts_only_crossing_obligations() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2717,7 +2717,7 @@ fn suffix_pairs_repeated_keys_first_and_counts_only_crossing_obligations() {
                         slot: note,
                         key: key(60),
                         expression: crate::controller::NoteExpression::Pressure(
-                            NormalizedLevel::FULL,
+                            NormalizedValue::FULL,
                         ),
                     },
                 ),
@@ -2775,7 +2775,7 @@ fn crossing_release_is_absent_from_private_suffix_selection() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2783,7 +2783,7 @@ fn crossing_release_is_absent_from_private_suffix_selection() {
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(72),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2823,7 +2823,7 @@ fn private_stamp_pairs_tokens_without_minting_and_orders_restoration_before_dest
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2831,7 +2831,7 @@ fn private_stamp_pairs_tokens_without_minting_and_orders_restoration_before_dest
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(72),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -2941,7 +2941,7 @@ fn private_audio_capsule_is_sendable_without_moving_control_or_source_history() 
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )]
         });
@@ -3002,7 +3002,7 @@ fn private_one_shot_arm_fixes_boundary_and_keeps_identity_custody_on_audio() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )]
         });
@@ -3075,7 +3075,7 @@ fn private_one_shot_arm_returns_foreign_candidate_without_changing_owner() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )]
         });
@@ -3155,7 +3155,7 @@ fn private_one_shot_arm_uses_next_unrendered_quantum_after_request() {
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )]
     });
@@ -3184,7 +3184,7 @@ fn private_one_shot_arm_timing_refusal_preserves_both_inputs() {
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )]
     });
@@ -3237,7 +3237,7 @@ fn private_one_shot_arm_refuses_short_ended_storage_and_can_retry() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )]
         });
@@ -3284,7 +3284,7 @@ fn private_one_shot_arm_refuses_registry_partition_mismatch_without_consuming_in
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )]
         });
@@ -3567,7 +3567,7 @@ fn private_effective_timing_refuses_suffix_overflow_after_restoration_fits() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -3644,7 +3644,7 @@ fn private_effective_timing_accepts_latest_event_at_timeline_end() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -3691,7 +3691,7 @@ fn private_effective_list_releases_old_compiled_notes_before_a_destination_on() 
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(60),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -3699,7 +3699,7 @@ fn private_effective_list_releases_old_compiled_notes_before_a_destination_on() 
                     CompiledPayload::NoteOn {
                         slot: note,
                         key: key(72),
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
@@ -3774,7 +3774,7 @@ fn private_effective_list_releases_old_compiled_notes_before_a_destination_on() 
                 edge: NoteEdge::On {
                     slot: note,
                     key: key(48),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             },
         );
@@ -3976,7 +3976,7 @@ fn private_stamp_refuses_unrepresentable_suffix_time_and_invalid_selection() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -3984,7 +3984,7 @@ fn private_stamp_refuses_unrepresentable_suffix_time_and_invalid_selection() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(72),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -4139,7 +4139,7 @@ fn tokens_are_bounded_by_the_compiled_span_not_the_note_count() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ));
             events.push(PlanEvent::new(
@@ -4147,7 +4147,7 @@ fn tokens_are_bounded_by_the_compiled_span_not_the_note_count() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(72),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ));
             events.push(PlanEvent::new(

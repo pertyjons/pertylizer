@@ -3,8 +3,8 @@
 //! # What a lowered note is
 //!
 //! A gate edge and the note's own two magnitudes: its saved pitch, moved by its placement's
-//! transpose and validated as a `KeyIdentity`, and its saved velocity, revalidated as a
-//! `NoteVelocity`. The engine resolves the key through the plan's prepared tuning and expands
+//! transpose and validated as a `MidiNote`, and its saved velocity, revalidated as a
+//! `Velocity`. The engine resolves the key through the plan's prepared tuning and expands
 //! the note-on to the control writes its scope declares.
 //!
 //! # Why the outcome is still not a parity claim
@@ -72,8 +72,8 @@ use synth_engine_v2::ir::{NodeId, ParameterId, parameters};
 use synth_engine_v2::offline::OfflineEvent;
 use synth_engine_v2::plan::{CompiledPlan, ParameterSlot};
 use synth_engine_v2::quantities::{
-    CutoffFrequency, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel, NoteVelocity,
-    ParameterValue, Resonance, SampleRate, Seconds,
+    CutoffFrequency, EventCount, HeldNoteCount, MidiNote, NormalizedValue as EngineNormalized,
+    ParameterValue, Resonance, SampleRate, Seconds, Velocity,
 };
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::tempo::{Bpm as V2Bpm, MusicalTick, TempoChange as V2TempoChange, TempoMap};
@@ -133,9 +133,9 @@ struct Span {
     pattern: PatternId,
     note: synth_sequencer::NoteId,
     /// The saved pitch, transposed by its placement, as a V2 key.
-    key: KeyIdentity,
+    key: MidiNote,
     /// The saved velocity, revalidated at this boundary.
-    velocity: NoteVelocity,
+    velocity: Velocity,
 }
 
 /// One onset V1's placement walk plays, before its sequencer ties it to a held note.
@@ -149,8 +149,8 @@ struct Onset {
     track: TrackId,
     pattern: PatternId,
     note: synth_sequencer::NoteId,
-    key: KeyIdentity,
-    velocity: NoteVelocity,
+    key: MidiNote,
+    velocity: Velocity,
 }
 
 /// The most note onsets one instrument's arrangement is expanded to.
@@ -268,10 +268,10 @@ fn note_spans_unchecked(
 fn v1_voices(onsets: &[Onset], song_end: u64) -> Vec<Span> {
     use std::collections::BTreeMap;
     // The sequencer's held notes by where they end, and each key's release ticks, ascending.
-    let mut held: BTreeMap<(u64, KeyIdentity), usize> = BTreeMap::new();
-    let mut releases: BTreeMap<KeyIdentity, Vec<u64>> = BTreeMap::new();
-    let release_before = |held: &mut BTreeMap<(u64, KeyIdentity), usize>,
-                          releases: &mut BTreeMap<KeyIdentity, Vec<u64>>,
+    let mut held: BTreeMap<(u64, MidiNote), usize> = BTreeMap::new();
+    let mut releases: BTreeMap<MidiNote, Vec<u64>> = BTreeMap::new();
+    let release_before = |held: &mut BTreeMap<(u64, MidiNote), usize>,
+                          releases: &mut BTreeMap<MidiNote, Vec<u64>>,
                           before: u64| {
         while let Some(entry) = held.first_entry() {
             let (end, key) = *entry.key();
@@ -613,7 +613,7 @@ fn note_onsets(
             // independent review read the V1 site and showed it does not. Refusing would also
             // have suppressed every unrelated note in the arrangement.
             let transposed = note.pitch.transpose(transpose).unwrap_or(note.pitch);
-            let key = match KeyIdentity::new(transposed.as_midi()) {
+            let key = match MidiNote::new(transposed.as_midi()) {
                 Ok(key) => key,
                 Err(error) => {
                     diagnostics.push(LoweringDiagnostic::refused(
@@ -633,7 +633,7 @@ fn note_onsets(
             // otherwise. What **does** survive that clamp is `NaN` — `f32::clamp` returns it
             // unchanged — and that is what this refuses, where a diagnostic is still possible
             // and before it multiplies every sample an envelope emits.
-            let velocity = match NoteVelocity::new(note.velocity.as_f32()) {
+            let velocity = match Velocity::new(note.velocity.as_f32()) {
                 Ok(velocity) => velocity,
                 Err(error) => {
                     diagnostics.push(LoweringDiagnostic::refused(
@@ -888,7 +888,7 @@ pub(super) fn playing_tracks(
             return Err(());
         }
     };
-    let pan = match synth_engine_v2::controller::BipolarLevel::new(first.pan.as_f32()) {
+    let pan = match synth_engine_v2::controller::BipolarValue::new(first.pan.as_f32()) {
         Ok(pan) => pan,
         Err(error) => {
             diagnostics.push(LoweringDiagnostic::refused(
@@ -1548,7 +1548,7 @@ impl AutomationTargets {
                 let Some(channel) = self.channel else {
                     return Ok(Vec::new());
                 };
-                let pan = synth_engine_v2::controller::BipolarLevel::new(
+                let pan = synth_engine_v2::controller::BipolarValue::new(
                     BipolarValue::new(value.as_f32() * 2.0 - 1.0).as_f32(),
                 )
                 .map_err(|error| error.to_string())?;
@@ -1614,7 +1614,7 @@ impl AutomationTargets {
             ),
             AutoInstrumentParam::Sustain => (
                 parameters::ENVELOPE_SUSTAIN,
-                NormalizedLevel::new(denormalized)
+                EngineNormalized::new(denormalized)
                     .map(ParameterValue::from_level)
                     .map_err(|error| error.to_string())?,
             ),
@@ -1645,7 +1645,7 @@ impl AutomationTargets {
             ),
             TrackParam::Pan => (
                 parameters::BALANCE_PAN,
-                synth_engine_v2::controller::BipolarLevel::new(value.to_bipolar().as_f32())
+                synth_engine_v2::controller::BipolarValue::new(value.to_bipolar().as_f32())
                     .map(ParameterValue::from_bipolar)
                     .map_err(|error| error.to_string())?,
             ),

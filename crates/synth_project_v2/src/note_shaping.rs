@@ -4,7 +4,7 @@
 #[path = "note_shaping_pipeline_original.rs"]
 mod pipeline_parent;
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 
 use crate::{
     document::ProjectDocument,
@@ -167,7 +167,7 @@ pub enum NoteShapeError {
     #[error(transparent)]
     Storage(#[from] crate::note_intervals::NoteIntervalStorageError),
     #[error("native note shaping requires a supported arithmetic environment: {0}")]
-    Environment(#[from] synth_script::PortableNoteEvaluationError),
+    Environment(#[from] synth_script_v2::PortableNoteEvaluationError),
     #[error("pre-expression note transformation failed: {0}")]
     Transform(#[from] ScriptedNoteTransformError),
     #[error("native note preparation exceeds work capacity {capacity:?}")]
@@ -223,7 +223,7 @@ impl ProjectDocument {
                 .checked_sub(ENVIRONMENT_WORK.get())
                 .ok_or_else(work_error)?,
         );
-        synth_script::validate_portable_note_environment()?;
+        synth_script_v2::validate_portable_note_environment()?;
         let input = self
             .prepare_scripted_note_transforms_with_request(NoteTransformRequest {
                 limits: input_limits,

@@ -494,7 +494,7 @@ fn joined_collision_plan(
                 .node(
                     half,
                     IrNodeKind::Gain {
-                        factor: synth_engine_v2::quantities::GainFactor::new(0.5).unwrap(),
+                        factor: synth_engine_v2::quantities::Gain::new(0.5).unwrap(),
                     },
                     ExecutionScope::Global,
                 )

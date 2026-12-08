@@ -3,7 +3,7 @@ use super::sampler_map_tests::{graph, profile, sample, sampler, zone};
 use super::*;
 use crate::{
     ir::{ExecutionScope, NoteProducerDeclaration, SignalDomain},
-    quantities::{NormalizedLevel, SampleRate, SamplerSelectionWork, SamplerZoneCount, Seconds},
+    quantities::{NormalizedValue, SampleRate, SamplerSelectionWork, SamplerZoneCount, Seconds},
     sample::{
         SampleMap, SampleMapRef, SampleRef,
         preparation::SamplerPreparation,
@@ -129,7 +129,7 @@ fn fixture() -> (GraphIr, HostProfile, SelectionRequirements) {
 pub(super) fn fixture_with_policy(
     selection: bool,
 ) -> (GraphIr, HostProfile, SelectionRequirements) {
-    let key = |raw| crate::quantities::KeyIdentity::new(raw).unwrap();
+    let key = |raw| crate::quantities::MidiNote::new(raw).unwrap();
     let first = zone().selected_by_keys(crate::sample::KeyRange::new(key(60), key(61)).unwrap());
     let second = crate::sample::SampleZone::new(SampleRef::new(1), first.root(), first.region())
         .selected_by_keys(crate::sample::KeyRange::new(key(62), key(64)).unwrap());
@@ -163,9 +163,9 @@ pub(super) fn fixture_with_policy(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         );

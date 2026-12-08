@@ -65,8 +65,8 @@ use synth_engine_v2::node::kernels::{
 use synth_engine_v2::plan::{BufferSlot, CompiledPlan, NodeStep, PlanOp};
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, NormalizedLevel, ParameterValue,
-    Resonance, SampleRate, Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Hertz, NormalizedValue, ParameterValue, Resonance,
+    SampleRate, Seconds,
 };
 use synth_engine_v2::render::{
     AudioBlockMut, EventEnvelope, EventPayload, Renderer, TimedEvent, TimedEvents,
@@ -123,16 +123,16 @@ fn voice_path() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.01).expect("not negative"),
                 decay: Seconds::new(0.1).expect("not negative"),
-                sustain: NormalizedLevel::new(0.7).expect("within range"),
+                sustain: NormalizedValue::new(0.7).expect("within range"),
                 release: Seconds::new(0.2).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.8).expect("finite"),
             },
             ExecutionScope::Voice,

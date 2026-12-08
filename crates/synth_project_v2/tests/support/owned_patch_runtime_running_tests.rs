@@ -210,7 +210,7 @@ fn add_note_at(
                 draft: NoteDraft {
                     start,
                     duration: Some(TickSpan::new(64)),
-                    pitch: synth_core::MidiNote::A4,
+                    pitch: synth_core_v2::MidiNote::A4,
                     velocity: pattern.notes[0].velocity,
                     legato: false,
                     glide: None,

@@ -28,7 +28,7 @@ impl ScriptProgram {
     pub fn vm_work_per_evaluation(&self) -> VmWorkUnits {
         VmWorkUnits(self.code.code().iter().fold(0_u64, |work, op| {
             let candidates = match op {
-                synth_core::script::Op::ScaleSnap { len, .. } => 3 * u64::from(*len),
+                synth_script_v2::Op::ScaleSnap { len, .. } => 3 * u64::from(*len),
                 _ => 0,
             };
             work.saturating_add(1 + candidates)

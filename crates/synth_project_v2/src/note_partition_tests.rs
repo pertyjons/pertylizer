@@ -8,7 +8,7 @@ use crate::{
     },
     values::PitchOffset,
 };
-use synth_core::Semitones;
+use synth_core_v2::Semitones;
 fn limits() -> NoteTransformLimits {
     NoteTransformLimits {
         graph: NoteGridAnalysisLimits {
@@ -55,7 +55,7 @@ fn sources(count: u32, lead: bool, reverse: bool, selected: bool) -> PreparedNot
         } else {
             OrnamentPlacement::OnBeat
         },
-        pitch_offset: PitchOffset::try_from(Semitones::new(0.0)).unwrap(),
+        pitch_offset: PitchOffset::try_from(Semitones::ZERO).unwrap(),
         grace_gate: UnitValue::try_from(0.5).unwrap(),
     });
     data.patterns[0].notes.clear();

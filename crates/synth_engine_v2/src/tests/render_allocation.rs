@@ -15,7 +15,7 @@ use crate::compile::{RenderConfig, compile};
 use crate::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain, parameters};
 use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
-use crate::quantities::{Amplitude, ChannelLayout, Frequency, ParameterValue, SampleRate};
+use crate::quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue, SampleRate};
 use crate::render::{
     AudioBlockMut, EventEnvelope, EventPayload, Renderer, TimedEvent, TimedEvents,
 };
@@ -119,7 +119,7 @@ fn sine_plan() -> CompiledPlan {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,

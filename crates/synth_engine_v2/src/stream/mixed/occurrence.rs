@@ -61,7 +61,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use synth_core::MidiChannel;
+use crate::quantities::MidiChannel;
 use thiserror::Error;
 
 use super::{MixedBendScopeCapacity, MixedIngressCommandId, MixedIngressQueueCount};

@@ -7,8 +7,8 @@ use super::engine::{
     plan::CompiledPlan,
     profile::HostProfile,
     quantities::{
-        Amplitude, ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel,
-        NoteVelocity, SampleRate, Seconds,
+        Amplitude, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue, SampleRate,
+        Seconds, Velocity,
     },
     schedule::{CompiledEvent, CompiledPayload},
     time::{FrameCount, SampleTime},
@@ -28,9 +28,9 @@ pub(crate) fn plan(policy: StealingPolicy, capacity: u32) -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).unwrap(),
                 decay: Seconds::new(0.0).unwrap(),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).unwrap(),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -75,14 +75,14 @@ pub(crate) fn plan(policy: StealingPolicy, capacity: u32) -> CompiledPlan {
 }
 pub(crate) fn event(plan: &CompiledPlan, time: u64, on: bool, raw_key: u8) -> CompiledEvent {
     let slot = plan.resolve_note(ENVELOPE).unwrap();
-    let key = KeyIdentity::new(raw_key).unwrap();
+    let key = MidiNote::new(raw_key).unwrap();
     CompiledEvent::new(
         SampleTime::new(time),
         if on {
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             }
         } else {
             CompiledPayload::NoteOff { slot, key }

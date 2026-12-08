@@ -102,10 +102,10 @@ fn flush(x: f32) -> f32 {
 pub(crate) const HISTORY: usize = 6 * (N_MAX_SECTIONS + NOSE_SECTIONS);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocalTractState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) increment: f32,
     pub(crate) playing: bool,
-    phase: synth_core::Phase,
+    phase: crate::dsp::Phase,
     prev_flow: f32,
     rng_state: u32,
     tongue: f32,
@@ -114,10 +114,10 @@ pub struct VocalTractState {
 impl Default for VocalTractState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::A4,
+            pitch: crate::quantities::Hertz::A4,
             increment: 0.0,
             playing: false,
-            phase: synth_core::Phase::ZERO,
+            phase: crate::dsp::Phase::ZERO,
             prev_flow: 0.0,
             rng_state: RNG_SEED,
             tongue: -1.0,
@@ -368,7 +368,7 @@ impl<'a> Tube<'a> {
         for _ in 0..TRACT_OVERSAMPLE {
             radiated += self.step_with_nose(excitation * GLOTTAL_DRIVE);
         }
-        s.phase = synth_core::Phase::new_unchecked((s.phase.as_f32() + s.increment).fract());
+        s.phase = s.phase.advance_fract(s.increment);
         (radiated / TRACT_OVERSAMPLE as f32) * OUTPUT_GAIN * settings.level.as_f32()
     }
 }

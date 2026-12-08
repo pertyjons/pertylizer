@@ -41,8 +41,8 @@ pub struct GraphDraft {
 pub struct SamplerParameters {
     pub pitch_tracking: bool,
     pub level: LinearGain,
-    pub play_mode: synth_core::params::SamplerPlayMode,
-    pub direction: synth_core::params::PlayDirection,
+    pub play_mode: crate::choices::SamplerPlayMode,
+    pub direction: crate::choices::PlayDirection,
     pub velocity_sensitivity: crate::sampling::UnitValue,
     pub fine_tune: crate::values::AuthoredCents,
     pub start_offset: crate::sampling::UnitValue,
@@ -57,7 +57,7 @@ macro_rules! native_factories {
         pub enum NativeNodeFactory {
             $($variant($definition),)*
             Mseg(Box<crate::native::MsegDefinition>),
-            ModMatrix(synth_core::params::ModMatrixGridSize),
+            ModMatrix(crate::choices::ModMatrixGridSize),
             Sampler {map:SampleMapTarget,parameters:SamplerParameters},
             Script { domain: ScriptDomain, source: ScriptSourceText, reserve_names: Vec<ParameterKey> },
         }
@@ -181,7 +181,7 @@ pub struct InstrumentDraft {
 pub struct NoteDraft {
     pub start: ClipTick,
     pub duration: Option<TickSpan>,
-    pub pitch: synth_core::MidiNote,
+    pub pitch: synth_core_v2::MidiNote,
     pub velocity: NoteVelocity,
     pub legato: bool,
     pub glide: Option<NoteGlide>,

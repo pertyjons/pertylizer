@@ -2,7 +2,7 @@
 #[path = "support/native_configurations.rs"]
 mod configurations;
 use serde_json::{Value, json};
-use synth_core::{Decibels, Gain, Milliseconds, Ratio, Seconds, types::BeatDivision};
+use synth_core_v2::{Decibels, Gain, Milliseconds, Ratio, Seconds};
 use synth_project_v2::{graph::NodeDefinition, native::*, values::ValueError};
 fn tagged(kind: &str, body: Value) -> String {
     Value::Object([(kind.to_owned(), body)].into_iter().collect()).to_string()
@@ -59,7 +59,7 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
                 assert_eq!(d.time_left.as_seconds().as_f32(), 8.0);
                 assert_eq!(d.time_right.as_seconds().as_f32(), 0.0);
                 assert_eq!(d.feedback.as_normalized().as_f32(), 0.99);
-                assert_eq!(d.sync_division.as_beat_division().as_f32(), 0.0625);
+                assert_eq!(d.sync_division.as_f32(), 0.0625);
             }
             NodeDefinition::Waveshaper(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.7),
             NodeDefinition::Phaser(fx) => assert_eq!(fx.mix.as_normalized().as_f32(), 0.65),
@@ -167,7 +167,7 @@ fn canonical_domains_preserve_values_outside_legacy_knob_and_array_limits() {
             NodeDefinition::Eq(e) => assert_eq!(e.mid_q.as_f32(), 2.5),
             NodeDefinition::Lfo(l) => {
                 assert_eq!(l.rate.as_hertz().as_f32(), 0.0);
-                assert_eq!(l.sync_division.as_beat_division().as_f32(), 8.0);
+                assert_eq!(l.sync_division.as_f32(), 8.0);
             }
             NodeDefinition::Mixer(m) => {
                 assert_eq!(m.input_levels[0].as_gain().as_f32(), -1.5);
@@ -384,12 +384,12 @@ fn continuous_bit_depth_checks_exact_decimal_bounds_without_integer_rounding_or_
 #[test]
 fn physical_boundaries_refuse_nonfinite_zero_underflow_and_out_of_domain_values() {
     for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        assert!(AuthoredSeconds::try_from(Seconds::new(value)).is_err());
-        assert!(AuthoredMilliseconds::try_from(Milliseconds::new(value)).is_err());
-        assert!(AuthoredDecibels::try_from(Decibels::new(value)).is_err());
-        assert!(SignedAmplitude::try_from(Gain::new(value)).is_err());
-        assert!(CompressionRatio::try_from(Ratio::new(value)).is_err());
-        assert!(AuthoredBeatDivision::try_from(BeatDivision::new(value)).is_err());
+        assert!(Seconds::new(value).is_err());
+        assert!(Milliseconds::new(value).is_err());
+        assert!(Decibels::new(value).is_err());
+        assert!(Gain::new(value).is_err());
+        assert!(Ratio::new(value).is_err());
+        assert!(AuthoredBeatDivision::try_from(value).is_err());
         assert!(TimeMultiplier::try_from(value).is_err());
         assert!(QualityFactor::try_from(value).is_err());
     }
@@ -419,7 +419,7 @@ fn physical_boundaries_refuse_nonfinite_zero_underflow_and_out_of_domain_values(
         assert!(serde_json::from_str::<TimeMultiplier>(text).is_err());
         assert!(serde_json::from_str::<QualityFactor>(text).is_err());
     }
-    let minimum = AuthoredBeatDivision::try_from(BeatDivision::new(f32::from_bits(1))).unwrap();
+    let minimum = AuthoredBeatDivision::try_from(f32::from_bits(1)).unwrap();
     assert_eq!(
         serde_json::from_str::<AuthoredBeatDivision>(&serde_json::to_string(&minimum).unwrap())
             .unwrap(),
@@ -432,7 +432,7 @@ fn physical_boundaries_refuse_nonfinite_zero_underflow_and_out_of_domain_values(
         );
     }
     assert_eq!(
-        SignedAmplitude::try_from(Gain::new(-0.0))
+        SignedAmplitude::try_from(Gain::new(-0.0).unwrap())
             .unwrap()
             .as_gain()
             .as_f32()
@@ -440,7 +440,7 @@ fn physical_boundaries_refuse_nonfinite_zero_underflow_and_out_of_domain_values(
         0.0_f32.to_bits()
     );
     assert_eq!(
-        AuthoredDecibels::try_from(Decibels::new(-0.0))
+        AuthoredDecibels::try_from(Decibels::new(-0.0).unwrap())
             .unwrap()
             .as_decibels()
             .as_f32()

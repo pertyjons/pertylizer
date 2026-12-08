@@ -1,18 +1,16 @@
-use super::*;
+pub(crate) use super::*;
 #[path = "owned_patch_runtime_capture_tests.rs"]
 mod captures;
-#[path = "owned_patch_runtime_import_tests.rs"]
-mod imports;
 #[path = "owned_patch_runtime_replacement_tests.rs"]
-mod replacement;
+pub(crate) mod replacement;
 #[path = "owned_patch_runtime_running_tests.rs"]
 mod running;
 use crate::owned_patch_cases::{fixture, limits, profile, requests};
-use synth_engine_v2::{
+pub(crate) use synth_engine_v2::{
     host::session::{SessionCommandCapacity, SessionLimits},
     quantities::ChannelLayout,
 };
-use synth_project_v2::{
+pub(crate) use synth_project_v2::{
     authoring::{
         application::ApplicationService,
         compilation::CompilationCompletion,
@@ -22,7 +20,7 @@ use synth_project_v2::{
     notes::TickSpan,
 };
 
-pub(super) fn transfers() -> SessionTransferLimits {
+pub(crate) fn transfers() -> SessionTransferLimits {
     SessionTransferLimits {
         session: SessionLimits {
             commands: SessionCommandCapacity::new(4).unwrap(),
@@ -31,13 +29,13 @@ pub(super) fn transfers() -> SessionTransferLimits {
         control_bytes: PreparedBytes::limit(1_000_000).unwrap(),
     }
 }
-fn ledger(bytes: u64) -> RuntimeStorage {
+pub(crate) fn ledger(bytes: u64) -> RuntimeStorage {
     RuntimeStorage::new(RuntimeStorageLimits {
         bytes: RuntimeBytes::new(bytes),
         programs: RuntimeProgramLimit::try_new(3).unwrap(),
     })
 }
-fn service() -> ApplicationService<ManagedNativeProgram> {
+pub(crate) fn service() -> ApplicationService<ManagedNativeProgram> {
     service_with_loop_mode(synth_project_v2::timeline::LoopMode::Clip)
 }
 fn service_with_loop_mode(
@@ -56,7 +54,7 @@ fn service_with_loop_mode(
     }
     service_from_candidate(data, assets)
 }
-fn service_from_candidate(
+pub(crate) fn service_from_candidate(
     data: synth_project_v2::document::ProjectCandidate,
     assets: synth_project_v2::assets::CanonicalAssets,
 ) -> ApplicationService<ManagedNativeProgram> {
@@ -85,14 +83,14 @@ fn service_from_candidate(
         .unwrap(),
     )
 }
-fn owner(
+pub(crate) fn owner(
     service: ApplicationService<ManagedNativeProgram>,
     storage: RuntimeStorage,
     policy: MixPolicy,
 ) -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
     configured_owner(service, storage, configuration(policy))
 }
-fn configured_owner(
+pub(crate) fn configured_owner(
     service: ApplicationService<ManagedNativeProgram>,
     storage: RuntimeStorage,
     configuration: NativeBackendConfiguration,
@@ -100,7 +98,7 @@ fn configured_owner(
     let backend = NativeBackend::new(storage, configuration).unwrap();
     owner_from_backend(service, backend)
 }
-fn owner_from_backend(
+pub(crate) fn owner_from_backend(
     service: ApplicationService<ManagedNativeProgram>,
     backend: NativeBackend,
 ) -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
@@ -204,7 +202,7 @@ fn pcm_limits() -> synth_engine_v2::profile::RecordingLimits {
     )
     .unwrap()
 }
-fn configuration(policy: MixPolicy) -> NativeBackendConfiguration {
+pub(crate) fn configuration(policy: MixPolicy) -> NativeBackendConfiguration {
     NativeBackendConfiguration {
         host: profile(),
         limits: limits(),
@@ -298,8 +296,10 @@ fn managed_owner_uses_real_native_ack_and_failed_compile_keeps_previous_pcm_and_
                     graph: graph.id,
                     node,
                     value: ParameterBaseValue::AmplifierLevel(
-                        synth_project_v2::values::LinearGain::try_from(synth_core::Gain::new(0.5))
-                            .unwrap(),
+                        synth_project_v2::values::LinearGain::try_from(
+                            synth_core_v2::Gain::new(0.5).unwrap(),
+                        )
+                        .unwrap(),
                     ),
                 }),
             )

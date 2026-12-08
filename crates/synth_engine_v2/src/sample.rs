@@ -25,7 +25,7 @@
 //! on it: a prepared sample is keyed by source digest plus preparation profile.
 
 use crate::quantities::{
-    Cents, ChannelLayout, GainFactor, KeyIdentity, NoteVelocity, QuantityError, SampleRate,
+    Cents, ChannelLayout, Gain, MidiNote, QuantityError, SampleRate, Velocity,
 };
 pub(crate) mod preparation;
 mod storage;
@@ -421,19 +421,19 @@ impl LoopRegion {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct KeyRange {
-    low: KeyIdentity,
-    high: KeyIdentity,
+    low: MidiNote,
+    high: MidiNote,
 }
 
 impl KeyRange {
     /// The whole keyboard.
     pub const FULL: Self = Self {
-        low: KeyIdentity::LOWEST,
-        high: KeyIdentity::HIGHEST,
+        low: MidiNote::MIN,
+        high: MidiNote::MAX,
     };
 
     /// A range. Refused when inverted.
-    pub const fn new(low: KeyIdentity, high: KeyIdentity) -> Result<Self, SampleError> {
+    pub const fn new(low: MidiNote, high: MidiNote) -> Result<Self, SampleError> {
         if high.as_u8() < low.as_u8() {
             return Err(SampleError::InvertedRange);
         }
@@ -442,7 +442,7 @@ impl KeyRange {
 
     /// Whether a key selects this zone.
     #[must_use]
-    pub const fn holds(self, key: KeyIdentity) -> bool {
+    pub const fn holds(self, key: MidiNote) -> bool {
         key.as_u8() >= self.low.as_u8() && key.as_u8() <= self.high.as_u8()
     }
 }
@@ -451,19 +451,19 @@ impl KeyRange {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct VelocityRange {
-    low: NoteVelocity,
-    high: NoteVelocity,
+    low: Velocity,
+    high: Velocity,
 }
 
 impl VelocityRange {
     /// Every velocity.
     pub const FULL: Self = Self {
-        low: NoteVelocity::SILENT,
-        high: NoteVelocity::FULL,
+        low: Velocity::SILENT,
+        high: Velocity::FULL,
     };
 
     /// A range. Refused when inverted.
-    pub fn new(low: NoteVelocity, high: NoteVelocity) -> Result<Self, SampleError> {
+    pub fn new(low: Velocity, high: Velocity) -> Result<Self, SampleError> {
         if high.as_f32() < low.as_f32() {
             return Err(SampleError::InvertedRange);
         }
@@ -472,7 +472,7 @@ impl VelocityRange {
 
     /// Whether a velocity selects this zone.
     #[must_use]
-    pub fn holds(self, velocity: NoteVelocity) -> bool {
+    pub fn holds(self, velocity: Velocity) -> bool {
         velocity.as_f32() >= self.low.as_f32() && velocity.as_f32() <= self.high.as_f32()
     }
 }
@@ -512,11 +512,11 @@ pub enum PlayDirection {
 pub struct SampleZone {
     keys: KeyRange,
     velocities: VelocityRange,
-    root: KeyIdentity,
+    root: MidiNote,
     fine_tune: Cents,
     region: PlaybackRegion,
     loop_region: Option<LoopRegion>,
-    gain: GainFactor,
+    gain: Gain,
     sample: SampleRef,
 }
 
@@ -525,7 +525,7 @@ impl SampleZone {
     /// every key and velocity, untuned, unlooped and at unity gain until the builders
     /// below say otherwise. The region against the sample is checked at IR construction,
     /// where the sample is; a loop against the region by [`LoopRegion::new`].
-    pub const fn new(sample: SampleRef, root: KeyIdentity, region: PlaybackRegion) -> Self {
+    pub const fn new(sample: SampleRef, root: MidiNote, region: PlaybackRegion) -> Self {
         Self {
             keys: KeyRange::FULL,
             velocities: VelocityRange::FULL,
@@ -533,7 +533,7 @@ impl SampleZone {
             fine_tune: Cents::ZERO,
             region,
             loop_region: None,
-            gain: GainFactor::UNITY,
+            gain: Gain::UNITY,
             sample,
         }
     }
@@ -563,7 +563,7 @@ impl SampleZone {
     }
 
     /// Its own level.
-    pub const fn at_gain(mut self, gain: GainFactor) -> Self {
+    pub const fn at_gain(mut self, gain: Gain) -> Self {
         self.gain = gain;
         self
     }
@@ -579,7 +579,7 @@ impl SampleZone {
     }
 
     /// The key the sample plays at its recorded rate.
-    pub const fn root(&self) -> KeyIdentity {
+    pub const fn root(&self) -> MidiNote {
         self.root
     }
 
@@ -599,7 +599,7 @@ impl SampleZone {
     }
 
     /// Its own level.
-    pub const fn gain(&self) -> GainFactor {
+    pub const fn gain(&self) -> Gain {
         self.gain
     }
 

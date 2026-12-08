@@ -69,8 +69,8 @@ impl PerformanceIngress {
         minter: &mut LiveRangeMinter,
         time: SampleTime,
         note: NoteSlot,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
         inherited: Option<Cents>,
     ) -> Result<NoteIdentity, IngressRefused> {
         // A named policy retains the source's original plan. A foreign target
@@ -479,8 +479,8 @@ impl PerformanceIngress {
         table: &mut IdentityTable,
         time: SampleTime,
         note: NoteSlot,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Result<NoteIdentity, IngressRefused> {
         self.admit(time)?;
         self.sweep(table, time);
@@ -571,8 +571,8 @@ impl PerformanceIngress {
         table: &mut IdentityTable,
         time: SampleTime,
         note: NoteSlot,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
         transfer_hold: bool,
     ) -> Result<NoteIdentity, IngressRefused> {
         // A voice waiting to start, or in the tail before its displaced release, is not
@@ -783,7 +783,7 @@ impl PerformanceIngress {
         &self,
         table: &IdentityTable,
         victim: NoteIdentity,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> bool {
         table.key_of(victim) == Some(key)
     }

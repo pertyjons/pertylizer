@@ -7,7 +7,7 @@
 
 use super::history_tests::{bound_with_events, key, mixed_profile};
 use super::*;
-use crate::quantities::{ChannelLayout, NoteVelocity};
+use crate::quantities::{ChannelLayout, Velocity};
 use crate::render::AudioBlockMut;
 use crate::schedule::PlanEvent;
 use crate::time::QUANTUM_FRAMES;
@@ -25,7 +25,7 @@ fn bound(compiled_first: bool) -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )
         };
@@ -115,7 +115,7 @@ fn run(
 ) -> Run {
     let (control, mut audio) = armed_at(compiled_first, ARMED);
     let _live = audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test live onset");
     let mut samples = render(&mut audio, 256);
     assert!(audio.report().adopted);
@@ -355,7 +355,7 @@ fn shared_builders_return_their_consumed_input_unchanged_on_refusal() {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 }
             } else {
                 CompiledPayload::NoteOff {

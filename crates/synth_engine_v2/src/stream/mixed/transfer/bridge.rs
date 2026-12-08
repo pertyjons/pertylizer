@@ -208,7 +208,7 @@ use std::{
     },
 };
 
-use synth_core::MidiChannel;
+use crate::quantities::MidiChannel;
 use thiserror::Error;
 
 use super::super::{
@@ -240,7 +240,7 @@ use crate::{
     identity::NoteIdentity,
     ingress::{IngressRefused, RELEASE_GROUP_CAPACITY},
     profile::HostProfile,
-    quantities::{Cents, KeyIdentity, NoteVelocity},
+    quantities::{Cents, MidiNote, Velocity},
     recording::notes::{Midi1Event, Midi1Input},
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, QuantumOffset, SampleTime},
     transport::LoopInterval,
@@ -660,7 +660,7 @@ pub enum MixedBridgeOutcome {
         /// The channel it arrived on.
         channel: MidiChannel,
         /// The controller number.
-        controller: crate::controller::MidiController,
+        controller: crate::controller::MidiCcNumber,
         /// The entries written, or why audio refused.
         result: Result<MixedTransferControllerApplied, MixedTransferControllerRefused>,
     },
@@ -1159,8 +1159,8 @@ impl MixedBridgeRetiredTeardown {
 enum EntryKind {
     Onset {
         channel: MidiChannel,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
     },
     KeyUp {
         onset: MixedSourcePacketId,
@@ -1260,7 +1260,7 @@ impl<T> Fixed<T> {
 struct Held {
     onset: MixedSourcePacketId,
     channel: MidiChannel,
-    key: KeyIdentity,
+    key: MidiNote,
     /// `None` while the onset is staged or forwarded and holds a protected cell; once
     /// the bridge refused it, the refusal its key-up is consumed with: a tombstone.
     refused: Option<MixedOnsetRefusal>,
@@ -1347,7 +1347,7 @@ impl Lane {
         down: MixedSourcePacketId,
         reason: MixedOnsetRefusal,
     ) -> bool {
-        if let Some(Some(pedal)) = self.pedals.get_mut(usize::from(channel.as_index()))
+        if let Some(Some(pedal)) = self.pedals.get_mut(channel.as_index())
             && pedal.down == down
             && pedal.refused.is_none()
         {
@@ -2596,7 +2596,7 @@ impl MixedBridgeControl {
                 MixedStaged::Staged
             }
             Midi1Event::Sustain { down } => {
-                let Some(pedal) = lane.pedals.get(usize::from(channel.as_index())).copied() else {
+                let Some(pedal) = lane.pedals.get(channel.as_index()).copied() else {
                     return Err(self.halt(MixedBridgeFault::Ledger));
                 };
                 let (next, staged) = match (down, pedal) {
@@ -2652,7 +2652,7 @@ impl MixedBridgeControl {
                         (None, MixedStaged::Staged)
                     }
                 };
-                if let Some(slot) = lane.pedals.get_mut(usize::from(channel.as_index())) {
+                if let Some(slot) = lane.pedals.get_mut(channel.as_index()) {
                     *slot = next;
                 }
                 staged
@@ -3212,7 +3212,7 @@ impl MixedBridgeControl {
         lane: usize,
         entry: Entry,
         stamp: SampleTime,
-        (channel, key, velocity): (MidiChannel, KeyIdentity, NoteVelocity),
+        (channel, key, velocity): (MidiChannel, MidiNote, Velocity),
     ) -> Result<MixedPumpStep, MixedBridgeError>
     where
         C: MixedTransferProducer<MixedTransferCommand>,

@@ -1,6 +1,8 @@
 //! Cold host-wide file authority. Concrete archive and filesystem adapters remain separate.
 mod types;
 pub use types::*;
+mod fresh;
+pub use fresh::*;
 mod lifecycle;
 pub use lifecycle::{PreparedSaveClose, PreparedSaveReplacement};
 mod root;

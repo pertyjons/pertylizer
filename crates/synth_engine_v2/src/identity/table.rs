@@ -300,7 +300,7 @@ impl IdentityTable {
         producer: ProducerId,
         note: crate::plan::NoteSlot,
     ) -> Result<NoteIdentity, IdentityError> {
-        self.mint_keyed(producer, note, crate::quantities::KeyIdentity::LOWEST)
+        self.mint_keyed(producer, note, crate::quantities::MidiNote::MIN)
     }
 
     /// Build the successor of this table, refusing while it still holds obligations.

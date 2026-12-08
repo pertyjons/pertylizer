@@ -94,11 +94,11 @@ pub(crate) enum SourcePcmCheck {
     },
 }
 impl ProbeHost {
-    pub(crate) fn rate(self) -> synth_core::audio::DeviceSampleRate {
-        synth_core::audio::DeviceSampleRate::new(match self {
-            Self::Mono44100 => 44_100,
-            Self::Mono48000 => 48_000,
-        })
+    pub(crate) fn rate(self) -> synth_core_v2::DeviceSampleRate {
+        match self {
+            Self::Mono44100 => synth_core_v2::DeviceSampleRate::CD_QUALITY,
+            Self::Mono48000 => synth_core_v2::DeviceSampleRate::DVD_QUALITY,
+        }
     }
 }
 
@@ -153,8 +153,8 @@ mod source_rate {
         deserializer: D,
     ) -> Result<SourceSampleRate, D::Error> {
         let raw = u32::deserialize(deserializer)?;
-        SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::new(raw))
-            .map_err(D::Error::custom)
+        let rate = synth_core_v2::DeviceSampleRate::new(raw).map_err(D::Error::custom)?;
+        SourceSampleRate::try_from(rate).map_err(D::Error::custom)
     }
 }
 #[cfg(test)]
@@ -194,7 +194,7 @@ mod tests {
             CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount,
         };
         let rate =
-            SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::DVD_QUALITY).unwrap();
+            SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::DVD_QUALITY).unwrap();
         let shape = PcmShape::new(
             rate,
             SourceChannelCount::try_from(1).unwrap(),

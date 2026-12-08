@@ -677,7 +677,7 @@ impl SongSwitch {
     pub fn mixed_control_value(
         &self,
         selector: super::super::midi_cc::MidiCcSelector,
-    ) -> Option<synth_engine_v2::quantities::NormalizedLevel> {
+    ) -> Option<synth_engine_v2::quantities::NormalizedValue> {
         self.midi_cc.value(selector)
     }
     pub fn mixed_input(

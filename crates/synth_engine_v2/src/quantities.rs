@@ -20,12 +20,19 @@
 //! Which constructor ran is itself part of the guarantee, in the same way
 //! `HostCapabilities`' two constructors are.
 
-use synth_core::audio::DeviceSampleRate;
+pub use synth_core_v2::{
+    Cents as PitchCents, Decibels, DeviceSampleRate, Gain, Hertz, MidiChannel, MidiNote,
+    Milliseconds, NormalizedValue, Ratio, SampleCount, SampleRate, Seconds, Semitones, UnitError,
+    Velocity,
+};
 use thiserror::Error;
 
 /// A quantity that refused to be built.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum QuantityError {
+    /// A shared `synth_core_v2` unit or identity refused construction.
+    #[error(transparent)]
+    Unit(#[from] UnitError),
     /// A capacity of zero, which would admit nothing.
     #[error("{quantity} may not be zero: a capacity of zero admits nothing")]
     ZeroCapacity {
@@ -384,82 +391,6 @@ impl std::fmt::Display for CostRatio {
     }
 }
 
-/// A sample rate in hertz.
-///
-/// **V2's own type.** V1's `synth_core::SampleRate::new` clamps `NaN`, zero, and
-/// negative to `1.0`, so it can offer no fallible constructor and an invalid
-/// input is indistinguishable from a genuine one hertz. ADR-0021 part 3 replaces
-/// V1's clamping `VoiceCount` on exactly this ground, and this type is the same
-/// move.
-///
-/// The conversion is one-way: [`From<SampleRate>`] for the `synth_core` type is
-/// infallible and needed by the DSP kernels, and there is no reverse conversion,
-/// because a clamped `1.0` cannot be told from one hertz.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct SampleRate(f32);
-
-impl SampleRate {
-    /// A rate. Must be finite and above zero.
-    pub fn new(hz: f32) -> Result<Self, QuantityError> {
-        if !hz.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "SampleRate",
-                value: hz,
-            });
-        }
-        if hz <= 0.0 {
-            return Err(QuantityError::NotPositive {
-                quantity: "SampleRate",
-                value: hz,
-            });
-        }
-        Ok(Self(hz))
-    }
-
-    /// The raw rate.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-
-    /// How many whole frames one second is at this rate, rounded to nearest.
-    ///
-    /// Used where a budget's meaning is a duration: `HOST-INV-011` requires such
-    /// a budget to be evaluated in seconds at the prepared rate, never in frames,
-    /// because a block carries the same work at every rate while its real-time
-    /// budget shrinks with the rate.
-    pub fn frames_per_second(self) -> crate::time::FrameCount {
-        // The constructor establishes finite and positive, and the engine ceiling
-        // bounds it far below `u64::MAX`, so the rounded value is representable.
-        crate::time::FrameCount::new(self.0.round() as u64)
-    }
-}
-
-impl SampleRate {
-    /// Half this rate: the highest frequency a stream at it can represent.
-    ///
-    /// Typed, because it is what a node's frequency is *compared against* and a bare
-    /// `f32` there would let a diagnostic carry a negative or non-finite bound. The rate
-    /// is validated positive and finite, so half of it is too.
-    pub fn nyquist(self) -> Frequency {
-        Frequency::new(self.0 / 2.0).unwrap_or(Frequency::ZERO)
-    }
-}
-
-impl std::fmt::Display for SampleRate {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} Hz", self.0)
-    }
-}
-
-impl From<SampleRate> for synth_core::SampleRate {
-    /// Infallible: the value has already passed this type's validation, and the
-    /// DSP kernels take `synth_core`'s type.
-    fn from(rate: SampleRate) -> Self {
-        Self::new_unchecked(rate.0)
-    }
-}
-
 /// The inclusive range of rates a stream may be prepared at.
 ///
 /// This is `accepted_sample_rates`, `LIMIT-0004`'s successor and a **render
@@ -475,11 +406,13 @@ pub struct SampleRateRange {
 }
 
 impl SampleRateRange {
+    const MINIMUM_RATE_HZ: u32 = 8_000;
+
     /// The lowest rate this engine accepts, below telephone quality.
     ///
     /// Chosen: no rule produces 8 000, and nothing this engine ships is usable
     /// below it.
-    pub const MINIMUM_HZ: f32 = 8_000.0;
+    pub const MINIMUM_HZ: f32 = Self::MINIMUM_RATE_HZ as f32;
 
     /// A range, or a refusal.
     ///
@@ -505,13 +438,16 @@ impl SampleRateRange {
 
     /// The range this engine supports: 8 000 Hz to the engine ceiling.
     ///
-    /// The maximum is **derived** from `DeviceSampleRate::MAX_SUPPORTED`, which is
-    /// where V1's own render ceiling derives from after `LIMIT-0004`'s fix, so the
-    /// two cannot drift apart again.
-    pub fn engine_supported() -> Self {
+    /// The maximum is derived from `synth_core_v2::DeviceSampleRate::MAX_SUPPORTED`
+    /// (192 kHz, matching the `LIMIT-0004` engine ceiling).
+    pub const fn engine_supported() -> Self {
+        const MINIMUM: SampleRate = match DeviceSampleRate::new(SampleRateRange::MINIMUM_RATE_HZ) {
+            Ok(rate) => rate.to_sample_rate(),
+            Err(_) => panic!("MINIMUM_RATE_HZ must be positive"),
+        };
         Self {
-            minimum: SampleRate(Self::MINIMUM_HZ),
-            maximum: SampleRate(DeviceSampleRate::MAX_SUPPORTED.as_f32()),
+            minimum: MINIMUM,
+            maximum: DeviceSampleRate::MAX_SUPPORTED.to_sample_rate(),
         }
     }
 
@@ -542,59 +478,11 @@ impl std::fmt::Display for SampleRateRange {
     }
 }
 
-/// An oscillator frequency in hertz.
-///
-/// A separate type from [`SampleRate`] although both are hertz: `HOST-INV-018`'s rule
-/// that no two fields whose units differ share a type has a converse — two quantities
-/// that share a unit are still two concepts, and one of these bounds a stream while the
-/// other is a control value inside it.
-///
-/// Non-finite is refused. A `NaN` frequency would poison a phase accumulator permanently:
-/// once the phase is `NaN` every later sample is, and no later event can recover it.
-/// Negative is legal and means the phase runs backwards.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct Frequency(f32);
-
-impl Frequency {
-    /// Silence's frequency.
-    pub const ZERO: Self = Self(0.0);
-
-    /// Concert A, 440 Hz — the resting pitch a declaration presents for a pitched source
-    /// and the frequency the lowerer prepares an oscillator with before a note reaches it.
-    pub const A4: Self = Self(440.0);
-
-    /// One cycle per second, the resting rate a declaration presents for a modulator.
-    pub const ONE: Self = Self(1.0);
-
-    /// A frequency. Must be finite.
-    pub fn new(hz: f32) -> Result<Self, QuantityError> {
-        if hz.is_finite() {
-            Ok(Self(hz))
-        } else {
-            Err(QuantityError::NotFinite {
-                quantity: "Frequency",
-                value: hz,
-            })
-        }
-    }
-
-    /// The raw frequency.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for Frequency {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} Hz", self.0)
-    }
-}
-
 /// A linear amplitude.
 ///
-/// Non-finite is refused, for the same reason [`Frequency`] refuses it. Negative is legal
-/// and means an inverted signal.
+/// Separate from [`Gain`], which is what a signal is multiplied *by*: amplitude
+/// is how loud a signal *is*. Non-finite is refused. Negative is legal and
+/// means an inverted signal.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[must_use]
 pub struct Amplitude(f32);
@@ -621,51 +509,6 @@ impl Amplitude {
     /// The raw amplitude.
     pub const fn as_f32(self) -> f32 {
         self.0
-    }
-}
-
-/// A linear gain factor: what a signal is multiplied *by*.
-///
-/// Separate from [`Amplitude`], which is how loud a signal *is*. They share a
-/// representation and nothing else: unity is the identity here and a peak there,
-/// values above one are ordinary here and clipping there, and no arithmetic converts
-/// one into the other. Keeping them apart is what stops a node's output level being
-/// passed where its multiplier belongs.
-///
-/// Non-finite is refused, for the same reason [`Frequency`] refuses it. Negative is
-/// legal and inverts the signal.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct GainFactor(f32);
-
-impl GainFactor {
-    /// Silence: everything multiplied to zero.
-    pub const SILENT: Self = Self(0.0);
-
-    /// The identity.
-    pub const UNITY: Self = Self(1.0);
-
-    /// A gain factor. Must be finite.
-    pub fn new(linear: f32) -> Result<Self, QuantityError> {
-        if linear.is_finite() {
-            Ok(Self(linear))
-        } else {
-            Err(QuantityError::NotFinite {
-                quantity: "GainFactor",
-                value: linear,
-            })
-        }
-    }
-
-    /// The raw factor.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for GainFactor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "x{}", self.0)
     }
 }
 
@@ -717,62 +560,13 @@ impl std::fmt::Display for SegmentFrames {
     }
 }
 
-/// A level in `[0, 1]`.
-///
-/// Separate from [`Amplitude`], which deliberately admits negative values — an inverted
-/// signal is an ordinary thing — and values above one, which are ordinary too. A
-/// *level* is neither: an envelope's sustain outside `[0, 1]` would invert or amplify
-/// whatever reads it, and a negative one would make the segment that falls towards it
-/// rise instead.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct NormalizedLevel(f32);
-
-impl NormalizedLevel {
-    /// The bottom of the range.
-    pub const ZERO: Self = Self(0.0);
-
-    /// The top of the range.
-    pub const FULL: Self = Self(1.0);
-
-    /// A level. Must be finite and within `[0, 1]`.
-    pub fn new(level: f32) -> Result<Self, QuantityError> {
-        if !level.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "NormalizedLevel",
-                value: level,
-            });
-        }
-        if !(0.0..=1.0).contains(&level) {
-            return Err(QuantityError::OutsideInterval {
-                quantity: "NormalizedLevel",
-                value: level,
-                minimum: 0.0,
-                maximum: 1.0,
-            });
-        }
-        Ok(Self(level))
-    }
-
-    /// The raw level.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for NormalizedLevel {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
 /// A delay's feedback, in `[0, 0.95]` (`SOUND-INV-033`).
 ///
 /// V1's own domain for the quantity, held at V1's boundary on every write
 /// (`Delay::set_param` clamps into `0.0..=0.95`), and adopted here as the type's rather than
 /// stated once at preparation: the slot holds a composed value to it too, so no override,
 /// modulation or lane can carry a delay's loop to unity, where its repeats would never
-/// decay and the tail it declares would not exist. Separate from [`NormalizedLevel`], which
+/// decay and the tail it declares would not exist. Separate from [`NormalizedValue`], which
 /// admits `1`.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[must_use]
@@ -903,55 +697,9 @@ impl std::fmt::Display for DelayTime {
     }
 }
 
-/// A duration in seconds.
-///
-/// The unit an authored envelope segment is written in. It is **not** a position: this
-/// crate's positions and spans in frames are [`crate::time::FrameCount`] and
-/// [`crate::time::PlanPosition`], and the two kinds of time meet exactly once, where a
-/// segment's duration becomes a per-sample increment against a rate.
-///
-/// Zero is legal and means instantaneous. Negative is not: a segment that runs backwards
-/// has no meaning, and admitting one would put a negative increment into an envelope.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct Seconds(f32);
-
-impl Seconds {
-    /// Instantaneous.
-    pub const ZERO: Self = Self(0.0);
-
-    /// A duration. Must be finite and not negative.
-    pub fn new(seconds: f32) -> Result<Self, QuantityError> {
-        if !seconds.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "Seconds",
-                value: seconds,
-            });
-        }
-        if seconds < 0.0 {
-            return Err(QuantityError::Negative {
-                quantity: "Seconds",
-                value: seconds,
-            });
-        }
-        Ok(Self(seconds))
-    }
-
-    /// The raw duration.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for Seconds {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} s", self.0)
-    }
-}
-
 /// A filter's corner frequency.
 ///
-/// Separate from [`Frequency`], which a phase accumulator turns into a waveform and which
+/// Separate from [`Hertz`], which a phase accumulator turns into a waveform and which
 /// is legally negative — a sine running backwards is an ordinary thing. A corner
 /// frequency is not: zero or negative has no filter, and the coefficient formula that
 /// consumes it divides by a sine of it. The type refuses both, and the *upper* bound is
@@ -1046,7 +794,7 @@ pub struct ParameterValue(f32);
 
 impl ParameterValue {
     /// A validated bipolar value is finite.
-    pub const fn from_bipolar(value: crate::controller::BipolarLevel) -> Self {
+    pub const fn from_bipolar(value: crate::controller::BipolarValue) -> Self {
         Self(value.as_f32())
     }
 
@@ -1070,29 +818,32 @@ impl ParameterValue {
     /// note payload chooses.
     pub const ONE: Self = Self(1.0);
 
-    /// This value as a frequency. Infallible: both types admit exactly the finite floats.
-    pub const fn into_frequency(self) -> Frequency {
-        Frequency(self.0)
+    /// This value as a frequency.
+    ///
+    /// Validates through [`Hertz::new`]; because [`Self`] is finite by construction,
+    /// the [`Hertz::ZERO`] fallback is unreachable.
+    pub fn into_frequency(self) -> Hertz {
+        Hertz::new(self.0).unwrap_or(Hertz::ZERO)
     }
 
     /// A resolved frequency as the value a control write carries.
     ///
     /// The inverse of [`Self::into_frequency`], and infallible for the same reason: a
-    /// [`Frequency`] is finite by construction and this type admits exactly the finite
+    /// [`Hertz`] is finite by construction and this type admits exactly the finite
     /// floats. `SOUND-INV-021`'s pitch expansion needs it on the **audio thread**, where a
     /// fallible constructor would need a fallback nobody could justify — a substituted
     /// frequency is a substituted note.
-    pub const fn from_frequency(frequency: Frequency) -> Self {
-        Self(frequency.0)
+    pub const fn from_frequency(frequency: Hertz) -> Self {
+        Self(frequency.as_f32())
     }
 
     /// A note's velocity as the value a control write carries.
     ///
     /// Infallible on the same ground: `[0, 1]` is inside the finite floats, so widening
     /// cannot fail. The narrowing direction is not, which is why it is
-    /// [`NoteVelocity::saturating`] and lives on that type.
-    pub const fn from_note_velocity(velocity: NoteVelocity) -> Self {
-        Self(velocity.0)
+    /// [`Velocity::saturating`] and lives on that type.
+    pub const fn from_note_velocity(velocity: Velocity) -> Self {
+        Self(velocity.as_f32())
     }
 
     /// A quality factor as the value a control write carries. Infallible: finite by
@@ -1103,12 +854,12 @@ impl ParameterValue {
 
     /// A duration as the value a control write carries. Infallible: finite by construction.
     pub const fn from_seconds(seconds: Seconds) -> Self {
-        Self(seconds.0)
+        Self(seconds.as_f32())
     }
 
     /// A corner frequency as the value a control write carries. Infallible: finite by
     /// construction. The filter's `cutoff` control is declared in hertz, and an automation
-    /// lane's write reaches it as this rather than as a [`Frequency`], which is legally
+    /// lane's write reaches it as this rather than as a [`Hertz`], which is legally
     /// negative where a corner is not (`P07-S002b`).
     pub const fn from_cutoff(cutoff: CutoffFrequency) -> Self {
         Self(cutoff.0)
@@ -1149,8 +900,8 @@ impl ParameterValue {
 
     /// A level as the value a control write carries. Infallible: `[0, 1]` is inside the
     /// finite floats.
-    pub const fn from_level(level: NormalizedLevel) -> Self {
-        Self(level.0)
+    pub const fn from_level(level: NormalizedValue) -> Self {
+        Self(level.as_f32())
     }
 
     /// A value from arithmetic that may have left the finite domain, by the documented
@@ -1256,22 +1007,12 @@ impl std::fmt::Display for WritesPerNote {
     }
 }
 
-/// A keyboard position a note names.
-///
-/// `SOUND-INV-021`: the note payload's pitch limb is a **key**, not a frequency. What frequency
-/// a key is belongs to the prepared tuning the plan resolves it through, so nothing here knows
-/// about scales, reference pitches or equal temperament.
-///
-/// # Why it is not `synth_core::MidiNote`
-///
-/// That type's constructor replaces a value above 127 with 127. A key arriving from a saved
-/// project or a live adapter is external input, and silently substituting a different note for
-/// one out of range is the case `AGENTS.md`'s numeric rule exists to prevent — the render would
-/// simply play a different note than the project says, with nothing reporting it. This refuses
-/// instead, at the boundary where a diagnostic is still possible.
 /// A per-note pitch offset in cents, `SOUND-INV-021`'s bend: how far a note has moved from
 /// the frequency its key resolves to. Finite, and within ten octaves either way, so the
 /// semitone law's `2^(m/12)` it feeds is always finite.
+///
+/// Separate from `synth_core_v2::Cents`, which carries an unbounded finite interval; this
+/// engine type enforces the `±12,000` cent rendering domain.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 #[must_use]
 pub struct Cents(f32);
@@ -1349,133 +1090,6 @@ impl PhaseOffset {
     /// The offset as a fraction of one period.
     pub const fn as_f32(self) -> f32 {
         self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[must_use]
-pub struct KeyIdentity(u8);
-
-impl KeyIdentity {
-    /// The lowest key a keyboard names.
-    pub const LOWEST: Self = Self(0);
-
-    /// The highest.
-    pub const HIGHEST: Self = Self(127);
-
-    /// A key. Must be a keyboard position in `0..=127`.
-    pub fn new(key: u8) -> Result<Self, QuantityError> {
-        if key <= 127 {
-            Ok(Self(key))
-        } else {
-            Err(QuantityError::OutsideInterval {
-                quantity: "KeyIdentity",
-                value: f32::from(key),
-                minimum: 0.0,
-                maximum: 127.0,
-            })
-        }
-    }
-
-    /// The raw keyboard position.
-    pub const fn as_u8(self) -> u8 {
-        self.0
-    }
-
-    /// Its position in a table indexed by key.
-    pub const fn as_index(self) -> usize {
-        self.0 as usize
-    }
-}
-
-impl std::fmt::Display for KeyIdentity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "key {}", self.0)
-    }
-}
-
-/// How hard a note was struck.
-///
-/// `SOUND-INV-021`: one validated normalized magnitude on the on edge, because V1 consumes a
-/// single saved velocity at both its envelope and its voice output and two consumers of one
-/// fact do not need two fields.
-///
-/// Zero is legal and means a note struck with no force — a silent note is representable, and
-/// V1's own `Velocity` admits it. That is not a release: a release is the off edge, and this
-/// travels beside the gate rather than being it.
-///
-/// # Why it is not `synth_core::Velocity`
-///
-/// That type's constructor clamps into `[0, 1]`. This refuses, for the reason [`KeyIdentity`]
-/// gives: a value outside the range is external input that means something, and replacing it
-/// silently renders a different note than the project asks for.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct NoteVelocity(f32);
-
-impl NoteVelocity {
-    /// Struck with no force.
-    pub const SILENT: Self = Self(0.0);
-
-    /// Struck as hard as the range admits.
-    pub const FULL: Self = Self(1.0);
-
-    /// A velocity at a destination that has no way to refuse one.
-    ///
-    /// **The saturating constructor, and the type owning that policy is the point of it.**
-    /// `SOUND-INV-021` gives the envelope a velocity control that is addressable as an
-    /// ordinary parameter, and `ParameterValue` admits every finite float — "what a
-    /// particular parameter does with a finite value is that parameter's business". A `2.0`
-    /// would over-amplify the envelope and a `-1.0` would **invert** it, and the audio
-    /// thread can neither allocate a diagnostic nor drop the write without leaving the
-    /// previous note's velocity in force.
-    ///
-    /// So the domain is enforced here, by the same two-constructor shape the rest of this
-    /// module uses: [`Self::new`] refuses, and is what the **note payload** is built
-    /// through — a key or a velocity arriving from a saved project or a live adapter is
-    /// external input, and substituting for it silently is what that constructor exists to
-    /// prevent. This one saturates, and is reachable only from the parameter path. V1
-    /// applies the same policy at the same place: its own `Velocity` clamps.
-    ///
-    /// `NaN` becomes [`Self::SILENT`] rather than propagating. It cannot arrive from a
-    /// `ParameterValue`, which is finite by construction, but a total function needs a total
-    /// answer and `f32::clamp` returns `NaN` unchanged — which would then multiply every
-    /// sample the envelope emits for the rest of the render.
-    pub fn saturating(velocity: f32) -> Self {
-        if velocity.is_nan() {
-            return Self::SILENT;
-        }
-        Self(velocity.clamp(0.0, 1.0))
-    }
-
-    /// A velocity. Must be finite and within `[0, 1]`.
-    pub fn new(velocity: f32) -> Result<Self, QuantityError> {
-        if !velocity.is_finite() {
-            return Err(QuantityError::NotFinite {
-                quantity: "NoteVelocity",
-                value: velocity,
-            });
-        }
-        if !(0.0..=1.0).contains(&velocity) {
-            return Err(QuantityError::OutsideInterval {
-                quantity: "NoteVelocity",
-                value: velocity,
-                minimum: 0.0,
-                maximum: 1.0,
-            });
-        }
-        Ok(Self(velocity))
-    }
-
-    /// The raw magnitude.
-    pub const fn as_f32(self) -> f32 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for NoteVelocity {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.0)
     }
 }
 
@@ -1646,20 +1260,20 @@ mod tests {
     #[test]
     fn frames_per_second_is_the_rate_rounded() {
         let rate = SampleRate::new(44_100.0).expect("valid rate");
-        assert_eq!(rate.frames_per_second().as_u64(), 44_100);
+        assert_eq!(crate::time::FrameCount::per_second(rate).as_u64(), 44_100);
     }
 
     #[test]
     fn the_dsp_control_types_refuse_what_would_poison_a_phase() {
         // A `NaN` frequency makes every later sample `NaN`, and no later event recovers
         // it — which is why the refusal is at construction and not at the parameter.
-        assert!(Frequency::new(f32::NAN).is_err());
-        assert!(Frequency::new(f32::INFINITY).is_err());
+        assert!(Hertz::new(f32::NAN).is_err());
+        assert!(Hertz::new(f32::INFINITY).is_err());
         assert!(Amplitude::new(f32::NAN).is_err());
         assert!(ParameterValue::new(f32::NAN).is_err());
 
         // Negative is legal for both: a reversed phase and an inverted signal.
-        assert!(Frequency::new(-440.0).is_ok());
+        assert!(Hertz::new(-440.0).is_ok());
         assert!(Amplitude::new(-1.0).is_ok());
         assert!(ParameterValue::new(-1.0).is_ok());
     }

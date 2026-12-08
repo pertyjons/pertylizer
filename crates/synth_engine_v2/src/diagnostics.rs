@@ -22,6 +22,11 @@ use crate::quantities::ChannelLayout;
 use crate::report::{ResourceAmount, ResourceField};
 use crate::time::{FrameCount, TimeError};
 
+/// A register value outside the SID chip or driver table's domain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("SID register value outside its supported range")]
+pub struct SidRegisterRange;
+
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {
@@ -55,7 +60,7 @@ pub enum CompileError {
     #[error("{node} script source at {span:?}: {reason}")]
     ScriptBinding {
         node: crate::ir::NodeId,
-        span: synth_script::span::Span,
+        span: synth_script_v2::span::Span,
         reason: crate::script::ScriptBindingFault,
     },
     /// An installed script cannot run under this plan.
@@ -824,7 +829,7 @@ pub enum PreparationFault {
         /// The corner frequency the node declared.
         cutoff: crate::quantities::CutoffFrequency,
         /// Half this stream's sample rate.
-        nyquist: crate::quantities::Frequency,
+        nyquist: crate::quantities::Hertz,
     },
 
     /// A node's authored values are each legal and the filter they imply is not.
@@ -918,7 +923,7 @@ pub enum CompileWarning {
     },
     /// Periodic full-history clears have no calibrated CPU coefficient.
     InternalClearCostUnqualified {
-        samples_per_quantum: synth_core::SampleCount,
+        samples_per_quantum: crate::quantities::SampleCount,
     },
     /// Audio-rate work at maximum configured polyphony exceeds the static advisory threshold.
     AudioScriptWork {

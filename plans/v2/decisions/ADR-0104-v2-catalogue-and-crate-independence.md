@@ -91,10 +91,21 @@ continue deepening V2's coupling to `synth_core` or violate the existing
 - `synth_core` is named in 207 Rust files under `crates/synth_engine_v2/src` (64) and
   `crates/synth_project_v2/src` (143), 142 Rust files under their `tests/` (17 in
   `synth_engine_v2`, 125 in `synth_project_v2`), and 1 example.
-- `crates/synth_project_v2/src/conversion/` contains 132 Rust files in total, 60 of
-  which name `synth_core`. `crates/synth_project_v2/src/authoring/` contains 51 Rust
-  files naming `synth_core` (saved-V1-project readers plus native authoring files
-  that Stage 0 slice 1 classifies).
+- `crates/synth_project_v2/src/conversion/` contains 132 Rust files in total (60 of
+  which name `synth_core`); one file (`conversion/project/fresh.rs`, which uses no V1
+  import vocabulary and only the five Group A `synth_core` units `Cents`, `Gain`,
+  `Hertz`, `MidiNote`, and `Seconds`) is used by `ProjectFileRoot::create_initial`,
+  relocates into native `synth_project_v2::authoring::save`, and migrates to
+  `synth_core_v2` in Stage 0 slice 3, while the remaining 131 files (59 naming
+  `synth_core`) move to `synth_v1_import`. `crates/synth_project_v2/src/authoring/`
+  contains 51 Rust files naming `synth_core` (25 legacy-import files, 25 native
+  authoring/test files, and 1 string literal in `parameter_domains/register.rs`); 23
+  additional non-`synth_core` legacy files under `src/authoring/` (including
+  `authoring/save/root/import.rs` and `authoring/save/root/import/runtime.rs`, which
+  split into a native pending-open/staged-admission API on `ProjectFileRoot` plus the
+  V1 import coordinator in `synth_v1_import`) depend on those 25 files or `conversion/`
+  and move with them (48 legacy `authoring/` files total, plus V1 import tests in
+  `authoring/save/tests/file_root.rs`).
 - `crates/synth_project_v2/tests/support/legacy_module_oracle.rs` imports
   `AudioEffect`, `ModuleDescriptor`, `ModuleParam`, `PolyModule`, and `params::*`
   from `synth_core` in order to drive `synth_modules` and `synth_engine` test oracles.
@@ -103,11 +114,13 @@ continue deepening V2's coupling to `synth_core` or violate the existing
   depend on `synth_core`.
 - `experiments/pertylizer-studio/Cargo.toml` (a separate excluded workspace) depends
   on `synth_core` and `synth_script` directly and also calls `synth_project_v2`'s V1
-  conversion APIs (`src/song.rs`, `src/main.rs` `--conversion-report`).
-- `crates/synth_project_v2/tests/support/owned_patch_modulation.rs` and
-  `owned_patch_modulation_original.rs` read four modulation-depth constants directly
-  from `synth_modules` (`CUTOFF_MOD_SEMITONES`, `PITCH_MOD_SEMITONES`,
-  `DETUNE_MOD_SEMITONES`, `FREQUENCY_MOD_SEMITONES`).
+  conversion APIs (`src/song.rs`, `src/main.rs` `--conversion-report`, plus `#[path]`
+  include `project_runtime_conversion_limits.rs`).
+- `crates/synth_project_v2/tests/support/owned_patch_modulation.rs`,
+  `owned_patch_modulation_original.rs`, and `standalone_template_runtime_probe.rs`
+  read modulation-depth constants directly from `synth_modules`
+  (`CUTOFF_MOD_SEMITONES`, `PITCH_MOD_SEMITONES`, `DETUNE_MOD_SEMITONES`,
+  `FREQUENCY_MOD_SEMITONES`).
 - `crates/synth_script/Cargo.toml` depends on `synth_core`, and `synth_core::script`
   owns the bytecode and evaluation runtime (`CompiledScript`, `Op`, `RegisterFile`,
   `EvalContext`, `MAX_SOURCE_LEN`, `MAX_NESTING_DEPTH`) that V2 executes today.
@@ -217,16 +230,30 @@ Accepted by the maintainer on 2026-12-07 alongside
    kernel variants), mapped by the owned-patch compiler — never in `synth_core_v2`.
    Tuning stays with its ADR-0025 owners (`synth_project_v2::tuning` for definitions
    and presets; `synth_engine_v2::tuning` for prepared 128-note tables).
-5. **V1 import moves to a dedicated bridge crate (`synth_v1_import`).** ADR-0102's
-   best-effort V1 project importer (all 132 files of `conversion/` plus the
-   saved-V1-project readers in `authoring/`) and `project_serialization_probe`'s V1
-   decoding checks move into `synth_v1_import`, which depends on both V1 and V2
-   crates. Neither `synth_project_v2` nor `synth_engine_v2` depends on
-   `synth_v1_import` in normal or build dependencies. Application frontends that offer
-   ADR-0102 V1 import — including `experiments/pertylizer-studio` — drop direct
-   `synth_core` and `synth_script` dependencies (moving native authoring onto
-   `synth_core_v2` and `synth_script_v2`) and reach V1 solely through
-   `synth_v1_import` for V1 project import.
+5. **V1 import moves to a dedicated bridge crate (`synth_v1_import`).**
+   `conversion/project/fresh.rs` (zero V1 import vocabulary; uses only five Group A
+   units `Cents`, `Gain`, `Hertz`, `MidiNote`, and `Seconds` for
+   `ProjectFileRoot::create_initial` and Studio) relocates out of `conversion/` into
+   native `synth_project_v2::authoring::save` and migrates to `synth_core_v2` in
+   Stage 0 slice 3. ADR-0102's best-effort V1 project importer (the remaining 131
+   files of `conversion/`, the 46 whole legacy files under `authoring/` — 25 naming
+   `synth_core` plus 21 companion non-`synth_core` modules — the V1 import side split
+   out of `authoring/save/root/import.rs` and `authoring/save/root/import/runtime.rs`,
+   V1 import tests in `authoring/save/tests/file_root.rs`, and
+   `project_serialization_probe`'s V1 decoding checks) moves into `synth_v1_import`,
+   which depends on both V1 and V2 crates. To decouple `ProjectFileRoot` without
+   `synth_project_v2` depending on `synth_v1_import`, `authoring/save/root/import.rs`
+   and `import/runtime.rs` split: `ProjectFileRoot` retains a native pending-open and
+   staged-document admission API (namespace reservation, staged `LoadedProject`
+   admission, commit/cancel) and drops `ProjectFileRoot::import_inspection` /
+   `AdmittedNamespace.inspection`, while `synth_v1_import` owns `ImportOpenJob`,
+   `ConvertedImportOpen`, `StagedImportApplication`, and session-keyed
+   `ImportInspection` keyed by `SaveSessionId`. Neither `synth_project_v2` nor
+   `synth_engine_v2` depends on `synth_v1_import` in normal or build dependencies.
+   Application frontends that offer ADR-0102 V1 import — including
+   `experiments/pertylizer-studio` — drop direct `synth_core` and `synth_script`
+   dependencies (moving native authoring onto `synth_core_v2` and `synth_script_v2`)
+   and reach V1 solely through `synth_v1_import` for V1 project import.
 6. **`synth_script_v2` replaces `synth_script` and `synth_core::script` with
    unchanged YAMS source text.** `synth_script_v2` provides both the off-thread
    front-end (lexer, parser, compiler, formatter, bounded portable storage) and the
@@ -245,13 +272,23 @@ Accepted by the maintainer on 2026-12-07 alongside
    for a V2 kernel. V1-import-specific test oracles move with `synth_v1_import`;
    remaining comparison oracles stay pinned to their named test files by
    `crate_boundary`.
+8. **Approved test-only FTZ/DAZ guard for IEEE-754 environment tests.** On 2026-12-07
+   the maintainer explicitly approved replacing `synth_core::DenormalGuard` with a
+   narrowly scoped, test-only `unsafe` FTZ/DAZ guard helper in V2's IEEE-754
+   floating-point environment tests (`tempo_projection.rs`, `document.rs`,
+   `owned_patch_cases.rs`, plus any portable-note environment test ported from
+   `crates/synth_script/tests/portable_note.rs:275` into `synth_script_v2` in slice 4)
+   so those environment checks remain falsifiable after `synth_core` leaves V2 in
+   Stage 0 slice 5. No production V2 code gains `unsafe`.
 
 ## Consequences and risks
 
 - **Accepted cost:** Stage 0 builds two clean V2 crates (`synth_core_v2`,
-  `synth_script_v2`), extracts `synth_v1_import` (132 files in `conversion/` plus
-  saved-V1 `authoring/` readers), moves or migrates all 207 V2 source files naming
-  `synth_core`, 1 example, all 17 `synth_engine_v2` test files, all non-oracle
+  `synth_script_v2`), extracts `synth_v1_import` (131 files in `conversion/` plus
+  48 legacy `authoring/` files and `ProjectFileRoot` import decoupling), moves or
+  migrates all 207 V2 source files naming `synth_core`, 1 example, all 17
+  `synth_engine_v2` test files (including retargeting `render_loop_purity.rs`'s source
+  scans onto `synth_script_v2` and migrated kernel helpers), all non-oracle
   `synth_project_v2` test files (leaving only named V1 comparison-oracle modules on
   dev-only `synth_core`), the two standalone probes, and Studio's direct
   `synth_core`/`synth_script` usage before Stage 2 begins. Catalogue stages 2–11
@@ -336,3 +373,20 @@ saved-V1 readers into `synth_v1_import`, and `tests/native_parameter_values.rs`
 (which includes `legacy_module_oracle.rs`) is either split or listed among the named
 oracle modules in slice 5. The editorial overcount in *Accepted cost* was clarified
 under author self-audit without changing any contract clause.
+
+A subsequent fresh `agy` review (2026-12-07) over `903ab006` and Stage 0 slice 1
+(`3805f1c1`) identified a `ProjectFileRoot` / `conversion/project/fresh.rs` boundary
+hole in clause 5, a `Phase` contradiction between `native-catalogue-completion.md` and
+the inventory, and factual omissions in the inventory (including `render_loop_purity.rs`
+and `standalone_template_runtime_probe.rs`). Clause 5, verified premises, clause 8
+(recording the maintainer's 2026-12-07 approval of the test-only FTZ/DAZ
+`DenormalGuard` helper), `native-catalogue-completion.md`, and the slice 1 inventory
+were repaired together. A focused independent Claude Code reread verified all of those
+repairs and flagged two factual/arithmetic defects introduced by the repair
+(`conversion/project/fresh.rs` imports five Group A `synth_core` units and migrates
+to `synth_core_v2` in slice 3 rather than having zero V1 dependencies; `copy/legacy_modules`
+is 21 files — `legacy_modules.rs` plus 20 submodules — not 22), stating that author
+self-audit suffices after fixing both and no further reread is required. Both defects
+and the accompanying non-blocking notes (`ImportInspection` retention split,
+`Decibels::to_linear` sites, `MidiNote::new` sites, and `portable_note.rs:275`) were
+repaired under author self-audit.

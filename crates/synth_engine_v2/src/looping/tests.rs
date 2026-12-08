@@ -182,7 +182,7 @@ fn entry_outside_the_interval_refuses_and_exact_end_normalizes() {
     );
 }
 
-use crate::quantities::{Amplitude, EventCount, NormalizedLevel, Seconds};
+use crate::quantities::{Amplitude, EventCount, NormalizedValue, Seconds};
 use crate::schedule::{CompiledPayload, PlanEvent};
 const SOURCE: NodeId = NodeId::new(1);
 const OUTPUT: NodeId = NodeId::new(2);
@@ -202,9 +202,9 @@ fn gated_constant_declaring(declarations: crate::ir::PlanDeclarations) -> GraphI
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -268,13 +268,13 @@ fn notes_with_interval(
                 if on {
                     CompiledPayload::NoteOn {
                         slot,
-                        key: KeyIdentity::new(key).unwrap(),
-                        velocity: NoteVelocity::FULL,
+                        key: MidiNote::new(key).unwrap(),
+                        velocity: Velocity::FULL,
                     }
                 } else {
                     CompiledPayload::NoteOff {
                         slot,
-                        key: KeyIdentity::new(key).unwrap(),
+                        key: MidiNote::new(key).unwrap(),
                     }
                 },
             )

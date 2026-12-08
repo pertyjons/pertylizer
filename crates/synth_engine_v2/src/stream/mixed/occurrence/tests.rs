@@ -13,7 +13,7 @@ use super::{
 use crate::{
     identity::{NoteIdentity, Resolution},
     ingress::{ExhaustedResource, IngressRefused},
-    quantities::{ChannelLayout, EventCount, KeyIdentity, NoteVelocity},
+    quantities::{ChannelLayout, EventCount, MidiNote, Velocity},
     render::{AudioBlockMut, EventPayload, NoteEdge},
     time::SampleTime,
 };
@@ -41,7 +41,7 @@ fn exhausted_occurrence_cells_do_not_masquerade_as_transient_ring_full() {
             super::super::TEST_SCOPE,
             SampleTime::new(140),
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::IdentityExhausted)
     );
@@ -70,7 +70,7 @@ fn exhausted_occurrence_cells_do_not_masquerade_as_transient_ring_full() {
             super::super::TEST_SCOPE,
             SampleTime::new(141),
             key(61),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::IdentityExhausted)
     );
@@ -97,7 +97,7 @@ fn exhausted_occurrence_cells_do_not_masquerade_as_transient_ring_full() {
             super::super::TEST_SCOPE,
             SampleTime::new(141),
             key(61),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("one free cell allows a new occurrence");
     let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -117,7 +117,7 @@ fn exhausted_cells_wait_for_command_room_and_inherited_bend_credit() {
             super::super::TEST_SCOPE,
             SampleTime::new(140),
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::Full)
     );
@@ -142,7 +142,7 @@ fn exhausted_cells_wait_for_command_room_and_inherited_bend_credit() {
             super::super::TEST_SCOPE,
             SampleTime::new(140),
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::BendCredit)
     );
@@ -182,7 +182,7 @@ fn shallow_ingress_profiles_refuse_arm_and_preserve_both_inputs() {
                 let at = SampleTime::new(100 + u64::from(index) * 300);
                 let raw = u8::try_from(60 + index).expect("small key");
                 let _identity = audio
-                    .offer_test_note_on(at, key(raw), NoteVelocity::FULL)
+                    .offer_test_note_on(at, key(raw), Velocity::FULL)
                     .expect("the next declared hold fits after earlier onsets drain");
                 if index + 1 < holds {
                     sustain::render(&mut audio);
@@ -212,8 +212,8 @@ fn shallow_ingress_profiles_refuse_arm_and_preserve_both_inputs() {
     }
 }
 
-fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("valid key")
+fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("valid key")
 }
 
 fn onset(control: &mut MixedOneShotControl, at: u64, raw: u8) -> LiveOccurrenceId {
@@ -223,7 +223,7 @@ fn onset(control: &mut MixedOneShotControl, at: u64, raw: u8) -> LiveOccurrenceI
             super::super::TEST_SCOPE,
             SampleTime::new(at),
             key(raw),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("onset and its release place fit");
     let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -281,7 +281,7 @@ fn onset_request(occurrence: LiveOccurrenceId, at: u64, raw: u8) -> MixedIngress
         scope: super::super::TEST_SCOPE,
         at: SampleTime::new(at),
         key: key(raw),
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
     }
 }
 

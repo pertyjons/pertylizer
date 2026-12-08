@@ -3,7 +3,7 @@
 mod snapshot_backing;
 
 use serde::{Deserialize, Serialize};
-use synth_core::MidiChannel;
+use synth_core_v2::MidiChannel;
 
 use crate::document::MidiChannelSelection;
 
@@ -49,7 +49,10 @@ impl ModMidiChannelRequest {
     /// channel uses one-based numbering; the original request stays unchanged.
     pub const fn effective_channel(self) -> MidiChannel {
         let one_based = if self.0 > 15 { 16 } else { self.0 + 1 };
-        MidiChannel::new(one_based)
+        match MidiChannel::new(one_based) {
+            Ok(channel) => channel,
+            Err(_) => MidiChannel::MAX,
+        }
     }
 }
 

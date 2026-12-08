@@ -27,7 +27,7 @@ fn nodes() -> Vec<GraphNode> {
         )
     })
     .collect();
-    nodes.push(node(7,json!({"delay":{"mode":synth_core::DelayMode::Mono,"time_left":0.01,"time_right":0.02,"feedback":0.4,"mix":0.5,"high_cut_position":0.6,"tempo_sync":false,"sync_division":2.0}})));
+    nodes.push(node(7,json!({"delay":{"mode":synth_project_v2::choices::DelayMode::Mono,"time_left":0.01,"time_right":0.02,"feedback":0.4,"mix":0.5,"high_cut_position":0.6,"tempo_sync":false,"sync_division":2.0}})));
     for enabled in [false, true] {
         nodes.push(node(u64::try_from(nodes.len()+1).unwrap(),json!({"compressor":{"threshold":-18.0,"ratio":4.0,"attack":0.5,"release":70.0,"makeup":2.0,"mix":0.7,"sidechain_enabled":enabled,"sidechain_filter":180.0}})));
     }

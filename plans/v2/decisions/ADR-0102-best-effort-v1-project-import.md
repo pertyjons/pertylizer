@@ -23,7 +23,7 @@ prerequisite for the native V2 model.
 
 The [canonical crate](../../../crates/synth_project_v2/Cargo.toml) has no normal
 V1 engine/sequencer dependency. The existing strict
-[source importer](../../../crates/synth_project_v2/src/authoring/saved_legacy_project.rs)
+[source importer](../../../crates/synth_v1_import/src/authoring/saved_legacy_project.rs)
 requires host-supplied constructor, descriptor and effective-value contexts.
 Those are actual required inputs today, not an implemented standalone converter.
 Its development tests use V1 objects to qualify conversion. Native documents

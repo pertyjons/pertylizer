@@ -4,9 +4,7 @@ use crate::{
         self, InputBuffer, MAX_INPUTS, NodeIo, NodeState, Playback, PreparedNode, SAMPLER_PITCH,
         SAMPLER_TRIGGER, TimedControl,
     },
-    quantities::{
-        Amplitude, ChannelLayout, NormalizedLevel, NoteVelocity, ParameterValue, SampleRate,
-    },
+    quantities::{Amplitude, ChannelLayout, NormalizedValue, ParameterValue, SampleRate, Velocity},
     sample::{PlayMode, PreparedSample, SampleFrame, SampleRef},
     time::{QUANTUM_FRAMES, QuantumOffset, QuantumTimeline},
 };
@@ -17,7 +15,7 @@ fn owner() -> PlanId {
 fn authored() -> SampleZone {
     SampleZone::new(
         SampleRef::new(0),
-        KeyIdentity::new(60).unwrap(),
+        MidiNote::new(60).unwrap(),
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(2 * QUANTUM_FRAMES)).unwrap(),
     )
 }
@@ -25,7 +23,7 @@ fn zone(plan: PlanId, sample: usize) -> PreparedSamplerZone {
     PreparedSamplerZone::prepare(
         SampleSlot::new(plan, sample),
         &authored(),
-        Frequency::new(440.0).unwrap(),
+        Hertz::new(440.0).unwrap(),
     )
 }
 fn prepared(map: SamplerMapSlot) -> PreparedNode {
@@ -34,8 +32,8 @@ fn prepared(map: SamplerMapSlot) -> PreparedNode {
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map,
         level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedLevel::FULL,
-        start_offset: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::FULL,
+        start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::OneShot,
     }
 }
@@ -44,7 +42,7 @@ fn controls() -> [TimedControl; 2] {
         TimedControl::parameter(
             QuantumOffset::ZERO,
             SAMPLER_PITCH,
-            ParameterValue::from_frequency(Frequency::new(440.0).unwrap()),
+            ParameterValue::from_frequency(Hertz::new(440.0).unwrap()),
         ),
         TimedControl::parameter(QuantumOffset::ZERO, SAMPLER_TRIGGER, ParameterValue::ONE),
     ]
@@ -230,10 +228,10 @@ fn unavailable_resources_silence_output_without_consuming_controls_or_changing_s
     let samples = [audio(0.25)];
     let state = NodeState::Sampler {
         cursor: SamplerCursor::initial(map),
-        pitch: Frequency::new(440.0).unwrap(),
+        pitch: Hertz::new(440.0).unwrap(),
         position: 3.0,
         rate: 1.0,
-        velocity: NoteVelocity::saturating(0.5),
+        velocity: Velocity::saturating(0.5),
         playback: Playback::Playing,
         fade_remaining: 4,
         held: true,

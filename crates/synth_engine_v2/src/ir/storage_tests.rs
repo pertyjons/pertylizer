@@ -282,10 +282,10 @@ fn every_nonempty_workspace_reservation_refuses_and_destroys_partial_owners() {
 #[test]
 fn tuning_sample_and_map_ownership_and_validation_match_original() {
     use crate::{
-        quantities::{ChannelLayout, KeyIdentity, SampleRate},
+        quantities::{ChannelLayout, MidiNote, SampleRate},
         sample::{PlaybackRegion, SampleFrame, SampleRef, SampleZone},
     };
-    let tuning = PreparedTuning::from_frequencies([synth_core::Hertz::new(440.0); 128]).unwrap();
+    let tuning = PreparedTuning::from_frequencies([crate::quantities::Hertz::A4; 128]).unwrap();
     for case in 0..4 {
         let sample = PreparedSample::prepare(
             vec![0.25; 32],
@@ -295,7 +295,7 @@ fn tuning_sample_and_map_ownership_and_validation_match_original() {
         .unwrap();
         let zone = SampleZone::new(
             SampleRef::new(0),
-            KeyIdentity::new(60).unwrap(),
+            MidiNote::new(60).unwrap(),
             PlaybackRegion::new(
                 SampleFrame::new(0),
                 SampleFrame::new(if case == 2 { 64 } else { 32 }),

@@ -42,7 +42,7 @@ use crate::{identity::LiveRangeMinter, ingress::PerformanceIngress, time::Stream
 use crate::{
     identity::NoteIdentity,
     ingress::{IngressRefused, RELEASE_GROUP_CAPACITY, ReleaseCause},
-    quantities::{Cents, EventCount, KeyIdentity, NoteVelocity},
+    quantities::{Cents, EventCount, MidiNote, Velocity},
     time::SampleTime,
 };
 
@@ -597,8 +597,8 @@ impl MixedOneShotAudio {
         occurrence: LiveOccurrenceId,
         scope: MixedLiveScope,
         at: SampleTime,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
         granted: MixedIngressQueueCount,
     ) -> (MixedIngressOutcome, MixedIngressQueueCount) {
         let none = MixedIngressQueueCount::NONE;
@@ -889,8 +889,8 @@ impl MixedOneShotAudio {
     pub(crate) fn offer_test_note_on(
         &mut self,
         at: SampleTime,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
     ) -> Result<NoteIdentity, IngressRefused> {
         self.offer_live_note_on_inheriting(at, key, velocity, None)
     }
@@ -908,8 +908,8 @@ impl MixedOneShotAudio {
     pub(crate) fn offer_live_note_on_inheriting(
         &mut self,
         at: SampleTime,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
         inherited: Option<Cents>,
     ) -> Result<NoteIdentity, IngressRefused> {
         if self.fault.is_some() || self.audio.renderer.diagnostics().needs_reprepare() {

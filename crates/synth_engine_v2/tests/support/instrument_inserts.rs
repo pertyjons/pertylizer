@@ -12,7 +12,7 @@
 //! rate. Four independent literal timelines pin the candidate sample rates.
 
 use synth_engine_v2::{
-    controller::BipolarLevel,
+    controller::BipolarValue,
     ir::{
         ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration,
         PlanDeclarations, PortId, SignalDomain,
@@ -20,8 +20,8 @@ use synth_engine_v2::{
     output::OutputLimiting,
     plan::NoteSlot,
     quantities::{
-        Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, EventCount, Frequency,
-        HeldNoteCount, KeyIdentity, NormalizedLevel, NoteVelocity, Resonance, SampleRate, Seconds,
+        Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, EventCount,
+        HeldNoteCount, Hertz, MidiNote, NormalizedValue, Resonance, SampleRate, Seconds, Velocity,
     },
     schedule::CompiledPayload,
     tuning::PreparedTuning,
@@ -74,12 +74,12 @@ pub fn live() -> NoteProducerDeclaration {
     }
 }
 
-fn level(value: f32) -> NormalizedLevel {
-    NormalizedLevel::new(value).expect("a transcribed level")
+fn level(value: f32) -> NormalizedValue {
+    NormalizedValue::new(value).expect("a transcribed level")
 }
 
-fn centre() -> BipolarLevel {
-    BipolarLevel::new(0.0).expect("a transcribed pan")
+fn centre() -> BipolarValue {
+    BipolarValue::new(0.0).expect("a transcribed pan")
 }
 
 /// The lowered graph. `None` is the ordinary lowering, one compiled producer; `Some`
@@ -109,7 +109,7 @@ pub fn ir_with_layout(live: Option<NoteProducerDeclaration>, layout: ChannelLayo
         .node(
             OSCILLATOR,
             IrNodeKind::Saw {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Voice,
@@ -272,8 +272,8 @@ pub fn events_at(slot: NoteSlot, sample_rate: SampleRate) -> [(u64, CompiledPayl
         192_000.0 => [72_000, 192_000, 216_000],
         rate => panic!("rate {rate} is outside the transcribed candidate envelope"),
     };
-    let velocity = NoteVelocity::new(0.755_905_5).expect("a transcribed velocity");
-    let key = |raw| KeyIdentity::new(raw).expect("a transcribed key");
+    let velocity = Velocity::new(0.755_905_5).expect("a transcribed velocity");
+    let key = |raw| MidiNote::new(raw).expect("a transcribed key");
     let on = |raw| CompiledPayload::NoteOn {
         slot,
         key: key(raw),

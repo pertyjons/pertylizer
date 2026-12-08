@@ -6,7 +6,7 @@ use synth_project_v2::{
     scripts::ScriptParameterId,
     values::{ParameterKey, PortKey},
 };
-use synth_script::compile::{CompileOptions, SourceInput, compile};
+use synth_script_v2::compile::{CompileOptions, SourceInput, compile};
 
 fn key(value: &str) -> ParameterKey {
     ParameterKey::try_from(value.to_owned()).unwrap()
@@ -36,7 +36,7 @@ fn compiled(source: &str) -> Vec<SourceInput> {
     assert!(
         !diagnostics
             .iter()
-            .any(synth_script::diag::Diagnostic::is_error),
+            .any(synth_script_v2::diag::Diagnostic::is_error),
         "{diagnostics:?}"
     );
     program.unwrap().inputs

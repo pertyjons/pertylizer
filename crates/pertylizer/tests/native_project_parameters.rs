@@ -5,15 +5,14 @@ use pertylizer::{
 };
 use serde_json::json;
 use synth_core::{AudioEffect, ModuleDescriptor, ModuleParam, PolyModule, params::*};
-use synth_project_v2::{
-    authoring::saved_parameters::{
-        LegacyParameterLookup, SavedNativeParameterDraft, SavedNativeParameters,
-        SavedParameterBytes, SavedParameterCount, SavedParameterError, SavedParameterLimits,
-        SavedValueEncoding, prepare_saved_native_parameters,
-    },
-    graph::NodeDefinition,
-    identity::NodeId,
+use synth_project_v2::{graph::NodeDefinition, identity::NodeId};
+use synth_v1_import::authoring::saved_parameters::{
+    LegacyParameterLookup, SavedNativeParameterDraft, SavedNativeParameters, SavedParameterBytes,
+    SavedParameterCount, SavedParameterError, SavedParameterLimits, SavedValueEncoding,
+    prepare_saved_native_parameters,
 };
+#[allow(unused_imports)]
+use synth_v1_import::prelude::*;
 
 const KINDS: [ModuleType; 67] = [
     ModuleType::Amplifier,
@@ -763,13 +762,11 @@ fn an_old_save_that_omits_dormant_mseg_edits_reconstructs_defaults_without_claim
 
 mod whole_modules {
     use super::*;
-    use synth_project_v2::{
-        authoring::saved_modules::{
-            DefaultedModuleField, SavedModuleBytes, SavedModuleCount, SavedModuleError,
-            SavedModuleLimits, SavedModuleSourceKey, SavedNativeModuleBatchDraft,
-            SavedNativeModuleContext, SavedNativeModuleEffective, SavedNativeModules,
-        },
-        identity::GraphId,
+    use synth_project_v2::identity::GraphId;
+    use synth_v1_import::authoring::saved_modules::{
+        DefaultedModuleField, SavedModuleBytes, SavedModuleCount, SavedModuleError,
+        SavedModuleLimits, SavedModuleSourceKey, SavedNativeModuleBatchDraft,
+        SavedNativeModuleContext, SavedNativeModuleEffective, SavedNativeModules,
     };
 
     fn graph() -> GraphId {
@@ -1147,16 +1144,16 @@ mod legacy_module_identities {
     use super::whole_modules::{context, declaration, key, loaded, module_limits};
     use super::*;
     use synth_project_v2::{
-        authoring::{
-            copy::legacy_modules::{
-                LegacyModuleAddress, LegacyModuleIdentityError, LegacyModuleIdentityPlan,
-            },
-            revision::{
-                DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
-            },
-            saved_modules::{SavedNativeModuleContext, SavedNativeModules},
+        authoring::revision::{
+            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
         },
         identity::{GraphId, NodeId, ProjectNamespace},
+    };
+    use synth_v1_import::authoring::{
+        copy::legacy_modules::{
+            LegacyModuleAddress, LegacyModuleIdentityError, LegacyModuleIdentityPlan,
+        },
+        saved_modules::{SavedNativeModuleContext, SavedNativeModules},
     };
     pub(super) fn owner(token: u8, namespace: u8, floor: u64) -> DocumentRevisionOwner {
         let (mut candidate, assets) = legacy_identity_fixture::fixture();
@@ -1568,20 +1565,20 @@ mod legacy_voice_graph {
     use super::*;
     use synth_core::{AudioBuffer, PortName, ProcessContext, SampleCount};
     use synth_project_v2::{
-        authoring::{
-            copy::legacy_modules::{
-                LegacyModuleIdentityPlan,
-                connections::{
-                    LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionDisposition,
-                    LegacyConnectionError, LegacyConnectionLimits, PreparedLegacyVoiceTopology,
-                    SavedLegacyConnections,
-                },
-            },
-            revision::DocumentRevisionOwner,
-            saved_modules::SavedNativeModules,
-        },
+        authoring::revision::DocumentRevisionOwner,
         graph::GraphEndpoint,
         identity::{GraphId, NodeId},
+    };
+    use synth_v1_import::authoring::{
+        copy::legacy_modules::{
+            LegacyModuleIdentityPlan,
+            connections::{
+                LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionDisposition,
+                LegacyConnectionError, LegacyConnectionLimits, PreparedLegacyVoiceTopology,
+                SavedLegacyConnections,
+            },
+        },
+        saved_modules::SavedNativeModules,
     };
     fn limits() -> LegacyConnectionLimits {
         LegacyConnectionLimits {
@@ -1594,7 +1591,7 @@ mod legacy_voice_graph {
         kinds: &[(ModuleType, u16)],
     ) -> (
         LegacyModuleIdentityPlan,
-        Vec<synth_project_v2::authoring::saved_modules::SavedNativeModuleContext>,
+        Vec<synth_v1_import::authoring::saved_modules::SavedNativeModuleContext>,
     ) {
         let modules: Vec<_> = kinds
             .iter()
@@ -1618,7 +1615,7 @@ mod legacy_voice_graph {
     }
     fn prepare(
         plan: &LegacyModuleIdentityPlan,
-        ctx: &[synth_project_v2::authoring::saved_modules::SavedNativeModuleContext],
+        ctx: &[synth_v1_import::authoring::saved_modules::SavedNativeModuleContext],
         text: &str,
     ) -> Result<PreparedLegacyVoiceTopology, LegacyConnectionError> {
         plan.prepare_voice_connections(
@@ -1627,7 +1624,7 @@ mod legacy_voice_graph {
         )
     }
     fn oracle(
-        ctx: &[synth_project_v2::authoring::saved_modules::SavedNativeModuleContext],
+        ctx: &[synth_v1_import::authoring::saved_modules::SavedNativeModuleContext],
     ) -> synth_engine::ModuleGraph {
         let mut graph = synth_engine::ModuleGraph::new();
         for context in ctx {
@@ -2095,18 +2092,20 @@ mod legacy_effect_settings {
     use synth_project_v2::{
         authoring::{
             AllocationAuthority,
-            copy::legacy_modules::{
-                LegacyModuleIdentityPlan,
-                effects::{
-                    EmbeddedSettingDisposition, EmbeddedSettingField, EmbeddedSettingsBytes,
-                    EmbeddedSettingsLimits, LegacyEffectOrderCount, LegacyEffectOrderDisposition,
-                    LegacyEffectSettingsError, SavedEmbeddedPatchSettings,
-                },
-            },
             revision::{DocumentRevisionOwner, SnapshotEffect},
-            saved_modules::SavedNativeModules,
         },
         identity::{ChannelId, GraphId, InstrumentId, PatchId},
+    };
+    use synth_v1_import::authoring::{
+        copy::legacy_modules::{
+            LegacyModuleIdentityPlan,
+            effects::{
+                EmbeddedSettingDisposition, EmbeddedSettingField, EmbeddedSettingsBytes,
+                EmbeddedSettingsLimits, LegacyEffectOrderCount, LegacyEffectOrderDisposition,
+                LegacyEffectSettingsError, SavedEmbeddedPatchSettings,
+            },
+        },
+        saved_modules::SavedNativeModules,
     };
     fn limits() -> EmbeddedSettingsLimits {
         EmbeddedSettingsLimits {
@@ -2174,8 +2173,7 @@ mod legacy_effect_settings {
     fn setting(
         settings: &SavedEmbeddedPatchSettings,
         field: EmbeddedSettingField,
-    ) -> &synth_project_v2::authoring::copy::legacy_modules::effects::EmbeddedSettingResolution
-    {
+    ) -> &synth_v1_import::authoring::copy::legacy_modules::effects::EmbeddedSettingResolution {
         settings
             .resolutions()
             .iter()
@@ -2389,7 +2387,7 @@ mod legacy_effect_settings {
             }
         }
         assert_eq!(nodes.len(), KINDS.len());
-        use synth_project_v2::authoring::copy::legacy_modules::connections::{
+        use synth_v1_import::authoring::copy::legacy_modules::connections::{
             LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionLimits,
             SavedLegacyConnections,
         };
@@ -2729,15 +2727,13 @@ mod legacy_effect_settings {
 
 #[test]
 fn source_structs_require_named_json_objects_instead_of_serde_positional_arrays() {
-    use synth_project_v2::{
-        authoring::{
-            copy::legacy_modules::connections::{
-                LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionLimits,
-                SavedLegacyConnections,
-            },
-            saved_modules::SavedNativeModules,
+    use synth_project_v2::identity::GraphId;
+    use synth_v1_import::authoring::{
+        copy::legacy_modules::connections::{
+            LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionLimits,
+            SavedLegacyConnections,
         },
-        identity::GraphId,
+        saved_modules::SavedNativeModules,
     };
     let (owner_id, ctx) = (
         GraphId::try_from(88_u64).unwrap(),
@@ -2796,10 +2792,11 @@ mod saved_patch_metadata {
     use super::*;
     use pertylizer::patch::{Patch, normalize_hex_color, parse_hex_rgba};
     use synth_project_v2::{
-        authoring::{revision::SnapshotEffect, saved_metadata::*},
+        authoring::revision::SnapshotEffect,
         document::{PatchMetadata, ProjectCandidate},
         identity::InstrumentId,
     };
+    use synth_v1_import::authoring::saved_metadata::*;
     fn owner() -> InstrumentId {
         InstrumentId::try_from(91_u64).unwrap()
     }
@@ -3342,15 +3339,14 @@ mod saved_sampler {
     use synth_project_v2::{
         authoring::{
             AllocationAuthority,
-            copy::legacy_sampler::*,
             revision::{
                 DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
             },
-            saved_parameters::sampler::*,
         },
         identity::SampleMapId,
         sampling::{SampleAsset, SampleMap, SampleZone, SamplingData, ZoneSelection},
     };
+    use synth_v1_import::authoring::{copy::legacy_sampler::*, saved_parameters::sampler::*};
 
     pub(super) fn destination() -> DocumentRevisionOwner {
         let (mut data, assets) = sample_map_fixture::fixture();
@@ -3939,19 +3935,16 @@ mod bound_sampler_modules {
     use super::legacy_module_identities::contexts;
     use super::whole_modules::{context, declaration, loaded, module_limits};
     use super::*;
-    use synth_project_v2::{
-        authoring::{
-            copy::{
-                legacy_modules::{LegacyModuleIdentityPlan, bound::*, connections::*},
-                legacy_sampler::*,
-            },
-            revision::DocumentRevisionOwner,
-            saved_modules::{
-                DefaultedModuleField, SavedNativeModuleContext, SavedNativeModuleEffective,
-                SavedNativeModules,
-            },
+    use synth_project_v2::{authoring::revision::DocumentRevisionOwner, sampling::SamplingData};
+    use synth_v1_import::authoring::{
+        copy::{
+            legacy_modules::{LegacyModuleIdentityPlan, bound::*, connections::*},
+            legacy_sampler::*,
         },
-        sampling::SamplingData,
+        saved_modules::{
+            DefaultedModuleField, SavedNativeModuleContext, SavedNativeModuleEffective,
+            SavedNativeModules,
+        },
     };
     fn plan(owner: &DocumentRevisionOwner, states: &[ModuleState]) -> LegacyModuleIdentityPlan {
         let graph = owner.snapshot().document().data().master.effects.id;
@@ -4408,7 +4401,7 @@ mod bound_sampler_modules {
         let raw = SavedNativeModules::parse(graph, &source, module_limits()).unwrap();
         assert!(matches!(
             raw.prepare(&[a, b]),
-            Err(synth_project_v2::authoring::saved_modules::SavedModuleError::Parameters(_))
+            Err(synth_v1_import::authoring::saved_modules::SavedModuleError::Parameters(_))
         ));
     }
     #[test]
@@ -4463,7 +4456,7 @@ mod bound_sampler_modules {
         let text = serde_json::to_string(&states(&[(ModuleType::Sampler, 1)])).unwrap();
         let mut limited = module_limits();
         limited.bytes =
-            synth_project_v2::authoring::saved_modules::SavedModuleBytes::new(text.len() - 1);
+            synth_v1_import::authoring::saved_modules::SavedModuleBytes::new(text.len() - 1);
         assert!(SavedNativeModules::parse(graph, &text, limited).is_err());
         let plan = plan_for(&owner, &states(&[(ModuleType::Sampler, 1)]));
         let text = r#"[{"from":["amp-1","out"],"to":["amp-2","in"]},{"from":["amp-2","out"],"to":["amp-3","in"]}]"#;
@@ -4489,8 +4482,8 @@ mod bound_sampler_modules {
 mod legacy_sample_asset_capture {
     use super::*;
     use std::io::{Cursor, Write};
-    use synth_project_v2::authoring::legacy_sample_assets::*;
     use synth_project_v2::identity::SampleId as CanonicalSampleId;
+    use synth_v1_import::authoring::legacy_sample_assets::*;
     pub(super) fn wave(bits: u16, float: bool, rate: u32, channels: u16) -> Vec<u8> {
         let mut cursor = Cursor::new(Vec::new());
         let mut writer = hound::WavWriter::new(
@@ -4617,8 +4610,8 @@ mod legacy_sample_asset_capture {
                     assert_eq!(decoded.key().source().as_u64(), 16_777_217);
                     assert_eq!(decoded.original().bytes(), bytes);
                     assert_eq!(
-                        decoded.shape().rate().as_device_rate(),
-                        actual.meta.sample_rate
+                        decoded.shape().rate().as_device_rate().as_u32(),
+                        actual.meta.sample_rate.as_u32()
                     );
                     assert_eq!(
                         decoded.shape().channels().as_u32(),
@@ -4704,7 +4697,10 @@ mod legacy_sample_asset_capture {
             .unwrap();
         assert_eq!(draft.sample().name(), actual.meta.name);
         assert_eq!(draft.sample().description(), actual.meta.description);
-        assert_eq!(draft.sample().defaults().root_key(), actual.meta.root_note);
+        assert_eq!(
+            draft.sample().defaults().root_key().map(|n| n.as_u8()),
+            actual.meta.root_note.map(|n| n.as_u8())
+        );
         let crop = draft.sample().defaults().crop().unwrap();
         let source = actual.meta.crop.unwrap();
         assert_eq!(
@@ -4741,7 +4737,10 @@ mod legacy_sample_asset_capture {
                 .prepare_sample(capture("samples/1.wav", &bytes), target())
                 .unwrap();
             assert_eq!(draft.sample().name(), actual.meta.name);
-            assert_eq!(draft.sample().defaults().root_key(), actual.meta.root_note);
+            assert_eq!(
+                draft.sample().defaults().root_key().map(|n| n.as_u8()),
+                actual.meta.root_note.map(|n| n.as_u8())
+            );
             assert_eq!(
                 draft.resolution().presence(),
                 if text.is_some() {
@@ -5104,20 +5103,20 @@ mod atomic_library_graph {
     use super::*;
     use synth_project_v2::{
         assets::AssetEncoding,
-        authoring::{
-            copy::{
-                legacy_modules::{connections::*, library::*},
-                legacy_sampler::LegacySamplerBindingCount,
-            },
-            legacy_sample_assets::*,
-            revision::{
-                DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
-            },
-            saved_modules::SavedNativeModules,
+        authoring::revision::{
+            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
         },
         document::ProjectDocument,
         editor::GraphLayout,
         json::{CanonicalJsonBytes, CanonicalJsonDepth, CanonicalJsonLimits},
+    };
+    use synth_v1_import::authoring::{
+        copy::{
+            legacy_modules::{connections::*, library::*},
+            legacy_sampler::LegacySamplerBindingCount,
+        },
+        legacy_sample_assets::*,
+        saved_modules::SavedNativeModules,
     };
     fn destination(floor: Option<u64>) -> (DocumentRevisionOwner, GraphLayout) {
         let (mut data, assets) = super::legacy_sampler_fixture::fixture();
@@ -5669,7 +5668,10 @@ mod atomic_library_graph {
                 .find(|s| Some(s.id()) == b.sample)
                 .unwrap();
             assert_eq!(sample.name(), old.meta.name);
-            assert_eq!(sample.defaults().root_key(), old.meta.root_note);
+            assert_eq!(
+                sample.defaults().root_key().map(|n| n.as_u8()),
+                old.meta.root_note.map(|n| n.as_u8())
+            );
             assert_eq!(sample.pcm(), capture(rows[1].0, &rows[1].1).pcm().id());
             assert_eq!(
                 old.data.iter().map(|s| s.to_bits()).collect::<Vec<_>>(),
@@ -5825,21 +5827,23 @@ mod library_graph_set {
     use synth_project_v2::{
         authoring::{
             AllocationAuthority,
-            copy::legacy_modules::{
-                connections::*,
-                effects::LegacyEffectOrderCount,
-                library::{batch::*, *},
-            },
-            legacy_sample_assets::*,
             revision::{DocumentRevisionOwner, SnapshotEffect},
-            saved_modules::{SavedModuleSourceKey, SavedNativeModuleEffective, SavedNativeModules},
-            saved_parameters::global_effects::prepare_reported_global_effect_parameters,
         },
         document::ProjectDocument,
         editor::GraphLayout,
         graph::DspGraphRole,
         identity::{BusId, GraphId},
         json::{CanonicalJsonBytes, CanonicalJsonDepth, CanonicalJsonLimits},
+    };
+    use synth_v1_import::authoring::{
+        copy::legacy_modules::{
+            connections::*,
+            effects::LegacyEffectOrderCount,
+            library::{batch::*, *},
+        },
+        legacy_sample_assets::*,
+        saved_modules::{SavedModuleSourceKey, SavedNativeModuleEffective, SavedNativeModules},
+        saved_parameters::global_effects::prepare_reported_global_effect_parameters,
     };
     fn limits() -> LegacyGraphSetLimits {
         LegacyGraphSetLimits {
@@ -6578,11 +6582,9 @@ mod library_graph_set {
     #[test]
     fn library_node_edge_and_last_layout_exhaustion_never_consume_live_floor() {
         fn exhausted(error: LegacyGraphSetError) -> bool {
-            use synth_project_v2::{
-                authoring::copy::legacy_modules::{
-                    LegacyModuleIdentityError, bound::LegacyBoundModuleError,
-                },
-                identity::AllocationError::Exhausted,
+            use synth_project_v2::identity::AllocationError::Exhausted;
+            use synth_v1_import::authoring::copy::legacy_modules::{
+                LegacyModuleIdentityError, bound::LegacyBoundModuleError,
             };
             matches!(
                 error,
@@ -6642,22 +6644,20 @@ mod imported_instrument_shells {
     use super::whole_modules::{context, declaration, loaded, module_limits};
     use super::*;
     use synth_project_v2::{
-        authoring::{
-            copy::legacy_modules::{
-                connections::{
-                    LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionLimits,
-                },
-                effects::{EmbeddedSettingsBytes, EmbeddedSettingsLimits, LegacyEffectOrderCount},
-                library::{batch::*, instruments::*, *},
-            },
-            legacy_sample_assets::LegacyBundleMetadata,
-            revision::{
-                DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
-            },
-            saved_metadata::{SavedMetadataBytes, SavedMetadataLimits, SavedMetadataTagCount},
+        authoring::revision::{
+            DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry, SnapshotEffect,
         },
         document::{MidiChannelSelection, ProjectDocument},
         json::{CanonicalJsonBytes, CanonicalJsonDepth, CanonicalJsonLimits},
+    };
+    use synth_v1_import::authoring::{
+        copy::legacy_modules::{
+            connections::{LegacyConnectionBytes, LegacyConnectionCount, LegacyConnectionLimits},
+            effects::{EmbeddedSettingsBytes, EmbeddedSettingsLimits, LegacyEffectOrderCount},
+            library::{batch::*, instruments::*, *},
+        },
+        legacy_sample_assets::LegacyBundleMetadata,
+        saved_metadata::{SavedMetadataBytes, SavedMetadataLimits, SavedMetadataTagCount},
     };
     fn owner() -> DocumentRevisionOwner {
         let (data, assets) = canonical_fixture::fixture();
@@ -6919,8 +6919,14 @@ mod imported_instrument_shells {
                 synth_core::MidiNote::new(old.key_range.0),
                 synth_core::MidiNote::new(old.key_range.1),
             );
-            assert_eq!(native.performance.key_range.low(), range.low);
-            assert_eq!(native.performance.key_range.high(), range.high);
+            assert_eq!(
+                native.performance.key_range.low().as_u8(),
+                range.low.as_u8()
+            );
+            assert_eq!(
+                native.performance.key_range.high().as_u8(),
+                range.high.as_u8()
+            );
             let category = synth_engine::InstrumentCategory::from_u8(old.category)
                 .name()
                 .to_lowercase();
@@ -7381,8 +7387,8 @@ mod imported_instrument_shells {
     }
     mod mixer_joins {
         use super::*;
-        use synth_project_v2::authoring::copy::legacy_modules::library::instruments::mixer::*;
         use synth_project_v2::document::{ReturnBus, Track};
+        use synth_v1_import::authoring::copy::legacy_modules::library::instruments::mixer::*;
         fn source_limits() -> LegacyMixerSourceLimits {
             LegacyMixerSourceLimits {
                 bytes: LegacyMixerBytes::new(1_000_000),
@@ -7444,7 +7450,7 @@ mod imported_instrument_shells {
             inputs_with(plan.graphs(), plan.report(), plan.instruments())
         }
         fn inputs_with<'a>(
-            graphs: impl Iterator<Item=&'a synth_project_v2::authoring::copy::legacy_modules::LegacyModuleIdentityPlan>,
+            graphs: impl Iterator<Item=&'a synth_v1_import::authoring::copy::legacy_modules::LegacyModuleIdentityPlan>,
             report: &LegacyMixerImportReport,
             instruments: &LegacyInstrumentImportReport,
         ) -> Vec<LegacyInstrumentGraphContext> {
@@ -7458,7 +7464,7 @@ mod imported_instrument_shells {
             graphs: impl Iterator<
                 Item = (
                     synth_project_v2::identity::GraphId,
-                    Vec<synth_project_v2::authoring::copy::legacy_modules::LegacyModuleBinding>,
+                    Vec<synth_v1_import::authoring::copy::legacy_modules::LegacyModuleBinding>,
                 ),
             >,
             report: &LegacyMixerImportReport,
@@ -8455,7 +8461,7 @@ mod imported_instrument_shells {
         }
         mod song_headers {
             use super::*;
-            use synth_project_v2::authoring::copy::legacy_modules::library::instruments::mixer::song::*;
+            use synth_v1_import::authoring::copy::legacy_modules::library::instruments::mixer::song::*;
             use synth_project_v2::note_clock::{NoteClockSegmentCount,ProjectClockPoint,SignedSongTick};
             fn header_limits() -> LegacySongSourceLimits {
                 LegacySongSourceLimits {
@@ -9226,7 +9232,7 @@ mod imported_instrument_shells {
             }
             mod timeline_sources {
                 use super::*;
-                use synth_project_v2::authoring::copy::legacy_modules::library::instruments::mixer::song::timeline::*;
+                use synth_v1_import::authoring::copy::legacy_modules::library::instruments::mixer::song::timeline::*;
                 fn source_limits() -> LegacyTimelineSourceLimits {
                     LegacyTimelineSourceLimits {
                         bytes: LegacyTimelineBytes::new(1_000_000),
@@ -10120,7 +10126,8 @@ mod imported_instrument_shells {
 
                 mod note_pool_joins {
                     use super::*;
-                    use synth_project_v2::{authoring::{saved_note_config::*, saved_note_pool::*}, authoring::copy::legacy_modules::library::instruments::mixer::song::timeline::note_pool::*, identity::PersistentId, note_grid::{GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysisLimits, NoteGridOutput}, note_transforms::NoteTransformWork};
+                    use synth_project_v2::{identity::PersistentId, note_grid::{GraphEdgeCapacity, GraphNodeCapacity, NoteGridAnalysisLimits, NoteGridOutput}, note_transforms::NoteTransformWork};
+                    use synth_v1_import::{authoring::{saved_note_config::*, saved_note_pool::*}, authoring::copy::legacy_modules::library::instruments::mixer::song::timeline::note_pool::*};
                     fn config_limits() -> LegacyNoteConfigLimits {
                         LegacyNoteConfigLimits {
                             bytes: LegacyNoteConfigBytes::new(65536),
@@ -10761,7 +10768,7 @@ mod imported_instrument_shells {
                     }
                     mod source_projects {
                         use super::*;
-                        use synth_project_v2::authoring::saved_legacy_project::*;
+                        use synth_v1_import::authoring::saved_legacy_project::*;
                         fn root_limits() -> LegacyProjectSourceLimits {
                             LegacyProjectSourceLimits {
                                 bytes: LegacyProjectBytes::new(2_000_000),
@@ -10859,14 +10866,14 @@ mod imported_instrument_shells {
                         mod mod_grid_imports {
                             use super::*;
                             use synth_project_v2::{
-                                authoring::{
-                                    saved_mod_import::{
-                                        LegacyModPortDisposition, LegacyScopedModNodeKey,
-                                    },
-                                    saved_mod_pool::*,
-                                },
                                 automation::TargetOwner,
                                 mod_grid::{ModGridConfig, ModGridTarget, ModMidiChannelSelection},
+                            };
+                            use synth_v1_import::authoring::{
+                                saved_mod_import::{
+                                    LegacyModPortDisposition, LegacyScopedModNodeKey,
+                                },
+                                saved_mod_pool::*,
                             };
                             fn mod_limits() -> LegacyModPoolLimits {
                                 LegacyModPoolLimits {
@@ -10886,7 +10893,7 @@ mod imported_instrument_shells {
                                 let track = raw["song"]["tracks"][0]["id"].clone();
                                 let instrument = raw["instruments"][0]["id"].clone();
                                 let module = &raw["instruments"][0]["patch"]["modules"][0];
-                                let address: synth_project_v2::authoring::copy::legacy_modules::LegacyModuleAddress=module["id"].as_str().unwrap().parse().unwrap();
+                                let address: synth_v1_import::authoring::copy::legacy_modules::LegacyModuleAddress=module["id"].as_str().unwrap().parse().unwrap();
                                 raw["song"]["mod_graphs"] = json!([
                                     {"id":u32::MAX,"name":"Control source","description":"complete candidate","scope":"Track","assigned_tracks":[track],"color":null,
                                     "nodes":{
@@ -11964,8 +11971,9 @@ mod native_note_configs {
     //! Actual V1 serde controls for captured native Note Grid configurations.
     #![allow(clippy::unwrap_used)]
     use serde_json::{Value, json};
-    use synth_project_v2::{authoring::saved_note_config::*, note_grid::NoteGridConfig};
+    use synth_project_v2::note_grid::NoteGridConfig;
     use synth_sequencer::note_graph::NoteModuleConfig;
+    use synth_v1_import::authoring::saved_note_config::*;
     fn limits() -> LegacyNoteConfigLimits {
         LegacyNoteConfigLimits {
             bytes: LegacyNoteConfigBytes::new(65536),
@@ -12466,11 +12474,9 @@ mod native_note_configs {
 mod native_note_pool {
     #![allow(clippy::unwrap_used)]
     use serde_json::{Value, json};
-    use synth_project_v2::{
-        authoring::{saved_note_config::*, saved_note_pool::*},
-        note_grid::{NoteInput, NoteSignal},
-    };
+    use synth_project_v2::note_grid::{NoteInput, NoteSignal};
     use synth_sequencer::note_graph::NoteGraph;
+    use synth_v1_import::authoring::{saved_note_config::*, saved_note_pool::*};
     fn limits() -> LegacyNotePoolLimits {
         LegacyNotePoolLimits {
             bytes: LegacyNotePoolBytes::new(262144),
@@ -12794,7 +12800,7 @@ fn every_canonical_mod_midi_request_reads_the_actual_v1_cell_without_losing_stor
         };
         assert_eq!(
             state.get(127, Some(raw)),
-            state.get(127, Some(effective.as_index()))
+            state.get(127, Some(effective.as_zero_based()))
         );
         assert_eq!(
             serde_json::to_value(selector).unwrap(),
@@ -12811,8 +12817,8 @@ fn every_canonical_mod_midi_request_reads_the_actual_v1_cell_without_losing_stor
 
 mod mod_grid_parameters {
     use super::*;
-    use synth_project_v2::authoring::saved_parameters::prepare_saved_mod_grid_parameters;
     use synth_sequencer::ModuleNode;
+    use synth_v1_import::authoring::saved_parameters::prepare_saved_mod_grid_parameters;
 
     fn prepare_grid(
         kind: ModuleType,
@@ -13102,11 +13108,9 @@ mod mod_grid_parameters {
 
 mod saved_mod_pool {
     use super::*;
-    use synth_project_v2::{
-        authoring::saved_mod_pool::*,
-        mod_grid::{ModGridScope, ModMidiChannelSelection, ModTransportSource},
-    };
+    use synth_project_v2::mod_grid::{ModGridScope, ModMidiChannelSelection, ModTransportSource};
     use synth_sequencer::{ModGraph, ModNodeConfig};
+    use synth_v1_import::authoring::saved_mod_pool::*;
 
     fn pool_limits() -> LegacyModPoolLimits {
         LegacyModPoolLimits {
@@ -13790,12 +13794,10 @@ mod application_v2_coexistence;
 
 #[test]
 fn frozen_converter_interpretation_matches_actual_param_value_and_effective_setters() {
-    use synth_project_v2::{
-        conversion::{
-            catalogue::Catalogue,
-            parameters::{InterpretedParameter, ModuleValues},
-        },
-        format::LegacyProjectVersion,
+    use synth_project_v2::format::LegacyProjectVersion;
+    use synth_v1_import::conversion::{
+        catalogue::Catalogue,
+        parameters::{InterpretedParameter, ModuleValues},
     };
     let catalogue = Catalogue::builtin().unwrap();
     for kind in KINDS {
@@ -13878,7 +13880,7 @@ fn frozen_converter_interpretation_matches_actual_param_value_and_effective_sett
                 if actual_nonfinite {
                     assert!(matches!(
                         applied,
-                        Err(synth_project_v2::conversion::parameters::ParameterError::Nonfinite)
+                        Err(synth_v1_import::conversion::parameters::ParameterError::Nonfinite)
                     ));
                     assert_eq!(serde_json::to_string(values.values()).unwrap(), before);
                     host = Host::new(kind).0;
@@ -13899,7 +13901,7 @@ fn frozen_converter_interpretation_matches_actual_param_value_and_effective_sett
                         applied.requested().as_f32().to_bits() != getter.to_bits()
                     );
                 } else {
-                    assert_eq!(applied.disposition(), synth_project_v2::conversion::parameters::ParameterDisposition::IgnoredForeignSampleIdentity);
+                    assert_eq!(applied.disposition(), synth_v1_import::conversion::parameters::ParameterDisposition::IgnoredForeignSampleIdentity);
                     assert!(applied.changes().is_empty());
                     assert_eq!(serde_json::to_string(values.values()).unwrap(), before);
                 }
@@ -13960,15 +13962,15 @@ mod best_effort_project;
 fn ignored_global_param_value_shape_admission_uses_the_actual_v1_untagged_decoder() {
     use std::sync::Arc;
     use synth_project_v2::{
-        conversion::{
-            catalogue::Catalogue,
-            parameter_object::{ParameterTarget, convert_parameters},
-            report::Omission,
-            source::*,
-        },
         format::{FormatReadLimits, LegacyProjectVersion},
         identity::GraphId,
         json::CanonicalJsonDepth,
+    };
+    use synth_v1_import::conversion::{
+        catalogue::Catalogue,
+        parameter_object::{ParameterTarget, convert_parameters},
+        report::Omission,
+        source::*,
     };
     assert!(serde_json::from_str::<ParamValue>("[5]").is_err());
     for raw in [
@@ -14057,7 +14059,7 @@ fn ignored_global_param_value_shape_admission_uses_the_actual_v1_untagged_decode
                 candidate.master.effect_order.push(node);
                 candidate.allocation = batch.candidate_snapshot(&authority).unwrap();
                 let native = candidate.validate(&assets).unwrap();
-                use synth_project_v2::conversion::report::*;
+                use synth_v1_import::conversion::report::*;
                 let mut builder = ReportBuilder::new_v4(
                     capture,
                     &native,
@@ -14096,7 +14098,7 @@ fn ignored_global_param_value_shape_admission_uses_the_actual_v1_untagged_decode
     }
 }
 
-#[path = "../../synth_project_v2/tests/support/root_composition_source.rs"]
+#[path = "../../synth_v1_import/tests/support/root_composition_source.rs"]
 mod root_composition_source;
 #[test]
 fn complete_conversion_focus_policy_matches_actual_v1_source_identity_and_order() {
@@ -14216,7 +14218,7 @@ fn root_composition_source_fixture_is_admitted_by_the_actual_v1_project_decoder(
     }
 }
 
-#[path = "../../synth_project_v2/tests/support/mod_grid_unhosted_source.rs"]
+#[path = "../../synth_v1_import/tests/support/mod_grid_unhosted_source.rs"]
 mod mod_grid_unhosted_source;
 #[test]
 fn unhosted_mod_grid_fixture_matches_production_factory_refusal_and_standalone_setter_laws() {
@@ -14290,10 +14292,8 @@ fn unhosted_mod_grid_fixture_matches_production_factory_refusal_and_standalone_s
 
 #[test]
 fn automation_source_loader_keeps_duplicate_ticks_and_applies_normalized_value_decode() {
-    use synth_project_v2::{
-        conversion::{project::*, source::*},
-        format::FormatReadLimits,
-    };
+    use synth_project_v2::format::FormatReadLimits;
+    use synth_v1_import::conversion::{project::*, source::*};
     for version in ["1.0", "1.1"] {
         let mut source = root_composition_source::project();
         source["version"] = json!(version);
@@ -14379,7 +14379,7 @@ fn automation_source_loader_keeps_duplicate_ticks_and_applies_normalized_value_d
             .iter()
             .zip([&lane.points()[0], &lane.points()[3]])
         {
-            assert_eq!(native.value.as_normalized(), source.value);
+            assert_eq!(native.value.as_normalized().as_f32(), source.value.as_f32());
         }
     }
     assert!(serde_json::from_str::<synth_sequencer::CurveType>(r#"{"Exponential":-128}"#).is_err());

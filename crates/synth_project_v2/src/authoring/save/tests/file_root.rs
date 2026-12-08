@@ -1,9 +1,6 @@
 //! Root authority and request provenance controls; no frontend retirement witness.
 use super::*;
-use crate::{
-    authoring::NamespaceGenerationError, conversion::source::*, format::FormatReadLimits,
-    identity::ProjectNamespace, json::CanonicalJsonDepth,
-};
+use crate::{authoring::NamespaceGenerationError, identity::ProjectNamespace};
 fn root(pending: usize, instances: usize) -> ProjectFileRoot<MemoryBackend> {
     let mut backend = MemoryBackend::default();
     let data = application();
@@ -20,23 +17,6 @@ fn root(pending: usize, instances: usize) -> ProjectFileRoot<MemoryBackend> {
         },
     )
     .unwrap()
-}
-fn source() -> Arc<SourceCapture> {
-    Arc::new(
-        SourceCapture::plain(
-            br#"{"file_type":"project","version":"1.1","instruments":[],"song":{}}"#,
-            CaptureLimits {
-                members: SourceMemberCount::new(1),
-                names: SourceNameBytes::new(100),
-                payload: SourcePayloadBytes::new(10_000),
-                values: JsonValueCount::new(1000),
-                pointers: JsonPointerBytes::new(100_000),
-                depth: CanonicalJsonDepth::try_from(64).unwrap(),
-                primary: FormatReadLimits::DEFAULT,
-            },
-        )
-        .unwrap(),
-    )
 }
 fn intent(application: &ApplicationService<()>) -> ManagedReplacementIntent {
     ManagedReplacementIntent {
@@ -113,7 +93,7 @@ fn root_keeps_one_mint_across_initial_native_and_recovered_lifetimes() {
     assert_eq!(root.registered_instance_count().get(), 3);
 }
 #[test]
-fn import_namespace_excludes_admitted_sources_and_pending_reservations_in_eight_attempts() {
+fn pending_namespace_excludes_admitted_sources_and_pending_reservations_in_eight_attempts() {
     let mut root = root(2, 4);
     let (session, incumbent) = root
         .open_native::<()>(path("native-a"), application_limits())
@@ -130,11 +110,10 @@ fn import_namespace_excludes_admitted_sources_and_pending_reservations_in_eight_
     let second = ProjectNamespace::from_bytes([213; 16]);
     let mut candidates = [admitted, captured, first].into_iter();
     let job = root
-        .begin_import_with(
+        .reserve_pending_open_with(
             &session,
             &incumbent,
             intent(&incumbent),
-            source(),
             &[captured],
             |bytes| {
                 bytes.copy_from_slice(candidates.next().unwrap().as_bytes());
@@ -145,40 +124,26 @@ fn import_namespace_excludes_admitted_sources_and_pending_reservations_in_eight_
     assert_eq!(job.namespace(), first);
     let mut candidates = [first, second].into_iter();
     let sibling = root
-        .begin_import_with(
-            &session,
-            &incumbent,
-            intent(&incumbent),
-            source(),
-            &[],
-            |bytes| {
-                bytes.copy_from_slice(candidates.next().unwrap().as_bytes());
-                Ok(())
-            },
-        )
+        .reserve_pending_open_with(&session, &incumbent, intent(&incumbent), &[], |bytes| {
+            bytes.copy_from_slice(candidates.next().unwrap().as_bytes());
+            Ok(())
+        })
         .unwrap();
     assert_eq!(sibling.namespace(), second);
-    root.cancel_import(&job).unwrap();
+    root.cancel_pending_open(&job).unwrap();
     let mut attempts = 0;
     assert!(matches!(
-        root.begin_import_with(
-            &session,
-            &incumbent,
-            intent(&incumbent),
-            source(),
-            &[],
-            |bytes| {
-                attempts += 1;
-                bytes.copy_from_slice(admitted.as_bytes());
-                Ok(())
-            }
-        ),
+        root.reserve_pending_open_with(&session, &incumbent, intent(&incumbent), &[], |bytes| {
+            attempts += 1;
+            bytes.copy_from_slice(admitted.as_bytes());
+            Ok(())
+        }),
         Err(FileOpenError::Namespace(
             NamespaceGenerationError::CollisionLimit
         ))
     ));
     assert_eq!(attempts, 8);
-    root.check_import(&sibling, &incumbent).unwrap();
+    root.check_pending_open(&sibling, &incumbent).unwrap();
     assert_eq!(root.registered_instance_count().get(), 1);
 }
 #[test]
@@ -189,7 +154,7 @@ fn native_copies_may_share_a_namespace_and_both_exclude_fresh_generation() {
         .unwrap();
     let namespace = a.read().snapshot().document().data().allocation.namespace();
     assert!(matches!(
-        root.begin_import_with(&first, &a, intent(&a), source(), &[], |bytes| {
+        root.reserve_pending_open_with(&first, &a, intent(&a), &[], |bytes| {
             bytes.copy_from_slice(namespace.as_bytes());
             Ok(())
         }),
@@ -211,7 +176,7 @@ fn native_copies_may_share_a_namespace_and_both_exclude_fresh_generation() {
     );
     let _closed = root.close(&first, &a, CloseDisposition::Clean).unwrap();
     assert!(matches!(
-        root.begin_import_with(&second, &b, intent(&b), source(), &[], |bytes| {
+        root.reserve_pending_open_with(&second, &b, intent(&b), &[], |bytes| {
             bytes.copy_from_slice(namespace.as_bytes());
             Ok(())
         }),
@@ -228,38 +193,38 @@ fn foreign_cancelled_and_expired_session_jobs_never_gain_open_authority() {
         .open_native::<()>(path("native-a"), application_limits())
         .unwrap();
     let job = a
-        .begin_import(&session, &incumbent, intent(&incumbent), source(), &[])
+        .reserve_pending_open(&session, &incumbent, intent(&incumbent), &[])
         .unwrap();
     assert!(matches!(
-        b.check_import(&job, &incumbent),
+        b.check_pending_open(&job, &incumbent),
         Err(FileOpenError::ExpiredRequest)
     ));
     assert!(matches!(
-        b.cancel_import(&job),
+        b.cancel_pending_open(&job),
         Err(FileOpenError::ExpiredRequest)
     ));
-    a.check_import(&job, &incumbent).unwrap();
-    a.cancel_import(&job).unwrap();
+    a.check_pending_open(&job, &incumbent).unwrap();
+    a.cancel_pending_open(&job).unwrap();
     assert!(matches!(
-        a.check_import(&job, &incumbent),
+        a.check_pending_open(&job, &incumbent),
         Err(FileOpenError::ExpiredRequest)
     ));
     assert!(matches!(
-        a.cancel_import(&job),
+        a.cancel_pending_open(&job),
         Err(FileOpenError::ExpiredRequest)
     ));
     let job = a
-        .begin_import(&session, &incumbent, intent(&incumbent), source(), &[])
+        .reserve_pending_open(&session, &incumbent, intent(&incumbent), &[])
         .unwrap();
     let _closed = a
         .close(&session, &incumbent, CloseDisposition::Clean)
         .unwrap();
     assert!(matches!(
-        a.check_import(&job, &incumbent),
+        a.check_pending_open(&job, &incumbent),
         Err(FileOpenError::ExpiredRequest)
     ));
     assert!(matches!(
-        a.cancel_import(&job),
+        a.cancel_pending_open(&job),
         Err(FileOpenError::ExpiredRequest)
     ));
     assert_eq!(a.registered_instance_count().get(), 1);
@@ -271,31 +236,23 @@ fn bounded_pending_and_source_metadata_refuse_before_entropy_or_instance_minting
         .open_native::<()>(path("native-a"), application_limits())
         .unwrap();
     let job = root
-        .begin_import(&session, &incumbent, intent(&incumbent), source(), &[])
+        .reserve_pending_open(&session, &incumbent, intent(&incumbent), &[])
         .unwrap();
     let mut entropy = false;
     assert!(matches!(
-        root.begin_import_with(
-            &session,
-            &incumbent,
-            intent(&incumbent),
-            source(),
-            &[],
-            |_| {
-                entropy = true;
-                Ok(())
-            }
-        ),
+        root.reserve_pending_open_with(&session, &incumbent, intent(&incumbent), &[], |_| {
+            entropy = true;
+            Ok(())
+        }),
         Err(FileOpenError::Capacity)
     ));
     assert!(!entropy);
-    root.cancel_import(&job).unwrap();
+    root.cancel_pending_open(&job).unwrap();
     assert!(matches!(
-        root.begin_import_with(
+        root.reserve_pending_open_with(
             &session,
             &incumbent,
             intent(&incumbent),
-            source(),
             &[ProjectNamespace::from_bytes([1; 16]); 3],
             |_| {
                 entropy = true;
@@ -316,7 +273,7 @@ fn changed_incumbent_refuses_stale_jobs_and_start_intents_without_minting() {
         .unwrap();
     let original = intent(&incumbent);
     let job = root
-        .begin_import(&session, &incumbent, original, source(), &[])
+        .reserve_pending_open(&session, &incumbent, original, &[])
         .unwrap();
     pitch(&mut incumbent, 69);
     assert_eq!(
@@ -324,11 +281,11 @@ fn changed_incumbent_refuses_stale_jobs_and_start_intents_without_minting() {
         incumbent.read().snapshot().revision().instance()
     );
     assert!(matches!(
-        root.check_import(&job, &incumbent),
+        root.check_pending_open(&job, &incumbent),
         Err(FileOpenError::ChangedIncumbent)
     ));
     assert!(matches!(
-        root.begin_import(&session, &incumbent, original, source(), &[]),
+        root.reserve_pending_open(&session, &incumbent, original, &[]),
         Err(FileOpenError::ChangedIncumbent)
     ));
     let stale_history = ManagedReplacementIntent {
@@ -336,11 +293,11 @@ fn changed_incumbent_refuses_stale_jobs_and_start_intents_without_minting() {
         ..original
     };
     assert!(matches!(
-        root.begin_import(&session, &incumbent, stale_history, source(), &[]),
+        root.reserve_pending_open(&session, &incumbent, stale_history, &[]),
         Err(FileOpenError::ChangedIncumbent)
     ));
     assert_eq!(root.registered_instance_count().get(), 1);
-    root.cancel_import(&job).unwrap();
+    root.cancel_pending_open(&job).unwrap();
 }
 
 #[test]
@@ -350,20 +307,20 @@ fn dropped_worker_requests_can_be_cancelled_by_session_without_reusing_instance_
         .open_native::<()>(path("native-a"), application_limits())
         .unwrap();
     let job = root
-        .begin_import(&session, &incumbent, intent(&incumbent), source(), &[])
+        .reserve_pending_open(&session, &incumbent, intent(&incumbent), &[])
         .unwrap();
     drop(job);
     assert!(matches!(
-        root.begin_import(&session, &incumbent, intent(&incumbent), source(), &[]),
+        root.reserve_pending_open(&session, &incumbent, intent(&incumbent), &[]),
         Err(FileOpenError::Capacity)
     ));
-    assert_eq!(root.cancel_imports(&session).unwrap().get(), 1);
-    assert_eq!(root.cancel_imports(&session).unwrap().get(), 0);
+    assert_eq!(root.cancel_pending_opens(&session).unwrap().get(), 1);
+    assert_eq!(root.cancel_pending_opens(&session).unwrap().get(), 0);
     let replacement = root
-        .begin_import(&session, &incumbent, intent(&incumbent), source(), &[])
+        .reserve_pending_open(&session, &incumbent, intent(&incumbent), &[])
         .unwrap();
-    root.check_import(&replacement, &incumbent).unwrap();
-    root.cancel_import(&replacement).unwrap();
+    root.check_pending_open(&replacement, &incumbent).unwrap();
+    root.cancel_pending_open(&replacement).unwrap();
     assert_eq!(root.registered_instance_count().get(), 1);
 }
 
@@ -556,4 +513,34 @@ fn explicit_unsaved_recovery_through_root_never_claims_the_associated_manual_pat
             .unwrap()
             .recovery_allocation_failed
     );
+}
+
+#[test]
+fn staging_mismatched_namespace_returns_namespace_mismatch_and_keeps_reservation_live() {
+    let mut root = root(1, 2);
+    let (session, incumbent) = root
+        .open_native::<()>(path("native-a"), application_limits())
+        .unwrap();
+    let reservation = root
+        .reserve_pending_open(&session, &incumbent, intent(&incumbent), &[])
+        .unwrap();
+    let wrong_namespace = ProjectNamespace::from_bytes([0x5a; 16]);
+    assert_ne!(wrong_namespace, reservation.namespace());
+    let wrong_candidate = crate::authoring::save::prepare_fresh_project_root(wrong_namespace)
+        .unwrap()
+        .candidate;
+    let loaded = LoadedProject::new(wrong_candidate, CanonicalAssets::default()).unwrap();
+    let refusal = root
+        .stage_pending_open::<(), ()>(reservation, loaded, &incumbent, application_limits())
+        .err()
+        .unwrap();
+    assert!(matches!(refusal.reason, FileOpenError::NamespaceMismatch));
+    // Reservation remains live in `self.pending` and must still be cancellable.
+    root.check_pending_open(&refusal.reservation, &incumbent)
+        .unwrap();
+    root.cancel_pending_open(&refusal.reservation).unwrap();
+    assert!(matches!(
+        root.check_pending_open(&refusal.reservation, &incumbent),
+        Err(FileOpenError::ExpiredRequest)
+    ));
 }

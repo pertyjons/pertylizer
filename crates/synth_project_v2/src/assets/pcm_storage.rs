@@ -39,14 +39,14 @@ impl CanonicalPcmStorageQuote {
 mod tests {
     use super::*;
     use crate::assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate};
-    use synth_core::audio::DeviceSampleRate;
+    use synth_core_v2::DeviceSampleRate;
 
     #[test]
     fn exact_quote_covers_actual_lease_and_short_grant_refuses_without_allocating() {
         for channels in [1, 2] {
             for frames in [1, 63, 64, 65, 400] {
                 let shape = PcmShape::new(
-                    SourceSampleRate::try_from(DeviceSampleRate::new(48_000)).unwrap(),
+                    SourceSampleRate::try_from(DeviceSampleRate::new(48_000).unwrap()).unwrap(),
                     SourceChannelCount::try_from(channels).unwrap(),
                     SourceFrameCount::try_from(frames).unwrap(),
                 );

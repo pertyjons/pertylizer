@@ -1,7 +1,7 @@
 //! Trusted cold backend seam. It grants no authority to reinterpret engine IDs.
 use super::{context::RecordingContext, types::*};
 use crate::{automation::SongTick, notes::NoteVelocity};
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureState {

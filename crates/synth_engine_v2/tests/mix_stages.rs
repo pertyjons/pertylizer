@@ -11,13 +11,13 @@
 mod common;
 
 use common::{OUTPUT, SOURCE, profile};
-use synth_engine_v2::controller::BipolarLevel;
+use synth_engine_v2::controller::BipolarValue;
 use synth_engine_v2::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain, parameters,
 };
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
-use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Frequency, ParameterValue};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue};
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::stream::StreamControl;
@@ -41,7 +41,7 @@ fn constant(level: f32) -> IrNodeKind {
 fn balance(level: f32, pan: f32, muted: bool) -> IrNodeKind {
     IrNodeKind::Balance {
         level: Amplitude::new(level).expect("finite"),
-        pan: BipolarLevel::new(pan).expect("in range"),
+        pan: BipolarValue::new(pan).expect("in range"),
         muted,
     }
 }
@@ -200,7 +200,7 @@ fn a_balance_at_unity_and_centre_is_neutral_where_the_channel_is_not() {
                 STAGE,
                 IrNodeKind::Channel {
                     fader: Amplitude::UNITY,
-                    pan: BipolarLevel::ZERO,
+                    pan: BipolarValue::ZERO,
                     muted: false,
                 },
                 ExecutionScope::Channel(ChannelTag::FIRST),
@@ -441,7 +441,7 @@ fn a_stereo_stage_in_the_voice_scope_is_summed_per_voice_verbatim() {
 #[test]
 fn a_staged_render_composes_v1s_laws_in_order_and_is_the_same_bits_under_every_partition() {
     let sine = IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.95).expect("finite"),
     };
     let (level, pan, master) = (1.0_f32, 0.2_f32, 1.5_f32);

@@ -2,7 +2,7 @@
 mod common;
 
 use synth_engine_v2::controller::{
-    BipolarLevel, ControllerKind, MidiController, NoteExpression, NoteSource,
+    BipolarValue, ControllerKind, MidiCcNumber, NoteExpression, NoteSource,
 };
 use synth_engine_v2::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain, parameters,
@@ -11,7 +11,7 @@ use synth_engine_v2::node::AMPLIFIER_CONTROL;
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, KeyIdentity, NormalizedLevel, NoteVelocity, ParameterValue, Seconds,
+    Amplitude, ChannelLayout, MidiNote, NormalizedValue, ParameterValue, Seconds, Velocity,
 };
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime};
@@ -74,9 +74,9 @@ fn source_declaring(
                 IrNodeKind::Envelope {
                     attack: Seconds::ZERO,
                     decay: Seconds::ZERO,
-                    sustain: NormalizedLevel::FULL,
+                    sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
-                    velocity_sensitivity: NormalizedLevel::FULL,
+                    velocity_sensitivity: NormalizedValue::FULL,
                 },
                 scope,
             )
@@ -113,7 +113,7 @@ fn control(plan: &CompiledPlan, value: Option<f32>) -> CompiledPayload {
     CompiledPayload::Controller(
         plan.resolve_controller(SOURCE)
             .expect("declared")
-            .change(value.map(|v| BipolarLevel::new(v).expect("bipolar")))
+            .change(value.map(|v| BipolarValue::new(v).expect("bipolar")))
             .expect("valid for controller"),
     )
 }
@@ -128,14 +128,14 @@ fn parameter(plan: &CompiledPlan, value: f32) -> CompiledPayload {
 fn note(plan: &CompiledPlan, key: u8, velocity: f32) -> CompiledPayload {
     CompiledPayload::NoteOn {
         slot: plan.resolve_note(GATE).expect("playable"),
-        key: KeyIdentity::new(key).expect("key"),
-        velocity: NoteVelocity::new(velocity).expect("velocity"),
+        key: MidiNote::new(key).expect("key"),
+        velocity: Velocity::new(velocity).expect("velocity"),
     }
 }
 fn expression(plan: &CompiledPlan, key: u8, expression: NoteExpression) -> CompiledPayload {
     CompiledPayload::Expression {
         slot: plan.resolve_note(GATE).expect("playable"),
-        key: KeyIdentity::new(key).expect("key"),
+        key: MidiNote::new(key).expect("key"),
         expression,
     }
 }
@@ -155,7 +155,7 @@ fn controller_replaces_automation_until_cleared_and_changes_at_the_next_boundary
         ControllerKind::ModWheel,
         ControllerKind::Aftertouch,
         ControllerKind::PitchBend,
-        ControllerKind::MidiCc(MidiController::new(74).expect("CC")),
+        ControllerKind::MidiCc(MidiCcNumber::new(74).expect("CC")),
     ] {
         let plan = source_plan(IrNodeKind::Controller { kind }, 1);
         let samples = render(
@@ -181,10 +181,10 @@ fn controller_replaces_automation_until_cleared_and_changes_at_the_next_boundary
 #[test]
 fn controller_values_reject_invalid_input_and_pitch_bend_keeps_its_sign() {
     for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.01, 1.01] {
-        assert!(BipolarLevel::new(invalid).is_err());
+        assert!(BipolarValue::new(invalid).is_err());
     }
-    assert!(MidiController::new(128).is_err());
-    assert_eq!(MidiController::new(127).expect("CC").as_u8(), 127);
+    assert!(MidiCcNumber::new(128).is_err());
+    assert_eq!(MidiCcNumber::new(127).expect("CC").as_u8(), 127);
     let plan = source_plan(
         IrNodeKind::Controller {
             kind: ControllerKind::PitchBend,
@@ -207,7 +207,7 @@ fn controller_values_reject_invalid_input_and_pitch_bend_keeps_its_sign() {
         wheel
             .resolve_controller(SOURCE)
             .expect("controller")
-            .change(Some(BipolarLevel::new(-0.5).expect("bipolar")))
+            .change(Some(BipolarValue::new(-0.5).expect("bipolar")))
             .is_err()
     );
 }
@@ -228,7 +228,7 @@ fn note_sources_read_their_own_key_velocity_pressure_and_release_velocity() {
     }
     for kind in [NoteSource::Pressure, NoteSource::ReleaseVelocity] {
         let plan = source_plan(IrNodeKind::NoteSource { kind }, 2);
-        let value = NormalizedLevel::new(0.25).expect("normalized");
+        let value = NormalizedValue::new(0.25).expect("normalized");
         let expr = if kind == NoteSource::Pressure {
             NoteExpression::Pressure(value)
         } else {
@@ -258,7 +258,7 @@ fn a_new_occurrence_resets_expression_and_a_release_keeps_its_magnitude() {
         1,
     );
     let slot = plan.resolve_note(GATE).expect("playable");
-    let key = KeyIdentity::new(60).expect("key");
+    let key = MidiNote::new(60).expect("key");
     let samples = render(
         &plan,
         &[
@@ -268,7 +268,7 @@ fn a_new_occurrence_resets_expression_and_a_release_keeps_its_magnitude() {
                 expression(
                     &plan,
                     60,
-                    NoteExpression::ReleaseVelocity(NormalizedLevel::FULL),
+                    NoteExpression::ReleaseVelocity(NormalizedValue::FULL),
                 ),
             ),
             event(Q + 1, CompiledPayload::NoteOff { slot, key }),
@@ -285,7 +285,7 @@ fn a_new_occurrence_resets_expression_and_a_release_keeps_its_magnitude() {
             PlanPosition::ZERO,
             &[event(
                 0,
-                expression(&plan, 60, NoteExpression::Pressure(NormalizedLevel::FULL))
+                expression(&plan, 60, NoteExpression::Pressure(NormalizedValue::FULL))
             )]
         )
         .is_err()
@@ -380,14 +380,14 @@ fn controller_and_expression_schedules_are_bit_identical_under_host_partitions()
         PlanEvent::new(PlanPosition::new(2), note(&plan, 64, 0.75)),
         PlanEvent::new(
             PlanPosition::new((Q + 1) as u64),
-            expression(&plan, 60, NoteExpression::Pressure(NormalizedLevel::FULL)),
+            expression(&plan, 60, NoteExpression::Pressure(NormalizedValue::FULL)),
         ),
         PlanEvent::new(
             PlanPosition::new((2 * Q) as u64),
             expression(
                 &plan,
                 64,
-                NoteExpression::Pressure(NormalizedLevel::new(0.25).expect("level")),
+                NoteExpression::Pressure(NormalizedValue::new(0.25).expect("level")),
             ),
         ),
     ];
@@ -401,9 +401,9 @@ fn controller_and_expression_schedules_are_bit_identical_under_host_partitions()
 #[test]
 fn a_controller_source_modulates_pitch_through_the_same_law_as_an_lfo() {
     use synth_engine_v2::ir::{ModulationDepth, ModulationUnit};
-    use synth_engine_v2::quantities::Frequency;
+    use synth_engine_v2::quantities::Hertz;
     let sine = IrNodeKind::Sine {
-        frequency: Frequency::new(220.0).expect("Hz"),
+        frequency: Hertz::new(220.0).expect("Hz"),
         amplitude: Amplitude::UNITY,
     };
     let ir = GraphIr::builder()
@@ -475,7 +475,7 @@ fn live_expression_updates_survive_a_deferred_start_without_coalescing_or_losing
         },
     );
     let release =
-        |level| NoteExpression::ReleaseVelocity(NormalizedLevel::new(level).expect("level"));
+        |level| NoteExpression::ReleaseVelocity(NormalizedValue::new(level).expect("level"));
     let events = [
         PlanEvent::new(PlanPosition::ZERO, note(&compiled, 60, 1.0)),
         PlanEvent::new(PlanPosition::new(1), note(&compiled, 64, 1.0)),
@@ -495,7 +495,7 @@ fn live_expression_updates_survive_a_deferred_start_without_coalescing_or_losing
             PlanPosition::new((4 * Q + 2) as u64),
             CompiledPayload::NoteOff {
                 slot: compiled.resolve_note(GATE).expect("gate"),
-                key: KeyIdentity::new(64).expect("key"),
+                key: MidiNote::new(64).expect("key"),
             },
         ),
         PlanEvent::new(
@@ -537,8 +537,8 @@ fn live_expression_updates_survive_a_deferred_start_without_coalescing_or_losing
                 &mut store,
                 SampleTime::ZERO,
                 slot,
-                KeyIdentity::new(60).expect("key"),
-                NoteVelocity::FULL,
+                MidiNote::new(60).expect("key"),
+                Velocity::FULL,
             )
             .expect("first");
         let second = control
@@ -546,8 +546,8 @@ fn live_expression_updates_survive_a_deferred_start_without_coalescing_or_losing
                 &mut store,
                 SampleTime::new(1),
                 slot,
-                KeyIdentity::new(64).expect("key"),
-                NoteVelocity::FULL,
+                MidiNote::new(64).expect("key"),
+                Velocity::FULL,
             )
             .expect("steal");
         assert!(
@@ -716,8 +716,8 @@ fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot()
             &mut store,
             SampleTime::ZERO,
             slot,
-            KeyIdentity::new(60).expect("key"),
-            NoteVelocity::FULL,
+            MidiNote::new(60).expect("key"),
+            Velocity::FULL,
         )
         .expect("first");
     let identity = control
@@ -725,8 +725,8 @@ fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot()
             &mut store,
             SampleTime::new(1),
             slot,
-            KeyIdentity::new(64).expect("key"),
-            NoteVelocity::FULL,
+            MidiNote::new(64).expect("key"),
+            Velocity::FULL,
         )
         .expect("steal");
     // The original on, fade, reset, delayed on and held release consume five entitlements.
@@ -736,7 +736,7 @@ fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot()
                 &mut store,
                 SampleTime::new(2),
                 identity,
-                NoteExpression::Pressure(NormalizedLevel::FULL),
+                NoteExpression::Pressure(NormalizedValue::FULL),
             )
             .expect("fits");
     }
@@ -745,7 +745,7 @@ fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot()
             &mut store,
             SampleTime::new(2),
             identity,
-            NoteExpression::Pressure(NormalizedLevel::FULL)
+            NoteExpression::Pressure(NormalizedValue::FULL)
         ),
         Err(IngressRefused::Dropped {
             resource: ExhaustedResource::Slot
@@ -772,7 +772,7 @@ fn delayed_expressions_and_controllers_cannot_borrow_the_reserved_release_slot()
     let change = controller_plan
         .resolve_controller(SOURCE)
         .expect("controller")
-        .change(Some(BipolarLevel::ZERO))
+        .change(Some(BipolarValue::ZERO))
         .expect("valid");
     for _ in 0..capacity {
         control

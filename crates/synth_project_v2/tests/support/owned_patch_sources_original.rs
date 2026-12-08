@@ -5,7 +5,7 @@ fn tempo(
     host: HostProfile,
     limit: NoteClockSegmentCount,
 ) -> Result<TempoMap> {
-    checked(synth_script::validate_portable_note_environment())?;
+    checked(synth_script_v2::validate_portable_note_environment())?;
     let transport = &snapshot.document().data().transport;
     let baseline = usize::from(
         transport

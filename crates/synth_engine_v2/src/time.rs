@@ -119,6 +119,20 @@ pub enum TimeError {
 pub struct FrameCount(u64);
 
 impl FrameCount {
+    /// How many whole frames one second is at `rate`, rounded to nearest.
+    ///
+    /// Used where a budget's meaning is a duration: `HOST-INV-011` requires such
+    /// a budget to be evaluated in seconds at the prepared rate, never in frames,
+    /// because a block carries the same work at every rate while its real-time
+    /// budget shrinks with the rate.
+    pub fn per_second(rate: crate::quantities::SampleRate) -> Self {
+        // `SampleRate` is finite and positive, and the engine ceiling bounds it far
+        // below `u64::MAX`, so the rounded value is representable.
+        Self(rate.as_f32().round() as u64)
+    }
+}
+
+impl FrameCount {
     /// No frames.
     pub const ZERO: Self = Self(0);
 

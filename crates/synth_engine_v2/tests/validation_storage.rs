@@ -4,9 +4,7 @@ use synth_engine_v2::{
         AuthoredSourceDeclaration, ExecutionScope, GraphIr, IrNodeKind, ModulationDepth,
         ModulationUnit, NodeId, NoteProducerDeclaration, PlanDeclarations, PortId, SignalDomain,
     },
-    quantities::{
-        Amplitude, ChannelLayout, EventCount, Frequency, GainFactor, HeldNoteCount, SampleRate,
-    },
+    quantities::{Amplitude, ChannelLayout, EventCount, Gain, HeldNoteCount, Hertz, SampleRate},
     script::{ProjectSeed, ScriptIdentity, ScriptStateId},
     validate::{ValidationEntries, ValidationStorageQuote, ValidationStorageShape, validate},
 };
@@ -23,7 +21,7 @@ fn chain(count: u32) -> GraphIr {
             .node(
                 NodeId::new(i),
                 IrNodeKind::Gain {
-                    factor: GainFactor::new(1.0).unwrap(),
+                    factor: Gain::new(1.0).unwrap(),
                 },
                 ExecutionScope::Global,
             )
@@ -55,7 +53,7 @@ fn rich() -> GraphIr {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Global,
@@ -133,7 +131,7 @@ fn semantic_refusal_releases_component_buffers_and_layout_refusal_allocates_noth
         .node(
             NodeId::new(1),
             IrNodeKind::Gain {
-                factor: GainFactor::new(1.0).unwrap(),
+                factor: Gain::new(1.0).unwrap(),
             },
             ExecutionScope::Global,
         )

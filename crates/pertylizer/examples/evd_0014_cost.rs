@@ -53,8 +53,9 @@ use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, NormalizedLevel, Resonance,
-    SampleRate as V2SampleRate, Seconds as V2Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Hertz as EngineHertz,
+    NormalizedValue as EngineNormalized, Resonance, SampleRate as V2SampleRate,
+    Seconds as V2Seconds,
 };
 use synth_engine_v2::render::{AudioBlockMut, PreparedRenderer, Renderer, TimedEvent, TimedEvents};
 use synth_engine_v2::schedule::CompiledPayload;
@@ -282,16 +283,16 @@ fn v2_graph(amplitude: f32) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: V2Seconds::new(ATTACK_S).expect("finite"),
                 decay: V2Seconds::new(DECAY_S).expect("finite"),
-                sustain: NormalizedLevel::new(SUSTAIN).expect("in range"),
+                sustain: EngineNormalized::new(SUSTAIN).expect("in range"),
                 release: V2Seconds::new(RELEASE_S).expect("finite"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
         .node(
             SINE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(FREQUENCY_HZ).expect("finite"),
+                frequency: EngineHertz::new(FREQUENCY_HZ).expect("finite"),
                 amplitude: Amplitude::new(amplitude).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -453,9 +454,9 @@ fn v2_settled(carry: Option<&mut InputCarry>) -> (PreparedRenderer, Vec<f32>) {
                 // A4, the 440 Hz EVD-0014's fixture prepares. A note-on writes its key through the
                 // tuning now, so any other key would retune the oscillator and the
                 // pinned digests would stop reproducing; a squash review found 60 here.
-                key: synth_engine_v2::quantities::KeyIdentity::new(69)
-                    .unwrap_or(synth_engine_v2::quantities::KeyIdentity::LOWEST),
-                velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                key: synth_engine_v2::quantities::MidiNote::new(69)
+                    .unwrap_or(synth_engine_v2::quantities::MidiNote::MIN),
+                velocity: synth_engine_v2::quantities::Velocity::FULL,
             },
         )],
     )
@@ -504,17 +505,17 @@ fn v2_offline_events(plan: &CompiledPlan) -> Vec<OfflineEvent> {
                 // A4, the 440 Hz EVD-0014's fixture prepares. A note-on writes its key through the
                 // tuning now, so any other key would retune the oscillator and the
                 // pinned digests would stop reproducing; a squash review found 60 here.
-                key: synth_engine_v2::quantities::KeyIdentity::new(69)
-                    .unwrap_or(synth_engine_v2::quantities::KeyIdentity::LOWEST),
-                velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                key: synth_engine_v2::quantities::MidiNote::new(69)
+                    .unwrap_or(synth_engine_v2::quantities::MidiNote::MIN),
+                velocity: synth_engine_v2::quantities::Velocity::FULL,
             },
         ),
         OfflineEvent::new(
             SampleTime::new(NOTE_OFF_FRAME),
             CompiledPayload::NoteOff {
                 slot,
-                key: synth_engine_v2::quantities::KeyIdentity::new(69)
-                    .unwrap_or(synth_engine_v2::quantities::KeyIdentity::LOWEST),
+                key: synth_engine_v2::quantities::MidiNote::new(69)
+                    .unwrap_or(synth_engine_v2::quantities::MidiNote::MIN),
             },
         ),
     ]

@@ -804,15 +804,15 @@ applies one row up: ADR-0021 part 3 replaces V1's clamping `VoiceCount` rather t
 clamps for the same reason and gets the same treatment. V2's `SampleRate` has a private field and a fallible constructor
 that rejects a non-finite or non-positive rate.
 
-**No conversion from `synth_core::SampleRate`, and the one-way bridge is transitional.**
+**No conversion from `synth_core::SampleRate`, and the one-way bridge is retired.**
 `synth_core` to V2 does **not** exist: `SampleRate::new(0.0)`, a negative rate, and `NaN` all arrive as `1.0`, which
 no conversion can tell from a genuine 1 Hz rate, so a fallible signature would advertise a guarantee it does not hold.
 A V1 boundary that must admit a rate validates the raw value where it is still available and constructs V2's type
-directly. A one-way `V2 -> synth_core::SampleRate` conversion still exists today solely as a transitional bridge while
-`synth_core` remains in V2's dependency closure; under
+directly. Under
 [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md), ADR-0040 clause 1's `synth_dsp` allowance is
-withdrawn, and Stage 0 of [native-catalogue-completion.md](../native-catalogue-completion.md) retires the bridge when
-V2's `SampleRate` moves to `synth_core_v2`.
+withdrawn, and Stage 0 of [native-catalogue-completion.md](../native-catalogue-completion.md) moved
+`synth_engine_v2::quantities::SampleRate` and all engine nodes onto `synth_core_v2::SampleRate`, retiring the
+transitional one-way `From<V2::SampleRate> for synth_core::SampleRate` bridge and all V1 `synth_core` dependencies.
 
 **Ownership.** The application constructs the profile off the audio thread and hands it to the compiler. The compiler
 reads it and produces a prepared plan plus a `ResourceReport`. The renderer reads the prepared plan and never the

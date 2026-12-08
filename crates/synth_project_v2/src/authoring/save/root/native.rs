@@ -394,7 +394,6 @@ impl<B: SaveBackend, P, C: CaptureRuntimeBackend<P>, Q, D: CaptureRuntimeBackend
         *self.admission = Some(AdmittedNamespace {
             session: replacement.session.clone(),
             namespace: self.metadata.namespace,
-            inspection: None,
         });
         for pending in self.pending {
             if pending

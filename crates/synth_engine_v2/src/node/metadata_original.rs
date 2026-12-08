@@ -1,13 +1,13 @@
 //! Frozen 10f5d043 descriptor producers; imports/callers/owned record name only.
 use super::*;
 #[derive(Debug, Clone)]
-pub(crate) struct OriginalDescriptor {
+pub(crate) struct OriginalDescriptor<'a> {
     /// The kernel that renders it.
     pub(crate) kernel: Kernel,
     /// The ports it declares, given the stream the plan renders into.
     pub(crate) ports: Vec<PortSpec>,
     /// The controls a parameter event can move.
-    pub(crate) controls: Vec<ControlSpec>,
+    pub(crate) controls: Vec<ControlSpec<'a>>,
     /// Whether writing its output over its first input changes its result.
     ///
     /// ADR-0005 clause 5's *first* condition. The arena's second condition — that the
@@ -21,7 +21,7 @@ pub(crate) struct OriginalDescriptor {
     pub(crate) note_control: Option<ControlIndex>,
 }
 impl NodeDeclaration {
-    pub(super) fn descriptor_original(&self) -> OriginalDescriptor {
+    pub(super) fn descriptor_original(&self) -> OriginalDescriptor<'static> {
         OriginalDescriptor {
             kernel: self.kernel,
             ports: self.ports.to_vec(),
@@ -31,7 +31,7 @@ impl NodeDeclaration {
         }
     }
 }
-pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor> {
+pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor<'static>> {
     let declared = declaration(kind);
     // Every kind but the output node is declared, so every arm below defers to its
     // declaration and states nothing; `tests/node_representation.rs` holds each to that
@@ -148,7 +148,7 @@ pub fn ports_original(kind: IrNodeKind, stream: ChannelLayout) -> Vec<PortSpec> 
         )],
     }
 }
-pub(crate) fn copy_descriptor_original() -> OriginalDescriptor {
+pub(crate) fn copy_descriptor_original() -> OriginalDescriptor<'static> {
     OriginalDescriptor {
         kernel: kernels::COPY,
         ports: vec![audio_in(crate::ir::PortId::FIRST), audio_out()],
@@ -159,7 +159,7 @@ pub(crate) fn copy_descriptor_original() -> OriginalDescriptor {
         note_control: None,
     }
 }
-pub(crate) fn accumulate_descriptor_original() -> OriginalDescriptor {
+pub(crate) fn accumulate_descriptor_original() -> OriginalDescriptor<'static> {
     OriginalDescriptor {
         kernel: kernels::ACCUMULATE,
         ports: vec![
@@ -172,6 +172,6 @@ pub(crate) fn accumulate_descriptor_original() -> OriginalDescriptor {
         note_control: None,
     }
 }
-pub(crate) fn latency_descriptor_original() -> OriginalDescriptor {
+pub(crate) fn latency_descriptor_original() -> OriginalDescriptor<'static> {
     LATENCY.descriptor_original()
 }

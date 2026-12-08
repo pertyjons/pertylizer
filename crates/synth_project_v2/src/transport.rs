@@ -166,7 +166,7 @@ impl Transport {
             walk.root(section.id);
         }
     }
-    pub(crate) fn validate_structure(&self) -> Result<(), TransportError> {
+    pub fn validate_structure(&self) -> Result<(), TransportError> {
         if self
             .tempo_changes
             .windows(2)

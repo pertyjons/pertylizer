@@ -3,7 +3,7 @@
 mod canonical_fixture;
 #[path = "support/sample_map_fixture.rs"]
 mod sampling_fixture;
-use synth_core::{MidiNote, audio::DeviceSampleRate};
+use synth_core_v2::{DeviceSampleRate, MidiNote};
 use synth_project_v2::{
     assets::{
         AssetEncoding, CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount,
@@ -683,11 +683,13 @@ fn sampler_configuration_replacement_retains_all_fields_and_preserves_node_ident
     };
     voice.pitch_tracking = false;
     voice.level =
-        synth_project_v2::values::LinearGain::try_from(synth_core::Gain::from(0.5)).unwrap();
-    voice.direction = synth_core::params::PlayDirection::Reverse;
+        synth_project_v2::values::LinearGain::try_from(synth_core_v2::Gain::new(0.5).unwrap())
+            .unwrap();
+    voice.direction = synth_project_v2::choices::PlayDirection::Reverse;
     voice.velocity_sensitivity = synth_project_v2::sampling::UnitValue::try_from(0.75).unwrap();
     voice.fine_tune =
-        synth_project_v2::values::AuthoredCents::try_from(synth_core::Cents::from(17.0)).unwrap();
+        synth_project_v2::values::AuthoredCents::try_from(synth_core_v2::Cents::new(17.0).unwrap())
+            .unwrap();
     voice.start_offset = synth_project_v2::sampling::UnitValue::try_from(0.25).unwrap();
     let parameters = SamplerParameters {
         pitch_tracking: voice.pitch_tracking,
@@ -731,8 +733,10 @@ fn sampler_configuration_replacement_retains_all_fields_and_preserves_node_ident
             node: NodeTarget::Existing(id),
             configuration: NativeNodeFactory::Amplifier(
                 synth_project_v2::graph::AmplifierDefinition {
-                    level: synth_project_v2::values::LinearGain::try_from(synth_core::Gain::UNITY)
-                        .unwrap(),
+                    level: synth_project_v2::values::LinearGain::try_from(
+                        synth_core_v2::Gain::UNITY,
+                    )
+                    .unwrap(),
                     pan: synth_project_v2::values::Pan::CENTER,
                     cv_bipolar: false,
                 },

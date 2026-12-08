@@ -3,7 +3,7 @@
 use super::{KeyRange, LoopRegion, PlaybackRegion, SampleMap, SampleZone, VelocityRange};
 use crate::{
     plan::{PlanId, SampleSlot},
-    quantities::{Frequency, GainFactor, KeyIdentity, PreparedBytes},
+    quantities::{Gain, Hertz, MidiNote, PreparedBytes},
 };
 
 /// An immutable map address qualified by its owning compiled plan.
@@ -34,18 +34,18 @@ pub struct PreparedSamplerZone {
     sample: SampleSlot,
     keys: KeyRange,
     velocities: VelocityRange,
-    root: KeyIdentity,
-    root_frequency: Frequency,
+    root: MidiNote,
+    root_frequency: Hertz,
     fine_factor: f64,
     region: PlaybackRegion,
     loop_region: Option<LoopRegion>,
-    gain: GainFactor,
+    gain: Gain,
 }
 impl PreparedSamplerZone {
     pub(crate) fn prepare_with_offset(
         sample: SampleSlot,
         zone: &SampleZone,
-        root_frequency: Frequency,
+        root_frequency: Hertz,
         node_fine: crate::quantities::Cents,
     ) -> Self {
         let mut prepared = Self::prepare(sample, zone, root_frequency);
@@ -53,11 +53,7 @@ impl PreparedSamplerZone {
             .powf((f64::from(zone.fine_tune().as_f32()) + f64::from(node_fine.as_f32())) / 1_200.0);
         prepared
     }
-    pub(crate) fn prepare(
-        sample: SampleSlot,
-        zone: &SampleZone,
-        root_frequency: Frequency,
-    ) -> Self {
+    pub(crate) fn prepare(sample: SampleSlot, zone: &SampleZone, root_frequency: Hertz) -> Self {
         Self {
             sample,
             keys: zone.keys(),

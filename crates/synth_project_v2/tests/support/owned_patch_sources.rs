@@ -2,7 +2,7 @@
 use super::timing_sites::{NativeTimingSite, is_timing_site};
 use super::*;
 use synth_engine_v2::{
-    quantities::{KeyIdentity, NoteVelocity},
+    quantities::{MidiNote, Velocity},
     schedule::exact::notes::{ExactNoteTarget, ProjectedNoteIntent, admit_projected_notes},
     tempo::{
         Bpm, MusicalTick, TempoChange, TempoMap,
@@ -55,22 +55,29 @@ impl NativeIntent {
         }
         let mut filter = None;
         let target = if let NoteIntervalDisposition::Interval(note) = &source {
+            #[allow(clippy::cast_possible_truncation)]
+            let transpose_note = |note: synth_core_v2::MidiNote,
+                                  semitones: synth_core_v2::Semitones|
+             -> Option<synth_core_v2::MidiNote> {
+                let shifted = i16::from(note.as_u8()) + semitones.as_f32().round() as i16;
+                u8::try_from(shifted)
+                    .ok()
+                    .and_then(|raw| synth_core_v2::MidiNote::new(raw).ok())
+            };
             // Bounds were checked before this shared typed primitive. V1's
             // arrangement fallback differs from the instance's rejecting transpose.
-            let placed_key = note
-                .pitch()
-                .transpose(placed.transpose.as_semitones())
+            let placed_key = transpose_note(note.pitch(), placed.transpose.as_semitones())
                 .unwrap_or(note.pitch());
             if !instance.performance.key_range.holds(placed_key) {
                 filter = Some(VoiceFilter::KeyRange);
                 None
             } else if let Some(key) =
-                placed_key.transpose(instance.performance.transpose.as_semitones())
+                transpose_note(placed_key, instance.performance.transpose.as_semitones())
             {
                 Some(ExactNoteTarget::new(
                     target,
-                    checked(KeyIdentity::new(key.as_u8()))?,
-                    checked(NoteVelocity::new(
+                    checked(MidiNote::new(key.as_u8()))?,
+                    checked(Velocity::new(
                         note.velocity()
                             .as_velocity()
                             .as_unit()
@@ -97,7 +104,7 @@ pub(super) fn tempo(
     host: HostProfile,
     limit: NoteClockSegmentCount,
 ) -> Result<TempoMap> {
-    checked(synth_script::validate_portable_note_environment())?;
+    checked(synth_script_v2::validate_portable_note_environment())?;
     let transport = &snapshot.document().data().transport;
     let baseline = usize::from(
         transport

@@ -13,13 +13,13 @@ use super::{
     MixedIngressOutcome, MixedIngressRequest, ORIGIN, armed, collect_all, free_units, outcome_for,
     service_without_allocation, settled_credits,
 };
-use crate::{controller::MidiController, quantities::NormalizedLevel, time::SampleTime};
+use crate::{controller::MidiCcNumber, quantities::NormalizedValue, time::SampleTime};
 
 fn write(value: f32) -> MixedControllerWrite {
     MixedControllerWrite::received(
-        MidiController::new(74).expect("CC"),
-        synth_core::MidiChannel::new(3),
-        NormalizedLevel::new(value).expect("level"),
+        MidiCcNumber::new(74).expect("CC"),
+        crate::quantities::MidiChannel::new(3).expect("valid channel"),
+        NormalizedValue::new(value).expect("level"),
     )
 }
 

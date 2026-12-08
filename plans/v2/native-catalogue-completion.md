@@ -102,18 +102,28 @@ What ADR-0104 binds, superseding ADR-0040 clause 1's earlier allowance:
   - **V1 import.** [ADR-0102](decisions/ADR-0102-best-effort-v1-project-import.md)'s
     import reads V1 projects in `synth_core`'s vocabulary (`ModuleType`,
     `ModuleParam`, the `params` enums, `InstrumentId`, `SampleId`). It spans
-    all 132 Rust files of `src/conversion` (60 of which name `synth_core`) and
-    saved-V1-project readers among the 51 Rust files under `src/authoring` that
-    name `synth_core` (mostly `saved_legacy_project`, `saved_mod_*`,
-    `saved_parameters`, `legacy_sample_assets`, `copy/legacy_*`, alongside
-    native authoring files such as `presentation`, `native_parameters`, and
-    `operations/factories` whose use the stage 0 inventory classifies). Of the
-    two standalone consumer fixtures, `serialization_probe` depends on
-    `synth_core` both for V1 decoding checks (`legacy_parameters`, part of
-    `strict_json`) and for units and choices in native checks;
-    `sample_map_editor_probe` depends on it only for units in its native
-    fixtures. Under ADR-0104, V1 import moves into a separate bridge crate
-    (`synth_v1_import`) that depends on both V1 and V2, taking
+    131 of the 132 Rust files of `src/conversion` (59 of which name
+    `synth_core`; `conversion/project/fresh.rs` has no V1 import vocabulary,
+    uses only five Group A units, relocates into native
+    `synth_project_v2::authoring::save` for `ProjectFileRoot::create_initial`,
+    and migrates to `synth_core_v2` in slice 3) and 48 legacy files under
+    `src/authoring` (25 of the 51 `synth_core`-naming files — mostly
+    `saved_legacy_project`, `saved_mod_*`, `saved_parameters`,
+    `legacy_sample_assets`, `copy/legacy_*`, and `native_parameters` — plus 23
+    companion non-`synth_core` legacy modules including
+    `authoring/save/root/import.rs` and `import/runtime.rs`, which split into
+    a native pending-open/staged-admission API on `ProjectFileRoot` plus the
+    V1 import coordinator in `synth_v1_import`, alongside native authoring
+    files such as `presentation` and `operations/factories` that stay in
+    `synth_project_v2`). Of the two standalone consumer fixtures,
+    `serialization_probe` depends on `synth_core` both for V1 decoding checks
+    (`legacy_parameters`, plus one legacy note-config test in `strict_json`)
+    and for units and choices in native checks; `sample_map_editor_probe`
+    depends on it only through `#[path]` test fixtures. Under ADR-0104 clause
+    5, V1 import moves into a separate bridge crate (`synth_v1_import`) that
+    depends on both V1 and V2 (with `ProjectFileRoot` dropping
+    `ImportInspection` and `synth_v1_import` retaining session-keyed
+    `ImportInspection` on top of the native admission API), taking
     `serialization_probe`'s V1 checks with it; neither V2 crate depends on it,
     and Studio reaches V1 solely through `synth_v1_import` for V1 import.
   - **Scripts.** `synth_script`, the script compiler that P07-S005 added,
@@ -387,17 +397,20 @@ Two engine types for one rendering domain are a duplicate. A unit type in
 
 It holds the units and identities both V2 crates need, because
 `synth_project_v2` has no normal dependency on `synth_engine_v2`: frequency,
-time, gain, decibels, cents, semitones, unit and bipolar values, phase, sample
-rate, tempo, MIDI note, channel, velocity and controller number, and the counts
-both crates share. A type only one crate uses stays in that crate.
+time, gain, decibels, cents, semitones, ratio, unit and bipolar values, sample
+rate, tempo, MIDI note, channel, velocity and controller number, and the shared
+sample count. A type only one crate uses stays in that crate (`Phase`, used
+only by `synth_engine_v2`, stays in `synth_engine_v2`'s scanned DSP modules).
 
 It does not hold:
 
 - **DSP.** One-pole smoothing, filter and allpass state, noise and random
   generators, buffer indexing, phase advance and waveform shapes, easing, and
-  the unit methods listed above are kernels. Under ADR-0040 they live in
-  `synth_engine_v2::node::kernels`, each written from its own contract with its
-  own tests.
+  the unit methods listed above are engine-internal DSP kernels and helpers.
+  Under ADR-0040 they live in `synth_engine_v2`'s scanned `REGION` modules
+  (`dsp`, `dsp_math`, `hash`, `voice`, and `node::kernels` — keeping
+  exponential math outside `node::kernels` so `SOUND-INV-023`'s scan stays
+  intact), each written from its own contract with its own tests.
 - **Catalogue choices.** Waveforms, filter modes, grain windows, SID settings
   and the other per-module choices belong to the catalogue. Under ADR-0104:
   the native format owns each choice's persisted spelling in
@@ -450,7 +463,9 @@ It does not hold:
 
 ### Slices
 
-1. **Inventory.** A table of every `synth_core` item the two V2 crates, their
+1. **Inventory.** Recorded in
+   [inventories/synth-core-v2-migration.md](inventories/synth-core-v2-migration.md):
+   a table of every `synth_core` item the two V2 crates, their
    two standalone consumer fixtures, and `experiments/pertylizer-studio` name,
    each with its destination:
    `synth_core_v2`, an engine or format type, a kernel, the catalogue, tuning,

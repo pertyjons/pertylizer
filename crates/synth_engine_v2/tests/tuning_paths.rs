@@ -26,7 +26,7 @@ use synth_engine_v2::observe::ObservationSubscriptions;
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::publish::PublicationArbiter;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, KeyIdentity, NormalizedLevel, NoteVelocity, Seconds,
+    Amplitude, ChannelLayout, MidiNote, NormalizedValue, Seconds, Velocity,
 };
 use synth_engine_v2::render::AudioBlockMut;
 use synth_engine_v2::sample::{
@@ -57,8 +57,8 @@ const ORIGIN: StreamAnchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::Z
 const ONLY_PRODUCER: ProducerId = ProducerId::new(0);
 const KEY: u8 = 72;
 
-fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("a keyboard position")
+fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("a keyboard position")
 }
 
 #[cfg(feature = "simulated-ingress")]
@@ -80,7 +80,7 @@ fn voice(tuning: PreparedTuning, declarations: PlanDeclarations) -> CompiledPlan
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: synth_engine_v2::quantities::Frequency::new(220.0).expect("finite"),
+                frequency: synth_engine_v2::quantities::Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.25).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -90,9 +90,9 @@ fn voice(tuning: PreparedTuning, declarations: PlanDeclarations) -> CompiledPlan
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -136,7 +136,7 @@ fn note_events(plan: &CompiledPlan, on: u64, off: u64) -> Vec<PlanEvent> {
             CompiledPayload::NoteOn {
                 slot,
                 key: key(KEY),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -224,7 +224,7 @@ fn render_live(plan: &CompiledPlan, on: u64, off: u64, frames: usize) -> Vec<f32
                         SampleTime::new(on),
                         slot,
                         key(KEY),
-                        NoteVelocity::FULL,
+                        Velocity::FULL,
                     )
                     .expect("the note-on is admitted"),
             );
@@ -369,7 +369,7 @@ fn the_sequenced_offline_and_live_paths_render_one_key_the_same_under_nineteen_t
         .expect("the voice declares a pitch destination");
     let resolved = |raw: u8| {
         nineteen
-            .magnitude_value(&pitch, key(raw), NoteVelocity::FULL)
+            .magnitude_value(&pitch, key(raw), Velocity::FULL)
             .expect("the plan resolves its own key")
             .as_f32()
     };
@@ -384,7 +384,7 @@ fn the_sequenced_offline_and_live_paths_render_one_key_the_same_under_nineteen_t
             CompiledPayload::NoteOn {
                 slot,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -536,8 +536,8 @@ fn sampler_voice() -> CompiledPlan {
                 fine_tune: synth_engine_v2::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::FULL,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: PlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
@@ -548,9 +548,9 @@ fn sampler_voice() -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -600,7 +600,7 @@ fn a_seek_past_a_sounding_sampler_note_silences_it_from_the_boundary() {
             CompiledPayload::NoteOn {
                 slot,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(

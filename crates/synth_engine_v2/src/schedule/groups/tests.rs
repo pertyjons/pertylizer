@@ -2,18 +2,18 @@ use super::*;
 use crate::{
     identity::{IdentityTable, ProducerId},
     ir::NodeId,
-    quantities::{Cents, KeyIdentity, NoteVelocity},
+    quantities::{Cents, MidiNote, Velocity},
 };
 fn edge(plan: &CompiledPlan, node: u32, at: u64, on: bool) -> PlanEvent {
     let slot = plan.resolve_note(NodeId::new(node)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     PlanEvent::new(
         PlanPosition::new(at),
         if on {
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             }
         } else {
             CompiledPayload::NoteOff { slot, key }
@@ -79,7 +79,7 @@ fn group_check_is_read_only_and_requires_the_actual_producers_grant() {
     let b = plan.resolve_note(NodeId::new(12)).unwrap();
     let mut book = OpenNotes::new(3, crate::ir::StealingPolicy::None);
     assert_eq!(
-        book.open_at(0, NoteAddress::keyed(a, KeyIdentity::new(60).unwrap()), ()),
+        book.open_at(0, NoteAddress::keyed(a, MidiNote::new(60).unwrap()), ()),
         Opened::Admitted
     );
     let before = book.entries.clone();
@@ -109,7 +109,7 @@ fn grouped_public_stamp_rolls_back_a_partial_mint_against_preexisting_holds() {
     let mut table = IdentityTable::from_admitted_plan(&plan).unwrap();
     let a = plan.resolve_note(NodeId::new(2)).unwrap();
     let held = table
-        .mint_keyed(ProducerId::new(0), a, KeyIdentity::new(60).unwrap())
+        .mint_keyed(ProducerId::new(0), a, MidiNote::new(60).unwrap())
         .unwrap();
     let before = format!("{table:?}");
     // The book alone accepts B then A, but the actual table already holds A.
@@ -133,7 +133,7 @@ fn grouped_public_stamp_rolls_back_a_partial_mint_against_preexisting_holds() {
         .mint_keyed(
             ProducerId::new(0),
             plan.resolve_note(NodeId::new(12)).unwrap(),
-            KeyIdentity::new(60).unwrap(),
+            MidiNote::new(60).unwrap(),
         )
         .unwrap();
 }
@@ -199,7 +199,7 @@ fn grouped_lifetimes_reject_orphans_and_preserve_order_check_priority() {
         PlanPosition::ZERO,
         CompiledPayload::Bend {
             slot: plan.resolve_note(NodeId::new(2)).unwrap(),
-            key: KeyIdentity::new(60).unwrap(),
+            key: MidiNote::new(60).unwrap(),
             cents: Cents::new(1.0).unwrap(),
         },
     );

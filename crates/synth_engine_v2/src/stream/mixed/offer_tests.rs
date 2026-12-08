@@ -10,7 +10,7 @@
 
 use super::history_tests::{bound_with_events, key, mixed_profile};
 use super::*;
-use crate::quantities::{ChannelLayout, NoteVelocity};
+use crate::quantities::{ChannelLayout, Velocity};
 use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
 use crate::schedule::PlanEvent;
 use crate::time::{QUANTUM_FRAMES, TimeSource as TestOrigin};
@@ -42,7 +42,7 @@ fn bound(compiled_first: bool) -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )
         };
@@ -221,7 +221,7 @@ fn live_on(
         NoteEdge::On {
             slot,
             key: key(raw),
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
     )
 }
@@ -266,7 +266,7 @@ fn seek_run(compiled_first: bool, partition: &[usize], with_live: bool, with_off
         .expect("private arm");
     let live = with_live.then(|| {
         audio
-            .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("test live onset")
     });
     if with_offer {
@@ -461,10 +461,10 @@ fn ingress_seek_run(
     let mut live_events = Vec::new();
     if with_live {
         let held = audio
-            .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("held onset");
         let on_boundary = audio
-            .offer_test_note_on(SEEK, key(49), NoteVelocity::FULL)
+            .offer_test_note_on(SEEK, key(49), Velocity::FULL)
             .expect("onset on the boundary");
         audio
             .offer_live_note_off(SampleTime::new(400), on_boundary)
@@ -677,7 +677,7 @@ fn a_candidate_refused_at_its_boundary_retires_without_changing_the_program() {
         for partition in PARTITIONS {
             let (mut control, mut audio) = armed(compiled_first);
             let live = audio
-                .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+                .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
                 .expect("test live onset");
 
             offer(&mut audio, sealed(&control, SEEK, SEEK_POSITION.as_u64()))
@@ -900,7 +900,7 @@ fn adopted_seek_before_terminal(
 ) {
     let (control, mut audio) = armed(compiled_first);
     let live = audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test live onset");
     offer(&mut audio, sealed(&control, SEEK, SEEK_POSITION.as_u64()))
         .map_err(|(reason, _)| reason)

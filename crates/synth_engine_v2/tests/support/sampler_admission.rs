@@ -14,7 +14,7 @@ pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProf
     let region = PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(128)).unwrap();
     let zone = SampleZone::new(
         SampleRef::new(0),
-        synth_engine_v2::quantities::KeyIdentity::LOWEST,
+        synth_engine_v2::quantities::MidiNote::MIN,
         region,
     );
     let map = SampleMap::first_match(vec![zone; 2]);
@@ -38,8 +38,8 @@ pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProf
                 pitch_tracking: PitchTracking::Follow,
                 fine_tune: synth_engine_v2::quantities::Cents::ZERO,
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::FULL,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: PlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
@@ -50,9 +50,9 @@ pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProf
             IrNodeKind::Envelope {
                 attack: synth_engine_v2::quantities::Seconds::ZERO,
                 decay: synth_engine_v2::quantities::Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: synth_engine_v2::quantities::Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )

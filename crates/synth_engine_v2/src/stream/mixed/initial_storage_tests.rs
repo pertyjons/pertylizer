@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     host::mixed_targets::{MixedCompiledInput, PlacedInputEvent, storage_controller_plan},
-    quantities::{KeyIdentity, NormalizedLevel, NoteVelocity},
+    quantities::{MidiNote, NormalizedValue, Velocity},
     schedule::{
         AdmittedCompiledStream, CompiledPayload, PlanEvent, ScheduleEventCount,
         ScheduleStorageError,
@@ -36,7 +36,7 @@ fn compare(
 fn address(slot: NoteSlot, key: u8) -> NoteAddress {
     NoteAddress {
         slot,
-        key: KeyIdentity::new(key).unwrap(),
+        key: MidiNote::new(key).unwrap(),
         reference: None,
     }
 }
@@ -50,15 +50,15 @@ fn positive(plan: &CompiledPlan) -> Vec<PlacedInputEvent> {
     [
         StampPayload::NoteOn {
             note: a,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
         StampPayload::NoteOn {
             note: b,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
         StampPayload::Expression {
             note: a,
-            expression: crate::controller::NoteExpression::Pressure(NormalizedLevel::FULL),
+            expression: crate::controller::NoteExpression::Pressure(NormalizedValue::FULL),
         },
         StampPayload::Bend {
             note: b,
@@ -67,7 +67,7 @@ fn positive(plan: &CompiledPlan) -> Vec<PlacedInputEvent> {
         StampPayload::NoteOff { note: a },
         StampPayload::NoteOn {
             note: a,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
         StampPayload::NoteOff { note: b },
     ]
@@ -118,13 +118,13 @@ fn fixed_tokenizer_matches_parent_on_grouped_and_legacy_structural_and_capacity_
                 let payload = match (random >> 16) % 6 {
                     0 | 1 => StampPayload::NoteOn {
                         note,
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                     2 => StampPayload::NoteOff { note },
                     3 => StampPayload::Expression {
                         note,
                         expression: crate::controller::NoteExpression::Pressure(
-                            NormalizedLevel::FULL,
+                            NormalizedValue::FULL,
                         ),
                     },
                     4 => StampPayload::Bend {
@@ -148,7 +148,7 @@ fn fixed_tokenizer_matches_parent_on_grouped_and_legacy_structural_and_capacity_
 fn owner(exact: bool) -> MixedJoinedStream {
     let plan = crate::identity::grouped_mixed_groups_plan();
     let note = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let binding = if exact {
         let mut issuer = ExactNoteIssuer::new().unwrap();
         let reference = issuer.issue().unwrap();
@@ -158,7 +158,7 @@ fn owner(exact: bool) -> MixedJoinedStream {
                 ExactCompiledPayload::NoteOn {
                     slot: note,
                     key,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                     note: reference,
                 },
             ),
@@ -181,7 +181,7 @@ fn owner(exact: bool) -> MixedJoinedStream {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -311,7 +311,7 @@ fn structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_the
                 SampleTime::ZERO,
                 StampPayload::NoteOn {
                     note,
-                    velocity: NoteVelocity::FULL
+                    velocity: Velocity::FULL
                 }
             );
             3
@@ -342,7 +342,7 @@ fn structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_the
             SampleTime::new(1),
             StampPayload::NoteOn {
                 note: address(foreign, 60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ));
         assert!(matches!(
@@ -364,16 +364,16 @@ fn structural_fault_wins_after_overclaim_and_exact_same_key_occurrences_keep_the
     let events = [
         StampPayload::NoteOn {
             note: a,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
         StampPayload::NoteOn {
             note: b,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
         StampPayload::NoteOff { note: a },
         StampPayload::NoteOn {
             note: c,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
         StampPayload::NoteOff { note: b },
     ]

@@ -53,7 +53,7 @@ use synth_engine_v2::ir::{
     ExecutionScope, IrNodeKind, LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit, NodeId,
     ParameterId, parameters,
 };
-use synth_engine_v2::quantities::{Frequency, NormalizedLevel, PhaseOffset};
+use synth_engine_v2::quantities::{Hertz, NormalizedValue, PhaseOffset};
 use synth_sequencer::{AutoInstrumentParam, AutomationTarget, CombineMode, ModGraphId, ModNodeId};
 
 use super::diagnostics::{LoweringDiagnostic, LoweringReason, ProjectSubject};
@@ -321,8 +321,8 @@ fn lfo_kind(
         ));
         return None;
     }
-    let rate = quantity(Frequency::new(rate.as_f32()), subject(), diagnostics)?;
-    let depth = quantity(NormalizedLevel::new(depth.as_f32()), subject(), diagnostics)?;
+    let rate = quantity(Hertz::new(rate.as_f32()), subject(), diagnostics)?;
+    let depth = quantity(NormalizedValue::new(depth.as_f32()), subject(), diagnostics)?;
     let phase_offset = quantity(PhaseOffset::new(phase.as_f32()), subject(), diagnostics)?;
     Some(IrNodeKind::Lfo {
         restart_on_assignment: scope.is_voice(),

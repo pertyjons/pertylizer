@@ -12,12 +12,12 @@ use super::history_tests::{bound_with_spans, key, mixed_profile, profile_with_re
 use super::occurrence::{MixedLiveSource, MixedPanicked};
 use super::*;
 use crate::publish::ProducerClass;
-use crate::quantities::{ChannelLayout, NoteVelocity};
+use crate::quantities::MidiChannel;
+use crate::quantities::{ChannelLayout, Velocity};
 use crate::render::{AudioBlockMut, NoteEdge};
 use crate::schedule::PlanEvent;
 use crate::time::QUANTUM_FRAMES;
 use std::sync::atomic::Ordering;
-use synth_core::MidiChannel;
 
 /// The armed transition adopts plan 0 here, so engine time is plan position plus this.
 const ARMED: SampleTime = SampleTime::new(64);
@@ -67,7 +67,7 @@ fn compiled_events(note: NoteSlot, ending: Ending) -> Vec<PlanEvent> {
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(raw),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )
     };
@@ -131,7 +131,10 @@ fn armed(compiled_first: bool, ending: Ending) -> (MixedOneShotControl, MixedOne
 }
 
 fn scope() -> MixedLiveScope {
-    MixedLiveScope::new(MixedLiveSource::new(1), MidiChannel::new(1))
+    MixedLiveScope::new(
+        MixedLiveSource::new(1),
+        MidiChannel::new(1).expect("valid channel"),
+    )
 }
 
 fn onset(control: &mut MixedOneShotControl, at: u64, raw: u8) -> LiveOccurrenceId {
@@ -141,7 +144,7 @@ fn onset(control: &mut MixedOneShotControl, at: u64, raw: u8) -> LiveOccurrenceI
             scope(),
             SampleTime::new(at),
             key(raw),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("onset and its release place fit");
     let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -505,7 +508,7 @@ fn panic_with_the_live_queue_saturated_fits_a_release_share_at_the_bound() {
             scope(),
             SampleTime::new(290),
             key(raw),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ) {
             release(&mut control, occurrence, 290);
             raw += 1;
@@ -573,7 +576,7 @@ fn a_panic_stamped_in_a_later_quantum_parks_until_its_quantum_opens() {
                     scope: scope(),
                     at: SampleTime::new(*at),
                     key: key(*raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 })
                 .collect::<Vec<_>>()
         );
@@ -632,7 +635,7 @@ fn a_panic_stamped_in_a_later_quantum_parks_until_its_quantum_opens() {
                 scope(),
                 SampleTime::new(100),
                 key(72),
-                NoteVelocity::FULL,
+                Velocity::FULL,
             ),
             Err(occurrence::MixedOnsetSubmitError::BehindPanic(
                 SampleTime::new(P)
@@ -668,7 +671,7 @@ fn a_future_empty_panic_refuses_an_earlier_onset_before_it_takes_custody() {
                 scope(),
                 SampleTime::new(100),
                 key(70),
-                NoteVelocity::FULL
+                Velocity::FULL
             ),
             Err(occurrence::MixedOnsetSubmitError::BehindPanic(
                 SampleTime::new(P)

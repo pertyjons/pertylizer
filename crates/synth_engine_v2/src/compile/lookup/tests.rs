@@ -352,7 +352,7 @@ fn voice_channel(voices: u32) -> GraphIr {
         .node(
             NodeId::new(31),
             IrNodeKind::Sine {
-                frequency: crate::quantities::Frequency::new(317.0).unwrap(),
+                frequency: crate::quantities::Hertz::new(317.0).unwrap(),
                 amplitude: crate::quantities::Amplitude::UNITY,
             },
             crate::ir::ExecutionScope::Voice,
@@ -361,7 +361,7 @@ fn voice_channel(voices: u32) -> GraphIr {
             NodeId::new(11),
             IrNodeKind::Channel {
                 fader: crate::quantities::Amplitude::UNITY,
-                pan: crate::controller::BipolarLevel::new(0.0).unwrap(),
+                pan: crate::controller::BipolarValue::new(0.0).unwrap(),
                 muted: false,
             },
             crate::ir::ExecutionScope::Channel(crate::ir::ChannelTag::FIRST),
@@ -427,7 +427,7 @@ fn missing_tuning() -> GraphIr {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: crate::quantities::Frequency::new(317.0).unwrap(),
+                frequency: crate::quantities::Hertz::new(317.0).unwrap(),
                 amplitude: crate::quantities::Amplitude::UNITY,
             },
             voice,
@@ -437,9 +437,9 @@ fn missing_tuning() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: crate::quantities::Seconds::ZERO,
                 decay: crate::quantities::Seconds::ZERO,
-                sustain: crate::quantities::NormalizedLevel::FULL,
+                sustain: crate::quantities::NormalizedValue::FULL,
                 release: crate::quantities::Seconds::ZERO,
-                velocity_sensitivity: crate::quantities::NormalizedLevel::ZERO,
+                velocity_sensitivity: crate::quantities::NormalizedValue::ZERO,
             },
             voice,
         )

@@ -38,8 +38,8 @@ use synth_engine_v2::ir::{
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, NormalizedLevel, ParameterValue,
-    Resonance, SampleRate, Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Hertz, NormalizedValue, ParameterValue, Resonance,
+    SampleRate, Seconds,
 };
 use synth_engine_v2::render::{
     AudioBlockMut, EventEnvelope, EventPayload, Renderer, TimedEvent, TimedEvents,
@@ -65,16 +65,16 @@ fn voice() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.010).expect("finite"),
                 decay: Seconds::new(0.100).expect("finite"),
-                sustain: NormalizedLevel::new(0.700).expect("in range"),
+                sustain: NormalizedValue::new(0.700).expect("in range"),
                 release: Seconds::new(0.200).expect("finite"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
         .node(
             SINE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,

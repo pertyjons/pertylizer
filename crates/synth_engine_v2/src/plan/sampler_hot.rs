@@ -4,8 +4,8 @@ impl CompiledPlan {
     pub(crate) fn sampler_note_context(
         &self,
         magnitude: &NoteMagnitudeTarget,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Option<crate::sample::prepared::SamplerContext> {
         if magnitude.parameter.plan() != self.id
             || magnitude.prepared.plan() != self.id

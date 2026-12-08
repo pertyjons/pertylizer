@@ -1,22 +1,22 @@
 //! Captured canonical one/two-zone maps rendered by the common Core player.
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
-#[path = "support/project_runtime_conversion_limits.rs"]
-mod conversion_limits;
+#[path = "support/denormal.rs"]
+mod denormal;
 #[path = "support/history_owner_conformance.rs"]
 mod history_owner_conformance;
 #[path = "support/sample_map_fixture.rs"]
 mod sample_map_fixture;
 #[path = "support/sampler_core_bridge.rs"]
 mod sampler_core_bridge;
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_engine_v2::{
     compile::{RenderConfig, compile},
     diagnostics::{CompileError as CoreCompileError, PreparationFault as CorePreparationFault},
     ir::NodeId as CoreNodeId,
     profile::HostProfile,
     publish::PublicationArbiter,
-    quantities::{ChannelLayout, KeyIdentity, NoteVelocity, PreparedBytes, SampleRate},
+    quantities::{ChannelLayout, MidiNote as EngineMidiNote, PreparedBytes, SampleRate, Velocity},
     render::AudioBlockMut,
     sample::PlayDirection as CoreDirection,
     schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent},
@@ -52,9 +52,9 @@ fn host() -> HostProfile {
 }
 fn settings(original: SampleZoneSettings, key: u8, start: u64) -> SampleZoneSettings {
     SampleZoneSettings::new(
-        KeyRange::new(MidiNote::new(key), MidiNote::new(key)).unwrap(),
+        KeyRange::new(MidiNote::new(key).unwrap(), MidiNote::new(key).unwrap()).unwrap(),
         original.velocities(),
-        MidiNote::new(key),
+        MidiNote::new(key).unwrap(),
         original.fine_tune(),
         SampleRegion::new(SampleFrame::new(start), original.region().end()).unwrap(),
         None,
@@ -105,15 +105,15 @@ fn render_timed(
                     PlanPosition::new(at),
                     CompiledPayload::NoteOn {
                         slot,
-                        key: KeyIdentity::new(*key).unwrap(),
-                        velocity: NoteVelocity::FULL,
+                        key: EngineMidiNote::new(*key).unwrap(),
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
                     PlanPosition::new(at + hold.as_u64()),
                     CompiledPayload::NoteOff {
                         slot,
-                        key: KeyIdentity::new(*key).unwrap(),
+                        key: EngineMidiNote::new(*key).unwrap(),
                     },
                 ),
             ]
@@ -239,9 +239,10 @@ fn bridge_refuses_before_decode_when_pcm_budget_or_supported_cents_fail() {
     )
     .unwrap_err();
     assert!(error.to_string().contains("PCM decode budget"));
-    sampler.fine_tune =
-        synth_project_v2::values::AuthoredCents::try_from(synth_core::Cents::new(12_001.0))
-            .unwrap();
+    sampler.fine_tune = synth_project_v2::values::AuthoredCents::try_from(
+        synth_core_v2::Cents::new(12_001.0).unwrap(),
+    )
+    .unwrap();
     let error = sampler_core_bridge::lower(
         &snapshot,
         &sampler,
@@ -346,15 +347,15 @@ fn sampler_descriptor_preserves_each_authored_direction_without_claiming_core_ad
         sampler_core_bridge::SamplerResourceBank::new(&snapshot, PreparedBytes::measured(32));
     for (authored, expected) in [
         (
-            synth_core::params::PlayDirection::Forward,
+            synth_project_v2::choices::PlayDirection::Forward,
             synth_engine_v2::sample::PlayDirection::Forward,
         ),
         (
-            synth_core::params::PlayDirection::Reverse,
+            synth_project_v2::choices::PlayDirection::Reverse,
             synth_engine_v2::sample::PlayDirection::Reverse,
         ),
         (
-            synth_core::params::PlayDirection::PingPong,
+            synth_project_v2::choices::PlayDirection::PingPong,
             synth_engine_v2::sample::PlayDirection::PingPong,
         ),
     ] {
@@ -388,16 +389,12 @@ mod standalone_template_runtime_probe;
 #[path = "support/native_template_runtime_protocol.rs"]
 mod template_runtime_protocol;
 
-#[path = "support/captured_standalone_runtime.rs"]
-mod captured_standalone_runtime;
-
 #[test]
 fn all_shared_builtin_tunings_survive_native_codec_and_reach_actual_core_playback() {
-    use synth_core::tuning::TuningPreset;
     use synth_engine_v2::ir::ExecutionScope;
     use synth_project_v2::{
         format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
-        tuning::TuningDefinition,
+        tuning::{TuningDefinition, TuningPreset},
     };
     let mut observations = Vec::new();
     assert_eq!(TuningPreset::ALL.len(), 5);
@@ -444,9 +441,12 @@ fn all_shared_builtin_tunings_survive_native_codec_and_reach_actual_core_playbac
         for raw in 0..=127_u8 {
             assert_eq!(
                 core_tuning
-                    .frequency_of(KeyIdentity::new(raw).unwrap())
+                    .frequency_of(EngineMidiNote::new(raw).unwrap())
                     .as_f32(),
-                tuning.frequency_at(MidiNote::new(raw)).unwrap().as_f32()
+                tuning
+                    .frequency_at(MidiNote::new(raw).unwrap())
+                    .unwrap()
+                    .as_f32()
             );
         }
         let audio = render(&snapshot, &[60]);

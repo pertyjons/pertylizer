@@ -442,7 +442,7 @@ fn metadata_mix_and_master_volume_have_truthful_none_controls_and_noop_effects()
                 }),
                 ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
                     master: current.document().data().master.id,
-                    volume: LinearGain::try_from(Gain::from(0.25)).unwrap(),
+                    volume: LinearGain::try_from(Gain::new(0.25).unwrap()).unwrap(),
                 }),
             ]),
         )
@@ -793,7 +793,7 @@ fn note_pitch_edits_require_exact_pattern_ownership_and_preserve_other_note_valu
     let before = core.snapshot();
     let pattern = before.document().data().patterns[0].id;
     let note = before.document().data().patterns[0].notes[0].id;
-    let pitch = synth_core::MidiNote::from(72_u8);
+    let pitch = synth_core_v2::MidiNote::new(72_u8).unwrap();
     let refused = core
         .execute(
             before.revision().expected(),
@@ -977,12 +977,12 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
                 }),
                 ProjectOperation::Routing(RoutingEdit::SetInstanceTrim {
                     instrument: f.instrument,
-                    trim: LinearGain::try_from(Gain::from(0.5)).unwrap(),
+                    trim: LinearGain::try_from(Gain::new(0.5).unwrap()).unwrap(),
                 }),
                 ProjectOperation::Routing(RoutingEdit::SetPatchTrim {
                     instrument: f.instrument,
                     patch: f.patch,
-                    trim: LinearGain::try_from(Gain::from(0.75)).unwrap(),
+                    trim: LinearGain::try_from(Gain::new(0.75).unwrap()).unwrap(),
                 }),
                 ProjectOperation::Routing(RoutingEdit::SetSidechain {
                     instrument: f.instrument,
@@ -1016,10 +1016,10 @@ fn track_channel_instance_patch_sidechain_and_return_routing_commit_one_revision
     assert_eq!(t.instrument, Some(f.instrument));
     assert_eq!(t.sends, vec![send]);
     assert_eq!(data.instruments[0].channel.mix, mix);
-    assert_eq!(data.instruments[0].trim.as_gain(), Gain::from(0.5));
+    assert_eq!(data.instruments[0].trim.as_gain(), Gain::new(0.5).unwrap());
     assert_eq!(
         data.instruments[0].patch.output_trim.as_gain(),
-        Gain::from(0.75)
+        Gain::new(0.75).unwrap()
     );
     assert_eq!(data.instruments[0].performance.sidechain, Some(tap));
     assert_eq!(data.returns[0].mix, return_mix);
@@ -1067,7 +1067,7 @@ fn wrong_owned_channel_and_invalid_send_roles_refuse_the_whole_routing_edit() {
             AtomicEdit::new(vec![
                 ProjectOperation::Routing(RoutingEdit::SetInstanceTrim {
                     instrument: f.instrument,
-                    trim: LinearGain::try_from(Gain::from(0.5)).unwrap(),
+                    trim: LinearGain::try_from(Gain::new(0.5).unwrap()).unwrap(),
                 }),
                 ProjectOperation::Routing(RoutingEdit::SetChannelMix {
                     instrument: f.instrument,
@@ -1527,7 +1527,7 @@ fn factory_graph(nodes: usize) -> GraphDraft {
             .map(|_| NodeDraft {
                 description: "Factory amplifier".into(),
                 factory: NativeNodeFactory::Amplifier(AmplifierDefinition {
-                    level: LinearGain::try_from(Gain::from(0.75)).unwrap(),
+                    level: LinearGain::try_from(Gain::new(0.75).unwrap()).unwrap(),
                     pan: Pan::CENTER,
                     cv_bipolar: false,
                 }),
@@ -1630,7 +1630,7 @@ fn instrument_pattern_notes_and_placement_factory_publish_one_complete_atomic_re
                 ProjectOperation::PlaceClip(PlaceClip {
                     source: ClipSource::LocalPattern {
                         pattern: OperationPosition::new(1),
-                        transpose: Transpose::try_from(synth_core::Semitones::ZERO).unwrap(),
+                        transpose: Transpose::try_from(synth_core_v2::Semitones::ZERO).unwrap(),
                         gain: LinearGain::try_from(Gain::UNITY).unwrap(),
                     },
                     track: TrackTarget::CreatedBy(OperationPosition::new(0)),
@@ -1920,7 +1920,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
                     presentation::filter::creation_preset().unwrap(),
                 )),
                 add(NativeNodeFactory::ModMatrix(
-                    synth_core::params::ModMatrixGridSize::Grid2x2,
+                    synth_project_v2::choices::ModMatrixGridSize::Grid2x2,
                 )),
             ]),
         )
@@ -1938,7 +1938,7 @@ fn an_added_mod_matrix_starts_empty_and_its_routes_must_name_nodes_of_its_graph(
     };
     assert_eq!(
         definition.grid_size(),
-        synth_core::params::ModMatrixGridSize::Grid2x2
+        synth_project_v2::choices::ModMatrixGridSize::Grid2x2
     );
     for (index, slot) in definition.slots().iter().enumerate() {
         assert_eq!(usize::from(slot.position.as_u8()), index);
@@ -2102,7 +2102,7 @@ fn local_node_outputs_connect_configure_and_publish_exact_configuration_atomical
     let (mut core, graph, first, second) = pair();
     let before = core.snapshot();
     let config = AmplifierDefinition {
-        level: LinearGain::try_from(Gain::from(0.625)).unwrap(),
+        level: LinearGain::try_from(Gain::new(0.625).unwrap()).unwrap(),
         pan: Pan::try_from(0.375).unwrap(),
         cv_bipolar: true,
     };
@@ -2271,7 +2271,7 @@ fn note_replacement_pattern_shortening_and_explicit_editor_cleanup_preserve_auth
     let snapshot = core.snapshot();
     let mut draft = note_factory(&snapshot.document().data().patterns[0].notes[0]);
     draft.start = synth_project_v2::notes::ClipTick::new(4000);
-    draft.pitch = synth_core::MidiNote::from(79_u8);
+    draft.pitch = synth_core_v2::MidiNote::new(79_u8).unwrap();
     let edited = core
         .execute(
             snapshot.revision().expected(),
@@ -2617,7 +2617,7 @@ fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_orde
         .map(|start| RecordedNoteDraft {
             start: synth_project_v2::notes::ClipTick::new(start),
             duration: synth_project_v2::notes::TickSpan::new(150),
-            pitch: synth_core::MidiNote::from(60_u8),
+            pitch: synth_core_v2::MidiNote::new(60_u8).unwrap(),
             velocity: original.velocity,
         })
         .collect();
@@ -2657,7 +2657,7 @@ fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_orde
     let draft = RecordedNoteDraft {
         start: synth_project_v2::notes::ClipTick::new(50),
         duration: synth_project_v2::notes::TickSpan::new(200),
-        pitch: synth_core::MidiNote::from(72_u8),
+        pitch: synth_core_v2::MidiNote::new(72_u8).unwrap(),
         velocity: original.velocity,
     };
     let committed = core
@@ -2685,7 +2685,7 @@ fn recorded_note_replace_is_onset_only_and_preserves_crossing_notes_and_tie_orde
         actual
             .notes
             .iter()
-            .filter(|n| n.pitch == synth_core::MidiNote::from(72_u8))
+            .filter(|n| n.pitch == synth_core_v2::MidiNote::new(72_u8).unwrap())
             .all(|n| !n.legato
                 && n.glide.is_none()
                 && n.expression.is_none()
@@ -2921,7 +2921,7 @@ fn song_replacement_publishes_new_arrangement_and_clears_old_bus_chains_as_one_r
         ProjectOperation::PlaceClip(PlaceClip {
             source: ClipSource::LocalPattern {
                 pattern: OperationPosition::new(1),
-                transpose: Transpose::try_from(synth_core::Semitones::ZERO).unwrap(),
+                transpose: Transpose::try_from(synth_core_v2::Semitones::ZERO).unwrap(),
                 gain: LinearGain::try_from(Gain::UNITY).unwrap(),
             },
             track: TrackTarget::CreatedBy(OperationPosition::new(2)),
@@ -2991,7 +2991,7 @@ fn song_replacement_invalid_final_placement_rolls_back_reset_factories_and_ident
                 ProjectOperation::PlaceClip(PlaceClip {
                     source: ClipSource::LocalPattern {
                         pattern: OperationPosition::new(1),
-                        transpose: Transpose::try_from(synth_core::Semitones::ZERO).unwrap(),
+                        transpose: Transpose::try_from(synth_core_v2::Semitones::ZERO).unwrap(),
                         gain: LinearGain::try_from(Gain::UNITY).unwrap(),
                     },
                     track: TrackTarget::Existing(before.document().data().tracks[0].id()),

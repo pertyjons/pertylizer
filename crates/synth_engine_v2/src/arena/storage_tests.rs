@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     compile::{RenderConfig, compile_with},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
-    quantities::{Amplitude, ChannelLayout, GainFactor, SampleRate},
+    quantities::{Amplitude, ChannelLayout, Gain, SampleRate},
     render_allocation::measure_allocations,
     time::FrameCount,
 };
@@ -19,7 +19,7 @@ fn graph(links: u32, branched: bool) -> GraphIr {
             .node(
                 NodeId::new(i),
                 IrNodeKind::Gain {
-                    factor: GainFactor::new(0.5).unwrap(),
+                    factor: Gain::new(0.5).unwrap(),
                 },
                 ExecutionScope::Global,
             )
@@ -35,7 +35,7 @@ fn graph(links: u32, branched: bool) -> GraphIr {
             .node(
                 NodeId::new(links + 1),
                 IrNodeKind::Gain {
-                    factor: GainFactor::new(0.25).unwrap(),
+                    factor: Gain::new(0.25).unwrap(),
                 },
                 ExecutionScope::Global,
             )

@@ -2390,10 +2390,10 @@ fn the_instruments_strip_lowers_onto_its_mix_channel() {
         &saved.patch.connections,
         &[],
         synth_engine_v2::quantities::EventCount::NONE,
-        Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
+        Some(synth_engine_v2::quantities::NormalizedValue::FULL),
         Some(super::graph::ChannelStrip {
             fader: synth_engine_v2::quantities::Amplitude::new(0.5).expect("finite"),
-            pan: synth_engine_v2::controller::BipolarLevel::new(-0.25).expect("in range"),
+            pan: synth_engine_v2::controller::BipolarValue::new(-0.25).expect("in range"),
             muted: true,
         }),
         &super::modulation::SongModulators::default(),
@@ -4803,7 +4803,7 @@ fn lowered_performance_at(
     synth_engine_v2::plan::CompiledPlan,
     super::performance::LoweredPerformance,
 ) {
-    use synth_engine_v2::quantities::NormalizedLevel;
+    use synth_engine_v2::quantities::NormalizedValue;
     // `None` is a refusal the performance lowering will name, and the render path declares
     // no events for it exactly as `smoke_render` does.
     let peak = super::performance::peak_events_per_quantum(instrument(), modules, song, rate)
@@ -4814,13 +4814,13 @@ fn lowered_performance_at(
         connections,
         &[],
         peak,
-        Some(NormalizedLevel::new(0.0).expect("a level")),
+        Some(NormalizedValue::new(0.0).expect("a level")),
         // The channel `smoke_render` inserts for `saved_instrument`'s strip (`P08-S001`):
         // unity, centre, unmuted. Without it the oracle would be the smoke render's samples
         // less V1's centre coefficient.
         Some(super::graph::ChannelStrip {
             fader: synth_engine_v2::quantities::Amplitude::UNITY,
-            pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+            pan: synth_engine_v2::controller::BipolarValue::ZERO,
             muted: false,
         }),
         &super::modulation::SongModulators::default(),
@@ -6025,7 +6025,7 @@ fn edges(
 #[test]
 fn the_corpus_mod_matrix_slot_lowers_to_one_edge_at_v1s_scale() {
     use synth_engine_v2::ir::{ExecutionScope, IrNodeKind, LfoPolarity, LfoWaveform, parameters};
-    use synth_engine_v2::quantities::{Frequency, NormalizedLevel, PhaseOffset};
+    use synth_engine_v2::quantities::{Hertz, NormalizedValue, PhaseOffset};
 
     let project = corpus_project("mod-matrix");
     let saved = project
@@ -6099,8 +6099,8 @@ fn the_corpus_mod_matrix_slot_lowers_to_one_edge_at_v1s_scale() {
         IrNodeKind::Lfo {
             restart_on_assignment: true,
             waveform: LfoWaveform::Triangle,
-            rate: Frequency::new(2.0).expect("finite"),
-            depth: NormalizedLevel::FULL,
+            rate: Hertz::new(2.0).expect("finite"),
+            depth: NormalizedValue::FULL,
             phase_offset: PhaseOffset::ZERO,
             polarity: LfoPolarity::Bipolar,
         }
@@ -6486,7 +6486,7 @@ fn the_mod_matrix_routes_v2_does_not_carry_are_refused_by_name() {
 #[test]
 fn an_lfo_lowers_with_v1s_defaults_clamps_and_wrap() {
     use synth_engine_v2::ir::{IrNodeKind, LfoPolarity, LfoWaveform};
-    use synth_engine_v2::quantities::{Frequency, NormalizedLevel, PhaseOffset};
+    use synth_engine_v2::quantities::{Hertz, NormalizedValue, PhaseOffset};
 
     let kind_of = |params: &[(&str, f32)], waveform: Option<&str>| {
         let (mut modules, connections) = corpus_patch("sawtooth");
@@ -6517,8 +6517,8 @@ fn an_lfo_lowers_with_v1s_defaults_clamps_and_wrap() {
     let expect = |waveform, rate: f32, depth: f32, phase: f32| IrNodeKind::Lfo {
         restart_on_assignment: true,
         waveform,
-        rate: Frequency::new(rate).expect("finite"),
-        depth: NormalizedLevel::new(depth).expect("a level"),
+        rate: Hertz::new(rate).expect("finite"),
+        depth: NormalizedValue::new(depth).expect("a level"),
         phase_offset: PhaseOffset::new(phase).expect("a phase"),
         polarity: LfoPolarity::Bipolar,
     };
@@ -6557,7 +6557,7 @@ fn a_global_mod_grid_lfo_into_a_module_target_lowers_to_a_global_node_and_edges(
     use synth_engine_v2::ir::{
         ExecutionScope, IrNodeKind, LfoPolarity, LfoWaveform, ModulationUnit, parameters,
     };
-    use synth_engine_v2::quantities::{Frequency, NormalizedLevel, PhaseOffset};
+    use synth_engine_v2::quantities::{Hertz, NormalizedValue, PhaseOffset};
     use synth_sequencer::{
         AutoInstrumentParam, AutomationTarget, ModConnection, ModNodeConfig, ModNodeId, ModTarget,
         ModulationAmount, ModuleNode,
@@ -6659,8 +6659,8 @@ fn a_global_mod_grid_lfo_into_a_module_target_lowers_to_a_global_node_and_edges(
         IrNodeKind::Lfo {
             restart_on_assignment: false,
             waveform: LfoWaveform::Triangle,
-            rate: Frequency::new(3.0).expect("finite"),
-            depth: NormalizedLevel::new(0.5).expect("a level"),
+            rate: Hertz::new(3.0).expect("finite"),
+            depth: NormalizedValue::new(0.5).expect("a level"),
             phase_offset: PhaseOffset::new(0.25).expect("a phase"),
             polarity: LfoPolarity::Bipolar,
         }

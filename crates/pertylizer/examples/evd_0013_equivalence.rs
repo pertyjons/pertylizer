@@ -32,8 +32,8 @@ use synth_engine_v2::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, S
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, NormalizedLevel, Resonance, SampleRate,
-    Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Hertz as EngineHertz, NormalizedValue, Resonance,
+    SampleRate, Seconds,
 };
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::time::{FrameCount, PlanPosition, SampleTime};
@@ -62,7 +62,7 @@ const CORNER_HZ: f32 = 1_000.0;
 const NULL_CORNER_HZ: f32 = 20_000.0;
 
 /// E3a's six points: one per octave band, every one an exact octave of A so
-/// `Frequency::from_midi`'s `powf` is exact and both arms are at one frequency
+/// `Hertz::from_midi`'s `powf` is exact and both arms are at one frequency
 /// by construction.
 const SWEEP: [(u8, f32); 6] = [
     (45, 110.0),
@@ -231,16 +231,16 @@ fn v2_graph(frequency: f32, cutoff_hz: f32) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(ATTACK_S).expect("finite"),
                 decay: Seconds::new(DECAY_S).expect("finite"),
-                sustain: NormalizedLevel::new(SUSTAIN).expect("in range"),
+                sustain: NormalizedValue::new(SUSTAIN).expect("in range"),
                 release: Seconds::new(RELEASE_S).expect("finite"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
         .node(
             SINE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(frequency).expect("finite"),
+                frequency: EngineHertz::new(frequency).expect("finite"),
                 amplitude: Amplitude::new(V2_AMPLITUDE).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -322,16 +322,16 @@ fn v2_samples(
                 // here would render every sweep point at one pitch and E1 and E3a would be
                 // comparing arms that are not at the same frequency. An independent review
                 // found exactly that.
-                key: synth_engine_v2::quantities::KeyIdentity::new(midi)
+                key: synth_engine_v2::quantities::MidiNote::new(midi)
                     .map_err(|e| format!("the sweep's MIDI notes are keyboard positions: {e:?}"))?,
-                velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                velocity: synth_engine_v2::quantities::Velocity::FULL,
             },
         ),
         OfflineEvent::new(
             SampleTime::new(NOTE_OFF_FRAME),
             CompiledPayload::NoteOff {
                 slot,
-                key: synth_engine_v2::quantities::KeyIdentity::new(midi)
+                key: synth_engine_v2::quantities::MidiNote::new(midi)
                     .map_err(|e| format!("the sweep's MIDI notes are keyboard positions: {e:?}"))?,
             },
         ),

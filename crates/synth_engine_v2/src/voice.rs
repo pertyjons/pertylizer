@@ -1,55 +1,66 @@
 //! Authored controls and fixed-size DSP for native voice nodes.
 
+mod types;
+pub use crate::diagnostics::SidRegisterRange;
+pub use types::{
+    ChaoticSystem, EasingCurve, GrainSource, GrainWindow, KineticLoopMode, MathAlgo,
+    MechanicalNoiseType, Polarity, SID_FREQ_REG_MAX, SID_PW_REG_MAX, SID_SEQ_STEPS, SidClock,
+    SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed, SidPulseWidthRegister,
+    SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask, StepCount, SubOscOctave,
+    SubOscWaveform, TuringScale, Waveform,
+};
+
 /// Authored BodyResonance settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BodyResonanceSettings {
     /// Freq.
-    pub freq: synth_core::Hertz,
+    pub freq: crate::quantities::Hertz,
     /// Resonance.
-    pub resonance: synth_core::NormalizedValue,
+    pub resonance: crate::quantities::NormalizedValue,
     /// Size.
-    pub size: synth_core::NormalizedValue,
+    pub size: crate::quantities::NormalizedValue,
     /// Bright.
-    pub bright: synth_core::NormalizedValue,
+    pub bright: crate::quantities::NormalizedValue,
     /// Mix.
-    pub mix: synth_core::NormalizedValue,
+    pub mix: crate::quantities::NormalizedValue,
 }
 
 /// Authored LadderFilter settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LadderFilterSettings {
     /// Cutoff.
-    pub cutoff: synth_core::Hertz,
+    pub cutoff: crate::quantities::Hertz,
     /// Resonance.
-    pub resonance: synth_core::NormalizedValue,
+    pub resonance: crate::quantities::NormalizedValue,
     /// Drive.
-    pub drive: synth_core::Gain,
+    pub drive: crate::quantities::Gain,
 }
 
 /// The two feedback delays of each of the three body resonances.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct BodyResonanceState(pub(crate) [[synth_core::FilterState; 2]; 3]);
+pub struct BodyResonanceState(pub(crate) [[crate::dsp::FilterState; 2]; 3]);
 
 /// Trapezoidal integrator memory of the four ladder stages.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct LadderFilterState(pub(crate) [synth_core::FilterState; 4]);
+pub struct LadderFilterState(pub(crate) [crate::dsp::FilterState; 4]);
 
 /// V1's cutoff input spans four octaves per unit before the filter's frequency limit.
-pub(crate) fn ladder_cutoff(base: synth_core::Hertz, cv: f32) -> synth_core::Hertz {
-    synth_core::Hertz::new((base.as_f32() * (cv * 4.0).exp2()).clamp(20.0, 20000.0))
+pub(crate) fn ladder_cutoff(base: crate::quantities::Hertz, cv: f32) -> crate::quantities::Hertz {
+    let clamped = (base.as_f32() * (cv * 4.0).exp2()).clamp(20.0, 20000.0);
+    crate::quantities::Hertz::new(clamped).unwrap_or(crate::quantities::Hertz::ZERO)
 }
 
 /// Authored FormantFilter settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FormantFilterSettings {
     /// Vowel.
-    pub vowel: synth_core::NormalizedValue,
+    pub vowel: crate::quantities::NormalizedValue,
     /// Cutoff.
-    pub cutoff: synth_core::Hertz,
+    pub cutoff: crate::quantities::Hertz,
     /// Resonance.
-    pub resonance: synth_core::NormalizedValue,
+    pub resonance: crate::quantities::NormalizedValue,
     /// Mix.
-    pub mix: synth_core::NormalizedValue,
+    pub mix: crate::quantities::NormalizedValue,
 }
 
 /// Deterministic DSP seed derived from the authored node identity before execution slots are assigned.
@@ -82,11 +93,11 @@ pub struct DriftGeneratorSettings {
     /// Seed from the stable authored identity.
     pub seed: VoiceNoiseSeed,
     /// Rate.
-    pub rate: synth_core::Hertz,
+    pub rate: crate::quantities::Hertz,
     /// Depth.
-    pub depth: synth_core::NormalizedValue,
+    pub depth: crate::quantities::NormalizedValue,
     /// Smoothness.
-    pub smoothness: synth_core::NormalizedValue,
+    pub smoothness: crate::quantities::NormalizedValue,
 }
 
 /// Two input and two output delays for each formant band.
@@ -99,7 +110,7 @@ pub struct DriftGeneratorState {
     pub(crate) seed: u32,
     pub(crate) current: f32,
     pub(crate) target: f32,
-    pub(crate) phase: synth_core::Phase,
+    pub(crate) phase: crate::dsp::Phase,
     pub(crate) random: u32,
 }
 impl Default for DriftGeneratorState {
@@ -108,14 +119,14 @@ impl Default for DriftGeneratorState {
             seed: 0x9E37_79B9,
             current: 0.0,
             target: 0.0,
-            phase: synth_core::Phase::ZERO,
+            phase: crate::dsp::Phase::ZERO,
             random: 0x9E37_79B9,
         }
     }
 }
 
 pub(crate) fn vowel_bands(vowel: f32) -> [[f32; 3]; 3] {
-    use synth_core::formant::{FORMANT_BW, FORMANT_FREQ, FORMANT_GAIN};
+    use types::formant::{FORMANT_BW, FORMANT_FREQ, FORMANT_GAIN};
     let pos = vowel.clamp(0.0, 1.0) * 4.0;
     let index = (pos as usize).min(3);
     let fraction = pos - index as f32;
@@ -131,60 +142,60 @@ pub(crate) fn vowel_bands(vowel: f32) -> [[f32; 3]; 3] {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SubOscillatorSettings {
     /// Waveform.
-    pub waveform: synth_core::SubOscWaveform,
+    pub waveform: SubOscWaveform,
     /// Octave.
-    pub octave: synth_core::SubOscOctave,
+    pub octave: SubOscOctave,
     /// Level.
-    pub level: synth_core::Gain,
+    pub level: crate::quantities::Gain,
     /// Glide time.
-    pub glide_time: synth_core::Seconds,
+    pub glide_time: crate::quantities::Seconds,
 }
 
 /// Authored AdditiveOsc settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AdditiveOscSettings {
     /// Tilt.
-    pub tilt: synth_core::NormalizedValue,
+    pub tilt: crate::quantities::NormalizedValue,
     /// Odd even.
-    pub odd_even: synth_core::NormalizedValue,
+    pub odd_even: crate::quantities::NormalizedValue,
     /// Brightness.
-    pub brightness: synth_core::NormalizedValue,
+    pub brightness: crate::quantities::NormalizedValue,
     /// Stretch.
-    pub stretch: synth_core::NormalizedValue,
+    pub stretch: crate::quantities::NormalizedValue,
     /// Randomize.
-    pub randomize: synth_core::NormalizedValue,
+    pub randomize: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
     /// Glide time.
-    pub glide_time: synth_core::Seconds,
+    pub glide_time: crate::quantities::Seconds,
 }
 
 /// Authored AmFormant settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmFormantSettings {
     /// Vowel.
-    pub vowel: synth_core::NormalizedValue,
+    pub vowel: crate::quantities::NormalizedValue,
     /// Carrier ratio.
-    pub carrier_ratio: synth_core::NormalizedValue,
+    pub carrier_ratio: crate::quantities::NormalizedValue,
     /// Depth.
-    pub depth: synth_core::NormalizedValue,
+    pub depth: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
 }
 
 /// Authored RingMod settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RingModSettings {
     /// Carrier freq.
-    pub carrier_freq: synth_core::Hertz,
+    pub carrier_freq: crate::quantities::Hertz,
     /// Carrier wave.
-    pub carrier_wave: synth_core::Waveform,
+    pub carrier_wave: Waveform,
     /// Mix.
-    pub mix: synth_core::NormalizedValue,
+    pub mix: crate::quantities::NormalizedValue,
     /// Freq ratio.
-    pub freq_ratio: synth_core::NormalizedValue,
+    pub freq_ratio: crate::quantities::NormalizedValue,
     /// Key track.
-    pub key_track: synth_core::NormalizedValue,
+    pub key_track: crate::quantities::NormalizedValue,
 }
 
 /// Authored MechanicalNoise settings.
@@ -193,41 +204,41 @@ pub struct MechanicalNoiseSettings {
     /// Seed from the stable authored identity.
     pub seed: VoiceNoiseSeed,
     /// Noise type.
-    pub noise_type: synth_core::MechanicalNoiseType,
+    pub noise_type: MechanicalNoiseType,
     /// Duration.
-    pub duration: synth_core::Milliseconds,
+    pub duration: crate::quantities::Milliseconds,
     /// Cutoff.
-    pub cutoff: synth_core::Hertz,
+    pub cutoff: crate::quantities::Hertz,
     /// Vel sens.
-    pub vel_sens: synth_core::NormalizedValue,
+    pub vel_sens: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::Gain,
+    pub level: crate::quantities::Gain,
 }
 
 /// Authored EnvelopeFollower settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EnvelopeFollowerSettings {
     /// Attack.
-    pub attack: synth_core::Milliseconds,
+    pub attack: crate::quantities::Milliseconds,
     /// Release.
-    pub release: synth_core::Milliseconds,
+    pub release: crate::quantities::Milliseconds,
     /// Sensitivity.
-    pub sensitivity: synth_core::NormalizedValue,
+    pub sensitivity: crate::quantities::NormalizedValue,
 }
 
 /// Oscillator pitch and phase history for SubOscillator.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SubOscillatorState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) held: bool,
-    pub(crate) phase: synth_core::Phase,
+    pub(crate) phase: crate::dsp::Phase,
 }
 impl Default for SubOscillatorState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::A4,
+            pitch: crate::quantities::Hertz::A4,
             held: false,
-            phase: synth_core::Phase::ZERO,
+            phase: crate::dsp::Phase::ZERO,
         }
     }
 }
@@ -235,13 +246,13 @@ impl Default for SubOscillatorState {
 /// Oscillator pitch and phase history for AdditiveOsc.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AdditiveOscState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) held: bool,
 }
 impl Default for AdditiveOscState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::A4,
+            pitch: crate::quantities::Hertz::A4,
             held: false,
         }
     }
@@ -250,18 +261,18 @@ impl Default for AdditiveOscState {
 /// Oscillator pitch and phase history for AmFormant.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmFormantState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) held: bool,
-    pub(crate) phase: synth_core::Phase,
-    pub(crate) carriers: [synth_core::Phase; 3],
+    pub(crate) phase: crate::dsp::Phase,
+    pub(crate) carriers: [crate::dsp::Phase; 3],
 }
 impl Default for AmFormantState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::ZERO,
+            pitch: crate::quantities::Hertz::ZERO,
             held: false,
-            phase: synth_core::Phase::ZERO,
-            carriers: [synth_core::Phase::ZERO; 3],
+            phase: crate::dsp::Phase::ZERO,
+            carriers: [crate::dsp::Phase::ZERO; 3],
         }
     }
 }
@@ -269,16 +280,16 @@ impl Default for AmFormantState {
 /// Oscillator pitch and phase history for RingMod.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RingModState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) held: bool,
-    pub(crate) phase: synth_core::Phase,
+    pub(crate) phase: crate::dsp::Phase,
 }
 impl Default for RingModState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::A4,
+            pitch: crate::quantities::Hertz::A4,
             held: false,
-            phase: synth_core::Phase::ZERO,
+            phase: crate::dsp::Phase::ZERO,
         }
     }
 }
@@ -286,7 +297,7 @@ impl Default for RingModState {
 /// Envelope follower amplitude history and note gate.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct EnvelopeFollowerState {
-    pub(crate) envelope: synth_core::FilterState,
+    pub(crate) envelope: crate::dsp::FilterState,
     pub(crate) held: bool,
 }
 /// Burst envelope, edge detector and deterministic noise source.
@@ -295,12 +306,12 @@ pub struct MechanicalNoiseState {
     pub(crate) seed: u32,
     pub(crate) length: usize,
     pub(crate) position: usize,
-    pub(crate) filtered: synth_core::FilterState,
-    pub(crate) velocity: synth_core::Velocity,
-    pub(crate) strength: synth_core::NormalizedValue,
+    pub(crate) filtered: crate::dsp::FilterState,
+    pub(crate) velocity: crate::quantities::Velocity,
+    pub(crate) strength: crate::quantities::NormalizedValue,
     pub(crate) held: bool,
     pub(crate) last_trigger: f32,
-    pub(crate) random: synth_core::hash::RtRng,
+    pub(crate) random: crate::hash::RtRng,
 }
 impl Default for MechanicalNoiseState {
     fn default() -> Self {
@@ -308,12 +319,12 @@ impl Default for MechanicalNoiseState {
             seed: 0,
             length: 0,
             position: 0,
-            filtered: synth_core::FilterState::ZERO,
-            velocity: synth_core::Velocity::new(1.0),
-            strength: synth_core::NormalizedValue::MIN,
+            filtered: crate::dsp::FilterState::ZERO,
+            velocity: crate::quantities::Velocity::FULL,
+            strength: crate::quantities::NormalizedValue::MIN,
             held: false,
             last_trigger: 0.0,
-            random: synth_core::hash::RtRng::new(0x004D_4543_4801),
+            random: crate::hash::RtRng::new(0x004D_4543_4801),
         }
     }
 }
@@ -376,9 +387,9 @@ pub(crate) fn poly_blep(t: f32, dt: f32) -> f32 {
 }
 
 pub(crate) fn dsf_sawtooth(
-    phase: synth_core::Phase,
+    phase: crate::dsp::Phase,
     num_harmonics: u32,
-    rolloff: synth_core::NormalizedValue,
+    rolloff: crate::quantities::NormalizedValue,
 ) -> f32 {
     if num_harmonics == 0 {
         return 0.0;
@@ -399,16 +410,15 @@ pub(crate) fn dsf_sawtooth(
     sum * (2.0 / std::f32::consts::PI)
 }
 
-pub(crate) fn carrier_ratio(value: synth_core::NormalizedValue) -> f32 {
+pub(crate) fn carrier_ratio(value: crate::quantities::NormalizedValue) -> f32 {
     0.25 * 16.0_f32.powf(value.as_f32())
 }
 
 pub(crate) fn mechanical_envelope(
-    noise_type: synth_core::MechanicalNoiseType,
+    noise_type: MechanicalNoiseType,
     position: usize,
     length: usize,
 ) -> f32 {
-    use synth_core::MechanicalNoiseType;
     match noise_type {
         MechanicalNoiseType::KeyDown => {
             // Sharp attack, quick decay
@@ -451,7 +461,7 @@ impl MechanicalNoiseState {
     pub(crate) fn for_seed(seed: u32) -> Self {
         Self {
             seed,
-            random: synth_core::hash::RtRng::new(u64::from(seed) ^ 0x004D_4543_4801),
+            random: crate::hash::RtRng::new(u64::from(seed) ^ 0x004D_4543_4801),
             ..Self::default()
         }
     }
@@ -470,13 +480,13 @@ impl DriftGeneratorState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KineticModulatorSettings {
     /// Duration.
-    pub duration: synth_core::Seconds,
+    pub duration: crate::quantities::Seconds,
     /// Curve.
-    pub curve: synth_core::EasingCurve,
+    pub curve: EasingCurve,
     /// Overshoot.
-    pub overshoot: synth_core::NormalizedValue,
+    pub overshoot: crate::quantities::NormalizedValue,
     /// Loop mode.
-    pub loop_mode: synth_core::KineticLoopMode,
+    pub loop_mode: KineticLoopMode,
     /// Bipolar.
     pub bipolar: bool,
     /// Retrigger.
@@ -487,30 +497,30 @@ pub struct KineticModulatorSettings {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FooglersSettings {
     /// Tap1.
-    pub tap1: synth_core::NormalizedValue,
+    pub tap1: crate::quantities::NormalizedValue,
     /// Tap2.
-    pub tap2: synth_core::NormalizedValue,
+    pub tap2: crate::quantities::NormalizedValue,
     /// Feedback.
-    pub feedback: synth_core::NormalizedValue,
+    pub feedback: crate::quantities::NormalizedValue,
     /// Damping.
-    pub damping: synth_core::NormalizedValue,
+    pub damping: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
 }
 
 /// Authored LaSynth controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaSynthSettings {
     /// Attack type.
-    pub attack_type: synth_core::NormalizedValue,
+    pub attack_type: crate::quantities::NormalizedValue,
     /// Attack time.
-    pub attack_time: synth_core::Milliseconds,
+    pub attack_time: crate::quantities::Milliseconds,
     /// Attack level.
-    pub attack_level: synth_core::NormalizedValue,
+    pub attack_level: crate::quantities::NormalizedValue,
     /// X fade time.
-    pub x_fade_time: synth_core::Milliseconds,
+    pub x_fade_time: crate::quantities::Milliseconds,
     /// Brightness.
-    pub brightness: synth_core::NormalizedValue,
+    pub brightness: crate::quantities::NormalizedValue,
 }
 
 /// Cursor and low-pass history of the Fooglers delay line.
@@ -533,14 +543,14 @@ pub struct KineticModulatorState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaSynthState {
     pub(crate) elapsed: Option<usize>,
-    pub(crate) noise: synth_core::NoiseState,
+    pub(crate) noise: crate::dsp::NoiseState,
     pub(crate) filter: f32,
 }
 impl Default for LaSynthState {
     fn default() -> Self {
         Self {
             elapsed: None,
-            noise: synth_core::NoiseState::new(0x1234_5678),
+            noise: crate::dsp::NoiseState::new(0x1234_5678),
             filter: 0.0,
         }
     }
@@ -549,7 +559,7 @@ impl Default for LaSynthState {
 pub(crate) fn kinetic_duration(base: f32, cv: f32) -> f32 {
     (base * (cv * 2.0).exp2()).max(0.001)
 }
-pub(crate) fn la_brightness_cutoff(brightness: synth_core::NormalizedValue) -> f32 {
+pub(crate) fn la_brightness_cutoff(brightness: crate::quantities::NormalizedValue) -> f32 {
     500.0 * 36.0_f32.powf(brightness.as_f32())
 }
 
@@ -557,15 +567,15 @@ pub(crate) fn la_brightness_cutoff(brightness: synth_core::NormalizedValue) -> f
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PadSynthSettings {
     /// Bandwidth.
-    pub bandwidth: synth_core::NormalizedValue,
+    pub bandwidth: crate::quantities::NormalizedValue,
     /// Tilt.
-    pub tilt: synth_core::NormalizedValue,
+    pub tilt: crate::quantities::NormalizedValue,
     /// Detune.
-    pub detune: synth_core::NormalizedValue,
+    pub detune: crate::quantities::NormalizedValue,
     /// Base freq.
-    pub base_freq: synth_core::Hertz,
+    pub base_freq: crate::quantities::Hertz,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
 }
 
 /// Playback cursor over an immutable, note-independent pad table.
@@ -573,7 +583,7 @@ pub struct PadSynthSettings {
 pub struct PadSynthState {
     pub(crate) held: bool,
     pub(crate) phase: f64,
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) active: bool,
 }
 impl Default for PadSynthState {
@@ -581,7 +591,7 @@ impl Default for PadSynthState {
         Self {
             held: false,
             phase: 0.0,
-            pitch: synth_core::Hertz::new(440.0),
+            pitch: crate::quantities::Hertz::A4,
             active: false,
         }
     }
@@ -591,13 +601,13 @@ impl Default for PadSynthState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChaoticOscSettings {
     /// System.
-    pub system: synth_core::ChaoticSystem,
+    pub system: ChaoticSystem,
     /// Rate.
-    pub rate: synth_core::Hertz,
+    pub rate: crate::quantities::Hertz,
     /// Chaos.
-    pub chaos: synth_core::NormalizedValue,
+    pub chaos: crate::quantities::NormalizedValue,
     /// Depth.
-    pub depth: synth_core::NormalizedValue,
+    pub depth: crate::quantities::NormalizedValue,
 }
 
 /// Coordinates of one autonomous attractor and its reset input.
@@ -623,19 +633,19 @@ impl Default for ChaoticOscState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MathOscillatorSettings {
     /// Algorithm.
-    pub algorithm: synth_core::MathAlgo,
-    /// Frequency.
-    pub frequency: synth_core::Hertz,
+    pub algorithm: MathAlgo,
+    /// Hertz.
+    pub frequency: crate::quantities::Hertz,
     /// Param a.
-    pub param_a: synth_core::NormalizedValue,
+    pub param_a: crate::quantities::NormalizedValue,
     /// Param b.
-    pub param_b: synth_core::NormalizedValue,
+    pub param_b: crate::quantities::NormalizedValue,
     /// Param c.
-    pub param_c: synth_core::NormalizedValue,
+    pub param_c: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::Gain,
+    pub level: crate::quantities::Gain,
     /// Glide time.
-    pub glide_time: synth_core::Seconds,
+    pub glide_time: crate::quantities::Seconds,
 }
 
 pub(crate) mod math_oscillator;
@@ -645,24 +655,24 @@ pub use math_oscillator::MathOscillatorState;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BeatDetectorSettings {
     /// Sensitivity.
-    pub sensitivity: synth_core::NormalizedValue,
+    pub sensitivity: crate::quantities::NormalizedValue,
     /// Filter freq.
-    pub filter_freq: synth_core::Hertz,
+    pub filter_freq: crate::quantities::Hertz,
     /// Hold time.
-    pub hold_time: synth_core::Milliseconds,
+    pub hold_time: crate::quantities::Milliseconds,
 }
 
 /// Authored PitchTracker controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PitchTrackerSettings {
     /// Sensitivity.
-    pub sensitivity: synth_core::NormalizedValue,
+    pub sensitivity: crate::quantities::NormalizedValue,
     /// Min freq.
-    pub min_freq: synth_core::Hertz,
+    pub min_freq: crate::quantities::Hertz,
     /// Max freq.
-    pub max_freq: synth_core::Hertz,
+    pub max_freq: crate::quantities::Hertz,
     /// Smoothing.
-    pub smoothing: synth_core::NormalizedValue,
+    pub smoothing: crate::quantities::NormalizedValue,
 }
 
 /// Envelope and gate state for an audio onset detector.
@@ -686,46 +696,46 @@ pub struct PitchTrackerState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KeyboardPannerSettings {
     /// Spread.
-    pub spread: synth_core::NormalizedValue,
+    pub spread: crate::quantities::NormalizedValue,
     /// Center.
-    pub center: synth_core::MidiNote,
+    pub center: crate::quantities::MidiNote,
     /// Curve.
-    pub curve: synth_core::BipolarValue,
+    pub curve: crate::controller::BipolarValue,
     /// Invert.
-    pub invert: synth_core::Polarity,
+    pub invert: Polarity,
 }
 
 /// Authored FractalOsc controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalOscSettings {
     /// Roughness.
-    pub roughness: synth_core::NormalizedValue,
+    pub roughness: crate::quantities::NormalizedValue,
     /// Spacing.
-    pub spacing: synth_core::NormalizedValue,
+    pub spacing: crate::quantities::NormalizedValue,
     /// Dispersion.
-    pub dispersion: synth_core::NormalizedValue,
+    pub dispersion: crate::quantities::NormalizedValue,
     /// Spread.
-    pub spread: synth_core::NormalizedValue,
+    pub spread: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
     /// Glide time.
-    pub glide_time: synth_core::Seconds,
+    pub glide_time: crate::quantities::Seconds,
 }
 
 /// Equal-power gains retained between keyboard events.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct KeyboardPannerState {
-    pub(crate) pan: synth_core::StereoBalance,
+    pub(crate) pan: crate::dsp::StereoBalance,
 }
 /// The partial phases live in the voice's quoted history.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalOscState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
 }
 impl Default for FractalOscState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::new(440.0),
+            pitch: crate::quantities::Hertz::A4,
         }
     }
 }
@@ -734,45 +744,45 @@ impl Default for FractalOscState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EuclideanSettings {
     /// Tempo for the internal sixteenth-note clock.
-    pub tempo: synth_core::Bpm,
+    pub tempo: crate::tempo::Bpm,
     /// Steps.
-    pub steps: synth_core::StepCount,
+    pub steps: StepCount,
     /// Pulses.
-    pub pulses: synth_core::StepCount,
+    pub pulses: StepCount,
     /// Rotation.
-    pub rotation: synth_core::StepCount,
+    pub rotation: StepCount,
     /// Swing.
-    pub swing: synth_core::NormalizedValue,
+    pub swing: crate::quantities::NormalizedValue,
 }
 
 /// Authored RandomGates controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RandomGatesSettings {
     /// Tempo for the internal sixteenth-note clock.
-    pub tempo: synth_core::Bpm,
+    pub tempo: crate::tempo::Bpm,
     /// Density.
-    pub density: synth_core::NormalizedValue,
+    pub density: crate::quantities::NormalizedValue,
     /// Seed.
     pub seed: VoiceNoiseSeed,
     /// Burst.
-    pub burst: synth_core::NormalizedValue,
+    pub burst: crate::quantities::NormalizedValue,
     /// Gate len.
-    pub gate_len: synth_core::NormalizedValue,
+    pub gate_len: crate::quantities::NormalizedValue,
 }
 
 /// Authored TuringMachine controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TuringMachineSettings {
     /// Tempo for the internal sixteenth-note clock.
-    pub tempo: synth_core::Bpm,
+    pub tempo: crate::tempo::Bpm,
     /// Mutation.
-    pub mutation: synth_core::NormalizedValue,
+    pub mutation: crate::quantities::NormalizedValue,
     /// Range.
-    pub range: synth_core::NormalizedValue,
+    pub range: crate::quantities::NormalizedValue,
     /// Scale.
-    pub scale: synth_core::TuringScale,
+    pub scale: TuringScale,
     /// Length.
-    pub length: synth_core::StepCount,
+    pub length: StepCount,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -782,22 +792,36 @@ pub struct EuclideanState {
     pub(crate) gate_active: bool,
     pub(crate) previous: f32,
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RandomGatesState {
     pub(crate) initial_seed: u32,
     pub(crate) step_counter: f32,
     pub(crate) gate_active: bool,
     pub(crate) gate_remaining: f32,
     pub(crate) burst_remaining: u8,
-    pub(crate) cv_value: synth_core::NormalizedValue,
+    pub(crate) cv_value: crate::quantities::NormalizedValue,
     pub(crate) previous: f32,
     pub(crate) rng_state: u32,
+}
+impl Default for RandomGatesState {
+    fn default() -> Self {
+        Self {
+            initial_seed: 0,
+            step_counter: 0.0,
+            gate_active: false,
+            gate_remaining: 0.0,
+            burst_remaining: 0,
+            cv_value: crate::quantities::NormalizedValue::MIN,
+            previous: 0.0,
+            rng_state: 0,
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TuringMachineState {
     pub(crate) step_counter: f32,
     pub(crate) gate_active: bool,
-    pub(crate) current_cv: synth_core::NormalizedValue,
+    pub(crate) current_cv: crate::quantities::NormalizedValue,
     pub(crate) previous: f32,
     pub(crate) rng_state: u32,
     pub(crate) shift_register: u16,
@@ -807,7 +831,7 @@ impl Default for TuringMachineState {
         Self {
             step_counter: 0.0,
             gate_active: false,
-            current_cv: synth_core::NormalizedValue::MIN,
+            current_cv: crate::quantities::NormalizedValue::MIN,
             previous: 0.0,
             rng_state: 12345,
             shift_register: 0xACE1,
@@ -819,27 +843,27 @@ impl Default for TuringMachineState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscSettings {
     /// Grain size.
-    pub grain_size: synth_core::Milliseconds,
+    pub grain_size: crate::quantities::Milliseconds,
     /// Density.
-    pub density: synth_core::NormalizedValue,
+    pub density: crate::quantities::NormalizedValue,
     /// Position.
-    pub position: synth_core::NormalizedValue,
+    pub position: crate::quantities::NormalizedValue,
     /// Pos spread.
-    pub pos_spread: synth_core::NormalizedValue,
+    pub pos_spread: crate::quantities::NormalizedValue,
     /// Pitch spread.
-    pub pitch_spread: synth_core::NormalizedValue,
+    pub pitch_spread: crate::quantities::NormalizedValue,
     /// Pan spread.
-    pub pan_spread: synth_core::NormalizedValue,
+    pub pan_spread: crate::quantities::NormalizedValue,
     /// Freeze.
     pub freeze: bool,
     /// Window.
-    pub window: synth_core::GrainWindow,
+    pub window: GrainWindow,
     /// Source.
-    pub source: synth_core::GrainSource,
+    pub source: GrainSource,
     /// Level.
-    pub level: synth_core::Gain,
+    pub level: crate::quantities::Gain,
     /// Glide time.
-    pub glide_time: synth_core::Seconds,
+    pub glide_time: crate::quantities::Seconds,
 }
 
 /// Number of samples in the two-second source, capped at the V1 storage limit.
@@ -848,7 +872,7 @@ pub(crate) fn grain_table_samples(rate: f32) -> usize {
 }
 pub(crate) fn prepare_grain_table(
     settings: GranularOscSettings,
-    rate: synth_core::SampleRate,
+    rate: crate::quantities::SampleRate,
     buffer: &mut [f32],
 ) -> bool {
     let count = grain_table_samples(rate.as_f32());
@@ -860,25 +884,23 @@ pub(crate) fn prepare_grain_table(
     let increment = 110.0 / rate.as_f32();
     for v in &mut buffer[..count] {
         *v = match settings.source {
-            synth_core::GrainSource::Saw => 2.0 * phase - 1.0,
-            synth_core::GrainSource::Triangle => {
+            GrainSource::Saw => 2.0 * phase - 1.0,
+            GrainSource::Triangle => {
                 if phase < 0.5 {
                     4.0 * phase - 1.0
                 } else {
                     3.0 - 4.0 * phase
                 }
             }
-            synth_core::GrainSource::Sine => (std::f32::consts::TAU * phase).sin(),
-            synth_core::GrainSource::Square => {
+            GrainSource::Sine => (std::f32::consts::TAU * phase).sin(),
+            GrainSource::Square => {
                 if phase < 0.5 {
                     1.0
                 } else {
                     -1.0
                 }
             }
-            synth_core::GrainSource::Noise => {
-                crate::node::kernels::clock_random(&mut random) * 2.0 - 1.0
-            }
+            GrainSource::Noise => crate::node::kernels::clock_random(&mut random) * 2.0 - 1.0,
         };
         phase += increment;
         if phase >= 1.0 {
@@ -889,7 +911,7 @@ pub(crate) fn prepare_grain_table(
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscState {
-    pub(crate) pitch: synth_core::Hertz,
+    pub(crate) pitch: crate::quantities::Hertz,
     pub(crate) next: f32,
     pub(crate) playhead: f32,
     pub(crate) rng: u32,
@@ -897,7 +919,7 @@ pub struct GranularOscState {
 impl Default for GranularOscState {
     fn default() -> Self {
         Self {
-            pitch: synth_core::Hertz::A4,
+            pitch: crate::quantities::Hertz::A4,
             next: 0.0,
             playhead: 0.0,
             rng: 42,
@@ -909,19 +931,19 @@ impl Default for GranularOscState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocalTractSettings {
     /// Tongue.
-    pub tongue: synth_core::NormalizedValue,
+    pub tongue: crate::quantities::NormalizedValue,
     /// Constriction.
-    pub constriction: synth_core::NormalizedValue,
+    pub constriction: crate::quantities::NormalizedValue,
     /// Lips.
-    pub lips: synth_core::NormalizedValue,
+    pub lips: crate::quantities::NormalizedValue,
     /// Length.
-    pub length: synth_core::NormalizedValue,
+    pub length: crate::quantities::NormalizedValue,
     /// Nasality.
-    pub nasality: synth_core::NormalizedValue,
+    pub nasality: crate::quantities::NormalizedValue,
     /// Breathiness.
-    pub breathiness: synth_core::NormalizedValue,
+    pub breathiness: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
 }
 
 pub(crate) mod tract;
@@ -931,23 +953,23 @@ pub use tract::VocalTractState;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SpatialPannerSettings {
     /// X.
-    pub x: synth_core::BipolarValue,
+    pub x: crate::controller::BipolarValue,
     /// Y.
-    pub y: synth_core::BipolarValue,
+    pub y: crate::controller::BipolarValue,
     /// Z.
-    pub z: synth_core::BipolarValue,
+    pub z: crate::controller::BipolarValue,
     /// Diffusion.
-    pub diffusion: synth_core::NormalizedValue,
+    pub diffusion: crate::quantities::NormalizedValue,
     /// Er level.
-    pub er_level: synth_core::NormalizedValue,
+    pub er_level: crate::quantities::NormalizedValue,
     /// Direct level.
-    pub direct_level: synth_core::NormalizedValue,
+    pub direct_level: crate::quantities::NormalizedValue,
     /// Absorption.
-    pub absorption: synth_core::NormalizedValue,
+    pub absorption: crate::quantities::NormalizedValue,
     /// Air absorption.
-    pub air_absorption: synth_core::NormalizedValue,
+    pub air_absorption: crate::quantities::NormalizedValue,
     /// Distance.
-    pub distance: synth_core::NormalizedValue,
+    pub distance: crate::quantities::NormalizedValue,
 }
 
 pub(crate) mod spatial;
@@ -957,54 +979,54 @@ pub use spatial::SpatialPannerState;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FofSettings {
     /// Vowel.
-    pub vowel: synth_core::NormalizedValue,
+    pub vowel: crate::quantities::NormalizedValue,
     /// Formant shift.
-    pub formant_shift: synth_core::NormalizedValue,
+    pub formant_shift: crate::quantities::NormalizedValue,
     /// Skirt.
-    pub skirt: synth_core::NormalizedValue,
+    pub skirt: crate::quantities::NormalizedValue,
     /// Bandwidth.
-    pub bandwidth: synth_core::NormalizedValue,
+    pub bandwidth: crate::quantities::NormalizedValue,
     /// Breathiness.
-    pub breathiness: synth_core::NormalizedValue,
+    pub breathiness: crate::quantities::NormalizedValue,
     /// Vibrato rate.
-    pub vibrato_rate: synth_core::Hertz,
+    pub vibrato_rate: crate::quantities::Hertz,
     /// Vibrato depth.
-    pub vibrato_depth: synth_core::Cents,
+    pub vibrato_depth: crate::quantities::PitchCents,
     /// Unison voices.
-    pub unison_voices: synth_core::NormalizedValue,
+    pub unison_voices: crate::quantities::NormalizedValue,
     /// Unison detune.
-    pub unison_detune: synth_core::Cents,
+    pub unison_detune: crate::quantities::PitchCents,
     /// Unison spread.
-    pub unison_spread: synth_core::NormalizedValue,
+    pub unison_spread: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
 }
 
 /// Authored VoiceSynth controls.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceSynthSettings {
     /// Vowel.
-    pub vowel: synth_core::NormalizedValue,
+    pub vowel: crate::quantities::NormalizedValue,
     /// Formant shift.
-    pub formant_shift: synth_core::NormalizedValue,
+    pub formant_shift: crate::quantities::NormalizedValue,
     /// Breathiness.
-    pub breathiness: synth_core::NormalizedValue,
+    pub breathiness: crate::quantities::NormalizedValue,
     /// Open quotient.
-    pub open_quotient: synth_core::NormalizedValue,
+    pub open_quotient: crate::quantities::NormalizedValue,
     /// Tilt.
-    pub tilt: synth_core::NormalizedValue,
+    pub tilt: crate::quantities::NormalizedValue,
     /// Vibrato rate.
-    pub vibrato_rate: synth_core::Hertz,
+    pub vibrato_rate: crate::quantities::Hertz,
     /// Vibrato depth.
-    pub vibrato_depth: synth_core::Cents,
+    pub vibrato_depth: crate::quantities::PitchCents,
     /// Unison voices.
-    pub unison_voices: synth_core::NormalizedValue,
+    pub unison_voices: crate::quantities::NormalizedValue,
     /// Unison detune.
-    pub unison_detune: synth_core::Cents,
+    pub unison_detune: crate::quantities::PitchCents,
     /// Unison spread.
-    pub unison_spread: synth_core::NormalizedValue,
+    pub unison_spread: crate::quantities::NormalizedValue,
     /// Level.
-    pub level: synth_core::NormalizedValue,
+    pub level: crate::quantities::NormalizedValue,
 }
 
 pub(crate) mod choir;
@@ -1015,21 +1037,21 @@ pub use choir::ChoirState as FofState;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SidOscillatorSettings {
     /// Authored noise seed.
-    pub noise_seed: synth_core::SidNoiseSeed,
+    pub noise_seed: SidNoiseSeed,
     /// Authored freq reg.
-    pub freq_reg: synth_core::SidFrequencyRegister,
+    pub freq_reg: SidFrequencyRegister,
     /// Authored pw reg.
-    pub pw_reg: synth_core::SidPulseWidthRegister,
+    pub pw_reg: SidPulseWidthRegister,
     /// Authored seq len.
-    pub seq_len: synth_core::SidSequenceLength,
+    pub seq_len: SidSequenceLength,
     /// Authored seq rate.
-    pub seq_rate: synth_core::SidSequenceRate,
+    pub seq_rate: SidSequenceRate,
     /// Authored waveform steps.
-    pub waveform_steps: [synth_core::SidWaveformMask; 16],
+    pub waveform_steps: [SidWaveformMask; 16],
     /// Authored seq freq mask.
-    pub seq_freq_mask: synth_core::SidFrequencyMask,
+    pub seq_freq_mask: SidFrequencyMask,
     /// Authored frequency steps.
-    pub frequency_steps: [synth_core::SidFrequencyRegister; 16],
+    pub frequency_steps: [SidFrequencyRegister; 16],
     /// Triangle.
     pub triangle: bool,
     /// Sawtooth.
@@ -1047,17 +1069,17 @@ pub struct SidOscillatorSettings {
     /// Hard sync.
     pub hard_sync: bool,
     /// Model.
-    pub model: synth_core::SidModel,
+    pub model: SidModel,
     /// Clock.
-    pub clock: synth_core::SidClock,
+    pub clock: SidClock,
     /// Quality.
-    pub quality: synth_core::SidQuality,
+    pub quality: SidQuality,
     /// Dc block.
     pub dc_block: bool,
     /// Level.
-    pub level: synth_core::Gain,
+    pub level: crate::quantities::Gain,
     /// Glide time.
-    pub glide_time: synth_core::Seconds,
+    pub glide_time: crate::quantities::Seconds,
     /// Seq loop.
     pub seq_loop: bool,
 }
@@ -1065,7 +1087,7 @@ pub struct SidOscillatorSettings {
 pub(crate) mod sid;
 pub use sid::SidOscillatorState;
 
-pub(crate) fn keyboard_position(position: f32, curve: synth_core::BipolarValue) -> f32 {
+pub(crate) fn keyboard_position(position: f32, curve: crate::controller::BipolarValue) -> f32 {
     let curve = curve.as_f32().clamp(-0.99, 0.99);
     if curve > 0.01 {
         position.signum() * position.abs().powf(1.0 + curve)

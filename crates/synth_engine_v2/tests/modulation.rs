@@ -29,7 +29,7 @@ use synth_engine_v2::node::AMPLIFIER_CONTROL;
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::{CompiledPlan, PlanOp};
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, Frequency, NormalizedLevel, ParameterValue, PhaseOffset, Seconds,
+    Amplitude, ChannelLayout, Hertz, NormalizedValue, ParameterValue, PhaseOffset, Seconds,
 };
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::report::{ResourceAmount, ResourceField};
@@ -49,8 +49,8 @@ const BASE: f32 = 440.0;
 const PEAK: f32 = 0.5;
 const ORIGIN: StreamAnchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
 
-fn hz(raw: f32) -> Frequency {
-    Frequency::new(raw).expect("finite")
+fn hz(raw: f32) -> Hertz {
+    Hertz::new(raw).expect("finite")
 }
 
 fn depth(unit: ModulationUnit, amount: f32) -> ModulationDepth {
@@ -73,7 +73,7 @@ fn lfo(waveform: LfoWaveform, rate: f32) -> IrNodeKind {
         restart_on_assignment: false,
         waveform,
         rate: hz(rate),
-        depth: NormalizedLevel::FULL,
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::ZERO,
         polarity: LfoPolarity::Bipolar,
     }
@@ -673,9 +673,9 @@ fn a_source_with_a_sample_positioned_control_cannot_run_ahead_and_is_refused() {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Global,
         )
@@ -991,7 +991,7 @@ fn a_source_modulating_another_sources_rate_is_composed_before_that_source_runs(
                 restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
                 rate: hz(0.0),
-                depth: NormalizedLevel::FULL,
+                depth: NormalizedValue::FULL,
                 phase_offset: PhaseOffset::new(0.25).expect("in range"),
                 polarity: LfoPolarity::Bipolar,
             },
@@ -1168,7 +1168,7 @@ fn an_lfo_on_the_filters_resonance_is_the_filter_driven_by_the_composed_quality(
         restart_on_assignment: false,
         waveform: LfoWaveform::Triangle,
         rate: hz(2.0),
-        depth: NormalizedLevel::FULL,
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("in range"),
         polarity: LfoPolarity::Bipolar,
     };
@@ -1204,7 +1204,7 @@ fn a_corner_with_no_usable_filter_holds_the_coefficients_in_force() {
         restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
         rate: hz(0.0),
-        depth: NormalizedLevel::FULL,
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("in range"),
         polarity: LfoPolarity::Bipolar,
     };
@@ -1265,9 +1265,9 @@ fn played_envelope(
             IrNodeKind::Envelope {
                 attack: Seconds::new(attack).expect("finite"),
                 decay: Seconds::new(0.005).expect("finite"),
-                sustain: NormalizedLevel::new(0.5).expect("in range"),
+                sustain: NormalizedValue::new(0.5).expect("in range"),
                 release: Seconds::new(0.01).expect("finite"),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -1316,7 +1316,7 @@ fn three_notes(plan: &CompiledPlan) -> Vec<OfflineEvent> {
             CompiledPayload::NoteOn {
                 slot,
                 key: common::any_key(),
-                velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                velocity: synth_engine_v2::quantities::Velocity::FULL,
             },
         ));
         events.push(OfflineEvent::new(
@@ -1419,7 +1419,7 @@ fn a_duration_moved_below_zero_is_an_instant_segment() {
         restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
         rate: hz(0.0),
-        depth: NormalizedLevel::FULL,
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("in range"),
         polarity: LfoPolarity::Bipolar,
     };

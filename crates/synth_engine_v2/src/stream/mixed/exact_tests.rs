@@ -30,9 +30,9 @@ fn plan(compiled_first: bool) -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -89,7 +89,7 @@ fn source(plan: &CompiledPlan, reverse_labels: bool) -> AdmittedExactCompiledStr
                     slot,
                     key,
                     note: a,
-                    velocity: NoteVelocity::new(0.25).unwrap(),
+                    velocity: Velocity::new(0.25).unwrap(),
                 },
             ),
             ExactPlanEvent::new(
@@ -98,7 +98,7 @@ fn source(plan: &CompiledPlan, reverse_labels: bool) -> AdmittedExactCompiledStr
                     slot,
                     key,
                     note: b,
-                    velocity: NoteVelocity::new(0.75).unwrap(),
+                    velocity: Velocity::new(0.75).unwrap(),
                 },
             ),
             ExactPlanEvent::new(
@@ -172,7 +172,7 @@ fn exact_seek_keeps_future_same_key_occurrence_and_live_audio_in_both_partitions
                 let (control, mut audio) =
                     prepared.arm_one_shot(candidate, &mixed_profile()).unwrap();
                 let live = audio
-                    .arm_test_live_on(SampleTime::ZERO, key(60), NoteVelocity::new(0.5).unwrap())
+                    .arm_test_live_on(SampleTime::ZERO, key(60), Velocity::new(0.5).unwrap())
                     .unwrap();
                 let mut samples = [9.0; 512];
                 for chunk in samples.chunks_mut(partition) {
@@ -274,7 +274,7 @@ fn same_key_exact_updates_are_classified_by_their_own_reference() {
                 slot,
                 key,
                 note: a,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         ExactPlanEvent::new(
@@ -283,7 +283,7 @@ fn same_key_exact_updates_are_classified_by_their_own_reference() {
                 slot,
                 key,
                 note: b,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
     ];
@@ -295,7 +295,7 @@ fn same_key_exact_updates_are_classified_by_their_own_reference() {
                 key,
                 note,
                 expression: crate::controller::NoteExpression::Pressure(
-                    NormalizedLevel::new(0.5).unwrap(),
+                    NormalizedValue::new(0.5).unwrap(),
                 ),
             },
         ));
@@ -361,7 +361,7 @@ fn exact_source_metadata_uses_its_actual_event_size_without_a_second_vector() {
                 CompiledPayload::NoteOn {
                     slot,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -369,7 +369,7 @@ fn exact_source_metadata_uses_its_actual_event_size_without_a_second_vector() {
                 CompiledPayload::NoteOn {
                     slot,
                     key: key(64),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(

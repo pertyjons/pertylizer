@@ -10,8 +10,8 @@ use synth_project_v2::{
         AllocationAuthority, AllocationBatch,
         copy::{DefaultTuningCopy, InheritedGlideCopy},
         revision::{DocumentRevisionOwner, OpenInstanceCount, OpenInstanceRegistry},
+        save::prepare_fresh_project_root,
     },
-    conversion::project::prepare_fresh_project_root,
     graph::{GraphDefinition, GraphEdge, GraphEndpoint, GraphNode, NodeDefinition},
     identity::{GraphId, InstrumentId, NodeId, ProjectNamespace},
     values::{LinearGain, ProjectSeed},
@@ -54,7 +54,7 @@ pub(super) fn prepare(host: &TemplateRuntimeHost) -> NativeTemplateHost {
     // Import its actual native instrument into the fresh 12-TET destination.
     let mut root = prepare_fresh_project_root(ProjectNamespace::from_bytes([221; 16])).unwrap();
     root.candidate.seed = Some(ProjectSeed::new(42));
-    root.candidate.master.volume = LinearGain::try_from(synth_core::Gain::UNITY).unwrap();
+    root.candidate.master.volume = LinearGain::try_from(synth_core_v2::Gain::UNITY).unwrap();
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
     let mut owner = registry
         .open_with(root.candidate, CanonicalAssets::default(), |bytes| {
@@ -237,7 +237,7 @@ fn voice_package() -> Arc<synth_project_v2::format::package::ValidatedPackage> {
         .insert(
             CanonicalAsset::from_pcm(
                 PcmShape::new(
-                    SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
+                    SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY)
                         .unwrap(),
                     SourceChannelCount::try_from(1).unwrap(),
                     SourceFrameCount::try_from(4096).unwrap(),

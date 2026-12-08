@@ -1,5 +1,5 @@
 //! Canonical one-zone map and real sampler node for the native GUI witness.
-use synth_core::{Cents, Gain, MidiNote, audio::DeviceSampleRate};
+use synth_core_v2::{Cents, DeviceSampleRate, Gain, MidiNote};
 use synth_project_v2::{
     assets::{
         CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,
@@ -43,7 +43,7 @@ pub fn fixture() -> (ProjectCandidate, CanonicalAssets) {
         SampleSource::new(SampleOrigin::Generated {}, None),
     );
     let settings = SampleZoneSettings::new(
-        KeyRange::new(MidiNote::from(0_u8), MidiNote::from(127_u8)).unwrap(),
+        KeyRange::new(MidiNote::MIN, MidiNote::MAX).unwrap(),
         VelocityRange::new(
             SampleVelocity::new(UnitValue::try_from(0.0).unwrap()),
             SampleVelocity::new(UnitValue::try_from(1.0).unwrap()),

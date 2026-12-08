@@ -4,10 +4,10 @@ use crate::{
     sampling::SampleRegion,
     snapshot_storage::{SnapshotStorageBytes, SnapshotStorageError, bytes},
 };
-use synth_core::{FrameCount, SampleCount};
+use synth_core_v2::SampleCount;
 
 mod geometry;
-pub use geometry::{DerivedPcmFrame, DerivedPcmRegion, PcmPreparationGeometry};
+pub use geometry::{DerivedPcmFrame, DerivedPcmRegion, PcmPreparationGeometry, PreparedFrameCount};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[must_use]
@@ -162,7 +162,7 @@ impl PcmPreparationQuote {
             storage,
         })
     }
-    pub const fn frames(self) -> FrameCount {
+    pub const fn frames(self) -> PreparedFrameCount {
         self.geometry.frames()
     }
     pub const fn geometry(self) -> PcmPreparationGeometry {
@@ -228,7 +228,7 @@ impl DerivedPcm {
                 profile,
             })
     }
-    pub const fn frames(&self) -> FrameCount {
+    pub const fn frames(&self) -> PreparedFrameCount {
         self.geometry.frames()
     }
     pub fn interleaved(&self) -> &[f32] {
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn cache_hit_checks_equal_digest_bytes_and_rejects_a_forged_collision() {
         let shape = PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::new(4)).unwrap(),
+            SourceSampleRate::try_from(DeviceSampleRate::new(4).unwrap()).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(2).unwrap(),
         );
@@ -384,7 +384,8 @@ mod tests {
             .unwrap()
             .into_lease();
         let region = SampleRegion::new(SampleFrame::new(0), SampleFrame::new(2)).unwrap();
-        let profile = PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(8)).unwrap();
+        let profile =
+            PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(8).unwrap()).unwrap();
         let limits = PcmPreparationLimits {
             storage: SnapshotStorageBytes::new(4096),
             work: PcmPreparationWork::new(100),

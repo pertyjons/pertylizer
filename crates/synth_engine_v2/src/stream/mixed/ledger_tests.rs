@@ -14,6 +14,7 @@ use super::{
 };
 use crate::identity::NoteIdentity;
 use crate::ingress::{ExhaustedResource, IngressRefused};
+use crate::quantities::MidiChannel;
 use crate::{
     host::{
         ConnectionGeneration, EndpointId,
@@ -30,8 +31,8 @@ use crate::{
     profile::{CaptureLimits, CaptureLimitsInput, RecordingLimits},
     quantities::{
         CapturePassCount, CaptureResultCount, CaptureSourceCount, Cents, ChannelLayout, EventCount,
-        HeldNoteCount, KeyIdentity, NoteVelocity, PreparedBytes, ProjectionTickCount, SampleRate,
-        TrackedInputNoteCount,
+        HeldNoteCount, MidiNote, PreparedBytes, ProjectionTickCount, SampleRate,
+        TrackedInputNoteCount, Velocity,
     },
     recording::CaptureOutcome,
     recording::notes::{
@@ -44,7 +45,6 @@ use crate::{
     tempo::{Bpm, MusicalTick, TempoMap},
     time::{FrameCount, PlanPosition, SampleTime, StreamAnchor, StreamEpoch, issue_epoch},
 };
-use synth_core::MidiChannel;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ModelSource {
@@ -68,7 +68,7 @@ struct OccurrenceId(u64);
 struct Key {
     source: ModelSource,
     channel: MidiChannel,
-    note: KeyIdentity,
+    note: MidiNote,
 }
 
 #[derive(Debug)]
@@ -2053,8 +2053,8 @@ fn mixed_audio_queue_returns_exact_ingress_results_without_audio_service_allocat
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let (second_id, second) = control
@@ -2062,8 +2062,8 @@ fn mixed_audio_queue_returns_exact_ingress_results_without_audio_service_allocat
             MixedIngressOriginId(2),
             super::TEST_SCOPE,
             SampleTime::new(150),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let (
@@ -2165,7 +2165,7 @@ fn mixed_ingress_result_reservation_returns_full_request_until_collected() {
         .unwrap();
     let origin = MixedIngressOriginId(1);
     let at = SampleTime::new(140);
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let capacity = control.ingress_capacity.as_usize();
     assert!(capacity >= 2 && capacity % 2 == 0);
     // Each onset takes its own place and reserves one for its release.
@@ -2173,7 +2173,7 @@ fn mixed_ingress_result_reservation_returns_full_request_until_collected() {
     let mut open = Vec::new();
     for _ in 0..capacity / 2 {
         let (id, request) = control
-            .submit_onset(origin, super::TEST_SCOPE, at, key, NoteVelocity::FULL)
+            .submit_onset(origin, super::TEST_SCOPE, at, key, Velocity::FULL)
             .unwrap();
         let MixedIngressRequest::Onset { occurrence, .. } = request else {
             panic!("onset request");
@@ -2182,7 +2182,7 @@ fn mixed_ingress_result_reservation_returns_full_request_until_collected() {
         open.push(occurrence);
     }
     assert_eq!(
-        control.submit_onset(origin, super::TEST_SCOPE, at, key, NoteVelocity::FULL),
+        control.submit_onset(origin, super::TEST_SCOPE, at, key, Velocity::FULL),
         Err(MixedOnsetSubmitError::Full)
     );
     let forged = MixedIngressRequest::Onset {
@@ -2191,7 +2191,7 @@ fn mixed_ingress_result_reservation_returns_full_request_until_collected() {
         scope: super::TEST_SCOPE,
         at,
         key,
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
     };
     assert_eq!(
         control.submit_ingress(forged),
@@ -2199,13 +2199,13 @@ fn mixed_ingress_result_reservation_returns_full_request_until_collected() {
     );
     audio.service_test_ingress_queue();
     assert_eq!(
-        control.submit_onset(origin, super::TEST_SCOPE, at, key, NoteVelocity::FULL),
+        control.submit_onset(origin, super::TEST_SCOPE, at, key, Velocity::FULL),
         Err(MixedOnsetSubmitError::Full)
     );
     // A full ring still carries every open handle's release.
     submitted.push(control.submit_release(origin, open[0], at).unwrap());
     assert_eq!(
-        control.submit_onset(origin, super::TEST_SCOPE, at, key, NoteVelocity::FULL),
+        control.submit_onset(origin, super::TEST_SCOPE, at, key, Velocity::FULL),
         Err(MixedOnsetSubmitError::Full)
     );
     // Each result returns the full request its command carried.
@@ -2215,7 +2215,7 @@ fn mixed_ingress_result_reservation_returns_full_request_until_collected() {
     }
     submitted.push(
         control
-            .submit_onset(origin, super::TEST_SCOPE, at, key, NoteVelocity::FULL)
+            .submit_onset(origin, super::TEST_SCOPE, at, key, Velocity::FULL)
             .unwrap(),
     );
     audio.service_test_ingress_queue();
@@ -2241,8 +2241,8 @@ fn mixed_ingress_command_id_exhaustion_halts_without_spending_places() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
     };
     let (_, open) = submit(&mut control).unwrap();
@@ -2367,8 +2367,8 @@ fn typed_identity_exhaustion_precedes_other_submit_refusals() {
             origin,
             super::TEST_SCOPE,
             at,
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::IdentityExhausted)
     );
@@ -2390,8 +2390,8 @@ fn typed_identity_exhaustion_precedes_other_submit_refusals() {
             origin,
             super::TEST_SCOPE,
             at,
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::IdentityExhausted)
     );
@@ -2415,8 +2415,8 @@ fn typed_identity_exhaustion_precedes_other_submit_refusals() {
             origin,
             super::TEST_SCOPE,
             at,
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -2458,8 +2458,8 @@ fn retired_key_up_reports_not_open_before_exhausted_command_id() {
             origin,
             super::TEST_SCOPE,
             at,
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -2528,8 +2528,8 @@ fn out_of_order_mixed_command_silences_the_complete_callback() {
             MixedIngressOriginId(2),
             super::TEST_SCOPE,
             SampleTime::new(141),
-            KeyIdentity::new(61).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(61).unwrap(),
+            Velocity::FULL,
         ),
         Err(MixedOnsetSubmitError::Halted)
     );
@@ -2575,8 +2575,8 @@ fn foreign_mixed_command_with_the_expected_id_faults_before_audio_mutation() {
                 MixedIngressOriginId(1),
                 super::TEST_SCOPE,
                 SampleTime::new(140),
-                KeyIdentity::new(60).unwrap(),
-                NoteVelocity::FULL,
+                MidiNote::new(60).unwrap(),
+                Velocity::FULL,
             )
             .unwrap()
     };
@@ -2635,8 +2635,8 @@ fn foreign_mixed_result_with_the_expected_id_faults_without_settlement() {
                 MixedIngressOriginId(1),
                 super::TEST_SCOPE,
                 SampleTime::new(140),
-                KeyIdentity::new(60).unwrap(),
-                NoteVelocity::FULL,
+                MidiNote::new(60).unwrap(),
+                Velocity::FULL,
             )
             .unwrap()
     };
@@ -2706,8 +2706,8 @@ fn duplicate_mixed_command_cannot_release_a_live_occurrence() {
             origin,
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -2791,8 +2791,8 @@ fn terminal_command_order_fault_reports_unanswered_packets_and_reservations() {
             origin,
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let invalid = super::MixedIngressCommand {
@@ -2859,8 +2859,8 @@ fn terminal_render_fault_collects_an_unanswered_mixed_result() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let mut first = [0.0_f32; 128];
@@ -2908,8 +2908,8 @@ fn mismatched_mixed_result_halts_audio_without_settling_its_command() {
             origin,
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -2984,8 +2984,8 @@ fn reordered_mixed_result_retains_both_unsettled_commands() {
             origin,
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -3054,8 +3054,8 @@ fn release_result_naming_another_occurrence_cannot_reopen_its_handle() {
             origin,
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -3124,8 +3124,8 @@ fn a_typed_onset_handle_refusal_cannot_hide_a_pending_sound_member() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -3177,8 +3177,8 @@ fn an_earlier_forged_onset_cannot_settle_a_later_typed_onsets_handle() {
         occurrence,
         scope: super::TEST_SCOPE,
         at: SampleTime::new(140),
-        key: KeyIdentity::new(60).unwrap(),
-        velocity: NoteVelocity::FULL,
+        key: MidiNote::new(60).unwrap(),
+        velocity: Velocity::FULL,
     };
     let forged_id = control.submit_ingress(forged_request).unwrap();
     let (typed_id, typed_request) = control
@@ -3186,8 +3186,8 @@ fn an_earlier_forged_onset_cannot_settle_a_later_typed_onsets_handle() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(141),
-            KeyIdentity::new(61).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(61).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     assert_eq!(
@@ -3197,8 +3197,8 @@ fn an_earlier_forged_onset_cannot_settle_a_later_typed_onsets_handle() {
             occurrence,
             scope: super::TEST_SCOPE,
             at: SampleTime::new(141),
-            key: KeyIdentity::new(61).unwrap(),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(61).unwrap(),
+            velocity: Velocity::FULL,
         }
     );
     audio.service_test_ingress_queue();
@@ -3236,8 +3236,8 @@ fn a_typed_release_handle_refusal_or_wrong_cause_cannot_reopen_its_cell() {
                 MixedIngressOriginId(1),
                 super::TEST_SCOPE,
                 SampleTime::new(140),
-                KeyIdentity::new(60).unwrap(),
-                NoteVelocity::FULL,
+                MidiNote::new(60).unwrap(),
+                Velocity::FULL,
             )
             .unwrap();
         let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -3307,8 +3307,8 @@ fn wrong_kind_and_duplicate_results_fault_before_ledger_mutation() {
                 MixedIngressOriginId(1),
                 super::TEST_SCOPE,
                 SampleTime::new(140),
-                KeyIdentity::new(60).unwrap(),
-                NoteVelocity::FULL,
+                MidiNote::new(60).unwrap(),
+                Velocity::FULL,
             )
             .unwrap();
         let MixedIngressRequest::Onset { occurrence, .. } = request else {
@@ -3396,8 +3396,8 @@ fn a_lost_reserved_command_place_terminally_retains_release_custody() {
             origin,
             super::TEST_SCOPE,
             at,
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -3457,8 +3457,8 @@ fn a_lost_reserved_command_place_terminally_retains_release_custody() {
             origin,
             super::TEST_SCOPE,
             at,
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let MixedIngressRequest::Onset { occurrence, .. } = onset else {
@@ -3637,8 +3637,8 @@ fn mixed_ingress_result_channel_returns_non_monotone_refusal_with_original() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(150),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let (earlier_id, earlier) = control
@@ -3646,8 +3646,8 @@ fn mixed_ingress_result_channel_returns_non_monotone_refusal_with_original() {
             MixedIngressOriginId(2),
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -3677,8 +3677,8 @@ fn mixed_collection_retains_unresolved_ingress_command_and_result_owners() {
             MixedIngressOriginId(1),
             super::TEST_SCOPE,
             SampleTime::new(140),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     let refusal = control.collect(audio).unwrap_err();
@@ -4523,8 +4523,8 @@ fn mixed_refusal_after_source_release_reaps_settled_entry() {
             MixedIngressOriginId(999),
             super::TEST_SCOPE,
             SampleTime::new(150),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -4593,8 +4593,8 @@ fn mixed_onset_refusal_after_halt_retains_ingress_credit() {
             MixedIngressOriginId(999),
             super::TEST_SCOPE,
             SampleTime::new(150),
-            KeyIdentity::new(60).unwrap(),
-            NoteVelocity::FULL,
+            MidiNote::new(60).unwrap(),
+            Velocity::FULL,
         )
         .unwrap();
     audio.service_test_ingress_queue();
@@ -5635,7 +5635,7 @@ fn retry_retains_shared_charge_until_exact_retry_or_retirement() {
     };
     assert_eq!(retired.id, OccurrenceId(queued.0 + 1));
     assert_eq!(retired.key.source, ModelSource::First);
-    assert_eq!(retired.key.note, KeyIdentity::new(66).expect("test key"));
+    assert_eq!(retired.key.note, MidiNote::new(66).expect("test key"));
     assert_eq!(retired.input, input(0x90, 66, 100));
     assert_eq!(
         retired.returned,

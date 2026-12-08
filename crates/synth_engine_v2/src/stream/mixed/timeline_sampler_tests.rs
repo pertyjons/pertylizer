@@ -47,8 +47,8 @@ fn prepared_with_companion(
                 fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::ZERO,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: mode,
                 direction: PlayDirection::Reverse,
             },
@@ -73,7 +73,7 @@ fn prepared_with_companion(
             ProjectSeed, ScriptBinding, ScriptChannel, ScriptIdentity, ScriptSource, ScriptStateId,
         };
         let bindings = [(SOURCE, 1), (ENVELOPE, 2)].map(|(node, instance)| ScriptBinding {
-            input: synth_script::compile::SourceInput::Module {
+            input: synth_script_v2::compile::SourceInput::Module {
                 module: "sampler".to_owned(),
                 instance,
                 member: "out".to_owned(),
@@ -101,8 +101,8 @@ fn prepared_with_companion(
                     fine_tune: crate::quantities::Cents::ZERO,
                     map: SampleMapRef::new(0),
                     level: Amplitude::UNITY,
-                    velocity_sensitivity: NormalizedLevel::ZERO,
-                    start_offset: NormalizedLevel::ZERO,
+                    velocity_sensitivity: NormalizedValue::ZERO,
+                    start_offset: NormalizedValue::ZERO,
                     play_mode: PlayMode::OneShot,
                     direction: PlayDirection::Forward,
                 },
@@ -140,7 +140,7 @@ fn prepared_with_companion(
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(key_raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 }
             } else {
                 CompiledPayload::NoteOff {
@@ -171,7 +171,7 @@ fn direct_sampler_stop_cuts_crossing_notes_and_start_resumes_only_future_edges()
                 let mut driver = Driver::new(prepared(compiled_first, mode), pattern);
                 let live = driver
                     .audio
-                    .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+                    .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
                     .unwrap();
                 driver
                     .audio
@@ -204,7 +204,7 @@ fn direct_sampler_seek_while_stopped_keeps_live_playback_and_no_old_compiled_zon
             let mut driver = Driver::new(prepared(compiled_first, PlayMode::OneShot), pattern);
             let live = driver
                 .audio
-                .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+                .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
                 .unwrap();
             driver
                 .audio
@@ -233,7 +233,7 @@ fn compiled_stop_cuts_an_ordinary_singleton_oneshot_companion_in_the_direct_isla
             );
             let live = driver
                 .audio
-                .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+                .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
                 .unwrap();
             driver
                 .audio

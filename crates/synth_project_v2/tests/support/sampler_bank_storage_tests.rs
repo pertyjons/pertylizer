@@ -19,7 +19,7 @@ pub(super) fn fixture(channels: u32) -> (ProjectSnapshot, SamplerDefinition, Sam
         .insert(
             CanonicalAsset::from_pcm(
                 PcmShape::new(
-                    SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
+                    SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY)
                         .unwrap(),
                     SourceChannelCount::try_from(channels).unwrap(),
                     SourceFrameCount::try_from(8).unwrap(),
@@ -87,7 +87,7 @@ fn two_new_asset_map() -> (ProjectSnapshot, SamplerDefinition, SamplerDefinition
         .insert(
             CanonicalAsset::from_pcm(
                 PcmShape::new(
-                    SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
+                    SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY)
                         .unwrap(),
                     SourceChannelCount::try_from(1).unwrap(),
                     SourceFrameCount::try_from(8).unwrap(),

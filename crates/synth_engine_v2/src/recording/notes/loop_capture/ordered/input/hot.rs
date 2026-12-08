@@ -4,20 +4,20 @@ use super::{
     InputObservation, InputOutcome, InputReceipt, InputTick, RawHeldOnset, SimulatedNoteInput,
     SourceFaultStage,
 };
+use crate::quantities::MidiChannel;
 use crate::{
     host::{ConnectionGeneration, ConnectionState},
-    quantities::KeyIdentity,
+    quantities::MidiNote,
     recording::notes::{Midi1Event, Midi1Input},
     time::SampleTime,
 };
-use synth_core::MidiChannel;
 
 #[derive(Clone, Copy)]
 enum ProtectedClass {
     Onset {
         hold_index: usize,
         channel: MidiChannel,
-        key: KeyIdentity,
+        key: MidiNote,
     },
     MatchedRelease {
         hold_index: usize,

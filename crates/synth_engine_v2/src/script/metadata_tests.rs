@@ -146,7 +146,7 @@ fn actual_compiled_binding_validation_reads_port_metadata_without_allocation() {
             }
         };
         let binding = ScriptBinding {
-            input: synth_script::compile::SourceInput::Module {
+            input: synth_script_v2::compile::SourceInput::Module {
                 module: "input".to_owned(),
                 instance: 1,
                 member: "out".to_owned(),

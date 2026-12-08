@@ -6,7 +6,7 @@ pub(super) fn project_intervals<T>(
     inputs: Vec<IntervalProjectionInput<T>>,
     limits: ProjectionLimits,
 ) -> Result<PreparedIntervalProjection<T>, IntervalProjectionError> {
-    synth_script::validate_portable_note_environment()?;
+    synth_script_v2::validate_portable_note_environment()?;
     if inputs.len() > limits.inputs.get() {
         return Err(IntervalProjectionError::Inputs {
             required: ProjectionInputCount::new(inputs.len()),

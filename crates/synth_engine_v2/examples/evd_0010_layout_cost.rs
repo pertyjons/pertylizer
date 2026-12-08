@@ -100,8 +100,8 @@ use synth_engine_v2::node::kernels::{
 use synth_engine_v2::plan::{CompiledPlan, NodeStep, PlanOp};
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, NormalizedLevel, ParameterValue,
-    Resonance, SampleRate, Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Hertz, NormalizedValue, ParameterValue, Resonance,
+    SampleRate, Seconds,
 };
 use synth_engine_v2::render::{
     AudioBlockMut, EventEnvelope, EventPayload, Renderer, TimedEvent, TimedEvents,
@@ -168,16 +168,16 @@ fn voice_path(cutoff: f32, attack: f32, decay: f32, sustain: f32, release: f32) 
             IrNodeKind::Envelope {
                 attack: Seconds::new(attack).expect("not negative"),
                 decay: Seconds::new(decay).expect("not negative"),
-                sustain: NormalizedLevel::new(sustain).expect("within range"),
+                sustain: NormalizedValue::new(sustain).expect("within range"),
                 release: Seconds::new(release).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.8).expect("finite"),
             },
             ExecutionScope::Voice,

@@ -84,7 +84,7 @@ fn notes(
             CompiledPayload::NoteOn {
                 slot,
                 key: key(key_raw),
-                velocity: NoteVelocity::new(velocity).unwrap(),
+                velocity: Velocity::new(velocity).unwrap(),
             },
         ),
         PlanEvent::new(
@@ -108,11 +108,7 @@ fn selected_zone(sample: SampleRef, end: u32) -> SampleZone {
     SampleZone::new(sample, key(60), region(0, end))
         .selected_by_keys(KeyRange::new(key(60), key(61)).unwrap())
         .selected_by_velocities(
-            VelocityRange::new(
-                NoteVelocity::new(0.25).unwrap(),
-                NoteVelocity::new(0.75).unwrap(),
-            )
-            .unwrap(),
+            VelocityRange::new(Velocity::new(0.25).unwrap(), Velocity::new(0.75).unwrap()).unwrap(),
         )
 }
 fn admitted(ir: &GraphIr, host: HostProfile) -> CompiledPlan {
@@ -128,7 +124,7 @@ fn first_match_direct_address_has_one_selected_trigger_and_a_miss_cannot_revive_
         vec![sample(vec![0.25; 256]), sample(vec![-0.5; 256])],
         SampleMap::first_match(vec![first, second]),
         Authored {
-            velocity_sensitivity: NormalizedLevel::ZERO,
+            velocity_sensitivity: NormalizedValue::ZERO,
             ..PLAIN
         },
     );
@@ -178,7 +174,7 @@ fn singleton_direct_address_never_bypasses_key_or_velocity_selection() {
         SampleMap::new(vec![selected_zone(SampleRef::new(0), 8)]),
         Authored {
             play_mode: PlayMode::OneShot,
-            velocity_sensitivity: NormalizedLevel::ZERO,
+            velocity_sensitivity: NormalizedValue::ZERO,
             ..PLAIN
         },
     );
@@ -228,9 +224,9 @@ fn reverse_and_both_offset_one_boundaries_obey_the_crop_before_the_first_read() 
             )]),
             Authored {
                 direction,
-                start_offset: NormalizedLevel::new(offset).unwrap(),
+                start_offset: NormalizedValue::new(offset).unwrap(),
                 pitch_tracking: crate::sample::PitchTracking::Fixed,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
         );
@@ -256,7 +252,7 @@ fn reverse_loop_uses_the_full_half_open_period_and_bounds_large_overshoot() {
                 play_mode: PlayMode::Loop,
                 fine_tune: crate::quantities::Cents::new(cents).unwrap(),
                 pitch_tracking: crate::sample::PitchTracking::Fixed,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
         );
@@ -289,9 +285,9 @@ fn loop_offset_one_is_normalized_before_either_orientation_reads_a_crop_sentinel
             Authored {
                 direction,
                 play_mode: PlayMode::Loop,
-                start_offset: NormalizedLevel::FULL,
+                start_offset: NormalizedValue::FULL,
                 pitch_tracking: crate::sample::PitchTracking::Fixed,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
         );
@@ -316,7 +312,7 @@ fn signed_pitch_writes_are_bounded_at_both_crop_edges_in_either_orientation() {
             )]),
             Authored {
                 direction,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
         );
@@ -353,7 +349,7 @@ fn zero_pitch_pauses_the_reverse_pre_loop_tail_without_a_forward_wrap() {
         Authored {
             direction: PlayDirection::Reverse,
             play_mode: PlayMode::Loop,
-            velocity_sensitivity: NormalizedLevel::ZERO,
+            velocity_sensitivity: NormalizedValue::ZERO,
             ..PLAIN
         },
     );
@@ -388,9 +384,9 @@ fn zero_pitch_holds_far_side_loop_starts_in_both_directions() {
             ]),
             Authored {
                 direction,
-                start_offset: NormalizedLevel::new(offset).unwrap(),
+                start_offset: NormalizedValue::new(offset).unwrap(),
                 play_mode: PlayMode::Loop,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
         );
@@ -438,7 +434,7 @@ fn direct_selected_sampler_survives_live_handoff_and_owns_retired_pcm_until_cold
             )]),
             Authored {
                 direction: PlayDirection::Reverse,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
                 ..PLAIN
             },
             NoteProducerDeclaration {

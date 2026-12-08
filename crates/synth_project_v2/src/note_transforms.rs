@@ -33,7 +33,7 @@ pub use pipeline_storage::{
     PlacementSourceStorageBytes, PlacementSourceStorageError, PlacementSourceStorageQuote,
 };
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use thiserror::Error;
 
 use crate::{
@@ -334,7 +334,8 @@ impl PreparedScriptedNoteTransforms {
     }
 }
 
-pub(crate) struct CheckedImportedNoteSources {
+#[must_use]
+pub struct CheckedImportedNoteSources {
     pub diagnostics: Vec<NoteScriptDiagnostic>,
     pub inactive_scripts: Vec<crate::note_script::InactiveNoteScript>,
 }
@@ -670,7 +671,7 @@ impl ProjectDocument {
         })
     }
 
-    pub(crate) fn check_imported_note_graph_sources<I: Iterator<Item = GraphId>>(
+    pub fn check_imported_note_graph_sources<I: Iterator<Item = GraphId>>(
         &self,
         graphs: impl Fn() -> I,
         graph_limits: NoteGridAnalysisLimits,
@@ -1621,7 +1622,7 @@ impl ProjectDocument {
                         strum,
                         direction,
                     } => {
-                        let mut tones = [(0_usize, MidiNote::new(0)); 8];
+                        let mut tones = [(0_usize, MidiNote::MIN); 8];
                         let active = selection.active_intervals(intervals);
                         for (ordinal, interval) in active.iter().enumerate() {
                             let midi =
@@ -1835,7 +1836,7 @@ impl ProjectDocument {
 
 fn checked_pitch(midi: i16) -> Option<MidiNote> {
     let midi = u8::try_from(midi).ok()?;
-    (midi <= 127).then(|| MidiNote::new(midi))
+    MidiNote::new(midi).ok()
 }
 
 fn quantize(pitch: MidiNote, root: PitchClass, mask: ScaleMask) -> Option<MidiNote> {

@@ -7,7 +7,7 @@ mod snapshot_backing;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer, Serialize, de};
-use synth_core::MidiCcNumber;
+use synth_core_v2::MidiCcNumber;
 use thiserror::Error;
 
 mod midi;
@@ -138,6 +138,7 @@ pub enum ModGridConfig {
     },
     MidiCc {
         version: ModMidiCcVersion,
+        #[serde(with = "crate::units_serde::midi_cc")]
         cc: MidiCcNumber,
         channel: ModMidiChannelSelection,
     },
@@ -221,7 +222,7 @@ pub struct ModGridCandidate {
 #[must_use]
 pub struct ModGridDefinition(ModGridCandidate);
 impl ModGridDefinition {
-    pub(crate) fn module_definitions(&self) -> impl Iterator<Item = (NodeId, &NodeDefinition)> {
+    pub fn module_definitions(&self) -> impl Iterator<Item = (NodeId, &NodeDefinition)> {
         self.0.nodes.iter().filter_map(|node| match &node.config {
             ModGridConfig::Module { definition, .. } => Some((node.id, definition.as_ref())),
             _ => None,

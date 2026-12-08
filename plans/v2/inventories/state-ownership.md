@@ -810,9 +810,9 @@ are not automatically missing retained native fields or a phase-exit blocker.
 ### Pooled Mod Grid descriptor conversion
 
 The source-version-qualified producer is
-[prepare_project_mod_grids](../../../crates/synth_project_v2/src/conversion/project/mod_grids.rs),
+[prepare_project_mod_grids](../../../crates/synth_v1_import/src/conversion/project/mod_grids.rs),
 with bounded ModModule parameter interpretation in
-[parameter_object.rs](../../../crates/synth_project_v2/src/conversion/parameter_object.rs).
+[parameter_object.rs](../../../crates/synth_v1_import/src/conversion/parameter_object.rs).
 The component-address register's three dynamic Module fields have these native
 routes or explicit ADR-0102 dispositions; their static gap entries are not a
 claim of missing retained native data:

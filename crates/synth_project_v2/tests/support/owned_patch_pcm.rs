@@ -207,4 +207,4 @@ impl NativeSession {
 mod tests;
 
 #[path = "owned_patch_runtime.rs"]
-mod runtime;
+pub(crate) mod runtime;

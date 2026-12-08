@@ -10,7 +10,7 @@
 
 use super::history_tests::{bound_with_events, key, mixed_profile};
 use super::*;
-use crate::quantities::{ChannelLayout, NoteVelocity};
+use crate::quantities::{ChannelLayout, Velocity};
 use crate::render::AudioBlockMut;
 #[cfg(feature = "simulated-ingress")]
 use crate::render::{NoteEdge, Renderer, TimedEvents};
@@ -46,7 +46,7 @@ fn bound(compiled_first: bool) -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )
         };
@@ -328,7 +328,7 @@ fn live_on(
         NoteEdge::On {
             slot,
             key: key(raw),
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
     )
 }
@@ -401,10 +401,10 @@ struct Live {
 impl Live {
     fn before(audio: &mut MixedOneShotAudio) -> Self {
         let held = audio
-            .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("held onset");
         let on_stop = audio
-            .offer_test_note_on(STOP, key(49), NoteVelocity::FULL)
+            .offer_test_note_on(STOP, key(49), Velocity::FULL)
             .expect("onset on the Stop boundary");
         audio
             .offer_live_note_off(SEEK_WHILE_STOPPED, on_stop)
@@ -419,7 +419,7 @@ impl Live {
     /// Key 50 needs key 49's place, so it is offered once 49's release has applied.
     fn after(&mut self, audio: &mut MixedOneShotAudio) {
         let after = audio
-            .offer_test_note_on(SampleTime::new(448), key(50), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::new(448), key(50), Velocity::FULL)
             .expect("onset on the stopped-seek Start boundary");
         audio
             .offer_live_note_off(SampleTime::new(512), after)
@@ -666,7 +666,7 @@ fn stop_only(compiled_first: bool, pattern: &'static [usize]) -> (Session, NoteI
     let (mut session, _) = Session::new(compiled_first, pattern);
     let live = session
         .audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test live onset");
     assert_eq!(session.stop(STOP), Ok(MixedStopAccepted::Scheduled));
     (session.finish(), live)
@@ -696,7 +696,7 @@ fn cancel_run(compiled_first: bool, script: CancelScript, pattern: &'static [usi
     let (mut session, _) = Session::new(compiled_first, pattern);
     let live = session
         .audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test live onset");
     let mut returned = None;
     match script {
@@ -844,7 +844,7 @@ fn a_seek_before_a_pending_stop_adopts_first_and_the_stop_ends_its_program() {
             let (mut session, _) = Session::new(compiled_first, pattern);
             let live = session
                 .audio
-                .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+                .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
                 .expect("test live onset");
             session
                 .offer(seek, MixedOfferKind::Seek)
@@ -1056,7 +1056,7 @@ fn before_stop_with_pending_seek(compiled_first: bool) -> (Session, NoteIdentity
     let (mut session, _) = Session::new(compiled_first, PARTITIONS[1]);
     let live = session
         .audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test live onset");
     session
         .offer(SampleTime::new(256), MixedOfferKind::Seek)

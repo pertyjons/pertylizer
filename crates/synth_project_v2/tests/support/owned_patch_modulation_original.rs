@@ -69,22 +69,18 @@ pub(in super::super) fn routes_original(
             let key = native_key_original(matrix.id, &destination.parameter)
                 .map_err(|_| unsupported(matrix.id, "modulation parameter selector"))?;
             let (parameter, scale) = match (&target.definition, key.as_str()) {
-                (NodeDefinition::Filter(_), "cutoff") => (
-                    parameters::FILTER_CUTOFF,
-                    synth_modules::filter::CUTOFF_MOD_SEMITONES,
-                ),
-                (NodeDefinition::Oscillator(_), "pitch") => (
-                    parameters::SINE_FREQUENCY,
-                    synth_modules::oscillator::PITCH_MOD_SEMITONES,
-                ),
-                (NodeDefinition::Oscillator(_), "detune") => (
-                    parameters::SINE_FREQUENCY,
-                    synth_modules::oscillator::DETUNE_MOD_SEMITONES,
-                ),
-                (NodeDefinition::Oscillator(_), "frequency") => (
-                    parameters::SINE_FREQUENCY,
-                    synth_modules::oscillator::FREQUENCY_MOD_SEMITONES,
-                ),
+                (NodeDefinition::Filter(_), "cutoff") => {
+                    (parameters::FILTER_CUTOFF, CUTOFF_MOD_SEMITONES)
+                }
+                (NodeDefinition::Oscillator(_), "pitch") => {
+                    (parameters::SINE_FREQUENCY, PITCH_MOD_SEMITONES)
+                }
+                (NodeDefinition::Oscillator(_), "detune") => {
+                    (parameters::SINE_FREQUENCY, DETUNE_MOD_SEMITONES)
+                }
+                (NodeDefinition::Oscillator(_), "frequency") => {
+                    (parameters::SINE_FREQUENCY, FREQUENCY_MOD_SEMITONES)
+                }
                 _ => return Err(unsupported(matrix.id, "modulation target law")),
             };
             routes.push(Route {

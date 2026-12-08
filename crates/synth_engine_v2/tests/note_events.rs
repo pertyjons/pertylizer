@@ -24,8 +24,8 @@ use synth_engine_v2::ir::{
 use synth_engine_v2::offline::{OfflineEvent, render_offline, render_offline_reporting};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, NormalizedLevel, ParameterValue,
-    Resonance, Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Hertz, NormalizedValue, ParameterValue, Resonance,
+    Seconds,
 };
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime};
@@ -57,9 +57,9 @@ fn gated_constant() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -96,7 +96,7 @@ fn voice() -> GraphIr {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.8).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -114,9 +114,9 @@ fn voice() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.002).expect("not negative"),
                 decay: Seconds::new(0.010).expect("not negative"),
-                sustain: NormalizedLevel::new(0.6).expect("within range"),
+                sustain: NormalizedValue::new(0.6).expect("within range"),
                 release: Seconds::new(0.020).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -281,9 +281,9 @@ fn an_edge_mid_ramp_starts_from_the_level_that_frame_would_have_had() {
             IrNodeKind::Envelope {
                 attack: Seconds::new(ATTACK as f32 / 48_000.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(ATTACK as f32 / 48_000.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )

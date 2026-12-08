@@ -1,10 +1,8 @@
 //! Per-subvoice filter banks and FOF grain rings run in pre-admitted history.
+use super::types::formant::{FORMANT_BW, FORMANT_FREQ, FORMANT_GAIN};
 use super::{FofSettings, VoiceSynthSettings};
 
-use synth_core::{
-    Hertz, NormalizedValue, SampleRate,
-    formant::{FORMANT_BW, FORMANT_FREQ, FORMANT_GAIN},
-};
+use crate::quantities::{Hertz, NormalizedValue, SampleRate};
 
 const BANDS: usize = 4;
 const GRAINS: usize = 96;

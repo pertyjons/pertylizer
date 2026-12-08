@@ -23,7 +23,7 @@ use synth_project_v2::{
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
-pub(super) struct NativeTakeId(u64);
+pub(crate) struct NativeTakeId(u64);
 #[derive(Clone, Copy)]
 #[must_use]
 pub(super) struct NativeTakeSequence(u64);
@@ -36,7 +36,7 @@ impl NativeTakeSequence {
             .ok_or(BackendError::State("native take identity exhausted"))
     }
 }
-pub(super) struct NativePcmInput {
+pub(crate) struct NativePcmInput {
     pub(super) samples: Vec<f32>,
     pub(super) rate: SourceSampleRate,
     pub(super) layout: synth_engine_v2::quantities::ChannelLayout,
@@ -44,16 +44,16 @@ pub(super) struct NativePcmInput {
     pub(super) trim_start: FrameCount,
     pub(super) trim_end: FrameCount,
 }
-pub(super) enum NativeArmInput {
+pub(crate) enum NativeArmInput {
     Pcm(NativePcmInput),
     /// A denial-only request while the real note-source path is still pending.
     NotesUnavailable,
 }
-pub(super) enum NativeCaptureInput {
+pub(crate) enum NativeCaptureInput {
     Stop,
 }
 
-pub(super) struct NativePcmArm {
+pub(crate) struct NativePcmArm {
     input: NativePcmInput,
     request: PcmCaptureRequest,
     interval: ProjectionInterval,
@@ -82,7 +82,7 @@ pub(super) struct NativePcmSlot {
     selection: SourceInterval,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct NativePcmQuality {
+pub(crate) struct NativePcmQuality {
     status: PcmCaptureStatus,
     pub(super) generation: ConnectionGeneration,
     pub(super) frames: FrameCount,
@@ -92,11 +92,11 @@ pub(super) struct NativePcmQuality {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 struct NativeDescriptorCount(usize);
-pub(super) struct NativeSourceReservation<'a> {
+pub(crate) struct NativeSourceReservation<'a> {
     _backend: &'a mut NativeBackend,
 }
 
-pub(super) struct NativePcmEvidence {
+pub(crate) struct NativePcmEvidence {
     source: ProjectSnapshot,
     confirmation: ConfirmationView,
     pcm: CanonicalAssetLease,

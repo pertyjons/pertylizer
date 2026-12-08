@@ -221,7 +221,7 @@ impl CaptureBackend for Backend {
                     ),
                     start: crate::automation::SongTick::new(120),
                     end: crate::automation::SongTick::new(240),
-                    pitch: synth_core::MidiNote::from(64),
+                    pitch: synth_core_v2::MidiNote::new(64).unwrap(),
                     velocity: crate::notes::NoteVelocity::new(crate::sampling::UnitValue::MAX),
                     onset_error: NativeFrameError::new(0),
                     release_error: NativeFrameError::new(0),
@@ -421,7 +421,7 @@ fn successor_admission_counts_arm_old_and_new_metadata_before_replacing_custody(
                 AtomicEdit::single(ProjectOperation::SetNotePitch {
                     pattern: pattern.id,
                     note: pattern.notes[0].id,
-                    pitch: synth_core::MidiNote::from(62),
+                    pitch: synth_core_v2::MidiNote::new(62).unwrap(),
                 }),
             )
             .unwrap();
@@ -533,7 +533,7 @@ fn old_draft_addition_overflow_preserves_the_acknowledged_successor_source() {
                 AtomicEdit::single(ProjectOperation::SetNotePitch {
                     pattern: pattern.id,
                     note: pattern.notes[0].id,
-                    pitch: synth_core::MidiNote::from(62),
+                    pitch: synth_core_v2::MidiNote::new(62).unwrap(),
                 })
             )
             .unwrap()

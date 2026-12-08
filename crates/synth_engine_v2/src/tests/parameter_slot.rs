@@ -18,8 +18,8 @@ use crate::plan::{CompiledPlan, ParameterSlot};
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, ParameterValue, SampleRate, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    ParameterValue, SampleRate, Seconds, Velocity,
 };
 use crate::render::slot::SlotState;
 use crate::render::{AudioBlockMut, PreparedRenderer};
@@ -152,7 +152,7 @@ fn an_override_replaces_the_base_and_leaves_the_modulation_in_force() {
     // held at one, however the law left it.
     let mut level = SlotState::prepared(
         ModulationLaw::NormalizedAdditive,
-        ParameterUnit::NormalizedLevel,
+        ParameterUnit::NormalizedValue,
         crate::node::Smoothing::None,
         value(0.5),
     );
@@ -489,8 +489,8 @@ fn a_sample_positioned_write_and_a_notes_pitch_both_reach_the_kernel_composed() 
             PlanPosition::new(Q + 5),
             CompiledPayload::NoteOn {
                 slot: note,
-                key: KeyIdentity::new(69).expect("A4"),
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::new(69).expect("A4"),
+                velocity: Velocity::FULL,
             },
         )],
         OSCILLATOR,
@@ -498,7 +498,7 @@ fn a_sample_positioned_write_and_a_notes_pitch_both_reach_the_kernel_composed() 
     );
     assert_eq!(
         played,
-        ParameterValue::from_frequency(Frequency::new(880.0).expect("finite")),
+        ParameterValue::from_frequency(Hertz::new(880.0).expect("finite")),
         "A4 under +12 st"
     );
 }
@@ -556,15 +556,15 @@ fn an_activations_catch_up_is_an_override_write_and_keeps_the_modulation_in_forc
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot: note,
-                key: KeyIdentity::new(69).expect("A4"),
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::new(69).expect("A4"),
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
             PlanPosition::new(2 * Q),
             CompiledPayload::NoteOff {
                 slot: note,
-                key: KeyIdentity::new(69).expect("A4"),
+                key: MidiNote::new(69).expect("A4"),
             },
         ),
     ];
@@ -591,7 +591,7 @@ fn an_activations_catch_up_is_an_override_write_and_keeps_the_modulation_in_forc
         .expect("the oscillator carries a frequency");
     assert_eq!(
         restored,
-        ParameterValue::from_frequency(Frequency::new(880.0).expect("finite")),
+        ParameterValue::from_frequency(Hertz::new(880.0).expect("finite")),
         "the catch-up restored A4 under +12 st"
     );
 }
@@ -701,7 +701,7 @@ fn sine_alone(amplitude: f32) -> GraphIr {
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(amplitude).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -722,7 +722,7 @@ fn voice() -> GraphIr {
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Voice,
@@ -732,9 +732,9 @@ fn voice() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )

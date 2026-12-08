@@ -96,13 +96,43 @@ pub struct NoteArmInput {
     pub tempo: TempoMap,
 }
 
+/// Runtime-only instrument identifier associated with a raw software capture session.
+///
+/// Separate from persistent project identities and V1's `synth_core::InstrumentId`
+/// (ADR-0104): raw software performance capture carries an opaque session-scoped
+/// instrument key without inferring a canonical project revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub struct SessionInstrumentId(u64);
+
+impl SessionInstrumentId {
+    /// The first session instrument identifier (`0`).
+    pub const FIRST: Self = Self(0);
+
+    /// Construct a session instrument identifier.
+    pub const fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    /// Return the raw identifier value.
+    pub const fn as_u64(self) -> u64 {
+        self.0
+    }
+}
+
+impl std::fmt::Display for SessionInstrumentId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SessionInstrument({})", self.0)
+    }
+}
+
 /// Immutable capture context. Preparing the endpoints is not a projection certificate.
 #[must_use]
 pub struct NoteArmContext {
     target: Option<FixtureTargetId>,
     expected_revision: Option<FixtureRevision>,
     interval: Option<MusicalInterval>,
-    session_instrument: Option<synth_core::InstrumentId>,
+    session_instrument: Option<SessionInstrumentId>,
     sample_rate: SampleRate,
     mode: CaptureMode,
     quantization: CaptureQuantization,
@@ -170,13 +200,13 @@ impl NoteArmContext {
     pub const fn sample_rate(&self) -> SampleRate {
         self.sample_rate
     }
-    pub const fn session_instrument(&self) -> Option<synth_core::InstrumentId> {
+    pub const fn session_instrument(&self) -> Option<SessionInstrumentId> {
         self.session_instrument
     }
     /// Raw software performance window. Paused/looping input has no invented song mapping.
     #[cfg(feature = "mixed-transfer-rehearsal")]
     pub fn software_performance(
-        instrument: synth_core::InstrumentId,
+        instrument: SessionInstrumentId,
         window: CaptureWindow,
         sample_rate: SampleRate,
     ) -> Result<Self, NoteCaptureError> {
@@ -277,8 +307,8 @@ struct SourceState {
 #[must_use]
 pub struct HeldInput {
     pub occurrence: PerformedOccurrenceId,
-    pub channel: synth_core::MidiChannel,
-    pub key: crate::quantities::KeyIdentity,
+    pub channel: crate::quantities::MidiChannel,
+    pub key: crate::quantities::MidiNote,
 }
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
@@ -845,6 +875,8 @@ pub enum NoteCaptureError {
     Storage(#[from] CaptureError),
     #[error(transparent)]
     Quantity(#[from] QuantityError),
+    #[error(transparent)]
+    Unit(#[from] crate::quantities::UnitError),
     #[error(transparent)]
     Tempo(#[from] TempoError),
     #[error("fixture target must be nonzero")]

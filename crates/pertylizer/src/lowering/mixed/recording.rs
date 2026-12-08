@@ -120,7 +120,7 @@ impl MixedRecording {
         let start = at.checked_add(FrameCount::new(1)).map_err(preparation)?;
         let end = start.checked_add(duration).map_err(preparation)?;
         let context = NoteArmContext::software_performance(
-            self.instrument,
+            synth_engine_v2::recording::notes::SessionInstrumentId::new(self.instrument.as_u64()),
             CaptureWindow::new(self.epoch, start, end).map_err(preparation)?,
             self.sample_rate,
         )

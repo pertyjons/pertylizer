@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use synth_core::params::{MacroSource, ModMatrixGridSize};
+use synth_project_v2::choices::{MacroSource, ModMatrixGridSize};
 use synth_project_v2::{
     graph::NodeDefinition,
     identity::{NodeId, ScriptStateId},

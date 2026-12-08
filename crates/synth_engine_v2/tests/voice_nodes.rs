@@ -15,7 +15,7 @@ use synth_engine_v2::ir::{
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, NormalizedLevel, ParameterValue, Resonance, Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, NormalizedValue, ParameterValue, Resonance, Seconds,
 };
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::time::{FrameCount, PlanPosition, SampleTime};
@@ -451,9 +451,9 @@ fn gated_constant() -> (GraphIr, NodeId) {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::new(0.5).expect("within range"),
+                sustain: NormalizedValue::new(0.5).expect("within range"),
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -571,10 +571,11 @@ fn an_amplifier_refuses_an_audio_signal_on_its_control_port() {
 
 #[test]
 fn voice_sum_reads_the_selected_spatial_panner_outlet() {
-    use synth_core::{BipolarValue, NormalizedValue};
+    use synth_engine_v2::controller::BipolarValue;
+    use synth_engine_v2::quantities::NormalizedValue;
     use synth_engine_v2::voice::SpatialPannerSettings;
     let settings = SpatialPannerSettings {
-        x: BipolarValue::new(1.0),
+        x: BipolarValue::MAX,
         y: BipolarValue::CENTER,
         z: BipolarValue::CENTER,
         diffusion: NormalizedValue::MIN,

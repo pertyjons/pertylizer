@@ -131,7 +131,7 @@ fn stale_first_attempt_retains_no_effect_and_acknowledged_retry_is_idempotent() 
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: pattern.id,
                 note: pattern.notes[0].id,
-                pitch: synth_core::MidiNote::from(62),
+                pitch: synth_core_v2::MidiNote::new(62).unwrap(),
             }),
         )
         .unwrap();

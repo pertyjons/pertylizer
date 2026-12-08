@@ -3,7 +3,7 @@
 mod canonical_fixture;
 
 use std::num::NonZeroUsize;
-use synth_core::{MidiNote, audio::DeviceSampleRate};
+use synth_core_v2::{DeviceSampleRate, MidiNote};
 use synth_project_v2::{
     assets::{CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate},
     authoring::{

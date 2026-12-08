@@ -366,11 +366,10 @@ fn actual_project_can_store_one_id_while_playing_another_samples_full_buffer() {
     );
 }
 
-fn capture_echoing() -> std::sync::Arc<synth_project_v2::conversion::source::SourceCapture> {
+fn capture_echoing() -> std::sync::Arc<synth_v1_import::conversion::source::SourceCapture> {
     use std::io::Read;
-    use synth_project_v2::{
-        conversion::source::*, format::FormatReadLimits, json::CanonicalJsonDepth,
-    };
+    use synth_project_v2::{format::FormatReadLimits, json::CanonicalJsonDepth};
+    use synth_v1_import::conversion::source::*;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../assets/examples/projects/echoing.ptz.zip");
     let mut archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
@@ -402,15 +401,18 @@ fn capture_echoing() -> std::sync::Arc<synth_project_v2::conversion::source::Sou
 fn echoing_retains_nine_sampler_nodes_with_exact_source_resources_and_full_pcm_regions() {
     use synth_project_v2::{
         assets::AssetEncoding,
+        authoring::AllocationAuthority,
+        graph::NodeDefinition,
+        identity::{AllocationState, ProjectNamespace},
+    };
+    use synth_v1_import::{
         authoring::{
-            AllocationAuthority, copy::legacy_modules::connections::LegacyConnectionCount,
-            legacy_sample_assets::*, saved_modules::SavedModuleCount,
+            copy::legacy_modules::connections::LegacyConnectionCount, legacy_sample_assets::*,
+            saved_modules::SavedModuleCount,
         },
         conversion::{
             catalogue::Catalogue, graph_parts::*, sample_library::*, sampler::*, source::*,
         },
-        graph::NodeDefinition,
-        identity::{AllocationState, ProjectNamespace},
     };
     let capture = capture_echoing();
     let catalogue = Catalogue::builtin().unwrap();

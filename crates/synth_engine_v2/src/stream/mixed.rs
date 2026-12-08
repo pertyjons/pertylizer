@@ -54,7 +54,7 @@ use crate::{
     profile::HostProfile,
     publish::{ProducerClass, PublicationArbiter},
     quantities::{
-        Cents, EventCount, HeldNoteCount, KeyIdentity, NoteVelocity, ParameterValue, QuantumCount,
+        Cents, EventCount, HeldNoteCount, MidiNote, ParameterValue, QuantumCount, Velocity,
         VoiceCount,
     },
     render::{
@@ -1132,8 +1132,8 @@ pub(crate) enum MixedCompiledPayload {
     On {
         token: MixedNoteToken,
         slot: NoteSlot,
-        key: KeyIdentity,
-        velocity: NoteVelocity,
+        key: MidiNote,
+        velocity: Velocity,
     },
     /// End the occurrence the token names.
     Off(MixedNoteToken),
@@ -1856,7 +1856,7 @@ struct MixedIngressOriginId(u64);
 #[cfg(all(test, feature = "simulated-ingress"))]
 const TEST_SCOPE: MixedLiveScope = MixedLiveScope::new(
     occurrence::MixedLiveSource::new(1),
-    synth_core::MidiChannel::CH1,
+    crate::quantities::MidiChannel::CH1,
 );
 
 #[cfg(any(
@@ -1982,8 +1982,8 @@ enum MixedIngressRequest {
         occurrence: LiveOccurrenceId,
         scope: MixedLiveScope,
         at: SampleTime,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     },
     /// End the occurrence the handle names; it never names an identity. Under its
     /// scope's pedal it sustains the occurrence instead.
@@ -2432,8 +2432,8 @@ impl MixedOneShotControl {
         origin: MixedIngressOriginId,
         scope: MixedLiveScope,
         at: SampleTime,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Result<(MixedIngressCommandId, MixedIngressRequest), MixedOnsetSubmitError> {
         self.submit_onset_via(&mut EmbeddedQueues, origin, scope, at, key, velocity)
     }
@@ -2445,8 +2445,8 @@ impl MixedOneShotControl {
         origin: MixedIngressOriginId,
         scope: MixedLiveScope,
         at: SampleTime,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Result<(MixedIngressCommandId, MixedIngressRequest), MixedOnsetSubmitError> {
         if self.ingress_halt.load(Ordering::Acquire) {
             return Err(MixedOnsetSubmitError::Halted);
@@ -3388,8 +3388,8 @@ pub(crate) struct MixedOneShotAudio {
 /// ```compile_fail
 /// use synth_engine_v2::stream::MixedStreamControl;
 /// use synth_engine_v2::plan::NoteSlot;
-/// use synth_engine_v2::quantities::KeyIdentity;
-/// fn mint(control: &mut MixedStreamControl, slot: NoteSlot, key: KeyIdentity) {
+/// use synth_engine_v2::quantities::MidiNote;
+/// fn mint(control: &mut MixedStreamControl, slot: NoteSlot, key: MidiNote) {
 ///     let _ = control.mint_keyed(slot, key);
 /// }
 /// ```
@@ -4302,7 +4302,8 @@ impl MixedStreamControl {
             let Some(seed) = route.seed() else {
                 continue;
             };
-            let seeded = crate::controller::BipolarLevel::new(seed.as_f32())
+            let seeded = crate::controller::BipolarValue::new(seed.as_f32())
+                .map_err(crate::quantities::QuantityError::from)
                 .and_then(|level| route.slot().change(Some(level)))
                 .is_ok_and(|change| renderer.seed_controller(change));
             if !seeded {

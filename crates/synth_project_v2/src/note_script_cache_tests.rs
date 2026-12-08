@@ -1,9 +1,10 @@
 use super::*;
 #[test]
 fn typed_compiler_diagnostic_slots_cover_oversized_preflight() {
-    let quote = synth_script::PortableCompileStorageQuote::for_source(&" ".repeat(4097)).unwrap();
+    let quote =
+        synth_script_v2::PortableCompileStorageQuote::for_source(&" ".repeat(4097)).unwrap();
     assert_eq!(quote.diagnostic_slots().get(), 1);
-    let (program, diags) = synth_script::compile_note_portable(&" ".repeat(4097)).unwrap();
+    let (program, diags) = synth_script_v2::compile_note_portable(&" ".repeat(4097)).unwrap();
     assert!(program.is_none());
     assert_eq!(diags.len(), 1);
 }
@@ -128,7 +129,7 @@ fn retained(cache: &ScriptCache<'_>) -> u64 {
                     .unwrap()
                     .as_u64()
                     + u64::try_from(
-                        s.diagnostics.capacity() * size_of::<synth_script::Diagnostic>()
+                        s.diagnostics.capacity() * size_of::<synth_script_v2::Diagnostic>()
                             + s.diagnostics
                                 .iter()
                                 .map(|d| d.message.capacity())
@@ -183,7 +184,7 @@ fn compare(doc: &ProjectDocument, graphs: &[GraphId], cap: NoteTransformLimits) 
                 ..
             } = &actual
             {
-                diagnostics.capacity() * size_of::<synth_script::Diagnostic>()
+                diagnostics.capacity() * size_of::<synth_script_v2::Diagnostic>()
                     + diagnostics
                         .iter()
                         .map(|d| d.message.capacity())
@@ -407,8 +408,8 @@ fn diagnostic_reservation_and_invalid_grants_release_all_cached_owners() {
                                 .unwrap()
                                 .nodes[0]
                                 .id,
-                            diagnostic: synth_script::Diagnostic::error(
-                                synth_script::Span::new(0, 0),
+                            diagnostic: synth_script_v2::Diagnostic::error(
+                                synth_script_v2::Span::new(0, 0),
                                 "injected",
                             ),
                         },

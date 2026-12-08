@@ -6,7 +6,7 @@
 
 use super::history_tests::{bound_with_events, key, mixed_profile};
 use super::*;
-use crate::quantities::{ChannelLayout, NoteVelocity};
+use crate::quantities::{ChannelLayout, Velocity};
 use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
 use crate::schedule::PlanEvent;
 use crate::time::{QUANTUM_FRAMES, TimeSource as TestOrigin};
@@ -27,7 +27,7 @@ fn stop_fixture(compiled_first: bool) -> (MixedJoinedPrepared, MixedStampedCandi
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )
         };
@@ -64,7 +64,7 @@ fn live_on(
             edge: NoteEdge::On {
                 slot,
                 key: key(raw),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         },
     )
@@ -144,7 +144,7 @@ fn stop_run(compiled_first: bool, partition: &[usize], stop: bool) -> StopRun {
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let live = audio
-        .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("test live onset");
     if stop {
         assert_eq!(
@@ -342,7 +342,7 @@ fn repeated_compiled_stop_is_acknowledged_and_changes_nothing() {
             .arm_one_shot(candidate, &mixed_profile())
             .expect("private arm");
         let live = audio
-            .arm_test_live_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .arm_test_live_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("test live onset");
         assert_eq!(
             audio.schedule_compiled_stop(STOP),
@@ -445,10 +445,10 @@ fn ingress_stop_run(compiled_first: bool, partition: &[usize]) -> (Vec<f32>, Vec
         .arm_one_shot(candidate, &mixed_profile())
         .expect("private arm");
     let held = audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("held onset");
     let stopped = audio
-        .offer_test_note_on(STOP, key(49), NoteVelocity::FULL)
+        .offer_test_note_on(STOP, key(49), Velocity::FULL)
         .expect("onset while stopped");
     audio
         .offer_live_note_off(SampleTime::new(400), stopped)

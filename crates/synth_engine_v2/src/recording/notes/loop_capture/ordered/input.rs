@@ -9,19 +9,19 @@ pub use capture::*;
 pub use clock::*;
 pub use types::*;
 
+use crate::quantities::MidiChannel;
 use crate::{
     host::{
         ConnectionGeneration, ConnectionState, EndpointId,
         session::{SessionSourceAction, SessionSourceId},
     },
-    quantities::{KeyIdentity, PreparedBytes},
+    quantities::{MidiNote, PreparedBytes},
     recording::notes::{
         ControllerSnapshot,
         loop_capture::{LoopCaptureError, LoopCaptureSession},
     },
     time::SampleTime,
 };
-use synth_core::MidiChannel;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum InputDelivery {
@@ -49,7 +49,7 @@ struct InputEntry {
 struct RawHeldOnset {
     id: InputEventId,
     channel: MidiChannel,
-    key: KeyIdentity,
+    key: MidiNote,
 }
 
 /// One independently generated connection. Endpoint settings are off-thread;

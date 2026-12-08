@@ -206,5 +206,5 @@ fn grace_pitch(source: MidiNote, ornament: &Ornament) -> Option<MidiNote> {
     }
     let midi = i16::from(source.as_u8()) + offset as i16;
     let midi = u8::try_from(midi).ok()?;
-    (midi <= 127).then(|| MidiNote::new(midi))
+    MidiNote::new(midi).ok()
 }

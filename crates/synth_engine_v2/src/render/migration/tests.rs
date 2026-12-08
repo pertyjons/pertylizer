@@ -11,8 +11,8 @@ use crate::{
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     profile::HostProfile,
     quantities::{
-        Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, Frequency, GainFactor,
-        NormalizedLevel, Resonance, SampleRate,
+        Amplitude, ChannelLayout, CutoffFrequency, DelayFeedback, DelayTime, Gain, Hertz,
+        NormalizedValue, Resonance, SampleRate,
     },
     render::AudioBlockMut,
     schedule::AdmittedCompiledStream,
@@ -30,7 +30,7 @@ fn graph(extra: bool, cutoff: f32) -> GraphIr {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,
@@ -49,8 +49,8 @@ fn graph(extra: bool, cutoff: f32) -> GraphIr {
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.4).unwrap(),
-                mix: NormalizedLevel::new(0.4).unwrap(),
-                tone: NormalizedLevel::FULL,
+                mix: NormalizedValue::new(0.4).unwrap(),
+                tone: NormalizedValue::FULL,
             },
             ExecutionScope::Global,
         )
@@ -60,7 +60,7 @@ fn graph(extra: bool, cutoff: f32) -> GraphIr {
             .node(
                 EXTRA,
                 IrNodeKind::Gain {
-                    factor: GainFactor::new(1.0).unwrap(),
+                    factor: Gain::new(1.0).unwrap(),
                 },
                 ExecutionScope::Global,
             )
@@ -416,8 +416,8 @@ fn modulation_cannot_leave_old_layers_in_an_unmodulated_successor() {
             IrNodeKind::Lfo {
                 restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
-                rate: Frequency::ONE,
-                depth: NormalizedLevel::FULL,
+                rate: Hertz::ONE,
+                depth: NormalizedValue::FULL,
                 phase_offset: crate::quantities::PhaseOffset::new(0.0).unwrap(),
                 polarity: LfoPolarity::Bipolar,
             },
@@ -602,7 +602,7 @@ fn scoped_plan(scope: ExecutionScope, extra: bool) -> CompiledPlan {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,
@@ -628,8 +628,8 @@ fn scoped_plan(scope: ExecutionScope, extra: bool) -> CompiledPlan {
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.4).unwrap(),
-                mix: NormalizedLevel::new(0.4).unwrap(),
-                tone: NormalizedLevel::FULL,
+                mix: NormalizedValue::new(0.4).unwrap(),
+                tone: NormalizedValue::FULL,
             },
             scope,
         )
@@ -638,13 +638,13 @@ fn scoped_plan(scope: ExecutionScope, extra: bool) -> CompiledPlan {
             if matches!(scope, ExecutionScope::Channel(_) | ExecutionScope::Bus(_)) {
                 IrNodeKind::Channel {
                     fader: Amplitude::new(1.0).unwrap(),
-                    pan: crate::controller::BipolarLevel::new(0.0).unwrap(),
+                    pan: crate::controller::BipolarValue::new(0.0).unwrap(),
                     muted: false,
                 }
             } else {
                 IrNodeKind::Balance {
                     level: Amplitude::new(1.0).unwrap(),
-                    pan: crate::controller::BipolarLevel::new(0.0).unwrap(),
+                    pan: crate::controller::BipolarValue::new(0.0).unwrap(),
                     muted: false,
                 }
             },
@@ -676,7 +676,7 @@ fn scoped_plan(scope: ExecutionScope, extra: bool) -> CompiledPlan {
             .node(
                 EXTRA,
                 IrNodeKind::Gain {
-                    factor: GainFactor::new(1.0).unwrap(),
+                    factor: Gain::new(1.0).unwrap(),
                 },
                 scope,
             )

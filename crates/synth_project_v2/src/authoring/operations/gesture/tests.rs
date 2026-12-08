@@ -16,7 +16,7 @@ fn pitch(core: &ApplicationCore, value: u8) -> AtomicEdit {
     AtomicEdit::single(ProjectOperation::SetNotePitch {
         pattern: pattern.id,
         note: pattern.note_order[0],
-        pitch: synth_core::MidiNote::from(value),
+        pitch: synth_core_v2::MidiNote::new(value).unwrap(),
     })
 }
 fn commit(core: &mut ApplicationCore, value: u8) {
@@ -60,7 +60,7 @@ fn a_thousand_note_updates_replace_the_draft_and_commit_one_whole_undo_unit() {
     let changed = core.snapshot();
     assert_eq!(
         changed.document().data().patterns[0].notes[0].pitch,
-        synth_core::MidiNote::from(63)
+        synth_core_v2::MidiNote::new(63).unwrap()
     );
     travel(&mut core, HistoryDirection::Undo);
     assert_eq!(core.snapshot().document(), initial.document());
@@ -85,7 +85,7 @@ fn knob_and_automation_drafts_publish_only_their_final_values() {
                 &mut knob,
                 AtomicEdit::single(ProjectOperation::Routing(RoutingEdit::SetMasterVolume {
                     master: bus,
-                    volume: LinearGain::try_from(synth_core::Gain::from(value)).unwrap(),
+                    volume: LinearGain::try_from(synth_core_v2::Gain::new(value).unwrap()).unwrap(),
                 })),
             )
             .unwrap();
@@ -98,7 +98,7 @@ fn knob_and_automation_drafts_publish_only_their_final_values() {
     );
     assert_eq!(
         core.snapshot().document().data().master.volume,
-        LinearGain::try_from(synth_core::Gain::from(0.25)).unwrap()
+        LinearGain::try_from(synth_core_v2::Gain::new(0.25).unwrap()).unwrap()
     );
     let target = AbsoluteTarget {
         owner: TargetOwner::Bus(bus),
@@ -323,7 +323,7 @@ fn service_schedules_runtime_only_after_the_final_gesture_publication() {
         AtomicEdit::single(ProjectOperation::SetNotePitch {
             pattern: pattern.id,
             note: pattern.note_order[0],
-            pitch: synth_core::MidiNote::from(value),
+            pitch: synth_core_v2::MidiNote::new(value).unwrap(),
         })
     };
     let mut draft = service

@@ -2,15 +2,15 @@ use super::*;
 use crate::{
     compile::storage::faults,
     compile::{lookup_original, post_lowering_tests, routing_original},
-    controller::BipolarLevel,
+    controller::BipolarValue,
     ir::SignalDomain,
-    quantities::{Amplitude, NormalizedLevel, Seconds},
+    quantities::{Amplitude, NormalizedValue, Seconds},
     render_allocation::measure_allocations,
 };
 fn strip() -> IrNodeKind {
     IrNodeKind::Channel {
         fader: Amplitude::UNITY,
-        pan: BipolarLevel::ZERO,
+        pan: BipolarValue::ZERO,
         muted: false,
     }
 }
@@ -18,7 +18,7 @@ fn send(post: bool) -> IrNodeKind {
     if post {
         IrNodeKind::PostFaderSend {
             fader: Amplitude::UNITY,
-            pan: BipolarLevel::ZERO,
+            pan: BipolarValue::ZERO,
             muted: false,
             level: Amplitude::UNITY,
         }
@@ -73,9 +73,9 @@ pub(crate) fn rich(reverse: bool, bad: bool) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(1.0e10).unwrap(),
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Global,
         ));

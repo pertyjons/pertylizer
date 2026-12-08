@@ -11,8 +11,6 @@ mod editor_surface;
 #[cfg(test)]
 mod instrument_ownership;
 #[cfg(test)]
-mod legacy_parameters;
-#[cfg(test)]
 #[path = "../../../support/native_configurations.rs"]
 mod native_configurations;
 #[cfg(test)]
@@ -27,10 +25,9 @@ mod tagged_tuning;
 mod tests {
     use super::{canonical_fixture, native_configurations};
     use serde_json::{Value, json};
-    use synth_core::{
-        Cents, Gain, MidiNote,
-        audio::DeviceSampleRate,
-        params::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform},
+    use synth_core_v2::{Cents, DeviceSampleRate, Gain, MidiNote};
+    use synth_project_v2::choices::{
+        AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform,
     };
     use synth_project_v2::{
         assets::{

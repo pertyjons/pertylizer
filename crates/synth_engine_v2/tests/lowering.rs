@@ -17,7 +17,7 @@ use synth_engine_v2::ir::{
 };
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::{BufferSlot, ParameterSlot, PlanOp};
-use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Frequency, ParameterValue};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue};
 use synth_engine_v2::render::{
     AudioBlockMut, EventEnvelope, EventPayload, Renderer, TimedEvent, TimedEvents,
 };
@@ -28,7 +28,7 @@ use synth_engine_v2::time::{
 
 fn sine() -> IrNodeKind {
     IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     }
 }
@@ -245,7 +245,7 @@ fn buffer_slots_are_dense_and_every_operation_indexes_inside_the_arena() {
         .node(
             GAIN,
             IrNodeKind::Gain {
-                factor: synth_engine_v2::quantities::GainFactor::new(0.5).expect("finite"),
+                factor: synth_engine_v2::quantities::Gain::new(0.5).expect("finite"),
             },
             ExecutionScope::Global,
         )

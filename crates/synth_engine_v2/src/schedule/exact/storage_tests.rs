@@ -3,7 +3,7 @@ use crate::schedule::storage_fixture as fixture;
 use crate::{
     identity::IdentityTable,
     ir::StealingPolicy,
-    quantities::{Cents, KeyIdentity},
+    quantities::{Cents, MidiNote},
     schedule::storage as arrays,
     time::FrameCount,
 };
@@ -66,7 +66,7 @@ fn complete_exact_admission_results_and_first_errors_match_frozen_parent() {
                 state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 now += u64::from(state % 13);
                 let note = references[usize::try_from((state >> 8) % 8).unwrap()];
-                let key = KeyIdentity::new(60 + u8::try_from((state >> 16) % 3).unwrap()).unwrap();
+                let key = MidiNote::new(60 + u8::try_from((state >> 16) % 3).unwrap()).unwrap();
                 let payload = match (state >> 24) % 4 {
                     0 => ExactCompiledPayload::NoteOn {
                         slot,

@@ -1,23 +1,11 @@
-//! Strict JSON dispatch for audited DTOs and explicit legacy source-key decoding.
+//! Strict JSON dispatch for audited DTOs.
 use serde::{
     Deserializer,
     de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor},
 };
 use std::fmt;
 
-/// V1's JSON u32 map keys use unsigned decimal integer tokens. Escapes have
-/// already been decoded; leading zeros, signs and whitespace are not aliases.
-pub(crate) fn legacy_u32_map_key<E: de::Error>(key: &str) -> Result<u32, E> {
-    if key.is_empty()
-        || !key.bytes().all(|byte| byte.is_ascii_digit())
-        || (key.len() > 1 && key.starts_with('0'))
-    {
-        return Err(E::custom("invalid source u32 map key"));
-    }
-    key.parse().map_err(E::custom)
-}
-
-pub(crate) struct Strict<D>(pub(crate) D);
+pub struct Strict<D>(pub D);
 struct Seed<S>(S);
 impl<'de, S: DeserializeSeed<'de>> DeserializeSeed<'de> for Seed<S> {
     type Value = S::Value;
@@ -195,7 +183,7 @@ impl<'de, D: Deserializer<'de>> Deserializer<'de> for Strict<D> {
 
 /// Compound raw reparses must retain the same object/enum dispatch policy.
 /// Numeric RawValue leaf readers remain untouched and retain their actual lexemes.
-pub(crate) fn from_str<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, serde_json::Error> {
+pub fn from_str<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, serde_json::Error> {
     let mut de = serde_json::Deserializer::from_str(text);
     let value = T::deserialize(Strict(&mut de))?;
     de.end()?;

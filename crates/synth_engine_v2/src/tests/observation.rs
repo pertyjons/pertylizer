@@ -15,8 +15,8 @@ use crate::plan::{CompiledPlan, TapSlot};
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, SampleRate, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    SampleRate, Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent};
@@ -348,7 +348,7 @@ fn monitored_voice() -> GraphIr {
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Voice,
@@ -358,9 +358,9 @@ fn monitored_voice() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -413,8 +413,8 @@ fn events(plan: &CompiledPlan) -> Vec<PlanEvent> {
         PlanPosition::ZERO,
         CompiledPayload::NoteOn {
             slot: note,
-            key: KeyIdentity::new(69).expect("A4"),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(69).expect("A4"),
+            velocity: Velocity::FULL,
         },
     )]
 }
@@ -531,7 +531,7 @@ fn drive(plan: &CompiledPlan, mode: Observed, quanta: usize) -> Driven {
 
 #[test]
 fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
-    use crate::controller::BipolarLevel;
+    use crate::controller::BipolarValue;
     use crate::ir::{BusTag, ChannelTag};
     let mut builder = GraphIr::builder();
     for (id, kind, scope) in [
@@ -545,15 +545,15 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
         (
             2,
             IrNodeKind::VoiceAmplifier {
-                pan: BipolarLevel::ZERO,
+                pan: BipolarValue::ZERO,
             },
             ExecutionScope::Global,
         ),
         (
             3,
             IrNodeKind::VoiceOutput {
-                master: NormalizedLevel::FULL,
-                pan: BipolarLevel::ZERO,
+                master: NormalizedValue::FULL,
+                pan: BipolarValue::ZERO,
                 muted: false,
                 limiting: crate::output::OutputLimiting::SoftKnee,
             },
@@ -562,7 +562,7 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
         (
             4,
             IrNodeKind::StereoVelocityScaler {
-                sensitivity: NormalizedLevel::FULL,
+                sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Global,
         ),
@@ -570,7 +570,7 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
             5,
             IrNodeKind::Channel {
                 fader: Amplitude::new(0.3).expect("level"),
-                pan: BipolarLevel::new(-0.4).expect("pan"),
+                pan: BipolarValue::new(-0.4).expect("pan"),
                 muted: false,
             },
             ExecutionScope::Channel(ChannelTag::new(1)),
@@ -579,7 +579,7 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
             6,
             IrNodeKind::Channel {
                 fader: Amplitude::new(0.6).expect("level"),
-                pan: BipolarLevel::new(0.3).expect("pan"),
+                pan: BipolarValue::new(0.3).expect("pan"),
                 muted: false,
             },
             ExecutionScope::Channel(ChannelTag::new(2)),
@@ -597,7 +597,7 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
             9,
             IrNodeKind::Channel {
                 fader: Amplitude::new(0.7).expect("level"),
-                pan: BipolarLevel::ZERO,
+                pan: BipolarValue::ZERO,
                 muted: false,
             },
             ExecutionScope::Bus(BusTag::new(1)),

@@ -4,7 +4,35 @@ use crate::{
     assets::{PcmShape, SourceSampleRate},
     sampling::{SampleFrame, SampleRegion},
 };
-use synth_core::FrameCount;
+
+/// Count of frames in a derived/prepared PCM image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+#[must_use]
+pub struct PreparedFrameCount(usize);
+
+impl PreparedFrameCount {
+    pub const ZERO: Self = Self(0);
+
+    pub const fn new(frames: usize) -> Self {
+        Self(frames)
+    }
+
+    pub const fn as_usize(self) -> usize {
+        self.0
+    }
+}
+
+impl From<usize> for PreparedFrameCount {
+    fn from(frames: usize) -> Self {
+        Self(frames)
+    }
+}
+
+impl From<PreparedFrameCount> for usize {
+    fn from(count: PreparedFrameCount) -> Self {
+        count.0
+    }
+}
 
 /// Offset in a derived PCM image, distinct from an authored source offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -57,8 +85,8 @@ impl DerivedPcmRegion {
         self.end
     }
 
-    pub const fn length(self) -> FrameCount {
-        FrameCount::new(self.end.0 - self.start.0)
+    pub const fn length(self) -> PreparedFrameCount {
+        PreparedFrameCount::new(self.end.0 - self.start.0)
     }
 }
 
@@ -75,7 +103,7 @@ pub struct PcmPreparationGeometry {
     region: SampleRegion,
     source_rate: SourceSampleRate,
     profile: PcmPreparationProfile,
-    frames: FrameCount,
+    frames: PreparedFrameCount,
 }
 
 impl PcmPreparationGeometry {
@@ -98,7 +126,7 @@ impl PcmPreparationGeometry {
             region,
             source_rate: shape.rate(),
             profile,
-            frames: FrameCount::new(
+            frames: PreparedFrameCount::new(
                 usize::try_from(frames).map_err(|_| PcmPreparationError::Geometry)?,
             ),
         })
@@ -112,7 +140,7 @@ impl PcmPreparationGeometry {
         self.profile
     }
 
-    pub const fn frames(self) -> FrameCount {
+    pub const fn frames(self) -> PreparedFrameCount {
         self.frames
     }
 

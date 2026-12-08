@@ -5,7 +5,7 @@ use serde::{
     de::{self, MapAccess, Visitor},
 };
 use std::{fmt, num::NonZeroU32};
-use synth_core::Cents;
+use synth_core_v2::Cents;
 
 /// The old internally tagged reader narrows integer tokens directly and floating
 /// tokens through f64. Keep the active JSON feature combination's semantics
@@ -24,23 +24,25 @@ impl<'de> Deserialize<'de> for BufferedCents {
             return Err(de::Error::custom("expected a numeric cents token"));
         }
         let number: serde_json::Number = serde_json::from_str(text).map_err(de::Error::custom)?;
-        let cents = if let Some(value) = number.as_u64() {
-            Cents::deserialize(de::value::U64Deserializer::<D::Error>::new(value))?
+        let raw_cents = if let Some(value) = number.as_u64() {
+            f32::deserialize(de::value::U64Deserializer::<D::Error>::new(value))?
         } else if let Some(value) = number.as_i64() {
-            Cents::deserialize(de::value::I64Deserializer::<D::Error>::new(value))?
+            f32::deserialize(de::value::I64Deserializer::<D::Error>::new(value))?
         } else {
             floating_cents::<D::Error>(text)?
         };
+        let cents = Cents::new(raw_cents)
+            .map_err(|_| de::Error::custom(super::TuningError::NonFiniteCents))?;
         ScaleCents::try_from(cents)
             .map(Self)
             .map_err(de::Error::custom)
     }
 }
-fn floating_cents<E: de::Error>(text: &str) -> Result<Cents, E> {
+fn floating_cents<E: de::Error>(text: &str) -> Result<f32, E> {
     // Typed f64 decoding bypasses arbitrary_precision's private number map and
     // uses the same selected JSON float parser as the old untyped buffer.
     let value: f64 = serde_json::from_str(text).map_err(E::custom)?;
-    Cents::deserialize(de::value::F64Deserializer::<E>::new(value))
+    f32::deserialize(de::value::F64Deserializer::<E>::new(value))
 }
 
 #[derive(Deserialize)]

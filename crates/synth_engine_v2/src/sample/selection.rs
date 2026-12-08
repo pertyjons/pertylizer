@@ -4,7 +4,7 @@
 //! runs. Explicit FirstMatch sampler admission composes it with resolved map storage. Limits bound logical work
 //! and requested/returned vector layouts, not allocator metadata or wall time.
 use super::{SampleMap, SampleZone};
-use crate::quantities::{KeyIdentity, PreparedBytes, SamplerSelectionWork, SamplerZoneCount};
+use crate::quantities::{MidiNote, PreparedBytes, SamplerSelectionWork, SamplerZoneCount};
 use std::{collections::TryReserveError, mem::size_of};
 use thiserror::Error;
 const KEYS: usize = 128;
@@ -398,7 +398,7 @@ impl FirstMatchSelector {
         }
         let mut rows = [RowRange::default(); KEYS];
         for raw in 0..128_u8 {
-            let key = KeyIdentity::new(raw).map_err(|_| SelectionError::InvalidStorage)?;
+            let key = MidiNote::new(raw).map_err(|_| SelectionError::InvalidStorage)?;
             let start = runs.len();
             build_row(&zones, key, &mut boundaries, &mut runs, start, &mut work)?;
             work.step()?;
@@ -435,7 +435,7 @@ impl FirstMatchSelector {
 }
 fn build_row(
     zones: &[SampleZone],
-    key: KeyIdentity,
+    key: MidiNote,
     boundaries: &mut Vec<u32>,
     runs: &mut Vec<VelocityRun>,
     start: usize,

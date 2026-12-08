@@ -21,8 +21,8 @@ use crate::plan::{CompiledPlan, PlanOp};
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, Cents, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-    NormalizedLevel, NoteVelocity, SampleRate, Seconds,
+    Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    SampleRate, Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::report::{ResourceAmount, ResourceField};
@@ -87,7 +87,7 @@ fn a_release_of_a_key_ends_the_newest_open_note_on_that_key() {
     // the comparison sees because velocity scales the envelope.
     let plan = admit(&voice(4));
     let loud = note(&plan, 60, 0, 30 * Q);
-    let soft = struck(&plan, 60, NoteVelocity::saturating(0.5), 4 * Q, 8 * Q);
+    let soft = struck(&plan, 60, Velocity::saturating(0.5), 4 * Q, 8 * Q);
     let alone = render(&plan, std::slice::from_ref(&loud), 24);
     let both = render(&plan, &[loud, soft], 24);
     let after = (13 * Q) as usize;
@@ -461,7 +461,7 @@ fn voice(notes: u32) -> GraphIr {
 fn compiled_and_live_ranges_mint_disjointly_from_one_split_table() {
     let plan = admit(&voice(4));
     let slot = plan.resolve_note(ENVELOPE).expect("playable envelope");
-    let key = KeyIdentity::new(60).expect("keyboard key");
+    let key = MidiNote::new(60).expect("keyboard key");
     let table = IdentityTable::from_admitted_ranges(&[
         HeldNoteCount::measured(4),
         HeldNoteCount::measured(4),
@@ -511,7 +511,7 @@ fn voice_with(notes: u32, stealing: StealingPolicy) -> GraphIr {
 
 /// The same, with an envelope attack, so a fresh voice is audibly fresh.
 fn voice_shaped(notes: u32, stealing: StealingPolicy, attack: Seconds) -> GraphIr {
-    voice_composed(notes, stealing, attack, NormalizedLevel::FULL, None)
+    voice_composed(notes, stealing, attack, NormalizedValue::FULL, None)
 }
 
 /// V1's voice-output velocity stage, when a plan carries one.
@@ -524,8 +524,8 @@ fn voice_composed(
     notes: u32,
     stealing: StealingPolicy,
     attack: Seconds,
-    envelope_sensitivity: NormalizedLevel,
-    scaler: Option<NormalizedLevel>,
+    envelope_sensitivity: NormalizedValue,
+    scaler: Option<NormalizedValue>,
 ) -> GraphIr {
     voice_composed_for(
         notes,
@@ -545,15 +545,15 @@ fn voice_composed_for(
     notes: u32,
     stealing: StealingPolicy,
     attack: Seconds,
-    envelope_sensitivity: NormalizedLevel,
-    scaler: Option<NormalizedLevel>,
+    envelope_sensitivity: NormalizedValue,
+    scaler: Option<NormalizedValue>,
     producer: NoteProducerDeclaration,
 ) -> GraphIr {
     let mut builder = GraphIr::builder()
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.25).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -563,7 +563,7 @@ fn voice_composed_for(
             IrNodeKind::Envelope {
                 attack,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: envelope_sensitivity,
             },
@@ -630,7 +630,7 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
             fade: FrameCount::new(FADE),
         },
         Seconds::ZERO,
-        NormalizedLevel::FULL,
+        NormalizedValue::FULL,
         None,
         NoteProducerDeclaration {
             compiled: false,
@@ -645,14 +645,14 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
     control.minter_mut().set_generation_ceiling_for_test(0);
     let mut ingress = PerformanceIngress::prepare(&profile(), &plan, ProducerId::new(0), &renderer)
         .expect("the live store prepares");
-    let key = |midi| KeyIdentity::new(midi).expect("a keyboard key");
+    let key = |midi| MidiNote::new(midi).expect("a keyboard key");
     let first = control
         .offer_note_on(
             &mut ingress,
             SampleTime::ZERO,
             slot,
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("first voice");
     let second = control
@@ -661,7 +661,7 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
             SampleTime::new(Q),
             slot,
             key(67),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("second voice");
     assert_eq!(
@@ -670,7 +670,7 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
             SampleTime::new(4 * Q + 5),
             slot,
             key(72),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(IngressRefused::Dropped {
             resource: ExhaustedResource::Identity,
@@ -696,7 +696,7 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
             SampleTime::new(21 * Q),
             slot,
             key(75),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         ),
         Err(IngressRefused::Dropped {
             resource: ExhaustedResource::Identity,
@@ -713,14 +713,14 @@ fn a_live_steal_at_generation_exhaustion_preserves_the_victim_and_its_hold() {
 
 /// A full-velocity note-on at `key` from `at`, released `length` frames later.
 fn note(plan: &CompiledPlan, key: u8, at: u64, length: u64) -> Vec<PlanEvent> {
-    struck(plan, key, NoteVelocity::FULL, at, length)
+    struck(plan, key, Velocity::FULL, at, length)
 }
 
 /// A note-on at `key` struck at `velocity` from `at`, released `length` frames later.
 fn struck(
     plan: &CompiledPlan,
     key: u8,
-    velocity: NoteVelocity,
+    velocity: Velocity,
     at: u64,
     length: u64,
 ) -> Vec<PlanEvent> {
@@ -732,7 +732,7 @@ fn struck(
             PlanPosition::new(at),
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(key).expect("a keyboard position"),
+                key: MidiNote::new(key).expect("a keyboard position"),
                 velocity,
             },
         ),
@@ -740,7 +740,7 @@ fn struck(
             PlanPosition::new(at + length),
             CompiledPayload::NoteOff {
                 slot,
-                key: KeyIdentity::new(key).expect("a keyboard position"),
+                key: MidiNote::new(key).expect("a keyboard position"),
             },
         ),
     ]
@@ -859,7 +859,7 @@ fn a_same_note_policy_retriggers_the_held_key_at_once_and_without_a_fade() {
     let p = 4 * Q + 5;
     let a = note(&plan, 60, 0, 20 * Q);
     let b = note(&plan, 67, 2 * Q, 30 * Q);
-    let again = struck(&plan, 60, NoteVelocity::saturating(0.5), p, 18 * Q);
+    let again = struck(&plan, 60, Velocity::saturating(0.5), p, 18 * Q);
     let alone_a = render(&plan, std::slice::from_ref(&a), 24);
     let alone_b = render(&plan, std::slice::from_ref(&b), 24);
     let (together, dropped, _) = render_counted(&plan, &[a, b, again], 24);
@@ -937,7 +937,7 @@ fn a_same_note_policy_takes_the_newest_held_note_of_the_key() {
     let first = note(&plan, 60, 0, 30 * Q);
     let second = note(&plan, 60, 2 * Q, 30 * Q);
     let other = note(&plan, 67, 3 * Q, 30 * Q);
-    let fourth = struck(&plan, 60, NoteVelocity::saturating(0.5), p, 30 * Q);
+    let fourth = struck(&plan, 60, Velocity::saturating(0.5), p, 30 * Q);
     let alone_first = render(&plan, std::slice::from_ref(&first), 16);
     let alone_second = render(&plan, std::slice::from_ref(&second), 16);
     let alone_other = render(&plan, std::slice::from_ref(&other), 16);
@@ -1017,12 +1017,12 @@ fn an_oldest_policy_fades_a_taken_voice_even_when_the_keys_match() {
     let p = 4 * Q + 5;
     let a = note(&plan, 60, 0, 30 * Q);
     let b = note(&plan, 67, 2 * Q, 30 * Q);
-    let c = struck(&plan, 60, NoteVelocity::saturating(0.5), p, 30 * Q);
+    let c = struck(&plan, 60, Velocity::saturating(0.5), p, 30 * Q);
     let alone_a = render(&plan, std::slice::from_ref(&a), 16);
     let alone_b = render(&plan, std::slice::from_ref(&b), 16);
     let alone_c = render(
         &plan,
-        &[struck(&plan, 60, NoteVelocity::saturating(0.5), 0, 30 * Q)],
+        &[struck(&plan, 60, Velocity::saturating(0.5), 0, 30 * Q)],
         16,
     );
     let together = render(&plan, &[a, b, c], 16);
@@ -1168,7 +1168,7 @@ fn bend(plan: &CompiledPlan, key: u8, at: u64, cents: f32) -> PlanEvent {
         PlanPosition::new(at),
         CompiledPayload::Bend {
             slot,
-            key: KeyIdentity::new(key).expect("a keyboard position"),
+            key: MidiNote::new(key).expect("a keyboard position"),
             cents: Cents::new(cents).expect("a bend"),
         },
     )
@@ -1187,7 +1187,7 @@ fn a_bend_moves_one_occurrence_by_its_cents_under_the_semitone_law() {
     let bent = render(&plan, &[a.clone(), vec![bend(&plan, 60, p, 100.0)]], 16);
     let tuning = crate::tuning::PreparedTuning::equal_temperament().expect("prepares");
     let base = crate::quantities::ParameterValue::from_frequency(
-        tuning.frequency_of(KeyIdentity::new(60).expect("a keyboard position")),
+        tuning.frequency_of(MidiNote::new(60).expect("a keyboard position")),
     );
     let resolved = crate::quantities::ParameterValue::saturating(
         crate::node::ModulationLaw::SemitoneAdditive.resolve(
@@ -1239,7 +1239,7 @@ fn a_bend_followed_by_its_notes_release_in_one_call_still_moves_the_note() {
     );
     let tuning = crate::tuning::PreparedTuning::equal_temperament().expect("prepares");
     let base = crate::quantities::ParameterValue::from_frequency(
-        tuning.frequency_of(KeyIdentity::new(60).expect("a keyboard position")),
+        tuning.frequency_of(MidiNote::new(60).expect("a keyboard position")),
     );
     let resolved = crate::quantities::ParameterValue::saturating(
         crate::node::ModulationLaw::SemitoneAdditive.resolve(
@@ -1280,7 +1280,7 @@ fn a_bend_reaches_only_the_occurrence_it_names() {
     // that landed on every row of the note would move it through the normalized law.
     let plan = admit(&voice(2));
     let p = 4 * Q + 5;
-    let a = struck(&plan, 60, NoteVelocity::saturating(0.5), 0, 30 * Q);
+    let a = struck(&plan, 60, Velocity::saturating(0.5), 0, 30 * Q);
     let b = note(&plan, 67, 2 * Q, 30 * Q);
     let alone_a_bent = render(&plan, &[a.clone(), vec![bend(&plan, 60, p, -350.0)]], 16);
     let alone_a = render(&plan, std::slice::from_ref(&a), 16);
@@ -1327,7 +1327,7 @@ fn a_new_occurrence_on_a_voice_starts_unbent() {
     );
     let tuning = crate::tuning::PreparedTuning::equal_temperament().expect("prepares");
     let expected = crate::quantities::ParameterValue::from_frequency(
-        tuning.frequency_of(KeyIdentity::new(72).expect("a keyboard position")),
+        tuning.frequency_of(MidiNote::new(72).expect("a keyboard position")),
     );
     let frequencies: Vec<_> = renderer
         .node_states()
@@ -1443,7 +1443,7 @@ fn the_envelope_scales_its_level_by_v1s_sensitivity_law() {
         1,
         StealingPolicy::None,
         Seconds::ZERO,
-        NormalizedLevel::FULL,
+        NormalizedValue::FULL,
         None,
     ));
     let full = render(&reference, &[note(&reference, 60, 0, 30 * Q)], 8);
@@ -1457,12 +1457,12 @@ fn the_envelope_scales_its_level_by_v1s_sensitivity_law() {
             1,
             StealingPolicy::None,
             Seconds::ZERO,
-            NormalizedLevel::new(s).expect("in range"),
+            NormalizedValue::new(s).expect("in range"),
             None,
         ));
         let rendered = render(
             &plan,
-            &[struck(&plan, 60, NoteVelocity::saturating(v), 0, 30 * Q)],
+            &[struck(&plan, 60, Velocity::saturating(v), 0, 30 * Q)],
             8,
         );
         let scale = 1.0 - s * (1.0 - v);
@@ -1483,7 +1483,7 @@ fn a_velocity_scaler_applies_v1s_output_law_after_the_envelope() {
         1,
         StealingPolicy::None,
         Seconds::ZERO,
-        NormalizedLevel::FULL,
+        NormalizedValue::FULL,
         None,
     ));
     let full = render(&reference, &[note(&reference, 60, 0, 30 * Q)], 8);
@@ -1491,8 +1491,8 @@ fn a_velocity_scaler_applies_v1s_output_law_after_the_envelope() {
         1,
         StealingPolicy::None,
         Seconds::ZERO,
-        NormalizedLevel::FULL,
-        Some(NormalizedLevel::FULL),
+        NormalizedValue::FULL,
+        Some(NormalizedValue::FULL),
     ));
     let slot = plan.resolve_note(ENVELOPE).expect("playable");
     assert_eq!(
@@ -1503,7 +1503,7 @@ fn a_velocity_scaler_applies_v1s_output_law_after_the_envelope() {
     for v in [0.25_f32, 0.5, 0.7559055] {
         let rendered = render(
             &plan,
-            &[struck(&plan, 60, NoteVelocity::saturating(v), 0, 30 * Q)],
+            &[struck(&plan, 60, Velocity::saturating(v), 0, 30 * Q)],
             8,
         );
         let envelope_scale = 1.0 - 1.0 * (1.0 - v);
@@ -1521,12 +1521,12 @@ fn a_velocity_scaler_applies_v1s_output_law_after_the_envelope() {
         1,
         StealingPolicy::None,
         Seconds::ZERO,
-        NormalizedLevel::FULL,
-        Some(NormalizedLevel::new(0.0).expect("in range")),
+        NormalizedValue::FULL,
+        Some(NormalizedValue::new(0.0).expect("in range")),
     ));
     let once = render(
         &plain,
-        &[struck(&plain, 60, NoteVelocity::saturating(0.5), 0, 30 * Q)],
+        &[struck(&plain, 60, Velocity::saturating(0.5), 0, 30 * Q)],
         8,
     );
     let expected: Vec<f32> = full.iter().map(|x| x * 0.5).collect();
@@ -1734,7 +1734,7 @@ fn each_note_lands_on_its_own_instance_and_the_rest_stay_at_rest() {
     let tuning = crate::tuning::PreparedTuning::equal_temperament().expect("prepares");
     let hz = |key: u8| {
         crate::quantities::ParameterValue::from_frequency(
-            tuning.frequency_of(KeyIdentity::new(key).expect("a keyboard position")),
+            tuning.frequency_of(MidiNote::new(key).expect("a keyboard position")),
         )
     };
     assert_eq!(
@@ -1942,8 +1942,8 @@ fn compensation_after_a_voice_sum_retains_its_history_across_a_steal() {
                 SampleTime::new(frame),
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(60).expect("key"),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(60).expect("key"),
+                    velocity: Velocity::FULL,
                 },
             )
         });

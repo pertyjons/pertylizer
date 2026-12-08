@@ -3,7 +3,7 @@
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use pert_ui::{FillRule, PathBuilder};
-use synth_core::Seconds;
+use synth_core_v2::Seconds;
 
 /// Space between the frame and the plotted area.
 pub(super) const INSET: f32 = 10.0;

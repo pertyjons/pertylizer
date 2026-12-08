@@ -7,7 +7,7 @@
 mod snapshot_backing;
 
 use serde::{Deserialize, Serialize};
-use synth_script::{compile::SourceInput, lexer::TokenKind};
+use synth_script_v2::{compile::SourceInput, lexer::TokenKind};
 use thiserror::Error;
 
 use crate::{
@@ -62,7 +62,7 @@ impl ScriptModuleSelector {
         instance: ScriptModuleInstance,
         member: ParameterKey,
     ) -> Result<Self, ScriptBindingError> {
-        let (tokens, diagnostics) = synth_script::lexer::lex(module.as_str());
+        let (tokens, diagnostics) = synth_script_v2::lexer::lex(module.as_str());
         if !diagnostics.is_empty()
             || !matches!(tokens.as_slice(), [token, end]
                 if matches!(&token.kind, TokenKind::Ident(name) if name == module.as_str())
@@ -420,7 +420,7 @@ impl ScriptBindingTable {
                 .collect::<Vec<_>>(),
         )
     }
-    pub(crate) fn validate_in_nodes(
+    pub fn validate_in_nodes(
         &self,
         nodes: &[(NodeId, &NodeDefinition)],
     ) -> Result<(), ScriptBindingError> {

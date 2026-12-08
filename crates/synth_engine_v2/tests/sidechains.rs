@@ -1,23 +1,23 @@
 //! Current-quantum sidechain timing and path compensation.
 mod common;
-use synth_core::{Decibels, Milliseconds, Ratio};
 use synth_engine_v2::compile::{RenderConfig, compile};
 use synth_engine_v2::dynamics::{CompressorDetector, CompressorSettings};
 use synth_engine_v2::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain};
 use synth_engine_v2::offline::render_offline;
-use synth_engine_v2::quantities::{Amplitude, ChannelLayout, CutoffFrequency, NormalizedLevel};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, CutoffFrequency, NormalizedValue};
+use synth_engine_v2::quantities::{Decibels, Milliseconds, Ratio};
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::stream::StreamControl;
 use synth_engine_v2::time::{FrameCount, PlanPosition, SampleTime, StreamAnchor};
 
 fn settings() -> CompressorSettings {
     CompressorSettings::new(
-        Decibels::new(-20.0),
-        Ratio::new(10.0),
-        Milliseconds::new(0.1),
-        Milliseconds::new(10.0),
-        Decibels::new(0.0),
-        NormalizedLevel::FULL,
+        Decibels::new(-20.0).unwrap(),
+        Ratio::new(10.0).unwrap(),
+        Milliseconds::new(0.1).unwrap(),
+        Milliseconds::new(10.0).unwrap(),
+        Decibels::new(0.0).unwrap(),
+        NormalizedValue::FULL,
         CompressorDetector::External {
             cutoff: CutoffFrequency::new(20.0).expect("cutoff"),
         },
@@ -142,15 +142,18 @@ fn detector_latency_aligns_main_audio_and_is_independent_of_callback_size() {
 
 #[test]
 fn invalid_dynamics_are_rejected_at_construction() {
-    for threshold in [f32::NAN, f32::INFINITY, -61.0, 1.0] {
+    for non_finite in [f32::NAN, f32::INFINITY] {
+        assert!(Decibels::new(non_finite).is_err());
+    }
+    for threshold in [-61.0, 1.0] {
         assert!(
             CompressorSettings::new(
-                Decibels::new(threshold),
-                Ratio::new(4.0),
-                Milliseconds::new(10.0),
-                Milliseconds::new(100.0),
-                Decibels::new(0.0),
-                NormalizedLevel::FULL,
+                Decibels::new(threshold).unwrap(),
+                Ratio::new(4.0).unwrap(),
+                Milliseconds::new(10.0).unwrap(),
+                Milliseconds::new(100.0).unwrap(),
+                Decibels::new(0.0).unwrap(),
+                NormalizedValue::FULL,
                 CompressorDetector::Internal
             )
             .is_err()
@@ -158,12 +161,12 @@ fn invalid_dynamics_are_rejected_at_construction() {
     }
     assert!(
         CompressorSettings::new(
-            Decibels::new(-20.0),
-            Ratio::new(4.0),
-            Milliseconds::new(10.0),
-            Milliseconds::new(100.0),
-            Decibels::new(0.0),
-            NormalizedLevel::FULL,
+            Decibels::new(-20.0).unwrap(),
+            Ratio::new(4.0).unwrap(),
+            Milliseconds::new(10.0).unwrap(),
+            Milliseconds::new(100.0).unwrap(),
+            Decibels::new(0.0).unwrap(),
+            NormalizedValue::FULL,
             CompressorDetector::External {
                 cutoff: CutoffFrequency::new(501.0).expect("positive")
             }

@@ -728,7 +728,7 @@ fn arm_at(
             CompiledPayload::NoteOn {
                 slot: note,
                 key: history_tests::key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         )]
     });

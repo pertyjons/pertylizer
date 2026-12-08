@@ -13,7 +13,7 @@ use synth_engine_v2::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, S
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::profile::{EventLimits, HostProfile, ProducerShares, RenderLimits};
 use synth_engine_v2::publish::{ProducerClass, PublicationArbiter};
-use synth_engine_v2::quantities::{Amplitude, ChannelLayout, EventCount, NormalizedLevel, Seconds};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, EventCount, NormalizedValue, Seconds};
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::schedule::{
     AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, CompiledStreamError,
@@ -58,9 +58,9 @@ fn gated_constant() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )

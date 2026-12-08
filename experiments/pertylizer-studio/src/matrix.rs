@@ -3,7 +3,7 @@
 //! becomes a route in the patch's Mod Matrix, which is added when the patch
 //! has none with a free slot.
 use crate::{document::Error, song::Song};
-use synth_core::{PortDirection, PortType};
+use synth_project_v2::authoring::presentation::{PortDirection, PortType};
 use synth_project_v2::{
     authoring::{
         operations::{

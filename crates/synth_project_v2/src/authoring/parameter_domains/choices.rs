@@ -1,9 +1,9 @@
 //! Native wire identities for choices, including representative settings of
 //! normalized selectors. Other authored normalized values remain valid.
 use super::ParameterDomain;
+use crate::choices::*;
 use serde::Serialize;
 use serde_json::Value;
-use synth_core::{params::*, types::Polarity};
 
 type Choices = Vec<(Value, String)>;
 

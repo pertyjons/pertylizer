@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     ir::NodeId,
-    quantities::{ChannelLayout, EventCount, KeyIdentity, NoteVelocity},
+    quantities::{ChannelLayout, EventCount, MidiNote, Velocity},
     render::AudioBlockMut,
     schedule::exact::{
         AdmittedExactCompiledStream, ExactCompiledPayload, ExactNoteIssuer, ExactPlanEvent,
@@ -16,12 +16,12 @@ fn exact(plan: &CompiledPlan) -> AdmittedExactCompiledStream {
     let a = issuer.issue().unwrap();
     let b = issuer.issue().unwrap();
     let slot = plan.resolve_note(NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let on = |note, velocity| ExactCompiledPayload::NoteOn {
         slot,
         key,
         note,
-        velocity: NoteVelocity::new(velocity).unwrap(),
+        velocity: Velocity::new(velocity).unwrap(),
     };
     let off = |note| ExactCompiledPayload::NoteOff { slot, key, note };
     // A's earlier release must leave the newer, louder equal-key B intact.

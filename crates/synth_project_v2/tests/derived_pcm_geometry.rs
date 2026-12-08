@@ -1,5 +1,5 @@
 //! Exact source-phase membership, independent of floating-point interpolation.
-use synth_core::audio::DeviceSampleRate;
+use synth_core_v2::DeviceSampleRate;
 use synth_project_v2::{
     assets::{
         CanonicalAsset, DerivedPcmFrame, DerivedPcmRegion, PcmPreparationError,
@@ -19,13 +19,13 @@ fn derived(start: usize, end: usize) -> DerivedPcmRegion {
 }
 fn shape(rate: u32, frames: u64) -> PcmShape {
     PcmShape::new(
-        SourceSampleRate::try_from(DeviceSampleRate::new(rate)).unwrap(),
+        SourceSampleRate::try_from(DeviceSampleRate::new(rate).unwrap()).unwrap(),
         SourceChannelCount::try_from(2).unwrap(),
         SourceFrameCount::try_from(frames).unwrap(),
     )
 }
 fn profile(rate: u32) -> PcmPreparationProfile {
-    PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(rate)).unwrap()
+    PcmPreparationProfile::linear_clamped_v1(DeviceSampleRate::new(rate).unwrap()).unwrap()
 }
 
 #[test]

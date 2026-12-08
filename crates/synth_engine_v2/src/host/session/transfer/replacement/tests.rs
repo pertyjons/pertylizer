@@ -512,22 +512,22 @@ fn replacement_audio_and_clock_are_independent_of_callback_partitions() {
 #[test]
 fn live_registry_query_tracks_last_slot_orphans_and_mass_release_without_allocation() {
     use crate::identity::{IdentityTable, LiveNotes, ProducerId, ReleaseScope};
-    use crate::quantities::{HeldNoteCount, KeyIdentity};
+    use crate::quantities::{HeldNoteCount, MidiNote};
     let (plan, _) = notes_plan();
     let slot = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
     let mut table = IdentityTable::from_admitted_ranges(&[HeldNoteCount::measured(2)]).unwrap();
     let mut registry = LiveNotes::for_ranges(table.id(), &[HeldNoteCount::measured(2)]).unwrap();
     let first = table
-        .mint_keyed(ProducerId::new(0), slot, KeyIdentity::new(60).unwrap())
+        .mint_keyed(ProducerId::new(0), slot, MidiNote::new(60).unwrap())
         .unwrap();
     let last = table
-        .mint_keyed(ProducerId::new(0), slot, KeyIdentity::new(61).unwrap())
+        .mint_keyed(ProducerId::new(0), slot, MidiNote::new(61).unwrap())
         .unwrap();
     let mut ended = [None; 2];
     assert_eq!(
         crate::render_allocation::count_allocs(|| {
             assert!(!registry.has_live());
-            registry.admit(last, slot, KeyIdentity::new(61).unwrap());
+            registry.admit(last, slot, MidiNote::new(61).unwrap());
             assert!(registry.has_live());
             assert!(registry.release(first).is_none());
             assert!(registry.has_live());
@@ -545,7 +545,7 @@ fn live_registry_query_tracks_last_slot_orphans_and_mass_release_without_allocat
                 1
             );
             assert!(!registry.has_live());
-            registry.admit(first, slot, KeyIdentity::new(60).unwrap());
+            registry.admit(first, slot, MidiNote::new(60).unwrap());
             assert!(registry.has_live());
             assert_eq!(registry.release(first), Some(slot));
             assert!(!registry.has_live());
@@ -632,7 +632,7 @@ fn unpublished_packet_loss_never_releases_its_credit_and_limits_charge_packet_st
 
 #[test]
 fn an_uncollected_incoming_minter_cannot_be_skipped_by_a_later_candidate() {
-    use crate::quantities::{KeyIdentity, NoteVelocity};
+    use crate::quantities::{MidiNote, Velocity};
     use crate::schedule::{CompiledPayload, PlanEvent};
     // Up to three harmless installs precede the obligated pair, filling all five credits.
     for harmless_prefix in 0..=3 {
@@ -650,8 +650,8 @@ fn an_uncollected_incoming_minter_cannot_be_skipped_by_a_later_candidate() {
                 PlanPosition::ZERO,
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(60).unwrap(),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(60).unwrap(),
+                    velocity: Velocity::FULL,
                 },
             )],
         )
@@ -743,7 +743,7 @@ fn declared_external_producer_prevents_readmission_before_its_first_note() {
 fn deleting_an_automation_lane_restores_the_new_base_on_resume() {
     use crate::{
         ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain, parameters},
-        quantities::{Amplitude, Frequency, ParameterValue},
+        quantities::{Amplitude, Hertz, ParameterValue},
         schedule::{CompiledPayload, PlanEvent},
     };
     let source = NodeId::new(1);
@@ -751,7 +751,7 @@ fn deleting_an_automation_lane_restores_the_new_base_on_resume() {
         .node(
             source,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,
@@ -833,8 +833,8 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
             PortId, SignalDomain,
         },
         quantities::{
-            Amplitude, EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel,
-            NoteVelocity, Seconds,
+            Amplitude, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue, Seconds,
+            Velocity,
         },
         schedule::{CompiledPayload, PlanEvent},
     };
@@ -846,7 +846,7 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
         .node(
             source,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,
@@ -856,9 +856,9 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).unwrap(),
                 decay: Seconds::new(0.0).unwrap(),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).unwrap(),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Global,
         )
@@ -898,14 +898,14 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
             .into_plan()
             .unwrap();
         let slot = plan.resolve_note(gate).unwrap();
-        let key = KeyIdentity::new(60).unwrap();
+        let key = MidiNote::new(60).unwrap();
         let events = [
             PlanEvent::new(
                 PlanPosition::ZERO,
                 CompiledPayload::NoteOn {
                     slot,
                     key,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(

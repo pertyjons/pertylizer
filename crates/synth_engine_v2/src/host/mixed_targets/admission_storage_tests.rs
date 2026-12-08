@@ -1,13 +1,13 @@
 use super::*;
 use crate::{
-    controller::{ControllerKind, MidiController},
+    controller::{ControllerKind, MidiCcNumber},
     ir::{
         ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations,
         PortId, SignalDomain,
     },
     quantities::{
-        Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-        NormalizedLevel, NoteVelocity, SampleRate, Seconds,
+        Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+        SampleRate, Seconds, Velocity,
     },
     schedule::{
         CompiledPayload, PlanEvent,
@@ -17,7 +17,7 @@ use crate::{
 };
 fn input(plan: &CompiledPlan, exact: bool, populated: bool) -> MixedCompiledInput {
     let slot = plan.resolve_note(NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     if exact {
         let mut issuer = ExactNoteIssuer::new().unwrap();
         let mut events = Vec::new();
@@ -34,7 +34,7 @@ fn input(plan: &CompiledPlan, exact: bool, populated: bool) -> MixedCompiledInpu
                     ExactCompiledPayload::NoteOn {
                         slot,
                         key,
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                         note,
                     },
                 ));
@@ -61,7 +61,7 @@ fn input(plan: &CompiledPlan, exact: bool, populated: bool) -> MixedCompiledInpu
                     CompiledPayload::NoteOn {
                         slot,
                         key,
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                     },
                 ));
                 events.push(PlanEvent::new(
@@ -132,13 +132,13 @@ fn bounded_outer_admission_preserves_keyed_exact_targets_and_foreign_input_recov
 pub(crate) fn controller_plan() -> CompiledPlan {
     let voice = ExecutionScope::Voice;
     let global = ExecutionScope::Global;
-    let cc = MidiController::new(74).unwrap();
+    let cc = MidiCcNumber::new(74).unwrap();
     let mut graph = GraphIr::builder();
     for (id, kind, scope) in [
         (
             1,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             voice,
@@ -148,9 +148,9 @@ pub(crate) fn controller_plan() -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         ),
@@ -241,8 +241,11 @@ pub(crate) fn routes(plan: &CompiledPlan) -> Vec<MixedControllerRoute> {
         .into_iter()
         .map(|id| {
             MixedControllerRoute::new(
-                MidiController::new(74).unwrap(),
-                Some(synth_core::MidiChannel::new(if id == 71 { 2 } else { 1 })),
+                MidiCcNumber::new(74).unwrap(),
+                Some(
+                    crate::quantities::MidiChannel::new(if id == 71 { 2 } else { 1 })
+                        .expect("valid channel"),
+                ),
                 plan.resolve_controller(NodeId::new(id)).unwrap(),
             )
         })
@@ -260,12 +263,12 @@ fn bounded_controller_sort_preserves_order_and_first_duplicate_slot_refusal() {
         Ok(()),
     );
     let a = MixedControllerRoute::new(
-        MidiController::new(74).unwrap(),
+        MidiCcNumber::new(74).unwrap(),
         None,
         plan.resolve_controller(NodeId::new(70)).unwrap(),
     );
     let b = MixedControllerRoute::new(
-        MidiController::new(74).unwrap(),
+        MidiCcNumber::new(74).unwrap(),
         None,
         plan.resolve_controller(NodeId::new(71)).unwrap(),
     );
@@ -395,8 +398,8 @@ fn unsupported_writer_precedes_target_expansion_and_invalid_controller_routes() 
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(60).unwrap(),
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::new(60).unwrap(),
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -454,15 +457,15 @@ fn repeated_long_stream_retains_only_the_plans_target_capacity() {
                     PlanPosition::new(index * 100),
                     CompiledPayload::NoteOn {
                         slot: live,
-                        key: KeyIdentity::new(60).unwrap(),
-                        velocity: NoteVelocity::FULL,
+                        key: MidiNote::new(60).unwrap(),
+                        velocity: Velocity::FULL,
                     },
                 ),
                 PlanEvent::new(
                     PlanPosition::new(index * 100 + 20),
                     CompiledPayload::NoteOff {
                         slot: live,
-                        key: KeyIdentity::new(60).unwrap(),
+                        key: MidiNote::new(60).unwrap(),
                     },
                 ),
             ]
@@ -482,7 +485,7 @@ fn invalid_compiled_slots_preserve_sorted_semantic_error_and_later_writer_preced
     let live = plan.resolve_note(NodeId::new(2)).unwrap();
     let first_invalid = NoteSlot::new(plan.id(), plan.note_targets().len());
     let last_invalid = NoteSlot::new(plan.id(), usize::MAX);
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let mut events = Vec::new();
     for (slot, at) in [(live, 0), (last_invalid, 100), (first_invalid, 200)] {
         events.push(PlanEvent::new(
@@ -490,7 +493,7 @@ fn invalid_compiled_slots_preserve_sorted_semantic_error_and_later_writer_preced
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ));
         events.push(PlanEvent::new(

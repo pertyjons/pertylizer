@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 83] = [
+const REGION: [&str; 87] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -134,15 +134,19 @@ const REGION: [&str; 83] = [
     "src/voice/choir.rs",
     "src/spectral.rs",
     "src/voice.rs",
+    "src/voice/types.rs",
+    "src/dsp.rs",
+    "src/dsp_math.rs",
+    "src/hash.rs",
     "src/sample/prepared/hot.rs",
     "src/sample/selection/hot.rs",
     "src/plan/sampler_hot.rs",
     "src/script/hot.rs",
     "src/authored/hot.rs",
     "src/tempo/hot.rs",
-    "../synth_core/src/script/eval.rs",
-    "../synth_core/src/script/bytecode.rs",
-    "../synth_core/src/hash.rs",
+    "../synth_script_v2/src/eval.rs",
+    "../synth_script_v2/src/bytecode.rs",
+    "../synth_script_v2/src/hash.rs",
 ];
 
 fn read_region_file(relative: &str) -> String {
@@ -217,7 +221,7 @@ fn scanned_vm_import(file: &str, item: &str, imported: &str) -> bool {
 
 #[test]
 fn a_vm_import_waiver_requires_the_scanned_origin() {
-    let file = "../synth_core/src/script/eval.rs";
+    let file = "../synth_script_v2/src/eval.rs";
     assert!(scanned_vm_import(
         file,
         "crate::hash::{splitmix64, splitmix64_unit}",
@@ -239,7 +243,7 @@ fn region_sources() -> Vec<(&'static str, String)> {
         .iter()
         .map(|relative| {
             let source = read_region_file(relative);
-            let source = if relative.starts_with("../synth_core/") {
+            let source = if relative.starts_with("../synth_script_v2/") {
                 production_before_terminal_tests(&source).to_owned()
             } else {
                 source
@@ -361,7 +365,7 @@ fn the_render_loop_contains_no_allocating_construct() {
                     // The VM's Stack is a fixed [f32; MAX_STACK], checked before indexing.
                     // These receivers are never growable collections; the allocation test
                     // also arms before the VM's first evaluation.
-                    if file == "../synth_core/src/script/eval.rs"
+                    if file == "../synth_script_v2/src/eval.rs"
                         && needle == ".push("
                         && (line.contains("stack.push(") || line.starts_with("s.push("))
                     {
@@ -677,10 +681,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     let std_calls = [
         // Spectral transforms walk admitted power-of-two planes. Slice offsets,
         // FFT stage widths and swaps are bounded by the selected transform size.
-        // Stereo pan operates on Copy gains. Array construction fills fixed-size stack records.
-        "multiplier",
-        "from_mono",
-        "apply_pan",
+        // Array construction fills fixed-size stack records.
         "count_ones",
         "from_fn",
         "split_at_mut",
@@ -720,8 +721,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "atan2",
         "tanh",
         // Immutable script table/range accessors and identity mixing through the scanned
-        // splitmix64. lerp is synth_core's arithmetic interpolation on f32; f is the
-        // VM binop's closed inline arithmetic closure, called only from run's opcode arms.
+        // splitmix64. f is the VM binop's closed inline arithmetic closure, called only
+        // from run's opcode arms.
         "prepared_scripts",
         "minimum",
         "maximum",
@@ -729,7 +730,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // The private stereo_insert_frames helper statically dispatches four
         // inline closures. Each body is in the scanned kernels.rs region.
         "render_wet_frame",
-        "lerp",
         "f",
         "get",
         "get_mut",
@@ -835,10 +835,6 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "log10",
         // f32::signum is a pure sign operation used by the terminating soft knee.
         "signum",
-        // Decibels::to_linear -> to_gain -> Gain::new in synth_core/types/amplitude.rs:
-        // finite check, powf, and a nonnegative clamp; no allocation/lock/panic. This is
-        // compressor detector gain conversion, not parameter-layer composition.
-        "to_linear",
         // `CompiledPlan::taps` and `BufferRegion::end`: a slice borrow of a table the plan
         // owns and a `const fn` add of a region's offset and length. `HOST-INV-023`'s push
         // reads the tapped regions through them after the schedule walk; neither allocates,
@@ -866,16 +862,14 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // unmodulated slot holds. Read once, when a slot is prepared, and it neither
         // allocates, locks nor panics.
         "identity",
-        // `NoteVelocity::saturating` is the documented policy holding a parameter-written
-        // velocity inside `[0, 1]`, which is the destination's domain — `SOUND-INV-021` puts
-        // the *refusing* constructor on the note payload, and the parameter path has only
-        // this one. It is a `NaN` test and an `f32::clamp`: two comparisons and a select,
-        // allocating nothing and locking nothing. `clamp` can panic on `min > max` alone,
-        // and both are literals there, so the assertion is constant-true and compiles away;
-        // `NaN` is answered before it is reached. It lives on the quantity rather than at
-        // the assignment because `AGENTS.md` requires a documented saturating **type** to
-        // own a policy like this, which is what moved it out of the checked region and onto
-        // this list.
+        // `synth_core_v2::Velocity::saturating` (in `crates/synth_core_v2/src/midi.rs`) is
+        // the documented policy holding a parameter-written velocity inside `[0, 1]`, which
+        // is the destination's domain — `SOUND-INV-021` puts the *refusing* constructor on
+        // the note payload, and the parameter path has only this one. Its body performs
+        // explicit `is_nan()`, `< 0.0`, and `> 1.0` scalar comparisons with no `clamp` panic
+        // branch, allocating nothing, locking nothing, and preserving `-0.0` for in-range
+        // values. It lives on the shared unit type rather than at the assignment because
+        // `AGENTS.md` requires a documented saturating **type** to own a policy like this.
         "saturating",
         // `SOUND-INV-021`'s expansion, both halves of it. `CompiledPlan::note_magnitudes_of`
         // is a plan-identity comparison and one checked slice of a table the plan owns;
@@ -1205,6 +1199,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "as_u64",
         "as_i64",
         "as_f32",
+        // `synth_core_v2::Bpm::as_f64` is a `const fn` Copy field read in `tempo/hot.rs`.
+        "as_f64",
         "as_usize",
         "as_slice",
         "into_frequency",
@@ -1274,52 +1270,14 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
     // Justified on its own terms as well as by not being reached: it compares two
     // function addresses. It cannot allocate, lock, panic, or reach a device.
     let qualified_calls = [
-        // Fixed arrays, scalar chip-clock lookups, bounds-proven circular reads and local one-pole state.
+        // Fixed arrays and fixed-width byte reinterpretation for the authored noise seed.
         "std::array::from_fn",
-        "synth_core::Phase::new_unchecked",
-        "synth_core::Seconds::from_millis",
-        "synth_core::SidClock::clock_hz",
-        "synth_core::SidClock::frame_rate_hz",
-        "synth_core::OnePoleSmooth::set",
-        "synth_core::OnePoleSmooth::set_time",
-        "synth_core::BufferIndex::read_interpolated_newest",
-        "synth_core::BufferIndex::read_interpolated",
-        "synth_core::FilterState::one_pole",
-        "synth_core::FilterState::one_pole_hp",
-        // The easing evaluator and its bounce helper contain only bounded scalar math.
-        "synth_core::easing_position",
-        // Fixed-width byte reinterpretation for the authored noise seed.
         "u64::to_le_bytes",
         "u32::from_le_bytes",
-        // Pure V1 waveform, unit conversion and frequency laws on concrete scalar types.
-        "synth_core::Hertz::apply_fm",
-        "synth_core::Hertz::apply_cv",
-        // Fixed nonzero delay modulus (4800) and a prepared positive sample rate.
-        "synth_core::BufferIndex::delay_read",
-        "synth_core::Hertz::to_exp_coeff",
-        "synth_core::Hertz::phase_increment",
-        "synth_core::Phase::triangle",
-        "synth_core::Phase::sawtooth",
-        "synth_core::SubOscOctave::divisor",
-        "synth_core::Milliseconds::to_exp_coeff",
-        "synth_core::Milliseconds::to_samples",
-        "synth_core::Hertz::to_tan_coeff",
         "f32::fract",
         "f32::log2",
-        // Two multiply/add operations with two inline history samples. Pin the
-        // concrete synth_core receiver so unrelated process methods stay visible.
-        "synth_core::AllpassState::process",
-        // Scalar note-to-frequency, semitone ratio and eight-line Hadamard sign calculation.
-        "synth_core::MidiNote::to_frequency",
-        "synth_core::Semitones::to_ratio",
+        // Eight-line Hadamard sign calculation.
         "usize::count_ones",
-        // Scalar wrapping addition, bounded ring increment, and inline xorshift respectively.
-        // The cursor is below the prepared line length, bounded by the accepted sample rate.
-        "synth_core::Phase::advance",
-        "synth_core::BufferIndex::advance",
-        "synth_core::NoiseState::next_bipolar",
-        // Inline SplitMix64 RNG used by Mechanical Noise.
-        "synth_core::hash::RtRng::next_bipolar",
         "std::ptr::fn_addr_eq",
         // Borrowed selector identity only: compares addresses without dereferencing,
         // allocating, changing ownership, locking, or invoking user equality code.
@@ -1549,7 +1507,7 @@ fn the_render_loop_imports_no_free_function() {
 /// them. Adding a name here without adding its file to [`REGION`] would be the whole
 /// check going quietly hollow, and
 /// [`the_region_modules_are_all_scanned`] is what stops that.
-const REGION_MODULES: [&str; 11] = [
+const REGION_MODULES: [&str; 13] = [
     "spatial",
     "sid",
     "tract",
@@ -1557,6 +1515,8 @@ const REGION_MODULES: [&str; 11] = [
     "spectral",
     "convolution",
     "voice",
+    "dsp",
+    "dsp_math",
     "kernels",
     "hot",
     "bytecode",
@@ -1575,6 +1535,12 @@ fn the_region_modules_are_all_scanned() {
             "`{module}` is trusted by the call and import scans but is not in the scanned region"
         );
     }
+    // Pin engine-local `src/hash.rs` explicitly so the `"hash"` check above cannot be
+    // satisfied solely by the `../synth_script_v2/src/hash.rs` VM entry.
+    assert!(
+        REGION.contains(&"src/hash.rs"),
+        "engine-local `src/hash.rs` must remain in `REGION`"
+    );
 }
 
 #[test]
@@ -1980,40 +1946,40 @@ fn the_render_loop_dispatches_every_node_through_one_site() {
 // participate in all the same scans; an external helper cannot inherit a name waiver.
 const SCANNED_VM_IMPORTS: [(&str, &str, &str, &str); 6] = [
     (
-        "../synth_core/src/script/eval.rs",
+        "../synth_script_v2/src/eval.rs",
         "splitmix64",
         "crate::hash::",
-        "../synth_core/src/hash.rs",
+        "../synth_script_v2/src/hash.rs",
     ),
     (
-        "../synth_core/src/script/eval.rs",
+        "../synth_script_v2/src/eval.rs",
         "splitmix64_unit",
         "crate::hash::",
-        "../synth_core/src/hash.rs",
+        "../synth_script_v2/src/hash.rs",
     ),
     (
-        "../synth_core/src/script/eval.rs",
+        "../synth_script_v2/src/eval.rs",
         "finite_or_zero",
-        "crate::script::bytecode::",
-        "../synth_core/src/script/bytecode.rs",
+        "crate::bytecode::",
+        "../synth_script_v2/src/bytecode.rs",
     ),
     (
-        "../synth_core/src/script/eval.rs",
+        "../synth_script_v2/src/eval.rs",
         "safe_div",
-        "crate::script::bytecode::",
-        "../synth_core/src/script/bytecode.rs",
+        "crate::bytecode::",
+        "../synth_script_v2/src/bytecode.rs",
     ),
     (
-        "../synth_core/src/script/eval.rs",
+        "../synth_script_v2/src/eval.rs",
         "portable_min",
-        "crate::script::bytecode::",
-        "../synth_core/src/script/bytecode.rs",
+        "crate::bytecode::",
+        "../synth_script_v2/src/bytecode.rs",
     ),
     (
-        "../synth_core/src/script/eval.rs",
+        "../synth_script_v2/src/eval.rs",
         "portable_max",
-        "crate::script::bytecode::",
-        "../synth_core/src/script/bytecode.rs",
+        "crate::bytecode::",
+        "../synth_script_v2/src/bytecode.rs",
     ),
 ];
 #[test]

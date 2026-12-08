@@ -10,11 +10,11 @@
 
 use std::sync::atomic::Ordering;
 
+use crate::quantities::MidiChannel;
 use ringbuf::{
     HeapCons, HeapProd, HeapRb,
     traits::{Consumer, Observer, Producer, Split},
 };
-use synth_core::MidiChannel;
 
 use super::super::{
     CompiledPayload, MixedJoinedPrepared, MixedOneShotRenderError, MixedStopAccepted,
@@ -39,7 +39,7 @@ use super::{
     hot::fade_gain,
 };
 use crate::{
-    quantities::{ChannelLayout, EventCount, NoteVelocity},
+    quantities::{ChannelLayout, EventCount, Velocity},
     render::AudioBlockMut,
     render_allocation::count_allocs,
     schedule::PlanEvent,
@@ -112,7 +112,7 @@ fn bound() -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )
         };
@@ -159,7 +159,7 @@ fn note_on(at: u64, raw: u8) -> MixedSourceNoteOn {
         at: SampleTime::new(at),
         channel: MidiChannel::CH1,
         key: key(raw),
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
     }
 }
 

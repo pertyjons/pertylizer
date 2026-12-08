@@ -87,7 +87,9 @@ fn both_keyboards_record_arrival_input_even_when_sound_refuses_a_voice() {
     assert!(result.context().tempo().is_none());
     assert_eq!(
         result.context().session_instrument(),
-        Some(project.instruments[0].id)
+        Some(synth_engine_v2::recording::notes::SessionInstrumentId::new(
+            project.instruments[0].id.as_u64()
+        ))
     );
     let sources: std::collections::BTreeSet<_> = result
         .records()

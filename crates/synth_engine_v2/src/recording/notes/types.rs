@@ -1,11 +1,11 @@
 //! Typed MIDI 1 publication and immutable note-capture observations.
 
-use crate::controller::BipolarLevel;
+use crate::controller::BipolarValue;
 use crate::host::ConnectionGeneration;
 use crate::ingress::IngressRefused;
-use crate::quantities::{KeyIdentity, NoteVelocity, QuantityError};
+use crate::quantities::MidiChannel;
+use crate::quantities::{MidiNote, Velocity};
 use crate::time::{SampleTime, StreamEpoch, TimeSource};
-use synth_core::MidiChannel;
 
 use super::NoteCaptureError;
 
@@ -82,20 +82,10 @@ impl FixtureRevision {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Midi1Event {
-    NoteOn {
-        key: KeyIdentity,
-        velocity: NoteVelocity,
-    },
-    KeyRelease {
-        key: KeyIdentity,
-        velocity: NoteVelocity,
-    },
-    Sustain {
-        down: bool,
-    },
-    PitchBend {
-        value: BipolarLevel,
-    },
+    NoteOn { key: MidiNote, velocity: Velocity },
+    KeyRelease { key: MidiNote, velocity: Velocity },
+    Sustain { down: bool },
+    PitchBend { value: BipolarValue },
 }
 
 /// Validated supported three-byte MIDI 1 input. Construction never clamps invalid bytes.
@@ -113,15 +103,15 @@ impl Midi1Input {
         }
         let event = match status & 0xf0 {
             0x80 => Midi1Event::KeyRelease {
-                key: KeyIdentity::new(first)?,
+                key: MidiNote::new(first)?,
                 velocity: midi_velocity(second)?,
             },
             0x90 if second == 0 => Midi1Event::KeyRelease {
-                key: KeyIdentity::new(first)?,
-                velocity: NoteVelocity::SILENT,
+                key: MidiNote::new(first)?,
+                velocity: Velocity::SILENT,
             },
             0x90 => Midi1Event::NoteOn {
-                key: KeyIdentity::new(first)?,
+                key: MidiNote::new(first)?,
                 velocity: midi_velocity(second)?,
             },
             0xb0 if first == 64 => Midi1Event::Sustain { down: second >= 64 },
@@ -129,13 +119,13 @@ impl Midi1Input {
                 let raw = u16::from(first) | (u16::from(second) << 7);
                 let value = (f32::from(raw) - 8192.0) / if raw < 8192 { 8192.0 } else { 8191.0 };
                 Midi1Event::PitchBend {
-                    value: BipolarLevel::new(value)?,
+                    value: BipolarValue::new(value)?,
                 }
             }
             _ => return Err(NoteCaptureError::UnsupportedMidi),
         };
-        // The status nibble proved the channel is 1..=16 before the legacy constructor.
-        let channel = MidiChannel::new((status & 0x0f) + 1);
+        // The status nibble is 0..=15, mapping to MIDI channels 1..=16.
+        let channel = MidiChannel::from_zero_based(status & 0x0f)?;
         Ok(Self { channel, event })
     }
     pub const fn channel(self) -> MidiChannel {
@@ -145,8 +135,8 @@ impl Midi1Input {
         self.event
     }
 }
-fn midi_velocity(value: u8) -> Result<NoteVelocity, QuantityError> {
-    NoteVelocity::new(f32::from(value) / 127.0)
+fn midi_velocity(value: u8) -> Result<Velocity, crate::quantities::UnitError> {
+    Velocity::from_midi_u7(value)
 }
 
 /// This fixture records the supplied audition result; it does not publish to a renderer.
@@ -238,17 +228,17 @@ impl RecordedInput {
 #[must_use]
 pub struct ControllerSnapshot {
     pub(super) pedals: [bool; 16],
-    pub(super) bends: [BipolarLevel; 16],
+    pub(super) bends: [BipolarValue; 16],
 }
 impl ControllerSnapshot {
     pub const fn neutral() -> Self {
         Self {
             pedals: [false; 16],
-            bends: [BipolarLevel::ZERO; 16],
+            bends: [BipolarValue::ZERO; 16],
         }
     }
     pub fn with_input(mut self, input: Midi1Input) -> Result<Self, NoteCaptureError> {
-        let at = usize::from(input.channel.as_index());
+        let at = input.channel.as_index();
         match input.event {
             Midi1Event::Sustain { down } => self.pedals[at] = down,
             Midi1Event::PitchBend { value } => self.bends[at] = value,
@@ -259,7 +249,7 @@ impl ControllerSnapshot {
     pub const fn pedals(&self) -> &[bool; 16] {
         &self.pedals
     }
-    pub const fn bends(&self) -> &[BipolarLevel; 16] {
+    pub const fn bends(&self) -> &[BipolarValue; 16] {
         &self.bends
     }
 }

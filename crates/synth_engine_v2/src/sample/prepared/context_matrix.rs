@@ -14,7 +14,7 @@ impl Fixture {
     fn new() -> Self {
         let plan = owner();
         let foreign = owner();
-        let key = |raw| KeyIdentity::new(raw).unwrap();
+        let key = |raw| MidiNote::new(raw).unwrap();
         let first = authored().selected_by_keys(KeyRange::new(key(60), key(61)).unwrap());
         let second = SampleZone::new(SampleRef::new(1), key(60), first.region())
             .selected_by_keys(KeyRange::new(key(62), key(64)).unwrap());
@@ -29,7 +29,7 @@ impl Fixture {
                         PreparedSamplerZone::prepare(
                             SampleSlot::new(plan, index),
                             zone,
-                            Frequency::new(440.0).unwrap(),
+                            Hertz::new(440.0).unwrap(),
                         )
                     })
                     .collect(),
@@ -40,7 +40,7 @@ impl Fixture {
         let maps = [make(), make()];
         let map = SamplerMapSlot::new(plan, 0);
         let prefix = SamplerMapResources::new(plan, &maps)
-            .select_context(map, key(62), NoteVelocity::FULL)
+            .select_context(map, key(62), Velocity::FULL)
             .unwrap();
         Self {
             plan,
@@ -115,7 +115,7 @@ impl Fixture {
                     assert!(rest.iter().all(|sample| *sample == selected_value));
                     (
                         cursor,
-                        Frequency::new(440.0).unwrap(),
+                        Hertz::new(440.0).unwrap(),
                         f64::from(QUANTUM_FRAMES),
                         1.0,
                         Playback::Playing,
@@ -127,7 +127,7 @@ impl Fixture {
                     let NodeState::Sampler { cursor, .. } = prior else {
                         panic!("sampler");
                     };
-                    (cursor, Frequency::ZERO, 0.0, 0.0, Playback::Idle, false)
+                    (cursor, Hertz::ZERO, 0.0, 0.0, Playback::Idle, false)
                 }
             };
             assert_eq!(
@@ -137,7 +137,7 @@ impl Fixture {
                     pitch,
                     position,
                     rate,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                     playback,
                     fade_remaining: 0,
                     held

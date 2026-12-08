@@ -7,7 +7,7 @@ use crate::{
         PortId, SignalDomain,
     },
     profile::HostProfile,
-    quantities::{Amplitude, Frequency, HeldNoteCount, NormalizedLevel, Seconds, VoiceCount},
+    quantities::{Amplitude, HeldNoteCount, Hertz, NormalizedValue, Seconds, VoiceCount},
     render_allocation::measure_allocations,
     schedule::{CompiledPayload, PlanEvent},
     time::PlanPosition,
@@ -26,9 +26,9 @@ fn envelope() -> IrNodeKind {
     IrNodeKind::Envelope {
         attack: Seconds::ZERO,
         decay: Seconds::ZERO,
-        sustain: NormalizedLevel::FULL,
+        sustain: NormalizedValue::FULL,
         release: Seconds::ZERO,
-        velocity_sensitivity: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::ZERO,
     }
 }
 fn voice() -> GraphIr {
@@ -52,7 +52,7 @@ fn voice() -> GraphIr {
         (
             1,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
         ),
@@ -195,7 +195,7 @@ fn mono(script: bool) -> GraphIr {
         b = b.node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             scope,
@@ -239,14 +239,14 @@ fn ordinary_audio(plan: CompiledPlan) -> Vec<f32> {
     let events = plan
         .resolve_note(NodeId::new(2))
         .map_or_else(Vec::new, |slot| {
-            let key = crate::quantities::KeyIdentity::new(60).unwrap();
+            let key = crate::quantities::MidiNote::new(60).unwrap();
             vec![
                 crate::offline::OfflineEvent::new(
                     SampleTime::ZERO,
                     CompiledPayload::NoteOn {
                         slot,
                         key,
-                        velocity: crate::quantities::NoteVelocity::FULL,
+                        velocity: crate::quantities::Velocity::FULL,
                     },
                 ),
                 crate::offline::OfflineEvent::new(
@@ -266,14 +266,14 @@ fn mixed_audio(plan: CompiledPlan, p: HostProfile) -> Vec<f32> {
     assert!(!plan.producer_programs.internal.is_empty());
     let layout = plan.channel_layout();
     let slot = plan.resolve_note(NodeId::new(5000)).unwrap();
-    let key = crate::quantities::KeyIdentity::new(60).unwrap();
+    let key = crate::quantities::MidiNote::new(60).unwrap();
     let events = [
         PlanEvent::new(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: crate::quantities::NoteVelocity::FULL,
+                velocity: crate::quantities::Velocity::FULL,
             },
         ),
         PlanEvent::new(

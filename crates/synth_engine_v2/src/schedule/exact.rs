@@ -230,9 +230,9 @@ pub enum ExactCompiledPayload {
         /// Which node is played.
         slot: crate::plan::NoteSlot,
         /// The keyboard position the note names, per `SOUND-INV-021`.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// How hard it was struck.
-        velocity: crate::quantities::NoteVelocity,
+        velocity: crate::quantities::Velocity,
         /// The reference this note is opened under.
         note: ExactNoteReference,
     },
@@ -241,7 +241,7 @@ pub enum ExactCompiledPayload {
         /// The node its note-on played.
         slot: crate::plan::NoteSlot,
         /// The key its note-on carried.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// The note released.
         note: ExactNoteReference,
     },
@@ -250,7 +250,7 @@ pub enum ExactCompiledPayload {
         /// The node its note-on played.
         slot: crate::plan::NoteSlot,
         /// The key its note-on carried.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// The note updated.
         note: ExactNoteReference,
         /// The validated expression magnitude.
@@ -261,7 +261,7 @@ pub enum ExactCompiledPayload {
         /// The node its note-on played.
         slot: crate::plan::NoteSlot,
         /// The key its note-on carried.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// The note bent.
         note: ExactNoteReference,
         /// The offset from the frequency the key resolves to.
@@ -288,7 +288,7 @@ impl ExactCompiledPayload {
     ) -> Option<(
         ExactNoteReference,
         crate::plan::NoteSlot,
-        crate::quantities::KeyIdentity,
+        crate::quantities::MidiNote,
     )> {
         match self {
             Self::Controller(_) | Self::SetParameter { .. } => None,
@@ -309,7 +309,7 @@ impl ExactCompiledPayload {
     pub(crate) const fn addressed(self) -> StampPayload {
         const fn exact(
             slot: crate::plan::NoteSlot,
-            key: crate::quantities::KeyIdentity,
+            key: crate::quantities::MidiNote,
             note: ExactNoteReference,
         ) -> NoteAddress {
             NoteAddress {
@@ -501,7 +501,7 @@ pub struct AdmittedExactCompiledStream {
 struct Lifetime {
     note_on_index: usize,
     slot: crate::plan::NoteSlot,
-    key: crate::quantities::KeyIdentity,
+    key: crate::quantities::MidiNote,
     released: Option<usize>,
 }
 

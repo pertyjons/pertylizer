@@ -48,7 +48,7 @@ pub(crate) trait StampMinter {
         &mut self,
         producer: crate::identity::ProducerId,
         note: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Result<crate::identity::NoteIdentity, crate::identity::IdentityError>;
     fn release(&mut self, identity: crate::identity::NoteIdentity) -> crate::identity::Resolution;
 }
@@ -62,7 +62,7 @@ impl StampMinter for crate::identity::IdentityTable {
         &mut self,
         producer: crate::identity::ProducerId,
         note: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Result<crate::identity::NoteIdentity, crate::identity::IdentityError> {
         Self::mint_keyed(self, producer, note, key)
     }
@@ -107,9 +107,9 @@ pub enum CompiledPayload {
         /// Which node is played.
         slot: crate::plan::NoteSlot,
         /// The keyboard position the note names, per `SOUND-INV-021`.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// How hard it was struck.
-        velocity: crate::quantities::NoteVelocity,
+        velocity: crate::quantities::Velocity,
     },
     /// Let go of the most recent unreleased note on one compiled node.
     ///
@@ -123,14 +123,14 @@ pub enum CompiledPayload {
         /// several notes sounding on one played node (`P06-S001`), a release by slot alone
         /// ended whichever was opened last, which a test found ending the wrong voice. Two
         /// open notes with one key on one node keep the newest-first pairing they had.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     },
     /// A typed per-note source update, paired with its live occurrence during preparation.
     Expression {
         /// Which played node owns the note.
         slot: crate::plan::NoteSlot,
         /// Its key, paired newest-first as a bend is.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// The validated expression magnitude.
         expression: crate::controller::NoteExpression,
     },
@@ -141,7 +141,7 @@ pub enum CompiledPayload {
         /// Which node the note plays.
         slot: crate::plan::NoteSlot,
         /// The key its note-on carried.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// The offset from the frequency the key resolves to.
         cents: crate::quantities::Cents,
     },
@@ -1010,7 +1010,7 @@ pub(crate) struct OpenNotes<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct OpenNote<T> {
     pub(crate) slot: crate::plan::NoteSlot,
-    pub(crate) key: crate::quantities::KeyIdentity,
+    pub(crate) key: crate::quantities::MidiNote,
     /// The exact reference its note-on carried; `None` in a keyed stream.
     pub(crate) reference: Option<exact::ExactNoteReference>,
     pub(crate) tag: T,
@@ -1046,7 +1046,7 @@ impl<T> OpenNote<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct NoteAddress {
     pub(crate) slot: crate::plan::NoteSlot,
-    pub(crate) key: crate::quantities::KeyIdentity,
+    pub(crate) key: crate::quantities::MidiNote,
     pub(crate) reference: Option<exact::ExactNoteReference>,
 }
 
@@ -1054,7 +1054,7 @@ impl NoteAddress {
     /// The address a keyed edge carries.
     pub(crate) const fn keyed(
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Self {
         Self {
             slot,
@@ -1193,7 +1193,7 @@ impl<T: Copy> OpenNotes<T> {
         &mut self,
         now: u64,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Closed<T> {
         self.close_at(now, NoteAddress::keyed(slot, key))
     }
@@ -1227,7 +1227,7 @@ impl<T: Copy> OpenNotes<T> {
         &mut self,
         now: u64,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Option<OpenNote<T>> {
         self.find_at(now, NoteAddress::keyed(slot, key))
     }
@@ -1247,7 +1247,7 @@ impl<T: Copy> OpenNotes<T> {
     pub(crate) fn taken(
         &self,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> bool {
         self.taken_at(NoteAddress::keyed(slot, key))
     }
@@ -1343,7 +1343,7 @@ impl<T: Copy> OpenNotes<T> {
         &self,
         victim: &OpenNote<T>,
         slot: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> StealShape {
         match self.policy {
             crate::ir::StealingPolicy::SameNote { fade } => {
@@ -1460,7 +1460,7 @@ pub(crate) enum StampPayload {
     },
     NoteOn {
         note: NoteAddress,
-        velocity: crate::quantities::NoteVelocity,
+        velocity: crate::quantities::Velocity,
     },
     NoteOff {
         note: NoteAddress,

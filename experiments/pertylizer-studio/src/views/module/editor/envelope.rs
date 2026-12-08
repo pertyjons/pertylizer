@@ -4,7 +4,7 @@ use super::{Commit, Fields, graph};
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use std::cell::Cell;
-use synth_core::Seconds;
+use synth_core_v2::Seconds;
 use synth_project_v2::authoring::revision::ExpectedRevision;
 use synth_project_v2::native::{AuthoredSeconds, CurveShape};
 use synth_project_v2::sampling::UnitValue;
@@ -316,7 +316,11 @@ impl Component for Envelope {
         }
         graph::caption(
             painter,
-            &format!("A+D+R {}", graph::seconds(Seconds::new(stages.timed()))),
+            &format!(
+                "A+D+R {}",
+                Seconds::new(stages.timed())
+                    .map_or_else(|_| format!("{} s", stages.timed()), graph::seconds)
+            ),
             Point::new(size.width(), 2.0)?,
             ColorRole::Muted,
         )?;

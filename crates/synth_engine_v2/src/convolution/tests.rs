@@ -1,16 +1,18 @@
 use super::*;
-use synth_core::{DecayTrim, Milliseconds, NormalizedValue};
+use crate::dsp::NoiseState;
+use crate::inserts::ConvolverDecay;
+use crate::quantities::{Milliseconds, NormalizedValue};
 #[test]
 fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
     for dynamic in [0.0, 1.0] {
         for rate in [SampleRate::CD_QUALITY, SampleRate::DVD_QUALITY] {
             let settings = ConvolverSettings {
                 ir_type: ImpulseResponse::Room,
-                decay: DecayTrim::new(0.15),
+                decay: ConvolverDecay::new(0.15).unwrap(),
                 mix: NormalizedValue::MAX,
-                pre_delay: Milliseconds::new(0.0),
+                pre_delay: Milliseconds::new(0.0).unwrap(),
                 brightness: NormalizedValue::MAX,
-                dynamic: NormalizedValue::new(dynamic),
+                dynamic: NormalizedValue::new(dynamic).unwrap(),
             };
             let layout = Layout::new(settings, rate);
             let mut history = vec![0.0; 2 * layout.frames()];
@@ -28,7 +30,7 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
                 .count_total,
                 0
             );
-            let mut seed = synth_core::NoiseState::DEFAULT;
+            let mut seed = NoiseState::DEFAULT;
             for (index, frame) in audio.as_chunks::<2>().0.iter().enumerate() {
                 let expected = if let Some(i) = index.checked_sub(HALF - 1) {
                     let t = i as f32 / rate.as_f32();
@@ -71,11 +73,11 @@ fn partitioned_stereo_impulses_follow_direct_ir_samples_and_left_rms() {
 fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
     let settings = ConvolverSettings {
         ir_type: ImpulseResponse::Room,
-        decay: DecayTrim::new(0.1),
+        decay: ConvolverDecay::MIN,
         mix: NormalizedValue::MAX,
         dynamic: NormalizedValue::MAX,
-        brightness: NormalizedValue::new(0.4),
-        pre_delay: Milliseconds::new(3.0),
+        brightness: NormalizedValue::new(0.4).unwrap(),
+        pre_delay: Milliseconds::new(3.0).unwrap(),
     };
     let rate = SampleRate::DVD_QUALITY;
     let layout = Layout::new(settings, rate);
@@ -104,9 +106,9 @@ fn reset_after_ring_wrap_matches_a_fresh_stream_with_pre_delay_and_filtering() {
 fn hall_dynamic_quantum_timing() {
     let settings = ConvolverSettings {
         ir_type: ImpulseResponse::Hall,
-        decay: DecayTrim::FULL,
+        decay: ConvolverDecay::FULL,
         mix: NormalizedValue::MAX,
-        pre_delay: Milliseconds::new(0.0),
+        pre_delay: Milliseconds::new(0.0).unwrap(),
         brightness: NormalizedValue::MAX,
         dynamic: NormalizedValue::MAX,
     };

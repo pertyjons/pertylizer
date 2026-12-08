@@ -1,6 +1,6 @@
 //! Binary32 VM views and explicit note-output rounding/saturation laws.
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 
 use crate::{notes::TickSpan, occurrence::LocalNoteTick, sampling::UnitValue};
 
@@ -52,7 +52,7 @@ pub(crate) fn rounded_pitch(value: f32) -> Option<MidiNote> {
     }
     u8::try_from(rounded_unsigned(value.clamp(0.0, 127.0))?)
         .ok()
-        .map(MidiNote::new)
+        .and_then(|raw| MidiNote::new(raw).ok())
 }
 
 // Unit-neutral arithmetic; callers attach their own domain only after rounding.
@@ -157,7 +157,7 @@ mod tests {
             (60.5, 61),
             (127.5, 127),
         ] {
-            assert_eq!(rounded_pitch(value), Some(MidiNote::new(expected)));
+            assert_eq!(rounded_pitch(value), Some(MidiNote::new(expected).unwrap()));
         }
         for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             assert_eq!(rounded_pitch(value), None);

@@ -11,7 +11,7 @@ use synth_engine_v2::{
     },
     node::{ModulationLaw, NodeKindId, ParameterUnit},
     plan::CompiledPlan,
-    quantities::{Amplitude, ChannelLayout, Frequency, ParameterValue},
+    quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue},
     schedule::{CompiledPayload, PlanEvent},
     script::{
         CanonicalScriptIdentity, ParameterRead, PreparedScriptSource, ProjectSeed, ScriptChannel,
@@ -62,7 +62,7 @@ fn knob(slot: NodeId) -> ScriptProgram {
 }
 fn sine() -> IrNodeKind {
     IrNodeKind::Sine {
-        frequency: Frequency::new(123.0).unwrap(),
+        frequency: Hertz::new(123.0).unwrap(),
         amplitude: Amplitude::new(0.25).unwrap(),
     }
 }
@@ -176,7 +176,7 @@ fn partitioned(plan: &CompiledPlan, events: &[PlanEvent], blocks: &[usize]) -> V
     output
 }
 fn module_binding(
-    input: &synth_script::compile::SourceInput,
+    input: &synth_script_v2::compile::SourceInput,
     source: LogicalScriptSource,
 ) -> LogicalScriptBinding {
     LogicalScriptBinding {
@@ -217,7 +217,7 @@ fn physical_parameter_layers_and_native_bases_render_after_compact_id_and_declar
                 .inputs()
                 .iter()
                 .map(|input| {
-                    let synth_script::compile::SourceInput::Module { module, .. } = input else {
+                    let synth_script_v2::compile::SourceInput::Module { module, .. } = input else {
                         panic!("unexpected intrinsic")
                     };
                     let source = match module.as_str() {
@@ -315,7 +315,7 @@ fn resolved_control_and_asymmetric_audio_channels_execute_at_their_declared_cade
         .inputs()
         .iter()
         .map(|input| {
-            let synth_script::compile::SourceInput::Module { module, .. } = input else {
+            let synth_script_v2::compile::SourceInput::Module { module, .. } = input else {
                 panic!("unexpected intrinsic")
             };
             let source = match module.as_str() {
@@ -688,7 +688,7 @@ fn mixed_binding_failure_is_transactional_and_cannot_shadow_a_logical_claim() {
     let input = prepared
         .inputs()
         .iter()
-        .find(|input| matches!(input, synth_script::compile::SourceInput::Module { .. }))
+        .find(|input| matches!(input, synth_script_v2::compile::SourceInput::Module { .. }))
         .unwrap()
         .clone();
     let logical = module_binding(&input, source);
@@ -797,7 +797,7 @@ fn unchecked_bindings_preserve_all_latent_and_binding_diagnostics_without_mutati
     let input = prepared
         .inputs()
         .iter()
-        .find(|input| matches!(input, synth_script::compile::SourceInput::Module { .. }))
+        .find(|input| matches!(input, synth_script_v2::compile::SourceInput::Module { .. }))
         .unwrap()
         .clone();
     let unchecked = ScriptBinding {
@@ -845,7 +845,7 @@ fn unchecked_binding_refusal_also_keeps_warnings_from_a_successful_ordinary_bind
     let input = prepared
         .inputs()
         .iter()
-        .find(|input| matches!(input, synth_script::compile::SourceInput::Module { .. }))
+        .find(|input| matches!(input, synth_script_v2::compile::SourceInput::Module { .. }))
         .unwrap()
         .clone();
     let unchecked = ScriptBinding {

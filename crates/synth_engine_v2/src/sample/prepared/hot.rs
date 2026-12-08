@@ -5,13 +5,13 @@ use super::{
 };
 use crate::{
     plan::{PlanId, SampleSlot},
-    quantities::{Frequency, GainFactor, KeyIdentity},
+    quantities::{Gain, Hertz, MidiNote},
     sample::{KeyRange, LoopRegion, PlaybackRegion, VelocityRange},
 };
 
 impl PreparedSamplerZone {
     /// The authored root, retained separately from the derived frequency.
-    pub const fn root_key(&self) -> KeyIdentity {
+    pub const fn root_key(&self) -> MidiNote {
         self.root
     }
     pub(crate) const fn sample(&self) -> SampleSlot {
@@ -23,7 +23,7 @@ impl PreparedSamplerZone {
     pub(crate) const fn velocities(&self) -> VelocityRange {
         self.velocities
     }
-    pub(crate) const fn root_frequency(&self) -> Frequency {
+    pub(crate) const fn root_frequency(&self) -> Hertz {
         self.root_frequency
     }
     pub(crate) const fn fine_factor(&self) -> f64 {
@@ -35,7 +35,7 @@ impl PreparedSamplerZone {
     pub(crate) const fn loop_region(&self) -> Option<LoopRegion> {
         self.loop_region
     }
-    pub(crate) const fn gain(&self) -> GainFactor {
+    pub(crate) const fn gain(&self) -> Gain {
         self.gain
     }
 }
@@ -95,8 +95,8 @@ impl SamplerMapResources<'_> {
     pub(crate) fn select_context(
         self,
         map: SamplerMapSlot,
-        key: KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Option<SamplerContext> {
         if self.owner != Some(map.plan) {
             return None;

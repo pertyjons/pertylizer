@@ -63,7 +63,7 @@ fn compare(plan: &CompiledPlan, events: &[CompiledEvent]) {
     let mut issuer = exact::ExactNoteIssuer::new().unwrap();
     let unknown = issuer.issue().unwrap();
     let mut active = std::collections::BTreeMap::<
-        crate::quantities::KeyIdentity,
+        crate::quantities::MidiNote,
         Vec<exact::ExactNoteReference>,
     >::new();
     let addressed: Vec<_> = events
@@ -130,7 +130,7 @@ fn complete_keyed_and_exact_commit_results_errors_and_minter_states_match_parent
                 for _ in 0..case % 40 {
                     state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     now += u64::from(state % 13);
-                    let key = crate::quantities::KeyIdentity::new(
+                    let key = crate::quantities::MidiNote::new(
                         60 + u8::try_from((state >> 8) % 4).unwrap(),
                     )
                     .unwrap();
@@ -138,7 +138,7 @@ fn complete_keyed_and_exact_commit_results_errors_and_minter_states_match_parent
                         0 => CompiledPayload::NoteOn {
                             slot,
                             key,
-                            velocity: crate::quantities::NoteVelocity::FULL,
+                            velocity: crate::quantities::Velocity::FULL,
                         },
                         1 => CompiledPayload::NoteOff { slot, key },
                         2 => CompiledPayload::Bend {
@@ -164,7 +164,7 @@ fn complete_keyed_and_exact_commit_results_errors_and_minter_states_match_parent
                         SampleTime::new(at + 1),
                         CompiledPayload::Bend {
                             slot,
-                            key: crate::quantities::KeyIdentity::new(key).unwrap(),
+                            key: crate::quantities::MidiNote::new(key).unwrap(),
                             cents: Cents::new(1.0).unwrap(),
                         },
                     ));
@@ -186,7 +186,7 @@ fn complete_keyed_and_exact_commit_results_errors_and_minter_states_match_parent
                         SampleTime::new(6),
                         CompiledPayload::Bend {
                             slot,
-                            key: crate::quantities::KeyIdentity::new(60).unwrap(),
+                            key: crate::quantities::MidiNote::new(60).unwrap(),
                             cents: Cents::new(1.0).unwrap(),
                         },
                     ),
@@ -231,7 +231,7 @@ fn legacy_growing_book_keeps_original_pairing_and_mutation_behavior() {
             let now = u64::try_from(index / 3).unwrap();
             let address = NoteAddress::keyed(
                 slot,
-                crate::quantities::KeyIdentity::new(60 + u8::try_from((state >> 8) % 4).unwrap())
+                crate::quantities::MidiNote::new(60 + u8::try_from((state >> 8) % 4).unwrap())
                     .unwrap(),
             );
             match state % 8 {

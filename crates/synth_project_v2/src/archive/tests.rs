@@ -25,7 +25,7 @@ fn fixture(sample: bool) -> (ProjectDocument, CanonicalAssets) {
         canonical_fixture::fixture()
     };
     candidate.default_glide =
-        crate::values::GlideTime::try_from(synth_core::Seconds::new(0.1)).unwrap();
+        crate::values::GlideTime::try_from(synth_core_v2::Seconds::new(0.1).unwrap()).unwrap();
     (candidate.validate(&assets).unwrap(), assets)
 }
 fn encoded(sample: bool) -> Vec<u8> {

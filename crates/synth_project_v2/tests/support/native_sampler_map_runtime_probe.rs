@@ -3,10 +3,7 @@ use super::{native_sampler_protocol::*, owned_patch_cases, sampler_core_bridge};
 #[path = "native_sampler_pcm_reference.rs"]
 mod pcm_reference;
 use std::collections::BTreeSet;
-use synth_core::{
-    Cents, Gain,
-    params::{PlayDirection, SamplerPlayMode},
-};
+use synth_core_v2::{Cents, Gain};
 use synth_engine_v2::{
     compile::{RenderConfig, compile},
     profile::HostProfile,
@@ -14,6 +11,7 @@ use synth_engine_v2::{
     sample::PreparedSample,
     time::FrameCount,
 };
+use synth_project_v2::choices::{PlayDirection, SamplerPlayMode};
 use synth_project_v2::{
     assets::{
         AssetEncoding, CanonicalAsset, CanonicalAssets, PcmPreparationProfile, PcmPreparationQuote,

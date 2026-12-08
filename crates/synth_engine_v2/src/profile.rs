@@ -1179,7 +1179,7 @@ impl RenderLimits {
     /// — queried, derived, carried over from V1, or chosen. None may be tuned to
     /// before its revisit point.
     pub fn engine_defaults(capabilities: HostCapabilities) -> Result<Self, ProfileError> {
-        let one_second = capabilities.sample_rate().frames_per_second();
+        let one_second = FrameCount::per_second(capabilities.sample_rate());
         let block_floor = capabilities
             .maximum_block_size()
             .checked_add(FrameCount::QUANTUM)
@@ -1985,7 +1985,7 @@ mod tests {
     fn both_endpoints_of_the_accepted_range_are_admissible() {
         for hz in [
             SampleRateRange::MINIMUM_HZ,
-            synth_core::audio::DeviceSampleRate::MAX_SUPPORTED.as_f32(),
+            crate::quantities::DeviceSampleRate::MAX_SUPPORTED.as_f32(),
         ] {
             let capabilities =
                 HostCapabilities::harness(rate(hz), FrameCount::new(512), ChannelLayout::Stereo)

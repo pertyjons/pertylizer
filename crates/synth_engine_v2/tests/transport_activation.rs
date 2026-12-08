@@ -17,7 +17,7 @@ use synth_engine_v2::ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, S
 use synth_engine_v2::plan::{CompiledPlan, NodeSlot, PlanOp};
 use synth_engine_v2::publish::{ProducerClass, PublicationArbiter};
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, EventCount, KeyIdentity, NormalizedLevel, NoteVelocity, Seconds,
+    Amplitude, ChannelLayout, EventCount, MidiNote, NormalizedValue, Seconds, Velocity,
 };
 use synth_engine_v2::render::{AudioBlockMut, PreparedRenderer};
 use synth_engine_v2::schedule::{
@@ -71,9 +71,9 @@ fn gated_constant_declaring(declarations: synth_engine_v2::ir::PlanDeclarations)
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -142,12 +142,12 @@ fn keyed(plan: &CompiledPlan, position: u64, key: u8, on: bool) -> PlanEvent {
     let slot = plan
         .resolve_note(ENVELOPE)
         .expect("the envelope is playable");
-    let key = KeyIdentity::new(key).expect("a keyboard position");
+    let key = MidiNote::new(key).expect("a keyboard position");
     let payload = if on {
         CompiledPayload::NoteOn {
             slot,
             key,
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         }
     } else {
         CompiledPayload::NoteOff { slot, key }
@@ -821,7 +821,7 @@ fn a_bend_of_a_note_opened_before_the_anchor_is_omitted_and_counted() {
             PlanPosition::new(at),
             CompiledPayload::Bend {
                 slot,
-                key: KeyIdentity::new(key).expect("a keyboard position"),
+                key: MidiNote::new(key).expect("a keyboard position"),
                 cents: synth_engine_v2::quantities::Cents::new(50.0).expect("a bend"),
             },
         )
@@ -2370,9 +2370,9 @@ fn empty_producer_then_sounding() -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -2484,7 +2484,7 @@ fn mixed_producers_with_source_scope(
             SOURCE,
             if source_scope == ExecutionScope::Global && scope == ExecutionScope::Voice {
                 IrNodeKind::Sine {
-                    frequency: synth_engine_v2::quantities::Frequency::new(220.0).expect("finite"),
+                    frequency: synth_engine_v2::quantities::Hertz::new(220.0).expect("finite"),
                     amplitude: Amplitude::new(1.0).expect("finite"),
                 }
             } else {
@@ -2499,9 +2499,9 @@ fn mixed_producers_with_source_scope(
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             scope,
         )
@@ -2778,9 +2778,9 @@ fn mixed_instance_partition_includes_per_voice_widening_steps() {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("finite"),
                 decay: Seconds::new(0.0).expect("finite"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("finite"),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -3175,9 +3175,9 @@ fn playable_without_a_producer() -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -3594,9 +3594,9 @@ fn two_gated_stages(simultaneous: u32) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -3610,9 +3610,9 @@ fn two_gated_stages(simultaneous: u32) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::InstrumentInstance,
         )
@@ -3933,7 +3933,7 @@ fn gated_sine(simultaneous: u32) -> GraphIr {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: synth_engine_v2::quantities::Frequency::new(220.0).expect("finite"),
+                frequency: synth_engine_v2::quantities::Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(1.0).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -3943,9 +3943,9 @@ fn gated_sine(simultaneous: u32) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -4012,16 +4012,16 @@ fn a_locate_restores_the_pitch_the_last_note_before_it_carried() {
                 PlanPosition::new(0),
                 CompiledPayload::NoteOn {
                     slot,
-                    key: synth_engine_v2::quantities::KeyIdentity::new(key)
+                    key: synth_engine_v2::quantities::MidiNote::new(key)
                         .expect("a keyboard position"),
-                    velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                    velocity: synth_engine_v2::quantities::Velocity::FULL,
                 },
             ),
             PlanEvent::new(
                 PlanPosition::new(2 * Q),
                 CompiledPayload::NoteOff {
                     slot,
-                    key: synth_engine_v2::quantities::KeyIdentity::new(key)
+                    key: synth_engine_v2::quantities::MidiNote::new(key)
                         .expect("a keyboard position"),
                 },
             ),
@@ -4276,7 +4276,7 @@ fn exact_activation_keeps_a_future_same_key_note_independent_of_a_crossing_relea
             ExactCompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
                 note,
             },
         )
@@ -4353,7 +4353,7 @@ fn exact_activation_omits_only_the_crossing_references_expression_and_bend() {
                 slot,
                 key,
                 note: a,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         event(
@@ -4362,7 +4362,7 @@ fn exact_activation_omits_only_the_crossing_references_expression_and_bend() {
                 slot,
                 key,
                 note: b,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
     ];
@@ -4373,7 +4373,7 @@ fn exact_activation_omits_only_the_crossing_references_expression_and_bend() {
                 slot,
                 key,
                 note,
-                expression: NoteExpression::Pressure(NormalizedLevel::new(0.75).unwrap()),
+                expression: NoteExpression::Pressure(NormalizedValue::new(0.75).unwrap()),
             },
         ));
         events.push(event(
@@ -4449,7 +4449,7 @@ fn exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_
     let mut issuer = ExactNoteIssuer::new().unwrap();
     let notes: Vec<_> = (0..6).map(|_| issuer.issue().unwrap()).collect();
     let edge = |time, index: usize, on| {
-        let key = KeyIdentity::new(60 + u8::try_from(index).unwrap()).unwrap();
+        let key = MidiNote::new(60 + u8::try_from(index).unwrap()).unwrap();
         ExactPlanEvent::new(
             PlanPosition::new(time),
             if on {
@@ -4457,7 +4457,7 @@ fn exact_crossing_expansion_admits_the_final_share_and_refuses_one_over_without_
                     slot,
                     key,
                     note: notes[index],
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 }
             } else {
                 ExactCompiledPayload::NoteOff {

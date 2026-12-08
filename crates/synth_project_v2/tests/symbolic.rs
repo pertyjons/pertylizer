@@ -2,7 +2,7 @@
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_project_v2::{
     assets::CanonicalAssets,
     authoring::{
@@ -42,7 +42,7 @@ fn candidate(pitches: &[u8]) -> (ProjectCandidate, CanonicalAssets) {
         assert!(pitch <= 127);
         let mut note = template.clone();
         note.id = batch.allocate().unwrap();
-        note.pitch = MidiNote::from(pitch);
+        note.pitch = MidiNote::new(pitch).unwrap();
         candidate.patterns[0].note_order.push(note.id);
         candidate.patterns[0].notes.push(note);
     }
@@ -93,8 +93,14 @@ fn authored_collection_finds_inverted_major_triad_and_preserves_scale_ambiguity(
     let analysis = analyze_pattern(&snapshot, pattern(&snapshot), limits()).unwrap();
     assert_eq!(analysis.revision(), snapshot.revision());
     assert_eq!(analysis.note_count().get(), 4);
-    assert_eq!(analysis.pitch_range().unwrap().low(), MidiNote::from(55));
-    assert_eq!(analysis.pitch_range().unwrap().high(), MidiNote::from(72));
+    assert_eq!(
+        analysis.pitch_range().unwrap().low(),
+        MidiNote::new(55).unwrap()
+    );
+    assert_eq!(
+        analysis.pitch_range().unwrap().high(),
+        MidiNote::new(72).unwrap()
+    );
     assert_eq!(analysis.pitch_classes(), &[class(0), class(4), class(7)]);
     assert_eq!(analysis.class_count(class(0)).get(), 2);
     assert_eq!(analysis.chord_candidates().len(), 1);
@@ -210,9 +216,11 @@ fn analysis_is_independent_of_authored_order_and_never_uses_note_duration_as_wei
 fn transpose_proposal_commits_real_notes_as_one_revision_without_allocating_ids() {
     let (mut data, assets) = candidate(&[60, 64, 67]);
     data.patterns[0].notes[0].glide = Some(synth_project_v2::notes::NoteGlide {
-        from: synth_project_v2::notes::GlideFrom::Pitch(MidiNote::from(48)),
-        time: synth_project_v2::values::NoteTime::try_from(synth_core::Milliseconds::from(250.0))
-            .unwrap(),
+        from: synth_project_v2::notes::GlideFrom::Pitch(MidiNote::new(48).unwrap()),
+        time: synth_project_v2::values::NoteTime::try_from(
+            synth_core_v2::Milliseconds::new(250.0).unwrap(),
+        )
+        .unwrap(),
         interpolation: synth_project_v2::notes::GlideInterpolation::Continuous,
     });
     let mut core = open(data, assets);
@@ -251,7 +259,7 @@ fn transpose_proposal_commits_real_notes_as_one_revision_without_allocating_ids(
     let after = core.read().snapshot().clone();
     let mut expected = before.document().candidate();
     for (note, pitch) in expected.patterns[0].notes.iter_mut().zip([67, 71, 74]) {
-        note.pitch = MidiNote::from(pitch);
+        note.pitch = MidiNote::new(pitch).unwrap();
     }
     assert_eq!(
         after.document(),
@@ -365,7 +373,7 @@ fn stale_and_foreign_proposals_report_real_conflicts_without_overwriting_newer_n
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern,
                 note: before.document().data().patterns[0].note_order[0],
-                pitch: MidiNote::from(61),
+                pitch: MidiNote::new(61).unwrap(),
             }),
         )
         .unwrap();

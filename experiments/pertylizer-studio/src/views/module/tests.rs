@@ -1075,8 +1075,10 @@ fn sockets(variant: &str) -> Result<Vec<crate::views::module_frame::Socket>, Err
         .enumerate()
     {
         let direction = match text.direction {
-            synth_core::PortDirection::Input => PortDirection::Input,
-            synth_core::PortDirection::Output => PortDirection::Output,
+            synth_project_v2::authoring::presentation::PortDirection::Input => PortDirection::Input,
+            synth_project_v2::authoring::presentation::PortDirection::Output => {
+                PortDirection::Output
+            }
         };
         shown.push(crate::views::module_frame::Socket {
             key: crate::views::ports::socket_key(direction, text.key),

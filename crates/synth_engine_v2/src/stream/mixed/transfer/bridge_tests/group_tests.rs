@@ -136,7 +136,7 @@ fn recorder_until(
     )
     .unwrap();
     let context = NoteArmContext::software_performance(
-        synth_core::InstrumentId::FIRST,
+        crate::recording::notes::SessionInstrumentId::FIRST,
         CaptureWindow::new(epoch, SampleTime::new(64), end).unwrap(),
         SampleRate::new(48_000.0).unwrap(),
     )

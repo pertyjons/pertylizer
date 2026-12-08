@@ -160,8 +160,8 @@ impl TransportIntent {
 
 #[derive(Clone, Copy)]
 struct HeldKey {
-    channel: synth_core::MidiChannel,
-    key: synth_engine_v2::quantities::KeyIdentity,
+    channel: synth_engine_v2::quantities::MidiChannel,
+    key: synth_engine_v2::quantities::MidiNote,
     onset: MixedSourcePacketId,
 }
 
@@ -1422,11 +1422,7 @@ impl MixedPlayback {
     }
     pub(crate) fn start_recording(&mut self) -> Result<(), MixedPlaybackError> {
         self.poll()?;
-        let duration = self
-            .profile
-            .capabilities()
-            .sample_rate()
-            .frames_per_second()
+        let duration = FrameCount::per_second(self.profile.capabilities().sample_rate())
             .as_u64()
             .checked_mul(60)
             .map(FrameCount::new)

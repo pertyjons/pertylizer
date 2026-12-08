@@ -215,7 +215,7 @@ fn actual_live_ingress_selects_the_second_pcm_without_per_note_allocation() {
             SampleTime::ZERO,
             slot,
             key(60),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     control
@@ -241,7 +241,7 @@ fn actual_live_ingress_selects_the_second_pcm_without_per_note_allocation() {
             SampleTime::new(3 * Q + 7),
             slot,
             key(62),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     control
@@ -359,18 +359,18 @@ fn selected_map_budget_includes_resolved_zones_and_header_and_not_pcm_twice() {
 
 #[test]
 fn actual_compiled_selection_preserves_float_endpoints_first_priority_and_signed_zero() {
-    let middle = NoteVelocity::new(0.5).unwrap();
-    let just_above = NoteVelocity::new(f32::from_bits(0.5_f32.to_bits() + 1)).unwrap();
+    let middle = Velocity::new(0.5).unwrap();
+    let just_above = Velocity::new(f32::from_bits(0.5_f32.to_bits() + 1)).unwrap();
     let map = SampleMap::first_match(vec![
         zone(SampleRef::new(0), None)
             .selected_by_keys(KeyRange::new(key(60), key(61)).unwrap())
             .selected_by_velocities(
-                VelocityRange::new(NoteVelocity::new(-0.0).unwrap(), middle).unwrap(),
+                VelocityRange::new(Velocity::new(-0.0).unwrap(), middle).unwrap(),
             ),
         zone(SampleRef::new(1), None)
             .selected_by_keys(KeyRange::new(key(60), key(64)).unwrap())
             .selected_by_velocities(
-                VelocityRange::new(NoteVelocity::new(0.25).unwrap(), NoteVelocity::FULL).unwrap(),
+                VelocityRange::new(Velocity::new(0.25).unwrap(), Velocity::FULL).unwrap(),
             ),
     ]);
     let required = SelectionRequirements::for_map(&map).unwrap();
@@ -395,17 +395,17 @@ fn actual_compiled_selection_preserves_float_endpoints_first_priority_and_signed
         samples.into(),
         map,
         Authored {
-            velocity_sensitivity: NormalizedLevel::ZERO,
+            velocity_sensitivity: NormalizedValue::ZERO,
             ..PLAIN
         },
     );
     let plan = compile(&ir, &RenderConfig::new(host)).into_plan().unwrap();
     let cases = [
-        (60, NoteVelocity::new(-0.0).unwrap(), 0.25),
+        (60, Velocity::new(-0.0).unwrap(), 0.25),
         (61, middle, 0.25),
         (60, just_above, -0.5),
-        (64, NoteVelocity::FULL, -0.5),
-        (65, NoteVelocity::FULL, 0.0),
+        (64, Velocity::FULL, -0.5),
+        (65, Velocity::FULL, 0.0),
     ];
     let notes: Vec<_> = cases
         .iter()
@@ -451,15 +451,11 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
     };
     let selected = plan
         .sampler_map_resources()
-        .select_context(map, key(62), NoteVelocity::FULL)
+        .select_context(map, key(62), Velocity::FULL)
         .unwrap();
     let foreign = other
         .sampler_map_resources()
-        .select_context(
-            SamplerMapSlot::new(other.id(), 0),
-            key(62),
-            NoteVelocity::FULL,
-        )
+        .select_context(SamplerMapSlot::new(other.id(), 0), key(62), Velocity::FULL)
         .unwrap();
     let controls = [
         TimedControl::sampler(QuantumOffset::ZERO, selected),

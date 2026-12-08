@@ -7,10 +7,15 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-#[path = "../../../synth_project_v2/tests/support/project_runtime_conversion_limits.rs"]
+#[path = "../../../synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
 mod conversion_limits;
 use synth_project_v2::{
     assets::{CanonicalAsset, CanonicalAssets},
+    format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
+    identity::ProjectNamespace,
+    json::CanonicalJsonDepth,
+};
+use synth_v1_import::{
     authoring::{
         copy::legacy_modules::{
             connections::LegacyConnectionCount,
@@ -21,9 +26,6 @@ use synth_project_v2::{
         legacy_sample_assets::{LegacyPcmBytes, LegacyWaveBytes},
     },
     conversion::{catalogue::Catalogue, project::*, report::*, source::*},
-    format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
-    identity::ProjectNamespace,
-    json::CanonicalJsonDepth,
 };
 
 #[derive(Deserialize)]
@@ -490,7 +492,10 @@ fn assert_native_map_result(
                 };
                 assert_eq!(*asset, source.pcm());
                 assert_eq!(*rate, shape.rate());
-                assert_eq!(exact, host.rate() == shape.rate().as_device_rate());
+                assert_eq!(
+                    exact,
+                    host.rate().as_u32() == shape.rate().as_device_rate().as_u32()
+                );
                 source_checks += usize::from(exact);
             }
         }

@@ -1,4 +1,4 @@
-use synth_core::audio::DeviceSampleRate;
+use synth_core_v2::DeviceSampleRate;
 use synth_project_v2::assets::{
     AssetEncoding, AssetError, AssetId, CanonicalAsset, CanonicalAssets, PcmShape,
     SourceChannelCount, SourceFrameCount, SourceSampleRate,
@@ -6,7 +6,7 @@ use synth_project_v2::assets::{
 
 fn shape(rate: u32, channels: u32, frames: u64) -> PcmShape {
     PcmShape::new(
-        SourceSampleRate::try_from(DeviceSampleRate::new(rate)).unwrap(),
+        SourceSampleRate::try_from(DeviceSampleRate::new(rate).unwrap()).unwrap(),
         SourceChannelCount::try_from(channels).unwrap(),
         SourceFrameCount::try_from(frames).unwrap(),
     )
@@ -131,7 +131,7 @@ fn malformed_pcm_headers_lengths_and_nonfinite_values_refuse() {
 
 #[test]
 fn shape_checks_are_source_units_without_silent_renderer_clamping() {
-    assert!(SourceSampleRate::try_from(DeviceSampleRate::new(0)).is_err());
+    assert!(DeviceSampleRate::new(0).is_err());
     assert!(SourceChannelCount::try_from(0).is_err());
     assert!(SourceFrameCount::try_from(0).is_err());
     let asset = CanonicalAsset::from_pcm(shape(768000, 3, 1), &[0.0, 0.25, -0.25]).unwrap();

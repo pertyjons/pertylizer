@@ -1,47 +1,183 @@
 //! Explicit, deliberately bounded saved native DSP subset; no value clamping.
 use super::*;
-use synth_core::params::{AntiAliasMode, FilterMode, FilterModel, FmMode, Waveform};
 use synth_engine_v2::{
     output::OutputLimiting,
-    quantities::{CutoffFrequency, Frequency, Resonance},
+    quantities::{CutoffFrequency, Hertz, Resonance},
+    voice as ev,
 };
+use synth_project_v2::choices::{AntiAliasMode, FilterMode, FilterModel, FmMode, Waveform};
+
+fn map_sub_osc_waveform(v: synth_project_v2::choices::SubOscWaveform) -> ev::SubOscWaveform {
+    match v {
+        synth_project_v2::choices::SubOscWaveform::Sine => ev::SubOscWaveform::Sine,
+        synth_project_v2::choices::SubOscWaveform::Triangle => ev::SubOscWaveform::Triangle,
+        synth_project_v2::choices::SubOscWaveform::Sawtooth => ev::SubOscWaveform::Sawtooth,
+        synth_project_v2::choices::SubOscWaveform::Square => ev::SubOscWaveform::Square,
+        synth_project_v2::choices::SubOscWaveform::Pulse25 => ev::SubOscWaveform::Pulse25,
+        synth_project_v2::choices::SubOscWaveform::DsfSaw => ev::SubOscWaveform::DsfSaw,
+    }
+}
+fn map_sub_osc_octave(v: synth_project_v2::choices::SubOscOctave) -> ev::SubOscOctave {
+    match v {
+        synth_project_v2::choices::SubOscOctave::MinusOne => ev::SubOscOctave::MinusOne,
+        synth_project_v2::choices::SubOscOctave::MinusTwo => ev::SubOscOctave::MinusTwo,
+    }
+}
+fn map_waveform(v: synth_project_v2::choices::Waveform) -> ev::Waveform {
+    match v {
+        synth_project_v2::choices::Waveform::Sine => ev::Waveform::Sine,
+        synth_project_v2::choices::Waveform::Triangle => ev::Waveform::Triangle,
+        synth_project_v2::choices::Waveform::Sawtooth => ev::Waveform::Sawtooth,
+        synth_project_v2::choices::Waveform::Square => ev::Waveform::Square,
+        synth_project_v2::choices::Waveform::Pulse => ev::Waveform::Pulse,
+        synth_project_v2::choices::Waveform::DsfSaw => ev::Waveform::DsfSaw,
+    }
+}
+fn map_mechanical_noise_type(
+    v: synth_project_v2::choices::MechanicalNoiseType,
+) -> ev::MechanicalNoiseType {
+    match v {
+        synth_project_v2::choices::MechanicalNoiseType::KeyDown => ev::MechanicalNoiseType::KeyDown,
+        synth_project_v2::choices::MechanicalNoiseType::KeyUp => ev::MechanicalNoiseType::KeyUp,
+        synth_project_v2::choices::MechanicalNoiseType::Pedal => ev::MechanicalNoiseType::Pedal,
+        synth_project_v2::choices::MechanicalNoiseType::Hammer => ev::MechanicalNoiseType::Hammer,
+    }
+}
+fn map_easing_curve(v: synth_project_v2::choices::EasingCurve) -> ev::EasingCurve {
+    match v {
+        synth_project_v2::choices::EasingCurve::Linear => ev::EasingCurve::Linear,
+        synth_project_v2::choices::EasingCurve::QuadOut => ev::EasingCurve::QuadOut,
+        synth_project_v2::choices::EasingCurve::CubicOut => ev::EasingCurve::CubicOut,
+        synth_project_v2::choices::EasingCurve::QuartOut => ev::EasingCurve::QuartOut,
+        synth_project_v2::choices::EasingCurve::QuintOut => ev::EasingCurve::QuintOut,
+        synth_project_v2::choices::EasingCurve::ExpoOut => ev::EasingCurve::ExpoOut,
+        synth_project_v2::choices::EasingCurve::CircOut => ev::EasingCurve::CircOut,
+        synth_project_v2::choices::EasingCurve::BackOut => ev::EasingCurve::BackOut,
+        synth_project_v2::choices::EasingCurve::ElasticOut => ev::EasingCurve::ElasticOut,
+        synth_project_v2::choices::EasingCurve::BounceOut => ev::EasingCurve::BounceOut,
+    }
+}
+fn map_kinetic_loop_mode(v: synth_project_v2::choices::KineticLoopMode) -> ev::KineticLoopMode {
+    match v {
+        synth_project_v2::choices::KineticLoopMode::OneShot => ev::KineticLoopMode::OneShot,
+        synth_project_v2::choices::KineticLoopMode::Loop => ev::KineticLoopMode::Loop,
+        synth_project_v2::choices::KineticLoopMode::PingPong => ev::KineticLoopMode::PingPong,
+    }
+}
+fn map_chaotic_system(v: synth_project_v2::choices::ChaoticSystem) -> ev::ChaoticSystem {
+    match v {
+        synth_project_v2::choices::ChaoticSystem::Rossler => ev::ChaoticSystem::Rossler,
+        synth_project_v2::choices::ChaoticSystem::Lorenz => ev::ChaoticSystem::Lorenz,
+    }
+}
+fn map_math_algo(v: synth_project_v2::choices::MathAlgo) -> ev::MathAlgo {
+    match v {
+        synth_project_v2::choices::MathAlgo::SineFM => ev::MathAlgo::SineFM,
+        synth_project_v2::choices::MathAlgo::TanChaos => ev::MathAlgo::TanChaos,
+        synth_project_v2::choices::MathAlgo::SuperSaw => ev::MathAlgo::SuperSaw,
+        synth_project_v2::choices::MathAlgo::BitWise => ev::MathAlgo::BitWise,
+        synth_project_v2::choices::MathAlgo::WaveFolder => ev::MathAlgo::WaveFolder,
+        synth_project_v2::choices::MathAlgo::Formant => ev::MathAlgo::Formant,
+        synth_project_v2::choices::MathAlgo::PhaseDist => ev::MathAlgo::PhaseDist,
+        synth_project_v2::choices::MathAlgo::Metallic => ev::MathAlgo::Metallic,
+        synth_project_v2::choices::MathAlgo::Fractal => ev::MathAlgo::Fractal,
+        synth_project_v2::choices::MathAlgo::Chebyshev => ev::MathAlgo::Chebyshev,
+        synth_project_v2::choices::MathAlgo::Bytebeat => ev::MathAlgo::Bytebeat,
+        synth_project_v2::choices::MathAlgo::Lorenz => ev::MathAlgo::Lorenz,
+        synth_project_v2::choices::MathAlgo::KarplusStrong => ev::MathAlgo::KarplusStrong,
+        synth_project_v2::choices::MathAlgo::Walsh => ev::MathAlgo::Walsh,
+        synth_project_v2::choices::MathAlgo::Logistic => ev::MathAlgo::Logistic,
+        synth_project_v2::choices::MathAlgo::Pulsar => ev::MathAlgo::Pulsar,
+        synth_project_v2::choices::MathAlgo::Shepard => ev::MathAlgo::Shepard,
+        synth_project_v2::choices::MathAlgo::FeedbackFM => ev::MathAlgo::FeedbackFM,
+        synth_project_v2::choices::MathAlgo::Vosim => ev::MathAlgo::Vosim,
+    }
+}
+fn map_polarity(v: synth_project_v2::choices::Polarity) -> ev::Polarity {
+    match v {
+        synth_project_v2::choices::Polarity::Normal => ev::Polarity::Normal,
+        synth_project_v2::choices::Polarity::Inverted => ev::Polarity::Inverted,
+    }
+}
+fn map_turing_scale(v: synth_project_v2::choices::TuringScale) -> ev::TuringScale {
+    match v {
+        synth_project_v2::choices::TuringScale::Chromatic => ev::TuringScale::Chromatic,
+        synth_project_v2::choices::TuringScale::Major => ev::TuringScale::Major,
+        synth_project_v2::choices::TuringScale::Minor => ev::TuringScale::Minor,
+        synth_project_v2::choices::TuringScale::Pentatonic => ev::TuringScale::Pentatonic,
+    }
+}
+fn map_grain_window(v: synth_project_v2::choices::GrainWindow) -> ev::GrainWindow {
+    match v {
+        synth_project_v2::choices::GrainWindow::Hann => ev::GrainWindow::Hann,
+        synth_project_v2::choices::GrainWindow::Gaussian => ev::GrainWindow::Gaussian,
+        synth_project_v2::choices::GrainWindow::Trapezoid => ev::GrainWindow::Trapezoid,
+    }
+}
+fn map_grain_source(v: synth_project_v2::choices::GrainSource) -> ev::GrainSource {
+    match v {
+        synth_project_v2::choices::GrainSource::Saw => ev::GrainSource::Saw,
+        synth_project_v2::choices::GrainSource::Sine => ev::GrainSource::Sine,
+        synth_project_v2::choices::GrainSource::Square => ev::GrainSource::Square,
+        synth_project_v2::choices::GrainSource::Triangle => ev::GrainSource::Triangle,
+        synth_project_v2::choices::GrainSource::Noise => ev::GrainSource::Noise,
+    }
+}
+fn map_sid_model(v: synth_project_v2::choices::SidModel) -> ev::SidModel {
+    match v {
+        synth_project_v2::choices::SidModel::Mos6581 => ev::SidModel::Mos6581,
+        synth_project_v2::choices::SidModel::Mos8580 => ev::SidModel::Mos8580,
+    }
+}
+fn map_sid_clock(v: synth_project_v2::choices::SidClock) -> ev::SidClock {
+    match v {
+        synth_project_v2::choices::SidClock::Pal => ev::SidClock::Pal,
+        synth_project_v2::choices::SidClock::Ntsc => ev::SidClock::Ntsc,
+    }
+}
+fn map_sid_quality(v: synth_project_v2::choices::SidQuality) -> ev::SidQuality {
+    match v {
+        synth_project_v2::choices::SidQuality::Fast => ev::SidQuality::Fast,
+        synth_project_v2::choices::SidQuality::High => ev::SidQuality::High,
+    }
+}
 
 pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
     Ok(Some(match &node.definition {
         NodeDefinition::BodyResonance(value) => IrNodeKind::BodyResonance {
             settings: synth_engine_v2::voice::BodyResonanceSettings {
-                freq: value.freq.as_hertz(),
-                resonance: value.resonance.as_normalized(),
-                size: value.size.as_normalized(),
-                bright: value.bright.as_normalized(),
-                mix: value.mix.as_normalized(),
+                freq: hz(value.freq.as_hertz())?,
+                resonance: norm(value.resonance.as_normalized())?,
+                size: norm(value.size.as_normalized())?,
+                bright: norm(value.bright.as_normalized())?,
+                mix: norm(value.mix.as_normalized())?,
             },
         },
         NodeDefinition::VectorMixer(value) => IrNodeKind::VectorMixer {
-            x: value.x.as_bipolar(),
-            y: value.y.as_bipolar(),
+            x: bipolar(value.x.as_bipolar())?,
+            y: bipolar(value.y.as_bipolar())?,
         },
         NodeDefinition::LadderFilter(value) => IrNodeKind::LadderFilter {
             settings: synth_engine_v2::voice::LadderFilterSettings {
-                cutoff: value.cutoff.as_hertz(),
-                resonance: value.resonance.as_normalized(),
-                drive: value.drive.as_gain(),
+                cutoff: hz(value.cutoff.as_hertz())?,
+                resonance: norm(value.resonance.as_normalized())?,
+                drive: gain(value.drive.as_gain())?,
             },
         },
         NodeDefinition::FormantFilter(value) => IrNodeKind::FormantFilter {
             settings: synth_engine_v2::voice::FormantFilterSettings {
-                vowel: value.vowel.as_normalized(),
-                cutoff: value.cutoff.as_hertz(),
-                resonance: value.resonance.as_normalized(),
-                mix: value.mix.as_normalized(),
+                vowel: norm(value.vowel.as_normalized())?,
+                cutoff: hz(value.cutoff.as_hertz())?,
+                resonance: norm(value.resonance.as_normalized())?,
+                mix: norm(value.mix.as_normalized())?,
             },
         },
         NodeDefinition::DriftGenerator(value) => IrNodeKind::DriftGenerator {
             settings: synth_engine_v2::voice::DriftGeneratorSettings {
                 seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(node.id.as_u64()),
-                rate: value.rate.as_hertz(),
-                depth: value.depth.as_normalized(),
-                smoothness: value.smoothness.as_normalized(),
+                rate: hz(value.rate.as_hertz())?,
+                depth: norm(value.depth.as_normalized())?,
+                smoothness: norm(value.smoothness.as_normalized())?,
             },
         },
         NodeDefinition::SubOscillator(value) => {
@@ -50,10 +186,10 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             }
             IrNodeKind::SubOscillator {
                 settings: synth_engine_v2::voice::SubOscillatorSettings {
-                    waveform: value.waveform,
-                    octave: value.octave,
-                    level: value.level.as_gain(),
-                    glide_time: value.glide_time.as_seconds(),
+                    waveform: map_sub_osc_waveform(value.waveform),
+                    octave: map_sub_osc_octave(value.octave),
+                    level: gain(value.level.as_gain())?,
+                    glide_time: sec(value.glide_time.as_seconds())?,
                 },
             }
         }
@@ -63,238 +199,258 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             }
             IrNodeKind::AdditiveOsc {
                 settings: synth_engine_v2::voice::AdditiveOscSettings {
-                    tilt: value.tilt.as_normalized(),
-                    odd_even: value.odd_even.as_normalized(),
-                    brightness: value.brightness.as_normalized(),
-                    stretch: value.stretch.as_normalized(),
-                    randomize: value.randomize.as_normalized(),
-                    level: value.level.as_normalized(),
-                    glide_time: value.glide_time.as_seconds(),
+                    tilt: norm(value.tilt.as_normalized())?,
+                    odd_even: norm(value.odd_even.as_normalized())?,
+                    brightness: norm(value.brightness.as_normalized())?,
+                    stretch: norm(value.stretch.as_normalized())?,
+                    randomize: norm(value.randomize.as_normalized())?,
+                    level: norm(value.level.as_normalized())?,
+                    glide_time: sec(value.glide_time.as_seconds())?,
                 },
             }
         }
         NodeDefinition::AmFormant(value) => IrNodeKind::AmFormant {
             settings: synth_engine_v2::voice::AmFormantSettings {
-                vowel: value.vowel.as_normalized(),
-                carrier_ratio: value.carrier_ratio.as_normalized(),
-                depth: value.depth.as_normalized(),
-                level: value.level.as_normalized(),
+                vowel: norm(value.vowel.as_normalized())?,
+                carrier_ratio: norm(value.carrier_ratio.as_normalized())?,
+                depth: norm(value.depth.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
             },
         },
         NodeDefinition::RingMod(value) => IrNodeKind::RingMod {
             settings: synth_engine_v2::voice::RingModSettings {
-                carrier_freq: value.carrier_freq.as_hertz(),
-                carrier_wave: value.carrier_wave,
-                mix: value.mix.as_normalized(),
-                freq_ratio: value.freq_ratio.as_normalized(),
-                key_track: value.key_track.as_normalized(),
+                carrier_freq: hz(value.carrier_freq.as_hertz())?,
+                carrier_wave: map_waveform(value.carrier_wave),
+                mix: norm(value.mix.as_normalized())?,
+                freq_ratio: norm(value.freq_ratio.as_normalized())?,
+                key_track: norm(value.key_track.as_normalized())?,
             },
         },
         NodeDefinition::MechanicalNoise(value) => IrNodeKind::MechanicalNoise {
             settings: synth_engine_v2::voice::MechanicalNoiseSettings {
                 seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(node.id.as_u64()),
-                noise_type: value.noise_type,
-                duration: value.duration.as_milliseconds(),
-                cutoff: value.cutoff.as_hertz(),
-                vel_sens: value.vel_sens.as_normalized(),
-                level: value.level.as_gain(),
+                noise_type: map_mechanical_noise_type(value.noise_type),
+                duration: ms(value.duration.as_milliseconds())?,
+                cutoff: hz(value.cutoff.as_hertz())?,
+                vel_sens: norm(value.vel_sens.as_normalized())?,
+                level: gain(value.level.as_gain())?,
             },
         },
         NodeDefinition::KineticModulator(value) => IrNodeKind::KineticModulator {
             settings: synth_engine_v2::voice::KineticModulatorSettings {
-                duration: value.duration.as_seconds(),
-                curve: value.curve,
-                overshoot: value.overshoot.as_normalized(),
-                loop_mode: value.loop_mode,
+                duration: sec(value.duration.as_seconds())?,
+                curve: map_easing_curve(value.curve),
+                overshoot: norm(value.overshoot.as_normalized())?,
+                loop_mode: map_kinetic_loop_mode(value.loop_mode),
                 bipolar: value.bipolar,
                 retrigger: value.retrigger,
             },
         },
         NodeDefinition::Fooglers(value) => IrNodeKind::Fooglers {
             settings: synth_engine_v2::voice::FooglersSettings {
-                tap1: value.tap1.as_normalized(),
-                tap2: value.tap2.as_normalized(),
-                feedback: value.feedback.as_normalized(),
-                damping: value.damping.as_normalized(),
-                level: value.level.as_normalized(),
+                tap1: norm(value.tap1.as_normalized())?,
+                tap2: norm(value.tap2.as_normalized())?,
+                feedback: norm(value.feedback.as_normalized())?,
+                damping: norm(value.damping.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
             },
         },
         NodeDefinition::LaSynth(value) => IrNodeKind::LaSynth {
             settings: synth_engine_v2::voice::LaSynthSettings {
-                attack_type: value.attack_type.as_normalized(),
-                attack_time: value.attack_time.as_milliseconds(),
-                attack_level: value.attack_level.as_normalized(),
-                x_fade_time: value.x_fade_time.as_milliseconds(),
-                brightness: value.brightness.as_normalized(),
+                attack_type: norm(value.attack_type.as_normalized())?,
+                attack_time: ms(value.attack_time.as_milliseconds())?,
+                attack_level: norm(value.attack_level.as_normalized())?,
+                x_fade_time: ms(value.x_fade_time.as_milliseconds())?,
+                brightness: norm(value.brightness.as_normalized())?,
             },
         },
         NodeDefinition::PadSynth(value) => IrNodeKind::PadSynth {
             settings: synth_engine_v2::voice::PadSynthSettings {
-                bandwidth: value.bandwidth.as_normalized(),
-                tilt: value.tilt.as_normalized(),
-                detune: value.detune.as_normalized(),
-                base_freq: value.base_freq.as_hertz(),
-                level: value.level.as_normalized(),
+                bandwidth: norm(value.bandwidth.as_normalized())?,
+                tilt: norm(value.tilt.as_normalized())?,
+                detune: norm(value.detune.as_normalized())?,
+                base_freq: hz(value.base_freq.as_hertz())?,
+                level: norm(value.level.as_normalized())?,
             },
         },
         NodeDefinition::ChaoticOsc(value) => IrNodeKind::ChaoticOsc {
             settings: synth_engine_v2::voice::ChaoticOscSettings {
-                system: value.system,
-                rate: value.rate.as_hertz(),
-                chaos: value.chaos.as_normalized(),
-                depth: value.depth.as_normalized(),
+                system: map_chaotic_system(value.system),
+                rate: hz(value.rate.as_hertz())?,
+                chaos: norm(value.chaos.as_normalized())?,
+                depth: norm(value.depth.as_normalized())?,
             },
         },
         NodeDefinition::MathOscillator(value) => IrNodeKind::MathOscillator {
             settings: synth_engine_v2::voice::MathOscillatorSettings {
-                algorithm: value.algorithm,
-                frequency: value.frequency.as_hertz(),
-                param_a: value.param_a.as_normalized(),
-                param_b: value.param_b.as_normalized(),
-                param_c: value.param_c.as_normalized(),
-                level: value.level.as_gain(),
-                glide_time: value.glide_time.as_seconds(),
+                algorithm: map_math_algo(value.algorithm),
+                frequency: hz(value.frequency.as_hertz())?,
+                param_a: norm(value.param_a.as_normalized())?,
+                param_b: norm(value.param_b.as_normalized())?,
+                param_c: norm(value.param_c.as_normalized())?,
+                level: gain(value.level.as_gain())?,
+                glide_time: sec(value.glide_time.as_seconds())?,
             },
         },
         NodeDefinition::BeatDetector(value) => IrNodeKind::BeatDetector {
             settings: synth_engine_v2::voice::BeatDetectorSettings {
-                sensitivity: value.sensitivity.as_normalized(),
-                filter_freq: value.filter_freq.as_hertz(),
-                hold_time: value.hold_time.as_milliseconds(),
+                sensitivity: norm(value.sensitivity.as_normalized())?,
+                filter_freq: hz(value.filter_freq.as_hertz())?,
+                hold_time: ms(value.hold_time.as_milliseconds())?,
             },
         },
         NodeDefinition::PitchTracker(value) => IrNodeKind::PitchTracker {
             settings: synth_engine_v2::voice::PitchTrackerSettings {
-                sensitivity: value.sensitivity.as_normalized(),
-                min_freq: value.min_freq.as_hertz(),
-                max_freq: value.max_freq.as_hertz(),
-                smoothing: value.smoothing.as_normalized(),
+                sensitivity: norm(value.sensitivity.as_normalized())?,
+                min_freq: hz(value.min_freq.as_hertz())?,
+                max_freq: hz(value.max_freq.as_hertz())?,
+                smoothing: norm(value.smoothing.as_normalized())?,
             },
         },
         NodeDefinition::KeyboardPanner(value) => IrNodeKind::KeyboardPanner {
             settings: synth_engine_v2::voice::KeyboardPannerSettings {
-                spread: value.spread.as_normalized(),
-                center: synth_core::MidiNote::new(value.center.as_u8()),
-                curve: value.curve.as_bipolar(),
-                invert: value.invert,
+                spread: norm(value.spread.as_normalized())?,
+                center: midi_note(value.center.as_u8())?,
+                curve: bipolar(value.curve.as_bipolar())?,
+                invert: map_polarity(value.invert),
             },
         },
         NodeDefinition::FractalOsc(value) => IrNodeKind::FractalOsc {
             settings: synth_engine_v2::voice::FractalOscSettings {
-                roughness: value.roughness.as_normalized(),
-                spacing: value.spacing.as_normalized(),
-                dispersion: value.dispersion.as_normalized(),
-                spread: value.spread.as_normalized(),
-                level: value.level.as_normalized(),
-                glide_time: value.glide_time.as_seconds(),
+                roughness: norm(value.roughness.as_normalized())?,
+                spacing: norm(value.spacing.as_normalized())?,
+                dispersion: norm(value.dispersion.as_normalized())?,
+                spread: norm(value.spread.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
+                glide_time: sec(value.glide_time.as_seconds())?,
             },
         },
         NodeDefinition::Euclidean(value) => IrNodeKind::Euclidean {
             settings: synth_engine_v2::voice::EuclideanSettings {
-                tempo: synth_core::Bpm::DEFAULT,
-                steps: synth_core::StepCount::new(value.steps.as_u8()),
-                pulses: synth_core::StepCount::new(value.pulses.as_u8()),
-                rotation: synth_core::StepCount::new(value.rotation.as_u8()),
-                swing: value.swing.as_normalized(),
+                tempo: synth_engine_v2::tempo::Bpm::DEFAULT,
+                steps: ev::StepCount::new(value.steps.as_u8()),
+                pulses: ev::StepCount::new(value.pulses.as_u8()),
+                rotation: ev::StepCount::new(value.rotation.as_u8()),
+                swing: norm(value.swing.as_normalized())?,
             },
         },
         NodeDefinition::RandomGates(value) => IrNodeKind::RandomGates {
             settings: synth_engine_v2::voice::RandomGatesSettings {
-                tempo: synth_core::Bpm::DEFAULT,
-                density: value.density.as_normalized(),
+                tempo: synth_engine_v2::tempo::Bpm::DEFAULT,
+                density: norm(value.density.as_normalized())?,
                 seed: synth_engine_v2::voice::VoiceNoiseSeed::new(value.seed.as_u32()),
-                burst: value.burst.as_normalized(),
-                gate_len: value.gate_len.as_normalized(),
+                burst: norm(value.burst.as_normalized())?,
+                gate_len: norm(value.gate_len.as_normalized())?,
             },
         },
         NodeDefinition::TuringMachine(value) => IrNodeKind::TuringMachine {
             settings: synth_engine_v2::voice::TuringMachineSettings {
-                tempo: synth_core::Bpm::DEFAULT,
-                mutation: value.mutation.as_normalized(),
-                range: value.range.as_normalized(),
-                scale: value.scale,
-                length: synth_core::StepCount::new(value.length.as_u8()),
+                tempo: synth_engine_v2::tempo::Bpm::DEFAULT,
+                mutation: norm(value.mutation.as_normalized())?,
+                range: norm(value.range.as_normalized())?,
+                scale: map_turing_scale(value.scale),
+                length: ev::StepCount::new(value.length.as_u8()),
             },
         },
         NodeDefinition::GranularOsc(value) => IrNodeKind::GranularOsc {
             settings: synth_engine_v2::voice::GranularOscSettings {
-                grain_size: value.grain_size.as_milliseconds(),
-                density: value.density.as_normalized(),
-                position: value.position.as_normalized(),
-                pos_spread: value.pos_spread.as_normalized(),
-                pitch_spread: value.pitch_spread.as_normalized(),
-                pan_spread: value.pan_spread.as_normalized(),
+                grain_size: ms(value.grain_size.as_milliseconds())?,
+                density: norm(value.density.as_normalized())?,
+                position: norm(value.position.as_normalized())?,
+                pos_spread: norm(value.pos_spread.as_normalized())?,
+                pitch_spread: norm(value.pitch_spread.as_normalized())?,
+                pan_spread: norm(value.pan_spread.as_normalized())?,
                 freeze: value.freeze,
-                window: value.window,
-                source: value.source,
-                level: value.level.as_gain(),
-                glide_time: value.glide_time.as_seconds(),
+                window: map_grain_window(value.window),
+                source: map_grain_source(value.source),
+                level: gain(value.level.as_gain())?,
+                glide_time: sec(value.glide_time.as_seconds())?,
             },
         },
         NodeDefinition::VocalTract(value) => IrNodeKind::VocalTract {
             settings: synth_engine_v2::voice::VocalTractSettings {
-                tongue: value.tongue.as_normalized(),
-                constriction: value.constriction.as_normalized(),
-                lips: value.lips.as_normalized(),
-                length: value.length.as_normalized(),
-                nasality: value.nasality.as_normalized(),
-                breathiness: value.breathiness.as_normalized(),
-                level: value.level.as_normalized(),
+                tongue: norm(value.tongue.as_normalized())?,
+                constriction: norm(value.constriction.as_normalized())?,
+                lips: norm(value.lips.as_normalized())?,
+                length: norm(value.length.as_normalized())?,
+                nasality: norm(value.nasality.as_normalized())?,
+                breathiness: norm(value.breathiness.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
             },
         },
         NodeDefinition::SpatialPanner(value) => IrNodeKind::SpatialPanner {
             settings: synth_engine_v2::voice::SpatialPannerSettings {
-                x: value.x.as_bipolar(),
-                y: value.y.as_bipolar(),
-                z: value.z.as_bipolar(),
-                diffusion: value.diffusion.as_normalized(),
-                er_level: value.er_level.as_normalized(),
-                direct_level: value.direct_level.as_normalized(),
-                absorption: value.absorption.as_normalized(),
-                air_absorption: value.air_absorption.as_normalized(),
-                distance: value.distance.as_normalized(),
+                x: bipolar(value.x.as_bipolar())?,
+                y: bipolar(value.y.as_bipolar())?,
+                z: bipolar(value.z.as_bipolar())?,
+                diffusion: norm(value.diffusion.as_normalized())?,
+                er_level: norm(value.er_level.as_normalized())?,
+                direct_level: norm(value.direct_level.as_normalized())?,
+                absorption: norm(value.absorption.as_normalized())?,
+                air_absorption: norm(value.air_absorption.as_normalized())?,
+                distance: norm(value.distance.as_normalized())?,
             },
         },
         NodeDefinition::Fof(value) => IrNodeKind::Fof {
             settings: synth_engine_v2::voice::FofSettings {
-                vowel: value.vowel.as_normalized(),
-                formant_shift: value.formant_shift.as_normalized(),
-                skirt: value.skirt.as_normalized(),
-                bandwidth: value.bandwidth.as_normalized(),
-                breathiness: value.breathiness.as_normalized(),
-                vibrato_rate: value.vibrato_rate.as_hertz(),
-                vibrato_depth: value.vibrato_depth.as_cents(),
-                unison_voices: value.unison_voices.as_normalized(),
-                unison_detune: value.unison_detune.as_cents(),
-                unison_spread: value.unison_spread.as_normalized(),
-                level: value.level.as_normalized(),
+                vowel: norm(value.vowel.as_normalized())?,
+                formant_shift: norm(value.formant_shift.as_normalized())?,
+                skirt: norm(value.skirt.as_normalized())?,
+                bandwidth: norm(value.bandwidth.as_normalized())?,
+                breathiness: norm(value.breathiness.as_normalized())?,
+                vibrato_rate: hz(value.vibrato_rate.as_hertz())?,
+                vibrato_depth: cents(value.vibrato_depth.as_cents())?,
+                unison_voices: norm(value.unison_voices.as_normalized())?,
+                unison_detune: cents(value.unison_detune.as_cents())?,
+                unison_spread: norm(value.unison_spread.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
             },
         },
         NodeDefinition::VoiceSynth(value) => IrNodeKind::VoiceSynth {
             settings: synth_engine_v2::voice::VoiceSynthSettings {
-                vowel: value.vowel.as_normalized(),
-                formant_shift: value.formant_shift.as_normalized(),
-                breathiness: value.breathiness.as_normalized(),
-                open_quotient: value.open_quotient.as_normalized(),
-                tilt: value.tilt.as_normalized(),
-                vibrato_rate: value.vibrato_rate.as_hertz(),
-                vibrato_depth: value.vibrato_depth.as_cents(),
-                unison_voices: value.unison_voices.as_normalized(),
-                unison_detune: value.unison_detune.as_cents(),
-                unison_spread: value.unison_spread.as_normalized(),
-                level: value.level.as_normalized(),
+                vowel: norm(value.vowel.as_normalized())?,
+                formant_shift: norm(value.formant_shift.as_normalized())?,
+                breathiness: norm(value.breathiness.as_normalized())?,
+                open_quotient: norm(value.open_quotient.as_normalized())?,
+                tilt: norm(value.tilt.as_normalized())?,
+                vibrato_rate: hz(value.vibrato_rate.as_hertz())?,
+                vibrato_depth: cents(value.vibrato_depth.as_cents())?,
+                unison_voices: norm(value.unison_voices.as_normalized())?,
+                unison_detune: cents(value.unison_detune.as_cents())?,
+                unison_spread: norm(value.unison_spread.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
             },
         },
         NodeDefinition::SidOscillator(value) => IrNodeKind::SidOscillator {
             settings: synth_engine_v2::voice::SidOscillatorSettings {
-                noise_seed: synth_core::SidNoiseSeed::new(value.noise_seed.as_u32()),
-                freq_reg: value.freq_reg,
-                pw_reg: value.pw_reg,
-                seq_len: value.seq_len,
-                seq_rate: value.seq_rate,
-                waveform_steps: value.waveform_steps,
-                seq_freq_mask: value.seq_freq_mask,
-                frequency_steps: value.frequency_steps,
+                noise_seed: ev::SidNoiseSeed::new(value.noise_seed.as_u32())
+                    .map_err(|_| unsupported(node.id, "noise_seed"))?,
+                freq_reg: ev::SidFrequencyRegister::try_from(value.freq_reg.as_u32())
+                    .map_err(|_| unsupported(node.id, "freq_reg"))?,
+                pw_reg: ev::SidPulseWidthRegister::try_from(value.pw_reg.as_u32())
+                    .map_err(|_| unsupported(node.id, "pw_reg"))?,
+                seq_len: ev::SidSequenceLength::try_from(value.seq_len.as_u8())
+                    .map_err(|_| unsupported(node.id, "seq_len"))?,
+                seq_rate: ev::SidSequenceRate::try_from(value.seq_rate.as_u8())
+                    .map_err(|_| unsupported(node.id, "seq_rate"))?,
+                waveform_steps: {
+                    let mut steps = [ev::SidWaveformMask::DEFAULT; 16];
+                    for (dst, src) in steps.iter_mut().zip(value.waveform_steps) {
+                        *dst = ev::SidWaveformMask::try_from(src.as_u8())
+                            .map_err(|_| unsupported(node.id, "waveform_steps"))?;
+                    }
+                    steps
+                },
+                seq_freq_mask: ev::SidFrequencyMask::try_from(value.seq_freq_mask.as_u32())
+                    .map_err(|_| unsupported(node.id, "seq_freq_mask"))?,
+                frequency_steps: {
+                    let mut steps = [ev::SidFrequencyRegister::DEFAULT; 16];
+                    for (dst, src) in steps.iter_mut().zip(value.frequency_steps) {
+                        *dst = ev::SidFrequencyRegister::try_from(src.as_u32())
+                            .map_err(|_| unsupported(node.id, "frequency_steps"))?;
+                    }
+                    steps
+                },
                 triangle: value.triangle,
                 sawtooth: value.sawtooth,
                 pulse: value.pulse,
@@ -303,20 +459,20 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                 test: value.test,
                 ring_mod: value.ring_mod,
                 hard_sync: value.hard_sync,
-                model: value.model,
-                clock: value.clock,
-                quality: value.quality,
+                model: map_sid_model(value.model),
+                clock: map_sid_clock(value.clock),
+                quality: map_sid_quality(value.quality),
                 dc_block: value.dc_block,
-                level: value.level.as_gain(),
-                glide_time: value.glide_time.as_seconds(),
+                level: gain(value.level.as_gain())?,
+                glide_time: sec(value.glide_time.as_seconds())?,
                 seq_loop: value.seq_loop,
             },
         },
         NodeDefinition::EnvelopeFollower(value) => IrNodeKind::EnvelopeFollower {
             settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
-                attack: value.attack.as_milliseconds(),
-                release: value.release.as_milliseconds(),
-                sensitivity: value.sensitivity.as_normalized(),
+                attack: ms(value.attack.as_milliseconds())?,
+                release: ms(value.release.as_milliseconds())?,
+                sensitivity: norm(value.sensitivity.as_normalized())?,
             },
         },
         NodeDefinition::Oscillator(osc) => {
@@ -358,7 +514,7 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             if osc.anti_alias != AntiAliasMode::PolyBlep {
                 return Err(unsupported(node.id, "anti_alias"));
             }
-            let frequency = checked(Frequency::new(osc.frequency.as_hertz().as_f32()))?;
+            let frequency = checked(Hertz::new(osc.frequency.as_hertz().as_f32()))?;
             let amplitude = amplitude(osc.level.as_gain().as_f32())?;
             match osc.waveform {
                 Waveform::Sine => IrNodeKind::Sine {
@@ -417,17 +573,17 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             if lfo.retrigger {
                 return Err(unsupported(node.id, "retrigger"));
             }
-            if lfo.sync_division.as_beat_division().as_f32() != 1.0 {
+            if lfo.sync_division.as_f32() != 1.0 {
                 return Err(unsupported(node.id, "sync_division"));
             }
             if lfo.rate.as_hertz().as_f32() == 0.0 {
                 return Err(unsupported(node.id, "rate"));
             }
             let waveform = match lfo.waveform {
-                synth_core::LfoWaveform::Sine => LfoWaveform::Sine,
-                synth_core::LfoWaveform::Triangle => LfoWaveform::Triangle,
-                synth_core::LfoWaveform::Sawtooth => LfoWaveform::Sawtooth,
-                synth_core::LfoWaveform::Square => LfoWaveform::Square,
+                synth_project_v2::choices::LfoWaveform::Sine => LfoWaveform::Sine,
+                synth_project_v2::choices::LfoWaveform::Triangle => LfoWaveform::Triangle,
+                synth_project_v2::choices::LfoWaveform::Sawtooth => LfoWaveform::Sawtooth,
+                synth_project_v2::choices::LfoWaveform::Square => LfoWaveform::Square,
                 _ => return Err(unsupported(node.id, "waveform")),
             };
             // Patch nodes belong to a voice. V1 initializes an idle voice from reset state;
@@ -435,7 +591,7 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             IrNodeKind::Lfo {
                 restart_on_assignment: true,
                 waveform,
-                rate: checked(Frequency::new(lfo.rate.as_hertz().as_f32()))?,
+                rate: checked(Hertz::new(lfo.rate.as_hertz().as_f32()))?,
                 depth: unit(lfo.depth.as_normalized().as_f32())?,
                 phase_offset: checked(synth_engine_v2::quantities::PhaseOffset::new(
                     lfo.phase.as_f32(),

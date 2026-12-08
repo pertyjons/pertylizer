@@ -7,9 +7,9 @@ fn bits(map: &TempoMap) -> Vec<SegmentBits> {
         .map(|s| {
             (
                 s.start_tick,
-                s.bpm.to_bits(),
+                s.bpm.as_f64().to_bits(),
                 s.start_seconds.to_bits(),
-                s.ramp.map(|r| (r.end_tick, r.end_bpm.to_bits())),
+                s.ramp.map(|r| (r.end_tick, r.end_bpm.as_f64().to_bits())),
             )
         })
         .collect()

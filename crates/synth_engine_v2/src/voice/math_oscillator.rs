@@ -1,6 +1,29 @@
 //! Per-voice mathematical synthesis algorithms and delay-line cursors.
+use super::MathAlgo;
+use crate::dsp::{BufferIndex, Phase};
+use crate::hash::RtRng;
+use crate::quantities::{Hertz, SampleRate};
 use std::f32::consts::{PI, TAU};
-use synth_core::{BufferIndex, FrameCount, Hertz, MathAlgo, Phase, SampleRate, hash::RtRng};
+
+/// Local frame counter for Karplus-Strong burst countdown.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct OscFrameCounter(usize);
+
+impl OscFrameCounter {
+    const ZERO: Self = Self(0);
+
+    #[inline]
+    const fn new(count: usize) -> Self {
+        Self(count)
+    }
+
+    #[inline]
+    const fn as_usize(self) -> usize {
+        self.0
+    }
+}
+
 pub(crate) const DELAY_SIZE: usize = 4800;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MathOscillatorState {
@@ -16,7 +39,7 @@ pub struct MathOscillatorState {
     last_sample: f32,
     logistic_x: f32,
     write_pos: BufferIndex,
-    burst_remaining: FrameCount,
+    burst_remaining: OscFrameCounter,
     rng: RtRng,
     time_counter: u32,
     shepard_phases: [f32; 6],
@@ -36,7 +59,7 @@ impl MathOscillatorState {
             last_sample: 0.0,
             logistic_x: 0.5,
             write_pos: BufferIndex::ZERO,
-            burst_remaining: FrameCount::ZERO,
+            burst_remaining: OscFrameCounter::ZERO,
             rng: RtRng::new(0x004D_4154_4801),
             time_counter: 0,
             shepard_phases: [0.0; 6],
@@ -53,7 +76,7 @@ impl MathOscillatorState {
         c: f32,
     ) -> f32 {
         let t = self.phase.as_f32();
-        let dt = synth_core::Hertz::phase_increment(self.frequency, self.sample_rate);
+        let dt = crate::dsp_math::phase_increment(self.frequency, self.sample_rate);
 
         let sample = match self.algo {
             // ================================================================
@@ -340,18 +363,18 @@ impl MathOscillatorState {
                 let delay_samples = delay_samples.clamp(1, 4799);
 
                 // Read from delay line
-                let read_pos =
-                    synth_core::BufferIndex::delay_read(self.write_pos, delay_samples, DELAY_SIZE);
+                let read_pos = self.write_pos.delay_read(delay_samples, DELAY_SIZE);
                 let val = delay_line[read_pos.as_usize()];
 
                 // Low-pass filter (averaging)
-                let prev_pos = synth_core::BufferIndex::delay_read(read_pos, 1, DELAY_SIZE);
+                let prev_pos = read_pos.delay_read(1, DELAY_SIZE);
                 let damping = 0.9 + a * 0.09; // 0.9 to 0.99
                 let filtered = (val + delay_line[prev_pos.as_usize()]) * 0.5 * damping;
 
                 // Add burst noise if triggered
                 let burst_noise = if self.burst_remaining.as_usize() > 0 {
-                    self.burst_remaining = FrameCount::new(self.burst_remaining.as_usize() - 1);
+                    self.burst_remaining =
+                        OscFrameCounter::new(self.burst_remaining.as_usize() - 1);
                     self.noise() * b
                 } else {
                     0.0
@@ -388,7 +411,7 @@ impl MathOscillatorState {
     /// Trigger a burst for Karplus-Strong.
     pub(crate) fn trigger_burst(&mut self, delay_line: &mut [f32]) {
         let delay_samples = (self.sample_rate.as_f32() / self.frequency.as_f32()).round() as usize;
-        self.burst_remaining = FrameCount::new(delay_samples.min(DELAY_SIZE));
+        self.burst_remaining = OscFrameCounter::new(delay_samples.min(DELAY_SIZE));
         // Clear delay line for clean start
         delay_line.fill(0.0);
         self.write_pos = BufferIndex::ZERO;

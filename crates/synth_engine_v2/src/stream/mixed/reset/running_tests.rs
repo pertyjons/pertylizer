@@ -37,7 +37,7 @@ fn running_arm(successor: bool) -> Armed {
                         CompiledPayload::NoteOn {
                             slot,
                             key: key(60),
-                            velocity: NoteVelocity::FULL,
+                            velocity: Velocity::FULL,
                         }
                     } else {
                         CompiledPayload::NoteOff { slot, key: key(60) }

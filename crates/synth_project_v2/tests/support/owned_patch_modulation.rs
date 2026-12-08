@@ -3,6 +3,13 @@ use super::*;
 use synth_engine_v2::ir::{IrModulation, ModulationDepth, ModulationUnit, ParameterId, parameters};
 use synth_project_v2::mod_matrix::{ModMatrixPosition, ModulationSource};
 
+/// Modulation depth scales (in semitones at unity control amount) for the native
+/// owned-patch modulation matrix targets.
+pub const CUTOFF_MOD_SEMITONES: f32 = 48.0;
+pub(crate) const PITCH_MOD_SEMITONES: f32 = 1.0;
+pub(crate) const DETUNE_MOD_SEMITONES: f32 = 1.0;
+pub(crate) const FREQUENCY_MOD_SEMITONES: f32 = 12.0;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
 pub struct NativeModulationIdentity {
@@ -117,22 +124,18 @@ pub(super) fn routes(
             let key = native_key(matrix.id, &destination.parameter)
                 .map_err(|_| unsupported(matrix.id, "modulation parameter selector"))?;
             let (parameter, scale) = match (&target.definition, key) {
-                (NodeDefinition::Filter(_), "cutoff") => (
-                    parameters::FILTER_CUTOFF,
-                    synth_modules::filter::CUTOFF_MOD_SEMITONES,
-                ),
-                (NodeDefinition::Oscillator(_), "pitch") => (
-                    parameters::SINE_FREQUENCY,
-                    synth_modules::oscillator::PITCH_MOD_SEMITONES,
-                ),
-                (NodeDefinition::Oscillator(_), "detune") => (
-                    parameters::SINE_FREQUENCY,
-                    synth_modules::oscillator::DETUNE_MOD_SEMITONES,
-                ),
-                (NodeDefinition::Oscillator(_), "frequency") => (
-                    parameters::SINE_FREQUENCY,
-                    synth_modules::oscillator::FREQUENCY_MOD_SEMITONES,
-                ),
+                (NodeDefinition::Filter(_), "cutoff") => {
+                    (parameters::FILTER_CUTOFF, CUTOFF_MOD_SEMITONES)
+                }
+                (NodeDefinition::Oscillator(_), "pitch") => {
+                    (parameters::SINE_FREQUENCY, PITCH_MOD_SEMITONES)
+                }
+                (NodeDefinition::Oscillator(_), "detune") => {
+                    (parameters::SINE_FREQUENCY, DETUNE_MOD_SEMITONES)
+                }
+                (NodeDefinition::Oscillator(_), "frequency") => {
+                    (parameters::SINE_FREQUENCY, FREQUENCY_MOD_SEMITONES)
+                }
                 _ => return Err(unsupported(matrix.id, "modulation target law")),
             };
             source_storage::push(

@@ -10,7 +10,7 @@ fn internal_controls_merge_by_offset_with_external_first_on_equal_offsets() {
         plan::NodeSlot,
         producer_programs::InternalEvent,
         profile::HostProfile,
-        quantities::{Amplitude, Frequency, SampleRate},
+        quantities::{Amplitude, Hertz, SampleRate},
         time::{PlanPosition, QuantumOffset},
     };
     let host = HostProfile::harness(
@@ -23,7 +23,7 @@ fn internal_controls_merge_by_offset_with_external_first_on_equal_offsets() {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Global,

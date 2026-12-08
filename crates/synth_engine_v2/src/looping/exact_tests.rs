@@ -24,7 +24,7 @@ fn fixture() -> (CompiledPlan, AdmittedExactCompiledStream, HostProfile) {
         .into_plan()
         .unwrap();
     let slot = plan.resolve_note(ENVELOPE).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let mut issuer = ExactNoteIssuer::new().unwrap();
     // Deliberately different transient ordinals from the transport fixtures.
     for _ in 0..7 {
@@ -39,7 +39,7 @@ fn fixture() -> (CompiledPlan, AdmittedExactCompiledStream, HostProfile) {
                 slot,
                 key,
                 note: a,
-                velocity: NoteVelocity::new(0.25).unwrap(),
+                velocity: Velocity::new(0.25).unwrap(),
             },
         ),
         ExactPlanEvent::new(
@@ -48,7 +48,7 @@ fn fixture() -> (CompiledPlan, AdmittedExactCompiledStream, HostProfile) {
                 slot,
                 key,
                 note: b,
-                velocity: NoteVelocity::new(0.75).unwrap(),
+                velocity: Velocity::new(0.75).unwrap(),
             },
         ),
         ExactPlanEvent::new(
@@ -237,7 +237,7 @@ fn logical_exact_crossing_charges_the_worst_case_spans_at_the_loop_share_boundar
     let mut issuer = ExactNoteIssuer::new().unwrap();
     let notes: Vec<_> = (0..6).map(|_| issuer.issue().unwrap()).collect();
     let edge = |at, index: usize, on| {
-        let key = KeyIdentity::new(60 + u8::try_from(index).unwrap()).unwrap();
+        let key = MidiNote::new(60 + u8::try_from(index).unwrap()).unwrap();
         ExactPlanEvent::new(
             PlanPosition::new(at),
             if on {
@@ -245,7 +245,7 @@ fn logical_exact_crossing_charges_the_worst_case_spans_at_the_loop_share_boundar
                     slot,
                     key,
                     note: notes[index],
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 }
             } else {
                 ExactCompiledPayload::NoteOff {
@@ -319,7 +319,7 @@ fn exact_input_cannot_bypass_the_existing_stealing_refusal() {
     let mut issuer = ExactNoteIssuer::new().unwrap();
     let note = issuer.issue().unwrap();
     let slot = plan.resolve_note(ENVELOPE).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let stream = AdmittedExactCompiledStream::admit(
         &plan,
         &issuer,
@@ -330,7 +330,7 @@ fn exact_input_cannot_bypass_the_existing_stealing_refusal() {
                     slot,
                     key,
                     note,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             ExactPlanEvent::new(

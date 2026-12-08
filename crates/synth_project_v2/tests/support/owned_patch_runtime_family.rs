@@ -31,7 +31,7 @@ enum NativeAcknowledgement {
     Initial(SessionReceipt, NativeBinding),
     Replacement(PlanReplacementReceipt, PlanPublicationId, NativeBinding),
 }
-pub(super) struct NativeConfirmedActivation {
+pub(crate) struct NativeConfirmedActivation {
     active: ActiveConfirmation,
     pub(super) binding: NativeBinding,
 }

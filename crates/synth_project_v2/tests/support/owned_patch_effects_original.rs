@@ -9,7 +9,7 @@ fn kind_original(
             let drive = unit(fx.drive.as_normalized().as_f32())?;
             let tone = unit(fx.tone.as_normalized().as_f32())?;
             let mix = unit(fx.mix.as_normalized().as_f32())?;
-            use synth_core::DistortionMode;
+            use synth_project_v2::choices::DistortionMode;
             let kind = match fx.mode {
                 DistortionMode::SoftClip => IrNodeKind::Distortion { drive, tone, mix },
                 DistortionMode::HardClip => IrNodeKind::HardClipDistortion { drive, tone, mix },
@@ -35,13 +35,13 @@ fn kind_original(
             (kind, dormant)
         }
         NodeDefinition::Delay(fx) => {
-            if fx.mode != synth_core::DelayMode::Mono {
+            if fx.mode != synth_project_v2::choices::DelayMode::Mono {
                 return Err(unsupported(node.id, "delay mode"));
             }
             if fx.tempo_sync {
                 return Err(unsupported(node.id, "tempo_sync"));
             }
-            let _retained_division = fx.sync_division.as_beat_division();
+            let _retained_division = fx.sync_division.as_f32();
             (
                 IrNodeKind::Delay {
                     time_left: parameter(
@@ -85,11 +85,11 @@ fn kind_original(
                 node.id,
                 "compressor settings",
                 CompressorSettings::new(
-                    fx.threshold.as_decibels(),
-                    fx.ratio.as_ratio(),
-                    fx.attack.as_milliseconds(),
-                    fx.release.as_milliseconds(),
-                    fx.makeup.as_decibels(),
+                    db(fx.threshold.as_decibels())?,
+                    ratio(fx.ratio.as_ratio())?,
+                    ms(fx.attack.as_milliseconds())?,
+                    ms(fx.release.as_milliseconds())?,
+                    db(fx.makeup.as_decibels())?,
                     unit(fx.mix.as_normalized().as_f32())?,
                     detector,
                 ),

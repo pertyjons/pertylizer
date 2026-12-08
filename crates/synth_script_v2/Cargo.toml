@@ -1,0 +1,16 @@
+[package]
+name = "synth_script_v2"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+description = "YAMS control-script compiler and real-time bytecode VM for Core V2 (ADR-0104)"
+authors.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+libm = { workspace = true }
+thiserror = { workspace = true }
+synth_core_v2 = { path = "../synth_core_v2" }

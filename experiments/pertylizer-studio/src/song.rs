@@ -1,5 +1,5 @@
 //! Convert the bundled Stockholm song with the same source reader as the corpus.
-#[path = "../../../crates/synth_project_v2/tests/support/project_runtime_conversion_limits.rs"]
+#[path = "../../../crates/synth_v1_import/tests/support/project_runtime_conversion_limits.rs"]
 mod conversion_limits;
 
 use crate::document::Error;
@@ -16,11 +16,11 @@ use synth_project_v2::{
     identity::{GraphId, NodeId},
 };
 use synth_project_v2::{
+    format::FormatReadLimits, identity::ProjectNamespace, json::CanonicalJsonDepth,
+};
+use synth_v1_import::{
     authoring::copy::legacy_modules::library::instruments::mixer::song::timeline::LegacyNoteCount,
     conversion::{catalogue::Catalogue, project::*, report::*, source::*},
-    format::FormatReadLimits,
-    identity::ProjectNamespace,
-    json::CanonicalJsonDepth,
 };
 
 pub(crate) fn load() -> Result<ValidatedProjectConversion, Error> {
@@ -732,7 +732,7 @@ mod tests {
             });
         }
         let matrix =
-            ModMatrixDefinition::new(synth_core::params::ModMatrixGridSize::Grid1x1, slots)?;
+            ModMatrixDefinition::new(synth_project_v2::choices::ModMatrixGridSize::Grid1x1, slots)?;
         root.candidate.mod_grids.push(
             ModGridCandidate {
                 version: ModGridVersion,

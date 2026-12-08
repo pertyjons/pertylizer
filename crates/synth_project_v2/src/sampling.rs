@@ -11,8 +11,8 @@ pub use portability::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::{Deserialize, Deserializer, Serialize, de};
-use synth_core::{Cents, Gain, MidiNote, NormalizedValue};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use synth_core_v2::{Cents, Gain, MidiNote, NormalizedValue};
 use thiserror::Error;
 
 use crate::{
@@ -124,7 +124,7 @@ impl SampleRegion {
     pub const fn contains(self, other: Self) -> bool {
         self.start.0 <= other.start.0 && self.end.0 >= other.end.0
     }
-    pub(crate) fn validate_source(self, frames: SourceFrameCount) -> Result<(), SamplingError> {
+    pub fn validate_source(self, frames: SourceFrameCount) -> Result<(), SamplingError> {
         if self.end.as_u64() > frames.as_u64() {
             return Err(SamplingError::RegionOutsideSource);
         }
@@ -160,10 +160,15 @@ impl SampleLoop {
 /// JSON decimal bounds are checked exactly before floating-point conversion;
 /// nonzero values that underflow to binary32 zero refuse. Ordinary in-range
 /// binary32 rounding is allowed. Deserialization uses native JSON number text.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct UnitValue(NormalizedValue);
+
+impl Serialize for UnitValue {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(self.0.as_f32())
+    }
+}
 
 impl TryFrom<f32> for UnitValue {
     type Error = SamplingError;
@@ -174,7 +179,9 @@ impl TryFrom<f32> for UnitValue {
         // Signed zero has one authored unit-value representation. This is a
         // declared unit-value policy, separate from bit-preserving PCM storage.
         let canonical = if raw == 0.0 { 0.0 } else { raw };
-        Ok(Self(NormalizedValue::new(canonical)))
+        NormalizedValue::new(canonical)
+            .map(Self)
+            .map_err(|_| SamplingError::InvalidUnitValue)
     }
 }
 
@@ -290,7 +297,7 @@ fn classify_unit_decimal(text: &str) -> Result<UnitDecimal, SamplingError> {
 /// Velocity magnitude, distinct from arbitrary normalized authoring controls.
 ///
 /// ```compile_fail
-/// use synth_core::MidiNote;
+/// use synth_core_v2::MidiNote;
 /// use synth_project_v2::{identity::SampleMapId, sampling::{SampleMap, UnitValue, ZoneSelection}};
 /// let map = SampleMap::new(SampleMapId::try_from(1).unwrap(), String::new(), ZoneSelection::FirstMatch, vec![]).unwrap();
 /// map.select_zone(MidiNote::C4, UnitValue::MAX);
@@ -312,10 +319,15 @@ impl SampleVelocity {
 }
 
 /// Finite authored gain retaining its binary32 sign, including zero.
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct ZoneGain(Gain);
+
+impl Serialize for ZoneGain {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(self.0.as_f32())
+    }
+}
 
 impl PartialEq for ZoneGain {
     fn eq(&self, other: &Self) -> bool {
@@ -343,15 +355,22 @@ impl ZoneGain {
 
 impl<'de> Deserialize<'de> for ZoneGain {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(Gain::deserialize(deserializer)?).map_err(de::Error::custom)
+        let raw = f32::deserialize(deserializer)?;
+        let gain = Gain::new(raw).map_err(|_| de::Error::custom(SamplingError::NonFiniteGain))?;
+        Self::try_from(gain).map_err(de::Error::custom)
     }
 }
 
 /// Finite authored cents retaining its binary32 sign, including zero.
-#[derive(Debug, Clone, Copy, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct ZoneFineTune(Cents);
+
+impl Serialize for ZoneFineTune {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(self.0.as_f32())
+    }
+}
 
 impl PartialEq for ZoneFineTune {
     fn eq(&self, other: &Self) -> bool {
@@ -379,7 +398,10 @@ impl ZoneFineTune {
 
 impl<'de> Deserialize<'de> for ZoneFineTune {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(Cents::deserialize(deserializer)?).map_err(de::Error::custom)
+        let raw = f32::deserialize(deserializer)?;
+        let cents =
+            Cents::new(raw).map_err(|_| de::Error::custom(SamplingError::NonFiniteFineTune))?;
+        Self::try_from(cents).map_err(de::Error::custom)
     }
 }
 
@@ -387,14 +409,18 @@ impl<'de> Deserialize<'de> for ZoneFineTune {
 #[serde(try_from = "KeyRangeFields")]
 #[must_use]
 pub struct KeyRange {
+    #[serde(with = "crate::units_serde::midi_note")]
     low: MidiNote,
+    #[serde(with = "crate::units_serde::midi_note")]
     high: MidiNote,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct KeyRangeFields {
+    #[serde(with = "crate::units_serde::midi_note")]
     low: MidiNote,
+    #[serde(with = "crate::units_serde::midi_note")]
     high: MidiNote,
 }
 
@@ -479,6 +505,7 @@ impl VelocityRange {
 #[serde(try_from = "DefaultsFields")]
 #[must_use]
 pub struct SampleDefaults {
+    #[serde(with = "crate::units_serde::opt_midi_note")]
     root_key: Option<MidiNote>,
     crop: Option<SampleRegion>,
     loop_region: Option<SampleLoop>,
@@ -487,7 +514,7 @@ pub struct SampleDefaults {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DefaultsFields {
-    #[serde(deserialize_with = "required_option")]
+    #[serde(with = "crate::units_serde::opt_midi_note")]
     root_key: Option<MidiNote>,
     #[serde(deserialize_with = "required_option")]
     crop: Option<SampleRegion>,
@@ -680,6 +707,7 @@ impl SampleAsset {
 pub struct SampleZoneSettings {
     keys: KeyRange,
     velocities: VelocityRange,
+    #[serde(with = "crate::units_serde::midi_note")]
     root_key: MidiNote,
     fine_tune: ZoneFineTune,
     region: SampleRegion,
@@ -692,6 +720,7 @@ pub struct SampleZoneSettings {
 struct ZoneSettingsFields {
     keys: KeyRange,
     velocities: VelocityRange,
+    #[serde(with = "crate::units_serde::midi_note")]
     root_key: MidiNote,
     fine_tune: ZoneFineTune,
     region: SampleRegion,

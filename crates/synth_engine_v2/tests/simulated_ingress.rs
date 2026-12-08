@@ -40,7 +40,7 @@ use synth_engine_v2::ir::{
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::publish::{ProducerClass, PublicationArbiter};
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedLevel, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedValue, Seconds,
 };
 use synth_engine_v2::render::{AudioBlockMut, PreparedRenderer};
 use synth_engine_v2::schedule::{
@@ -91,9 +91,9 @@ fn gated_constant(declarations: PlanDeclarations) -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -251,7 +251,7 @@ fn render_ingress(partition: &[usize]) -> (Vec<f32>, PreparedRenderer, Publicati
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the note-on takes a slot, a hold and an identity");
     control
@@ -337,7 +337,7 @@ fn pitched_with(
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: synth_engine_v2::quantities::Frequency::new(220.0).expect("finite"),
+                frequency: synth_engine_v2::quantities::Hertz::new(220.0).expect("finite"),
                 amplitude: synth_engine_v2::quantities::Amplitude::new(0.25).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -347,9 +347,9 @@ fn pitched_with(
             IrNodeKind::Envelope {
                 attack: synth_engine_v2::quantities::Seconds::ZERO,
                 decay: synth_engine_v2::quantities::Seconds::ZERO,
-                sustain: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                sustain: synth_engine_v2::quantities::NormalizedValue::FULL,
                 release: synth_engine_v2::quantities::Seconds::ZERO,
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -437,19 +437,19 @@ fn render_compiled_edges_on(plan: &CompiledPlan, edges: &[Edge], quanta: u64) ->
                 keys.push(edge.key);
                 CompiledPayload::NoteOn {
                     slot,
-                    key: synth_engine_v2::quantities::KeyIdentity::new(edge.key).expect("key"),
-                    velocity: synth_engine_v2::quantities::NoteVelocity::saturating(edge.velocity),
+                    key: synth_engine_v2::quantities::MidiNote::new(edge.key).expect("key"),
+                    velocity: synth_engine_v2::quantities::Velocity::saturating(edge.velocity),
                 }
             }
             Some(of) => match edge.cents {
                 Some(cents) => CompiledPayload::Bend {
                     slot,
-                    key: synth_engine_v2::quantities::KeyIdentity::new(keys[of]).expect("key"),
+                    key: synth_engine_v2::quantities::MidiNote::new(keys[of]).expect("key"),
                     cents: synth_engine_v2::quantities::Cents::new(cents).expect("a bend"),
                 },
                 None => CompiledPayload::NoteOff {
                     slot,
-                    key: synth_engine_v2::quantities::KeyIdentity::new(keys[of]).expect("key"),
+                    key: synth_engine_v2::quantities::MidiNote::new(keys[of]).expect("key"),
                 },
             },
         };
@@ -545,8 +545,8 @@ fn render_live_edges_on(
                         &mut store,
                         SampleTime::new(edge.at),
                         slot,
-                        synth_engine_v2::quantities::KeyIdentity::new(edge.key).expect("key"),
-                        synth_engine_v2::quantities::NoteVelocity::saturating(edge.velocity),
+                        synth_engine_v2::quantities::MidiNote::new(edge.key).expect("key"),
+                        synth_engine_v2::quantities::Velocity::saturating(edge.velocity),
                     )
                     .expect("the note-on is admitted, stealing if it must");
                 identities.push(identity);
@@ -774,8 +774,8 @@ fn a_live_note_on_finding_every_voice_waiting_to_start_is_dropped_by_name() {
             store,
             SampleTime::new(at),
             slot,
-            synth_engine_v2::quantities::KeyIdentity::new(key).expect("key"),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::MidiNote::new(key).expect("key"),
+            synth_engine_v2::quantities::Velocity::FULL,
         )
     };
     let p = 4 * Q + 5;
@@ -904,7 +904,7 @@ fn a_live_bend_naming_a_note_the_producer_does_not_hold_is_refused_as_an_orphan(
             SampleTime::new(0),
             slot,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("admitted");
     control
@@ -945,8 +945,8 @@ fn a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name() {
                 &mut store,
                 SampleTime::new(at),
                 slot,
-                synth_engine_v2::quantities::KeyIdentity::new(key).expect("key"),
-                synth_engine_v2::quantities::NoteVelocity::FULL,
+                synth_engine_v2::quantities::MidiNote::new(key).expect("key"),
+                synth_engine_v2::quantities::Velocity::FULL,
             )
             .expect("admitted");
     }
@@ -955,8 +955,8 @@ fn a_live_producer_declaring_no_stealing_still_drops_the_note_on_by_name() {
             &mut store,
             SampleTime::new(2 * Q),
             slot,
-            synth_engine_v2::quantities::KeyIdentity::new(72).expect("key"),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::MidiNote::new(72).expect("key"),
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("the producer is full and does not steal");
     assert!(matches!(
@@ -1086,7 +1086,7 @@ fn a_release_discharges_the_hold_when_it_takes_the_slot_that_hold_reserved() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the note-on is admitted");
     assert_eq!(
@@ -1152,7 +1152,7 @@ fn a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_n
                 SampleTime::new(frame),
                 note,
                 common::any_key(),
-                synth_engine_v2::quantities::NoteVelocity::FULL,
+                synth_engine_v2::quantities::Velocity::FULL,
             )
             .expect("the entitlement covers two");
     }
@@ -1162,7 +1162,7 @@ fn a_note_on_that_cannot_take_all_three_resources_is_dropped_with_the_resource_n
             SampleTime::new(2),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("the third exceeds the hold entitlement");
     assert_eq!(
@@ -1217,7 +1217,7 @@ fn a_stream_is_served_by_one_ingress_store() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the first store is latched by first use");
     let refused = control
@@ -1284,7 +1284,7 @@ fn a_note_on_is_refused_when_the_queue_has_no_room_for_the_release_it_would_owe(
             SampleTime::new(depth as u64),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("two free slots hold a note-on and its reservation");
     control
@@ -1312,7 +1312,7 @@ fn a_note_on_is_refused_when_the_queue_has_no_room_for_the_release_it_would_owe(
             SampleTime::new(depth as u64),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("one free slot cannot hold a note-on and its release");
     assert_eq!(
@@ -1338,7 +1338,7 @@ fn a_release_naming_no_open_note_is_refused_at_the_boundary_rather_than_queued()
             SampleTime::new(0),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the note-on is admitted");
     control
@@ -1418,7 +1418,7 @@ fn an_activation_is_refused_once_a_stream_has_adopted_a_live_store() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the note-on is admitted");
     let request = ActivationRequest {
@@ -1498,7 +1498,7 @@ fn the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept() {
                     SampleTime::new(frame),
                     note,
                     common::any_key(),
-                    synth_engine_v2::quantities::NoteVelocity::FULL,
+                    synth_engine_v2::quantities::Velocity::FULL,
                 )
                 .expect("the entitlement covers four"),
         );
@@ -1511,7 +1511,7 @@ fn the_live_boundary_s_drops_reach_the_structured_report_with_the_cause_kept() {
                     SampleTime::new(frame),
                     note,
                     common::any_key(),
-                    synth_engine_v2::quantities::NoteVelocity::FULL
+                    synth_engine_v2::quantities::Velocity::FULL
                 )
                 .is_err()
         );
@@ -1606,7 +1606,7 @@ fn a_note_and_its_release_at_one_render_position_apply_in_the_order_they_were_of
                     SampleTime::new(ON),
                     note,
                     common::any_key(),
-                    synth_engine_v2::quantities::NoteVelocity::FULL,
+                    synth_engine_v2::quantities::Velocity::FULL,
                 )
                 .expect("the note-on is admitted");
             control
@@ -1646,7 +1646,7 @@ fn an_entry_whose_destination_is_past_the_window_waits_for_the_call_that_reaches
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the note-on is admitted");
     control
@@ -1838,7 +1838,7 @@ fn an_orphan_release_reaches_the_structured_report_and_not_the_drop_count() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the note-on is admitted");
     control
@@ -1925,7 +1925,7 @@ fn a_store_this_stream_never_adopted_is_refused_by_the_drain() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the first offer adopts the store");
     assert!(adopted.adopted_by().is_some());
@@ -1980,7 +1980,7 @@ fn a_store_cannot_be_carried_to_a_second_stream() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the first stream adopts the store");
     let refused = second
@@ -1989,7 +1989,7 @@ fn a_store_cannot_be_carried_to_a_second_stream() {
             SampleTime::new(OFF),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("a second stream may not use another stream's store");
     assert!(matches!(refused, IngressRefused::ForeignStream { .. }));
@@ -2020,7 +2020,7 @@ fn a_refused_store_leaves_the_stream_able_to_use_its_own() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the first stream adopts its own store");
     second
@@ -2029,7 +2029,7 @@ fn a_refused_store_leaves_the_stream_able_to_use_its_own() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("the second stream may not use the first's store");
 
@@ -2040,7 +2040,7 @@ fn a_refused_store_leaves_the_stream_able_to_use_its_own() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("the refusal left this stream able to adopt its own store");
 }
@@ -2142,7 +2142,7 @@ fn a_simulated_stamp_inside_the_horizon_is_admitted_and_moves_no_arrival_counter
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("a stamp inside the horizon is admitted");
     control
@@ -2256,7 +2256,7 @@ fn a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("nor may a note offer");
     assert!(matches!(refused, IngressRefused::CandidateOutstanding));
@@ -2276,7 +2276,7 @@ fn a_store_cannot_be_adopted_between_a_candidates_build_and_its_offer() {
             SampleTime::new(ON),
             note,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect("with no candidate outstanding the store is adopted");
 }
@@ -2390,7 +2390,7 @@ fn a_note_slot_from_another_plan_is_refused_before_it_can_mint() {
             SampleTime::ZERO,
             foreign,
             common::any_key(),
-            synth_engine_v2::quantities::NoteVelocity::FULL,
+            synth_engine_v2::quantities::Velocity::FULL,
         )
         .expect_err("a slot naming another plan may not mint");
     assert!(matches!(
@@ -2408,7 +2408,7 @@ fn a_note_slot_from_another_plan_is_refused_before_it_can_mint() {
                 SampleTime::ZERO,
                 local,
                 common::any_key(),
-                synth_engine_v2::quantities::NoteVelocity::FULL
+                synth_engine_v2::quantities::Velocity::FULL
             )
             .is_ok(),
         "a refused foreign slot must leave the entitlement and the queue untouched"
@@ -2441,7 +2441,7 @@ fn the_horizon_pair_a_simulated_stamp_beyond_it_is_refused_and_one_inside_admitt
         beyond,
         note,
         common::any_key(),
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::Velocity::FULL,
     ) {
         Err(synth_engine_v2::ingress::IngressRefused::BeyondHorizon { time, horizon_end }) => {
             assert_eq!(time, beyond);
@@ -2464,7 +2464,7 @@ fn the_horizon_pair_a_simulated_stamp_beyond_it_is_refused_and_one_inside_admitt
                 SampleTime::new(horizon),
                 note,
                 common::any_key(),
-                synth_engine_v2::quantities::NoteVelocity::FULL
+                synth_engine_v2::quantities::Velocity::FULL
             )
             .is_ok(),
         "the horizon's own sample is inside it"
@@ -2494,7 +2494,7 @@ fn release_group_is_atomic_sample_exact_and_preserves_reused_identity_order() {
                         SampleTime::new(17),
                         note,
                         common::any_key(),
-                        synth_engine_v2::quantities::NoteVelocity::FULL,
+                        synth_engine_v2::quantities::Velocity::FULL,
                     )
                     .unwrap(),
             );
@@ -2534,7 +2534,7 @@ fn release_group_is_atomic_sample_exact_and_preserves_reused_identity_order() {
                 SampleTime::new(52),
                 note,
                 common::any_key(),
-                synth_engine_v2::quantities::NoteVelocity::FULL,
+                synth_engine_v2::quantities::Velocity::FULL,
             )
             .unwrap();
         assert!(!ids.contains(&fresh));

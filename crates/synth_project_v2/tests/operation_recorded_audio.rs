@@ -3,7 +3,7 @@
 mod canonical_fixture;
 #[path = "support/sample_map_fixture.rs"]
 mod sampling_fixture;
-use synth_core::{Cents, Gain, MidiNote, audio::DeviceSampleRate};
+use synth_core_v2::{Cents, DeviceSampleRate, Gain, MidiNote};
 use synth_project_v2::{
     assets::{CanonicalAsset, PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate},
     authoring::{
@@ -52,7 +52,7 @@ fn samples() -> [f32; 16] {
 fn pcm() -> CanonicalAsset {
     CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::new(48_000)).unwrap(),
+            SourceSampleRate::try_from(DeviceSampleRate::new(48_000).unwrap()).unwrap(),
             SourceChannelCount::try_from(2).unwrap(),
             SourceFrameCount::try_from(8).unwrap(),
         ),
@@ -65,14 +65,14 @@ fn draft(core: &ApplicationCore) -> RecordedAudioDraft {
     let old = data.sampling.maps()[0].zones()[0].settings();
     RecordedAudioDraft {
         sample: RecordedSampleDraft {name: "Original take".into(), description: "Unmonitored stereo input".into(), defaults: SampleDefaults::new(Some(MidiNote::A4), Some(SampleRegion::new(SampleFrame::new(1), SampleFrame::new(7)).unwrap()), None).unwrap()},
-        map: OneZoneMapDraft {name: "Exact explicit map".into(), selection: ZoneSelection::FirstMatch, settings: SampleZoneSettings::new(old.keys(), old.velocities(), MidiNote::A4, ZoneFineTune::try_from(Cents::new(12.0)).unwrap(), SampleRegion::new(SampleFrame::new(1), SampleFrame::new(7)).unwrap(), None, ZoneGain::try_from(Gain::new(0.7)).unwrap()).unwrap()},
+        map: OneZoneMapDraft {name: "Exact explicit map".into(), selection: ZoneSelection::FirstMatch, settings: SampleZoneSettings::new(old.keys(), old.velocities(), MidiNote::A4, ZoneFineTune::try_from(Cents::new(12.0).unwrap()).unwrap(), SampleRegion::new(SampleFrame::new(1), SampleFrame::new(7)).unwrap(), None, ZoneGain::try_from(Gain::new(0.7).unwrap()).unwrap()).unwrap()},
         sampler: RecordedSamplerDraft {
             name: "Take instrument".into(), description: "Owned fresh sampler".into(), category: InstrumentCategory::Fx, color: None,
             performance: serde_json::from_value(serde_json::json!({"midi_channel":{"omni":{}},"key_range":{"low":0,"high":127},"transpose":0.0,"max_voices":2,"allocation_mode":"polyphonic","stealing_strategy":"none","oversampling":"one","unison_detune":0.0,"unison_spread":0.0,"velocity_amp_sensitivity":1.0,"velocity_filter_sensitivity":0.0,"tuning":{"kind":"project_default"},"preview_octave":0,"glide_override":null,"sidechain":null})).unwrap(),
-            trim: synth_project_v2::values::LinearGain::try_from(Gain::new(0.9)).unwrap(),
+            trim: synth_project_v2::values::LinearGain::try_from(Gain::new(0.9).unwrap()).unwrap(),
             patch: serde_json::from_value(serde_json::json!({"name":"Take patch","version":"1","description":"Preserved","notes":null,"author":null,"color":null,"tags":["recorded"]})).unwrap(),
-            patch_trim: synth_project_v2::values::LinearGain::try_from(Gain::new(0.8)).unwrap(), node_description: "Source sampler".into(),
-            parameters: SamplerParameters {pitch_tracking: false, level: synth_project_v2::values::LinearGain::try_from(Gain::new(0.75)).unwrap(), play_mode: synth_core::params::SamplerPlayMode::Sustain, direction: synth_core::params::PlayDirection::Reverse, velocity_sensitivity: UnitValue::try_from(0.6).unwrap(), fine_tune: synth_project_v2::values::AuthoredCents::try_from(Cents::new(-3.0)).unwrap(), start_offset: UnitValue::try_from(0.25).unwrap()},
+            patch_trim: synth_project_v2::values::LinearGain::try_from(Gain::new(0.8).unwrap()).unwrap(), node_description: "Source sampler".into(),
+            parameters: SamplerParameters {pitch_tracking: false, level: synth_project_v2::values::LinearGain::try_from(Gain::new(0.75).unwrap()).unwrap(), play_mode: synth_project_v2::choices::SamplerPlayMode::Sustain, direction: synth_project_v2::choices::PlayDirection::Reverse, velocity_sensitivity: UnitValue::try_from(0.6).unwrap(), fine_tune: synth_project_v2::values::AuthoredCents::try_from(Cents::new(-3.0).unwrap()).unwrap(), start_offset: UnitValue::try_from(0.25).unwrap()},
             channel: serde_json::from_value(serde_json::json!({"volume":0.7,"pan":0.2,"mute":false})).unwrap(),
         },
         trigger: RecordedAudioTrigger {name: "Take trigger".into(), description: "Neutral root note".into(), start: SongTick::new(120), length: ClipLength::try_from(240).unwrap(), velocity: NoteVelocity::new(UnitValue::MAX)},
@@ -416,8 +416,11 @@ fn replace_and_nonselecting_root_triggers_refuse_before_application_preparation(
         }
         if fault == 1 {
             draft.map.settings = SampleZoneSettings::new(
-                synth_project_v2::sampling::KeyRange::new(MidiNote::MIN, MidiNote::from(60_u8))
-                    .unwrap(),
+                synth_project_v2::sampling::KeyRange::new(
+                    MidiNote::MIN,
+                    MidiNote::new(60_u8).unwrap(),
+                )
+                .unwrap(),
                 old.velocities(),
                 old.root_key(),
                 old.fine_tune(),
@@ -445,14 +448,17 @@ fn replace_and_nonselecting_root_triggers_refuse_before_application_preparation(
             .unwrap();
         }
         if fault == 3 {
-            draft.sampler.performance.transpose =
-                synth_project_v2::values::Transpose::try_from(synth_core::Semitones::new(12.0))
-                    .unwrap();
+            draft.sampler.performance.transpose = synth_project_v2::values::Transpose::try_from(
+                synth_core_v2::Semitones::new(12.0).unwrap(),
+            )
+            .unwrap();
         }
         if fault == 4 {
-            draft.sampler.performance.key_range =
-                synth_project_v2::sampling::KeyRange::new(MidiNote::MIN, MidiNote::from(60_u8))
-                    .unwrap();
+            draft.sampler.performance.key_range = synth_project_v2::sampling::KeyRange::new(
+                MidiNote::MIN,
+                MidiNote::new(60_u8).unwrap(),
+            )
+            .unwrap();
         }
         let error = InsertRecordedSampler::new(pcm(), draft).unwrap_err();
         if fault == 0 {

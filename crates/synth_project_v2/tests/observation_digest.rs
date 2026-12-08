@@ -4,10 +4,7 @@ mod canonical_fixture;
 #[path = "support/native_configurations.rs"]
 mod native_configurations;
 use serde_json::json;
-use synth_core::{
-    Gain,
-    params::{AntiAliasMode, FmMode, Waveform},
-};
+use synth_core_v2::Gain;
 use synth_engine_v2::{
     compile::{RenderConfig, compile},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId as CoreNode, PortId, SignalDomain},
@@ -15,12 +12,13 @@ use synth_engine_v2::{
     plan::CompiledPlan,
     profile::{HostProfile, ObservationLimits, RenderLimits},
     publish::PublicationArbiter,
-    quantities::{Amplitude, ChannelLayout, Frequency, SampleRate},
+    quantities::{Amplitude, ChannelLayout, Hertz, SampleRate},
     render::{AudioBlockMut, PreparedRenderer},
     schedule::{AdmittedCompiledStream, CompiledEventScheduler},
     stream::StreamControl,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},
 };
+use synth_project_v2::choices::{AntiAliasMode, FmMode, Waveform};
 use synth_project_v2::{
     assets::CanonicalAssets,
     authoring::{
@@ -176,7 +174,7 @@ fn plan(
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(frequency.as_hertz().as_f32()).unwrap(),
+                frequency: Hertz::new(frequency.as_hertz().as_f32()).unwrap(),
                 amplitude: Amplitude::new(level.as_gain().as_f32()).unwrap(),
             },
             ExecutionScope::Global,
@@ -362,7 +360,7 @@ fn opening_reading_saturating_closing_and_reopening_observation_changes_no_proje
     else {
         panic!("monitor")
     };
-    monitor.gain = LinearGain::try_from(Gain::new(0.75)).unwrap();
+    monitor.gain = LinearGain::try_from(Gain::new(0.75).unwrap()).unwrap();
     let changed = changed.validate(snapshot.assets()).unwrap();
     assert_ne!(SemanticProjectDigest::of(&changed).unwrap(), digest);
 }

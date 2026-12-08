@@ -387,8 +387,8 @@ struct IngressEntry {
 struct PendingStart {
     identity: NoteIdentity,
     note: NoteSlot,
-    key: crate::quantities::KeyIdentity,
-    velocity: crate::quantities::NoteVelocity,
+    key: crate::quantities::MidiNote,
+    velocity: crate::quantities::Velocity,
     starts: SampleTime,
     started: bool,
     /// The displaced release, once offered before the start.

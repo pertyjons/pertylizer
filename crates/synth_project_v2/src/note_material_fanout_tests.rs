@@ -68,7 +68,7 @@ fn arp_doc(mode: &str, octaves: u8, custom: usize, held: usize) -> (ProjectDocum
         }
         note.start = ClipTick::new(0);
         note.ornament = None;
-        note.pitch = MidiNote::new(if index % 2 == 0 { 60 } else { 64 });
+        note.pitch = MidiNote::new(if index % 2 == 0 { 60 } else { 64 }).unwrap();
         data.patterns[0].notes.push(note);
     }
     data.patterns[0].note_order = data.patterns[0]

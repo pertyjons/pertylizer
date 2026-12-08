@@ -41,12 +41,12 @@ use super::{
     MixedControlQueues, MixedIngressCommandId, MixedIngressIdentityFault, MixedIngressOriginId,
     MixedIngressQueueCount, MixedIngressRequest, MixedIngressSubmitError, MixedOneShotControl,
 };
+use crate::quantities::MidiChannel;
 use crate::{
-    controller::MidiController, ingress::IngressRefused, quantities::NormalizedLevel,
+    controller::MidiCcNumber, ingress::IngressRefused, quantities::NormalizedValue,
     time::SampleTime,
 };
 use std::sync::atomic::Ordering;
-use synth_core::MidiChannel;
 
 /// Store entries one control change may write: its channel's cell and its omni cell.
 pub(super) const CONTROLLER_CREDITS: MixedIngressQueueCount = MixedIngressQueueCount(2);
@@ -91,10 +91,10 @@ pub(super) fn largest_fanout(routes: &[MixedControllerRoute]) -> usize {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[must_use]
 pub struct MixedControllerWrite {
-    controller: MidiController,
+    controller: MidiCcNumber,
     channel: MidiChannel,
-    pub(super) channel_value: Option<NormalizedLevel>,
-    pub(super) omni_value: Option<NormalizedLevel>,
+    pub(super) channel_value: Option<NormalizedValue>,
+    pub(super) omni_value: Option<NormalizedValue>,
     /// The two cells' route keys, computed cold: `[controller, channel]` and
     /// `[controller, 0]` for omni.
     pub(super) cells: [[u8; 2]; 2],
@@ -103,9 +103,9 @@ pub struct MixedControllerWrite {
 impl MixedControllerWrite {
     /// A control change as received: its channel's cell and its omni cell both take `value`.
     pub const fn received(
-        controller: MidiController,
+        controller: MidiCcNumber,
         channel: MidiChannel,
-        value: NormalizedLevel,
+        value: NormalizedValue,
     ) -> Self {
         Self::cells(controller, channel, Some(value), Some(value))
     }
@@ -113,10 +113,10 @@ impl MixedControllerWrite {
     /// Write only the given cells: `channel_value` into `(controller, channel)` and
     /// `omni_value` into `(controller, omni)`.
     pub const fn cells(
-        controller: MidiController,
+        controller: MidiCcNumber,
         channel: MidiChannel,
-        channel_value: Option<NormalizedLevel>,
-        omni_value: Option<NormalizedLevel>,
+        channel_value: Option<NormalizedValue>,
+        omni_value: Option<NormalizedValue>,
     ) -> Self {
         Self {
             controller,
@@ -131,7 +131,7 @@ impl MixedControllerWrite {
     }
 
     /// The controller number.
-    pub const fn controller(self) -> MidiController {
+    pub const fn controller(self) -> MidiCcNumber {
         self.controller
     }
 
@@ -141,12 +141,12 @@ impl MixedControllerWrite {
     }
 
     /// The value of the channel's cell, if written.
-    pub const fn channel_value(self) -> Option<NormalizedLevel> {
+    pub const fn channel_value(self) -> Option<NormalizedValue> {
         self.channel_value
     }
 
     /// The value of the omni cell, if written.
-    pub const fn omni_value(self) -> Option<NormalizedLevel> {
+    pub const fn omni_value(self) -> Option<NormalizedValue> {
         self.omni_value
     }
 

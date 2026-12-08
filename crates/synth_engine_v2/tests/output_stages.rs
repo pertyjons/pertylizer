@@ -1,13 +1,13 @@
 //! Frame positioning and unpatched/negative CV at the terminating stages.
 mod common;
 use synth_engine_v2::compile::{RenderConfig, compile};
-use synth_engine_v2::controller::BipolarLevel;
+use synth_engine_v2::controller::BipolarValue;
 use synth_engine_v2::ir::{
     ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain, parameters,
 };
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, NormalizedLevel, ParameterValue, SampleRate,
+    Amplitude, ChannelLayout, NormalizedValue, ParameterValue, SampleRate,
 };
 use synth_engine_v2::schedule::CompiledPayload;
 use synth_engine_v2::time::{FrameCount, PlanPosition, SampleTime};
@@ -28,7 +28,7 @@ fn stereo_velocity_controls_land_on_the_same_frame_on_both_channels() {
         .node(
             stage,
             IrNodeKind::StereoVelocityScaler {
-                sensitivity: NormalizedLevel::FULL,
+                sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Global,
         )
@@ -91,7 +91,7 @@ fn voice_amplifier_uses_unity_for_unpatched_cv_and_clamps_negative_cv() {
             .node(
                 stage,
                 IrNodeKind::VoiceAmplifier {
-                    pan: BipolarLevel::new(0.37).expect("pan"),
+                    pan: BipolarValue::new(0.37).expect("pan"),
                 },
                 ExecutionScope::Global,
             )
@@ -128,7 +128,13 @@ fn voice_amplifier_uses_unity_for_unpatched_cv_and_clamps_negative_cv() {
         .expect("plan");
         let samples =
             render_offline(plan, FrameCount::new(256), PlanPosition::ZERO, &[]).expect("render");
-        let (l, r) = synth_core::Gain::from_pan(synth_core::BipolarValue::new(0.37));
+        let (l, r) = {
+            let angle = ((0.37) + 1.0) * std::f32::consts::FRAC_PI_4;
+            (
+                synth_engine_v2::quantities::Gain::new(angle.cos()).unwrap(),
+                synth_engine_v2::quantities::Gain::new(angle.sin()).unwrap(),
+            )
+        };
         let gain = cv.unwrap_or(1.0_f32).max(0.0);
         let expected = (0.7 * gain * l.as_f32() + 0.7 * gain * r.as_f32()) * 0.5;
         assert!(

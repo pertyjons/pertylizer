@@ -33,8 +33,8 @@ impl LiveInputStream {
             ParameterUnit::ScriptScalar(range) => {
                 (range.minimum()..=range.maximum()).contains(&value_raw)
             }
-            ParameterUnit::BipolarLevel => (-1.0..=1.0).contains(&value_raw),
-            ParameterUnit::NormalizedLevel => (0.0..=1.0).contains(&value_raw),
+            ParameterUnit::BipolarValue => (-1.0..=1.0).contains(&value_raw),
+            ParameterUnit::NormalizedValue => (0.0..=1.0).contains(&value_raw),
             ParameterUnit::Seconds => value_raw >= 0.0,
             ParameterUnit::DelayFeedback => (0.0..=0.95).contains(&value_raw),
             ParameterUnit::DelayTime => (0.001..=2.0).contains(&value_raw),

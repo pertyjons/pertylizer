@@ -145,11 +145,11 @@ impl FieldChange {
 
 fn declarations(
     script: &ScriptDefinition,
-) -> Result<Vec<(ScriptParameterId, synth_core::script::ScriptParamDecl)>, FieldError> {
+) -> Result<Vec<(ScriptParameterId, synth_script_v2::ScriptParamDecl)>, FieldError> {
     let control = script.domain() == ScriptDomain::Control;
-    let (program, diagnostics) = synth_script::compile(
+    let (program, diagnostics) = synth_script_v2::compile(
         script.source().as_str(),
-        &synth_script::CompileOptions {
+        &synth_script_v2::CompileOptions {
             control_ports: control,
             audio_rate: !control,
             ..Default::default()
@@ -167,10 +167,10 @@ fn declarations(
             {
                 return Err(FieldError::Script(format!(
                     "invalid range or default for {}",
-                    param.name_str
+                    param.name()
                 )));
             }
-            let name = ParameterKey::try_from(param.name_str.to_owned())
+            let name = ParameterKey::try_from(param.name().to_owned())
                 .map_err(|e| FieldError::Script(e.to_string()))?;
             let id = script
                 .parameters()
@@ -273,7 +273,7 @@ impl ParameterOwner<'_> {
 
 fn script_descriptor(
     id: ScriptParameterId,
-    param: &synth_core::script::ScriptParamDecl,
+    param: &synth_script_v2::ScriptParamDecl,
     stored: Option<ScriptKnobValue>,
     hosted: bool,
 ) -> Result<Value, FieldError> {
@@ -281,7 +281,7 @@ fn script_descriptor(
     let in_range = (param.min..=param.max).contains(&value);
     // Keep the codec's shortest f32 spelling in defaults, readback and bounds.
     let number = |value: f32| serde_json::from_str::<Value>(&serde_json::to_string(&value)?);
-    let percent = param.unit == synth_core::ParameterUnit::Percent;
+    let percent = param.unit == synth_script_v2::ParameterUnit::Percent;
     let unit = param.unit.suffix().trim();
     let display = |value: f32| {
         if percent {
@@ -294,7 +294,7 @@ fn script_descriptor(
         "variant": "script",
         "hosted": hosted,
         "path": format!("/parameters/{}", id.as_u16()),
-        "name": param.name_str,
+        "name": param.name(),
         "label": param.label,
         "description": param.tooltip,
         "display_unit": unit,
@@ -354,7 +354,10 @@ mod tests {
     #[test]
     fn edited_configuration_reports_the_native_creation_default() {
         let mut oscillator = super::super::presentation::oscillator_preset().unwrap();
-        oscillator.frequency = synth_core::Hertz::new(1234.).try_into().unwrap();
+        oscillator.frequency = synth_core_v2::Hertz::new(1234.)
+            .unwrap()
+            .try_into()
+            .unwrap();
         let fields = ParameterOwner::Native(&NodeDefinition::Oscillator(oscillator))
             .descriptors()
             .unwrap();

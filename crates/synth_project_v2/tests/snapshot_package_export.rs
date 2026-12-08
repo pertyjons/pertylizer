@@ -1072,7 +1072,7 @@ fn script_and_matrix_boundaries_report_incoming_references_and_refuse_outgoing_r
                         .collect();
                     NodeDefinition::ModMatrix(Box::new(
                         ModMatrixDefinition::new(
-                            synth_core::params::ModMatrixGridSize::Grid4x4,
+                            synth_project_v2::choices::ModMatrixGridSize::Grid4x4,
                             slots,
                         )
                         .unwrap(),

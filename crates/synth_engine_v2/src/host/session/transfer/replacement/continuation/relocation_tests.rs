@@ -50,7 +50,7 @@ fn edited_plan_with_observation(
         .node(
             NodeId::new(10),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::new(0.5).unwrap(),
             },
             voice,
@@ -60,9 +60,9 @@ fn edited_plan_with_observation(
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.005).unwrap(),
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         )
@@ -78,8 +78,8 @@ fn edited_plan_with_observation(
                     0.4
                 })
                 .unwrap(),
-                mix: NormalizedLevel::new(0.4).unwrap(),
-                tone: NormalizedLevel::FULL,
+                mix: NormalizedValue::new(0.4).unwrap(),
+                tone: NormalizedValue::FULL,
             },
             voice,
         )
@@ -94,7 +94,7 @@ fn edited_plan_with_observation(
             NodeId::new(60),
             IrNodeKind::Channel {
                 fader: Amplitude::new(0.7).unwrap(),
-                pan: crate::controller::BipolarLevel::ZERO,
+                pan: crate::controller::BipolarValue::ZERO,
                 muted: false,
             },
             ExecutionScope::Channel(crate::ir::ChannelTag::new(1)),
@@ -108,7 +108,7 @@ fn edited_plan_with_observation(
             NodeId::new(80),
             IrNodeKind::Channel {
                 fader: Amplitude::new(0.9).unwrap(),
-                pan: crate::controller::BipolarLevel::ZERO,
+                pan: crate::controller::BipolarValue::ZERO,
                 muted: false,
             },
             ExecutionScope::Bus(crate::ir::BusTag::new(1)),
@@ -186,7 +186,7 @@ fn edited_plan_with_observation(
         graph = graph.node(
             NodeId::new(200),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::new(0.5).unwrap(),
             },
             if matches!(edit, VoiceEdit::GlobalInput) {
@@ -223,9 +223,9 @@ fn edited_plan_with_observation(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             global,
         );
@@ -247,14 +247,14 @@ fn edited_plan_with_observation(
 
 fn program(plan: &CompiledPlan) -> Vec<PlanEvent> {
     let slot = plan.resolve_note(NodeId::new(20)).unwrap();
-    let key = |key| KeyIdentity::new(key).unwrap();
+    let key = |key| MidiNote::new(key).unwrap();
     let mut result = vec![
         PlanEvent::new(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -262,7 +262,7 @@ fn program(plan: &CompiledPlan) -> Vec<PlanEvent> {
             CompiledPayload::NoteOn {
                 slot,
                 key: key(72),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -504,8 +504,8 @@ fn repeated_relocations_preserve_the_actual_registry_during_an_in_progress_steal
                 PlanPosition::new(at),
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(key).unwrap(),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(key).unwrap(),
+                    velocity: Velocity::FULL,
                 },
             )
         }));
@@ -735,8 +735,8 @@ fn actual_note_reindexing_preserves_an_in_progress_steal_and_its_later_releases(
                 PlanPosition::new(at),
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(key).unwrap(),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(key).unwrap(),
+                    velocity: Velocity::FULL,
                 },
             )
         }));
@@ -974,15 +974,15 @@ fn a_future_global_note_reference_selects_reset_even_before_its_onset() {
             PlanPosition::new(2048),
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::new(67).unwrap(),
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::new(67).unwrap(),
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
             PlanPosition::new(2112),
             CompiledPayload::NoteOff {
                 slot,
-                key: KeyIdentity::new(67).unwrap(),
+                key: MidiNote::new(67).unwrap(),
             },
         ),
     ]);

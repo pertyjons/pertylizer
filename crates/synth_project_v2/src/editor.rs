@@ -324,7 +324,7 @@ pub struct NoteLaneIntent {
 
 impl GraphLayout {
     /// An import fills exactly this graph surface, including when it has no nodes.
-    pub(crate) fn targets_graph(&self, graph: GraphId) -> bool {
+    pub fn targets_graph(&self, graph: GraphId) -> bool {
         self.scope.graph() == Some(graph)
     }
 }

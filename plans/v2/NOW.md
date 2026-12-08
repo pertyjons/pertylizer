@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-07
+Last updated: 2026-12-08
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -27,8 +27,16 @@ V2 module is written in V2, ADR-0040 clause 1's `synth_dsp` dependency
 allowance is withdrawn immediately, and Stage 0 isolates V2 crates onto
 `synth_core_v2` and `synth_script_v2` while moving V1 import into
 `synth_v1_import`. This does not lift the Phase 10D stop below on native-format
-application integration. Next actions: Stage 0 slice 1 (`synth_core` usage
-inventory) and Stage 1 (register honesty).
+application integration. Completed and merged to `main`: all of Stage 0
+(Slice 0.1 `synth_core` inventory, Slice 0.2 `synth_core_v2`, Slices 0.3a–0.3e
+V2/probe/Studio migration off `synth_core`, Slice 0.3f `synth_v1_import`
+extraction and `ProjectFileRoot` decoupling, Slice 0.4 `synth_script_v2`
+extraction and `synth_engine_v2` V1 removal, and Slice 0.5 final normal/build
+V1 dependency removal and `crate_boundary` closure across all four V2 crates,
+both standalone probes, and Studio; `synth_project_v2` retains only its two
+pinned dev-only comparison oracles `synth_core` and `synth_sequencer`). Next
+actions: Stage 1 (register honesty) and Stage 2 onward in
+[native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
 

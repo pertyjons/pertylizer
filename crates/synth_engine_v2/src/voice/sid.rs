@@ -1,6 +1,6 @@
 //! Fixed-point SID waveform generator and two-stage half-band decimator.
-use super::SidOscillatorSettings;
-use synth_core::{Hertz, SID_FREQ_REG_MAX, SID_SEQ_STEPS, SampleRate, SidModel, SidQuality};
+use super::{SID_FREQ_REG_MAX, SID_SEQ_STEPS, SidModel, SidOscillatorSettings, SidQuality};
+use crate::quantities::{Hertz, SampleRate};
 const ACC_FRAC_BITS: u32 = 32;
 /// Mask keeping the accumulator within its 24.32 range (wrap at 2^24 cycles).
 const ACC_MASK: u64 = (1 << (24 + ACC_FRAC_BITS)) - 1;
@@ -189,7 +189,7 @@ impl Chip<'_> {
     }
     pub(crate) fn freq_to_reg(&self, freq: Hertz) -> u32 {
         let reg = (f64::from(freq.as_f32()) * f64::from(1u32 << 24)
-            / synth_core::SidClock::clock_hz(self.settings.clock))
+            / self.settings.clock.clock_hz())
         .round();
         (reg.max(0.0) as u32).min(SID_FREQ_REG_MAX)
     }
@@ -211,7 +211,7 @@ impl Chip<'_> {
     /// `freq_reg` to the 24-bit accumulator, so per generated sample the
     /// advance is `freq_reg * (f_clock / rate)` accumulator units.
     fn reg_to_inc(&self, rate: f64) -> f64 {
-        synth_core::SidClock::clock_hz(self.settings.clock) / rate * ACC_FRAC_SCALE
+        self.settings.clock.clock_hz() / rate * ACC_FRAC_SCALE
     }
 
     /// Accumulator increment (Q24.32) for a register value, given the
@@ -251,7 +251,7 @@ impl Chip<'_> {
             .waveform_steps
             .get(idx as usize)
             .copied()
-            .map(synth_core::SidWaveformMask::as_u8)
+            .map(super::SidWaveformMask::as_u8)
             .unwrap_or(0)
             & 0xF
     }
@@ -554,7 +554,7 @@ impl Chip<'_> {
         let base_pw = self.settings.pw_reg.as_u32();
         let reg_to_inc = self.reg_to_inc(f64::from(rate.as_f32()) * factor as f64);
         let seq_active = self.settings.seq_len.as_u8() > 0;
-        let frame_len = rate.as_f32() / synth_core::SidClock::frame_rate_hz(self.settings.clock);
+        let frame_len = rate.as_f32() / self.settings.clock.frame_rate_hz();
         if seq_active {
             self.s.frame_pos += 1.0;
             if self.s.frame_pos >= frame_len {

@@ -5,7 +5,7 @@ use super::{
 use crate::{
     identity::Resolution,
     publish::{ProducerClass, Publication},
-    quantities::{EventCount, KeyIdentity, NoteVelocity},
+    quantities::{EventCount, MidiNote, Velocity},
     render::{
         AudioBlockMut, EventEnvelope, EventPayload, NoteEdge, Renderer, TimedEvent, TimedEvents,
     },
@@ -225,7 +225,7 @@ fn charge_release(
 
 fn evaluate(
     program: &crate::script::PreparedScript,
-    mut sources: [f32; synth_core::script::MAX_SOURCES],
+    mut sources: [f32; synth_script_v2::MAX_SOURCES],
     entry: Occurrence,
     maximum: super::ScriptDuration,
     tempo: &crate::tempo::TempoMap,
@@ -235,19 +235,19 @@ fn evaluate(
     for (binding, value) in program.inputs.iter().zip(&mut sources) {
         if let PreparedInput::NoteField(field) = binding {
             *value = match field {
-                synth_core::script::NoteField::Pitch => f32::from(input.key.as_u8()),
-                synth_core::script::NoteField::Vel => input.velocity.as_f32(),
-                synth_core::script::NoteField::Dur => {
+                synth_script_v2::NoteField::Pitch => f32::from(input.key.as_u8()),
+                synth_script_v2::NoteField::Vel => input.velocity.as_f32(),
+                synth_script_v2::NoteField::Dur => {
                     input.duration.map_or(-1.0, super::ScriptDuration::as_f32)
                 }
-                synth_core::script::NoteField::Tick => input.tick.as_f32(),
+                synth_script_v2::NoteField::Tick => input.tick.as_f32(),
             };
         }
     }
-    let seed = synth_core::hash::splitmix64(
+    let seed = crate::hash::splitmix64(
         program.seed.as_u64() ^ input.occurrence.as_u64() ^ 0x4E4F_5445_4556_5401,
     );
-    let mut registers = synth_core::script::RegisterFile::new(0, seed);
+    let mut registers = synth_script_v2::RegisterFile::new(0, seed);
     let result = program.code.eval_note(&sources, &mut registers);
     if [result.pitch, result.vel, result.dur, result.gate]
         .iter()
@@ -265,10 +265,9 @@ fn evaluate(
         127.0,
     ))
     .ok()
-    .and_then(|key| KeyIdentity::new(key).ok())
+    .and_then(|key| MidiNote::new(key).ok())
     .ok_or(AuthoredFault::Output)?;
-    let velocity =
-        NoteVelocity::new(velocity.clamp(0.0, 1.0)).map_err(|_| AuthoredFault::Output)?;
+    let velocity = Velocity::new(velocity.clamp(0.0, 1.0)).map_err(|_| AuthoredFault::Output)?;
     let duration = result
         .dur
         .unwrap_or(input.duration.map_or(-1.0, super::ScriptDuration::as_f32));

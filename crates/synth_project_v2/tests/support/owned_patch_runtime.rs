@@ -1,14 +1,14 @@
 //! Actual managed compiler, serial owning session and exact running reset.
 //! Exact software PCM source integration; full native-host qualification remains open.
 use super::super::program_storage::NativeCompilerGrant;
-use super::*;
+pub(crate) use super::*;
 #[path = "owned_patch_runtime_family.rs"]
 mod family;
 use family::{NativeCollected, NativeConfirmedActivation, NativeFamilyOwners, NativeRunningGrant};
 #[path = "owned_patch_runtime_capture.rs"]
 mod capture;
-use capture::*;
-use synth_project_v2::authoring::{
+pub(crate) use capture::*;
+pub(crate) use synth_project_v2::authoring::{
     application::ApplicationRead,
     compilation::{
         ActivationRequest, ActivationToken, ActiveConfirmation, CompilationTicket,
@@ -19,11 +19,11 @@ use synth_project_v2::authoring::{
     recording::*,
 };
 
-struct CompilationGrant {
+pub(crate) struct CompilationGrant {
     diagnostics: RuntimeDiagnosticBuffer,
     compiler: NativeCompilerGrant,
 }
-struct NativeConfirmationGrant {
+pub(crate) struct NativeConfirmationGrant {
     diagnostics: RuntimeDiagnosticBuffer,
     observation: ConfirmationGrant,
 }
@@ -45,7 +45,7 @@ impl NativeConfirmationGrant {
         self.diagnostics.finish(code, error)
     }
 }
-struct ActivationGrant {
+pub(crate) struct ActivationGrant {
     diagnostics: NativeConfirmationGrant,
     native: NativeActivationKind,
 }
@@ -54,22 +54,22 @@ enum NativeActivationKind {
     Running(NativeRunningGrant),
 }
 #[derive(Default)]
-struct NativeStatus {
-    binding: Option<(RuntimeOwnerIdentity, RuntimeSessionId)>,
-    confirmed: Option<NativeConfirmedActivation>,
-    qualified: bool,
-    ending: bool,
-    ended: bool,
-    fault: Option<&'static str>,
-    render_fault: Option<ScheduledRenderError>,
-    fault_reported: bool,
-    close_confirmed: bool,
-    close_refused: bool,
-    confirmation_failed: bool,
-    last_replacement:
+pub(crate) struct NativeStatus {
+    pub(crate) binding: Option<(RuntimeOwnerIdentity, RuntimeSessionId)>,
+    pub(crate) confirmed: Option<NativeConfirmedActivation>,
+    pub(crate) qualified: bool,
+    pub(crate) ending: bool,
+    pub(crate) ended: bool,
+    pub(crate) fault: Option<&'static str>,
+    pub(crate) render_fault: Option<ScheduledRenderError>,
+    pub(crate) fault_reported: bool,
+    pub(crate) close_confirmed: bool,
+    pub(crate) close_refused: bool,
+    pub(crate) confirmation_failed: bool,
+    pub(crate) last_replacement:
         Option<synth_engine_v2::host::session::transfer::replacement::PlanReplacementReceipt>,
-    waiting_prefix: Option<synth_engine_v2::time::FrameCount>,
-    rendered_since_bind: bool,
+    pub(crate) waiting_prefix: Option<synth_engine_v2::time::FrameCount>,
+    pub(crate) rendered_since_bind: bool,
 }
 impl NativeStatus {
     fn fail(&mut self, message: &'static str) {
@@ -81,7 +81,7 @@ impl NativeStatus {
     }
 }
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
-enum NativeFailureControl {
+pub(crate) enum NativeFailureControl {
     #[default]
     Disabled,
     Qualification,
@@ -99,18 +99,18 @@ enum NativeFailureControl {
     ProjectLedgerSwapOnRecompile,
     ProjectAdmissionRefused,
 }
-struct NativeBackend {
+pub(crate) struct NativeBackend {
     storage: RuntimeStorage,
     selected: Vec<PlacementSourceRequest>,
-    host: HostProfile,
-    limits: NativeLimits,
+    pub(crate) host: HostProfile,
+    pub(crate) limits: NativeLimits,
     policy: MixPolicy,
     ownership: VoiceOwnership,
     transfers: SessionTransferLimits,
     text: RuntimeDiagnosticTextLimit,
     source_stop: synth_project_v2::automation::SongTick,
     base: RecordingBytes,
-    status: NativeStatus,
+    pub(crate) status: NativeStatus,
     pending: Option<ActivationToken>,
     activation_diagnostics: Option<NativeConfirmationGrant>,
     active_diagnostics: Option<RuntimeDiagnosticBuffer>,
@@ -120,22 +120,22 @@ struct NativeBackend {
     capture_limits: synth_engine_v2::profile::RecordingLimits,
     // Private negative controls inject cold refusals or binding-contract
     // violations. They cannot mint source authority.
-    failure_control: NativeFailureControl,
+    pub(crate) failure_control: NativeFailureControl,
 }
 #[derive(Clone, Copy)]
-struct NativeBackendConfiguration {
-    host: HostProfile,
-    limits: NativeLimits,
-    policy: MixPolicy,
-    ownership: VoiceOwnership,
-    transfers: SessionTransferLimits,
-    text: RuntimeDiagnosticTextLimit,
-    source_stop: synth_project_v2::automation::SongTick,
-    request_capacity: SourcePassCount,
-    capture_limits: synth_engine_v2::profile::RecordingLimits,
+pub(crate) struct NativeBackendConfiguration {
+    pub(crate) host: HostProfile,
+    pub(crate) limits: NativeLimits,
+    pub(crate) policy: MixPolicy,
+    pub(crate) ownership: VoiceOwnership,
+    pub(crate) transfers: SessionTransferLimits,
+    pub(crate) text: RuntimeDiagnosticTextLimit,
+    pub(crate) source_stop: synth_project_v2::automation::SongTick,
+    pub(crate) request_capacity: SourcePassCount,
+    pub(crate) capture_limits: synth_engine_v2::profile::RecordingLimits,
 }
 impl NativeBackend {
-    fn new(
+    pub(crate) fn new(
         storage: RuntimeStorage,
         configuration: NativeBackendConfiguration,
     ) -> std::result::Result<Self, BackendError> {
@@ -1116,7 +1116,7 @@ impl CaptureRuntimeBackend<ManagedNativeProgram> for NativeBackend {
     }
 }
 #[derive(Debug, thiserror::Error)]
-enum NativeRenderError {
+pub(crate) enum NativeRenderError {
     #[error("native running transition refused; its packet and Core error are retained")]
     Transition,
     #[error("native runtime is faulted; its retained owners require terminal teardown")]
@@ -1129,4 +1129,4 @@ enum NativeRenderError {
 
 #[cfg(test)]
 #[path = "owned_patch_runtime_tests.rs"]
-mod tests;
+pub(crate) mod tests;

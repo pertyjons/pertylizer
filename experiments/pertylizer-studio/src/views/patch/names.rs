@@ -17,9 +17,9 @@ fn title(key: &str) -> String {
 /// A socket's short name. A name the type does not declare is shown as kept.
 pub(super) fn port_label<'a>(variant: &str, key: &'a str, output: bool) -> &'a str {
     let direction = if output {
-        synth_core::PortDirection::Output
+        synth_project_v2::authoring::presentation::PortDirection::Output
     } else {
-        synth_core::PortDirection::Input
+        synth_project_v2::authoring::presentation::PortDirection::Input
     };
     ports(variant)
         .iter()

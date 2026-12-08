@@ -1,6 +1,87 @@
 //! Authored builtin definitions; prepared frequency tables remain derived data.
 use super::*;
-use synth_core::tuning::TuningPreset;
+
+/// Built-in authored tuning presets owned by `synth_project_v2`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TuningPreset {
+    /// Standard 12-tone equal temperament (A4 = 440 Hz).
+    #[default]
+    EqualTemperament,
+    /// Just intonation with pure integer ratios.
+    JustIntonation,
+    /// Pythagorean tuning based on stacked 3:2 fifths.
+    Pythagorean,
+    /// 19-tone equal temperament.
+    ET19,
+    /// 31-tone equal temperament.
+    ET31,
+}
+
+impl TuningPreset {
+    /// All built-in tuning presets in canonical order.
+    pub const ALL: [Self; 5] = [
+        Self::EqualTemperament,
+        Self::JustIntonation,
+        Self::Pythagorean,
+        Self::ET19,
+        Self::ET31,
+    ];
+
+    /// Display name for the preset.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::EqualTemperament => "12-TET",
+            Self::JustIntonation => "Just Intonation",
+            Self::Pythagorean => "Pythagorean",
+            Self::ET19 => "19-TET",
+            Self::ET31 => "31-TET",
+        }
+    }
+
+    /// Stable machine identifier for the preset.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::EqualTemperament => "equal_temperament",
+            Self::JustIntonation => "just_intonation",
+            Self::Pythagorean => "pythagorean",
+            Self::ET19 => "et19",
+            Self::ET31 => "et31",
+        }
+    }
+
+    /// Look up a preset by its stable machine identifier.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "equal_temperament" => Some(Self::EqualTemperament),
+            "just_intonation" => Some(Self::JustIntonation),
+            "pythagorean" => Some(Self::Pythagorean),
+            "et19" => Some(Self::ET19),
+            "et31" => Some(Self::ET31),
+            _ => None,
+        }
+    }
+
+    /// Look up a preset by its index in [`Self::ALL`].
+    #[must_use]
+    pub fn from_index(index: usize) -> Option<Self> {
+        Self::ALL.get(index).copied()
+    }
+
+    /// Index of this preset in [`Self::ALL`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::EqualTemperament => 0,
+            Self::JustIntonation => 1,
+            Self::Pythagorean => 2,
+            Self::ET19 => 3,
+            Self::ET31 => 4,
+        }
+    }
+}
 
 impl TuningDefinition {
     /// Construct a shared builtin as ordinary canonical scale/mapping data.
@@ -20,10 +101,10 @@ impl TuningDefinition {
                 };
                 let mut degrees = Vec::with_capacity(usize::from(count));
                 for step in 0..count {
+                    let cents = Cents::new(f32::from(step) * 1200.0 / f32::from(count))
+                        .map_err(|_| TuningError::NonFiniteCents)?;
                     degrees.push(ScaleInterval::Cents {
-                        value: ScaleCents::try_from(Cents::new(
-                            f32::from(step) * 1200.0 / f32::from(count),
-                        ))?,
+                        value: ScaleCents::try_from(cents)?,
                     });
                 }
                 (

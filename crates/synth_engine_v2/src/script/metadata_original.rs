@@ -1,7 +1,9 @@
 //! Frozen 10f5d043 Script descriptor; caller and owned record name adapters only.
 use super::*;
 impl ScriptProgram {
-    pub(crate) fn descriptor_original(&self) -> crate::node::metadata_original::OriginalDescriptor {
+    pub(crate) fn descriptor_original(
+        &self,
+    ) -> crate::node::metadata_original::OriginalDescriptor<'_> {
         use crate::{
             ir::{PortId, SignalDomain},
             node::{ControlSpec, ModulationLaw, ParameterDefault, Smoothing},
@@ -46,7 +48,7 @@ impl ScriptProgram {
             .map(|(index, parameter)| ControlSpec {
                 controller: false,
                 parameter: parameter.id,
-                name: parameter.declaration.name_str,
+                name: parameter.declaration.name(),
                 default: ParameterDefault::ScriptScalar(self.parameter_initial(parameter)),
                 law: ModulationLaw::PhysicalLinearAdditive,
                 smoothing: Smoothing::None,

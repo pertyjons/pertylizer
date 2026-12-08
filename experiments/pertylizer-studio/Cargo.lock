@@ -1805,20 +1805,19 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pert-ui"
-version = "0.3.138"
+version = "0.3.141"
 dependencies = [
  "arboard",
  "pert-ui-cpu",
  "pert-ui-runtime",
  "pert-ui-wgpu",
- "softbuffer",
  "thiserror 2.0.21",
  "winit",
 ]
 
 [[package]]
 name = "pert-ui-core"
-version = "0.3.138"
+version = "0.3.141"
 dependencies = [
  "loom",
  "thiserror 2.0.21",
@@ -1826,7 +1825,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-cpu"
-version = "0.3.138"
+version = "0.3.141"
 dependencies = [
  "pert-ui-runtime",
  "thiserror 2.0.21",
@@ -1834,11 +1833,12 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-runtime"
-version = "0.3.138"
+version = "0.3.141"
 dependencies = [
  "miniz_oxide",
  "parley",
  "pert-ui-core",
+ "skrifa",
  "swash",
  "thiserror 2.0.21",
  "unicode-segmentation",
@@ -1846,7 +1846,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-wgpu"
-version = "0.3.138"
+version = "0.3.141"
 dependencies = [
  "pert-ui-runtime",
  "pollster",
@@ -1863,10 +1863,11 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "synth_core",
+ "synth_core_v2",
  "synth_engine_v2",
  "synth_project_v2",
- "synth_script",
+ "synth_script_v2",
+ "synth_v1_import",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -2476,34 +2477,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "softbuffer"
-version = "0.4.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3"
-dependencies = [
- "bytemuck",
- "fastrand",
- "js-sys",
- "memmap2",
- "ndk",
- "objc2 0.6.4",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-foundation 0.3.2",
- "objc2-quartz-core 0.3.2",
- "raw-window-handle",
- "redox_syscall 0.5.18",
- "rustix 1.1.6",
- "tracing",
- "wasm-bindgen",
- "wayland-backend",
- "wayland-client",
- "wayland-sys",
- "web-sys",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "spirv"
 version = "0.4.0+sdk-1.4.341.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2614,11 +2587,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "synth_core_v2"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "synth_engine_v2"
 version = "0.1.0"
 dependencies = [
- "synth_core",
- "synth_script",
+ "synth_core_v2",
+ "synth_script_v2",
  "thiserror 2.0.21",
 ]
 
@@ -2629,14 +2609,13 @@ dependencies = [
  "crc32fast",
  "flate2",
  "getrandom 0.4.3",
- "hound",
  "libm",
  "serde",
  "serde_json",
  "serde_path_to_error",
  "sha2",
- "synth_core",
- "synth_script",
+ "synth_core_v2",
+ "synth_script_v2",
  "thiserror 2.0.21",
  "zip",
 ]
@@ -2648,6 +2627,33 @@ dependencies = [
  "libm",
  "synth_core",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "synth_script_v2"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "synth_core_v2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "synth_v1_import"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.3",
+ "hound",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2",
+ "synth_core",
+ "synth_core_v2",
+ "synth_project_v2",
+ "synth_script",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]

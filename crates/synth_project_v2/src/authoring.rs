@@ -17,21 +17,11 @@ use crate::identity::{
     AllocationError, AllocationHighWater, AllocationState, PersistentId, ProjectNamespace,
 };
 
-pub mod legacy_sample_assets;
-pub mod native_parameters;
 pub mod parameter_domains;
 pub mod parameter_fields;
 pub mod presentation;
 pub mod sample_map_editor;
 pub mod save;
-pub mod saved_legacy_project;
-pub mod saved_metadata;
-pub mod saved_mod_import;
-pub mod saved_mod_pool;
-pub mod saved_modules;
-pub mod saved_note_config;
-pub mod saved_note_pool;
-pub mod saved_parameters;
 
 /// Application-owned capability retaining allocation history for one lineage.
 /// It implements neither `Clone` nor `Deserialize`. `open` is the explicit trust
@@ -107,14 +97,14 @@ pub struct AllocationBatch {
 /// shared by sibling batches. Never persisted or reconstructed from a floor.
 #[derive(Debug, Clone)]
 #[must_use]
-pub(crate) struct AllocationBatchIdentity(Arc<()>);
+pub struct AllocationBatchIdentity(Arc<()>);
 impl AllocationBatchIdentity {
-    pub(crate) fn matches(&self, batch: &AllocationBatch) -> bool {
+    pub fn matches(&self, batch: &AllocationBatch) -> bool {
         Arc::ptr_eq(&self.0, &batch.identity.0)
     }
 }
 impl AllocationBatch {
-    pub(crate) fn identity(&self) -> AllocationBatchIdentity {
+    pub fn identity(&self) -> AllocationBatchIdentity {
         self.identity.clone()
     }
     pub fn allocate<I: PersistentId>(&mut self) -> Result<I, AllocationError> {

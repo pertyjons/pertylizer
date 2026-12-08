@@ -10,7 +10,7 @@ mod snapshot_backing;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use synth_core::MidiChannel;
+use synth_core_v2::MidiChannel;
 use thiserror::Error;
 
 use crate::{
@@ -389,7 +389,7 @@ pub enum InstrumentCategory {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum MidiChannelSelection {
     Omni {},
-    Channel(MidiChannel),
+    Channel(#[serde(with = "crate::units_serde::midi_channel")] MidiChannel),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -687,7 +687,7 @@ impl ProjectCandidate {
         Ok(ProjectDocument(self))
     }
 
-    pub(crate) fn canonicalize(&mut self) {
+    pub fn canonicalize(&mut self) {
         self.tunings.sort_by_key(TuningDefinition::id);
         for graph in self.dsp_graphs_mut() {
             graph.canonicalize();
@@ -714,7 +714,7 @@ impl ProjectCandidate {
     fn dsp_graphs(&self) -> impl Iterator<Item = &GraphDefinition> {
         self.dsp_graph_captures().map(|capture| capture.graph)
     }
-    pub(crate) fn dsp_graph_captures(&self) -> impl Iterator<Item = DspGraphCapture<'_>> {
+    pub fn dsp_graph_captures(&self) -> impl Iterator<Item = DspGraphCapture<'_>> {
         use crate::graph::DspGraphRole;
         self.instruments
             .iter()
@@ -798,7 +798,7 @@ impl ProjectCandidate {
     }
     /// Current DSP graphs share canonicalization and Script-floor traversal.
     /// Note Grid Script follows its separate stateless occurrence law.
-    pub(crate) fn dsp_nodes(&self) -> impl Iterator<Item = &crate::graph::GraphNode> {
+    pub fn dsp_nodes(&self) -> impl Iterator<Item = &crate::graph::GraphNode> {
         self.dsp_graphs().flat_map(|graph| graph.nodes.iter())
     }
     pub(crate) fn dsp_nodes_mut(&mut self) -> impl Iterator<Item = &mut crate::graph::GraphNode> {

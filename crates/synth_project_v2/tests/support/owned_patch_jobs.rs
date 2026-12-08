@@ -546,7 +546,7 @@ mod tests {
     }
     use crate::owned_patch_cases::{fixture, limits, profile};
     use std::time::{Duration, Instant};
-    use synth_core::audio::DeviceSampleRate;
+    use synth_core_v2::DeviceSampleRate;
     use synth_engine_v2::host::session::{SessionCommandCapacity, SessionLimits};
     use synth_project_v2::{
         assets::{SourceChannelCount, SourceFrameCount, SourceSampleRate},
@@ -619,7 +619,7 @@ mod tests {
         NativeJobRequest {
             kind,
             shape: PcmShape::new(
-                SourceSampleRate::try_from(DeviceSampleRate::from(44_100)).unwrap(),
+                SourceSampleRate::try_from(DeviceSampleRate::new(44_100).unwrap()).unwrap(),
                 SourceChannelCount::try_from(2).unwrap(),
                 SourceFrameCount::try_from(8192).unwrap(),
             ),
@@ -935,7 +935,7 @@ mod tests {
         for requested in [4_000, 384_000] {
             let mut wrong_rate = options(AudioJobKind::Render);
             wrong_rate.shape = PcmShape::new(
-                SourceSampleRate::try_from(DeviceSampleRate::from(requested)).unwrap(),
+                SourceSampleRate::try_from(DeviceSampleRate::new(requested).unwrap()).unwrap(),
                 wrong_rate.shape.channels(),
                 wrong_rate.shape.frames(),
             );
@@ -952,7 +952,7 @@ mod tests {
         assert!(jobs.list().unwrap().is_empty());
         let mut mismatched_profile = options(AudioJobKind::Render);
         mismatched_profile.shape = PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::from(48_000)).unwrap(),
+            SourceSampleRate::try_from(DeviceSampleRate::new(48_000).unwrap()).unwrap(),
             mismatched_profile.shape.channels(),
             mismatched_profile.shape.frames(),
         );
@@ -985,7 +985,9 @@ mod tests {
     #[test]
     fn real_wav_export_keeps_pinned_pcm_and_records_actual_publication_and_sync() {
         for rate in [44_100, 48_000] {
-            export_at_rate(SourceSampleRate::try_from(DeviceSampleRate::from(rate)).unwrap());
+            export_at_rate(
+                SourceSampleRate::try_from(DeviceSampleRate::new(rate).unwrap()).unwrap(),
+            );
         }
     }
     fn export_at_rate(rate: SourceSampleRate) {
@@ -1270,7 +1272,7 @@ mod tests {
         let expected: Vec<f32> = values.into_iter().cycle().take(4096).collect();
         let (mut data, mut assets) = fixture();
         let shape = PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::from(44_100)).unwrap(),
+            SourceSampleRate::try_from(DeviceSampleRate::new(44_100).unwrap()).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(4096).unwrap(),
         );

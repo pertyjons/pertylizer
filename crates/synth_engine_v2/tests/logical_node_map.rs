@@ -234,7 +234,7 @@ fn canonical_script_mapping_must_agree_with_the_installed_program() {
 
 #[test]
 fn native_effect_output_is_found_when_input_uses_the_same_port_id() {
-    use synth_engine_v2::quantities::GainFactor;
+    use synth_engine_v2::quantities::Gain;
     use synth_engine_v2::validate::PortDirection;
     let id = logical([4; 16], 1);
     let slot = NodeId::new(5);
@@ -242,7 +242,7 @@ fn native_effect_output_is_found_when_input_uses_the_same_port_id() {
         .node(
             slot,
             IrNodeKind::Gain {
-                factor: GainFactor::new(0.5).unwrap(),
+                factor: Gain::new(0.5).unwrap(),
             },
             ExecutionScope::Global,
         )

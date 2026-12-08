@@ -12,7 +12,7 @@ use synth_engine_v2::{
     },
     time::{FrameCount, PlanPosition},
 };
-use synth_script::compile::SourceInput;
+use synth_script_v2::compile::SourceInput;
 
 fn identity() -> ScriptIdentity {
     ScriptIdentity::new(
@@ -124,7 +124,7 @@ fn latent_layout_and_binding_errors_are_collected_without_consuming_identity() {
         prepared
             .diagnostics()
             .iter()
-            .any(synth_script::diag::Diagnostic::is_error)
+            .any(synth_script_v2::diag::Diagnostic::is_error)
     );
     let mut direct = identity();
     let mut split = identity();

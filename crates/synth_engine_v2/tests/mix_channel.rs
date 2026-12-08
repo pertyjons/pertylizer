@@ -13,7 +13,7 @@
 mod common;
 
 use common::{OUTPUT, SOURCE, profile};
-use synth_engine_v2::controller::BipolarLevel;
+use synth_engine_v2::controller::BipolarValue;
 use synth_engine_v2::diagnostics::CompileError;
 use synth_engine_v2::ir::{
     ChannelTag, ExecutionScope, GraphIr, IrNodeKind, LfoPolarity, LfoWaveform, ModulationDepth,
@@ -23,7 +23,7 @@ use synth_engine_v2::node::{catalog, ports};
 use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, Frequency, NormalizedLevel, ParameterValue, PhaseOffset,
+    Amplitude, ChannelLayout, Hertz, NormalizedValue, ParameterValue, PhaseOffset,
 };
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::schedule::CompiledPayload;
@@ -50,7 +50,7 @@ fn constant(level: f32) -> IrNodeKind {
 
 fn sine(hz: f32) -> IrNodeKind {
     IrNodeKind::Sine {
-        frequency: Frequency::new(hz).expect("finite"),
+        frequency: Hertz::new(hz).expect("finite"),
         amplitude: Amplitude::new(LEVEL).expect("finite"),
     }
 }
@@ -58,7 +58,7 @@ fn sine(hz: f32) -> IrNodeKind {
 fn channel(fader: f32, pan: f32, muted: bool) -> IrNodeKind {
     IrNodeKind::Channel {
         fader: Amplitude::new(fader).expect("finite"),
-        pan: BipolarLevel::new(pan).expect("in range"),
+        pan: BipolarValue::new(pan).expect("in range"),
         muted,
     }
 }
@@ -122,7 +122,13 @@ fn render(plan: &CompiledPlan, events: &[OfflineEvent]) -> Vec<f32> {
 /// V1's channel stage, as `mix_channel_busses` forms it: the pan coefficient from V1's own
 /// function times the fader, then the sample times that. The oracle every pan check reads.
 fn v1_sides(fader: f32, pan: f32) -> (f32, f32) {
-    let (left, right) = synth_core::Gain::from_pan(synth_core::BipolarValue::new(pan));
+    let (left, right) = {
+        let angle = ((pan) + 1.0) * std::f32::consts::FRAC_PI_4;
+        (
+            synth_engine_v2::quantities::Gain::new(angle.cos()).unwrap(),
+            synth_engine_v2::quantities::Gain::new(angle.sin()).unwrap(),
+        )
+    };
     (left.as_f32() * fader, right.as_f32() * fader)
 }
 
@@ -168,7 +174,13 @@ fn the_per_side_gain_is_formed_in_v1s_order() {
     let mut distinguished = 0;
     for (input, pan, fader) in candidates {
         let (left, right) = v1_sides(fader, pan);
-        let (coefficient, _) = synth_core::Gain::from_pan(synth_core::BipolarValue::new(pan));
+        let (coefficient, _) = {
+            let angle = ((pan) + 1.0) * std::f32::consts::FRAC_PI_4;
+            (
+                synth_engine_v2::quantities::Gain::new(angle.cos()).unwrap(),
+                synth_engine_v2::quantities::Gain::new(angle.sin()).unwrap(),
+            )
+        };
         if ((input * coefficient.as_f32()) * fader).to_bits() != (input * left).to_bits() {
             distinguished += 1;
         }
@@ -373,8 +385,8 @@ fn a_fader_write_an_edge_and_a_script_compose_in_the_one_slot_under_the_decibel_
     let held_lfo = IrNodeKind::Lfo {
         restart_on_assignment: false,
         waveform: LfoWaveform::Sine,
-        rate: Frequency::ZERO,
-        depth: NormalizedLevel::FULL,
+        rate: Hertz::ZERO,
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("a quarter turn"),
         polarity: LfoPolarity::Bipolar,
     };
@@ -674,7 +686,7 @@ fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
                 NodeKindId::Channel => channel(1.0, 0.0, false),
                 NodeKindId::Balance => IrNodeKind::Balance {
                     level: Amplitude::UNITY,
-                    pan: BipolarLevel::ZERO,
+                    pan: BipolarValue::ZERO,
                     muted: false,
                 },
                 NodeKindId::Trim => IrNodeKind::Trim {
@@ -686,23 +698,23 @@ fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
                 },
                 NodeKindId::PostFaderSend => IrNodeKind::PostFaderSend {
                     fader: Amplitude::UNITY,
-                    pan: BipolarLevel::ZERO,
+                    pan: BipolarValue::ZERO,
                     muted: false,
                     level: Amplitude::UNITY,
                 },
                 NodeKindId::SoftClip => IrNodeKind::SoftClip,
                 NodeKindId::HardClamp => IrNodeKind::HardClamp,
                 NodeKindId::Distortion => IrNodeKind::Distortion {
-                    drive: synth_engine_v2::quantities::NormalizedLevel::ZERO,
-                    tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
-                    mix: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                    drive: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    tone: synth_engine_v2::quantities::NormalizedValue::FULL,
+                    mix: synth_engine_v2::quantities::NormalizedValue::FULL,
                 },
                 NodeKindId::Delay => IrNodeKind::Delay {
                     time_left: synth_engine_v2::quantities::DelayTime::MIN,
                     time_right: synth_engine_v2::quantities::DelayTime::MIN,
                     feedback: synth_engine_v2::quantities::DelayFeedback::ZERO,
-                    mix: synth_engine_v2::quantities::NormalizedLevel::ZERO,
-                    tone: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                    mix: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    tone: synth_engine_v2::quantities::NormalizedValue::FULL,
                 },
                 _ => IrNodeKind::Mix,
             };

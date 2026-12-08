@@ -118,10 +118,10 @@ impl OriginalSamplerResourceBank {
                 "zone fine tuning outside Core domain",
             )?;
             let key =
-                |note: synth_core::MidiNote| checked(KeyIdentity::new(note.as_u8()), "key range");
+                |note: synth_core_v2::MidiNote| checked(MidiNote::new(note.as_u8()), "key range");
             let velocity = |value: synth_project_v2::sampling::SampleVelocity| {
                 checked(
-                    NoteVelocity::new(value.as_unit().as_normalized().as_f32()),
+                    Velocity::new(value.as_unit().as_normalized().as_f32()),
                     "velocity range",
                 )
             };
@@ -143,7 +143,7 @@ impl OriginalSamplerResourceBank {
             )?)
             .tuned_by(fine)
             .at_gain(checked(
-                synth_engine_v2::quantities::GainFactor::new(settings.gain().as_gain().as_f32()),
+                synth_engine_v2::quantities::Gain::new(settings.gain().as_gain().as_f32()),
                 "zone gain",
             )?);
             if let Some(looping) = settings.loop_region() {
@@ -216,12 +216,12 @@ impl OriginalSamplerResourceBank {
             )?);
         }
         let play_mode = match node.play_mode {
-            synth_core::params::SamplerPlayMode::OneShot => PlayMode::OneShot,
-            synth_core::params::SamplerPlayMode::Sustain => PlayMode::Sustain,
-            synth_core::params::SamplerPlayMode::Loop => PlayMode::Loop,
+            synth_project_v2::choices::SamplerPlayMode::OneShot => PlayMode::OneShot,
+            synth_project_v2::choices::SamplerPlayMode::Sustain => PlayMode::Sustain,
+            synth_project_v2::choices::SamplerPlayMode::Loop => PlayMode::Loop,
         };
         let direction = match node.direction {
-            synth_core::params::PlayDirection::Forward => PlayDirection::Forward,
+            synth_project_v2::choices::PlayDirection::Forward => PlayDirection::Forward,
             _ => return Err(BridgeError::Unsupported("playback direction")),
         };
         let kind = IrNodeKind::Sampler {
@@ -234,11 +234,11 @@ impl OriginalSamplerResourceBank {
             fine_tune: node_fine,
             level: checked(Amplitude::new(node.level.as_gain().as_f32()), "node level")?,
             velocity_sensitivity: checked(
-                NormalizedLevel::new(node.velocity_sensitivity.as_normalized().as_f32()),
+                NormalizedValue::new(node.velocity_sensitivity.as_normalized().as_f32()),
                 "velocity sensitivity",
             )?,
             start_offset: checked(
-                NormalizedLevel::new(node.start_offset.as_normalized().as_f32()),
+                NormalizedValue::new(node.start_offset.as_normalized().as_f32()),
                 "start offset",
             )?,
             play_mode,

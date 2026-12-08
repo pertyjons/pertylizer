@@ -5,7 +5,7 @@ use synth_engine_v2::{
     host::pulse::{PulseError, PulseStream},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     profile::HostProfile,
-    quantities::{Amplitude, ChannelLayout, Frequency, NormalizedLevel, Seconds},
+    quantities::{Amplitude, ChannelLayout, Hertz, NormalizedValue, Seconds},
     report::{ResourceAmount, ResourceField},
     time::FrameCount,
 };
@@ -26,7 +26,7 @@ impl MetronomeAudio {
             .node(
                 NodeId::new(1),
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(1500.0)?,
+                    frequency: Hertz::new(1500.0)?,
                     amplitude: Amplitude::new(0.05)?,
                 },
                 ExecutionScope::Global,
@@ -36,9 +36,9 @@ impl MetronomeAudio {
                 IrNodeKind::Envelope {
                     attack: Seconds::ZERO,
                     decay: Seconds::ZERO,
-                    sustain: NormalizedLevel::FULL,
+                    sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
-                    velocity_sensitivity: NormalizedLevel::FULL,
+                    velocity_sensitivity: NormalizedValue::FULL,
                 },
                 ExecutionScope::Global,
             )

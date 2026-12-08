@@ -2,7 +2,7 @@
 use super::*;
 use crate::note_script::InactiveNoteScript;
 use std::alloc::Layout;
-use synth_script::PortableCompileStorageQuote;
+use synth_script_v2::PortableCompileStorageQuote;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
 pub struct NoteScriptCacheStorageBytes(u64);

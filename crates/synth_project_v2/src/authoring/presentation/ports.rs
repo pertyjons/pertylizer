@@ -17,13 +17,13 @@ macro_rules! sockets {
             short_name: $short,
             description: $description,
             direction: sockets!(@direction $direction),
-            signal: synth_core::PortType::$signal,
-            domain: synth_core::PortValueDomain::$domain,
+            signal: super::PortType::$signal,
+            domain: super::PortValueDomain::$domain,
             parameter: sockets!(@field $($field)?),
         }),*])),*]
     };
-    (@direction In) => { synth_core::PortDirection::Input };
-    (@direction Out) => { synth_core::PortDirection::Output };
+    (@direction In) => { super::PortDirection::Input };
+    (@direction Out) => { super::PortDirection::Output };
     (@field) => { None };
     (@field $field:literal) => { Some($field) };
 }

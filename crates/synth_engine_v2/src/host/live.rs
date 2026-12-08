@@ -5,6 +5,7 @@ mod parameter;
 mod parameter_hot;
 mod swap;
 mod swap_hot;
+use crate::quantities::MidiChannel;
 use crate::{
     host::ConnectionGeneration,
     identity::NoteIdentity,
@@ -12,7 +13,7 @@ use crate::{
     plan::{CompiledPlan, NoteSlot},
     profile::HostProfile,
     publish::PublicationArbiter,
-    quantities::{EventCount, KeyIdentity, PreparedBytes},
+    quantities::{EventCount, MidiNote, PreparedBytes},
     recording::notes::Midi1Input,
     render::PreparedRenderer,
     schedule::ScheduledRenderError,
@@ -21,7 +22,6 @@ use crate::{
 };
 pub use parameter::{UpdateStatus, UpdateVersion};
 pub use swap::{PreparedLivePlan, SwapOutcome, SwappingLiveStream};
-use synth_core::MidiChannel;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,7 +90,7 @@ struct Entry {
 struct Held {
     id: AuditionId,
     channel: MidiChannel,
-    key: KeyIdentity,
+    key: MidiNote,
     down: bool,
     identity: Option<NoteIdentity>,
 }
@@ -98,7 +98,7 @@ struct Held {
 struct PreviewHeld {
     id: AuditionId,
     channel: MidiChannel,
-    key: KeyIdentity,
+    key: MidiNote,
     down: bool,
     identity_possible: bool,
 }

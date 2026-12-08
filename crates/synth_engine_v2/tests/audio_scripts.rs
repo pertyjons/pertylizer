@@ -93,10 +93,10 @@ fn audio_state_advances_per_sample_under_every_partition() {
 }
 #[test]
 fn stereo_bindings_read_both_channels_at_each_sample() {
-    use synth_core::script::AudioInputChannel;
+    use synth_script_v2::AudioInputChannel;
     let bindings = [
         ScriptBinding {
-            input: synth_script::compile::SourceInput::AudioIn(AudioInputChannel::Left),
+            input: synth_script_v2::compile::SourceInput::AudioIn(AudioInputChannel::Left),
             source: ScriptSource::AudioSignal {
                 node: INPUT,
                 port: PortId::FIRST,
@@ -105,7 +105,7 @@ fn stereo_bindings_read_both_channels_at_each_sample() {
             },
         },
         ScriptBinding {
-            input: synth_script::compile::SourceInput::AudioIn(AudioInputChannel::Right),
+            input: synth_script_v2::compile::SourceInput::AudioIn(AudioInputChannel::Right),
             source: ScriptSource::AudioSignal {
                 node: INPUT,
                 port: PortId::FIRST,
@@ -257,8 +257,8 @@ fn output_and_input_shape_mismatches_are_refused() {
             .is_err()
     );
     let bindings = [ScriptBinding {
-        input: synth_script::compile::SourceInput::AudioIn(
-            synth_core::script::AudioInputChannel::Right,
+        input: synth_script_v2::compile::SourceInput::AudioIn(
+            synth_script_v2::AudioInputChannel::Right,
         ),
         source: ScriptSource::AudioSignal {
             node: INPUT,
@@ -328,7 +328,7 @@ fn audio_local_automation_uses_the_central_quantum_parameter_slot() {
 fn audio_signal_cycles_and_scope_errors_retain_the_source_span() {
     use synth_engine_v2::{diagnostics::CompileError, script::ScriptBindingFault};
     let binding = |node| ScriptBinding {
-        input: synth_script::compile::SourceInput::Module {
+        input: synth_script_v2::compile::SourceInput::Module {
             module: "lfo".to_owned(),
             instance: 1,
             member: "out".to_owned(),

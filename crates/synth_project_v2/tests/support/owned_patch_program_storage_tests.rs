@@ -16,7 +16,7 @@ fn ledger(bytes: u64, programs: u8) -> RuntimeStorage {
 fn rate_profile(rate: u32) -> HostProfile {
     HostProfile::harness(
         synth_engine_v2::quantities::SampleRate::new(
-            synth_core::audio::DeviceSampleRate::new(rate).as_f32(),
+            synth_core_v2::DeviceSampleRate::new(rate).unwrap().as_f32(),
         )
         .unwrap(),
         synth_engine_v2::time::FrameCount::new(256),
@@ -208,15 +208,16 @@ fn sampler_without_envelope(silent: bool) -> ProjectSnapshot {
     let NodeDefinition::Sampler(settings) = &mut sampler.definition else {
         unreachable!()
     };
-    settings.direction = synth_core::params::PlayDirection::Reverse;
-    settings.play_mode = synth_core::params::SamplerPlayMode::Sustain;
+    settings.direction = synth_project_v2::choices::PlayDirection::Reverse;
+    settings.play_mode = synth_project_v2::choices::SamplerPlayMode::Sustain;
     settings.pitch_tracking = false;
     settings.fine_tune =
-        synth_project_v2::values::AuthoredCents::try_from(synth_core::Cents::new(9.0)).unwrap();
+        synth_project_v2::values::AuthoredCents::try_from(synth_core_v2::Cents::new(9.0).unwrap())
+            .unwrap();
     settings.start_offset = synth_project_v2::sampling::UnitValue::try_from(0.25).unwrap();
     if silent {
         settings.level =
-            synth_project_v2::values::LinearGain::try_from(synth_core::Gain::new(0.0)).unwrap();
+            synth_project_v2::values::LinearGain::try_from(synth_core_v2::Gain::SILENT).unwrap();
     }
     graph.output = Some(synth_project_v2::graph::GraphEndpoint {
         node: sampler.id,

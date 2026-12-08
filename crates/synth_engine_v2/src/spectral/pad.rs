@@ -6,7 +6,7 @@ pub(crate) const PAD_HISTORY: usize = 2 * PAD_SIZE;
 /// Both Fourier planes are charged at admission and reused for the life of the voice.
 pub(crate) fn prepare_pad(
     settings: crate::voice::PadSynthSettings,
-    rate: synth_core::SampleRate,
+    rate: crate::quantities::SampleRate,
     buffer: &mut [f32],
 ) -> bool {
     if buffer.len() != PAD_HISTORY {

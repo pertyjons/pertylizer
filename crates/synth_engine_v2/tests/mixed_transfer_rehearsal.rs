@@ -17,7 +17,7 @@ use ringbuf::{
     HeapCons, HeapProd, HeapRb,
     traits::{Consumer, Observer, Producer, Split},
 };
-use synth_core::MidiChannel;
+use synth_engine_v2::quantities::MidiChannel;
 use synth_engine_v2::{
     host::mixed_targets::MixedTargetAdmission,
     ingress::{ExhaustedResource, IngressRefused},
@@ -26,8 +26,8 @@ use synth_engine_v2::{
     plan::CompiledPlan,
     profile::HostProfile,
     quantities::{
-        Amplitude, Cents, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-        NormalizedLevel, NoteVelocity, Seconds,
+        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote,
+        NormalizedValue, Seconds, Velocity,
     },
     render::AudioBlockMut,
     schedule::{AdmittedCompiledStream, CompiledPayload, PlanEvent},
@@ -238,8 +238,8 @@ fn horizon() -> FrameCount {
     profile().limits().events().forward_event_horizon()
 }
 
-fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("valid key")
+fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("valid key")
 }
 
 fn at(frames: u64) -> SampleTime {
@@ -263,7 +263,7 @@ fn plan() -> CompiledPlan {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -273,9 +273,9 @@ fn plan() -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -317,7 +317,7 @@ fn prepared() -> (MixedJoinedPrepared, MixedStampedCandidate) {
         CompiledPayload::NoteOn {
             slot: note,
             key: key(57),
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
     )];
     let stream = AdmittedCompiledStream::admit(&plan, &events).expect("admitted stream");
@@ -353,7 +353,7 @@ fn note_on(frames: u64, raw: u8) -> MixedSourceNoteOn {
         at: at(frames),
         channel: MidiChannel::CH1,
         key: key(raw),
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
     }
 }
 

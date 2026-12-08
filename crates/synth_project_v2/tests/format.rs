@@ -86,7 +86,8 @@ fn native_envelope_round_trip_preserves_digest_identity_and_metadata() {
 fn envelope_preserves_direct_typed_float_serialization() {
     let (mut candidate, assets) = fixture::fixture();
     candidate.default_glide =
-        synth_project_v2::values::GlideTime::try_from(synth_core::Seconds::new(0.1)).unwrap();
+        synth_project_v2::values::GlideTime::try_from(synth_core_v2::Seconds::new(0.1).unwrap())
+            .unwrap();
     let document = candidate.validate(&assets).unwrap();
     let encoded = encode_envelope(
         &document,

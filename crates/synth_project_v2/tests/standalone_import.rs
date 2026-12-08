@@ -37,7 +37,7 @@ fn limits() -> CopyLimits {
     }
 }
 fn glide(seconds: f32) -> GlideTime {
-    GlideTime::try_from(synth_core::Seconds::new(seconds)).unwrap()
+    GlideTime::try_from(synth_core_v2::Seconds::new(seconds).unwrap()).unwrap()
 }
 fn source() -> Arc<ValidatedPackage> {
     let mut candidate = fixture::preset();

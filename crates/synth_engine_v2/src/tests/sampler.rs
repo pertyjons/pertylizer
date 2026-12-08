@@ -25,8 +25,8 @@ use crate::plan::CompiledPlan;
 use crate::profile::HostProfile;
 use crate::publish::PublicationArbiter;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, SampleRate, Seconds,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue, SampleRate,
+    Seconds, Velocity,
 };
 use crate::render::{AudioBlockMut, PreparedRenderer};
 use crate::sample::{
@@ -77,8 +77,8 @@ fn region(start: u32, end: u32) -> PlaybackRegion {
     PlaybackRegion::new(SampleFrame::new(start), SampleFrame::new(end)).expect("a region")
 }
 
-fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("a keyboard position")
+fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("a keyboard position")
 }
 
 /// The one zone every fixture shares unless a test narrows it: the whole keyboard, every
@@ -98,8 +98,8 @@ struct Authored {
     fine_tune: crate::quantities::Cents,
     play_mode: PlayMode,
     direction: PlayDirection,
-    start_offset: NormalizedLevel,
-    velocity_sensitivity: NormalizedLevel,
+    start_offset: NormalizedValue,
+    velocity_sensitivity: NormalizedValue,
 }
 
 const PLAIN: Authored = Authored {
@@ -107,8 +107,8 @@ const PLAIN: Authored = Authored {
     fine_tune: crate::quantities::Cents::ZERO,
     play_mode: PlayMode::Sustain,
     direction: PlayDirection::Forward,
-    start_offset: NormalizedLevel::ZERO,
-    velocity_sensitivity: NormalizedLevel::FULL,
+    start_offset: NormalizedValue::ZERO,
+    velocity_sensitivity: NormalizedValue::FULL,
 };
 
 /// The smallest real sampler voice: sampler → amplifier ← envelope, into the output. The
@@ -123,7 +123,7 @@ fn twelve_tet() -> crate::tuning::PreparedTuning {
 }
 
 fn nineteen_tet() -> crate::tuning::PreparedTuning {
-    crate::tuning::PreparedTuning::prepare(&synth_core::tuning::TuningTable::equal_temperament_19())
+    crate::tuning::PreparedTuning::prepare(&crate::tuning::TuningTable::equal_temperament_19())
         .expect("19-TET prepares")
 }
 
@@ -195,9 +195,9 @@ fn voice_wired_with_polyphony(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -273,7 +273,7 @@ fn refusal(ir: &GraphIr) -> CompileError {
 fn struck(
     plan: &CompiledPlan,
     key_raw: u8,
-    velocity: NoteVelocity,
+    velocity: Velocity,
     at: u64,
     length: u64,
 ) -> Vec<PlanEvent> {
@@ -300,7 +300,7 @@ fn struck(
 }
 
 fn note(plan: &CompiledPlan, key_raw: u8, at: u64, length: u64) -> Vec<PlanEvent> {
-    struck(plan, key_raw, NoteVelocity::FULL, at, length)
+    struck(plan, key_raw, Velocity::FULL, at, length)
 }
 
 fn render(plan: &CompiledPlan, notes: &[Vec<PlanEvent>], quanta: u64) -> Vec<f32> {
@@ -353,11 +353,14 @@ fn drive(
     out
 }
 
+fn twelve_tet_hz(midi_note: u8) -> f32 {
+    440.0 * 2.0_f32.powf((f32::from(midi_note) - 69.0) / 12.0)
+}
+
 /// V1's rate for a key over a root under twelve-tone equal temperament: the two
 /// frequencies as `f32`, widened and divided — `set_voice_pitch`'s own arithmetic.
 fn v1_rate(played: u8, root: u8) -> f64 {
-    f64::from(synth_core::Hertz::from_midi(played).as_f32())
-        / f64::from(synth_core::Hertz::from_midi(root).as_f32())
+    f64::from(twelve_tet_hz(played)) / f64::from(twelve_tet_hz(root))
 }
 
 /// V1's two-tap read of interleaved frames at a fractional position: the second tap
@@ -555,7 +558,7 @@ fn a_start_offset_seeks_into_the_region_as_v1_does() {
         vec![mono_sample()],
         SampleMap::new(vec![zone(SampleRef::new(0), None)]),
         Authored {
-            start_offset: NormalizedLevel::new(0.25).expect("in range"),
+            start_offset: NormalizedValue::new(0.25).expect("in range"),
             ..PLAIN
         },
     ));
@@ -569,7 +572,7 @@ fn a_start_offset_seeks_into_the_region_as_v1_does() {
         vec![mono_sample()],
         SampleMap::new(vec![zone(SampleRef::new(0), None)]),
         Authored {
-            start_offset: NormalizedLevel::new(0.0005).expect("in range"),
+            start_offset: NormalizedValue::new(0.0005).expect("in range"),
             ..PLAIN
         },
     ));
@@ -591,13 +594,13 @@ fn velocity_scales_the_output_under_v1s_law() {
             vec![mono_sample()],
             SampleMap::new(vec![zone(SampleRef::new(0), None)]),
             Authored {
-                velocity_sensitivity: NormalizedLevel::new(s).expect("in range"),
+                velocity_sensitivity: NormalizedValue::new(s).expect("in range"),
                 ..PLAIN
             },
         ));
         let out = render(
             &plan,
-            &[struck(&plan, 60, NoteVelocity::saturating(v), 0, 30 * Q)],
+            &[struck(&plan, 60, Velocity::saturating(v), 0, 30 * Q)],
             4,
         );
         let scale = (1.0 - s) + s * v;
@@ -614,7 +617,7 @@ fn a_note_outside_the_zone_plays_nothing_and_is_counted() {
     let narrow = SampleZone::new(SampleRef::new(0), key(60), region(0, FRAMES as u32))
         .selected_by_keys(KeyRange::new(key(60), key(64)).expect("a range"))
         .selected_by_velocities(
-            VelocityRange::new(NoteVelocity::saturating(0.5), NoteVelocity::FULL).expect("a range"),
+            VelocityRange::new(Velocity::saturating(0.5), Velocity::FULL).expect("a range"),
         );
     let plan = admit(&voice(
         vec![mono_sample()],
@@ -631,7 +634,7 @@ fn a_note_outside_the_zone_plays_nothing_and_is_counted() {
     assert_eq!(counted, 1);
     let (soft, counted) = render_reporting(
         &plan,
-        &[struck(&plan, 62, NoteVelocity::saturating(0.25), 0, 4 * Q)],
+        &[struck(&plan, 62, Velocity::saturating(0.25), 0, 4 * Q)],
         6,
     );
     assert!(
@@ -646,11 +649,8 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
     let narrow = zone(SampleRef::new(0), None)
         .selected_by_keys(KeyRange::new(key(60), key(64)).expect("a range"))
         .selected_by_velocities(
-            VelocityRange::new(
-                NoteVelocity::saturating(0.5),
-                NoteVelocity::saturating(0.75),
-            )
-            .expect("a range"),
+            VelocityRange::new(Velocity::saturating(0.5), Velocity::saturating(0.75))
+                .expect("a range"),
         );
     let plan = admit(&voice_wired_with_polyphony(
         vec![mono_sample()],
@@ -695,7 +695,7 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
         (62, 0.25, false),
         (62, 1.0, false),
     ] {
-        let velocity = NoteVelocity::saturating(velocity);
+        let velocity = Velocity::saturating(velocity);
         assert_eq!(
             plan.magnitude_value(trigger, key(played), velocity)
                 .is_some(),
@@ -707,9 +707,9 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
         assert_eq!(output.iter().any(|sample| *sample != 0.0), accepted);
         assert_eq!(misses, u64::from(!accepted));
     }
-    let lower = struck(&plan, 60, NoteVelocity::saturating(0.5), 0, 4 * Q);
-    let upper = struck(&plan, 64, NoteVelocity::saturating(0.75), 0, 4 * Q);
-    let rejected = struck(&plan, 65, NoteVelocity::saturating(0.75), 0, 4 * Q);
+    let lower = struck(&plan, 60, Velocity::saturating(0.5), 0, 4 * Q);
+    let upper = struck(&plan, 64, Velocity::saturating(0.75), 0, 4 * Q);
+    let rejected = struck(&plan, 65, Velocity::saturating(0.75), 0, 4 * Q);
     let (together, misses) = render_reporting(&plan, &[lower.clone(), upper.clone(), rejected], 6);
     let lower = render(&plan, &[lower], 6);
     let upper = render(&plan, &[upper], 6);
@@ -718,7 +718,7 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
         assert_eq!(*actual, lower + upper);
     }
     // Every adversarial case starts from a note that the real target accepts.
-    let velocity = NoteVelocity::saturating(0.5);
+    let velocity = Velocity::saturating(0.5);
     assert!(plan.magnitude_value(trigger, key(60), velocity).is_some());
     let other = admit(&plain_voice());
     assert!(other.magnitude_value(trigger, key(60), velocity).is_none());
@@ -845,8 +845,8 @@ fn a_region_past_the_sample_and_a_dangling_reference_are_refused_at_construction
                 fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::FULL,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: PlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },
@@ -965,7 +965,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode, SAMPLER_PITCH, SAMPLER_TRIGGER,
         SAMPLER_VELOCITY, TimedControl, sampler,
     };
-    use crate::quantities::{Frequency, ParameterValue};
+    use crate::quantities::{Hertz, ParameterValue};
     use crate::time::QuantumOffset;
     let plan = admit(&plain_voice());
     let samples = [mono_sample()];
@@ -973,7 +973,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         crate::sample::prepared::PreparedSamplerZone::prepare(
             crate::plan::SampleSlot::new(plan.id(), 0),
             &zone(SampleRef::new(0), None),
-            Frequency::new(261.62555).expect("finite"),
+            Hertz::new(261.62555).expect("finite"),
         ),
     )];
     let resources = crate::sample::prepared::SamplerMapResources::new(plan.id(), &maps);
@@ -982,8 +982,8 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map: crate::sample::prepared::SamplerMapSlot::new(plan.id(), 0),
         level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedLevel::FULL,
-        start_offset: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::FULL,
+        start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::Sustain,
     };
     let mut state = NodeState::initial(&prepared);
@@ -991,12 +991,12 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         TimedControl::parameter(
             QuantumOffset::ZERO,
             SAMPLER_PITCH,
-            ParameterValue::from_frequency(Frequency::new(261.62555).expect("finite")),
+            ParameterValue::from_frequency(Hertz::new(261.62555).expect("finite")),
         ),
         TimedControl::parameter(
             QuantumOffset::ZERO,
             SAMPLER_VELOCITY,
-            ParameterValue::from_note_velocity(NoteVelocity::saturating(0.5)),
+            ParameterValue::from_note_velocity(Velocity::saturating(0.5)),
         ),
         TimedControl::parameter(QuantumOffset::ZERO, SAMPLER_TRIGGER, ParameterValue::ONE),
     ];
@@ -1038,7 +1038,7 @@ fn a_regions_start_is_where_the_read_and_the_offset_begin() {
             vec![mono_sample()],
             SampleMap::new(vec![zone]),
             Authored {
-                start_offset: NormalizedLevel::new(offset).expect("in range"),
+                start_offset: NormalizedValue::new(offset).expect("in range"),
                 ..PLAIN
             },
         ));

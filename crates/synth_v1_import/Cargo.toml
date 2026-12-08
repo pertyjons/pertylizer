@@ -1,0 +1,43 @@
+[package]
+name = "synth_v1_import"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Isolated best-effort V1 project import bridge onto Core V2 (ADR-0102 / ADR-0104)"
+
+[features]
+# Opt-in conformance only: mirrors synth_project_v2's mixed-rehearsal feature.
+mixed-source-rehearsal = [
+    "synth_project_v2/mixed-source-rehearsal",
+    "synth_engine_v2/mixed-transfer-rehearsal",
+]
+
+[lints]
+workspace = true
+
+[dependencies]
+getrandom = { workspace = true }
+hound = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+zip = { workspace = true }
+synth_core = { path = "../synth_core" }
+synth_core_v2 = { path = "../synth_core_v2" }
+synth_project_v2 = { path = "../synth_project_v2" }
+synth_script = { path = "../synth_script" }
+
+[dev-dependencies]
+allocation-counter = { workspace = true }
+libm = { workspace = true }
+ringbuf = { workspace = true }
+tempfile = { workspace = true }
+synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
+synth_script_v2 = { path = "../synth_script_v2" }
+synth_engine = { path = "../synth_engine" }
+synth_modules = { path = "../synth_modules" }
+synth_sequencer = { path = "../synth_sequencer" }

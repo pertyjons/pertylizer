@@ -470,9 +470,9 @@ pub enum NoteEdge {
         ///
         /// A **key**, not a frequency: ADR-0025 selects a pre-tuning event contract, so what
         /// frequency this is belongs to the prepared tuning the plan resolves it through.
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         /// How hard it was struck.
-        velocity: crate::quantities::NoteVelocity,
+        velocity: crate::quantities::Velocity,
     },
     /// The note is let go. The occurrence knows its node; nothing here has to.
     Off,

@@ -19,7 +19,7 @@ use synth_engine_v2::ir::{
 };
 use synth_engine_v2::node::NoteMagnitude;
 use synth_engine_v2::plan::{CompiledPlan, ControlRate};
-use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Frequency, NormalizedLevel, Seconds};
+use synth_engine_v2::quantities::{Amplitude, ChannelLayout, Hertz, NormalizedValue, Seconds};
 use synth_engine_v2::report::ResourceField;
 use synth_engine_v2::tuning::PreparedTuning;
 
@@ -35,15 +35,15 @@ fn envelope() -> IrNodeKind {
     IrNodeKind::Envelope {
         attack: Seconds::new(0.0).expect("not negative"),
         decay: Seconds::new(0.0).expect("not negative"),
-        sustain: NormalizedLevel::FULL,
+        sustain: NormalizedValue::FULL,
         release: Seconds::new(0.0).expect("not negative"),
-        velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+        velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
     }
 }
 
 fn sine() -> IrNodeKind {
     IrNodeKind::Sine {
-        frequency: Frequency::new(220.0).expect("finite"),
+        frequency: Hertz::new(220.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     }
 }
@@ -526,7 +526,7 @@ fn a_second_scale_costs_a_table_and_a_second_node_costs_a_reference() {
 /// semitone, so it is the case the whole decision exists for and it cannot share a digest
 /// with [`common::twelve_tet`] by accident.
 fn nineteen_tet() -> PreparedTuning {
-    PreparedTuning::prepare(&synth_core::tuning::TuningTable::equal_temperament_19())
+    PreparedTuning::prepare(&synth_engine_v2::tuning::TuningTable::equal_temperament_19())
         .expect("nineteen-tone equal temperament prepares")
 }
 
@@ -961,8 +961,8 @@ fn a_plan_is_not_refused_for_a_tuning_no_note_reaches() {
 /// sustain — so what leaves the plan is the oscillator at the key's frequency, scaled by the
 /// velocity, from the note's own sample onward. Nothing has to be inferred from a shape.
 fn render_note(
-    key: synth_engine_v2::quantities::KeyIdentity,
-    velocity: synth_engine_v2::quantities::NoteVelocity,
+    key: synth_engine_v2::quantities::MidiNote,
+    velocity: synth_engine_v2::quantities::Velocity,
     tuning: PreparedTuning,
     at: u64,
     quanta: u64,
@@ -1043,14 +1043,14 @@ fn two_renders_of_one_plan_at_two_velocities_differ_in_peak_amplitude() {
     // satisfy the letter of the invariant and none of its purpose.
     let loud = render_note(
         common::any_key(),
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::Velocity::FULL,
         twelve_tet(),
         0,
         64,
     );
     let soft = render_note(
         common::any_key(),
-        synth_engine_v2::quantities::NoteVelocity::new(0.25).expect("within range"),
+        synth_engine_v2::quantities::Velocity::new(0.25).expect("within range"),
         twelve_tet(),
         0,
         64,
@@ -1075,15 +1075,15 @@ fn two_renders_of_one_plan_at_two_keys_differ_in_pitch() {
     // prepared tuning, so two keys sound two frequencies — and an implementation that dropped
     // the pitch write would render both at the node's prepared 220 Hz.
     let low = render_note(
-        synth_engine_v2::quantities::KeyIdentity::new(48).expect("a keyboard position"),
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::MidiNote::new(48).expect("a keyboard position"),
+        synth_engine_v2::quantities::Velocity::FULL,
         twelve_tet(),
         0,
         64,
     );
     let high = render_note(
-        synth_engine_v2::quantities::KeyIdentity::new(60).expect("a keyboard position"),
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::MidiNote::new(60).expect("a keyboard position"),
+        synth_engine_v2::quantities::Velocity::FULL,
         twelve_tet(),
         0,
         64,
@@ -1111,17 +1111,17 @@ fn one_key_under_two_tunings_sounds_two_pitches() {
     // Key 60 is the reference in both scales, so key 72 is chosen instead: an octave above in
     // twelve-tone, and only a minor seventh above in nineteen-tone, where twelve steps do not
     // reach one.
-    let key = synth_engine_v2::quantities::KeyIdentity::new(72).expect("a keyboard position");
+    let key = synth_engine_v2::quantities::MidiNote::new(72).expect("a keyboard position");
     let twelve = render_note(
         key,
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::Velocity::FULL,
         twelve_tet(),
         0,
         64,
     );
     let nineteen = render_note(
         key,
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::Velocity::FULL,
         nineteen_tet(),
         0,
         64,
@@ -1147,13 +1147,9 @@ fn one_key_under_two_tunings_sounds_two_pitches() {
             .iter()
             .find(|entry| entry.magnitude == NoteMagnitude::Pitch)
             .expect("the voice scope has a pitch destination");
-        plan.magnitude_value(
-            &magnitude,
-            key,
-            synth_engine_v2::quantities::NoteVelocity::FULL,
-        )
-        .expect("the destination resolves")
-        .as_f32()
+        plan.magnitude_value(&magnitude, key, synth_engine_v2::quantities::Velocity::FULL)
+            .expect("the destination resolves")
+            .as_f32()
     };
     let (twelve_hz, nineteen_hz) = (resolved(twelve_tet()), resolved(nineteen_tet()));
     assert!(
@@ -1178,10 +1174,10 @@ fn a_notes_magnitudes_are_in_force_on_the_sample_its_gate_rises() {
     // The check is the ratio again, over the first quantum after the note alone: a velocity
     // applied late would make that window louder than a quarter while the tail is right.
     const AT: u64 = 3 * 64 + 37;
-    let quarter = synth_engine_v2::quantities::NoteVelocity::new(0.25).expect("within range");
+    let quarter = synth_engine_v2::quantities::Velocity::new(0.25).expect("within range");
     let loud = render_note(
         common::any_key(),
-        synth_engine_v2::quantities::NoteVelocity::FULL,
+        synth_engine_v2::quantities::Velocity::FULL,
         twelve_tet(),
         AT,
         8,
@@ -1331,7 +1327,7 @@ fn distinct_voice_scope_cables_and_modulation_refuse_in_both_directions() {
 fn named_instrument_scopes_render_distinct_tunings_without_cross_trigger_or_release() {
     use synth_engine_v2::{
         offline::{OfflineEvent, render_offline},
-        quantities::{KeyIdentity, NoteVelocity},
+        quantities::{MidiNote, Velocity},
         schedule::CompiledPayload,
         time::{FrameCount, PlanPosition, SampleTime},
     };
@@ -1385,11 +1381,11 @@ fn named_instrument_scopes_render_distinct_tunings_without_cross_trigger_or_rele
     let plan = admit(&graph.build().unwrap(), profile(256, ChannelLayout::Stereo));
     let first = plan.resolve_note(ENVELOPE).unwrap();
     let second = plan.resolve_note(SECOND_ENVELOPE).unwrap();
-    let key = KeyIdentity::new(72).unwrap();
+    let key = MidiNote::new(72).unwrap();
     let on = |slot| CompiledPayload::NoteOn {
         slot,
         key,
-        velocity: NoteVelocity::FULL,
+        velocity: Velocity::FULL,
     };
     let off = |slot| CompiledPayload::NoteOff { slot, key };
     let events = [
@@ -1402,8 +1398,8 @@ fn named_instrument_scopes_render_distinct_tunings_without_cross_trigger_or_rele
     // Independent anonymous single-voice renders are the DSP references. Each
     // envelope has zero release, so its exact authored off makes later samples
     // zero. Equal keys deliberately overlap while their distinct scales differ.
-    let mut first = render_note(key, NoteVelocity::FULL, twelve_tet(), 0, 32);
-    let mut second = render_note(key, NoteVelocity::FULL, nineteen_tet(), 256, 32);
+    let mut first = render_note(key, Velocity::FULL, twelve_tet(), 0, 32);
+    let mut second = render_note(key, Velocity::FULL, nineteen_tet(), 256, 32);
     first[512..].fill(0.0);
     second[1024..].fill(0.0);
     assert_eq!(actual.len(), first.len() * 2);

@@ -87,7 +87,7 @@ pub(super) fn matches_linear_source(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use synth_core::audio::DeviceSampleRate;
+    use synth_core_v2::DeviceSampleRate;
     use synth_project_v2::assets::{
         PcmShape, SourceChannelCount, SourceFrameCount, SourceSampleRate,
     };
@@ -117,29 +117,29 @@ mod tests {
 
     #[test]
     fn hand_written_mono_images_and_interpolation_only_corruption_are_distinguished() {
-        let source = mono(&[0.0, 1.0, 0.0], DeviceSampleRate::new(2));
-        let up = profile(DeviceSampleRate::new(4));
+        let source = mono(&[0.0, 1.0, 0.0], DeviceSampleRate::new(2).unwrap());
+        let up = profile(DeviceSampleRate::new(4).unwrap());
         let image = [0.0, 0.5, 1.0, 0.5, 0.0, 0.0];
         assert!(matches_linear_source(&source, up, &image));
         let mut corrupted = image;
         corrupted[1] = 0.25; // Source-grid values remain unchanged.
         assert!(!matches_linear_source(&source, up, &corrupted));
-        let wrong_source = mono(&[0.0, -1.0, 0.0], DeviceSampleRate::new(2));
+        let wrong_source = mono(&[0.0, -1.0, 0.0], DeviceSampleRate::new(2).unwrap());
         assert!(!matches_linear_source(&wrong_source, up, &image));
         assert!(matches_linear_source(
             &source,
-            profile(DeviceSampleRate::new(3)),
+            profile(DeviceSampleRate::new(3).unwrap()),
             &[0.0, 2.0 / 3.0, 2.0 / 3.0, 0.0, 0.0]
         ));
-        let down = mono(&[0.0, 1.0, 0.0, -1.0], DeviceSampleRate::new(4));
+        let down = mono(&[0.0, 1.0, 0.0, -1.0], DeviceSampleRate::new(4).unwrap());
         assert!(matches_linear_source(
             &down,
-            profile(DeviceSampleRate::new(2)),
+            profile(DeviceSampleRate::new(2).unwrap()),
             &[0.0, 0.0]
         ));
         assert!(matches_linear_source(
             &down,
-            profile(DeviceSampleRate::new(3)),
+            profile(DeviceSampleRate::new(3).unwrap()),
             &[0.0, 2.0 / 3.0, -2.0 / 3.0]
         ));
     }
@@ -149,9 +149,9 @@ mod tests {
         let source = canonical(
             &[0.0, 10.0, 1.0, 11.0],
             SourceChannelCount::try_from(2).unwrap(),
-            SourceSampleRate::try_from(DeviceSampleRate::new(1)).unwrap(),
+            SourceSampleRate::try_from(DeviceSampleRate::new(1).unwrap()).unwrap(),
         );
-        let target = profile(DeviceSampleRate::new(2));
+        let target = profile(DeviceSampleRate::new(2).unwrap());
         let image = [0.0, 10.0, 0.5, 10.5, 1.0, 11.0, 1.0, 11.0];
         assert!(matches_linear_source(&source, target, &image));
         assert!(!matches_linear_source(&source, target, &image[..6]));
@@ -167,15 +167,15 @@ mod tests {
 
     #[test]
     fn source_grid_and_flat_regions_preserve_signed_zero_bits() {
-        let target = profile(DeviceSampleRate::new(4));
-        let mixed = mono(&[-0.0, 0.0], DeviceSampleRate::new(2));
+        let target = profile(DeviceSampleRate::new(4).unwrap());
+        let mixed = mono(&[-0.0, 0.0], DeviceSampleRate::new(2).unwrap());
         assert!(matches_linear_source(
             &mixed,
             target,
             &[-0.0, 0.0, 0.0, 0.0]
         ));
         assert!(!matches_linear_source(&mixed, target, &[0.0; 4]));
-        let flat = mono(&[-0.0, -0.0], DeviceSampleRate::new(2));
+        let flat = mono(&[-0.0, -0.0], DeviceSampleRate::new(2).unwrap());
         assert!(matches_linear_source(&flat, target, &[-0.0; 4]));
         assert!(!matches_linear_source(
             &flat,
@@ -187,14 +187,14 @@ mod tests {
     #[test]
     fn subnormal_extreme_and_cancelling_values_have_finite_rounding_cells() {
         let tiny = f32::from_bits(1);
-        let source = mono(&[0.0, tiny], DeviceSampleRate::new(1));
+        let source = mono(&[0.0, tiny], DeviceSampleRate::new(1).unwrap());
         assert!(matches_linear_source(
             &source,
-            profile(DeviceSampleRate::new(2)),
+            profile(DeviceSampleRate::new(2).unwrap()),
             &[0.0, 0.0, tiny, tiny]
         ));
-        let extreme = mono(&[f32::MAX, -f32::MAX], DeviceSampleRate::new(2));
-        let target = profile(DeviceSampleRate::new(3));
+        let extreme = mono(&[f32::MAX, -f32::MAX], DeviceSampleRate::new(2).unwrap());
+        let target = profile(DeviceSampleRate::new(3).unwrap());
         assert!(matches_linear_source(
             &extreme,
             target,
@@ -208,17 +208,17 @@ mod tests {
         ));
         assert!(!matches_linear_source(&extreme, target, &[f32::NAN; 3]));
         let right = f32::from_bits(13.0_f32.to_bits() + 1);
-        let cancellation = mono(&[-147.0, right], DeviceSampleRate::new(147));
+        let cancellation = mono(&[-147.0, right], DeviceSampleRate::new(147).unwrap());
         // Nearest binary32 to the exact rational 147 / (160 * 2^20).
         let residual = f32::from_bits(0x356b_3333);
         assert!(matches_linear_source(
             &cancellation,
-            profile(DeviceSampleRate::new(160)),
+            profile(DeviceSampleRate::new(160).unwrap()),
             &[-147.0, residual, right]
         ));
         assert!(!matches_linear_source(
             &cancellation,
-            profile(DeviceSampleRate::new(160)),
+            profile(DeviceSampleRate::new(160).unwrap()),
             &[-147.0, 0.01, right]
         ));
     }
@@ -226,8 +226,8 @@ mod tests {
     #[test]
     fn arithmetic_envelope_and_extreme_outer_cells_are_active_and_bounded() {
         let right = f32::from_bits(0x3f80_0001); // 1 + 2^-23.
-        let source = mono(&[-146.0, right], DeviceSampleRate::new(146));
-        let target = profile(DeviceSampleRate::new(147));
+        let source = mono(&[-146.0, right], DeviceSampleRate::new(146).unwrap());
+        let target = profile(DeviceSampleRate::new(147).unwrap());
         // Binary64 interpolation can produce this binary32 image. The weighted
         // rational reference is outside its zero-envelope rounding cell.
         let observed = f32::from_bits(0x33fe_422c);

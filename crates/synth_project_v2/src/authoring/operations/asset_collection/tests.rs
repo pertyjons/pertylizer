@@ -50,7 +50,7 @@ fn import(core: &mut ApplicationCore, value: f32) -> AssetId {
 fn imported(value: f32) -> (AssetId, AtomicEdit) {
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(262_144).unwrap(),
         ),
@@ -107,7 +107,7 @@ fn pitch(core: &ApplicationCore) -> AtomicEdit {
     AtomicEdit::single(ProjectOperation::SetNotePitch {
         pattern: pattern.id,
         note: pattern.note_order[0],
-        pitch: synth_core::MidiNote::from(62),
+        pitch: synth_core_v2::MidiNote::new(62).unwrap(),
     })
 }
 
@@ -607,7 +607,7 @@ fn collecting_a_zero_byte_original_still_advances_the_preparation_epoch() {
     let mut core = core();
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(1).unwrap(),
         ),
@@ -762,8 +762,7 @@ fn portable_export_images_pin_only_their_selected_asset_closure_until_drop() {
         let mut core = core();
         let pcm = CanonicalAsset::from_pcm(
             PcmShape::new(
-                SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
-                    .unwrap(),
+                SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
                 SourceChannelCount::try_from(1).unwrap(),
                 SourceFrameCount::try_from(4).unwrap(),
             ),

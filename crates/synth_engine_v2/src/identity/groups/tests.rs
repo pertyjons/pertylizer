@@ -9,8 +9,8 @@ use crate::{
     },
     logical::ProjectNamespace,
     quantities::{
-        Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-        NormalizedLevel, SampleRate, Seconds, VoiceCount,
+        Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+        SampleRate, Seconds, VoiceCount,
     },
     time::FrameCount,
 };
@@ -108,7 +108,7 @@ fn source_plan(source: SourceFixture) -> CompiledPlan {
             .node(
                 NodeId::new(base),
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(220.0).unwrap(),
+                    frequency: Hertz::new(220.0).unwrap(),
                     amplitude: Amplitude::UNITY,
                 },
                 scope,
@@ -118,9 +118,9 @@ fn source_plan(source: SourceFixture) -> CompiledPlan {
                 IrNodeKind::Envelope {
                     attack: Seconds::ZERO,
                     decay: Seconds::ZERO,
-                    sustain: NormalizedLevel::FULL,
+                    sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
-                    velocity_sensitivity: NormalizedLevel::FULL,
+                    velocity_sensitivity: NormalizedValue::FULL,
                 },
                 scope,
             )
@@ -171,7 +171,7 @@ fn actual_compiler_targets_and_grants_enforce_group_shares_before_mint() {
     assert_eq!(plan.note_voice_group(a), Some(instrument(1)));
     assert_eq!(plan.note_voice_group(b), Some(instrument(2)));
     let mut table = IdentityTable::from_admitted_plan(&plan).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let first = table.mint_keyed(ProducerId::new(0), a, key).unwrap();
     let before = format!("{table:?}");
     let mut refused = None;
@@ -226,7 +226,7 @@ fn split_sources_keep_original_policy_and_cannot_spend_each_others_groups() {
         .unwrap();
     let mut compiled = crate::identity::CompiledRangeMinter::from_partition(compiled);
     let mut live = crate::identity::LiveRangeMinter::from_partition(live);
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let (mut a0, mut a1) = (None, None);
     let measured = crate::render_allocation::measure_allocations(|| {
         a0 = Some(compiled.mint_keyed(a, key).unwrap());
@@ -274,7 +274,7 @@ fn foreign_targets_and_eroded_group_ranges_do_not_change_the_book_or_borrow_idle
     let other = grouped_plan();
     let a = plan.resolve_note(NodeId::new(2)).unwrap();
     let foreign = other.resolve_note(NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let mut table = IdentityTable::from_admitted_plan(&plan).unwrap();
     let before = format!("{table:?}");
     assert!(matches!(
@@ -372,7 +372,7 @@ fn grouped_continuation_refusals_keep_the_original_identity_owner() {
 fn mass_release_keeps_other_producers_live_and_preserves_group_partitions() {
     let plan = grouped_plan();
     let mut table = IdentityTable::from_admitted_plan(&plan).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let a = plan.resolve_note(NodeId::new(2)).unwrap();
     let b = plan.resolve_note(NodeId::new(12)).unwrap();
     let compiled = table.mint_keyed(ProducerId::new(0), a, key).unwrap();

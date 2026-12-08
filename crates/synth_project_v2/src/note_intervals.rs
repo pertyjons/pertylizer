@@ -12,7 +12,7 @@ pub use storage::{
     NoteOccurrenceDiagnostic,
 };
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use thiserror::Error;
 
 use crate::{

@@ -15,7 +15,7 @@ fn scheduling_exhaustion_cannot_rewrite_the_previously_retained_canonical_receip
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: pattern.id,
                 note: pattern.note_order[0],
-                pitch: synth_core::MidiNote::from(61),
+                pitch: synth_core_v2::MidiNote::new(61).unwrap(),
             }),
         )
         .unwrap();
@@ -65,7 +65,7 @@ fn scheduling_exhaustion_cannot_rewrite_the_previously_retained_canonical_receip
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: pattern.id,
                 note: pattern.note_order[0],
-                pitch: synth_core::MidiNote::from(62),
+                pitch: synth_core_v2::MidiNote::new(62).unwrap(),
             }),
         )
         .unwrap();

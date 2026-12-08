@@ -16,7 +16,6 @@ workspace = true
 
 [dependencies]
 getrandom = { workspace = true }
-hound = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -26,19 +25,18 @@ crc32fast = "1.5.0"
 serde_path_to_error = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
-synth_core = { path = "../synth_core" }
-synth_script = { path = "../synth_script" }
+synth_core_v2 = { path = "../synth_core_v2" }
+synth_script_v2 = { path = "../synth_script_v2" }
 
 [dev-dependencies]
+# WAV fixture encoding/decoding in owned-patch development tests only.
+hound = { workspace = true }
 # Actual bounded public mixed-rehearsal queues; never a normal model edge.
 ringbuf = { workspace = true }
 # Actual captured owned-patch rendering is checked for callback allocations.
 allocation-counter = { workspace = true }
 # Conformance oracle only; canonical authoring has no normal Sound Core dependency.
 synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }
-# Legacy conformance oracle only; canonical authoring has no normal V1 dependency.
+# Legacy conformance oracles only; canonical authoring has no normal V1 dependencies.
+synth_core = { path = "../synth_core" }
 synth_sequencer = { path = "../synth_sequencer" }
-# Actual legacy constructor/set/get value oracle; never a normal model edge.
-synth_modules = { path = "../synth_modules" }
-# Visualizer constructor/descriptor oracle only; never a normal authoring edge.
-synth_engine = { path = "../synth_engine" }

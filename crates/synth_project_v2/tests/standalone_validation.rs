@@ -457,8 +457,11 @@ fn matrix_parameter_selectors_share_native_script_kind_and_history_validation() 
             id: batch.allocate::<NodeId>().unwrap(),
             description: String::new(),
             definition: NodeDefinition::ModMatrix(Box::new(
-                ModMatrixDefinition::new(synth_core::params::ModMatrixGridSize::Grid4x4, slots)
-                    .unwrap(),
+                ModMatrixDefinition::new(
+                    synth_project_v2::choices::ModMatrixGridSize::Grid4x4,
+                    slots,
+                )
+                .unwrap(),
             )),
         };
         candidate.layout.groups[0]

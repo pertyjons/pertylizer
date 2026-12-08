@@ -5,15 +5,16 @@ use synth_project_v2::{authoring::save::*, snapshot_storage::SnapshotStorageByte
 
 #[derive(Debug, thiserror::Error)]
 #[error("fixture I/O is unavailable")]
-pub(super) struct FileFailure;
+pub(crate) struct FileFailure;
 
-pub(super) struct FileBackend {
+pub(crate) struct FileBackend {
     fail_cleanup: bool,
     native: Option<(SavePath, Vec<u8>, synth_project_v2::assets::CanonicalAssets)>,
     native_copy: Option<SavePath>,
 }
+#[allow(dead_code)]
 impl FileBackend {
-    pub(super) fn with_native(
+    pub(crate) fn with_native(
         path: SavePath,
         candidate: synth_project_v2::document::ProjectCandidate,
         assets: synth_project_v2::assets::CanonicalAssets,
@@ -24,7 +25,7 @@ impl FileBackend {
             native_copy: None,
         }
     }
-    pub(super) fn with_copy(mut self, path: SavePath) -> Self {
+    pub(crate) fn with_copy(mut self, path: SavePath) -> Self {
         self.native_copy = Some(path);
         self
     }
@@ -128,7 +129,7 @@ impl SaveBackend for FileBackend {
         }
     }
 }
-pub(super) fn file_host(fail_cleanup: bool) -> SaveHost<FileBackend> {
+pub(crate) fn file_host(fail_cleanup: bool) -> SaveHost<FileBackend> {
     SaveHost::new(
         FileBackend {
             fail_cleanup,
@@ -147,7 +148,7 @@ pub(super) fn file_host(fail_cleanup: bool) -> SaveHost<FileBackend> {
     )
     .unwrap()
 }
-pub(super) fn prepare_owner(
+pub(crate) fn prepare_owner(
     storage: RuntimeStorage,
     rendered: bool,
 ) -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
@@ -169,7 +170,7 @@ pub(super) fn prepare_owner(
     }
     owner
 }
-pub(super) fn intent(
+pub(crate) fn intent(
     owner: &RecordingOwner<ManagedNativeProgram, NativeBackend>,
 ) -> ManagedReplacementIntent {
     ManagedReplacementIntent {
@@ -178,7 +179,7 @@ pub(super) fn intent(
         close: CloseDisposition::Discard,
     }
 }
-pub(super) fn close_owner(mut owner: RecordingOwner<ManagedNativeProgram, NativeBackend>) {
+pub(crate) fn close_owner(mut owner: RecordingOwner<ManagedNativeProgram, NativeBackend>) {
     if !owner.read().runtime().is_ended() && !owner.runtime_backend_status().ending {
         owner.request_runtime_end().unwrap();
     }
@@ -544,7 +545,7 @@ fn managed_replacement_stale_dirty_and_unprepared_refusals_return_both_runtime_o
                     AtomicEdit::single(ProjectOperation::SetNotePitch {
                         pattern: pattern.id,
                         note: pattern.note_order[0],
-                        pitch: synth_core::MidiNote::from(1),
+                        pitch: synth_core_v2::MidiNote::new(1).unwrap(),
                     }),
                 )
                 .unwrap();

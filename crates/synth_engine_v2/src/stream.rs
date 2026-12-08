@@ -378,8 +378,8 @@ fn write_magnitudes(
     values: &mut [Option<crate::quantities::ParameterValue>],
     plan: &crate::plan::CompiledPlan,
     slot: crate::plan::NoteSlot,
-    key: crate::quantities::KeyIdentity,
-    velocity: crate::quantities::NoteVelocity,
+    key: crate::quantities::MidiNote,
+    velocity: crate::quantities::Velocity,
 ) {
     let targets = plan.parameter_targets();
     for magnitude in plan.note_magnitudes_of(slot) {

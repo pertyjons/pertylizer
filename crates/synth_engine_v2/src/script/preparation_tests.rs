@@ -61,13 +61,13 @@ fn all_binding_forms_full_records_and_first_span_errors_match_parent() {
         ];
         program.inputs.extend([
             ProgramInput::Local(crate::node::kernels::ControlIndex::new(0)),
-            ProgramInput::NoteField(synth_core::script::NoteField::Pitch),
-            ProgramInput::NoteField(synth_core::script::NoteField::Vel),
-            ProgramInput::NoteField(synth_core::script::NoteField::Dur),
-            ProgramInput::NoteField(synth_core::script::NoteField::Tick),
+            ProgramInput::NoteField(synth_script_v2::NoteField::Pitch),
+            ProgramInput::NoteField(synth_script_v2::NoteField::Vel),
+            ProgramInput::NoteField(synth_script_v2::NoteField::Dur),
+            ProgramInput::NoteField(synth_script_v2::NoteField::Tick),
         ]);
         program.spans = (0..u32::try_from(program.inputs.len()).unwrap())
-            .map(|n| synth_script::span::Span::new(n, n + 1))
+            .map(|n| synth_script_v2::span::Span::new(n, n + 1))
             .collect();
         let expected = program.prepare_original(&ir, &plan);
         let mut actual = None;
@@ -141,10 +141,10 @@ fn stateful_script_copies_counts_and_prices_lengths_beside_surplus_source_capaci
     let mut constants = Vec::with_capacity(program.code.constants().len() + 23);
     constants.extend_from_slice(program.code.constants());
     let expected = [
-        std::alloc::Layout::array::<synth_core::script::Op>(code.capacity()).unwrap(),
+        std::alloc::Layout::array::<synth_script_v2::Op>(code.capacity()).unwrap(),
         std::alloc::Layout::array::<f32>(constants.capacity()).unwrap(),
     ];
-    program.code = synth_core::script::CompiledScript::new(
+    program.code = synth_script_v2::CompiledScript::new(
         code,
         constants,
         program.code.source_count(),

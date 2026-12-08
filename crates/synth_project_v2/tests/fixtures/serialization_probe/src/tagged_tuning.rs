@@ -1,5 +1,5 @@
 //! Real normal-dependency canonical/envelope witnesses under JSON feature unions.
-use synth_core::{Cents, Seconds};
+use synth_core_v2::{Cents, Seconds};
 use synth_project_v2::{
     document::ProjectDocument,
     format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
@@ -22,7 +22,7 @@ fn limits() -> CanonicalJsonLimits {
 fn tagged_tuning_round_trips_the_complete_native_document_under_json_feature_unions() {
     let (original, assets) = super::tests::fixture();
     let mut candidate = original.candidate();
-    candidate.default_glide = GlideTime::try_from(Seconds::new(0.1)).unwrap();
+    candidate.default_glide = GlideTime::try_from(Seconds::new(0.1).unwrap()).unwrap();
     let document = candidate.validate(&assets).unwrap();
     let json = serde_json::to_string(&document).unwrap();
     let canonical = ProjectDocument::decode_json(&json, &assets, limits()).unwrap();
@@ -62,7 +62,7 @@ fn tagged_tuning_round_trips_the_complete_native_document_under_json_feature_uni
 #[test]
 fn tagged_cents_leaf_retains_signed_zero_and_refuses_synthetic_number_objects() {
     let original = ScaleInterval::Cents {
-        value: ScaleCents::try_from(Cents::new(-0.0)).unwrap(),
+        value: ScaleCents::try_from(Cents::new(-0.0).unwrap()).unwrap(),
     };
     let json = serde_json::to_string(&original).unwrap();
     assert_eq!(json, r#"{"kind":"cents","value":-0.0}"#);

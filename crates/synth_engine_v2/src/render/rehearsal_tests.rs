@@ -3,7 +3,7 @@ use crate::{
     compile::{RenderConfig, compile},
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     profile::HostProfile,
-    quantities::{Amplitude, ChannelLayout, Frequency, ParameterValue, SampleRate},
+    quantities::{Amplitude, ChannelLayout, Hertz, ParameterValue, SampleRate},
     stream::StreamControl,
     time::{FrameCount, PlanPosition, QuantumOffset, SampleTime, StreamAnchor},
 };
@@ -19,7 +19,7 @@ fn renderer() -> super::PreparedRenderer {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::A4,
+                frequency: Hertz::A4,
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Global,

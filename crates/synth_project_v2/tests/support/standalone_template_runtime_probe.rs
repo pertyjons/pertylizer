@@ -147,7 +147,7 @@ fn matrix(source: GraphEndpoint, filter: NodeId, amount: BipolarAmount) -> ModMa
     });
     slots[0].amount = amount;
     slots[0].enabled = true;
-    ModMatrixDefinition::new(synth_core::ModMatrixGridSize::Grid1x1, slots).unwrap()
+    ModMatrixDefinition::new(synth_project_v2::choices::ModMatrixGridSize::Grid1x1, slots).unwrap()
 }
 fn compile(snapshot: &ProjectSnapshot) -> Result<owned_patch::NativeProgram, owned_patch::Fault> {
     owned_patch::compile(
@@ -204,18 +204,20 @@ fn require_endpoint(
     package: &ValidatedPackage,
     endpoint: &GraphEndpoint,
     expected: BindingKind,
-    direction: synth_core::PortDirection,
+    direction: synth_project_v2::authoring::presentation::PortDirection,
 ) {
     require_kind(package, endpoint.node, expected);
     let port = match (expected, direction) {
-        (BindingKind::Filter, synth_core::PortDirection::Input) => "in",
+        (BindingKind::Filter, synth_project_v2::authoring::presentation::PortDirection::Input) => {
+            "in"
+        }
         (
             BindingKind::Oscillator
             | BindingKind::Amplifier
             | BindingKind::Filter
             | BindingKind::Lfo
             | BindingKind::Envelope,
-            synth_core::PortDirection::Output,
+            synth_project_v2::authoring::presentation::PortDirection::Output,
         ) => "out",
         _ => panic!("host endpoint has no reviewed native port contract"),
     };
@@ -228,7 +230,7 @@ fn require_endpoint(
 
 fn assert_host_bindings(package: &ValidatedPackage, context: &TemplateRuntimeHost) {
     use BindingKind as K;
-    use synth_core::PortDirection::{Input, Output};
+    use synth_project_v2::authoring::presentation::PortDirection::{Input, Output};
     let label = body(package).metadata.name.as_str();
     match context {
         TemplateRuntimeHost::PatchOutput { output } => {
@@ -444,7 +446,7 @@ pub(super) fn run_package(
     else {
         panic!("one native pattern placement")
     };
-    assert_eq!(placement.gain.as_gain(), synth_core::Gain::UNITY);
+    assert_eq!(placement.gain.as_gain(), synth_core_v2::Gain::UNITY);
     assert!(
         !imported
             .destinations
@@ -521,7 +523,7 @@ pub(super) fn run_package(
                     .unwrap()
                 );
                 assert_eq!(route.identity().position(), 0_u8.try_into().unwrap());
-                let depth = 0.25 * synth_modules::filter::CUTOFF_MOD_SEMITONES;
+                let depth = 0.25 * owned_patch::CUTOFF_MOD_SEMITONES;
                 assert_eq!(
                     route.ir().depth(),
                     synth_engine_v2::ir::ModulationDepth::new(

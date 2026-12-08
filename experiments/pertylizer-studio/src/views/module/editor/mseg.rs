@@ -4,7 +4,7 @@ use super::{Commit, Fields, Slot, graph};
 use pert_ui::GeometryError;
 use pert_ui::component::*;
 use std::cell::Cell;
-use synth_core::Seconds;
+use synth_core_v2::Seconds;
 use synth_project_v2::authoring::revision::ExpectedRevision;
 use synth_project_v2::native::{AuthoredSeconds, CurveShape, MsegActiveCount, MsegSegmentSlot};
 use synth_project_v2::sampling::UnitValue;
@@ -445,7 +445,7 @@ impl Component for Mseg {
             .sum();
         graph::caption(
             painter,
-            &graph::seconds(Seconds::new(total)),
+            &Seconds::new(total).map_or_else(|_| format!("{total} s"), graph::seconds),
             Point::new(size.width(), 0.0)?,
             ColorRole::Muted,
         )?;

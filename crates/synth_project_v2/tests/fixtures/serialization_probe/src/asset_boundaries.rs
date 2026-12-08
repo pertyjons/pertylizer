@@ -1,6 +1,6 @@
 //! Authored sample-map growth and tuning references through the public root API.
 use serde_json::{Value, json};
-use synth_core::{Hertz, MidiNote, audio::DeviceSampleRate};
+use synth_core_v2::{DeviceSampleRate, Hertz, MidiNote};
 use synth_project_v2::{
     assets::{
         CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,
@@ -58,7 +58,7 @@ pub(super) fn fixture() -> (ProjectDocument, CanonicalAssets) {
             std::array::from_fn(|key| ScaleDegree::new(i32::try_from(key).unwrap() - 69)),
         ),
         MidiNote::A4,
-        ReferenceFrequency::try_from(Hertz::new(432.0)).unwrap(),
+        ReferenceFrequency::try_from(Hertz::new(432.0).unwrap()).unwrap(),
         Some(
             TuningProvenance::new(
                 Some("Authored Scala provenance\n".into()),
@@ -173,9 +173,9 @@ fn expanded(
         let keys = if velocity_split {
             KeyRange::FULL
         } else if second {
-            KeyRange::new(MidiNote::new(64), MidiNote::MAX).unwrap()
+            KeyRange::new(MidiNote::new(64).unwrap(), MidiNote::MAX).unwrap()
         } else {
-            KeyRange::new(MidiNote::MIN, MidiNote::new(63)).unwrap()
+            KeyRange::new(MidiNote::MIN, MidiNote::new(63).unwrap()).unwrap()
         };
         let velocities = if !velocity_split {
             VelocityRange::FULL
@@ -258,7 +258,7 @@ fn second_zone_preserves_instruments_and_editor_metadata() {
                 (1.0, true),
             ] {
                 let selected = map
-                    .select_zone(MidiNote::new(key), velocity(magnitude))
+                    .select_zone(MidiNote::new(key).unwrap(), velocity(magnitude))
                     .unwrap()
                     .id();
                 let expected = if if velocity_split { upper } else { key >= 64 } {
@@ -372,7 +372,12 @@ fn authored_tuning_selectors_round_trip_after_derived_tables_are_dropped() {
                 (
                     *id,
                     (0..=127)
-                        .map(|key| table.frequency_at(MidiNote::new(key)).as_f32().to_bits())
+                        .map(|key| {
+                            table
+                                .frequency_at(MidiNote::new(key).unwrap())
+                                .as_f32()
+                                .to_bits()
+                        })
                         .collect::<Vec<_>>(),
                 )
             })
@@ -397,7 +402,10 @@ fn authored_tuning_selectors_round_trip_after_derived_tables_are_dropped() {
             let rebuilt = definition.derive_frequencies().unwrap();
             assert_eq!(
                 (0..=127)
-                    .map(|key| rebuilt.frequency_at(MidiNote::new(key)).as_f32().to_bits())
+                    .map(|key| rebuilt
+                        .frequency_at(MidiNote::new(key).unwrap())
+                        .as_f32()
+                        .to_bits())
                     .collect::<Vec<_>>(),
                 bits
             );

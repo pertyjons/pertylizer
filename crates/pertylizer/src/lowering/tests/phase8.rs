@@ -298,15 +298,15 @@ fn the_chain_is_v1s_order_into_one_master() {
     let slot = InstrumentSlot::of(instrument()).expect("fits");
     let stages = InstrumentStages {
         rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
-        velocity: Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
+        velocity: Some(synth_engine_v2::quantities::NormalizedValue::FULL),
         track: Some(super::super::graph::TrackStage {
             level: synth_engine_v2::quantities::Amplitude::new(0.5).expect("finite"),
-            pan: synth_engine_v2::controller::BipolarLevel::new(-0.25).expect("in range"),
+            pan: synth_engine_v2::controller::BipolarValue::new(-0.25).expect("in range"),
             muted: false,
         }),
         channel: Some(super::super::graph::ChannelStrip {
             fader: synth_engine_v2::quantities::Amplitude::UNITY,
-            pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+            pan: synth_engine_v2::controller::BipolarValue::ZERO,
             muted: false,
         }),
         soft_clip: true,
@@ -1034,15 +1034,15 @@ fn inserts_sit_between_the_balance_and_the_channel_in_the_orders_order() {
     let slot = InstrumentSlot::of(instrument()).expect("fits");
     let stages = InstrumentStages {
         rhythm_tempo: Some(synth_core::Bpm::DEFAULT),
-        velocity: Some(synth_engine_v2::quantities::NormalizedLevel::FULL),
+        velocity: Some(synth_engine_v2::quantities::NormalizedValue::FULL),
         track: Some(super::super::graph::TrackStage {
             level: synth_engine_v2::quantities::Amplitude::UNITY,
-            pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+            pan: synth_engine_v2::controller::BipolarValue::ZERO,
             muted: false,
         }),
         channel: Some(super::super::graph::ChannelStrip {
             fader: synth_engine_v2::quantities::Amplitude::UNITY,
-            pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+            pan: synth_engine_v2::controller::BipolarValue::ZERO,
             muted: false,
         }),
         soft_clip: true,
@@ -1106,7 +1106,7 @@ fn inserts_sit_between_the_balance_and_the_channel_in_the_orders_order() {
     let node = |id| ir.node(id).expect("present");
     assert_eq!(node(dst).scope(), ExecutionScope::InstrumentInstance);
     assert_eq!(node(dly).scope(), ExecutionScope::InstrumentInstance);
-    let level = |v: f32| synth_engine_v2::quantities::NormalizedLevel::new(v).expect("a level");
+    let level = |v: f32| synth_engine_v2::quantities::NormalizedValue::new(v).expect("a level");
     assert_eq!(
         node(dst).kind(),
         IrNodeKind::Distortion {
@@ -1697,9 +1697,9 @@ fn v2s_delay_and_distortion_are_v1s_modules_bit_for_bit() {
     const OUTPUT: NodeId = NodeId::new(3);
     const FRAMES: u64 = 65_536;
     let rate = 48_000.0_f32;
-    let level = |v: f32| synth_engine_v2::quantities::NormalizedLevel::new(v).expect("a level");
+    let level = |v: f32| synth_engine_v2::quantities::NormalizedValue::new(v).expect("a level");
     let source = IrNodeKind::Sine {
-        frequency: synth_engine_v2::quantities::Frequency::new(220.0).expect("finite"),
+        frequency: synth_engine_v2::quantities::Hertz::new(220.0).expect("finite"),
         amplitude: synth_engine_v2::quantities::Amplitude::new(0.8).expect("finite"),
     };
     let render = |insert: Option<IrNodeKind>| {
@@ -1801,14 +1801,16 @@ fn v2_compressor_matches_v1_with_internal_external_and_unpatched_detectors() {
     };
     use synth_engine_v2::dynamics::{CompressorDetector, CompressorSettings};
     use synth_engine_v2::ir::{GraphIr, NodeId, PortId, SignalDomain};
-    use synth_engine_v2::quantities::{Amplitude, CutoffFrequency, Frequency, NormalizedLevel};
+    use synth_engine_v2::quantities::{
+        Amplitude, CutoffFrequency, Hertz as EngineHertz, NormalizedValue,
+    };
     use synth_engine_v2::time::PlanPosition;
     let main = NodeId::new(1);
     let detector = NodeId::new(2);
     let effect = NodeId::new(3);
     let out = NodeId::new(4);
     let source = |frequency| IrNodeKind::Sine {
-        frequency: Frequency::new(frequency).expect("frequency"),
+        frequency: EngineHertz::new(frequency).expect("frequency"),
         amplitude: Amplitude::new(0.8).expect("level"),
     };
     let render = |settings: Option<CompressorSettings>, patched: bool, frequency: f32| {
@@ -1871,12 +1873,12 @@ fn v2_compressor_matches_v1_with_internal_external_and_unpatched_detectors() {
         (true, true, 180.0),
     ] {
         let settings = CompressorSettings::new(
-            Decibels::new(-23.0),
-            Ratio::new(5.0),
-            Milliseconds::new(0.5),
-            Milliseconds::new(70.0),
-            Decibels::new(3.0),
-            NormalizedLevel::new(0.7).expect("mix"),
+            synth_engine_v2::quantities::Decibels::new(-23.0).expect("threshold"),
+            synth_engine_v2::quantities::Ratio::new(5.0).expect("ratio"),
+            synth_engine_v2::quantities::Milliseconds::new(0.5).expect("attack"),
+            synth_engine_v2::quantities::Milliseconds::new(70.0).expect("release"),
+            synth_engine_v2::quantities::Decibels::new(3.0).expect("makeup"),
+            NormalizedValue::new(0.7).expect("mix"),
             if external {
                 CompressorDetector::External {
                     cutoff: CutoffFrequency::new(cutoff).expect("cutoff"),
@@ -1966,10 +1968,10 @@ fn voice_amplifier_and_terminating_output_match_actual_v1_modules() {
     use synth_core::{
         AudioBuffer, InputPorts, MixerParam, Param, PolyModule, PortName, ProcessContext,
     };
-    use synth_engine_v2::controller::BipolarLevel;
+    use synth_engine_v2::controller::BipolarValue;
     use synth_engine_v2::ir::{GraphIr, NodeId, PortId, SignalDomain};
     use synth_engine_v2::output::OutputLimiting;
-    use synth_engine_v2::quantities::{Amplitude, NormalizedLevel};
+    use synth_engine_v2::quantities::{Amplitude, NormalizedValue};
     use synth_engine_v2::time::PlanPosition;
     let context = ProcessContext {
         samples: synth_core::SampleCount::new(64),
@@ -2033,7 +2035,7 @@ fn voice_amplifier_and_terminating_output_match_actual_v1_modules() {
                 .collect();
             assert_eq!(
                 render(IrNodeKind::VoiceAmplifier {
-                    pan: BipolarLevel::new(pan).expect("pan")
+                    pan: BipolarValue::new(pan).expect("pan")
                 }),
                 expected,
                 "amp input {input} pan {pan}"
@@ -2057,8 +2059,8 @@ fn voice_amplifier_and_terminating_output_match_actual_v1_modules() {
                         &context,
                     );
                     let actual = render(IrNodeKind::VoiceOutput {
-                        master: NormalizedLevel::new(master).expect("master"),
-                        pan: BipolarLevel::new(pan).expect("pan"),
+                        master: NormalizedValue::new(master).expect("master"),
+                        pan: BipolarValue::new(pan).expect("pan"),
                         muted,
                         limiting: if enabled {
                             OutputLimiting::SoftKnee

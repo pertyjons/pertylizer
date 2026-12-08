@@ -73,7 +73,7 @@ impl ScriptProgram {
                 }
             });
         }
-        let mut initial_sources = [0.0; synth_core::script::MAX_SOURCES];
+        let mut initial_sources = [0.0; synth_script_v2::MAX_SOURCES];
         for (input, value) in inputs.iter().zip(&mut initial_sources) {
             *value = match *input {
                 PreparedInput::Local(index) => self

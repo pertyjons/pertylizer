@@ -156,7 +156,7 @@ fn plan_declaring(simultaneous: u32, voice: bool) -> (GraphIr, crate::plan::Comp
             .node(
                 OSCILLATOR,
                 IrNodeKind::Sine {
-                    frequency: crate::quantities::Frequency::new(220.0).expect("finite"),
+                    frequency: crate::quantities::Hertz::new(220.0).expect("finite"),
                     amplitude: crate::quantities::Amplitude::UNITY,
                 },
                 ExecutionScope::Voice,
@@ -166,9 +166,9 @@ fn plan_declaring(simultaneous: u32, voice: bool) -> (GraphIr, crate::plan::Comp
                 IrNodeKind::Envelope {
                     attack: crate::quantities::Seconds::ZERO,
                     decay: crate::quantities::Seconds::ZERO,
-                    sustain: crate::quantities::NormalizedLevel::FULL,
+                    sustain: crate::quantities::NormalizedValue::FULL,
                     release: crate::quantities::Seconds::ZERO,
-                    velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+                    velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
                 },
                 ExecutionScope::Voice,
             )

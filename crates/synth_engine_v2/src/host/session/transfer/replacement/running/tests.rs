@@ -202,7 +202,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
         let note = issuer.issue().unwrap();
         let later = issuer.issue().unwrap();
         let slot = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
-        let key = crate::quantities::KeyIdentity::new(60).unwrap();
+        let key = crate::quantities::MidiNote::new(60).unwrap();
         let at = audio.clock();
         let PlaybackState::Playing(anchor) = control.snapshot().playback else {
             panic!("playing fixture");
@@ -216,7 +216,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
                 ExactCompiledPayload::NoteOn {
                     slot,
                     key,
-                    velocity: crate::quantities::NoteVelocity::FULL,
+                    velocity: crate::quantities::Velocity::FULL,
                     note,
                 },
             ),
@@ -225,7 +225,7 @@ fn exact_reset_quote_covers_real_crossing_notes_and_the_actual_installed_audio()
                 ExactCompiledPayload::NoteOn {
                     slot,
                     key,
-                    velocity: crate::quantities::NoteVelocity::FULL,
+                    velocity: crate::quantities::Velocity::FULL,
                     note: later,
                 },
             ),
@@ -852,7 +852,7 @@ fn oscillator(profile: HostProfile, hz: f32) -> CompiledPlan {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: crate::quantities::Frequency::new(hz).unwrap(),
+                frequency: crate::quantities::Hertz::new(hz).unwrap(),
                 amplitude: crate::quantities::Amplitude::new(0.5).unwrap(),
             },
             ExecutionScope::Global,

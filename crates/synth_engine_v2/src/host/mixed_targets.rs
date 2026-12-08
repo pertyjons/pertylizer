@@ -88,19 +88,19 @@ pub enum MixedTargetError {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct MixedControllerRoute {
-    controller: crate::controller::MidiController,
-    channel: Option<synth_core::MidiChannel>,
+    controller: crate::controller::MidiCcNumber,
+    channel: Option<crate::quantities::MidiChannel>,
     /// The sort and lookup key: controller number, then channel with omni as zero.
     pub(crate) cell: [u8; 2],
     pub(crate) slot: crate::controller::ControllerSlot,
-    seed: Option<crate::quantities::NormalizedLevel>,
+    seed: Option<crate::quantities::NormalizedValue>,
 }
 
 impl MixedControllerRoute {
     /// The cell `(controller, channel)` held by `slot`; `None` is omni.
     pub const fn new(
-        controller: crate::controller::MidiController,
-        channel: Option<synth_core::MidiChannel>,
+        controller: crate::controller::MidiCcNumber,
+        channel: Option<crate::quantities::MidiChannel>,
         slot: crate::controller::ControllerSlot,
     ) -> Self {
         Self {
@@ -119,7 +119,7 @@ impl MixedControllerRoute {
     }
 
     /// The same route, starting its source at `value` when an owner is prepared with it.
-    pub const fn seeded(self, value: crate::quantities::NormalizedLevel) -> Self {
+    pub const fn seeded(self, value: crate::quantities::NormalizedValue) -> Self {
         Self {
             seed: Some(value),
             ..self
@@ -127,12 +127,12 @@ impl MixedControllerRoute {
     }
 
     /// The controller number.
-    pub const fn controller(self) -> crate::controller::MidiController {
+    pub const fn controller(self) -> crate::controller::MidiCcNumber {
         self.controller
     }
 
     /// The channel, or `None` for omni.
-    pub const fn channel(self) -> Option<synth_core::MidiChannel> {
+    pub const fn channel(self) -> Option<crate::quantities::MidiChannel> {
         self.channel
     }
 
@@ -142,7 +142,7 @@ impl MixedControllerRoute {
     }
 
     /// The value a prepared owner starts the source at, if any.
-    pub const fn seed(self) -> Option<crate::quantities::NormalizedLevel> {
+    pub const fn seed(self) -> Option<crate::quantities::NormalizedValue> {
         self.seed
     }
 

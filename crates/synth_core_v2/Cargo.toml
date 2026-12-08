@@ -1,0 +1,18 @@
+[package]
+name = "synth_core_v2"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Shared unit, identity, and count vocabulary for Pertylizer Core V2"
+
+[lints]
+workspace = true
+
+# ADR-0104 and Stage 0 Standard 7 fix this dependency closure: `thiserror` is
+# the sole normal dependency. No serialization (`serde`), no DSP kernels, no V1
+# crates, and no system libraries may appear here — `synth_engine_v2`'s
+# `crate_boundary` test checks this manifest and its resolved Cargo graph.
+[dependencies]
+thiserror = { workspace = true }

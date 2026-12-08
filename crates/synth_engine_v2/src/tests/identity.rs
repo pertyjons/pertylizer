@@ -30,10 +30,10 @@ fn split_minters_share_a_table_but_cannot_release_each_others_notes() {
     let mut compiled = CompiledRangeMinter::from_partition(first);
     let mut live = LiveRangeMinter::from_partition(second);
     let compiled_note = compiled
-        .mint_keyed(node(), crate::quantities::KeyIdentity::LOWEST)
+        .mint_keyed(node(), crate::quantities::MidiNote::MIN)
         .expect("compiled range has room");
     let live_note = live
-        .mint_keyed(node(), crate::quantities::KeyIdentity::LOWEST)
+        .mint_keyed(node(), crate::quantities::MidiNote::MIN)
         .expect("live range has room");
 
     assert_eq!(compiled.id(), table_id);
@@ -61,7 +61,7 @@ fn split_minters_share_a_table_but_cannot_release_each_others_notes() {
     assert_eq!(compiled.release(compiled_note), Resolution::Live);
     assert_eq!(live.release(live_note), Resolution::Live);
     let next_live = live
-        .mint_keyed(node(), crate::quantities::KeyIdentity::LOWEST)
+        .mint_keyed(node(), crate::quantities::MidiNote::MIN)
         .expect("released live index is reusable");
     assert_eq!(
         live.resolve(live_note),
@@ -513,15 +513,11 @@ fn the_registry_scopes_a_mass_release_to_one_producer_and_names_what_it_ended() 
         let identity = table.mint(A, node()).expect("room");
         // The registry answers to `minter`, so the occurrence has to carry that id.
         let identity = rekey(identity, minter.id());
-        registry.admit(
-            identity,
-            slot(index),
-            crate::quantities::KeyIdentity::LOWEST,
-        );
+        registry.admit(identity, slot(index), crate::quantities::MidiNote::MIN);
         mine.push(identity);
     }
     let theirs = rekey(table.mint(B, node()).expect("room"), minter.id());
-    registry.admit(theirs, slot(9), crate::quantities::KeyIdentity::LOWEST);
+    registry.admit(theirs, slot(9), crate::quantities::MidiNote::MIN);
 
     let mut ended = [None; 8];
     assert_eq!(
@@ -563,13 +559,13 @@ fn mixed_registry_preview_and_release_keep_the_sounding_generation() {
     let mut registry =
         LiveNotes::for_ranges(minter.id(), &[held(1), held(1)]).expect("matching registry");
     let first = minter.mint(A, node()).expect("first occurrence");
-    registry.admit(first, slot(0), crate::quantities::KeyIdentity::LOWEST);
+    registry.admit(first, slot(0), crate::quantities::MidiNote::MIN);
     assert_eq!(registry.release(first), Some(slot(0)));
     assert_eq!(minter.release(first), Resolution::Live);
     let second = minter.mint(A, node()).expect("reused index");
     assert_eq!(first.index(), second.index());
     assert_ne!(first, second);
-    registry.admit(second, slot(0), crate::quantities::KeyIdentity::LOWEST);
+    registry.admit(second, slot(0), crate::quantities::MidiNote::MIN);
 
     let mut preview = [None; 1];
     assert_eq!(
@@ -602,11 +598,7 @@ fn the_registrys_mass_release_ends_nothing_it_cannot_name() {
     let mut mine = Vec::new();
     for index in 0..3 {
         let identity = rekey(table.mint(A, node()).expect("room"), minter.id());
-        registry.admit(
-            identity,
-            slot(index),
-            crate::quantities::KeyIdentity::LOWEST,
-        );
+        registry.admit(identity, slot(index), crate::quantities::MidiNote::MIN);
         mine.push(identity);
     }
 
@@ -648,7 +640,7 @@ fn the_registry_ignores_a_producer_it_has_no_range_for() {
     let mut registry = LiveNotes::for_ranges(minter.id(), &[held(4)]).expect("a valid registry");
     let mut table = IdentityTable::new(held(512), &[held(4)]).expect("a valid table");
     let identity = rekey(table.mint(A, node()).expect("room"), minter.id());
-    registry.admit(identity, slot(0), crate::quantities::KeyIdentity::LOWEST);
+    registry.admit(identity, slot(0), crate::quantities::MidiNote::MIN);
 
     let mut ended = [None; 4];
     assert_eq!(
@@ -824,7 +816,7 @@ fn both_partition_minters_retire_the_actual_u32_ceiling_at_the_last_u16_index() 
         ($wrapper:ty) => {{
             let mut minter = <$wrapper>::from_partition(last_partition());
             let before = minter
-                .mint_keyed(node(), crate::quantities::KeyIdentity::LOWEST)
+                .mint_keyed(node(), crate::quantities::MidiNote::MIN)
                 .expect("penultimate generation");
             assert_eq!(
                 (before.index(), before.generation()),
@@ -832,7 +824,7 @@ fn both_partition_minters_retire_the_actual_u32_ceiling_at_the_last_u16_index() 
             );
             assert_eq!(minter.release(before), Resolution::Live);
             let last = minter
-                .mint_keyed(node(), crate::quantities::KeyIdentity::LOWEST)
+                .mint_keyed(node(), crate::quantities::MidiNote::MIN)
                 .expect("last generation");
             assert_eq!((last.index(), last.generation()), (u16::MAX, u32::MAX));
             assert_eq!(
@@ -844,7 +836,7 @@ fn both_partition_minters_retire_the_actual_u32_ceiling_at_the_last_u16_index() 
             assert_eq!(minter.0.retired, 1);
             for _ in 0..8 {
                 assert!(matches!(
-                    minter.mint_keyed(node(), crate::quantities::KeyIdentity::LOWEST),
+                    minter.mint_keyed(node(), crate::quantities::MidiNote::MIN),
                     Err(IdentityError::ProducerRangeEroded { retired: 1, .. })
                 ));
                 assert_eq!(

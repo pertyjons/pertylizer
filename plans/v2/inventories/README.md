@@ -72,3 +72,12 @@ model/authoring, bounded development-host execution and product integration. Its
 [dated source snapshot](module-readiness-snapshot.json) records the module census
 and existing comparison-project inputs; it does not replace the capability ledger
 or qualify audio from successful file conversion.
+
+## Stage 0 `synth_core_v2` migration inventory
+
+The [`synth_core` migration inventory](synth-core-v2-migration.md) implements
+Stage 0 slice 1 under
+[ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md). It
+classifies all 198 canonical `synth_core` items named across V2 crates, the two
+standalone probes, and Studio, lists every persisted native field and silent-clamp
+call site, and must be accepted before `synth_core_v2` is written.

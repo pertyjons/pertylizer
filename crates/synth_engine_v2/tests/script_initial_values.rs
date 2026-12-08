@@ -344,7 +344,7 @@ fn explicit_parameter_layers_start_from_the_selected_initial_base() {
                     "src x = scr-1.knob\nout = x",
                     common::rate(48_000.0),
                     &[ScriptBinding {
-                        input: synth_script::compile::SourceInput::Module {
+                        input: synth_script_v2::compile::SourceInput::Module {
                             module: "scr".into(),
                             instance: 1,
                             member: "knob".into(),

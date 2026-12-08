@@ -413,7 +413,7 @@ mod tests {
                 ExecutionScope, IrNodeKind, NoteProducerDeclaration, PlanDeclarations, PortId,
                 SignalDomain,
             },
-            quantities::{Amplitude, HeldNoteCount, NormalizedLevel, Seconds},
+            quantities::{Amplitude, HeldNoteCount, NormalizedValue, Seconds},
             tuning::PreparedTuning,
         };
         // Structurally different from `live_graph`: a second amplifier stage fed by a new
@@ -433,9 +433,9 @@ mod tests {
                 IrNodeKind::Envelope {
                     attack: Seconds::ZERO,
                     decay: Seconds::ZERO,
-                    sustain: NormalizedLevel::FULL,
+                    sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
-                    velocity_sensitivity: NormalizedLevel::FULL,
+                    velocity_sensitivity: NormalizedValue::FULL,
                 },
                 ExecutionScope::Voice,
             )

@@ -84,7 +84,7 @@ pub use queue_storage::{
     MixedTransferQueueStorageQuote,
 };
 
-use synth_core::MidiChannel;
+use crate::quantities::MidiChannel;
 use thiserror::Error;
 
 #[cfg(test)]
@@ -108,7 +108,7 @@ use crate::{
     ingress::{IngressCounters, IngressRefused, RELEASE_GROUP_CAPACITY},
     profile::HostProfile,
     publish::ProducerClass,
-    quantities::{Cents, EventCount, HeldNoteCount, KeyIdentity, NoteVelocity},
+    quantities::{Cents, EventCount, HeldNoteCount, MidiNote, Velocity},
     render::{AudioBlockMut, MixedSoundingSnapshotError},
     time::{FrameCount, SampleTime},
 };
@@ -674,9 +674,9 @@ pub struct MixedSourceNoteOn {
     /// The source channel, which scopes bends.
     pub channel: MidiChannel,
     /// The key.
-    pub key: KeyIdentity,
+    pub key: MidiNote,
     /// The velocity.
-    pub velocity: NoteVelocity,
+    pub velocity: Velocity,
 }
 
 /// A source channel bend for the sole registered live source.
@@ -1165,7 +1165,7 @@ pub enum MixedTransferOutcome {
         /// The channel it arrived on.
         channel: MidiChannel,
         /// The controller number.
-        controller: crate::controller::MidiController,
+        controller: crate::controller::MidiCcNumber,
         /// The entries written, or why audio refused.
         result: Result<MixedTransferControllerApplied, MixedTransferControllerRefused>,
     },

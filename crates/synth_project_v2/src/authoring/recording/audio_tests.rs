@@ -2,7 +2,7 @@
 use super::super::test_support::*;
 use super::*;
 use crate::{assets::SourceChannelCount, authoring::operations::*, notes::TickSpan};
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 #[test]
 fn collapsed_closed_endpoint_preserves_whole_pcm_explicit_duration_and_residuals() {
     let mut core = crate::authoring::operations::tests::core();
@@ -124,7 +124,7 @@ fn evidence_minimum_and_foreign_source_shape_window_and_revision_are_checked() {
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: pattern.id,
                 note: pattern.notes[0].id,
-                pitch: MidiNote::from(62),
+                pitch: MidiNote::new(62).unwrap(),
             })
         )
         .unwrap()

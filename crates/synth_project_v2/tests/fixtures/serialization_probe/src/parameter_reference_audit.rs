@@ -1,5 +1,5 @@
 //! Constructive conformance for typed owner-local parameter references.
-use synth_core::params::ModMatrixGridSize;
+use synth_project_v2::choices::ModMatrixGridSize;
 use synth_project_v2::{
     authoring::{AllocationAuthority, AllocationBatch},
     automation::{

@@ -35,14 +35,14 @@ pub(crate) fn run(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             .is_some_and(|scalar| scalar.control == ControlIndex::RESET)
             && control.offset != crate::time::QuantumOffset::ZERO
     });
-    let mut sources = [0.0; synth_core::script::MAX_SOURCES];
+    let mut sources = [0.0; synth_script_v2::MAX_SOURCES];
     for (input, source) in program.inputs.iter().zip(&mut sources) {
         *source = input_value(*input, io, 0, *voice, false);
     }
     let value = program.code.eval(
         &sources,
         registers,
-        &synth_core::script::EvalContext::new(*rate),
+        &synth_script_v2::EvalContext::new(*rate),
     );
     io.out.fill(value);
 }
@@ -65,7 +65,7 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         io.out.fill(0.0);
         return;
     };
-    let mut sources = [0.0; synth_core::script::MAX_SOURCES];
+    let mut sources = [0.0; synth_script_v2::MAX_SOURCES];
     let channels = io.channels.channels();
     for frame in 0..io.out.len() / channels {
         if io.controls.iter().any(|control| {
@@ -83,7 +83,7 @@ pub(crate) fn audio(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         let values = program.code.eval_multi(
             &sources,
             registers,
-            &synth_core::script::EvalContext::audio(*rate),
+            &synth_script_v2::EvalContext::audio(*rate),
         );
         let left = values.first().copied().flatten().unwrap_or(0.0);
         let right = values

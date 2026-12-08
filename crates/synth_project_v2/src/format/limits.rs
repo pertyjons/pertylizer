@@ -55,7 +55,7 @@ impl FormatReadLimits {
         pcm_sample_rate: PcmSampleRateLimit::new(768_000),
     };
 
-    pub(crate) fn check_manifest(
+    pub fn check_manifest(
         self,
         json_bytes: ByteLength,
         records: &[AssetRecord],

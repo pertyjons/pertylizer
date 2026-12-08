@@ -15,7 +15,7 @@ pub(crate) fn large_pcm(data: &mut ProjectCandidate, assets: &mut CanonicalAsset
         .insert(
             CanonicalAsset::from_pcm(
                 PcmShape::new(
-                    SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY)
+                    SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY)
                         .unwrap(),
                     SourceChannelCount::try_from(1).unwrap(),
                     SourceFrameCount::try_from(131_072).unwrap(),

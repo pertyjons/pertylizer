@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     compile::storage::faults,
-    quantities::{ChannelLayout, KeyIdentity, NoteVelocity},
+    quantities::{ChannelLayout, MidiNote, Velocity},
     render::AudioBlockMut,
     schedule::{
         PlanEvent,
@@ -18,15 +18,15 @@ fn fixture(compiled_first: bool, exact: bool) -> (MixedJoinedPrepared, MixedStam
                 PlanPosition::ZERO,
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(60).unwrap(),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(60).unwrap(),
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
                 PlanPosition::new(256),
                 CompiledPayload::NoteOff {
                     slot,
-                    key: KeyIdentity::new(60).unwrap(),
+                    key: MidiNote::new(60).unwrap(),
                 },
             ),
         ]
@@ -36,14 +36,14 @@ fn fixture(compiled_first: bool, exact: bool) -> (MixedJoinedPrepared, MixedStam
         let slot = owner.owner.audio.note;
         let mut issuer = ExactNoteIssuer::new().unwrap();
         let note = issuer.issue().unwrap();
-        let key = KeyIdentity::new(60).unwrap();
+        let key = MidiNote::new(60).unwrap();
         let events = [
             ExactPlanEvent::new(
                 PlanPosition::ZERO,
                 ExactCompiledPayload::NoteOn {
                     slot,
                     key,
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                     note,
                 },
             ),

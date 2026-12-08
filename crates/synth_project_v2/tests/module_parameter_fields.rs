@@ -6,7 +6,7 @@ mod native_configurations;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
-use synth_core::params::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
+use synth_project_v2::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 use synth_project_v2::graph::NodeDefinition;
 
 fn mapping() -> Value {
@@ -463,43 +463,21 @@ fn defaulted(kind: &str, saved: &Value) -> NodeDefinition {
 }
 
 #[test]
-fn registered_defaults_rebuild_creation_presets_and_catalogue_constructors() {
-    use synth_core::params::ModuleType;
-    use synth_project_v2::{
-        authoring::{
-            native_parameters::convert_native_parameters,
-            presentation::{filter, lfo, oscillator_preset},
-        },
-        conversion::catalogue::Catalogue,
-        format::LegacyProjectVersion,
-    };
-    let catalogue = Catalogue::builtin().unwrap();
+fn registered_defaults_rebuild_native_creation_presets() {
+    use synth_project_v2::authoring::presentation::{filter, lfo, oscillator_preset};
     let mut compared = 0;
     for (kind, saved) in serialized_cases() {
-        // Script parameters take their defaults from the active program.
-        if kind == "script" || kind == "audio_script" {
-            continue;
-        }
-        let node = defaulted(&kind, &saved);
         let expected = match kind.as_str() {
             "filter" => NodeDefinition::Filter(filter::creation_preset().unwrap()),
             "lfo" => NodeDefinition::Lfo(lfo::creation_preset().unwrap()),
             "oscillator" => NodeDefinition::Oscillator(oscillator_preset().unwrap()),
-            // The sample map and routing references need a project around them.
-            "sampler" | "mod_matrix" => continue,
-            _ => {
-                let module: ModuleType = serde_json::from_value(json!(kind)).unwrap();
-                let source = catalogue
-                    .module(LegacyProjectVersion::V1_1, module)
-                    .unwrap();
-                convert_native_parameters(1.try_into().unwrap(), module, source.constructor())
-                    .unwrap()
-            }
+            _ => continue,
         };
+        let node = defaulted(&kind, &saved);
         assert_eq!(node, expected, "{kind}");
         compared += 1;
     }
-    assert_eq!(compared, 71);
+    assert_eq!(compared, 3);
 }
 
 #[test]

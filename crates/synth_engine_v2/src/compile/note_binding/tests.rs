@@ -3,7 +3,7 @@ use crate::{
     compile::storage::faults,
     compile::{lookup_original, note_binding_original, post_lowering_tests},
     ir::{ExecutionScope, SignalDomain},
-    quantities::{Amplitude, Frequency, NormalizedLevel, Seconds, VoiceCount},
+    quantities::{Amplitude, Hertz, NormalizedValue, Seconds, VoiceCount},
     render_allocation::measure_allocations,
     tuning::PreparedTuning,
 };
@@ -32,7 +32,7 @@ fn graph_with_fault(second: bool, distinct: bool, missing: bool, bad_envelope: b
             .node(
                 NodeId::new(base),
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(317.0).unwrap(),
+                    frequency: Hertz::new(317.0).unwrap(),
                     amplitude: Amplitude::UNITY,
                 },
                 scope,
@@ -46,9 +46,9 @@ fn graph_with_fault(second: bool, distinct: bool, missing: bool, bad_envelope: b
                         Seconds::ZERO
                     },
                     decay: Seconds::ZERO,
-                    sustain: NormalizedLevel::FULL,
+                    sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
-                    velocity_sensitivity: NormalizedLevel::ZERO,
+                    velocity_sensitivity: NormalizedValue::ZERO,
                 },
                 scope,
             )
@@ -70,7 +70,7 @@ fn graph_with_fault(second: bool, distinct: bool, missing: bool, bad_envelope: b
             );
         if !missing || base == 20 {
             let tuning = if distinct && base == 20 {
-                PreparedTuning::prepare(&synth_core::tuning::TuningTable::equal_temperament_19())
+                PreparedTuning::prepare(&crate::tuning::TuningTable::equal_temperament_19())
                     .unwrap()
             } else {
                 PreparedTuning::equal_temperament().unwrap()

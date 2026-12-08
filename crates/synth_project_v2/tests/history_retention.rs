@@ -5,7 +5,7 @@ mod fixture;
 use allocation_counter::{AllocationInfo, measure};
 use fixture::FixtureNoteCount;
 use serde::Serialize;
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_project_v2::{
     assets::SourceFrameCount,
     authoring::{
@@ -97,7 +97,7 @@ fn run_case(
             for step in 0..transactions.get() {
                 fixture::pitch(
                     owners.core.as_mut().unwrap(),
-                    MidiNote::from(if step % 2 == 0 { 61 } else { 62 }),
+                    MidiNote::new(if step % 2 == 0 { 61 } else { 62 }).unwrap(),
                 );
             }
         });
@@ -132,7 +132,7 @@ fn run_case(
         rows[8] = ledger.phase(&mut owners, "branch", |owners| {
             let core = owners.core.as_mut().unwrap();
             fixture::travel(core, HistoryDirection::Undo, transactions);
-            fixture::pitch(core, MidiNote::from(63));
+            fixture::pitch(core, MidiNote::new(63).unwrap());
         });
         rows[9] = ledger.phase(&mut owners, "drop_pin", |owners| {
             drop(owners.pin.take());
@@ -196,7 +196,7 @@ fn asset_lifetime(owner_first: bool) -> [Observation; 9] {
             );
         });
         rows[4] = ledger.phase(&mut owners, "discard_redo", |owners| {
-            fixture::pitch(owners.core.as_mut().unwrap(), MidiNote::from(63));
+            fixture::pitch(owners.core.as_mut().unwrap(), MidiNote::new(63).unwrap());
         });
         if owner_first {
             rows[5] = ledger.phase(&mut owners, "drop_owner", |owners| {

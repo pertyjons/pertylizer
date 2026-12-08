@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     plan::{CompiledPlan, NoteSlot, PlanId},
-    quantities::{KeyIdentity, NoteVelocity, SampleRate},
+    quantities::{MidiNote, SampleRate, Velocity},
     tempo::{
         MusicalTick,
         projection::{
@@ -24,11 +24,11 @@ use crate::{
 #[must_use]
 pub struct ExactNoteTarget {
     slot: NoteSlot,
-    key: KeyIdentity,
-    velocity: NoteVelocity,
+    key: MidiNote,
+    velocity: Velocity,
 }
 impl ExactNoteTarget {
-    pub const fn new(slot: NoteSlot, key: KeyIdentity, velocity: NoteVelocity) -> Self {
+    pub const fn new(slot: NoteSlot, key: MidiNote, velocity: Velocity) -> Self {
         Self {
             slot,
             key,
@@ -38,10 +38,10 @@ impl ExactNoteTarget {
     pub const fn slot(self) -> NoteSlot {
         self.slot
     }
-    pub const fn key(self) -> KeyIdentity {
+    pub const fn key(self) -> MidiNote {
         self.key
     }
-    pub const fn velocity(self) -> NoteVelocity {
+    pub const fn velocity(self) -> Velocity {
         self.velocity
     }
 }

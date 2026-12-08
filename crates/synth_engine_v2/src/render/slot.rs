@@ -280,7 +280,7 @@ impl ParameterUnit {
     /// The type's clamp, which `SOUND-INV-023` applies after the law's arithmetic.
     ///
     /// Exactly the domain the quantity type states and nothing narrower: a level is held to
-    /// `[0, 1]` because [`crate::quantities::NormalizedLevel`] refuses anything else, and a
+    /// `[0, 1]` because [`crate::quantities::NormalizedValue`] refuses anything else, and a
     /// frequency, an amplitude and a gate are any finite value because their types are. The
     /// finite bound itself is [`ParameterValue::saturating`]'s, applied by the slot after
     /// this. `f32::clamp` panics only on an inverted or `NaN` range, and both bounds here are
@@ -289,8 +289,8 @@ impl ParameterUnit {
     pub(crate) fn hold_to_domain(self, value: f32) -> f32 {
         match self {
             Self::ScriptScalar(range) => value.max(range.minimum()).min(range.maximum()),
-            Self::NormalizedLevel => value.clamp(0.0, 1.0),
-            Self::BipolarLevel => value.clamp(-1.0, 1.0),
+            Self::NormalizedValue => value.clamp(0.0, 1.0),
+            Self::BipolarValue => value.clamp(-1.0, 1.0),
             // A duration cannot be negative; a corner or a quality with no usable filter is
             // the kernel's to hold, since the bound is the stream's rate rather than the
             // type's.

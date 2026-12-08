@@ -1,13 +1,14 @@
+#[path = "support/denormal.rs"]
+mod denormal;
 #[path = "support/native_configurations.rs"]
 mod native_configurations;
 #[path = "support/script_binding_targets.rs"]
 mod script_binding_targets;
 use serde_json::{Value, json};
-use synth_core::{
-    Cents, Gain, Hertz, MidiChannel, MidiNote, Seconds, Semitones,
-    audio::DeviceSampleRate,
-    params::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform},
+use synth_core_v2::{
+    Cents, DeviceSampleRate, Gain, Hertz, MidiChannel, MidiNote, Seconds, Semitones,
 };
+use synth_project_v2::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 use synth_project_v2::{
     assets::{
         CanonicalAsset, CanonicalAssets, PcmShape, SourceChannelCount, SourceFrameCount,
@@ -733,7 +734,7 @@ fn arp_fixture(
     for (note, pitch) in candidate.patterns[0].notes.iter_mut().zip([64, 60, 67]) {
         note.start = ClipTick::new(0);
         note.duration = Some(TickSpan::new(10_000));
-        note.pitch = MidiNote::new(pitch);
+        note.pitch = MidiNote::new(pitch).unwrap();
         note.ornament = None;
         note.expression = None;
         note.glide = None;
@@ -1552,7 +1553,7 @@ fn arpeggiator_keeps_negative_ornament_sources_and_refuses_out_of_range_pitch() 
         vec![(-3, 71), (-1, 71), (1, 64)]
     );
     let mut candidate = document.candidate();
-    candidate.patterns[0].notes[0].pitch = MidiNote::new(127);
+    candidate.patterns[0].notes[0].pitch = MidiNote::new(127).unwrap();
     for note in candidate.patterns[0].notes.iter_mut().skip(1) {
         note.duration = Some(TickSpan::new(0));
     }
@@ -1766,7 +1767,7 @@ fn arpeggiator_equal_pitch_modes_keep_authored_tie_order() {
             .take(2)
             .zip([0.2, 0.8])
         {
-            note.pitch = MidiNote::new(60);
+            note.pitch = MidiNote::new(60).unwrap();
             note.velocity = NoteVelocity::new(unit(velocity));
         }
         candidate.patterns[0].notes[2].duration = Some(TickSpan::new(0));
@@ -1868,7 +1869,7 @@ fn unit(value: f32) -> UnitValue {
     UnitValue::try_from(value).unwrap()
 }
 fn gain(value: f32) -> LinearGain {
-    LinearGain::try_from(Gain::new(value)).unwrap()
+    LinearGain::try_from(Gain::new(value).unwrap()).unwrap()
 }
 fn key(value: &str) -> ParameterKey {
     value.to_owned().try_into().unwrap()
@@ -1952,7 +1953,8 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
             },
             (0_u8..12)
                 .map(|degree| ScaleInterval::Cents {
-                    value: ScaleCents::try_from(Cents::new(f32::from(degree) * 100.0)).unwrap(),
+                    value: ScaleCents::try_from(Cents::new(f32::from(degree) * 100.0).unwrap())
+                        .unwrap(),
                 })
                 .collect(),
         )
@@ -2043,7 +2045,7 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
             play_mode: SamplerPlayMode::Loop,
             direction: PlayDirection::Reverse,
             velocity_sensitivity: unit(0.75),
-            fine_tune: AuthoredCents::try_from(Cents::new(-12.5)).unwrap(),
+            fine_tune: AuthoredCents::try_from(Cents::new(-12.5).unwrap()).unwrap(),
             start_offset: unit(0.125),
         }),
     };
@@ -2056,20 +2058,20 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
         definition: NodeDefinition::Oscillator(OscillatorDefinition {
             waveform: Waveform::Pulse,
             frequency: Frequency::try_from(Hertz::A4).unwrap(),
-            detune: AuthoredCents::try_from(Cents::new(3.5)).unwrap(),
-            octave: Transpose::try_from(Semitones::new(-12.0)).unwrap(),
+            detune: AuthoredCents::try_from(Cents::new(3.5).unwrap()).unwrap(),
+            octave: Transpose::try_from(Semitones::new(-12.0).unwrap()).unwrap(),
             pulse_width: unit(0.3),
             level: gain(0.7),
             phase: unit(0.125),
             fm_mode: FmMode::Linear,
             fm_amount: BipolarAmount::try_from(-0.5).unwrap(),
             unison_voices: UnisonVoiceCount::try_from(3).unwrap(),
-            unison_detune: AuthoredCents::try_from(Cents::new(7.5)).unwrap(),
+            unison_detune: AuthoredCents::try_from(Cents::new(7.5).unwrap()).unwrap(),
             unison_spread: unit(0.8),
             unison_phase_random: unit(0.6),
             cross_mod_amount: unit(0.2),
             anti_alias: AntiAliasMode::Raw,
-            glide_time: GlideTime::try_from(Seconds::new(0.125)).unwrap(),
+            glide_time: GlideTime::try_from(Seconds::new(0.125).unwrap()).unwrap(),
         }),
     };
     let edge = GraphEdge {
@@ -2104,18 +2106,18 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
         performance: PerformanceSettings {
             midi_channel: MidiChannelSelection::Channel(MidiChannel::DRUMS),
             key_range: KeyRange::FULL,
-            transpose: Transpose::try_from(Semitones::new(2.0)).unwrap(),
+            transpose: Transpose::try_from(Semitones::new(2.0).unwrap()).unwrap(),
             max_voices: VoiceLimit::try_from(128).unwrap(),
             allocation_mode: AllocationMode::Legato,
             stealing_strategy: StealingStrategy::SameNote,
             oversampling: Oversampling::Four,
-            unison_detune: AuthoredCents::try_from(Cents::new(12.0)).unwrap(),
+            unison_detune: AuthoredCents::try_from(Cents::new(12.0).unwrap()).unwrap(),
             unison_spread: unit(0.5),
             velocity_amp_sensitivity: unit(1.0),
             velocity_filter_sensitivity: unit(0.4),
             tuning: TuningSelection::Definition { tuning: tuning_id },
             preview_octave: PreviewOctave::new(-2),
-            glide_override: Some(GlideTime::try_from(Seconds::new(0.15)).unwrap()),
+            glide_override: Some(GlideTime::try_from(Seconds::new(0.15).unwrap()).unwrap()),
             sidechain: Some(AudioTap {
                 owner: AudioTapOwner::Bus(return_id),
                 position: TapPosition::PostFader,
@@ -2353,7 +2355,7 @@ fn fixture_with_allocation(allocation: AllocationState) -> (ProjectCandidate, Ca
                     license: "CC BY".into(),
                 }),
             },
-            default_glide: GlideTime::try_from(Seconds::new(0.2)).unwrap(),
+            default_glide: GlideTime::try_from(Seconds::new(0.2).unwrap()).unwrap(),
             default_tuning: tuning_id,
             tunings: vec![tuning],
             sampling,
@@ -2597,7 +2599,7 @@ fn snapshot_normalizes_unordered_graph_pools_and_preserves_authored_orders() {
             std::array::from_fn(|index| {
                 original
                     .mapping()
-                    .degree_at(MidiNote::new(u8::try_from(index).unwrap()))
+                    .degree_at(MidiNote::new(u8::try_from(index).unwrap()).unwrap())
             }),
         ),
         original.reference_key(),
@@ -2826,7 +2828,7 @@ fn strict_values_preserve_case_bits_and_physical_units_without_host_clamping() {
         serde_json::from_str::<LinearGain>(&serde_json::to_string(&negative).unwrap()).unwrap(),
         negative
     );
-    assert!(LinearGain::try_from(Gain::new(f32::NAN)).is_err());
+    assert!(Gain::new(f32::NAN).is_err());
     assert!(Pan::try_from(f32::INFINITY).is_err());
     assert_eq!(
         serde_json::from_str::<Pan>("-0")
@@ -3064,8 +3066,9 @@ fn sends_and_editor_intent_have_unambiguous_reference_keys() {
 
 #[test]
 fn volumes_and_durations_are_unipolar_with_canonical_zero() {
-    for raw in [-3.0, -0.01, f32::NEG_INFINITY] {
-        assert!(LinearGain::try_from(Gain::new(raw)).is_err());
+    assert!(Gain::new(f32::NEG_INFINITY).is_err());
+    for raw in [-3.0, -0.01] {
+        assert!(LinearGain::try_from(Gain::new(raw).unwrap()).is_err());
     }
     for text in ["-3", "-0.1", "-1e-400"] {
         assert!(serde_json::from_str::<LinearGain>(text).is_err());
@@ -3076,7 +3079,7 @@ fn volumes_and_durations_are_unipolar_with_canonical_zero() {
         assert_eq!(gain.as_gain().as_f32().to_bits(), 0.0_f32.to_bits());
         assert_eq!(time.as_seconds().as_f32().to_bits(), 0.0_f32.to_bits());
     }
-    let time = GlideTime::try_from(Seconds::new(-0.0)).unwrap();
+    let time = GlideTime::try_from(Seconds::new(-0.0).unwrap()).unwrap();
     assert_eq!(time.as_seconds().as_f32().to_bits(), 0.0_f32.to_bits());
     let (candidate, _) = fixture();
     let encoded = serde_json::to_string(&candidate).unwrap();
@@ -3243,7 +3246,7 @@ fn add_timeline_fixture(
             start: SongTick::new(0),
             length_override: None,
             loop_mode: LoopMode::Repeat,
-            transpose: Transpose::try_from(Semitones::new(2.0)).unwrap(),
+            transpose: Transpose::try_from(Semitones::new(2.0).unwrap()).unwrap(),
             gain: gain(0.5),
             node_bindings: vec![NodeBinding {
                 slot,
@@ -4519,7 +4522,7 @@ fn occurrence_fixture() -> (ProjectDocument, CanonicalAssets, PlacementId) {
         start: SongTick::new(0),
         length_override: None,
         loop_mode: LoopMode::Repeat,
-        transpose: Transpose::try_from(Semitones::new(0.0)).unwrap(),
+        transpose: Transpose::try_from(Semitones::new(0.0).unwrap()).unwrap(),
         gain: gain(1.0),
         node_bindings: vec![],
     })];
@@ -4534,7 +4537,7 @@ fn source_ornament() -> Ornament {
         spacing_curve: OrnamentSpacing::Even,
         dynamics: OrnamentDynamics::Flat,
         placement: OrnamentPlacement::LeadIn,
-        pitch_offset: PitchOffset::try_from(Semitones::new(7.0)).unwrap(),
+        pitch_offset: PitchOffset::try_from(Semitones::new(7.0).unwrap()).unwrap(),
         grace_gate: unit(0.5),
     }
 }
@@ -5650,7 +5653,7 @@ fn strum_retimes_actual_upstream_ornaments_and_keeps_authored_tone_ordinals() {
     note.start = ClipTick::new(0);
     let id = note.id;
     let mut ornament = source_ornament();
-    ornament.pitch_offset = PitchOffset::try_from(Semitones::new(0.0)).unwrap();
+    ornament.pitch_offset = PitchOffset::try_from(Semitones::new(0.0).unwrap()).unwrap();
     note.ornament = Some(ornament);
     let result = transform(
         &candidate.validate(&assets).unwrap(),
@@ -5698,7 +5701,7 @@ fn quantize_handles_ties_empty_masks_and_midi_edges_without_renaming_sources() {
         r#"{"scale_quantize":{"root":0,"mask":1}}"#,
     )]);
     let mut candidate = document.candidate();
-    candidate.patterns[0].notes[0].pitch = MidiNote::new(66);
+    candidate.patterns[0].notes[0].pitch = MidiNote::new(66).unwrap();
     candidate.patterns[0].notes[1].pitch = MidiNote::MAX;
     let result = transform(
         &candidate.validate(&assets).unwrap(),
@@ -5977,7 +5980,7 @@ fn prepared_sources_keep_hidden_notes_signed_graces_and_pending_intent() {
     note.legato = true;
     note.glide = Some(NoteGlide {
         from: GlideFrom::Pitch(MidiNote::A4),
-        time: NoteTime::try_from(synth_core::Milliseconds::new(30.0)).unwrap(),
+        time: NoteTime::try_from(synth_core_v2::Milliseconds::new(30.0).unwrap()).unwrap(),
         interpolation: GlideInterpolation::Continuous,
     });
     note.expression = Some(NoteExpression {
@@ -6279,7 +6282,7 @@ fn ornament_dynamics_and_fractional_grace_offsets_have_declared_source_laws() {
             let id = note.id;
             let mut ornament = source_ornament();
             ornament.dynamics = dynamics;
-            ornament.pitch_offset = PitchOffset::try_from(Semitones::new(offset)).unwrap();
+            ornament.pitch_offset = PitchOffset::try_from(Semitones::new(offset).unwrap()).unwrap();
             note.ornament = Some(ornament);
             let sources =
                 prepare_sources(&candidate.validate(&assets).unwrap(), placement, 6).unwrap();
@@ -6586,7 +6589,7 @@ fn logical_emission_roles_validate_ordinals_without_truncating_native_intent() {
         spacing_curve: OrnamentSpacing::Even,
         dynamics: OrnamentDynamics::Flat,
         placement: OrnamentPlacement::LeadIn,
-        pitch_offset: PitchOffset::try_from(Semitones::new(0.0)).unwrap(),
+        pitch_offset: PitchOffset::try_from(Semitones::new(0.0).unwrap()).unwrap(),
         grace_gate: unit(0.5),
     });
     let document = candidate.validate(&assets).unwrap();
@@ -6707,7 +6710,7 @@ fn ornament_main_hit_has_one_canonical_source_name_and_stale_aliases_refuse() {
         spacing_curve: OrnamentSpacing::Even,
         dynamics: OrnamentDynamics::Flat,
         placement: OrnamentPlacement::LeadIn,
-        pitch_offset: PitchOffset::try_from(Semitones::new(0.0)).unwrap(),
+        pitch_offset: PitchOffset::try_from(Semitones::new(0.0).unwrap()).unwrap(),
         grace_gate: unit(0.5),
     });
     let document = candidate.validate(&assets).unwrap();
@@ -6831,7 +6834,7 @@ fn script_outputs_apply_two_roundings_and_keep_no_duration_gate_semantics() {
     let result = scripted(&document, placement).unwrap();
     assert!(!result.notes().is_empty());
     for note in result.notes() {
-        assert_eq!(note.pitch(), MidiNote::new(127));
+        assert_eq!(note.pitch(), MidiNote::new(127).unwrap());
         assert_eq!(note.velocity().as_unit(), unit(0.25));
         assert_eq!(note.duration(), Some(TickSpan::new(2)));
     }
@@ -6865,9 +6868,14 @@ fn script_sentinels_and_nonfinite_sanitization_are_explicit() {
     let result = scripted(&document, placement).unwrap();
     assert!(!result.notes().is_empty());
     assert_eq!(result.script_rejections().get(), 0);
-    assert!(result.notes().iter().all(|n| n.pitch() == MidiNote::new(0)
-        && n.velocity().as_unit() == UnitValue::MIN
-        && n.duration() == Some(TickSpan::new(0))));
+    assert!(
+        result
+            .notes()
+            .iter()
+            .all(|n| n.pitch() == MidiNote::new(0).unwrap()
+                && n.velocity().as_unit() == UnitValue::MIN
+                && n.duration() == Some(TickSpan::new(0)))
+    );
 }
 
 #[test]
@@ -6929,7 +6937,10 @@ fn script_warnings_are_retained_with_graph_node_and_source_span() {
     let warning = &result.diagnostics()[0];
     assert_eq!(warning.graph, document.data().note_graphs[0].id);
     assert_eq!(warning.node, document.data().note_graphs[0].nodes[0].id);
-    assert_eq!(warning.diagnostic.severity, synth_script::Severity::Warning);
+    assert_eq!(
+        warning.diagnostic.severity,
+        synth_script_v2::Severity::Warning
+    );
     assert!(warning.diagnostic.span.end > warning.diagnostic.span.start);
 }
 
@@ -6943,13 +6954,13 @@ fn script_reads_incoming_tick_fields_and_unwired_controls_without_device_context
         result
             .notes()
             .iter()
-            .any(|n| n.pitch() == MidiNote::new(10))
+            .any(|n| n.pitch() == MidiNote::new(10).unwrap())
     );
     assert!(
         result
             .notes()
             .iter()
-            .any(|n| n.pitch() == MidiNote::new(20))
+            .any(|n| n.pitch() == MidiNote::new(20).unwrap())
     );
     assert!(
         result
@@ -7023,7 +7034,7 @@ fn script_binds_all_four_wired_scalar_ports_and_refuses_invalid_control_evaluato
         result
             .notes()
             .iter()
-            .all(|n| n.pitch() == MidiNote::new(30))
+            .all(|n| n.pitch() == MidiNote::new(30).unwrap())
     );
     let mut candidate = document.candidate();
     candidate.note_graphs[0].nodes[4].config = NoteGridConfig::StepLfo {
@@ -7072,7 +7083,7 @@ fn script_control_sampling_uses_actual_incoming_onsets_and_preserves_chord_occur
     for note in result.notes() {
         assert_eq!(
             note.pitch(),
-            MidiNote::new(if note.onset().get() == 10 { 72 } else { 60 })
+            MidiNote::new(if note.onset().get() == 10 { 72 } else { 60 }).unwrap()
         );
         assert_eq!(note.occurrence().path().len(), 1);
     }
@@ -7224,14 +7235,14 @@ fn shaping_runs_after_script_and_preserves_vibrato_glide_identity_and_document()
     note.legato = false;
     note.glide = Some(NoteGlide {
         from: GlideFrom::Pitch(MidiNote::A4),
-        time: NoteTime::try_from(synth_core::Milliseconds::new(30.0)).unwrap(),
+        time: NoteTime::try_from(synth_core_v2::Milliseconds::new(30.0).unwrap()).unwrap(),
         interpolation: GlideInterpolation::Continuous,
     });
     note.expression = Some(NoteExpression {
         vibrato: Some(Vibrato {
-            depth: PitchOffset::try_from(Semitones::new(1.0)).unwrap(),
-            rate: ModulationRate::try_from(Hertz::new(6.0)).unwrap(),
-            delay: NoteTime::try_from(synth_core::Milliseconds::new(20.0)).unwrap(),
+            depth: PitchOffset::try_from(Semitones::new(1.0).unwrap()).unwrap(),
+            rate: ModulationRate::try_from(Hertz::new(6.0).unwrap()).unwrap(),
+            delay: NoteTime::try_from(synth_core_v2::Milliseconds::new(20.0).unwrap()).unwrap(),
             shape: VibratoShape::Sine,
         }),
         accent: Some(gain(2.0)),
@@ -7438,7 +7449,7 @@ fn shaping_work_is_charged_and_budget_failure_leaves_the_document_unchanged() {
 fn shaping_refuses_changed_fp_mode_even_without_a_script() {
     let (document, _, placement) = transform_fixture(vec![]);
     let expected = shaped(&document, placement).unwrap();
-    let guard = synth_core::DenormalGuard::new();
+    let guard = denormal::DenormalGuard::new();
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     assert!(matches!(
         shaped(&document, placement),
@@ -8075,13 +8086,15 @@ enum FrameConformanceError {
     #[error("projection: {0}")]
     Projection(#[from] synth_engine_v2::tempo::projection::IntervalProjectionError),
     #[error("arithmetic environment: {0}")]
-    Environment(#[from] synth_script::PortableNoteEvaluationError),
+    Environment(#[from] synth_script_v2::PortableNoteEvaluationError),
     #[error("tempo segment capacity exceeded")]
     TempoCapacity,
     #[error("unexecuted voice intent on {0:?}")]
     VoiceIntent(Box<synth_project_v2::occurrence::LogicalNoteOccurrence>),
     #[error("invalid note target quantity: {0}")]
     Target(#[from] synth_engine_v2::quantities::QuantityError),
+    #[error("invalid note target unit: {0}")]
+    Unit(#[from] synth_engine_v2::quantities::UnitError),
 }
 
 fn project_frame_batch(
@@ -8117,7 +8130,7 @@ fn project_frame_batch_with_payload<T>(
     };
     use synth_project_v2::note_intervals::NoteIntervalDisposition;
     // Covers map construction as well as querying, including empty source sets.
-    synth_script::validate_portable_note_environment()?;
+    synth_script_v2::validate_portable_note_environment()?;
     let segment_capacity = NoteClockSegmentCount::new(32);
     let tempo = &document.data().transport;
     let baseline = usize::from(tempo.tempo_changes.first().map(|c| c.at.as_u64()) != Some(0));
@@ -8446,7 +8459,7 @@ impl ProjectExactIntent {
         slot: synth_engine_v2::plan::NoteSlot,
     ) -> Result<Self, FrameConformanceError> {
         use synth_engine_v2::{
-            quantities::{KeyIdentity, NoteVelocity as EngineVelocity},
+            quantities::{MidiNote as EngineMidiNote, Velocity as EngineVelocity},
             schedule::exact::notes::ExactNoteTarget,
         };
         use synth_project_v2::note_intervals::NoteIntervalDisposition;
@@ -8459,7 +8472,7 @@ impl ProjectExactIntent {
         let target = match &source {
             NoteIntervalDisposition::Interval(note) => Some(ExactNoteTarget::new(
                 slot,
-                KeyIdentity::new(note.pitch().as_u8())?,
+                EngineMidiNote::new(note.pitch().as_u8())?,
                 EngineVelocity::new(
                     note.velocity()
                         .as_velocity()
@@ -8484,8 +8497,9 @@ fn exact_conformance_plan() -> synth_engine_v2::plan::CompiledPlan {
         },
         profile::HostProfile,
         quantities::{
-            Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, NormalizedLevel,
-            SampleRate as EngineRate, Seconds as EngineSeconds,
+            Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz as EngineHertz,
+            NormalizedValue as EngineNormalized, SampleRate as EngineRate,
+            Seconds as EngineSeconds,
         },
         time::FrameCount,
         tuning::PreparedTuning,
@@ -8498,7 +8512,7 @@ fn exact_conformance_plan() -> synth_engine_v2::plan::CompiledPlan {
         .node(
             oscillator,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).unwrap(),
+                frequency: EngineHertz::new(220.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Voice,
@@ -8508,9 +8522,9 @@ fn exact_conformance_plan() -> synth_engine_v2::plan::CompiledPlan {
             IrNodeKind::Envelope {
                 attack: EngineSeconds::ZERO,
                 decay: EngineSeconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: EngineNormalized::FULL,
                 release: EngineSeconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: EngineNormalized::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -8681,16 +8695,18 @@ fn project_note_target_conformance_refuses_unexecuted_legato_glide_and_vibrato_i
             1 => {
                 note.glide = Some(NoteGlide {
                     from: GlideFrom::Pitch(MidiNote::A4),
-                    time: NoteTime::try_from(synth_core::Milliseconds::new(10.0)).unwrap(),
+                    time: NoteTime::try_from(synth_core_v2::Milliseconds::new(10.0).unwrap())
+                        .unwrap(),
                     interpolation: GlideInterpolation::Continuous,
                 })
             }
             _ => {
                 note.expression = Some(NoteExpression {
                     vibrato: Some(Vibrato {
-                        depth: PitchOffset::try_from(Semitones::new(1.0)).unwrap(),
-                        rate: ModulationRate::try_from(Hertz::new(5.0)).unwrap(),
-                        delay: NoteTime::try_from(synth_core::Milliseconds::new(0.0)).unwrap(),
+                        depth: PitchOffset::try_from(Semitones::new(1.0).unwrap()).unwrap(),
+                        rate: ModulationRate::try_from(Hertz::new(5.0).unwrap()).unwrap(),
+                        delay: NoteTime::try_from(synth_core_v2::Milliseconds::new(0.0).unwrap())
+                            .unwrap(),
                         shape: VibratoShape::Sine,
                     }),
                     accent: None,
@@ -8922,7 +8938,7 @@ enum SavedScriptProbeError {
     Initial(#[from] synth_engine_v2::script::ScriptInitialValueError),
     #[error("{diagnostics:?}")]
     Diagnostics {
-        diagnostics: Vec<synth_script::diag::Diagnostic>,
+        diagnostics: Vec<synth_script_v2::diag::Diagnostic>,
     },
 }
 
@@ -9059,7 +9075,7 @@ fn compile_saved_script_probe_with_provider(
                 selector,
             } = &error
             {
-                let input = synth_script::compile::SourceInput::Module {
+                let input = synth_script_v2::compile::SourceInput::Module {
                     module: selector.module().as_str().to_owned(),
                     instance: selector.instance().as_u32(),
                     member: selector.member().as_str().to_owned(),
@@ -9194,7 +9210,7 @@ fn editing_only_script_failures_preserve_saved_history_and_never_allocate_on_com
         "param unreserved = 0.2\nout = unreserved".to_owned(),
         "out = missing".to_owned(),
         "out = ".to_owned(),
-        " ".repeat(synth_core::script::MAX_SOURCE_LEN + 1),
+        " ".repeat(synth_script_v2::MAX_SOURCE_LEN + 1),
     ] {
         let mut edited = document.candidate();
         let content = definition.stage_source(source.into(), []).unwrap();
@@ -11933,20 +11949,20 @@ mod copy_sampling_conformance {
             KeyRange::FULL,
             VelocityRange::FULL,
             MidiNote::A4,
-            ZoneFineTune::try_from(Cents::new(-12.5)).unwrap(),
+            ZoneFineTune::try_from(Cents::new(-12.5).unwrap()).unwrap(),
             region,
             Some(loop_region),
-            ZoneGain::try_from(Gain::new(0.75)).unwrap(),
+            ZoneGain::try_from(Gain::new(0.75).unwrap()).unwrap(),
         )
         .unwrap();
         let second_settings = SampleZoneSettings::new(
             KeyRange::FULL,
             VelocityRange::FULL,
             MidiNote::C4,
-            ZoneFineTune::try_from(Cents::new(7.5)).unwrap(),
+            ZoneFineTune::try_from(Cents::new(7.5).unwrap()).unwrap(),
             SampleRegion::new(SampleFrame::new(1), SampleFrame::new(7)).unwrap(),
             None,
-            ZoneGain::try_from(Gain::new(0.5)).unwrap(),
+            ZoneGain::try_from(Gain::new(0.5).unwrap()).unwrap(),
         )
         .unwrap();
         let map = SampleMap::new(
@@ -12617,7 +12633,7 @@ mod copy_tuning_conformance {
         let tuning = candidate.tunings[0].id();
         let mapping = candidate.tunings[0].mapping().id();
         let cents = |value| ScaleInterval::Cents {
-            value: ScaleCents::try_from(Cents::new(value)).unwrap(),
+            value: ScaleCents::try_from(Cents::new(value).unwrap()).unwrap(),
         };
         let scale = ScaleDefinition::new(
             ScaleInterval::Ratio {
@@ -12655,7 +12671,7 @@ mod copy_tuning_conformance {
             scale,
             mapping,
             MidiNote::C4,
-            ReferenceFrequency::try_from(Hertz::new(442.125)).unwrap(),
+            ReferenceFrequency::try_from(Hertz::new(442.125).unwrap()).unwrap(),
             provenance,
         )
         .unwrap();
@@ -12741,7 +12757,7 @@ mod copy_tuning_conformance {
         let old_table = old.derive_frequencies().unwrap();
         let new_table = new.derive_frequencies().unwrap();
         for key in 0..=127_u8 {
-            let key = MidiNote::new(key);
+            let key = MidiNote::new(key).unwrap();
             assert_eq!(new.mapping().degree_at(key), old.mapping().degree_at(key));
             assert_eq!(
                 new_table.frequency_at(key).as_f32().to_bits(),
@@ -13272,14 +13288,14 @@ mod copy_timeline_conformance {
         let note = &mut candidate.patterns[0].notes[0];
         note.glide = Some(NoteGlide {
             from: GlideFrom::Pitch(MidiNote::C4),
-            time: NoteTime::try_from(synth_core::Milliseconds::new(30.0)).unwrap(),
+            time: NoteTime::try_from(synth_core_v2::Milliseconds::new(30.0).unwrap()).unwrap(),
             interpolation: GlideInterpolation::Stepped,
         });
         note.expression = Some(NoteExpression {
             vibrato: Some(Vibrato {
-                depth: PitchOffset::try_from(Semitones::new(0.25)).unwrap(),
-                rate: ModulationRate::try_from(Hertz::new(5.0)).unwrap(),
-                delay: NoteTime::try_from(synth_core::Milliseconds::new(20.0)).unwrap(),
+                depth: PitchOffset::try_from(Semitones::new(0.25).unwrap()).unwrap(),
+                rate: ModulationRate::try_from(Hertz::new(5.0).unwrap()).unwrap(),
+                delay: NoteTime::try_from(synth_core_v2::Milliseconds::new(20.0).unwrap()).unwrap(),
                 shape: VibratoShape::Triangle,
             }),
             accent: Some(gain(1.25)),
@@ -13293,7 +13309,7 @@ mod copy_timeline_conformance {
             spacing_curve: OrnamentSpacing::Accelerate,
             dynamics: OrnamentDynamics::Decrescendo,
             placement: OrnamentPlacement::LeadIn,
-            pitch_offset: PitchOffset::try_from(Semitones::new(-2.0)).unwrap(),
+            pitch_offset: PitchOffset::try_from(Semitones::new(-2.0).unwrap()).unwrap(),
             grace_gate: unit(0.3),
         });
         candidate.note_graphs.push(graph);
@@ -15867,7 +15883,7 @@ mod complete_copy_conformance {
         });
 
         candidate.seed = None;
-        candidate.default_glide = GlideTime::try_from(Seconds::new(0.45)).unwrap();
+        candidate.default_glide = GlideTime::try_from(Seconds::new(0.45).unwrap()).unwrap();
         let mut registry = registry();
         let source_owner = open(&mut registry, 1, candidate, assets);
         let source = source_owner.snapshot();
@@ -17582,7 +17598,7 @@ mod native_configuration_conformance {
 
 mod mod_matrix_conformance {
     use super::*;
-    use synth_core::params::{MacroSource, ModMatrixGridSize};
+    use synth_project_v2::choices::{MacroSource, ModMatrixGridSize};
     use synth_project_v2::{
         authoring::{
             copy::{
@@ -18779,7 +18795,7 @@ mod script_parameter_values_conformance {
 
 mod script_binding_constant_conformance {
     use synth_project_v2::{script_bindings::*, values::ParameterKey};
-    use synth_script::compile::{CompileOptions, compile};
+    use synth_script_v2::compile::{CompileOptions, compile};
 
     fn constant(module: &str, instance: u32, member: &str, value: f32) -> ScriptBinding {
         ScriptBinding {
@@ -19291,7 +19307,7 @@ mod saved_script_graph {
             ScriptParameterAddress, ScriptParameterRepresentation,
         },
     };
-    use synth_script::{compile::SourceInput, span::Span, symbols::Context};
+    use synth_script_v2::{compile::SourceInput, span::Span, symbols::Context};
 
     #[derive(Debug, thiserror::Error)]
     enum Fault {
@@ -19318,7 +19334,7 @@ mod saved_script_graph {
         #[error("node {owner:?}: {diagnostics:?}")]
         Script {
             owner: LogicalNodeIdentity,
-            diagnostics: Vec<synth_script::diag::Diagnostic>,
+            diagnostics: Vec<synth_script_v2::diag::Diagnostic>,
         },
         #[error("graph {graph}: {error}")]
         Associations {
@@ -19345,7 +19361,7 @@ mod saved_script_graph {
     #[derive(Debug)]
     struct SourceWarning {
         owner: LogicalNodeIdentity,
-        diagnostic: synth_script::diag::Diagnostic,
+        diagnostic: synth_script_v2::diag::Diagnostic,
     }
     #[derive(Debug)]
     struct Warnings {
@@ -19360,15 +19376,24 @@ mod saved_script_graph {
         warnings: Warnings,
     }
     #[derive(Debug, PartialEq)]
-    struct Interface {
+    struct Interface<'a> {
         identity: Option<CanonicalScriptIdentity>,
         domain: CoreDomain,
         rate: synth_engine_v2::quantities::SampleRate,
         outputs: Vec<PortSpec>,
         // Extra bits make signed-zero comparison exact; these are representation internals.
-        parameters: Vec<(ParameterId, InstalledParameterDescription, u32, Option<u32>)>,
+        parameters: Vec<(
+            ParameterId,
+            InstalledParameterDescription<'a>,
+            u32,
+            Option<u32>,
+        )>,
     }
-    fn interface(graph: &GraphIr, node: CoreNode, layout: ChannelLayout) -> Option<Interface> {
+    fn interface<'a>(
+        graph: &'a GraphIr,
+        node: CoreNode,
+        layout: ChannelLayout,
+    ) -> Option<Interface<'a>> {
         let installed = graph.node(node)?;
         let program = graph
             .scripts()
@@ -19509,9 +19534,11 @@ mod saved_script_graph {
                 "retrigger-enabled LFO execution is unqualified",
             ));
         }
-        use synth_core::params::LfoWaveform as Saved;
         use synth_engine_v2::ir::{LfoPolarity, LfoWaveform as Core};
-        use synth_engine_v2::quantities::{Frequency, NormalizedLevel, PhaseOffset};
+        use synth_engine_v2::quantities::{
+            Hertz as EngineHertz, NormalizedValue as EngineNormalized, PhaseOffset,
+        };
+        use synth_project_v2::choices::LfoWaveform as Saved;
         let waveform = match lfo.waveform {
             Saved::Sine => Core::Sine,
             Saved::Triangle => Core::Triangle,
@@ -19526,12 +19553,13 @@ mod saved_script_graph {
                 ));
             }
         };
+        let unit = |error| node_fault(document, node.id, None, error);
         let quantity = |error| node_fault(document, node.id, None, error);
         Ok(Some(IrNodeKind::Lfo {
             restart_on_assignment: false,
             waveform,
-            rate: Frequency::new(lfo.rate.as_hertz().as_f32()).map_err(quantity)?,
-            depth: NormalizedLevel::new(lfo.depth.as_normalized().as_f32()).map_err(quantity)?,
+            rate: EngineHertz::new(lfo.rate.as_hertz().as_f32()).map_err(unit)?,
+            depth: EngineNormalized::new(lfo.depth.as_normalized().as_f32()).map_err(unit)?,
             phase_offset: PhaseOffset::new(lfo.phase.as_f32()).map_err(quantity)?,
             polarity: LfoPolarity::Bipolar,
         }))
@@ -21255,15 +21283,12 @@ mod saved_script_graph {
     fn lfo_definition() -> synth_project_v2::native::LfoDefinition {
         use synth_project_v2::native::{AuthoredBeatDivision, PhaseCycle};
         synth_project_v2::native::LfoDefinition {
-            waveform: synth_core::params::LfoWaveform::Square,
-            rate: ModulationRate::try_from(Hertz::new(375.0)).unwrap(),
+            waveform: synth_project_v2::choices::LfoWaveform::Square,
+            rate: ModulationRate::try_from(Hertz::new(375.0).unwrap()).unwrap(),
             depth: UnitValue::try_from(0.25).unwrap(),
             phase: PhaseCycle::try_from(0.125).unwrap(),
             tempo_sync: false,
-            sync_division: AuthoredBeatDivision::try_from(synth_core::types::BeatDivision::new(
-                0.25,
-            ))
-            .unwrap(),
+            sync_division: AuthoredBeatDivision::try_from(0.25).unwrap(),
             retrigger: false,
         }
     }
@@ -21331,7 +21356,7 @@ mod saved_script_graph {
     }
     #[test]
     fn saved_native_lfo_shapes_phase_depth_and_rate_survive_reload_address_order_and_callbacks() {
-        use synth_core::params::LfoWaveform as Shape;
+        use synth_project_v2::choices::LfoWaveform as Shape;
         for shape in [Shape::Sine, Shape::Triangle, Shape::Sawtooth, Shape::Square] {
             let mut lfo = lfo_definition();
             lfo.waveform = shape;
@@ -21546,8 +21571,8 @@ mod saved_script_graph {
     #[test]
     fn saved_native_zero_rate_freezes_the_authored_phase_without_v1_minimum_substitution() {
         let mut lfo = lfo_definition();
-        lfo.waveform = synth_core::params::LfoWaveform::Sawtooth;
-        lfo.rate = ModulationRate::try_from(Hertz::new(0.0)).unwrap();
+        lfo.waveform = synth_project_v2::choices::LfoWaveform::Sawtooth;
+        lfo.rate = ModulationRate::try_from(Hertz::new(0.0).unwrap()).unwrap();
         let (f, (native, sink)) = lfo_fixture(
             lfo,
             "src s = wave.out\nout = s",
@@ -21577,7 +21602,7 @@ mod saved_script_graph {
     }
     #[test]
     fn saved_native_lfo_unqualified_modes_refuse_with_native_owner_even_when_unused() {
-        use synth_core::params::LfoWaveform as Shape;
+        use synth_project_v2::choices::LfoWaveform as Shape;
         for mode in 0..4 {
             let mut lfo = lfo_definition();
             let reason = match mode {
@@ -21758,7 +21783,7 @@ mod mod_grid_root_conformance {
                 midi,
                 ModGridConfig::MidiCc {
                     version: ModMidiCcVersion,
-                    cc: synth_core::MidiCcNumber::new(127).unwrap(),
+                    cc: synth_core_v2::MidiCcNumber::new(127).unwrap(),
                     channel: ModMidiChannelSelection::ChannelRequest(ModMidiChannelRequest::new(
                         255,
                     )),
@@ -22745,7 +22770,7 @@ mod mod_grid_root_conformance {
                 start: SongTick::new(0),
                 length_override: None,
                 loop_mode: LoopMode::Clip,
-                transpose: Transpose::try_from(Semitones::new(0.0)).unwrap(),
+                transpose: Transpose::try_from(Semitones::new(0.0).unwrap()).unwrap(),
                 gain: gain(1.0),
                 node_bindings: vec![NodeBinding {
                     slot,

@@ -3548,6 +3548,7 @@ dependencies = [
  "strum",
  "synth_config",
  "synth_core",
+ "synth_core_v2",
  "synth_dsp",
  "synth_engine",
  "synth_engine_v2",
@@ -3558,6 +3559,7 @@ dependencies = [
  "synth_sampler",
  "synth_script",
  "synth_sequencer",
+ "synth_v1_import",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4709,6 +4711,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "synth_core_v2"
+version = "0.1.0"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "synth_dsp"
 version = "0.1.0"
 dependencies = [
@@ -4741,8 +4750,8 @@ dependencies = [
  "allocation-counter",
  "ringbuf",
  "sha2",
- "synth_core",
- "synth_script",
+ "synth_core_v2",
+ "synth_script_v2",
  "thiserror 2.0.21",
 ]
 
@@ -4813,10 +4822,9 @@ dependencies = [
  "serde_path_to_error",
  "sha2",
  "synth_core",
- "synth_engine",
+ "synth_core_v2",
  "synth_engine_v2",
- "synth_modules",
- "synth_script",
+ "synth_script_v2",
  "synth_sequencer",
  "thiserror 2.0.21",
  "zip",
@@ -4844,6 +4852,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "synth_script_v2"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "synth_core_v2",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "synth_sequencer"
 version = "0.1.0"
 dependencies = [
@@ -4856,6 +4873,33 @@ dependencies = [
  "synth_core",
  "synth_script",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "synth_v1_import"
+version = "0.1.0"
+dependencies = [
+ "allocation-counter",
+ "getrandom 0.4.3",
+ "hound",
+ "libm",
+ "ringbuf",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "sha2",
+ "synth_core",
+ "synth_core_v2",
+ "synth_engine",
+ "synth_engine_v2",
+ "synth_modules",
+ "synth_project_v2",
+ "synth_script",
+ "synth_script_v2",
+ "synth_sequencer",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]

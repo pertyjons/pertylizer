@@ -20,7 +20,7 @@ use synth_mcp::server::{
 use synth_project_v2::{
     authoring::{
         application::ApplicationService,
-        copy::{CopyChoiceCount, CopyEntityCount, legacy_modules::LegacyModuleAddress},
+        copy::{CopyChoiceCount, CopyEntityCount},
         operations::*,
     },
     automation::SongTick,
@@ -36,6 +36,7 @@ use synth_sequencer::{
     PatternId as LegacyPatternId, PlacementLoopMode, SequencerTrack, Song, Tick,
     TrackId as LegacyTrackId,
 };
+use synth_v1_import::authoring::copy::legacy_modules::LegacyModuleAddress;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Refusal {
@@ -107,7 +108,7 @@ fn world() -> World {
                     draft: NodeDraft {
                         description: String::new(),
                         factory: NativeNodeFactory::Amplifier(AmplifierDefinition {
-                            level: LinearGain::try_from(Gain::UNITY).unwrap(),
+                            level: LinearGain::try_from(synth_core_v2::Gain::UNITY).unwrap(),
                             pan: Pan::CENTER,
                             cv_bipolar: false,
                         }),
@@ -128,7 +129,7 @@ fn world() -> World {
         )
         .unwrap();
         let (mut host, _) = super::Host::new(ModuleType::Amplifier);
-        let real = synth_project_v2::authoring::native_parameters::convert_native_parameters(
+        let real = synth_v1_import::authoring::native_parameters::convert_native_parameters(
             node,
             ModuleType::Amplifier,
             &host.snapshot(ModuleType::Amplifier),
@@ -274,8 +275,11 @@ fn parameter(
     let value = match name {
         "level" if value.is_finite() && (0.0..=2.0).contains(&value) => {
             ParameterBaseValue::AmplifierLevel(
-                LinearGain::try_from(Gain::new(raw))
-                    .map_err(|_| error(Refusal::InvalidValue, "parameter.level"))?,
+                LinearGain::try_from(
+                    synth_core_v2::Gain::new(raw)
+                        .map_err(|_| error(Refusal::InvalidValue, "parameter.level"))?,
+                )
+                .map_err(|_| error(Refusal::InvalidValue, "parameter.level"))?,
             )
         }
         "pan" if value.is_finite() && (-1.0..=1.0).contains(&value) => {
@@ -316,10 +320,16 @@ fn placement(
     Ok(ProjectOperation::PlaceClip(PlaceClip {
         source: ClipSource::Pattern {
             pattern,
-            transpose: Transpose::try_from(source.transpose)
-                .map_err(|_| error(Refusal::InvalidValue, "placement.transpose"))?,
-            gain: LinearGain::try_from(source.gain)
-                .map_err(|_| error(Refusal::InvalidValue, "placement.gain"))?,
+            transpose: Transpose::try_from(
+                synth_core_v2::Semitones::new(source.transpose.as_f32())
+                    .map_err(|_| error(Refusal::InvalidValue, "placement.transpose"))?,
+            )
+            .map_err(|_| error(Refusal::InvalidValue, "placement.transpose"))?,
+            gain: LinearGain::try_from(
+                synth_core_v2::Gain::new(source.gain.as_f32())
+                    .map_err(|_| error(Refusal::InvalidValue, "placement.gain"))?,
+            )
+            .map_err(|_| error(Refusal::InvalidValue, "placement.gain"))?,
         },
         track: TrackTarget::CreatedBy(track),
         start: SongTick::new(source.start.0),
@@ -642,7 +652,7 @@ fn direct(addresses: &Addresses) -> AtomicEdit {
                 graph,
                 node,
                 value: ParameterBaseValue::AmplifierLevel(
-                    LinearGain::try_from(Gain::new(level)).unwrap(),
+                    LinearGain::try_from(synth_core_v2::Gain::new(level).unwrap()).unwrap(),
                 ),
             },
             ProjectOperation::SetParameterBase {
@@ -655,8 +665,8 @@ fn direct(addresses: &Addresses) -> AtomicEdit {
     operations.push(ProjectOperation::PlaceClip(PlaceClip {
         source: ClipSource::Pattern {
             pattern: addresses.patterns[&LegacyPatternId::new(0)],
-            transpose: Transpose::try_from(Semitones::new(3.5)).unwrap(),
-            gain: LinearGain::try_from(Gain::new(0.625)).unwrap(),
+            transpose: Transpose::try_from(synth_core_v2::Semitones::new(3.5).unwrap()).unwrap(),
+            gain: LinearGain::try_from(synth_core_v2::Gain::new(0.625).unwrap()).unwrap(),
         },
         track: TrackTarget::CreatedBy(OperationPosition::new(0)),
         start: SongTick::new(480),
@@ -747,7 +757,7 @@ fn real_mcp_dtos_and_project_file_normalize_to_the_same_direct_service_transacti
         let NodeDefinition::Amplifier(config) = &node.definition else {
             panic!()
         };
-        assert_eq!(config.level.as_gain(), Gain::new(level));
+        assert_eq!(config.level.as_gain().as_f32(), level);
         assert_eq!(config.pan.as_f32(), pan);
     }
     // Replaying the same normalized requests with the captured precondition is
@@ -822,7 +832,7 @@ fn unsupported_or_invalid_source_fields_never_disappear_in_adapter_normalization
     .unwrap_err();
     assert_eq!(a, b);
     assert_eq!(a, error(Refusal::InvalidValue, "parameter.level"));
-    assert!(LinearGain::try_from(Gain::new(-0.5)).is_err());
+    assert!(LinearGain::try_from(synth_core_v2::Gain::new(-0.5).unwrap()).is_err());
     assert_eq!(
         world.service.read().snapshot().revision(),
         before.revision()

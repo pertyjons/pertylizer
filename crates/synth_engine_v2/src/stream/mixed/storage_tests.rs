@@ -2,19 +2,19 @@ use super::*;
 use crate::{
     compile::storage::{PreparationStage, PreparationStorageError, faults},
     host::mixed_targets::{storage_controller_plan, storage_controller_routes},
-    quantities::{KeyIdentity, NoteVelocity, PreparedBytes},
+    quantities::{MidiNote, PreparedBytes, Velocity},
     schedule::{AdmittedCompiledStream, CompiledPayload, PlanEvent},
 };
 fn binding(plan: CompiledPlan, controllers: bool) -> MixedTargetAdmission {
     let note = plan.resolve_note(crate::ir::NodeId::new(2)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let events = [
         PlanEvent::new(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot: note,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -26,7 +26,7 @@ fn binding(plan: CompiledPlan, controllers: bool) -> MixedTargetAdmission {
     let routes = if controllers {
         storage_controller_routes(&plan)
             .into_iter()
-            .map(|route| route.seeded(crate::quantities::NormalizedLevel::FULL))
+            .map(|route| route.seeded(crate::quantities::NormalizedValue::FULL))
             .collect()
     } else {
         Vec::new()
@@ -147,14 +147,14 @@ fn both_original_input_families_charge_actual_backing_and_two_complete_plan_view
         let binding = if exact {
             let mut issuer = ExactNoteIssuer::new().unwrap();
             let reference = issuer.issue().unwrap();
-            let key = KeyIdentity::new(60).unwrap();
+            let key = MidiNote::new(60).unwrap();
             let events = [
                 ExactPlanEvent::new(
                     PlanPosition::ZERO,
                     ExactCompiledPayload::NoteOn {
                         slot: note,
                         key,
-                        velocity: NoteVelocity::FULL,
+                        velocity: Velocity::FULL,
                         note: reference,
                     },
                 ),

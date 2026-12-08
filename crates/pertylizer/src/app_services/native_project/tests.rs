@@ -74,7 +74,7 @@ fn edit_pitch(service: &mut NativeProjectFiles, id: &NativeDocumentId) -> Expect
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: pattern.id,
                 note: pattern.note_order[0],
-                pitch: synth_core::MidiNote::from(61),
+                pitch: synth_core_v2::MidiNote::new(61).unwrap(),
             }),
         )
         .unwrap();

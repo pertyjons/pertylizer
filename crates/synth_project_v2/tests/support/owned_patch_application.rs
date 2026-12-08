@@ -149,7 +149,7 @@ fn service() -> ApplicationService<NativeProgram> {
     data.patterns[0].notes[0].duration = Some(TickSpan::new(960));
     service_from_candidate(data, assets)
 }
-pub(super) fn service_from_candidate(
+pub(crate) fn service_from_candidate(
     data: synth_project_v2::document::ProjectCandidate,
     assets: synth_project_v2::assets::CanonicalAssets,
 ) -> ApplicationService<NativeProgram> {
@@ -278,7 +278,8 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
     edit(
         &mut service,
         ParameterBaseValue::AmplifierLevel(
-            synth_project_v2::values::LinearGain::try_from(synth_core::Gain::new(0.5)).unwrap(),
+            synth_project_v2::values::LinearGain::try_from(synth_core_v2::Gain::new(0.5).unwrap())
+                .unwrap(),
         ),
     );
     let committed = service.read().snapshot().clone();
@@ -543,10 +544,10 @@ fn replacement_song(before: &ProjectSnapshot) -> Vec<ProjectOperation> {
             source: ClipSource::LocalPattern {
                 pattern: OperationPosition::new(1),
                 transpose: synth_project_v2::values::Transpose::try_from(
-                    synth_core::Semitones::ZERO,
+                    synth_core_v2::Semitones::ZERO,
                 )
                 .unwrap(),
-                gain: synth_project_v2::values::LinearGain::try_from(synth_core::Gain::UNITY)
+                gain: synth_project_v2::values::LinearGain::try_from(synth_core_v2::Gain::UNITY)
                     .unwrap(),
             },
             track: TrackTarget::CreatedBy(OperationPosition::new(2)),

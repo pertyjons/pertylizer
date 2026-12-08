@@ -1,7 +1,8 @@
 //! Validated authored dynamics settings. Coefficients are prepared off the audio thread.
 
-use crate::quantities::{CutoffFrequency, NormalizedLevel, QuantityError};
-use synth_core::{Decibels, Milliseconds, Ratio};
+use crate::quantities::{
+    CutoffFrequency, Decibels, Milliseconds, NormalizedValue, QuantityError, Ratio,
+};
 
 /// The detector's input. An external detector with no cable falls back to the main input,
 /// matching V1; a patched silent cable remains silence.
@@ -24,7 +25,7 @@ pub struct CompressorSettings {
     pub(crate) attack: Milliseconds,
     pub(crate) release: Milliseconds,
     pub(crate) makeup: Decibels,
-    pub(crate) mix: NormalizedLevel,
+    pub(crate) mix: NormalizedValue,
     pub(crate) detector: CompressorDetector,
 }
 
@@ -36,7 +37,7 @@ impl CompressorSettings {
         attack: Milliseconds,
         release: Milliseconds,
         makeup: Decibels,
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
         detector: CompressorDetector,
     ) -> Result<Self, QuantityError> {
         for (quantity, value, minimum, maximum) in [
@@ -75,12 +76,12 @@ impl CompressorSettings {
 impl Default for CompressorSettings {
     fn default() -> Self {
         Self {
-            threshold: Decibels::new(-20.0),
-            ratio: Ratio::MEDIUM,
-            attack: Milliseconds::new(10.0),
-            release: Milliseconds::new(100.0),
-            makeup: Decibels::new(0.0),
-            mix: NormalizedLevel::FULL,
+            threshold: Decibels::new(-20.0).unwrap_or(Decibels::ZERO),
+            ratio: Ratio::new(4.0).unwrap_or(Ratio::UNITY),
+            attack: Milliseconds::new(10.0).unwrap_or(Milliseconds::ZERO),
+            release: Milliseconds::new(100.0).unwrap_or(Milliseconds::ZERO),
+            makeup: Decibels::ZERO,
+            mix: NormalizedValue::FULL,
             detector: CompressorDetector::Internal,
         }
     }

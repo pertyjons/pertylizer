@@ -554,7 +554,7 @@ pub(super) fn note_pitch(
     base: &ProjectDocument,
     pattern: PatternId,
     note: NoteId,
-    pitch: synth_core::MidiNote,
+    pitch: synth_core_v2::MidiNote,
     touched: &mut BTreeSet<EditedEntity>,
 ) -> Result<(), EditError> {
     let original = base

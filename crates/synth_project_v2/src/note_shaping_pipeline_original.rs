@@ -19,7 +19,7 @@ impl ProjectDocument {
                 .checked_sub(ENVIRONMENT_WORK.get())
                 .ok_or_else(work_error)?,
         );
-        synth_script::validate_portable_note_environment()?;
+        synth_script_v2::validate_portable_note_environment()?;
         let input = self
             .prepare_scripted_note_transforms_with_request(NoteTransformRequest {
                 limits: input_limits,

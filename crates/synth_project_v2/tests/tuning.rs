@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use synth_core::{Cents, Hertz, MidiNote};
+use synth_core_v2::{Cents, Hertz, MidiNote};
 use synth_project_v2::{
     identity::{AllocationState, KeyboardMappingId, TuningId},
     identity_table::{EntityIdentity, EntityOwner, IdentityTable, IdentityTableError},
@@ -11,7 +11,7 @@ use synth_project_v2::{
 
 fn cents(value: f32) -> ScaleInterval {
     ScaleInterval::Cents {
-        value: ScaleCents::try_from(Cents::new(value)).unwrap(),
+        value: ScaleCents::try_from(Cents::new(value).unwrap()).unwrap(),
     }
 }
 
@@ -90,7 +90,10 @@ fn authored_ratios_mapping_and_source_round_trip_without_prepared_tables() {
         (72, 880.0),
         (68, 330.0),
     ] {
-        assert_hz(restored.frequency_at(MidiNote::new(key)).unwrap(), hz);
+        assert_hz(
+            restored.frequency_at(MidiNote::new(key).unwrap()).unwrap(),
+            hz,
+        );
     }
 }
 
@@ -107,16 +110,19 @@ fn cents_and_non_octave_periods_have_explicit_authored_semantics() {
         mapping(),
     );
     assert_hz(
-        edo19.frequency_at(MidiNote::new(70)).unwrap(),
+        edo19.frequency_at(MidiNote::new(70).unwrap()).unwrap(),
         440.0 * 2.0_f32.powf(1.0 / 19.0),
     );
     let tritave = tuning(
         ScaleDefinition::new(ratio(3, 1), vec![ratio(1, 1)]).unwrap(),
         mapping(),
     );
-    assert_hz(tritave.frequency_at(MidiNote::new(70)).unwrap(), 1320.0);
     assert_hz(
-        tritave.frequency_at(MidiNote::new(68)).unwrap(),
+        tritave.frequency_at(MidiNote::new(70).unwrap()).unwrap(),
+        1320.0,
+    );
+    assert_hz(
+        tritave.frequency_at(MidiNote::new(68).unwrap()).unwrap(),
         440.0 / 3.0,
     );
     let encoded = serde_json::to_string(&edo19).unwrap();
@@ -142,10 +148,13 @@ fn partial_or_oversized_mapping_is_never_completed_implicitly() {
 #[test]
 fn invalid_numeric_values_and_scale_order_are_rejected() {
     for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        assert!(ScaleCents::try_from(Cents::new(value)).is_err());
+        assert!(Cents::new(value).is_err());
     }
-    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -1.0] {
-        assert!(ReferenceFrequency::try_from(Hertz::new(value)).is_err());
+    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(Hertz::new(value).is_err());
+    }
+    for value in [0.0, -1.0] {
+        assert!(ReferenceFrequency::try_from(Hertz::new(value).unwrap()).is_err());
     }
     assert_eq!(
         ScaleDefinition::new(ratio(2, 1), vec![]),
@@ -283,7 +292,10 @@ fn nearby_degrees_at_a_distant_reference_do_not_lose_their_interval() {
         ScaleDefinition::new(cents(1.0e30), vec![cents(0.0), ratio(3, 2)]).unwrap(),
         KeyboardMapping::new(KeyboardMappingId::try_from(2).unwrap(), degrees),
     );
-    assert_hz(distant.frequency_at(MidiNote::new(70)).unwrap(), 660.0);
+    assert_hz(
+        distant.frequency_at(MidiNote::new(70).unwrap()).unwrap(),
+        660.0,
+    );
 }
 
 #[test]
@@ -448,7 +460,9 @@ fn nested_required_and_duplicate_fields_are_checked_before_publication() {
 
 #[test]
 fn every_shared_builtin_has_a_canonical_definition_and_all_128_pitches() {
-    use synth_core::tuning::TuningPreset;
+    use synth_engine_v2::quantities::MidiNote as EngineMidiNote;
+    use synth_engine_v2::tuning::TuningTable;
+    use synth_project_v2::tuning::TuningPreset;
     assert_eq!(TuningPreset::ALL.len(), 5, "review new builtin definitions");
     for preset in TuningPreset::ALL {
         let native = TuningDefinition::from_builtin(
@@ -461,13 +475,20 @@ fn every_shared_builtin_has_a_canonical_definition_and_all_128_pitches() {
         assert!(native.provenance().is_none());
         assert_eq!(native.reference_key(), MidiNote::A4);
         assert_eq!(native.frequency_at(MidiNote::A4).unwrap(), Hertz::A4);
-        let expected = preset.to_table();
+        let expected = match preset {
+            TuningPreset::EqualTemperament => TuningTable::equal_temperament(),
+            TuningPreset::JustIntonation => TuningTable::just_intonation(),
+            TuningPreset::Pythagorean => TuningTable::pythagorean(),
+            TuningPreset::ET19 => TuningTable::equal_temperament_19(),
+            TuningPreset::ET31 => TuningTable::equal_temperament_31(),
+        };
         let derived = native.derive_frequencies().unwrap();
-        for key in 0..=127_u8 {
-            let key = MidiNote::new(key);
+        for raw in 0..=127_u8 {
+            let key = MidiNote::new(raw).unwrap();
+            let engine_key = EngineMidiNote::new(raw).unwrap();
             assert_hz(
                 derived.frequency_at(key),
-                expected.note_to_freq(key).as_f32(),
+                expected.note_to_freq(engine_key).as_f32(),
             );
         }
         let encoded = serde_json::to_string(&native).unwrap();
@@ -489,7 +510,7 @@ fn every_shared_builtin_has_a_canonical_definition_and_all_128_pitches() {
             TuningPreset::JustIntonation | TuningPreset::Pythagorean
         ) {
             assert_eq!(
-                native.mapping().degree_at(MidiNote::new(60)),
+                native.mapping().degree_at(MidiNote::new(60).unwrap()),
                 ScaleDegree::new(60)
             );
             assert!(
@@ -505,8 +526,8 @@ fn every_shared_builtin_has_a_canonical_definition_and_all_128_pitches() {
 
 #[test]
 fn builtin_constructor_preserves_the_existing_fresh_root_default_and_rejects_overlapping_ids() {
-    use synth_core::tuning::TuningPreset;
-    let root = synth_project_v2::conversion::project::prepare_fresh_project_root(
+    use synth_project_v2::tuning::TuningPreset;
+    let root = synth_project_v2::authoring::save::prepare_fresh_project_root(
         synth_project_v2::identity::ProjectNamespace::from_bytes([233; 16]),
     )
     .unwrap();

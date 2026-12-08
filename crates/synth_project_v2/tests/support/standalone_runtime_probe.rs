@@ -13,8 +13,8 @@ use synth_project_v2::{
             InheritedGlideCopy,
         },
         revision::{OpenInstanceCount, OpenInstanceRegistry, ProjectSnapshot},
+        save::prepare_fresh_project_root,
     },
-    conversion::project::prepare_fresh_project_root,
     document::{InstrumentInstance, Track},
     format::{
         FormatReadLimits,
@@ -341,7 +341,7 @@ pub(super) fn run_package(package: Arc<ValidatedPackage>) -> ProbeOutcome {
     let original_bytes = package.encode(FormatReadLimits::DEFAULT).unwrap();
     let source_instrument = instrument(&package);
     let mut root = prepare_fresh_project_root(ProjectNamespace::from_bytes([201; 16])).unwrap();
-    root.candidate.master.volume = LinearGain::try_from(synth_core::Gain::UNITY).unwrap();
+    root.candidate.master.volume = LinearGain::try_from(synth_core_v2::Gain::UNITY).unwrap();
     root.candidate.seed = Some(synth_project_v2::values::ProjectSeed::new(42));
     let mut registry = OpenInstanceRegistry::new(OpenInstanceCount::new(1));
     let mut owner = registry
@@ -414,7 +414,7 @@ pub(super) fn run_package(package: Arc<ValidatedPackage>) -> ProbeOutcome {
     };
     assert_eq!(
         placement.gain,
-        LinearGain::try_from(synth_core::Gain::UNITY).unwrap()
+        LinearGain::try_from(synth_core_v2::Gain::UNITY).unwrap()
     );
     let data = snapshot.document().data();
     let harness_identities = [
@@ -599,7 +599,7 @@ fn source_identity_collision_does_not_own_a_destination_effect_refusal() {
         }
     };
     let definition: NodeDefinition = serde_json::from_value(serde_json::json!({"delay":{
-        "mode":synth_core::DelayMode::Stereo,"time_left":0.01,"time_right":0.02,"feedback":0.4,
+        "mode":synth_project_v2::choices::DelayMode::Stereo,"time_left":0.01,"time_right":0.02,"feedback":0.4,
         "mix":0.5,"high_cut_position":0.6,"tempo_sync":false,"sync_division":2.0
     }}))
     .unwrap();

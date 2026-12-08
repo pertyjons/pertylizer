@@ -18,8 +18,8 @@ use crate::{
     },
     profile::HostProfile,
     quantities::{
-        Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity,
-        NormalizedLevel, NoteVelocity, ParameterValue, PreparedBytes, SampleRate, Seconds,
+        Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+        ParameterValue, PreparedBytes, SampleRate, Seconds, Velocity,
     },
     render::AudioBlockMut,
     schedule::PlanEvent,
@@ -85,7 +85,7 @@ fn plan_with_keyed_global_stages(
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::new(0.5).unwrap(),
             },
             ExecutionScope::Voice,
@@ -95,9 +95,9 @@ fn plan_with_keyed_global_stages(
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.005).unwrap(),
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -265,8 +265,8 @@ fn repeated_structural_edits_keep_warm_delay_history_and_bounded_owning_custody(
         time_left: DelayTime::new(0.001).unwrap(),
         time_right: DelayTime::new(0.002).unwrap(),
         feedback: DelayFeedback::new(0.4).unwrap(),
-        mix: NormalizedLevel::new(0.4).unwrap(),
-        tone: NormalizedLevel::FULL,
+        mix: NormalizedValue::new(0.4).unwrap(),
+        tone: NormalizedValue::FULL,
     };
     let stages = [delay, IrNodeKind::HardClamp];
     let old = plan_with_global_stages(profile, 0.8, crate::ir::StealingPolicy::None, &stages[..1]);
@@ -352,8 +352,8 @@ fn structural_voice_extent_refusal_cannot_partially_transfer_global_state() {
         time_left: crate::quantities::DelayTime::new(0.001).unwrap(),
         time_right: crate::quantities::DelayTime::new(0.002).unwrap(),
         feedback: crate::quantities::DelayFeedback::new(0.4).unwrap(),
-        mix: NormalizedLevel::new(0.4).unwrap(),
-        tone: NormalizedLevel::FULL,
+        mix: NormalizedValue::new(0.4).unwrap(),
+        tone: NormalizedValue::FULL,
     };
     let old = plan_with_global_stages(profile, 0.8, crate::ir::StealingPolicy::None, &[delay]);
     let program = events(&old);
@@ -400,8 +400,8 @@ fn global_automation_and_its_stamped_witness_follow_a_shifted_stable_parameter_a
         time_left: crate::quantities::DelayTime::new(0.001).unwrap(),
         time_right: crate::quantities::DelayTime::new(0.002).unwrap(),
         feedback: crate::quantities::DelayFeedback::new(0.4).unwrap(),
-        mix: NormalizedLevel::new(0.4).unwrap(),
-        tone: NormalizedLevel::FULL,
+        mix: NormalizedValue::new(0.4).unwrap(),
+        tone: NormalizedValue::FULL,
     };
     let old = plan_with_keyed_global_stages(
         profile,
@@ -478,7 +478,7 @@ fn unsupported_shape_precedes_limits_and_shifted_strip_rows_obey_them() {
     ));
     let strip = IrNodeKind::Channel {
         fader: Amplitude::UNITY,
-        pan: crate::controller::BipolarLevel::new(0.0).unwrap(),
+        pan: crate::controller::BipolarValue::new(0.0).unwrap(),
         muted: false,
     };
     let scope = ExecutionScope::Channel(crate::ir::ChannelTag::new(1));
@@ -492,8 +492,8 @@ fn unsupported_shape_precedes_limits_and_shifted_strip_rows_obey_them() {
         time_left: crate::quantities::DelayTime::new(0.001).unwrap(),
         time_right: crate::quantities::DelayTime::new(0.002).unwrap(),
         feedback: crate::quantities::DelayFeedback::new(0.4).unwrap(),
-        mix: NormalizedLevel::new(0.4).unwrap(),
-        tone: NormalizedLevel::FULL,
+        mix: NormalizedValue::new(0.4).unwrap(),
+        tone: NormalizedValue::FULL,
     };
     let new = plan_with_keyed_global_stages(
         profile,
@@ -564,13 +564,13 @@ fn events(plan: &CompiledPlan) -> Vec<PlanEvent> {
             if on {
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(key).unwrap(),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(key).unwrap(),
+                    velocity: Velocity::FULL,
                 }
             } else {
                 CompiledPayload::NoteOff {
                     slot,
-                    key: KeyIdentity::new(key).unwrap(),
+                    key: MidiNote::new(key).unwrap(),
                 }
             },
         )
@@ -1083,14 +1083,14 @@ fn a_bend_and_an_in_progress_steal_continue_through_the_recompiled_plan() {
         };
         let old = plan_with_stealing(profile, 0.8, policy);
         let slot = old.resolve_note(NodeId::new(2)).unwrap();
-        let key = |key| KeyIdentity::new(key).unwrap();
+        let key = |key| MidiNote::new(key).unwrap();
         let program = [
             PlanEvent::new(
                 PlanPosition::ZERO,
                 CompiledPayload::NoteOn {
                     slot,
                     key: key(60),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -1098,7 +1098,7 @@ fn a_bend_and_an_in_progress_steal_continue_through_the_recompiled_plan() {
                 CompiledPayload::NoteOn {
                     slot,
                     key: key(62),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -1106,7 +1106,7 @@ fn a_bend_and_an_in_progress_steal_continue_through_the_recompiled_plan() {
                 CompiledPayload::NoteOn {
                     slot,
                     key: key(64),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             ),
             PlanEvent::new(
@@ -1209,8 +1209,8 @@ fn witness_limits_measure_stamped_steal_expansion_not_just_semantic_events() {
                 PlanPosition::new(u64::try_from(position).unwrap()),
                 CompiledPayload::NoteOn {
                     slot,
-                    key: KeyIdentity::new(key).unwrap(),
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::new(key).unwrap(),
+                    velocity: Velocity::FULL,
                 },
             )
         })

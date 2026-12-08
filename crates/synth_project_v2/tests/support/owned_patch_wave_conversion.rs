@@ -1,7 +1,7 @@
 //! Asset conversion from immutable canonical source bytes, with no file reopening.
 use super::{Context, NativeJobOptions, NativeJobResult, NativeJobs};
 use std::io::Cursor;
-use synth_core::audio::DeviceSampleRate;
+use synth_core_v2::DeviceSampleRate;
 use synth_project_v2::{
     assets::{
         AssetEncoding, AssetId, CanonicalAsset, CanonicalAssetLease, PcmShape, SourceChannelCount,
@@ -69,8 +69,10 @@ fn header(bytes: &[u8]) -> Result<(PcmShape, WaveEncoding), JobError> {
     }
     Ok((
         PcmShape::new(
-            SourceSampleRate::try_from(DeviceSampleRate::from(spec.sample_rate))
-                .map_err(conversion_error)?,
+            SourceSampleRate::try_from(
+                DeviceSampleRate::new(spec.sample_rate).map_err(conversion_error)?,
+            )
+            .map_err(conversion_error)?,
             SourceChannelCount::try_from(channels).map_err(conversion_error)?,
             SourceFrameCount::try_from(u64::from(reader.len() / channels))
                 .map_err(conversion_error)?,

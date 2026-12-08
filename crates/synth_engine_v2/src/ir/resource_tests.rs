@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     compile::{RenderConfig, compile, resource_original as counters},
     profile::HostProfile,
-    quantities::{ChannelLayout, KeyIdentity, NormalizedLevel},
+    quantities::{ChannelLayout, MidiNote, NormalizedValue},
     render_allocation::measure_allocations,
     sample::{PlaybackRegion, SampleFrame, SampleRef, SampleZone},
 };
@@ -46,14 +46,16 @@ fn sampler() -> IrNodeKind {
         fine_tune: crate::quantities::Cents::ZERO,
         map: SampleMapRef::new(0),
         level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedLevel::FULL,
-        start_offset: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::FULL,
+        start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::Sustain,
         direction: PlayDirection::Forward,
     }
 }
 fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> GraphIrBuilder {
-    let tuning = |hz| PreparedTuning::from_frequencies([synth_core::Hertz::new(hz); 128]).unwrap();
+    let tuning = |hz| {
+        PreparedTuning::from_frequencies([crate::quantities::Hertz::new(hz).unwrap(); 128]).unwrap()
+    };
     let sample = |value| {
         PreparedSample::prepare(
             vec![value; 32],
@@ -65,7 +67,7 @@ fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> Gra
     let zone = |sample| {
         SampleZone::new(
             SampleRef::new(sample),
-            KeyIdentity::new(60).unwrap(),
+            MidiNote::new(60).unwrap(),
             PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(32)).unwrap(),
         )
     };
@@ -96,15 +98,15 @@ fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> Gra
     let envelope = || IrNodeKind::Envelope {
         attack: Seconds::new(0.0).unwrap(),
         decay: Seconds::new(0.0).unwrap(),
-        sustain: NormalizedLevel::FULL,
+        sustain: NormalizedValue::FULL,
         release: Seconds::new(0.0).unwrap(),
-        velocity_sensitivity: NormalizedLevel::FULL,
+        velocity_sensitivity: NormalizedValue::FULL,
     };
     let mut nodes = vec![
         (
             1,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).unwrap(),
+                frequency: Hertz::new(220.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Voice,
@@ -112,7 +114,7 @@ fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> Gra
         (
             2,
             IrNodeKind::Sine {
-                frequency: Frequency::new(330.0).unwrap(),
+                frequency: Hertz::new(330.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Voice,
@@ -128,7 +130,7 @@ fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> Gra
         (
             5,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Global,
@@ -149,7 +151,7 @@ fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> Gra
             51,
             IrNodeKind::PostFaderSend {
                 fader: Amplitude::UNITY,
-                pan: crate::controller::BipolarLevel::new(0.0).unwrap(),
+                pan: crate::controller::BipolarValue::new(0.0).unwrap(),
                 muted: false,
                 level: Amplitude::UNITY,
             },
@@ -473,7 +475,7 @@ fn forbidden_sampler_trigger_retains_semantic_error_and_matching_initial_advisor
     .unwrap();
     let zone = SampleZone::new(
         SampleRef::new(0),
-        KeyIdentity::new(60).unwrap(),
+        MidiNote::new(60).unwrap(),
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(32)).unwrap(),
     );
     let ir = GraphIr::builder()

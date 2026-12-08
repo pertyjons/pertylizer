@@ -8,7 +8,7 @@
 
 use std::error::Error;
 
-use synth_core::audio::DeviceSampleRate;
+use synth_engine_v2::quantities::DeviceSampleRate;
 use synth_engine_v2::time::{
     FrameCount, QUANTUM_FRAMES, SampleTime, StreamEpoch, TimeError, TimeSource, issue_epoch,
 };
@@ -932,7 +932,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             for noise_ns in noise_bounds {
                 for (partition_name, blocks) in partitions {
                     let result = run_matrix_case(
-                        DeviceSampleRate::new(rate_hz),
+                        DeviceSampleRate::new(rate_hz)?,
                         ClockDriftPpm::new(drift_ppm),
                         TimestampNoiseBound::new(noise_ns),
                         blocks,

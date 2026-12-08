@@ -30,8 +30,8 @@ fn check_plan(plan: &CompiledPlan, foreign: &CompiledPlan, selection: bool) {
             }
         );
     }
-    let key = crate::quantities::KeyIdentity::new(if selection { 62 } else { 60 }).unwrap();
-    let velocity = crate::quantities::NoteVelocity::FULL;
+    let key = crate::quantities::MidiNote::new(if selection { 62 } else { 60 }).unwrap();
+    let velocity = crate::quantities::Velocity::FULL;
     let non_sampler = plan
         .prepared_nodes()
         .iter()

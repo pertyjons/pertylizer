@@ -31,6 +31,7 @@ const MEASUREMENT_CONSUMER: &str = "pertylizer";
 
 /// Project's physical-clock oracle is test-only; its normal model stays independent.
 const PROJECT_CONFORMANCE_CONSUMER: &str = "synth_project_v2";
+const V1_IMPORT_CONSUMER: &str = "synth_v1_import";
 const PROJECT_CONFORMANCE_DECLARATION: &str =
     r#"synth_engine_v2 = { path = "../synth_engine_v2", default-features = false }"#;
 const PROJECT_CONFORMANCE_SOURCE: &str = "tests/document.rs";
@@ -306,8 +307,7 @@ fn dependents_with_flags(edges: &str, flags: &[&str]) -> Vec<String> {
         .lines()
         .skip(1)
         .map(str::trim)
-        // The kind headers `cargo tree` prints between groups.
-        .filter(|line| !line.is_empty() && !line.starts_with('['))
+        .filter(|line| !line.is_empty())
         .map(|line| {
             line.trim_start_matches(['└', '├', '─', '│', ' '])
                 .split_whitespace()
@@ -315,7 +315,8 @@ fn dependents_with_flags(edges: &str, flags: &[&str]) -> Vec<String> {
                 .unwrap_or("")
                 .to_owned()
         })
-        .filter(|name| !name.is_empty())
+        // The kind headers `cargo tree` prints between groups (at any depth).
+        .filter(|name| !name.is_empty() && !name.starts_with('['))
         // The same approved package can occur through several dev-only paths.
         // Count consumers, not traversal paths, without widening the allowlist.
         .collect::<std::collections::BTreeSet<_>>()
@@ -370,9 +371,10 @@ fn only_named_nonshipping_consumers_reach_it_by_default() {
         all,
         vec![
             MEASUREMENT_CONSUMER.to_owned(),
-            PROJECT_CONFORMANCE_CONSUMER.to_owned()
+            PROJECT_CONFORMANCE_CONSUMER.to_owned(),
+            V1_IMPORT_CONSUMER.to_owned(),
         ],
-        "only the named measurement and project conformance dev-dependencies are permitted"
+        "only the named measurement, project conformance, and V1 import dev-dependencies are permitted"
     );
 }
 
@@ -444,12 +446,9 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch.rs".to_owned(),
             "tests/support/owned_patch_application.rs".to_owned(),
             "tests/support/owned_patch_cases.rs".to_owned(),
-            "tests/support/owned_patch_comparison.rs".to_owned(),
             "tests/support/owned_patch_core_original.rs".to_owned(),
             "tests/support/owned_patch_core_storage.rs".to_owned(),
             "tests/support/owned_patch_core_storage_tests.rs".to_owned(),
-            "tests/support/owned_patch_distortion_cases.rs".to_owned(),
-            "tests/support/owned_patch_effect_cases.rs".to_owned(),
             "tests/support/owned_patch_effects.rs".to_owned(),
             "tests/support/owned_patch_effects_original.rs".to_owned(),
             "tests/support/owned_patch_graph_aux_original.rs".to_owned(),
@@ -457,12 +456,8 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch_ir_storage.rs".to_owned(),
             "tests/support/owned_patch_ir_storage_tests.rs".to_owned(),
             "tests/support/owned_patch_jobs.rs".to_owned(),
-            "tests/support/owned_patch_mixed.rs".to_owned(),
             "tests/support/owned_patch_modulation.rs".to_owned(),
-            "tests/support/owned_patch_modulation_cases.rs".to_owned(),
-            "tests/support/owned_patch_native_dsp.rs".to_owned(),
             "tests/support/owned_patch_native_kinds.rs".to_owned(),
-            "tests/support/owned_patch_note_corpus.rs".to_owned(),
             "tests/support/owned_patch_pcm.rs".to_owned(),
             "tests/support/owned_patch_pcm_tests.rs".to_owned(),
             "tests/support/owned_patch_program_storage.rs".to_owned(),
@@ -476,50 +471,49 @@ fn only_project_conformance_tests_may_name_the_project_oracle() {
             "tests/support/owned_patch_runtime_running_tests.rs".to_owned(),
             "tests/support/owned_patch_runtime_tests.rs".to_owned(),
             "tests/support/owned_patch_sampler_original.rs".to_owned(),
-            "tests/support/owned_patch_saved_passes.rs".to_owned(),
-            "tests/support/owned_patch_saved_resources.rs".to_owned(),
             "tests/support/owned_patch_source_storage.rs".to_owned(),
             "tests/support/owned_patch_source_storage_tests.rs".to_owned(),
             "tests/support/owned_patch_sources.rs".to_owned(),
-            "tests/support/owned_patch_subtractive.rs".to_owned(),
-            "tests/support/owned_patch_voice_cases.rs".to_owned(),
             "tests/support/sampler_bank_original.rs".to_owned(),
             "tests/support/sampler_bank_rate_tests.rs".to_owned(),
             "tests/support/sampler_core_bridge.rs".to_owned(),
             "tests/support/standalone_template_runtime_probe.rs".to_owned(),
+            "tests/tuning.rs".to_owned(),
         ],
         "only the named integration conformance tests may name Sound Core; normal model sources may not"
     );
-    for (include, caller) in [
+    for (include, callers) in [
         (
             "owned_patch_comparison.rs",
-            "crates/synth_project_v2/tests/support/owned_patch_cases.rs",
+            &["crates/synth_v1_import/tests/support/v1_cases.rs"][..],
         ),
         (
             "owned_patch_subtractive.rs",
-            "crates/synth_project_v2/tests/support/owned_patch_cases.rs",
+            &["crates/synth_v1_import/tests/support/v1_cases.rs"][..],
         ),
         (
             "derived_pcm_render.rs",
-            "crates/synth_project_v2/tests/derived_pcm.rs",
+            &["crates/synth_project_v2/tests/derived_pcm.rs"][..],
         ),
         (
             "sampler_bank_rate_tests.rs",
-            "crates/synth_project_v2/tests/support/sampler_core_bridge.rs",
+            &["crates/synth_project_v2/tests/support/sampler_core_bridge.rs"][..],
         ),
         (
             "standalone_template_runtime_probe.rs",
-            "crates/synth_project_v2/tests/sampler_runtime_bridge.rs",
+            &[
+                "crates/synth_project_v2/tests/sampler_runtime_bridge.rs",
+                "crates/synth_v1_import/tests/v1_owned_patch_bridge.rs",
+            ][..],
         ),
         (
             "native_sampler_map_runtime_probe.rs",
-            "crates/synth_project_v2/tests/sampler_runtime_bridge.rs",
+            &["crates/synth_project_v2/tests/sampler_runtime_bridge.rs"][..],
         ),
     ] {
-        assert_eq!(
-            line_leading_helper_callers(include),
-            [std::path::PathBuf::from(caller)]
-        );
+        let expected: Vec<std::path::PathBuf> =
+            callers.iter().map(std::path::PathBuf::from).collect();
+        assert_eq!(line_leading_helper_callers(include), expected);
     }
 }
 
@@ -1047,7 +1041,8 @@ fn no_shipping_feature_forwards_the_mixed_transfer_rehearsal() {
             };
             let approved = (member == MEASUREMENT_CONSUMER && selects(MIXED_APP_FEATURE_NAME))
                 || (member == PROJECT_CONFORMANCE_CONSUMER
-                    && selects(PROJECT_MIXED_CONFORMANCE_FEATURE));
+                    && selects(PROJECT_MIXED_CONFORMANCE_FEATURE))
+                || (member == V1_IMPORT_CONSUMER && selects(PROJECT_MIXED_CONFORMANCE_FEATURE));
             assert!(
                 resolved.iter().all(|features| {
                     features.iter().any(|enabled| enabled == REHEARSAL_FEATURE) == approved
@@ -1172,23 +1167,17 @@ fn the_experimental_crate_reaches_nothing_the_work_list_forbids() {
         "no `[dependencies]` table was found, so this check would pass vacuously"
     );
 
-    // The Phase 1 work list fixes the surface: `synth_core` for existing domain
-    // newtypes, selected DSP kernels or module implementations, and no GUI, MCP, OSC,
-    // CPAL, filesystem, or project-loading dependency. `thiserror` is the repository's
-    // mandated error-derive crate.
-    // P07-S005 adds the off-thread compiler named by Phase 7; its closure is system-library-free.
-    let allowed = [
-        "synth_core",
-        "synth_dsp",
-        "synth_modules",
-        "synth_script",
-        "thiserror",
-    ];
+    // ADR-0104 governs this dependency surface: `synth_core_v2` is the shared
+    // V2 unit layer, `synth_script_v2` is the V2 YAMS compiler and bytecode VM,
+    // and `thiserror` is the repository's mandated error-derive crate. Zero V1
+    // crates and no GUI, MCP, OSC, CPAL, filesystem, or project-loading
+    // dependency may appear here.
+    let allowed = ["synth_core_v2", "synth_script_v2", "thiserror"];
     for name in &dependencies {
         assert!(
             allowed.contains(&name.as_str()),
             "`{name}` is not on this crate's dependency allowlist; widening the surface is a \
-             deliberate change to the Phase 1 work list, not a manifest edit"
+             deliberate change to ADR-0104, not a manifest edit"
         );
     }
 
@@ -1206,6 +1195,10 @@ fn the_experimental_crate_reaches_nothing_the_work_list_forbids() {
         "hound",
         "zip",
         "dirs",
+        "synth_core",
+        "synth_dsp",
+        "synth_modules",
+        "synth_script",
         "synth_engine",
         "synth_mcp",
         "synth_osc",
@@ -1214,8 +1207,9 @@ fn the_experimental_crate_reaches_nothing_the_work_list_forbids() {
     ] {
         assert!(
             !dependencies.iter().any(|name| name == forbidden),
-            "the experimental crate must not depend on {forbidden}: the renderer cannot query a \
-             device, a protocol, a project, or a file"
+            "the experimental crate must not depend on {forbidden}: ADR-0104 excludes V1 DSP \
+             and module crates and the renderer cannot query a device, a protocol, a project, \
+             or a file"
         );
     }
 }
@@ -1265,12 +1259,501 @@ fn the_workspace_lists_the_crate_as_a_member() {
     );
 }
 
+#[test]
+fn the_workspace_lists_synth_core_v2_as_a_member() {
+    let workspace = read(&repo_root().join("Cargo.toml"));
+    assert!(
+        workspace.contains("\"crates/synth_core_v2\""),
+        "the workspace must list `synth_core_v2`, or `cargo test --workspace` skips it entirely"
+    );
+}
+
+#[test]
+fn the_workspace_lists_synth_script_v2_as_a_member() {
+    let workspace = read(&repo_root().join("Cargo.toml"));
+    assert!(
+        workspace.contains("\"crates/synth_script_v2\""),
+        "the workspace must list `synth_script_v2`, or `cargo test --workspace` skips it entirely"
+    );
+}
+
+#[test]
+fn synth_script_v2_reaches_only_v2_core_thiserror_and_libm() {
+    let crate_root = repo_root().join("crates/synth_script_v2");
+    let manifest_path = crate_root.join("Cargo.toml");
+    let manifest = read(&manifest_path);
+    assert_eq!(
+        dependency_names(&manifest),
+        vec![
+            "libm".to_owned(),
+            "thiserror".to_owned(),
+            "synth_core_v2".to_owned(),
+        ],
+        "ADR-0104 admits only `synth_core_v2`, `thiserror`, and `libm` as normal dependencies of synth_script_v2"
+    );
+    assert!(
+        !manifest.contains("[build-dependencies]"),
+        "synth_script_v2 must not declare build dependencies"
+    );
+    assert!(
+        !manifest.contains("[dev-dependencies]"),
+        "synth_script_v2 has no dev dependencies"
+    );
+    assert!(
+        read(&crate_root.join("src/lib.rs")).contains("#![forbid(unsafe_code)]"),
+        "synth_script_v2 must forbid unsafe code"
+    );
+
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let direct_output = std::process::Command::new(cargo)
+        .args(["tree", "--locked", "--manifest-path"])
+        .arg(&manifest_path)
+        .args([
+            "--edges",
+            "normal,build",
+            "--all-features",
+            "--target",
+            "all",
+            "--depth",
+            "1",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--color",
+            "never",
+        ])
+        .current_dir(repo_root())
+        .output()
+        .expect("cargo tree resolves synth_script_v2 direct dependencies");
+    assert!(
+        direct_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&direct_output.stderr)
+    );
+    let direct_names: std::collections::BTreeSet<String> = String::from_utf8(direct_output.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_whitespace().next().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        direct_names,
+        std::collections::BTreeSet::from([
+            "libm".to_owned(),
+            "synth_core_v2".to_owned(),
+            "synth_script_v2".to_owned(),
+            "thiserror".to_owned(),
+        ]),
+        "synth_script_v2 may have only `synth_core_v2`, `thiserror`, and `libm` as direct normal or build dependencies"
+    );
+
+    let graph = serialization_graph(&manifest_path, "normal,build", false);
+    let names: std::collections::BTreeSet<_> =
+        graph.iter().map(|(name, _)| name.as_str()).collect();
+    for expected in ["synth_script_v2", "synth_core_v2", "thiserror", "libm"] {
+        assert!(
+            names.contains(expected),
+            "missing positive dependency control `{expected}` in synth_script_v2 closure: {graph:?}"
+        );
+    }
+    for forbidden in [
+        "synth_core",
+        "synth_config",
+        "synth_dsp",
+        "synth_sequencer",
+        "synth_modules",
+        "synth_script",
+        "synth_sampler",
+        "synth_engine",
+        "synth_mcp",
+        "synth_osc",
+        "synth_osc_protocol",
+        "pertylizer",
+        "synth_engine_v2",
+        "synth_project_v2",
+        "synth_v1_import",
+        "serde",
+        "serde_json",
+        "schemars",
+        "strum",
+        "cpal",
+        "egui",
+        "eframe",
+    ] {
+        assert!(
+            !names.contains(forbidden),
+            "synth_script_v2 must not reach `{forbidden}` (ADR-0104): {graph:?}"
+        );
+    }
+}
+
+#[test]
+fn the_workspace_lists_synth_v1_import_as_a_member_and_v2_crates_do_not_depend_on_it() {
+    let workspace = read(&repo_root().join("Cargo.toml"));
+    assert!(
+        workspace.contains("\"crates/synth_v1_import\""),
+        "the workspace must list `synth_v1_import`, or `cargo test --workspace` skips it entirely"
+    );
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    for v2_crate in [
+        "synth_core_v2",
+        "synth_script_v2",
+        "synth_engine_v2",
+        "synth_project_v2",
+    ] {
+        let output = std::process::Command::new(&cargo)
+            .args([
+                "tree",
+                "--locked",
+                "--package",
+                v2_crate,
+                "--edges",
+                "normal,build,dev",
+                "--target",
+                "all",
+                "--all-features",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+                "--color",
+                "never",
+            ])
+            .current_dir(repo_root())
+            .output()
+            .expect("cargo tree resolves V2 crate edges");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let tree = String::from_utf8(output.stdout).unwrap();
+        let names: std::collections::BTreeSet<_> = tree
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+        assert!(
+            !names.contains("synth_v1_import"),
+            "V2 crate `{v2_crate}` must not depend on `synth_v1_import` (ADR-0104): {tree}"
+        );
+    }
+}
+
+/// The twelve V1/non-V2 workspace crates excluded from V2 normal/build
+/// closures under ADR-0104.
+const V1_WORKSPACE_CRATES: [&str; 12] = [
+    "synth_core",
+    "synth_config",
+    "synth_dsp",
+    "synth_sequencer",
+    "synth_modules",
+    "synth_script",
+    "synth_sampler",
+    "synth_engine",
+    "synth_mcp",
+    "synth_osc",
+    "synth_osc_protocol",
+    "pertylizer",
+];
+
+fn is_rust_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+fn is_toml_ident_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+}
+
+fn contains_ident_with(text: &str, ident: &str, is_ident: fn(u8) -> bool) -> bool {
+    let bytes = text.as_bytes();
+    let mut offset = 0;
+    while let Some(pos) = text[offset..].find(ident) {
+        let start = offset + pos;
+        let end = start + ident.len();
+        let before_ok = start == 0 || !is_ident(bytes[start - 1]);
+        let after_ok = end == bytes.len() || !is_ident(bytes[end]);
+        if before_ok && after_ok {
+            return true;
+        }
+        offset = start + 1;
+    }
+    false
+}
+
+/// True when `text` contains `ident` as a standalone TOML crate identifier
+/// (not as a prefix/suffix of a longer name such as `synth_core_v2` or `pertylizer-studio`).
+fn contains_crate_ident(text: &str, ident: &str) -> bool {
+    contains_ident_with(text, ident, is_toml_ident_byte)
+}
+
+/// True when any non-comment Rust code in `source` names `ident` (catching
+/// `use <ident> as ...;`, `extern crate <ident>;`, `<ident>::...`, and unspaced
+/// operator contexts such as `1-<ident>::...`).
+fn code_mentions_crate(source: &str, ident: &str) -> bool {
+    source.lines().any(|line| {
+        let code = line.split("//").next().unwrap_or("");
+        contains_ident_with(code, ident, is_rust_ident_byte)
+    })
+}
+
+/// Extract the direct `dependencies = [...]` crate names of `package_name` from a
+/// Cargo lockfile (`Cargo.lock`).
+fn lockfile_direct_dependencies(lockfile: &str, package_name: &str) -> Vec<String> {
+    let target = format!(r#"name = "{package_name}""#);
+    let mut found_package = false;
+    let mut in_deps = false;
+    let mut deps = Vec::new();
+    for line in lockfile.lines().map(str::trim) {
+        if line == "[[package]]" {
+            if found_package {
+                break;
+            }
+            continue;
+        }
+        if !found_package {
+            if line == target {
+                found_package = true;
+            }
+            continue;
+        }
+        if line == "dependencies = [" {
+            in_deps = true;
+            continue;
+        }
+        if in_deps {
+            if line == "]" {
+                break;
+            }
+            if let Some(quoted) = line.strip_prefix('"').and_then(|s| s.split('"').next())
+                && let Some(name) = quoted.split_whitespace().next()
+            {
+                deps.push(name.to_owned());
+            }
+        }
+    }
+    assert!(
+        found_package,
+        "lockfile did not contain package `{package_name}`"
+    );
+    deps
+}
+
+/// ADR-0104 Stage 0 boundary falsifier: all four V2 crates (`synth_core_v2`,
+/// `synth_script_v2`, `synth_engine_v2`, `synth_project_v2`) must have zero
+/// normal or build dependency edges to any of the twelve V1 workspace crates or
+/// `synth_v1_import`, across all features and all targets. `synth_core_v2`,
+/// `synth_script_v2`, and `synth_engine_v2` must also have zero V1 dev-deps;
+/// `synth_project_v2`'s dev closure may reach only the two pinned comparison
+/// oracles (`synth_core`, `synth_sequencer`); and Studio's manifest and lockfile
+/// must declare no direct dependency on any of the twelve V1 workspace crates.
+#[test]
+fn all_four_v2_crates_exclude_v1_workspace_crates_under_adr_0104() {
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    for (v2_crate, edges, permitted_dev_oracles) in [
+        ("synth_core_v2", "normal,build,dev", &[][..]),
+        ("synth_script_v2", "normal,build,dev", &[][..]),
+        ("synth_engine_v2", "normal,build,dev", &[][..]),
+        ("synth_project_v2", "normal,build", &[][..]),
+        (
+            "synth_project_v2",
+            "normal,build,dev",
+            &["synth_core", "synth_sequencer"][..],
+        ),
+    ] {
+        let output = std::process::Command::new(&cargo)
+            .args([
+                "tree",
+                "--locked",
+                "--package",
+                v2_crate,
+                "--edges",
+                edges,
+                "--target",
+                "all",
+                "--all-features",
+                "--prefix",
+                "none",
+                "--format",
+                "{p}",
+                "--color",
+                "never",
+            ])
+            .current_dir(repo_root())
+            .output()
+            .expect("cargo tree resolves V2 crate closure");
+        assert!(
+            output.status.success(),
+            "cargo tree failed for {v2_crate}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let tree = String::from_utf8(output.stdout).unwrap();
+        let names: std::collections::BTreeSet<_> = tree
+            .lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .collect();
+        assert!(
+            names.contains(v2_crate),
+            "missing positive root control `{v2_crate}`: {tree}"
+        );
+        for forbidden in V1_WORKSPACE_CRATES
+            .into_iter()
+            .chain(["synth_v1_import"])
+            .filter(|name| !permitted_dev_oracles.contains(name))
+        {
+            assert!(
+                !names.contains(forbidden),
+                "V2 crate `{v2_crate}` ({edges}) reaches forbidden crate `{forbidden}` (ADR-0104): {tree}"
+            );
+        }
+    }
+
+    // Fail-closed Studio manifest scan across every non-comment line (covering
+    // `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`, target
+    // tables, subtables, and renamed aliases) plus direct lockfile edges.
+    let studio_root = repo_root().join("experiments/pertylizer-studio");
+    let studio_manifest = read(&studio_root.join("Cargo.toml"));
+    for (line_no, line) in studio_manifest.lines().enumerate() {
+        let code = line.split('#').next().unwrap_or("");
+        for forbidden in V1_WORKSPACE_CRATES {
+            assert!(
+                !contains_crate_ident(code, forbidden),
+                "Studio Cargo.toml line {} names forbidden direct V1 crate `{forbidden}` (ADR-0104): {line}",
+                line_no + 1
+            );
+        }
+    }
+    let studio_lock = read(&studio_root.join("Cargo.lock"));
+    let studio_direct_deps = lockfile_direct_dependencies(&studio_lock, "pertylizer-studio");
+    for expected in [
+        "synth_core_v2",
+        "synth_script_v2",
+        "synth_engine_v2",
+        "synth_project_v2",
+        "synth_v1_import",
+    ] {
+        assert!(
+            studio_direct_deps.iter().any(|name| name == expected),
+            "Studio Cargo.lock missing expected direct dependency `{expected}`: {studio_direct_deps:?}"
+        );
+    }
+    for forbidden in V1_WORKSPACE_CRATES {
+        assert!(
+            !studio_direct_deps.iter().any(|name| name == forbidden),
+            "Studio Cargo.lock has direct V1 dependency `{forbidden}` (ADR-0104): {studio_direct_deps:?}"
+        );
+    }
+}
+
+#[test]
+fn synth_core_v2_reaches_only_thiserror_and_stays_v1_and_serde_free() {
+    let crate_root = repo_root().join("crates/synth_core_v2");
+    let manifest_path = crate_root.join("Cargo.toml");
+    let manifest = read(&manifest_path);
+    assert_eq!(
+        dependency_names(&manifest),
+        vec!["thiserror".to_owned()],
+        "ADR-0104 Stage 0 Standard 7 admits only `thiserror` as a normal dependency of synth_core_v2"
+    );
+    assert!(
+        !manifest.contains("[build-dependencies]"),
+        "synth_core_v2 must not declare build dependencies"
+    );
+    assert!(
+        !manifest.contains("[dev-dependencies]"),
+        "synth_core_v2 has no dev dependencies"
+    );
+    assert!(
+        read(&crate_root.join("src/lib.rs")).contains("#![forbid(unsafe_code)]"),
+        "synth_core_v2 must forbid unsafe code"
+    );
+
+    // Closed-world check on direct normal and build edges across all targets,
+    // catching target-specific `[target.'cfg(...)'.dependencies]` or subtables.
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let direct_output = std::process::Command::new(cargo)
+        .args(["tree", "--locked", "--manifest-path"])
+        .arg(&manifest_path)
+        .args([
+            "--edges",
+            "normal,build",
+            "--all-features",
+            "--target",
+            "all",
+            "--depth",
+            "1",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--color",
+            "never",
+        ])
+        .current_dir(repo_root())
+        .output()
+        .expect("cargo tree resolves synth_core_v2 direct dependencies");
+    assert!(
+        direct_output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&direct_output.stderr)
+    );
+    let direct_names: std::collections::BTreeSet<String> = String::from_utf8(direct_output.stdout)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_whitespace().next().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        direct_names,
+        std::collections::BTreeSet::from(["synth_core_v2".to_owned(), "thiserror".to_owned()]),
+        "synth_core_v2 may have only `thiserror` as a direct normal or build dependency"
+    );
+
+    let graph = serialization_graph(&manifest_path, "normal,build", false);
+    let names: std::collections::BTreeSet<_> =
+        graph.iter().map(|(name, _)| name.as_str()).collect();
+    for expected in ["synth_core_v2", "thiserror"] {
+        assert!(
+            names.contains(expected),
+            "missing positive dependency control `{expected}` in synth_core_v2 closure: {graph:?}"
+        );
+    }
+    for forbidden in [
+        "synth_core",
+        "synth_config",
+        "synth_dsp",
+        "synth_sequencer",
+        "synth_modules",
+        "synth_script",
+        "synth_sampler",
+        "synth_engine",
+        "synth_mcp",
+        "synth_osc",
+        "synth_osc_protocol",
+        "pertylizer",
+        "synth_engine_v2",
+        "synth_project_v2",
+        "serde",
+        "serde_json",
+        "schemars",
+        "strum",
+        "libm",
+        "cpal",
+        "egui",
+        "eframe",
+    ] {
+        assert!(
+            !names.contains(forbidden),
+            "synth_core_v2 must not reach `{forbidden}` (ADR-0104): {graph:?}"
+        );
+    }
+}
+
 /// Named V1 test oracle only: resolved normal/build edges and direct source
 /// spellings are checked separately. This does not prove indirect test-module
 /// reachability or make the harness a shipping V1 dependency.
 #[test]
 fn project_legacy_oracle_is_dev_only_and_named_by_conformance_tests() {
-    const DECLARATION: &str = r#"synth_sequencer = { path = "../synth_sequencer" }"#;
+    const SEQUENCER_DECLARATION: &str = r#"synth_sequencer = { path = "../synth_sequencer" }"#;
+    const CORE_DECLARATION: &str = r#"synth_core = { path = "../synth_core" }"#;
     let consumer = repo_root().join("crates/synth_project_v2");
     let manifest = read(&consumer.join("Cargo.toml"));
     assert_eq!(
@@ -1279,18 +1762,33 @@ fn project_legacy_oracle_is_dev_only_and_named_by_conformance_tests() {
         "one exact key/path declaration only"
     );
     let mut section = "";
-    let mut declarations = 0;
+    let mut sequencer_declarations = 0;
+    let mut core_declarations = 0;
+    let mut non_v2_core_lines = 0;
     for line in manifest.lines().map(str::trim) {
         if line.starts_with('[') && line.ends_with(']') {
             section = line;
         }
-        if line == DECLARATION {
+        if line == SEQUENCER_DECLARATION {
             assert_eq!(section, "[dev-dependencies]");
-            declarations += 1;
+            sequencer_declarations += 1;
+        }
+        if line == CORE_DECLARATION {
+            assert_eq!(section, "[dev-dependencies]");
+            core_declarations += 1;
+        }
+        if !line.starts_with('#') && line.replace("synth_core_v2", "").contains("synth_core") {
+            assert_eq!(
+                line, CORE_DECLARATION,
+                "only one exact dev-dependency declaration for V1 synth_core is permitted: {line}"
+            );
+            non_v2_core_lines += 1;
         }
     }
-    assert_eq!(declarations, 1);
-    let mut named: Vec<_> = rust_sources(&consumer)
+    assert_eq!(sequencer_declarations, 1);
+    assert_eq!(core_declarations, 1);
+    assert_eq!(non_v2_core_lines, 1);
+    let mut named_sequencer: Vec<_> = rust_sources(&consumer)
         .into_iter()
         .filter(|path| read(path).contains("synth_sequencer"))
         .map(|path| {
@@ -1300,32 +1798,38 @@ fn project_legacy_oracle_is_dev_only_and_named_by_conformance_tests() {
                 .replace('\\', "/")
         })
         .collect();
-    named.sort();
+    named_sequencer.sort();
     assert_eq!(
-        named,
-        [
-            "tests/delay_semantic_audit.rs",
-            "tests/mod_grid_parameters.rs",
-            "tests/mod_midi_request.rs",
-            "tests/note_request_source_values.rs",
-            "tests/project_arrangement.rs",
-            "tests/project_mod_graphs_source.rs",
-            "tests/project_mod_grids.rs",
-            "tests/project_note_bindings.rs",
-            "tests/project_note_graphs.rs",
-            "tests/project_patterns.rs",
-            "tests/project_racks.rs",
-            "tests/project_return_controls.rs",
-            "tests/project_return_set.rs",
-            "tests/project_sections.rs",
-            "tests/project_sends.rs",
-            "tests/project_track_controls.rs",
-            "tests/project_transport.rs",
-            "tests/support/owned_patch_note_corpus.rs",
-            "tests/support/owned_patch_saved_joins.rs",
-            "tests/support/owned_patch_saved_passes.rs"
-        ]
+        named_sequencer,
+        ["tests/delay_semantic_audit.rs", "tests/mod_midi_request.rs"]
     );
+    // Self-check identifier boundary matching so alias/re-export forms cannot slip past.
+    assert!(code_mentions_crate("use synth_core as v1;", "synth_core"));
+    assert!(code_mentions_crate(
+        "extern crate synth_core;",
+        "synth_core"
+    ));
+    assert!(code_mentions_crate("1-synth_core::FOO", "synth_core"));
+    assert!(!code_mentions_crate(
+        "use synth_core_v2::Hertz;",
+        "synth_core"
+    ));
+    assert!(!contains_crate_ident(
+        r#"name = "pertylizer-studio""#,
+        "pertylizer"
+    ));
+    let mut named_core: Vec<_> = rust_sources(&consumer)
+        .into_iter()
+        .filter(|path| code_mentions_crate(&read(path), "synth_core"))
+        .map(|path| {
+            path.strip_prefix(&consumer)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    named_core.sort();
+    assert_eq!(named_core, ["tests/delay_semantic_audit.rs"]);
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let output = std::process::Command::new(cargo)
         .args([
@@ -1358,18 +1862,21 @@ fn project_legacy_oracle_is_dev_only_and_named_by_conformance_tests() {
         .lines()
         .filter_map(|line| line.split_whitespace().next())
         .collect();
-    for required in ["synth_project_v2", "synth_core", "synth_script"] {
+    for required in ["synth_project_v2", "synth_core_v2", "synth_script_v2"] {
         assert!(
             names.contains(required),
             "resolved dependency tree omitted {required}: {tree}"
         );
     }
     for forbidden in [
+        "synth_core",
         "synth_sequencer",
         "synth_modules",
         "synth_dsp",
         "synth_sampler",
         "synth_engine",
+        "synth_script",
+        "synth_v1_import",
     ] {
         assert!(
             !names.contains(forbidden),
@@ -1379,29 +1886,56 @@ fn project_legacy_oracle_is_dev_only_and_named_by_conformance_tests() {
 }
 
 #[test]
-fn project_visualizer_oracle_uses_one_named_development_only_engine_edge() {
+fn project_has_no_v1_engine_edge() {
     let consumer = repo_root().join("crates/synth_project_v2");
-    let manifest = read(&consumer.join("Cargo.toml"));
-    let declaration = r#"synth_engine = { path = "../synth_engine" }"#;
-    assert_eq!(manifest.matches(declaration).count(), 1);
-    let mut section = "";
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('[') && line.ends_with(']') {
-            section = line;
-        }
-        if line == declaration {
-            assert_eq!(section, "[dev-dependencies]");
-        }
-    }
-    let mut named: Vec<_> = rust_sources(&consumer)
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let output = std::process::Command::new(cargo)
+        .args([
+            "tree",
+            "--locked",
+            "--package",
+            "synth_project_v2",
+            "--edges",
+            "normal,build,dev",
+            "--target",
+            "all",
+            "--all-features",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--color",
+            "never",
+        ])
+        .current_dir(repo_root())
+        .output()
+        .expect("cargo tree resolves synth_project_v2 edges");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8(output.stdout).unwrap();
+    let names: std::collections::BTreeSet<_> = tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert!(
+        names.contains("synth_project_v2"),
+        "missing positive root control: {tree}"
+    );
+    assert!(
+        !names.contains("synth_engine"),
+        "synth_project_v2 must no longer depend on V1 synth_engine: {tree}"
+    );
+    let named: Vec<_> = rust_sources(&consumer)
         .into_iter()
         .filter(|path| read(path).contains("synth_engine::"))
         .map(|path| path.strip_prefix(&consumer).unwrap().to_path_buf())
         .collect();
-    named.sort();
-    assert_eq!(
-        named,
-        [PathBuf::from("tests/support/legacy_module_oracle.rs")]
+    assert!(
+        named.is_empty(),
+        "synth_project_v2 sources must not name V1 synth_engine: {named:?}"
     );
 }
 
@@ -1409,20 +1943,51 @@ fn project_visualizer_oracle_uses_one_named_development_only_engine_edge() {
 fn project_native_value_oracle_is_test_only_and_named_by_conformance_consumers() {
     let consumer = repo_root().join("crates/synth_project_v2");
     let manifest = read(&consumer.join("Cargo.toml"));
-    assert_eq!(manifest.matches("synth_modules").count(), 2);
-    let mut section = "";
-    let mut declarations = 0;
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('[') && line.ends_with(']') {
-            section = line;
-        }
-        if line == r#"synth_modules = { path = "../synth_modules" }"# {
-            assert_eq!(section, "[dev-dependencies]");
-            declarations += 1;
-        }
-    }
-    assert_eq!(declarations, 1);
-    let mut named: Vec<_> = rust_sources(&consumer)
+    assert!(
+        !manifest.contains("synth_modules"),
+        "synth_project_v2 must no longer declare synth_modules (ADR-0104)"
+    );
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let output = std::process::Command::new(cargo)
+        .args([
+            "tree",
+            "--locked",
+            "--package",
+            "synth_project_v2",
+            "--edges",
+            "normal,build,dev",
+            "--target",
+            "all",
+            "--all-features",
+            "--prefix",
+            "none",
+            "--format",
+            "{p}",
+            "--color",
+            "never",
+        ])
+        .current_dir(repo_root())
+        .output()
+        .expect("cargo tree resolves synth_project_v2 edges");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8(output.stdout).unwrap();
+    let names: std::collections::BTreeSet<_> = tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .collect();
+    assert!(
+        names.contains("synth_project_v2"),
+        "missing positive root control: {tree}"
+    );
+    assert!(
+        !names.contains("synth_modules"),
+        "synth_project_v2 must no longer reach synth_modules on any edge: {tree}"
+    );
+    let named: Vec<_> = rust_sources(&consumer)
         .into_iter()
         .filter(|path| read(path).contains("synth_modules"))
         .map(|path| {
@@ -1432,24 +1997,15 @@ fn project_native_value_oracle_is_test_only_and_named_by_conformance_consumers()
                 .replace('\\', "/")
         })
         .collect();
-    named.sort();
-    assert_eq!(
-        named,
-        [
-            "tests/legacy_catalogue.rs",
-            "tests/project_mod_grids.rs",
-            "tests/support/legacy_module_oracle.rs",
-            "tests/support/owned_patch_cases.rs",
-            "tests/support/owned_patch_matrix_contract.rs",
-            "tests/support/owned_patch_modulation.rs",
-            "tests/support/owned_patch_modulation_original.rs",
-            "tests/support/standalone_template_runtime_probe.rs"
-        ]
+    assert!(
+        named.is_empty(),
+        "synth_project_v2 sources must not name synth_modules: {named:?}"
     );
-    let mut constructor_includes: Vec<_> = rust_sources(&consumer)
+    let import_crate = repo_root().join("crates/synth_v1_import");
+    let mut constructor_includes: Vec<_> = rust_sources(&import_crate)
         .into_iter()
         .filter(|path| read(path).contains("support/legacy_module_oracle.rs"))
-        .map(|path| path.strip_prefix(&consumer).unwrap().to_path_buf())
+        .map(|path| path.strip_prefix(&import_crate).unwrap().to_path_buf())
         .collect();
     constructor_includes.sort();
     assert_eq!(
@@ -1459,10 +2015,10 @@ fn project_native_value_oracle_is_test_only_and_named_by_conformance_consumers()
             std::path::PathBuf::from("tests/native_parameter_values.rs"),
         ]
     );
-    let matrix_includes: Vec<_> = rust_sources(&consumer)
+    let matrix_includes: Vec<_> = rust_sources(&import_crate)
         .into_iter()
         .filter(|path| read(path).contains("support/owned_patch_matrix_contract.rs"))
-        .map(|path| path.strip_prefix(&consumer).unwrap().to_path_buf())
+        .map(|path| path.strip_prefix(&import_crate).unwrap().to_path_buf())
         .collect();
     assert_eq!(
         matrix_includes,
@@ -1470,7 +2026,7 @@ fn project_native_value_oracle_is_test_only_and_named_by_conformance_consumers()
             "src/authoring/saved_parameters/matrix.rs"
         )]
     );
-    assert!(read(&consumer.join("src/authoring/saved_parameters/matrix.rs"))
+    assert!(read(&import_crate.join("src/authoring/saved_parameters/matrix.rs"))
         .contains("#[cfg(test)]\n#[path = \"../../../tests/support/owned_patch_matrix_contract.rs\"]\nmod tests;"));
     let includes: Vec<_> = rust_sources(&consumer)
         .into_iter()
@@ -1535,7 +2091,6 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
             "tests/support/best_effort_sample_library.rs",
             "tests/support/best_effort_sampler.rs",
             "tests/support/canonical_save.rs",
-            "tests/support/captured_builtin_conversion.rs",
             "tests/support/fresh_legacy_open.rs",
             "tests/support/legacy_editor_groups.rs",
             "tests/support/mod_grid_reference_import.rs",
@@ -1698,12 +2253,16 @@ fn application_canonical_project_consumer_has_one_normal_edge_and_no_build_edge(
     };
     assert_eq!(
         dependents("normal"),
-        ["pertylizer".to_owned()].into_iter().collect()
+        ["pertylizer".to_owned(), "synth_v1_import".to_owned()]
+            .into_iter()
+            .collect()
     );
     assert!(dependents("build").is_empty());
     assert_eq!(
         dependents("normal,build,dev"),
-        ["pertylizer".to_owned()].into_iter().collect()
+        ["pertylizer".to_owned(), "synth_v1_import".to_owned()]
+            .into_iter()
+            .collect()
     );
 }
 
@@ -1771,8 +2330,8 @@ fn assert_headless_serialization_graph(
     for expected in [
         root,
         "synth_project_v2",
-        "synth_core",
-        "synth_script",
+        "synth_core_v2",
+        "synth_script_v2",
         "serde_json",
     ] {
         assert!(
@@ -1780,17 +2339,9 @@ fn assert_headless_serialization_graph(
             "missing positive dependency control {expected}: {packages:?}"
         );
     }
-    for forbidden in [
-        "pertylizer",
-        "synth_engine",
+    for forbidden in V1_WORKSPACE_CRATES.into_iter().chain([
+        "synth_v1_import",
         "synth_engine_v2",
-        "synth_sequencer",
-        "synth_mcp",
-        "synth_osc",
-        "synth_osc_protocol",
-        "synth_modules",
-        "synth_dsp",
-        "synth_sampler",
         "eframe",
         "egui",
         "egui-winit",
@@ -1803,7 +2354,7 @@ fn assert_headless_serialization_graph(
         "axum",
         "rosc",
         "egui_extras",
-    ] {
+    ]) {
         assert!(
             !names.contains(forbidden),
             "independent authoring serialization reaches {forbidden}: {packages:?}"
@@ -1851,7 +2402,6 @@ fn project_document_serializes_in_an_independent_normal_dependency_consumer() {
         "tagged_tuning::tagged_cents_leaf_retains_signed_zero_and_refuses_synthetic_number_objects",
         "asset_boundaries::second_zone_preserves_instruments_and_editor_metadata",
         "asset_boundaries::overlapping_zone_order_is_authored_and_not_identity_order",
-        "strict_json::legacy_note_scalar_rounding_matches_plain_serde_without_changing_native_decimal_rules",
         "asset_boundaries::authored_tuning_selectors_round_trip_after_derived_tables_are_dropped",
         "asset_boundaries::prepared_tuning_fields_and_missing_authored_references_are_refused",
         "strict_json::all_native_kinds_hidden_scripts_and_named_authoring_reload_through_public_json",
@@ -1897,7 +2447,7 @@ fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
     for expected in [
         "sample_map_editor_probe",
         "synth_project_v2",
-        "synth_core",
+        "synth_core_v2",
         "egui",
     ] {
         assert!(
@@ -1905,10 +2455,9 @@ fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
             "GUI witness lacks its actual normal dependency {expected}"
         );
     }
-    for forbidden in [
-        "synth_engine",
+    for forbidden in V1_WORKSPACE_CRATES.into_iter().chain([
+        "synth_v1_import",
         "synth_engine_v2",
-        "pertylizer",
         "eframe",
         "winit",
         "cpal",
@@ -1917,7 +2466,7 @@ fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
         "jack",
         "jack-sys",
         "midir",
-    ] {
+    ]) {
         assert!(
             !names.contains(forbidden),
             "GUI witness reaches engine/window/device dependency {forbidden}"
@@ -1981,26 +2530,6 @@ fn project_tagged_tuning_reader_survives_json_feature_unions() {
             stdout.contains("test result: ok. 2 passed; 0 failed"),
             "{features}: {stdout}"
         );
-        let legacy = run_normal_consumer(
-            &root,
-            &fixture,
-            "project-tuning-feature-probe",
-            features,
-            Some("legacy_parameters::"),
-        );
-        for name in [
-            "source_numeric_stages_preserve_declared_meanings_under_json_feature_unions",
-            "effective_state_keeps_atomicity_fanout_and_lossless_ignored_identities",
-        ] {
-            assert!(
-                legacy.contains(&format!("test legacy_parameters::{name} ...")),
-                "{features}: {legacy}"
-            );
-        }
-        assert!(
-            legacy.contains("test result: ok. 2 passed; 0 failed"),
-            "{features}: {legacy}"
-        );
         run_legacy_conversion_feature_controls(&root, features);
         let digest = stdout
             .lines()
@@ -2043,6 +2572,14 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         .join(",");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     for (target_name, names, summary) in [
+        (
+            "legacy_parameters",
+            &[
+                "source_numeric_stages_preserve_declared_meanings_under_json_feature_unions",
+                "effective_state_keeps_atomicity_fanout_and_lossless_ignored_identities",
+            ][..],
+            "test result: ok. 2 passed; 0 failed; 0 ignored",
+        ),
         (
             "legacy_catalogue",
             &[
@@ -2493,13 +3030,9 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
             "test result: ok. 12 passed; 0 failed; 0 ignored",
         ),
         (
-            "project_fresh_root",
-            &[
-                "fresh_root_has_twelve_degrees_and_correct_pitch_across_every_midi_key",
-                "root_allocations_are_unique_and_the_original_uncommitted_batch_continues",
-                "source_owner_reservation_continues_the_root_batch_without_reusing_root_ids",
-            ][..],
-            "test result: ok. 3 passed; 0 failed; 0 ignored",
+            "project_fresh_root_reservation",
+            &["source_owner_reservation_continues_the_root_batch_without_reusing_root_ids"][..],
+            "test result: ok. 1 passed; 0 failed; 0 ignored",
         ),
         (
             "project_global_controls",
@@ -2851,7 +3384,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
             "--locked",
             "--offline",
             "-p",
-            "synth_project_v2",
+            "synth_v1_import",
             "--test",
             target_name,
             "--color",
@@ -2880,6 +3413,47 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         assert!(
             stdout.contains(summary),
             "{features} {target_name}: {stdout}"
+        );
+    }
+    {
+        let mut command = std::process::Command::new(&cargo);
+        command.args([
+            "test",
+            "--locked",
+            "--offline",
+            "-p",
+            "synth_project_v2",
+            "--test",
+            "project_fresh_root",
+            "--color",
+            "never",
+        ]);
+        if !selected.is_empty() {
+            command.args(["--features", &selected]);
+        }
+        let output = command
+            .env("CARGO_TARGET_DIR", &target)
+            .current_dir(root)
+            .output()
+            .expect("native fresh-root feature control runs");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            output.status.success(),
+            "{features} project_fresh_root: {stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        for name in [
+            "fresh_root_has_twelve_degrees_and_correct_pitch_across_every_midi_key",
+            "root_allocations_are_unique_and_the_original_uncommitted_batch_continues",
+        ] {
+            assert!(
+                stdout.contains(&format!("test {name} ... ok")),
+                "{features} project_fresh_root: {stdout}"
+            );
+        }
+        assert!(
+            stdout.contains("test result: ok. 2 passed; 0 failed; 0 ignored"),
+            "{features} project_fresh_root: {stdout}"
         );
     }
     for oracle in [

@@ -130,11 +130,15 @@ impl Files {
                         .and_then(|p| p.parent())
                         .filter(|p| !p.as_os_str().is_empty())
                     {
-                        request = request.start_folder(folder);
+                        request = request
+                            .start_folder(folder)
+                            .map_err(pert_ui::ApplicationError::new)?;
                     } else {
-                        request = request.start_folder(
-                            std::env::current_dir().map_err(pert_ui::ApplicationError::new)?,
-                        );
+                        request = request
+                            .start_folder(
+                                std::env::current_dir().map_err(pert_ui::ApplicationError::new)?,
+                            )
+                            .map_err(pert_ui::ApplicationError::new)?;
                     }
                     if save {
                         request = request

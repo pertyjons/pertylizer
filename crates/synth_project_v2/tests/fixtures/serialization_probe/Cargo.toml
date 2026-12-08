@@ -15,8 +15,8 @@ arbitrary-precision = ["serde_json/arbitrary_precision"]
 float-roundtrip = ["serde_json/float_roundtrip"]
 
 [dependencies]
+synth_core_v2 = { path = "../../../../synth_core_v2" }
 synth_project_v2 = { path = "../../.." }
-synth_core = { path = "../../../../synth_core" }
 serde_json = { version = "=1.0.151", features = ["raw_value"] }
 
 [dev-dependencies]

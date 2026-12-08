@@ -172,9 +172,9 @@ impl NativeMaterial {
             start: trigger.start,
             length_override: None,
             loop_mode: LoopMode::Clip,
-            transpose: Transpose::try_from(synth_core::Semitones::ZERO)
+            transpose: Transpose::try_from(synth_core_v2::Semitones::ZERO)
                 .map_err(|_| RecordedAudioMaterialError::Definition("invalid neutral transpose"))?,
-            gain: LinearGain::try_from(synth_core::Gain::UNITY)
+            gain: LinearGain::try_from(synth_core_v2::Gain::UNITY)
                 .map_err(|_| RecordedAudioMaterialError::Definition("invalid neutral gain"))?,
             node_bindings: vec![],
         });

@@ -13,7 +13,7 @@ use crate::offline::render_offline;
 use crate::plan::PlanOp;
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, GainFactor, Resonance, SampleRate,
+    Amplitude, ChannelLayout, CutoffFrequency, Gain, Hertz, Resonance, SampleRate,
 };
 use crate::time::{FrameCount, PlanPosition};
 
@@ -31,7 +31,7 @@ fn profile(layout: ChannelLayout) -> HostProfile {
 
 fn gain(value: f32) -> IrNodeKind {
     IrNodeKind::Gain {
-        factor: GainFactor::new(value).expect("finite"),
+        factor: Gain::new(value).expect("finite"),
     }
 }
 
@@ -40,7 +40,7 @@ fn chain(links: u32, layout: ChannelLayout) -> (GraphIr, HostProfile) {
     let mut builder = GraphIr::builder().node(
         SOURCE,
         IrNodeKind::Sine {
-            frequency: Frequency::new(440.0).expect("finite"),
+            frequency: Hertz::new(440.0).expect("finite"),
             amplitude: Amplitude::new(0.5).expect("finite"),
         },
         ExecutionScope::Voice,
@@ -145,7 +145,7 @@ fn shapes() -> Vec<(&'static str, GraphIr, HostProfile)> {
             .node(
                 SOURCE,
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(440.0).expect("finite"),
+                    frequency: Hertz::new(440.0).expect("finite"),
                     amplitude: Amplitude::new(0.5).expect("finite"),
                 },
                 ExecutionScope::Voice,
@@ -188,7 +188,7 @@ fn shapes() -> Vec<(&'static str, GraphIr, HostProfile)> {
             .node(
                 SOURCE,
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(440.0).expect("finite"),
+                    frequency: Hertz::new(440.0).expect("finite"),
                     amplitude: Amplitude::new(0.5).expect("finite"),
                 },
                 ExecutionScope::Voice,
@@ -236,7 +236,7 @@ fn shapes() -> Vec<(&'static str, GraphIr, HostProfile)> {
             .node(
                 SOURCE,
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(440.0).expect("finite"),
+                    frequency: Hertz::new(440.0).expect("finite"),
                     amplitude: Amplitude::new(0.5).expect("finite"),
                 },
                 ExecutionScope::Voice,
@@ -332,7 +332,7 @@ fn in_place_is_declined_where_the_input_is_read_again() {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -586,7 +586,7 @@ fn a_tapped_signal_stays_live_to_the_end_of_the_quantum() {
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,

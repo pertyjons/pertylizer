@@ -16,7 +16,7 @@ impl RangeMinter {
     fn mint_keyed(
         &mut self,
         note: NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Result<NoteIdentity, IdentityError> {
         let range = self.group_policy.as_ref().map_or(Ok(self.span), |policy| {
             policy.note_range(self.producer, note)
@@ -145,7 +145,7 @@ impl CompiledRangeMinter {
     pub fn mint_keyed(
         &mut self,
         note: NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Result<NoteIdentity, IdentityError> {
         self.0.mint_keyed(note, key)
     }
@@ -180,7 +180,7 @@ impl LiveRangeMinter {
     pub fn mint_keyed(
         &mut self,
         note: NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Result<NoteIdentity, IdentityError> {
         self.0.mint_keyed(note, key)
     }
@@ -211,7 +211,7 @@ impl IdentityTable {
         &mut self,
         producer: ProducerId,
         note: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) -> Result<NoteIdentity, IdentityError> {
         let range = *self
             .ranges
@@ -301,7 +301,7 @@ impl IdentityTable {
     }
 
     /// The key an identity's note was minted at, if it names a live one (ADR-0058).
-    pub fn key_of(&self, identity: NoteIdentity) -> Option<crate::quantities::KeyIdentity> {
+    pub fn key_of(&self, identity: NoteIdentity) -> Option<crate::quantities::MidiNote> {
         if identity.table != self.id {
             return None;
         }
@@ -521,7 +521,7 @@ impl LiveNotes {
         &mut self,
         identity: NoteIdentity,
         note: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
     ) {
         if identity.table != self.id {
             return;
@@ -539,7 +539,7 @@ impl LiveNotes {
     pub fn note_and_key(
         &self,
         identity: NoteIdentity,
-    ) -> Option<(crate::plan::NoteSlot, crate::quantities::KeyIdentity)> {
+    ) -> Option<(crate::plan::NoteSlot, crate::quantities::MidiNote)> {
         if identity.table != self.id {
             return None;
         }
@@ -700,7 +700,7 @@ impl IdentityTable {
         producer: ProducerId,
         policy: crate::ir::StealingPolicy,
         note: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
+        key: crate::quantities::MidiNote,
         eligible: &impl Fn(u16) -> bool,
     ) -> Option<NoteIdentity> {
         if !policy.steals() {

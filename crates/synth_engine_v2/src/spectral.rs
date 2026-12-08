@@ -1,5 +1,5 @@
 //! In-place complex Fourier transform for the spectral effect kernels.
-use synth_core::FftSizeOption;
+use crate::inserts::FftSizeOption;
 
 /// Leave headroom for squared FFT magnitudes at the largest supported transform size.
 #[inline]
@@ -158,8 +158,8 @@ pub struct StreamState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Processing {
     Blur {
-        temporal: synth_core::NormalizedValue,
-        frequency: synth_core::NormalizedValue,
+        temporal: crate::quantities::NormalizedValue,
+        frequency: crate::quantities::NormalizedValue,
         freeze: bool,
     },
     Pitch {
@@ -263,7 +263,7 @@ impl Processing {
 pub(crate) fn channel(
     size: FftSizeOption,
     processing: Processing,
-    mix: synth_core::NormalizedValue,
+    mix: crate::quantities::NormalizedValue,
     state: &mut StreamState,
     history: &mut [f32],
     audio: &mut [f32],
@@ -329,7 +329,7 @@ pub(crate) const TRACKER_HISTORY: usize = 2048 + 4096 * 2 + 2049;
 /// prefix energies normalize each candidate over its own overlapping samples.
 pub(crate) fn track(
     settings: crate::voice::PitchTrackerSettings,
-    rate: synth_core::SampleRate,
+    rate: crate::quantities::SampleRate,
     state: &mut crate::voice::PitchTrackerState,
     history: &mut [f32],
 ) {

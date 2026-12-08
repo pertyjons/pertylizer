@@ -319,7 +319,7 @@ pub enum ProjectOperation {
     SetNotePitch {
         pattern: PatternId,
         note: NoteId,
-        pitch: synth_core::MidiNote,
+        pitch: synth_core_v2::MidiNote,
     },
     Graph(GraphEdit),
     Track(TrackEdit),

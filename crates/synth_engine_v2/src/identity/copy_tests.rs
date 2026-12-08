@@ -1,5 +1,5 @@
 use super::*;
-use crate::quantities::{HeldNoteCount, KeyIdentity};
+use crate::quantities::{HeldNoteCount, MidiNote};
 
 fn held(n: u32) -> HeldNoteCount {
     HeldNoteCount::measured(n)
@@ -126,8 +126,8 @@ fn successful_split_matches_parent_state_capacities_and_lifecycle() {
             let mut new = CompiledRangeMinter::from_partition(new);
             let mut old = CompiledRangeMinter::from_partition(old);
             for _ in 0..50 {
-                let new_note = new.mint_keyed(note(), KeyIdentity::LOWEST);
-                let old_note = old.mint_keyed(note(), KeyIdentity::LOWEST);
+                let new_note = new.mint_keyed(note(), MidiNote::MIN);
+                let old_note = old.mint_keyed(note(), MidiNote::MIN);
                 assert_eq!(new_note, old_note);
                 if let Ok(identity) = new_note {
                     assert_eq!(new.resolve(identity), old.resolve(identity));

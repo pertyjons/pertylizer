@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     ir::parameters,
-    quantities::{Cents, Frequency, ParameterValue},
+    quantities::{Cents, Hertz, ParameterValue},
 };
 
 fn fixture(loop_start: u32, loop_end: u32, cents: f32) -> CompiledPlan {
@@ -33,7 +33,7 @@ fn pitch(plan: &CompiledPlan, at: u64, hz: f32) -> PlanEvent {
             slot: plan
                 .resolve_parameter(SAMPLER, parameters::SAMPLER_PITCH)
                 .unwrap(),
-            value: ParameterValue::from_frequency(Frequency::new(hz).unwrap()),
+            value: ParameterValue::from_frequency(Hertz::new(hz).unwrap()),
         },
     )
 }

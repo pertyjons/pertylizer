@@ -95,7 +95,7 @@ fn module_binding(
     source: synth_engine_v2::script::ScriptSource,
 ) -> synth_engine_v2::script::ScriptBinding {
     synth_engine_v2::script::ScriptBinding {
-        input: synth_script::compile::SourceInput::Module {
+        input: synth_script_v2::compile::SourceInput::Module {
             module: "lfo".to_owned(),
             instance: 1,
             member: "out".to_owned(),
@@ -227,7 +227,7 @@ fn signals_schedule_before_a_script_modulating_a_native_parameter() {
     use synth_engine_v2::{
         controller::ControllerKind,
         ir::{ModulationDepth, ModulationUnit, parameters},
-        quantities::Frequency,
+        quantities::Hertz,
         script::ScriptSource,
     };
     let controller = NodeId::new(40);
@@ -240,7 +240,7 @@ fn signals_schedule_before_a_script_modulating_a_native_parameter() {
         },
     );
     let kind = IrNodeKind::Sine {
-        frequency: Frequency::new(220.0).expect("frequency"),
+        frequency: Hertz::new(220.0).expect("frequency"),
         amplitude: Amplitude::UNITY,
     };
     let ir = GraphIr::builder()
@@ -269,7 +269,7 @@ fn signals_schedule_before_a_script_modulating_a_native_parameter() {
     let plan = common::admit(&ir, common::profile(FRAMES, ChannelLayout::Mono));
     let expected = common::admit(
         &common::source_plan(IrNodeKind::Sine {
-            frequency: Frequency::new(440.0).expect("frequency"),
+            frequency: Hertz::new(440.0).expect("frequency"),
             amplitude: Amplitude::UNITY,
         }),
         common::profile(FRAMES, ChannelLayout::Mono),
@@ -559,7 +559,7 @@ fn all_32_declared_signal_sources_are_bound_and_evaluated() {
     for index in 1..=32 {
         source.push_str(&format!("src x{index} = lfo-{index}.out\n"));
         bindings.push(ScriptBinding {
-            input: synth_script::compile::SourceInput::Module {
+            input: synth_script_v2::compile::SourceInput::Module {
                 module: "lfo".to_owned(),
                 instance: index,
                 member: "out".to_owned(),
@@ -646,7 +646,7 @@ fn instrument_voice_scripts_refuse_peer_reads_but_allow_same_scope_and_outer_sou
                         read: ParameterRead::Base,
                     },
                     IrNodeKind::Sine {
-                        frequency: synth_engine_v2::quantities::Frequency::new(220.0).unwrap(),
+                        frequency: synth_engine_v2::quantities::Hertz::new(220.0).unwrap(),
                         amplitude: Amplitude::UNITY,
                     },
                 ),

@@ -1,8 +1,5 @@
 //! Shared source-qualified identity planning and current-schema copy preparation.
 
-pub mod legacy_modules;
-pub mod legacy_sampler;
-
 use std::{collections::BTreeMap, sync::Arc};
 
 use thiserror::Error;

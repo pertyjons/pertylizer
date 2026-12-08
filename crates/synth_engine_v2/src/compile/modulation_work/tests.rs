@@ -11,7 +11,7 @@ use crate::{
     },
     plan::{BufferSlot, PlanId},
     quantities::{
-        Amplitude, EventCount, Frequency, HeldNoteCount, NormalizedLevel, PhaseOffset, Seconds,
+        Amplitude, EventCount, HeldNoteCount, Hertz, NormalizedValue, PhaseOffset, Seconds,
         VoiceCount,
     },
     render_allocation::measure_allocations,
@@ -43,8 +43,8 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
         );
     let lfo = IrNodeKind::Lfo {
         restart_on_assignment: false,
-        rate: Frequency::new(2.0).unwrap(),
-        depth: NormalizedLevel::FULL,
+        rate: Hertz::new(2.0).unwrap(),
+        depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::ZERO,
         waveform: LfoWaveform::Sine,
         polarity: LfoPolarity::Bipolar,
@@ -57,7 +57,7 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
         (
             5,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             ExecutionScope::Voice,
@@ -71,9 +71,9 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
                     Seconds::ZERO
                 },
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         ),

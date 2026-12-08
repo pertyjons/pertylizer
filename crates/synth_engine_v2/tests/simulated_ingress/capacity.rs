@@ -6,7 +6,7 @@ use synth_engine_v2::{
     compile::{RenderConfig, compile},
     ingress::IngressPrepareError,
     profile::{EventLimits, HostProfile, ProducerShares, RenderLimits},
-    quantities::{KeyIdentity, NoteVelocity, ParameterValue, SampleRate},
+    quantities::{MidiNote, ParameterValue, SampleRate, Velocity},
     schedule::CompiledStreamError,
     time::FrameCount,
 };
@@ -313,8 +313,8 @@ fn loaded(profile: HostProfile, releases: bool) {
                         &mut fixture.ingress,
                         fixture.renderer.clock(),
                         note,
-                        KeyIdentity::new(u8::try_from(60 + key).unwrap()).unwrap(),
-                        NoteVelocity::FULL,
+                        MidiNote::new(u8::try_from(60 + key).unwrap()).unwrap(),
+                        Velocity::FULL,
                     )
                     .unwrap(),
             );

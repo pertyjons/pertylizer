@@ -17,9 +17,7 @@ use crate::ir::{
     SignalDomain,
 };
 use crate::plan::CompiledPlan;
-use crate::quantities::{
-    Amplitude, ChannelLayout, Frequency, NormalizedLevel, NoteVelocity, Seconds,
-};
+use crate::quantities::{Amplitude, ChannelLayout, Hertz, NormalizedValue, Seconds, Velocity};
 use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
 use crate::schedule::PlanEvent;
 use crate::time::{QUANTUM_FRAMES, TimeSource as TestOrigin};
@@ -73,9 +71,9 @@ fn voice_plan(compiled_first: bool, source: IrNodeKind, release: Seconds) -> Com
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -130,7 +128,7 @@ fn bound_address(plan: CompiledPlan, address: NodeId) -> MixedJoinedPrepared {
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(60),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(
@@ -316,7 +314,7 @@ fn impulse_run(
     let mut driver = Driver::new(prepared, pattern);
     let held = driver
         .audio
-        .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+        .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
         .expect("held live onset");
     let (driver, positions) = driver.run(script);
     // The live note was never ended: the owner that held it is the owner that resumed.
@@ -442,7 +440,7 @@ fn live_on(
         NoteEdge::On {
             slot,
             key: key(raw),
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
     )
 }
@@ -456,7 +454,7 @@ fn tail_prepared(compiled_first: bool) -> MixedJoinedPrepared {
     bound(voice_plan(
         compiled_first,
         IrNodeKind::Sine {
-            frequency: Frequency::new(220.0).expect("finite frequency"),
+            frequency: Hertz::new(220.0).expect("finite frequency"),
             amplitude: Amplitude::new(0.8).expect("finite amplitude"),
         },
         Seconds::new(TAIL_FRAMES as f32 / 48_000.0).expect("finite release"),
@@ -483,10 +481,10 @@ fn tail_run(compiled_first: bool, pattern: &'static [usize], with_live: bool) ->
     let live = with_live.then(|| {
         let audio = &mut driver.audio;
         let held = audio
-            .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
             .expect("held onset");
         let tail = audio
-            .offer_test_note_on(SampleTime::new(128), key(49), NoteVelocity::FULL)
+            .offer_test_note_on(SampleTime::new(128), key(49), Velocity::FULL)
             .expect("tail onset");
         audio
             .offer_live_note_off(TAIL_FROM, tail)

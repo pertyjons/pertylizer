@@ -5,7 +5,7 @@ use crate::{
     ir::NodeId,
     plan::CompiledPlan,
     profile::HostProfile,
-    quantities::{ChannelLayout, HeldNoteCount, KeyIdentity, NoteVelocity, SampleRate},
+    quantities::{ChannelLayout, HeldNoteCount, MidiNote, SampleRate, Velocity},
     stream::StreamControl,
     time::{FrameCount, PlanPosition, StreamAnchor},
 };
@@ -23,8 +23,8 @@ fn origin() -> StreamAnchor {
 fn slot(plan: &CompiledPlan, node: u32) -> NoteSlot {
     plan.resolve_note(NodeId::new(node)).unwrap()
 }
-fn key() -> KeyIdentity {
-    KeyIdentity::new(60).unwrap()
+fn key() -> MidiNote {
+    MidiNote::new(60).unwrap()
 }
 fn identity_refusal() -> IngressRefused {
     IngressRefused::Dropped {
@@ -63,7 +63,7 @@ fn registered_live_group_overclaim_preserves_other_group_room_and_release_reserv
             SampleTime::ZERO,
             slot(&plan, 2),
             key(),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     let before_table = format!("{:?}", control.minter_mut());
@@ -77,7 +77,7 @@ fn registered_live_group_overclaim_preserves_other_group_room_and_release_reserv
                         SampleTime::new(1),
                         slot(&plan, target),
                         key(),
-                        NoteVelocity::FULL
+                        Velocity::FULL
                     ),
                     Err(identity_refusal())
                 );
@@ -98,7 +98,7 @@ fn registered_live_group_overclaim_preserves_other_group_room_and_release_reserv
             SampleTime::ZERO,
             slot(&plan, 12),
             key(),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     assert_eq!(store.holds_outstanding(), EventCount::measured(2));
@@ -118,7 +118,7 @@ fn registered_live_group_overclaim_preserves_other_group_room_and_release_reserv
             SampleTime::new(2),
             slot(&plan, 22),
             key(),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
 }
@@ -139,7 +139,7 @@ fn registered_live_missing_grant_and_foreign_target_never_spend_source_storage()
                     SampleTime::new(1),
                     slot(&plan, 12),
                     key(),
-                    NoteVelocity::FULL
+                    Velocity::FULL
                 ),
                 Err(identity_refusal())
             );
@@ -149,7 +149,7 @@ fn registered_live_missing_grant_and_foreign_target_never_spend_source_storage()
                     SampleTime::new(1),
                     slot(&foreign, 2),
                     key(),
-                    NoteVelocity::FULL
+                    Velocity::FULL
                 ),
                 Err(IngressRefused::ForeignSlot { .. })
             ));
@@ -167,7 +167,7 @@ fn registered_live_missing_grant_and_foreign_target_never_spend_source_storage()
             SampleTime::ZERO,
             slot(&plan, 2),
             key(),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     control
@@ -188,7 +188,7 @@ fn registered_live_group_erosion_cannot_borrow_a_fresh_other_group_index() {
             SampleTime::ZERO,
             slot(&plan, 2),
             key(),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     control
@@ -204,7 +204,7 @@ fn registered_live_group_erosion_cannot_borrow_a_fresh_other_group_index() {
                     SampleTime::new(1),
                     slot(&plan, 22),
                     key(),
-                    NoteVelocity::FULL
+                    Velocity::FULL
                 ),
                 Err(identity_refusal())
             );
@@ -220,7 +220,7 @@ fn registered_live_group_erosion_cannot_borrow_a_fresh_other_group_index() {
             SampleTime::ZERO,
             slot(&plan, 12),
             key(),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .unwrap();
     control

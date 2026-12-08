@@ -71,10 +71,9 @@ fn offers(
         }
         let group = names.module(node.id)?.to_owned();
         let variant = ParameterOwner::Native(&node.definition).variant()?;
-        for port in presentation::ports(&variant)
-            .iter()
-            .filter(|p| p.direction == synth_core::PortDirection::Output)
-        {
+        for port in presentation::ports(&variant).iter().filter(|p| {
+            p.direction == synth_project_v2::authoring::presentation::PortDirection::Output
+        }) {
             offers.push(Offer {
                 group: group.clone(),
                 leaf: port.short_name.to_owned(),

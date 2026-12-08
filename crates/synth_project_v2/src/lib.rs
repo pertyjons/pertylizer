@@ -20,7 +20,7 @@ pub mod archive;
 pub mod assets;
 pub mod authoring;
 pub mod automation;
-pub mod conversion;
+pub mod choices;
 pub mod document;
 pub mod editor;
 pub mod format;
@@ -58,6 +58,7 @@ pub mod standalone;
 pub mod timeline;
 pub mod transport;
 pub mod tuning;
+pub(crate) mod units_serde;
 pub mod values;
 
 pub mod placement_source;

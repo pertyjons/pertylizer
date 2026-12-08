@@ -1,11 +1,16 @@
 //! Explicit off-thread admission of canonical candidate JSON, not a native file codec.
+pub use crate::schema::json::{Strict, from_str};
 use crate::{
     assets::CanonicalAssets,
     document::{DocumentError, ProjectCandidate, ProjectDocument},
-    schema::json::Strict,
 };
 use thiserror::Error;
 pub(crate) mod preflight;
+
+/// Check that a JSON document does not exceed the container nesting limit.
+pub fn check_depth(text: &str, limit: CanonicalJsonDepth) -> Result<(), CanonicalJsonError> {
+    preflight::check(text, limit)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]

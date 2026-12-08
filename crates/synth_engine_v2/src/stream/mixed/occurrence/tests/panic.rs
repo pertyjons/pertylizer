@@ -23,7 +23,7 @@ use super::{
 };
 use crate::{
     ingress::ReleaseCause,
-    quantities::{EventCount, NoteVelocity},
+    quantities::{EventCount, Velocity},
     render::EventPayload,
     time::SampleTime,
 };
@@ -277,7 +277,7 @@ fn panic_takes_its_protected_place_in_a_ring_full_of_commands_and_uncollected_re
     // Only the lift's reservation is left, and no result has been collected.
     assert_eq!(control.ingress_room(), 0);
     assert_eq!(
-        control.submit_onset(ORIGIN, s, SampleTime::new(40), key(100), NoteVelocity::FULL),
+        control.submit_onset(ORIGIN, s, SampleTime::new(40), key(100), Velocity::FULL),
         Err(MixedOnsetSubmitError::Full)
     );
     let mut audio = service_without_allocation(audio);

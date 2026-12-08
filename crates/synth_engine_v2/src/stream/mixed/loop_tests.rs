@@ -24,7 +24,7 @@ use crate::ir::{
     SignalDomain,
 };
 use crate::plan::CompiledPlan;
-use crate::quantities::{Amplitude, ChannelLayout, NormalizedLevel, NoteVelocity, Seconds};
+use crate::quantities::{Amplitude, ChannelLayout, NormalizedValue, Seconds, Velocity};
 use crate::render::{AudioBlockMut, NoteEdge, Renderer, TimedEvents};
 use crate::schedule::PlanEvent;
 use crate::time::{QUANTUM_FRAMES, TimeSource as TestOrigin};
@@ -86,9 +86,9 @@ fn loop_plan(compiled_first: bool, source: IrNodeKind, release: Seconds) -> Comp
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -146,7 +146,7 @@ fn bound(plan: CompiledPlan) -> MixedJoinedPrepared {
             CompiledPayload::NoteOn {
                 slot: note,
                 key: key(raw),
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             }
         } else {
             CompiledPayload::NoteOff {
@@ -524,7 +524,7 @@ fn live_notes_and_tails_sound_as_a_live_only_renderer_hears_them_across_the_loop
                 if on {
                     let identity = driver
                         .audio
-                        .offer_test_note_on(SampleTime::new(at), key(raw), NoteVelocity::FULL)
+                        .offer_test_note_on(SampleTime::new(at), key(raw), Velocity::FULL)
                         .expect("live onset");
                     identities.insert(raw, identity);
                     reference.push(live_edge(
@@ -534,7 +534,7 @@ fn live_notes_and_tails_sound_as_a_live_only_renderer_hears_them_across_the_loop
                         NoteEdge::On {
                             slot,
                             key: key(raw),
-                            velocity: NoteVelocity::FULL,
+                            velocity: Velocity::FULL,
                         },
                     ));
                 } else {
@@ -618,7 +618,7 @@ fn the_plan_timeline_wraps_with_the_loop_under_a_held_live_note() {
                 let mut driver = Driver::new(prepared, &mixed_profile(), pattern);
                 let held = driver
                     .audio
-                    .offer_test_note_on(SampleTime::ZERO, key(48), NoteVelocity::FULL)
+                    .offer_test_note_on(SampleTime::ZERO, key(48), Velocity::FULL)
                     .expect("held live onset");
                 let (driver, _, _) = driver.run();
                 assert_eq!(

@@ -7,16 +7,17 @@ mod snapshot_backing;
 pub(crate) mod decimal;
 mod values;
 use crate::{
+    choices::{
+        ChaoticSystem, DelayMode, DistortionMode, EasingCurve, FftSizeOption, FilterMode,
+        FilterModel, GrainSource, GrainWindow, ImpulseResponse, KineticLoopMode, LfoWaveform,
+        MathAlgo, MechanicalNoiseType, NoiseType, Polarity, ReverseGateMode, ReverseGateTrigger,
+        SidClock, SidModel, SidQuality, SubOscOctave, SubOscWaveform, TuringScale, Waveform,
+        WaveshaperCurve, WavetableSelect,
+    },
     sampling::UnitValue,
     values::{AuthoredCents, BipolarAmount, Frequency, GlideTime, LinearGain, ModulationRate, Pan},
 };
 use serde::{Deserialize, Serialize};
-use synth_core::{
-    Octaves,
-    params::{
-        DelayMode, DistortionMode, FilterMode, FilterModel, LfoWaveform, NoiseType, WavetableSelect,
-    },
-};
 use thiserror::Error;
 pub use values::{
     AttackTransient, AuthoredBeatDivision, AuthoredDecibels, AuthoredMilliseconds, AuthoredSeconds,
@@ -26,14 +27,15 @@ pub use values::{
     EuclideanSteps, FlangerDelay, FollowerAttack, FollowerRelease, FooglersFeedback, FooglersTap,
     FormantCutoff, GateSeed, GateTime, GrainBufferTime, GrainSize, KeyboardCenter, KineticDuration,
     LaCrossfadeTime, LadderCutoff, MidSideGain, ModalModes, ModalNote, MsegActiveCount,
-    MsegSegmentSlot, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold, ReverseWindow,
-    RingFrequency, ShiftFrequency, ShimmerPitch, ShimmerPreDelay, SidFrequencyMask,
-    SidFrequencyRegister, SidPulseWidthRegister, SidSeed, SidSequenceLength, SidSequenceRate,
-    SidWaveformMask, SignedAmplitude, SweepFeedback, SweepRate, TiltCenterFrequency,
-    TimeMultiplier, TrackerMaximum, TrackerMinimum, TransientGain, TransientWindow, TuringLength,
-    VibeFeedback, VibeRate, VocoderWindow, VoiceFrequency, VoiceLevel,
+    MsegSegmentSlot, Octaves, PhaseCycle, PhaserCenter, QualityFactor, ReverseThreshold,
+    ReverseWindow, RingFrequency, SID_NOISE_SEED_MAX, ShiftFrequency, ShimmerPitch,
+    ShimmerPreDelay, SidFrequencyMask, SidFrequencyRegister, SidPulseWidthRegister,
+    SidRegisterRange, SidSeed, SidSequenceLength, SidSequenceRate, SidWaveformMask,
+    SignedAmplitude, SweepFeedback, SweepRate, TiltCenterFrequency, TimeMultiplier, TrackerMaximum,
+    TrackerMinimum, TransientGain, TransientWindow, TuringLength, VibeFeedback, VibeRate,
+    VocoderWindow, VoiceFrequency, VoiceLevel,
 };
-pub(crate) use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};
+pub use values::{BbdSecondsToken, DriftHertzToken, FooglersFractionToken};
 
 // Only explicitly reference-free values can enter the scalar copy helper.
 // A later persistent ID/reference field must acquire its own classified walker.
@@ -72,7 +74,7 @@ plain!(
     PhaseCycle,
     QualityFactor,
     SignedAmplitude,
-    synth_core::WaveshaperCurve,
+    WaveshaperCurve,
     SweepRate,
     SweepFeedback,
     PhaserCenter,
@@ -98,8 +100,8 @@ plain!(
     ModalNote,
     ModalModes,
     VocoderWindow,
-    synth_core::ReverseGateMode,
-    synth_core::ReverseGateTrigger,
+    ReverseGateMode,
+    ReverseGateTrigger,
     VoiceFrequency,
     VoiceLevel,
     RingFrequency,
@@ -108,10 +110,10 @@ plain!(
     FollowerAttack,
     FollowerRelease,
     DriftRate,
-    synth_core::SubOscWaveform,
-    synth_core::SubOscOctave,
-    synth_core::MechanicalNoiseType,
-    synth_core::Waveform,
+    SubOscWaveform,
+    SubOscOctave,
+    MechanicalNoiseType,
+    Waveform,
     DetectorFilter,
     DetectorHold,
     LaCrossfadeTime,
@@ -137,19 +139,19 @@ plain!(
     TuringLength,
     GateSeed,
     AuthoredSemitones,
-    synth_core::ChaoticSystem,
-    synth_core::EasingCurve,
-    synth_core::FftSizeOption,
-    synth_core::GrainSource,
-    synth_core::GrainWindow,
-    synth_core::ImpulseResponse,
-    synth_core::KineticLoopMode,
-    synth_core::MathAlgo,
-    synth_core::Polarity,
-    synth_core::SidClock,
-    synth_core::SidModel,
-    synth_core::SidQuality,
-    synth_core::TuringScale,
+    ChaoticSystem,
+    EasingCurve,
+    FftSizeOption,
+    GrainSource,
+    GrainWindow,
+    ImpulseResponse,
+    KineticLoopMode,
+    MathAlgo,
+    Polarity,
+    SidClock,
+    SidModel,
+    SidQuality,
+    TuringScale,
     MidSideGain,
     TiltCenterFrequency,
     TimeMultiplier
@@ -223,7 +225,7 @@ definition!(DelayDefinition {
     sync_division: AuthoredBeatDivision
 });
 definition!(WaveshaperDefinition {
-    curve: synth_core::WaveshaperCurve,
+    curve: WaveshaperCurve,
     drive: UnitValue,
     bias: BipolarAmount,
     symmetry: BipolarAmount,
@@ -295,8 +297,8 @@ definition!(BbdDelayDefinition {
 });
 definition!(ReverseGateReverbDefinition {
     window: ReverseWindow,
-    mode: synth_core::ReverseGateMode,
-    trigger: synth_core::ReverseGateTrigger,
+    mode: ReverseGateMode,
+    trigger: ReverseGateTrigger,
     threshold: ReverseThreshold,
     gate_time: GateTime,
     mix: UnitValue
@@ -327,8 +329,8 @@ definition!(VocoderDefinition {
     mix: UnitValue
 });
 definition!(SubOscillatorDefinition {
-    waveform: synth_core::SubOscWaveform,
-    octave: synth_core::SubOscOctave,
+    waveform: SubOscWaveform,
+    octave: SubOscOctave,
     level: VoiceLevel,
     glide_time: GlideTime
 });
@@ -348,7 +350,7 @@ definition!(AmFormantDefinition {
     level: UnitValue
 });
 definition!(MechanicalNoiseDefinition {
-    noise_type: synth_core::MechanicalNoiseType,
+    noise_type: MechanicalNoiseType,
     duration: AuthoredMilliseconds,
     cutoff: VoiceFrequency,
     vel_sens: UnitValue,
@@ -356,7 +358,7 @@ definition!(MechanicalNoiseDefinition {
 });
 definition!(RingModDefinition {
     carrier_freq: RingFrequency,
-    carrier_wave: synth_core::Waveform,
+    carrier_wave: Waveform,
     mix: UnitValue,
     freq_ratio: UnitValue,
     key_track: UnitValue
@@ -395,13 +397,13 @@ definition!(BeatDetectorDefinition {
     hold_time: DetectorHold,
 });
 definition!(ChaoticOscDefinition {
-    system: synth_core::ChaoticSystem,
+    system: ChaoticSystem,
     rate: ChaosRate,
     chaos: UnitValue,
     depth: UnitValue,
 });
 definition!(ConvolverDefinition {
-    ir_type: synth_core::ImpulseResponse,
+    ir_type: ImpulseResponse,
     mix: UnitValue,
     pre_delay: AuthoredMilliseconds,
     decay: ConvolverDecay,
@@ -450,8 +452,8 @@ definition!(GranularOscDefinition {
     pitch_spread: UnitValue,
     pan_spread: UnitValue,
     freeze: bool,
-    window: synth_core::GrainWindow,
-    source: synth_core::GrainSource,
+    window: GrainWindow,
+    source: GrainSource,
     level: SignedAmplitude,
     glide_time: GlideTime,
 });
@@ -459,13 +461,13 @@ definition!(KeyboardPannerDefinition {
     spread: UnitValue,
     center: KeyboardCenter,
     curve: BipolarAmount,
-    invert: synth_core::Polarity,
+    invert: Polarity,
 });
 definition!(KineticModulatorDefinition {
     duration: KineticDuration,
-    curve: synth_core::EasingCurve,
+    curve: EasingCurve,
     overshoot: UnitValue,
-    loop_mode: synth_core::KineticLoopMode,
+    loop_mode: KineticLoopMode,
     bipolar: bool,
     retrigger: bool,
 });
@@ -477,7 +479,7 @@ definition!(LaSynthDefinition {
     brightness: UnitValue,
 });
 definition!(MathOscillatorDefinition {
-    algorithm: synth_core::MathAlgo,
+    algorithm: MathAlgo,
     frequency: LadderCutoff,
     param_a: UnitValue,
     param_b: UnitValue,
@@ -495,7 +497,7 @@ definition!(PadSynthDefinition {
 definition!(PhaseVocoderDefinition {
     pitch_shift: AuthoredSemitones,
     freeze: bool,
-    fft_size: synth_core::FftSizeOption,
+    fft_size: FftSizeOption,
     mix: UnitValue,
 });
 definition!(PitchTrackerDefinition {
@@ -522,9 +524,9 @@ definition!(SidOscillatorDefinition {
     test: bool,
     ring_mod: bool,
     hard_sync: bool,
-    model: synth_core::SidModel,
-    clock: synth_core::SidClock,
-    quality: synth_core::SidQuality,
+    model: SidModel,
+    clock: SidClock,
+    quality: SidQuality,
     dc_block: bool,
     level: SignedAmplitude,
     glide_time: GlideTime,
@@ -547,7 +549,7 @@ definition!(SpatialPannerDefinition {
     distance: UnitValue,
 });
 definition!(SpectralBlurDefinition {
-    fft_size: synth_core::FftSizeOption,
+    fft_size: FftSizeOption,
     blur_time: UnitValue,
     blur_freq: UnitValue,
     freeze: bool,
@@ -556,7 +558,7 @@ definition!(SpectralBlurDefinition {
 definition!(TuringMachineDefinition {
     mutation: UnitValue,
     range: UnitValue,
-    scale: synth_core::TuringScale,
+    scale: TuringScale,
     length: TuringLength,
 });
 definition!(VectorMixerDefinition {

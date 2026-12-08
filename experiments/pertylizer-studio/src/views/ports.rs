@@ -11,12 +11,13 @@ pub(super) enum Signal {
 }
 
 impl Signal {
-    pub fn of(signal: synth_core::PortType) -> Self {
+    pub fn of(signal: synth_project_v2::authoring::presentation::PortType) -> Self {
+        use synth_project_v2::authoring::presentation::PortType;
         match signal {
-            synth_core::PortType::Audio => Self::Audio,
-            synth_core::PortType::Gate => Self::Gate,
+            PortType::Audio => Self::Audio,
+            PortType::Gate => Self::Gate,
             // MIDI does not reach a patch socket. Control is the nearest look.
-            synth_core::PortType::Control | synth_core::PortType::Midi => Self::Control,
+            PortType::Control | PortType::Midi => Self::Control,
         }
     }
 

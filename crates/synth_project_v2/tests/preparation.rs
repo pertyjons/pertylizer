@@ -2,7 +2,7 @@
 #[path = "support/note_rack_fixture.rs"]
 mod canonical_fixture;
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_project_v2::authoring::{
     application::{ApplicationReservation, ApplicationService},
     compilation::CoordinatorError,
@@ -52,7 +52,7 @@ fn edit(snapshot: &ProjectSnapshot, pitch: u8) -> AtomicEdit {
     AtomicEdit::single(ProjectOperation::SetNotePitch {
         pattern: pattern.id,
         note: pattern.note_order[0],
-        pitch: MidiNote::from(pitch),
+        pitch: MidiNote::new(pitch).unwrap(),
     })
 }
 
@@ -96,7 +96,7 @@ fn prepare_and_abandon_never_publish_but_admission_consumes_its_operation_id() {
     assert_eq!(result.effect(), OperationEffect::Complete);
     assert_eq!(
         core.snapshot().document().data().patterns[0].notes[0].pitch,
-        MidiNote::from(62)
+        MidiNote::new(62).unwrap()
     );
 }
 
@@ -125,7 +125,7 @@ fn reserved_publish_moves_one_fully_prepared_history_and_result_with_original_id
     );
     assert_eq!(result.result_revision(), core.snapshot().revision());
     let mut expected = before.document().candidate();
-    expected.patterns[0].notes[0].pitch = MidiNote::from(61);
+    expected.patterns[0].notes[0].pitch = MidiNote::new(61).unwrap();
     assert_eq!(
         core.snapshot().document(),
         &expected.validate(before.assets()).unwrap()
@@ -232,7 +232,7 @@ fn same_base_preparations_share_spare_history_but_only_one_can_publish() {
     assert_eq!(core.history().len(), 1);
     assert_eq!(
         core.snapshot().document().data().patterns[0].notes[0].pitch,
-        MidiNote::from(61)
+        MidiNote::new(61).unwrap()
     );
 }
 
@@ -377,7 +377,7 @@ fn stale_service_preparation_never_schedules_its_unpublished_candidate() {
     );
     assert_eq!(
         ticket.snapshot().document().data().patterns[0].notes[0].pitch,
-        MidiNote::from(62)
+        MidiNote::new(62).unwrap()
     );
 }
 
@@ -427,7 +427,7 @@ fn stale_prepared_pcm_import_never_admits_assets_or_sample_entities() {
     };
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(4).unwrap(),
         ),

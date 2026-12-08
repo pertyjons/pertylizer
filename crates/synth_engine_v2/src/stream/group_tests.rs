@@ -5,7 +5,7 @@ use crate::{
     looping::{CompiledLoopStream, LoopSettings},
     profile::HostProfile,
     publish::PublicationArbiter,
-    quantities::{ChannelLayout, KeyIdentity, NoteVelocity, PreparedBytes, SampleRate},
+    quantities::{ChannelLayout, MidiNote, PreparedBytes, SampleRate, Velocity},
     render::AudioBlockMut,
     schedule::{CompiledEventScheduler, CompiledPayload, PlanEvent, ScheduleEventCount},
     time::FrameCount,
@@ -20,14 +20,14 @@ fn profile() -> HostProfile {
 }
 fn edge(plan: &CompiledPlan, node: u32, at: u64, on: bool) -> PlanEvent {
     let slot = plan.resolve_note(NodeId::new(node)).unwrap();
-    let key = KeyIdentity::new(if node == 12 { 67 } else { 60 }).unwrap();
+    let key = MidiNote::new(if node == 12 { 67 } else { 60 }).unwrap();
     PlanEvent::new(
         PlanPosition::new(at),
         if on {
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             }
         } else {
             CompiledPayload::NoteOff { slot, key }

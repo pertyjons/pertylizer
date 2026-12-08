@@ -103,49 +103,7 @@ impl std::fmt::Display for MusicalTick {
     }
 }
 
-/// A tempo in beats per minute.
-///
-/// V2's own, for the reason `SampleRate` is: V1's `Bpm` is not this crate's to constrain,
-/// and a clamping constructor would let an invalid persisted tempo reach the map as a
-/// different, valid one.
-#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-#[must_use]
-pub struct Bpm(f64);
-
-impl Bpm {
-    /// A tempo. Refuses anything that is not finite, not above zero, or whose **period**
-    /// is not finite.
-    ///
-    /// Zero and negative are refused rather than clamped: both make the ramp integral
-    /// meaningless, and a song that asked for one is a song whose author has to be told.
-    ///
-    /// **The period is checked here rather than where it is used**, and the reason is the
-    /// defect an independent review found. A tempo below `60 / f64::MAX` — around
-    /// `3.34e-307`, one beat per ten thousand times the age of the universe — has a period
-    /// that overflows to infinity. ADR-0049's ramp then evaluates `infinity * 0` at the
-    /// segment's own start and produces `NaN`, which reaches both a position and a
-    /// [`Bpm`] built by [`TempoMap::tempo_at`] without passing through this constructor.
-    /// Refusing the tempo is what keeps that construction sound by argument instead of by
-    /// a check at every later site — which is where this repository puts a newtype's
-    /// invariant.
-    pub fn new(bpm: f64) -> Result<Self, TempoError> {
-        if !bpm.is_finite() || bpm <= 0.0 || !(60.0 / bpm).is_finite() {
-            return Err(TempoError::TempoOutsideDomain { bpm });
-        }
-        Ok(Self(bpm))
-    }
-
-    /// The raw tempo.
-    pub const fn as_f64(self) -> f64 {
-        self.0
-    }
-}
-
-impl std::fmt::Display for Bpm {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} BPM", self.0)
-    }
-}
+pub use synth_core_v2::Bpm;
 
 /// One tempo change on the plan's timeline.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -201,12 +159,9 @@ impl TempoChange {
 pub enum TempoError {
     #[error(transparent)]
     Storage(#[from] TempoStorageError),
-    /// A tempo that is not a finite positive number, or whose period is not finite.
-    #[error("tempo {bpm} is not a finite tempo above zero whose period is also finite")]
-    TempoOutsideDomain {
-        /// The value as given.
-        bpm: f64,
-    },
+    /// A tempo unit refused construction (non-finite, non-positive, or non-finite beat period).
+    #[error(transparent)]
+    Unit(#[from] synth_core_v2::UnitError),
 
     /// Changes were not in ascending tick order, or repeated a tick.
     ///
@@ -238,7 +193,7 @@ pub enum TempoError {
 #[derive(Debug, Clone, Copy)]
 struct Segment {
     start_tick: u64,
-    bpm: f64,
+    bpm: Bpm,
     /// Seconds from the plan's start to this segment's start. Computed once, in `f64`, and
     /// never rounded — clause 15 rounds once, at the query.
     start_seconds: f64,
@@ -255,7 +210,7 @@ struct Segment {
 #[derive(Debug, Clone, Copy)]
 struct RampEnd {
     end_tick: u64,
-    end_bpm: f64,
+    end_bpm: Bpm,
 }
 
 /// A plan's tempo over musical time.
@@ -329,13 +284,13 @@ impl TempoMap {
             let ramp = match (point.is_ramp(), next) {
                 (true, Some(next)) => Some(RampEnd {
                     end_tick: next.tick().as_u64(),
-                    end_bpm: next.bpm().as_f64(),
+                    end_bpm: next.bpm(),
                 }),
                 _ => None,
             };
             let segment = Segment {
                 start_tick: point.tick().as_u64(),
-                bpm: point.bpm().as_f64(),
+                bpm: point.bpm(),
                 start_seconds: seconds,
                 ramp,
             };
@@ -362,42 +317,46 @@ impl TempoMap {
     /// ramp as a straight line between two BPM values would be drawing something the
     /// engine does not play.
     ///
-    /// **The reciprocal is a valid tempo by construction, and it takes two things to make
-    /// that argument true.** [`Bpm::new`]'s period check gives both endpoint periods as
-    /// finite and positive — before it, a ramp toward a tempo below `60 / f64::MAX`
-    /// produced an infinite period and a `NaN` tempo here, bypassing the constructor
-    /// entirely, which an independent review found. And the interpolation below forms its
-    /// fraction first, so the intermediate cannot overflow out of that range; the earlier
-    /// order reached infinity and reported a tempo of zero, which this module's own check
-    /// found.
+    /// **The reciprocal stays inside the declared endpoints, and it takes two clamps to
+    /// guarantee it.** [`Bpm::new`]'s period check gives both endpoint periods as finite and
+    /// positive — before it, a ramp toward a tempo below `60 / f64::MAX` produced an infinite
+    /// period and a `NaN` tempo here, bypassing the constructor entirely, which an independent
+    /// review found. The interpolated period is clamped to `[low, high]`, and the reciprocal
+    /// `60.0 / period` is then clamped to `[min_bpm, max_bpm]` so a 1-ULP reciprocal rounding
+    /// overshoot (for example `60.0 / (60.0 / bpm)` near `f64::MAX`) never exceeds the
+    /// declared ramp endpoints. The resolved value is passed through [`Bpm::try_from`] with
+    /// an unreachable `segment.bpm` fallback because `synth_core_v2::Bpm` exposes no
+    /// unchecked constructor.
     pub fn tempo_at(&self, tick: MusicalTick) -> Bpm {
         let segment = self.segment_for(tick);
         let Some(end) = segment.ramp else {
-            return Bpm(segment.bpm);
+            return segment.bpm;
         };
         let beats = beats_from(segment.start_tick, tick.as_u64());
-        let period = 60.0 / segment.bpm;
-        let end_period = 60.0 / end.end_bpm;
+        let period = 60.0 / segment.bpm.as_f64();
+        let end_period = 60.0 / end.end_bpm.as_f64();
         let full = beats_from(segment.start_tick, end.end_tick);
-        // **A weighted combination, then clamped to the interval its endpoints define**, and
-        // every simpler form produced a `Bpm` this type's own constructor refuses. Three
-        // were tried: `p0 + (p1 - p0) * beats / full` overflows to infinity for a ramp
+        // **A weighted combination clamped to the endpoint periods, followed by clamping the
+        // reciprocal to `[min_bpm, max_bpm]`**, keeps the reported tempo inside the declared
+        // endpoints even when `60.0 / (60.0 / bpm)` rounds by 1 ULP. Three simpler forms
+        // failed before: `p0 + (p1 - p0) * beats / full` overflows to infinity for a ramp
         // toward a very slow tempo and reports zero; forming the fraction first leaves a
         // subtraction that cancels to exactly zero for a 6000-to-1e100 BPM ramp at
         // `fraction == 1.0` and reports infinity; and the weighted form alone can round one
         // unit in the last place below the endpoint period, whose reciprocal then overflows
         // for a tempo near `f64::MAX`. An independent review found each in turn.
         //
-        // The clamp is not a repair applied to a value that might be wrong — it enforces
-        // where the interpolated period mathematically **is**. `p(beta)` is a convex
-        // combination of `p0` and `p1`, so it lies between them for every `beta` in the
-        // segment; rounding is the only thing that can put it outside, and the reciprocal of
-        // a value inside is a tempo by construction, bounded by the two the caller declared.
+        // Neither clamp repairs a wrong value — both enforce where the convex combination
+        // mathematically lies (`p(beta)` between `p0` and `p1`, and `60 / p(beta)` between
+        // `min_bpm` and `max_bpm`), removing rounding overshoot before `Bpm::try_from`.
         let fraction = beats / full;
         let weighted = period * (1.0 - fraction) + end_period * fraction;
         let low = period.min(end_period);
         let high = period.max(end_period);
-        Bpm(60.0 / weighted.clamp(low, high))
+        let min_bpm = segment.bpm.as_f64().min(end.end_bpm.as_f64());
+        let max_bpm = segment.bpm.as_f64().max(end.end_bpm.as_f64());
+        let resolved = (60.0 / weighted.clamp(low, high)).clamp(min_bpm, max_bpm);
+        Bpm::try_from(resolved).unwrap_or(segment.bpm)
     }
 
     /// How many segments the map holds, for a test that has to know the shape it built.

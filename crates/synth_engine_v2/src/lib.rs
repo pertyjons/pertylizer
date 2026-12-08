@@ -102,6 +102,9 @@ pub mod script;
 // stays compiled rather than gated wholesale, because gating the module spread `cfg` through
 // the scheduler and the stream to re-express one thing the constructors already say.
 mod convolution;
+pub(crate) mod dsp;
+pub(crate) mod dsp_math;
+pub(crate) mod hash;
 #[cfg_attr(
     not(feature = "simulated-ingress"),
     allow(

@@ -1181,7 +1181,7 @@ mod tests {
         let control = driver.exposed_part(&wave, "control")?;
         let options = driver.exposed_part(&wave, "options")?;
         driver.click(&control)?;
-        use synth_core::params::LfoWaveform;
+        use synth_project_v2::choices::LfoWaveform;
         for highlighted in [LfoWaveform::Sine, LfoWaveform::Triangle] {
             if highlighted == LfoWaveform::Triangle {
                 driver.key(KeyCode::ArrowDown)?;
@@ -2082,8 +2082,8 @@ mod tests {
                 .ok_or("card")?;
             for port in presentation::ports(&variant) {
                 let side = match port.direction {
-                    synth_core::PortDirection::Input => "in",
-                    synth_core::PortDirection::Output => "out",
+                    presentation::PortDirection::Input => "in",
+                    presentation::PortDirection::Output => "out",
                 };
                 let key = format!("{side}-{}", port.key);
                 assert!(

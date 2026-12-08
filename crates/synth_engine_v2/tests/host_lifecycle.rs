@@ -360,7 +360,7 @@ fn explicit_system_default_resolves_by_identity() {
 #[test]
 fn callback_partitions_preserve_audio_and_oversize_is_terminal_in_every_build_mode() {
     let sine = source_plan(IrNodeKind::Sine {
-        frequency: synth_engine_v2::quantities::Frequency::new(440.0).unwrap(),
+        frequency: synth_engine_v2::quantities::Hertz::new(440.0).unwrap(),
         amplitude: Amplitude::new(0.25).unwrap(),
     });
     let make_host = || {

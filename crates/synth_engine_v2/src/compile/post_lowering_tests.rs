@@ -10,7 +10,7 @@ use crate::{
         RuntimeParameterProgram, RuntimeProgramId, SignalDomain, parameters,
     },
     quantities::{
-        Amplitude, DelayFeedback, DelayTime, NormalizedLevel, ParameterValue, SampleRate,
+        Amplitude, DelayFeedback, DelayTime, NormalizedValue, ParameterValue, SampleRate,
     },
     render_allocation::measure_allocations,
 };
@@ -114,8 +114,8 @@ pub(crate) fn fixture(scripts: usize, authored: bool, internal: bool, reverse: b
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.3).unwrap(),
-                mix: NormalizedLevel::FULL,
-                tone: NormalizedLevel::FULL,
+                mix: NormalizedValue::FULL,
+                tone: NormalizedValue::FULL,
             },
             global,
         )

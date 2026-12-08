@@ -2,7 +2,7 @@
 #[path = "recording_context.rs"]
 mod context;
 pub use context::{context, limits, service};
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_project_v2::{authoring::recording::*, automation::SongTick, notes::NoteVelocity};
 
 pub fn note(start: u64, end: u64) -> ProjectedRecordedNote {
@@ -13,7 +13,7 @@ pub fn note(start: u64, end: u64) -> ProjectedRecordedNote {
         ),
         start: SongTick::new(start),
         end: SongTick::new(end),
-        pitch: MidiNote::from(64),
+        pitch: MidiNote::new(64).unwrap(),
         velocity: NoteVelocity::new(synth_project_v2::sampling::UnitValue::try_from(0.5).unwrap()),
         onset_error: NativeFrameError::new(-1),
         release_error: NativeFrameError::new(2),

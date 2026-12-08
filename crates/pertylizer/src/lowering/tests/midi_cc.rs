@@ -17,7 +17,7 @@ use crate::lowering::modulation::{
     grid_controller_address, grid_controller_selector, grid_node_address, lower_mod_grid,
 };
 use synth_engine_v2::compile::{RenderConfig, compile};
-use synth_engine_v2::controller::{BipolarLevel, ControllerKind, MidiController};
+use synth_engine_v2::controller::{BipolarValue, ControllerKind, MidiCcNumber};
 use synth_engine_v2::identity::ProducerId;
 use synth_engine_v2::ingress::PerformanceIngress;
 use synth_engine_v2::ir::{
@@ -26,9 +26,7 @@ use synth_engine_v2::ir::{
 };
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::publish::PublicationArbiter;
-use synth_engine_v2::quantities::{
-    ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NoteVelocity,
-};
+use synth_engine_v2::quantities::{ChannelLayout, EventCount, HeldNoteCount, MidiNote, Velocity};
 use synth_engine_v2::render::{AudioBlockMut, PreparedRenderer};
 use synth_engine_v2::schedule::{AdmittedCompiledStream, CompiledEventScheduler};
 use synth_engine_v2::stream::StreamControl;
@@ -212,8 +210,8 @@ impl Live {
                 &mut self.store,
                 self.renderer.clock(),
                 slot,
-                KeyIdentity::new(48).expect("a key"),
-                NoteVelocity::FULL,
+                MidiNote::new(48).expect("a key"),
+                Velocity::FULL,
             )
             .expect("the note-on is admitted");
     }
@@ -367,7 +365,7 @@ fn a_saved_midi_cc_source_lowers_to_one_global_controller_per_cell_at_v1s_scale(
         .map(|node| (node.id(), node.kind(), node.scope()))
         .collect();
     let kind = IrNodeKind::Controller {
-        kind: ControllerKind::MidiCc(MidiController::new(74).expect("CC")),
+        kind: ControllerKind::MidiCc(MidiCcNumber::new(74).expect("CC")),
     };
     assert_eq!(
         controllers,
@@ -660,7 +658,7 @@ fn a_control_change_reaches_only_the_controllers_of_its_cells() {
             .map(|change| change.expect("unipolar"))
             .collect()
     };
-    let level = |value: u8| BipolarLevel::new(f32::from(value) / 127.0).expect("level");
+    let level = |value: u8| BipolarValue::new(f32::from(value) / 127.0).expect("level");
 
     // Channel 1, CC 74: its own cell and omni, at byte / 127.
     let reached = changes(&mut router, bytes(0, 74, 64));
@@ -705,7 +703,7 @@ fn a_control_change_reaches_only_the_controllers_of_its_cells() {
             .node(
                 grid_controller_address(selector(74, None)),
                 IrNodeKind::Controller {
-                    kind: ControllerKind::MidiCc(MidiController::new(75).expect("CC")),
+                    kind: ControllerKind::MidiCc(MidiCcNumber::new(75).expect("CC")),
                 },
                 ExecutionScope::Global,
             )

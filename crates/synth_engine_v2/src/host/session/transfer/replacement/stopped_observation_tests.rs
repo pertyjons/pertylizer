@@ -5,8 +5,8 @@ use crate::{
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     observe::{ObservationHandoffError, ObservationSubscriptions, SubscriptionId},
     quantities::{
-        Amplitude, ChannelLayout, DelayFeedback, DelayTime, Frequency, NormalizedLevel,
-        PreparedBytes, SampleRate,
+        Amplitude, ChannelLayout, DelayFeedback, DelayTime, Hertz, NormalizedValue, PreparedBytes,
+        SampleRate,
     },
     render::AudioBlockMut,
     render_allocation::count_allocs,
@@ -28,7 +28,7 @@ fn plan(profile: HostProfile, extra: bool) -> CompiledPlan {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,
@@ -46,8 +46,8 @@ fn plan(profile: HostProfile, extra: bool) -> CompiledPlan {
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.4).unwrap(),
-                mix: NormalizedLevel::new(0.6).unwrap(),
-                tone: NormalizedLevel::FULL,
+                mix: NormalizedValue::new(0.6).unwrap(),
+                tone: NormalizedValue::FULL,
             },
             ExecutionScope::Global,
         )

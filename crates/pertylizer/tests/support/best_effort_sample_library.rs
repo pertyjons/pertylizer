@@ -9,10 +9,10 @@ use std::{
     path::Path,
 };
 use synth_core::SampleId as SourceSampleId;
-use synth_project_v2::authoring::legacy_sample_assets::{
+use synth_sampler::{SampleLibrary, SampleSource};
+use synth_v1_import::authoring::legacy_sample_assets::{
     LegacyPcmBytes, LegacyWaveBytes, LegacyWaveCapture, LegacyWaveKey, LegacyWaveLimits,
 };
-use synth_sampler::{SampleLibrary, SampleSource};
 
 fn project(version: &str) -> Vec<u8> {
     let mut project = ProjectFile::new(
@@ -320,11 +320,14 @@ fn echoing_library_retains_all_nine_samples_through_the_standalone_converter() {
     use std::io::Read;
     use synth_project_v2::{
         assets::AssetEncoding,
-        authoring::{AllocationAuthority, legacy_sample_assets::LegacyMetadataEntryCount},
-        conversion::{catalogue::Catalogue, sample_library::*, source::*},
+        authoring::AllocationAuthority,
         format::FormatReadLimits,
         identity::{AllocationState, ProjectNamespace},
         json::CanonicalJsonDepth,
+    };
+    use synth_v1_import::{
+        authoring::legacy_sample_assets::LegacyMetadataEntryCount,
+        conversion::{catalogue::Catalogue, sample_library::*, source::*},
     };
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../assets/examples/projects/echoing.ptz.zip");

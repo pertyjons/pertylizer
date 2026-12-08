@@ -1,3 +1,5 @@
+#[allow(unused_imports)]
+use synth_v1_import::prelude::*;
 // Included in the joined project fixture; every effective context uses the V1 factory.
 fn sampler_source(parameters: serde_json::Value) -> serde_json::Value {
     let mut raw = source();

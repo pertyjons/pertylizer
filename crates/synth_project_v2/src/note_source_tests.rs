@@ -2,7 +2,7 @@
 use super::*;
 use crate::canonical_test_fixture as fixture;
 use crate::{authoring::AllocationAuthority, notes::ClipTick, values::PitchOffset};
-use synth_core::Semitones;
+use synth_core_v2::Semitones;
 fn setup() -> (
     crate::document::ProjectCandidate,
     crate::assets::CanonicalAssets,
@@ -131,7 +131,7 @@ fn source_body_mode_matrix_matches_frozen_records_errors_and_allocation_bounds()
                         for pitch in [0_u8, 60, 127] {
                             let mut data = base.clone();
                             for (index, note) in data.patterns[0].notes.iter_mut().enumerate() {
-                                note.pitch = MidiNote::new(pitch);
+                                note.pitch = MidiNote::new(pitch).unwrap();
                                 note.duration = match index {
                                     0 => None,
                                     1 => Some(TickSpan::new(0)),
@@ -143,15 +143,16 @@ fn source_body_mode_matrix_matches_frozen_records_errors_and_allocation_bounds()
                                     spacing_curve: curve,
                                     dynamics,
                                     placement: position,
-                                    pitch_offset: PitchOffset::try_from(Semitones::new(
-                                        if pitch == 0 {
+                                    pitch_offset: PitchOffset::try_from(
+                                        Semitones::new(if pitch == 0 {
                                             -7.0
                                         } else if pitch == 127 {
                                             7.0
                                         } else {
                                             0.0
-                                        },
-                                    ))
+                                        })
+                                        .unwrap(),
+                                    )
                                     .unwrap(),
                                     grace_gate: UnitValue::try_from(0.5).unwrap(),
                                 });

@@ -4,12 +4,12 @@ use crate::{
         AuthoredSourceDeclaration, BusTag, ChannelTag, ModulationDepth, ModulationUnit,
         NoteProducerDeclaration, PlanDeclarations,
     },
-    quantities::{Amplitude, Frequency, GainFactor, HeldNoteCount, SampleRate},
+    quantities::{Amplitude, Gain, HeldNoteCount, Hertz, SampleRate},
     script::{ProjectSeed, ScriptIdentity, ScriptStateId},
 };
 fn gain() -> IrNodeKind {
     IrNodeKind::Gain {
-        factor: GainFactor::new(1.0).unwrap(),
+        factor: Gain::new(1.0).unwrap(),
     }
 }
 fn same(ir: &GraphIr, layout: ChannelLayout) {
@@ -26,7 +26,7 @@ fn rich() -> GraphIr {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).unwrap(),
+                frequency: Hertz::new(440.0).unwrap(),
                 amplitude: Amplitude::UNITY,
             },
             ExecutionScope::Global,
@@ -158,7 +158,7 @@ fn complete_validation_matches_parent_on_generated_ports_fan_in_cycles_and_ident
 fn mixer_scope_send_first_source_and_producer_passes_match_original() {
     let channel = IrNodeKind::Channel {
         fader: Amplitude::UNITY,
-        pan: crate::controller::BipolarLevel::new(0.0).unwrap(),
+        pan: crate::controller::BipolarValue::new(0.0).unwrap(),
         muted: false,
     };
     let ch = ExecutionScope::Channel(ChannelTag::new(2));
@@ -460,7 +460,7 @@ fn actual_script_binding_cycles_keep_original_span_and_stack_segment() {
                         "src x = input.out\nout = x",
                         SampleRate::new(48_000.0).unwrap(),
                         &[ScriptBinding {
-                            input: synth_script::compile::SourceInput::Module {
+                            input: synth_script_v2::compile::SourceInput::Module {
                                 module: "input".into(),
                                 instance: 1,
                                 member: "out".into(),

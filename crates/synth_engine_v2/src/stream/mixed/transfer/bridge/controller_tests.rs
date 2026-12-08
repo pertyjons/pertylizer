@@ -6,15 +6,13 @@
 use super::*;
 use crate::{
     compile::{RenderConfig, compile},
-    controller::{ControllerKind, MidiController},
+    controller::{ControllerKind, MidiCcNumber},
     host::mixed_targets::{MixedControllerRoute, MixedTargetAdmission},
     ir::{
         ExecutionScope, GraphIr, IrNodeKind, NodeId, NoteProducerDeclaration, PlanDeclarations,
         PortId, SignalDomain,
     },
-    quantities::{
-        Amplitude, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel, NoteVelocity, Seconds,
-    },
+    quantities::{Amplitude, HeldNoteCount, Hertz, MidiNote, NormalizedValue, Seconds, Velocity},
     stream::{MixedControllerWrite, MixedJoinedStream, MixedSourceController},
     time::StreamAnchor,
 };
@@ -29,8 +27,8 @@ const OUTPUT: NodeId = NodeId::new(60);
 const OMNI: NodeId = NodeId::new(70);
 const CHANNEL: NodeId = NodeId::new(71);
 
-fn cc74() -> MidiController {
-    MidiController::new(74).expect("CC")
+fn cc74() -> MidiCcNumber {
+    MidiCcNumber::new(74).expect("CC")
 }
 
 /// The voice program through a trim and the mono fold into the level amplifier the omni
@@ -46,7 +44,7 @@ fn targets(profile: HostProfile, holds: u32, routes: &[Option<u8>]) -> MixedTarg
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             voice,
@@ -56,9 +54,9 @@ fn targets(profile: HostProfile, holds: u32, routes: &[Option<u8>]) -> MixedTarg
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         )
@@ -140,8 +138,8 @@ fn targets(profile: HostProfile, holds: u32, routes: &[Option<u8>]) -> MixedTarg
         PlanPosition::ZERO,
         CompiledPayload::NoteOn {
             slot,
-            key: KeyIdentity::new(48).unwrap(),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(48).unwrap(),
+            velocity: Velocity::FULL,
         },
     )];
     let stream = crate::schedule::AdmittedCompiledStream::admit(&plan, &events).unwrap();
@@ -151,7 +149,7 @@ fn targets(profile: HostProfile, holds: u32, routes: &[Option<u8>]) -> MixedTarg
             let node = if channel.is_some() { CHANNEL } else { OMNI };
             MixedControllerRoute::new(
                 cc74(),
-                channel.map(MidiChannel::new),
+                channel.map(|ch| MidiChannel::new(ch).expect("valid channel")),
                 plan.resolve_controller(node).expect("a controller"),
             )
         })
@@ -227,8 +225,8 @@ impl ControllerRig {
                 at: SampleTime::new(at),
                 write: MixedControllerWrite::received(
                     cc74(),
-                    MidiChannel::new(channel),
-                    NormalizedLevel::new(value).unwrap(),
+                    MidiChannel::new(channel).expect("valid channel"),
+                    NormalizedValue::new(value).unwrap(),
                 ),
             })
             .expect("staged");

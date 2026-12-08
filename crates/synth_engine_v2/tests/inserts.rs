@@ -18,8 +18,8 @@ use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, Frequency, HeldNoteCount,
-    NormalizedLevel, ParameterValue, SampleRate, Seconds,
+    Amplitude, ChannelLayout, DelayFeedback, DelayTime, EventCount, HeldNoteCount, Hertz,
+    NormalizedValue, ParameterValue, SampleRate, Seconds,
 };
 use synth_engine_v2::render::{AudioBlockMut, Renderer, TimedEvents};
 use synth_engine_v2::schedule::CompiledPayload;
@@ -33,13 +33,13 @@ const FRAMES: u64 = 512 * Q;
 const RATE: f32 = 48_000.0;
 const ORIGIN: StreamAnchor = StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO);
 
-fn level(value: f32) -> NormalizedLevel {
-    NormalizedLevel::new(value).expect("a level")
+fn level(value: f32) -> NormalizedValue {
+    NormalizedValue::new(value).expect("a level")
 }
 
 fn sine(amplitude: f32) -> IrNodeKind {
     IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(amplitude).expect("finite"),
     }
 }
@@ -439,7 +439,7 @@ fn ring_out(
                 STAGE,
                 IrNodeKind::Channel {
                     fader: Amplitude::UNITY,
-                    pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+                    pan: synth_engine_v2::controller::BipolarValue::ZERO,
                     muted: false,
                 },
                 ExecutionScope::Channel(ChannelTag::FIRST),
@@ -720,9 +720,9 @@ fn an_instrument_scope_delays_line_survives_a_stolen_voice() {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -855,8 +855,8 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
     use synth_engine_v2::time::QuantumTimeline;
     let prepared = PreparedNode::MidSide {
         width: 2.0,
-        mid_gain: synth_engine_v2::quantities::GainFactor::UNITY,
-        side_gain: synth_engine_v2::quantities::GainFactor::UNITY,
+        mid_gain: synth_engine_v2::quantities::Gain::UNITY,
+        side_gain: synth_engine_v2::quantities::Gain::UNITY,
         cos: 0.0,
         sin: 1.0,
         mix: level(1.0),
@@ -897,13 +897,13 @@ fn mid_side_rotates_stereo_without_allocation_in_place_and_out_of_place() {
 
 #[test]
 fn tilt_eq_declares_enough_frames_for_sixty_decibels_of_decay() {
-    use synth_engine_v2::{controller::BipolarLevel, node::timing_of, quantities::CutoffFrequency};
+    use synth_engine_v2::{controller::BipolarValue, node::timing_of, quantities::CutoffFrequency};
     for center in [100.0, 1234.5, 8000.0] {
         for rate in [44100.0, 96000.0] {
             let kind = IrNodeKind::TiltEq {
-                tilt: BipolarLevel::new(1.0).unwrap(),
+                tilt: BipolarValue::new(1.0).unwrap(),
                 center: CutoffFrequency::new(center).unwrap(),
-                mix: NormalizedLevel::FULL,
+                mix: NormalizedValue::FULL,
             };
             let frames = timing_of(kind, SampleRate::new(rate).unwrap())
                 .tail

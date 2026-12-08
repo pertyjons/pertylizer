@@ -2,12 +2,12 @@
 mod common;
 
 use synth_engine_v2::{
-    controller::BipolarLevel,
+    controller::BipolarValue,
     ir::{ExecutionScope, GraphIr, IrNodeKind, NodeId, PortId, SignalDomain},
     node::kernels::{self, InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode},
     offline::render_offline,
     plan::{CompiledPlan, PlanOp},
-    quantities::{Amplitude, ChannelLayout, Frequency},
+    quantities::{Amplitude, ChannelLayout, Hertz},
     render::{AudioBlockMut, Renderer, TimedEvents},
     stream::StreamControl,
     time::{FrameCount, PlanPosition, QuantumTimeline, SampleTime, StreamAnchor},
@@ -176,7 +176,7 @@ fn graph(fold: bool) -> GraphIr {
         .node(
             common::SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).expect("frequency"),
+                frequency: Hertz::new(317.0).expect("frequency"),
                 amplitude: Amplitude::new(3.0).expect("float headroom"),
             },
             ExecutionScope::Global,
@@ -185,7 +185,7 @@ fn graph(fold: bool) -> GraphIr {
             BALANCE,
             IrNodeKind::Balance {
                 level: Amplitude::UNITY,
-                pan: BipolarLevel::new(0.37).expect("pan"),
+                pan: BipolarValue::new(0.37).expect("pan"),
                 muted: false,
             },
             ExecutionScope::Global,

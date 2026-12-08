@@ -132,7 +132,7 @@ impl PreparedRenderer {
     pub(crate) fn note_context(
         &self,
         node: crate::plan::NodeSlot,
-    ) -> Option<([f32; synth_core::script::MAX_SOURCES], bool)> {
+    ) -> Option<([f32; synth_script_v2::MAX_SOURCES], bool)> {
         match self.node_states.get(node.index()) {
             Some(crate::node::kernels::NodeState::Script {
                 captured,

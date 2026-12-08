@@ -112,9 +112,9 @@ fn internal() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: crate::quantities::Seconds::ZERO,
                 decay: crate::quantities::Seconds::ZERO,
-                sustain: crate::quantities::NormalizedLevel::FULL,
+                sustain: crate::quantities::NormalizedValue::FULL,
                 release: crate::quantities::Seconds::ZERO,
-                velocity_sensitivity: crate::quantities::NormalizedLevel::ZERO,
+                velocity_sensitivity: crate::quantities::NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -132,7 +132,7 @@ fn rendered(plan: crate::plan::CompiledPlan, p: HostProfile, internal: bool) -> 
     }
     use crate::{
         host::mixed_targets::MixedTargetAdmission,
-        quantities::{KeyIdentity, NoteVelocity},
+        quantities::{MidiNote, Velocity},
         render::AudioBlockMut,
         schedule::{AdmittedCompiledStream, CompiledPayload, PlanEvent},
         stream::MixedJoinedStream,
@@ -141,14 +141,14 @@ fn rendered(plan: crate::plan::CompiledPlan, p: HostProfile, internal: bool) -> 
     assert!(plan.internal_clear_sample_writes_per_quantum().as_usize() > 0);
     let layout = plan.channel_layout();
     let slot = plan.resolve_note(NodeId::new(5000)).unwrap();
-    let key = KeyIdentity::new(60).unwrap();
+    let key = MidiNote::new(60).unwrap();
     let events = [
         PlanEvent::new(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
                 key,
-                velocity: NoteVelocity::FULL,
+                velocity: Velocity::FULL,
             },
         ),
         PlanEvent::new(

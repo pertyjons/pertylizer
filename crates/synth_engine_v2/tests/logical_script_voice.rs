@@ -12,8 +12,7 @@ use synth_engine_v2::{
     plan::CompiledPlan,
     publish::PublicationArbiter,
     quantities::{
-        Amplitude, ChannelLayout, HeldNoteCount, KeyIdentity, NormalizedLevel, NoteVelocity,
-        Seconds,
+        Amplitude, ChannelLayout, HeldNoteCount, MidiNote, NormalizedValue, Seconds, Velocity,
     },
     render::AudioBlockMut,
     schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent},
@@ -123,7 +122,7 @@ fn plan_with_initial(
             "param amount = 0.125 [0, 1]\nsrc amplitude_env = env-1.out\nout.left = rand(0, 1) * amount * amplitude_env\nout.right = rand(0, 1) * amount * amplitude_env",
             rate,
             ChannelLayout::Stereo,
-            &[ScriptBinding { input: synth_script::compile::SourceInput::Module { module: "env".into(), instance: 1, member: "out".into() }, source: ScriptSource::Signal { node: ENVELOPE, port: PortId::FIRST } }],
+            &[ScriptBinding { input: synth_script_v2::compile::SourceInput::Module { module: "env".into(), instance: 1, member: "out".into() }, source: ScriptSource::Signal { node: ENVELOPE, port: PortId::FIRST } }],
         ),
     }
     .unwrap();
@@ -146,9 +145,9 @@ fn plan_with_initial(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         ),
@@ -241,9 +240,9 @@ fn plan_with_initial(
     assert_eq!(plan.prepared_scripts()[0].canonical_identity(), canonical);
     plan
 }
-fn note(plan: &CompiledPlan, at: u64, key: u8, velocity: Option<NoteVelocity>) -> PlanEvent {
+fn note(plan: &CompiledPlan, at: u64, key: u8, velocity: Option<Velocity>) -> PlanEvent {
     let slot = plan.resolve_note(ENVELOPE).unwrap();
-    let key = KeyIdentity::new(key).unwrap();
+    let key = MidiNote::new(key).unwrap();
     let payload = match velocity {
         Some(velocity) => CompiledPayload::NoteOn {
             slot,
@@ -254,7 +253,7 @@ fn note(plan: &CompiledPlan, at: u64, key: u8, velocity: Option<NoteVelocity>) -
     };
     PlanEvent::new(PlanPosition::new(at), payload)
 }
-fn held(plan: &CompiledPlan, velocities: [NoteVelocity; 2]) -> Vec<PlanEvent> {
+fn held(plan: &CompiledPlan, velocities: [Velocity; 2]) -> Vec<PlanEvent> {
     vec![
         note(plan, 0, 60, Some(velocities[0])),
         note(plan, 0, 61, Some(velocities[1])),
@@ -308,9 +307,9 @@ fn both_voice_instances_and_their_sum_match_independent_vm_goldens() {
         let plan = plan(base_identity(), mode, false, StealingPolicy::None);
         let channels = mode.layout().channels();
         for (velocities, expected) in [
-            ([NoteVelocity::FULL, NoteVelocity::SILENT], VOICE_ZERO),
-            ([NoteVelocity::SILENT, NoteVelocity::FULL], VOICE_ONE),
-            ([NoteVelocity::FULL, NoteVelocity::FULL], MIXED),
+            ([Velocity::FULL, Velocity::SILENT], VOICE_ZERO),
+            ([Velocity::SILENT, Velocity::FULL], VOICE_ONE),
+            ([Velocity::FULL, Velocity::FULL], MIXED),
         ] {
             let samples = render(&plan, &held(&plan, velocities), &[FRAMES]);
             assert!(samples.iter().any(|v| *v > 0.0));
@@ -339,9 +338,9 @@ fn fresh_voice_streams_ignore_compact_ids_storage_order_and_callback_partition()
         let base = base_identity();
         let before = plan(base.clone(), mode, false, StealingPolicy::None);
         for velocities in [
-            [NoteVelocity::FULL, NoteVelocity::SILENT],
-            [NoteVelocity::SILENT, NoteVelocity::FULL],
-            [NoteVelocity::FULL; 2],
+            [Velocity::FULL, Velocity::SILENT],
+            [Velocity::SILENT, Velocity::FULL],
+            [Velocity::FULL; 2],
         ] {
             let expected = render(&before, &held(&before, velocities), &[FRAMES]);
             for id in [NodeId::FIRST, NodeId::new(u32::MAX)] {
@@ -369,7 +368,7 @@ fn full_namespace_node_state_and_project_seed_reach_actual_voice_vms() {
     low[8] ^= 0x80;
     for mode in MODES {
         let before = plan(base_identity(), mode, false, StealingPolicy::None);
-        let expected = render(&before, &held(&before, [NoteVelocity::FULL; 2]), &[FRAMES]);
+        let expected = render(&before, &held(&before, [Velocity::FULL; 2]), &[FRAMES]);
         for (ns, node, state, seed) in [
             (high, ORDINAL, STATE, SEED),
             (low, ORDINAL, STATE, SEED),
@@ -386,7 +385,7 @@ fn full_namespace_node_state_and_project_seed_reach_actual_voice_vms() {
             assert_ne!(
                 bits(&render(
                     &changed,
-                    &held(&changed, [NoteVelocity::FULL; 2]),
+                    &held(&changed, [Velocity::FULL; 2]),
                     &[FRAMES]
                 )),
                 bits(&expected),
@@ -402,14 +401,14 @@ fn released_index_reuse_continues_its_absolute_time_stream() {
         let channels = mode.layout().channels();
         let continuous = render(
             &plan,
-            &held(&plan, [NoteVelocity::FULL, NoteVelocity::SILENT]),
+            &held(&plan, [Velocity::FULL, Velocity::SILENT]),
             &[FRAMES],
         );
         let events = [
-            note(&plan, 0, 60, Some(NoteVelocity::FULL)),
-            note(&plan, 0, 61, Some(NoteVelocity::SILENT)),
+            note(&plan, 0, 60, Some(Velocity::FULL)),
+            note(&plan, 0, 61, Some(Velocity::SILENT)),
             note(&plan, 128, 60, None),
-            note(&plan, 256, 60, Some(NoteVelocity::FULL)),
+            note(&plan, 256, 60, Some(Velocity::FULL)),
             note(&plan, 512, 60, None),
             note(&plan, 512, 61, None),
         ];
@@ -451,16 +450,16 @@ fn same_note_retrigger_steal_keeps_the_running_script_counter() {
         let channels = mode.layout().channels();
         let running = render(
             &plan,
-            &held(&plan, [NoteVelocity::SILENT, NoteVelocity::FULL]),
+            &held(&plan, [Velocity::SILENT, Velocity::FULL]),
             &[FRAMES],
         );
         // Both indices are held silently. Only a real same-key retrigger at the
         // declared boundary makes index one audible; a dropped event stays silent.
         // A boundary avoids the stereo probe's quantum-held envelope input cadence.
         let events = [
-            note(&plan, 0, 60, Some(NoteVelocity::SILENT)),
-            note(&plan, 0, 61, Some(NoteVelocity::SILENT)),
-            note(&plan, 256, 61, Some(NoteVelocity::FULL)),
+            note(&plan, 0, 60, Some(Velocity::SILENT)),
+            note(&plan, 0, 61, Some(Velocity::SILENT)),
+            note(&plan, 256, 61, Some(Velocity::FULL)),
             note(&plan, 512, 60, None),
             note(&plan, 512, 61, None),
         ];
@@ -499,13 +498,13 @@ fn non_retrigger_steal_resets_audio_exactly_and_control_at_the_next_boundary() {
         let channels = mode.layout().channels();
         let continuous = render(
             &plan,
-            &held(&plan, [NoteVelocity::FULL, NoteVelocity::SILENT]),
+            &held(&plan, [Velocity::FULL, Velocity::SILENT]),
             &[FRAMES],
         );
         let events = [
-            note(&plan, 0, 60, Some(NoteVelocity::FULL)),
-            note(&plan, 0, 61, Some(NoteVelocity::SILENT)),
-            note(&plan, 257, 62, Some(NoteVelocity::FULL)),
+            note(&plan, 0, 60, Some(Velocity::FULL)),
+            note(&plan, 0, 61, Some(Velocity::SILENT)),
+            note(&plan, 257, 62, Some(Velocity::FULL)),
             note(&plan, 512, 62, None),
             note(&plan, 512, 61, None),
         ];
@@ -558,9 +557,9 @@ fn stored_initial_knob_values_reach_both_actual_voice_instances_without_reseedin
             Some(synth_engine_v2::quantities::ParameterValue::new(0.0625).unwrap()),
         );
         for velocities in [
-            [NoteVelocity::FULL, NoteVelocity::SILENT],
-            [NoteVelocity::SILENT, NoteVelocity::FULL],
-            [NoteVelocity::FULL; 2],
+            [Velocity::FULL, Velocity::SILENT],
+            [Velocity::SILENT, Velocity::FULL],
+            [Velocity::FULL; 2],
         ] {
             let events = held(&original, velocities);
             let reference = render(&original, &events, &[FRAMES]);

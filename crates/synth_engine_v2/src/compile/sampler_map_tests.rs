@@ -2,9 +2,7 @@ use super::*;
 use crate::{
     ir::{ExecutionScope, IrNodeKind, NodeId, PortId, SignalDomain},
     profile::{MemoryLimits, RenderLimits},
-    quantities::{
-        Amplitude, ChannelLayout, KeyIdentity, NormalizedLevel, PreparedBytes, SampleRate,
-    },
+    quantities::{Amplitude, ChannelLayout, MidiNote, NormalizedValue, PreparedBytes, SampleRate},
     sample::{
         PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
         SampleMapRef, SampleRef, SampleZone,
@@ -32,7 +30,7 @@ pub(super) fn sample() -> PreparedSample {
 pub(super) fn zone() -> SampleZone {
     SampleZone::new(
         SampleRef::new(0),
-        KeyIdentity::new(60).unwrap(),
+        MidiNote::new(60).unwrap(),
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(64)).unwrap(),
     )
 }
@@ -42,8 +40,8 @@ pub(super) fn sampler(map: SampleMapRef) -> IrNodeKind {
         fine_tune: crate::quantities::Cents::ZERO,
         map,
         level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedLevel::FULL,
-        start_offset: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::FULL,
+        start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::Sustain,
         direction: PlayDirection::Forward,
     }
@@ -250,8 +248,8 @@ fn missing_maps_are_rejected_at_ir_construction() {
 fn one_authored_map_gets_separate_prepared_roots_for_each_sampler_scope() {
     let global = PreparedTuning::equal_temperament().unwrap();
     let instance =
-        PreparedTuning::prepare(&synth_core::tuning::TuningTable::equal_temperament_19()).unwrap();
-    let root = KeyIdentity::new(60).unwrap();
+        PreparedTuning::prepare(&crate::tuning::TuningTable::equal_temperament_19()).unwrap();
+    let root = MidiNote::new(60).unwrap();
     assert_ne!(global.frequency_of(root), instance.frequency_of(root));
     let ir = GraphIr::builder()
         .sample(sample())

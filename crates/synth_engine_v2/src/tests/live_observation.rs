@@ -17,7 +17,7 @@ use crate::ir::{
 use crate::observe::ObservationSubscriptions;
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, NormalizedLevel, PreparedBytes,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, NormalizedValue, PreparedBytes,
     SampleRate, Seconds,
 };
 use crate::recording::notes::Midi1Input;
@@ -65,7 +65,7 @@ fn monitored_live_voice() -> GraphIr {
         .node(
             OSCILLATOR,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -75,9 +75,9 @@ fn monitored_live_voice() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )

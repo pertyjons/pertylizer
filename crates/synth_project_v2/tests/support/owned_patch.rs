@@ -3,7 +3,7 @@
 use super::sampler_core_bridge::{self, SamplerResourceBank};
 use synth_engine_v2::{
     compile::{RenderConfig, compile as compile_core},
-    controller::BipolarLevel,
+    controller::BipolarValue,
     diagnostics::CompileError,
     ir::{
         ChannelTag, ExecutionScope, GraphIr, IrNode, IrNodeKind, NodeId as CoreNode,
@@ -17,7 +17,7 @@ use synth_engine_v2::{
     plan::{CompiledPlan, NoteSlot},
     profile::HostProfile,
     quantities::{
-        Amplitude, ChannelLayout, EdgeCount, EventCount, HeldNoteCount, NodeCount, NormalizedLevel,
+        Amplitude, ChannelLayout, EdgeCount, EventCount, HeldNoteCount, NodeCount, NormalizedValue,
         PreparedBytes, SamplerSelectionWork, SamplerZoneCount, Seconds, VoiceCount,
     },
     report::{ResourceAmount, ResourceField},
@@ -55,7 +55,7 @@ pub(super) mod project_graph;
 mod sources;
 #[path = "owned_patch_timing_sites.rs"]
 mod timing_sites;
-pub use modulation::{LoweredModulation, NativeModulationIdentity};
+pub use modulation::{CUTOFF_MOD_SEMITONES, LoweredModulation, NativeModulationIdentity};
 pub use sources::{NativeIntent, VoiceFilter};
 pub use timing_sites::TimingSiteStorageQuote;
 #[path = "owned_patch_source_storage.rs"]
@@ -78,7 +78,7 @@ pub use program_storage::{ManagedNativeProgram, NativeProgramStorageQuote, Progr
 mod core_original;
 #[cfg(feature = "mixed-source-rehearsal")]
 #[path = "owned_patch_pcm.rs"]
-mod pcm;
+pub(crate) mod pcm;
 
 #[cfg(test)]
 #[path = "owned_patch_graph_aux_original.rs"]
@@ -146,6 +146,8 @@ pub enum Fault {
     #[error(transparent)]
     Quantity(#[from] synth_engine_v2::quantities::QuantityError),
     #[error(transparent)]
+    Unit(#[from] synth_engine_v2::quantities::UnitError),
+    #[error(transparent)]
     Identity(#[from] synth_engine_v2::logical::LogicalIdentityError),
     #[error(transparent)]
     OwnerIdentity(#[from] synth_engine_v2::logical::LogicalOwnerIdentityError),
@@ -164,7 +166,7 @@ pub enum Fault {
     #[error(transparent)]
     PlacementClock(#[from] synth_project_v2::note_placement_clock::PlacementNoteClockError),
     #[error(transparent)]
-    Environment(#[from] synth_script::PortableNoteEvaluationError),
+    Environment(#[from] synth_script_v2::PortableNoteEvaluationError),
     #[error(transparent)]
     ProjectionInterval(#[from] synth_engine_v2::tempo::projection::InvalidProjectionInterval),
     #[error(transparent)]
@@ -309,11 +311,44 @@ fn checked<T, E: Into<Fault>>(result: std::result::Result<T, E>) -> Result<T> {
 fn amplitude(value: f32) -> Result<Amplitude> {
     checked(Amplitude::new(value))
 }
-fn unit(value: f32) -> Result<NormalizedLevel> {
-    checked(NormalizedLevel::new(value))
+fn unit(value: f32) -> Result<NormalizedValue> {
+    checked(NormalizedValue::new(value))
 }
-fn pan(value: f32) -> Result<BipolarLevel> {
-    checked(BipolarLevel::new(value))
+fn pan(value: f32) -> Result<BipolarValue> {
+    checked(BipolarValue::new(value))
+}
+fn hz(value: synth_core_v2::Hertz) -> Result<synth_engine_v2::quantities::Hertz> {
+    Ok(value)
+}
+fn ms(value: synth_core_v2::Milliseconds) -> Result<synth_engine_v2::quantities::Milliseconds> {
+    Ok(value)
+}
+fn sec(value: synth_core_v2::Seconds) -> Result<synth_engine_v2::quantities::Seconds> {
+    Ok(value)
+}
+fn db(value: synth_core_v2::Decibels) -> Result<synth_engine_v2::quantities::Decibels> {
+    Ok(value)
+}
+fn ratio(value: synth_core_v2::Ratio) -> Result<synth_engine_v2::quantities::Ratio> {
+    Ok(value)
+}
+fn semi(value: synth_core_v2::Semitones) -> Result<synth_engine_v2::quantities::Semitones> {
+    Ok(value)
+}
+fn cents(value: synth_core_v2::Cents) -> Result<synth_engine_v2::quantities::PitchCents> {
+    Ok(value)
+}
+fn gain(value: synth_core_v2::Gain) -> Result<synth_engine_v2::quantities::Gain> {
+    Ok(value)
+}
+fn norm(value: synth_core_v2::NormalizedValue) -> Result<NormalizedValue> {
+    Ok(value)
+}
+fn bipolar(value: synth_core_v2::BipolarValue) -> Result<BipolarValue> {
+    Ok(value)
+}
+fn midi_note(value: u8) -> Result<synth_engine_v2::quantities::MidiNote> {
+    checked(synth_engine_v2::quantities::MidiNote::new(value))
 }
 fn namespace(snapshot: &ProjectSnapshot) -> CoreNamespace {
     CoreNamespace::from_bytes(*snapshot.document().data().allocation.namespace().as_bytes())
@@ -439,6 +474,7 @@ pub struct NativeProgram {
     snapshot: ProjectSnapshot,
     plan: std::sync::Arc<CompiledPlan>,
     #[cfg(feature = "mixed-source-rehearsal")]
+    #[allow(dead_code)]
     target: Option<NoteSlot>,
     notes: AdmittedProjectedNotes<NativeIntent>,
     contexts: Vec<PlacementSourceContext>,
@@ -524,6 +560,7 @@ impl NativeProgram {
             }
         }
     }
+    #[allow(dead_code)]
     pub fn timing_site_storage_quote(
         snapshot: &ProjectSnapshot,
         requests: &[PlacementSourceRequest],
@@ -683,6 +720,7 @@ impl NativeProgram {
     #[cfg(feature = "mixed-source-rehearsal")]
     /// A single-instrument note address only. A whole project deliberately has
     /// no implicit live instrument; this is not a live-source admission certificate.
+    #[allow(dead_code)]
     pub const fn target(&self) -> Option<NoteSlot> {
         self.target
     }
@@ -729,7 +767,7 @@ impl MixedVoiceSplit {
     }
 }
 #[derive(Clone, Copy)]
-enum VoiceOwnership {
+pub(crate) enum VoiceOwnership {
     Exclusive,
     #[cfg(feature = "mixed-source-rehearsal")]
     Mixed(MixedVoiceSplit),
@@ -1143,11 +1181,13 @@ fn master_gain(snapshot: &ProjectSnapshot) -> Result<(Amplitude, Option<Disposit
 fn clock_tempo(
     transport: &synth_project_v2::transport::Transport,
     node: NodeId,
-) -> Result<synth_core::Bpm> {
+) -> Result<synth_engine_v2::tempo::Bpm> {
     if !transport.tempo_changes.is_empty() {
         return Err(unsupported(node, "tempo-changing rhythm clock"));
     }
-    Ok(synth_core::Bpm::new(transport.default_tempo.as_f64() as f32))
+    checked(synth_engine_v2::tempo::Bpm::try_from(
+        transport.default_tempo.as_f64(),
+    ))
 }
 fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
     match (def, name) {
@@ -1365,6 +1405,7 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
     }))
 }
 #[cfg(test)]
+#[allow(dead_code)]
 pub(super) fn refuses_unavailable_parameter_routes(
     node: &synth_project_v2::graph::GraphNode,
 ) -> bool {

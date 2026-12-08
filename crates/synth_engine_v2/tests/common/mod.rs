@@ -36,7 +36,7 @@ pub fn twelve_tet() -> synth_engine_v2::tuning::PreparedTuning {
 #[allow(dead_code, reason = "each test binary uses the helpers it needs")]
 pub fn nineteen_tet() -> synth_engine_v2::tuning::PreparedTuning {
     synth_engine_v2::tuning::PreparedTuning::prepare(
-        &synth_core::tuning::TuningTable::equal_temperament_19(),
+        &synth_engine_v2::tuning::TuningTable::equal_temperament_19(),
     )
     .expect("nineteen-tone equal temperament prepares")
 }
@@ -46,8 +46,8 @@ pub fn nineteen_tet() -> synth_engine_v2::tuning::PreparedTuning {
 /// Middle C. `SOUND-INV-021` makes every note-on carry one, so a fixture about identity,
 /// placement or scheduling still has to name a key — and naming the same one everywhere is
 /// what keeps those fixtures about what they were about.
-pub fn any_key() -> synth_engine_v2::quantities::KeyIdentity {
-    synth_engine_v2::quantities::KeyIdentity::new(60).expect("middle C is a keyboard position")
+pub fn any_key() -> synth_engine_v2::quantities::MidiNote {
+    synth_engine_v2::quantities::MidiNote::new(60).expect("middle C is a keyboard position")
 }
 
 /// A compiled note-on at [`any_key`] and full velocity.
@@ -57,7 +57,7 @@ pub fn note_on(
     synth_engine_v2::schedule::CompiledPayload::NoteOn {
         slot,
         key: any_key(),
-        velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+        velocity: synth_engine_v2::quantities::Velocity::FULL,
     }
 }
 

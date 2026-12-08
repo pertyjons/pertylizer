@@ -6,7 +6,7 @@ use crate::{
         PlanDeclarations, PortId, SignalDomain,
     },
     quantities::{
-        Amplitude, ChannelLayout, Frequency, HeldNoteCount, NormalizedLevel, ParameterValue,
+        Amplitude, ChannelLayout, HeldNoteCount, Hertz, NormalizedValue, ParameterValue,
         SampleRate, Seconds,
     },
     render::AudioBlockMut,
@@ -55,7 +55,7 @@ fn plan_scoped(
         .node(
             OSC,
             IrNodeKind::Sine {
-                frequency: Frequency::A4,
+                frequency: Hertz::A4,
                 amplitude: Amplitude::UNITY,
             },
             voice_scope,
@@ -65,9 +65,9 @@ fn plan_scoped(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             voice_scope,
         )
@@ -119,8 +119,8 @@ fn note(id: u64, start: u64, duration: Option<u16>) -> AuthoredNote {
         tick: ScriptTick::new(7),
         duration: duration.map(ScriptDuration::new),
         cut: MusicalTick::new(start + 24),
-        key: KeyIdentity::new(60).unwrap(),
-        velocity: NoteVelocity::new(0.5).unwrap(),
+        key: MidiNote::new(60).unwrap(),
+        velocity: Velocity::new(0.5).unwrap(),
     }
 }
 fn source(plan: &CompiledPlan, notes: Vec<AuthoredNote>) -> AuthoredNoteSource {
@@ -213,7 +213,7 @@ fn seeded_notes_and_audio_are_partition_invariant() {
 #[test]
 fn note_context_captures_local_automation_and_signal_on_the_quantum_clock() {
     let binding = ScriptBinding {
-        input: synth_script::compile::SourceInput::NoteInput(0),
+        input: synth_script_v2::compile::SourceInput::NoteInput(0),
         source: ScriptSource::Signal {
             node: CONTROL,
             port: PortId::FIRST,
@@ -325,7 +325,7 @@ fn a_later_quantum_fault_silences_the_entire_callback_and_all_future_calls() {
     let plan = plan("out.dur = 20", &[], 2);
     let first = note(1, 0, None);
     let mut second = note(2, 8, None);
-    second.key = KeyIdentity::new(61).unwrap();
+    second.key = MidiNote::new(61).unwrap();
     let mut stream = prepare(plan, vec![first, second], &[]);
     // Forge a mapping after preparation: it fails only when the second note runs in q3.
     stream.occurrences[1].raw.start = MusicalTick::new(u64::MAX);
@@ -400,17 +400,17 @@ fn forged_late_and_overfull_sources_are_terminal_not_live_drops() {
 }
 #[test]
 fn compiler_note_knobs_are_opt_in_and_keep_the_note_output_grammar() {
-    let old = synth_script::compile::CompileOptions {
+    let old = synth_script_v2::compile::CompileOptions {
         note_event: true,
         ..Default::default()
     };
     assert!(
-        synth_script::compile::compile("param x = 1\nout.pitch = x", &old)
+        synth_script_v2::compile::compile("param x = 1\nout.pitch = x", &old)
             .0
             .is_none()
     );
     assert!(
-        synth_script::compile::compile_note_with_params("param x = 1\nout.pitch = x", 750.0)
+        synth_script_v2::compile::compile_note_with_params("param x = 1\nout.pitch = x", 750.0)
             .0
             .is_some()
     );
@@ -422,7 +422,7 @@ fn compiler_note_knobs_are_opt_in_and_keep_the_note_output_grammar() {
         "out.pitch = sr",
     ] {
         assert!(
-            synth_script::compile::compile_note_with_params(wrong, 750.0)
+            synth_script_v2::compile::compile_note_with_params(wrong, 750.0)
                 .0
                 .is_none(),
             "{wrong}"
@@ -628,7 +628,7 @@ fn parameter_bindings_initialize_from_base_then_capture_the_named_layer() {
         (crate::script::ParameterRead::Automated, 67),
     ] {
         let binding = ScriptBinding {
-            input: synth_script::compile::SourceInput::NoteInput(0),
+            input: synth_script_v2::compile::SourceInput::NoteInput(0),
             source: ScriptSource::Parameter {
                 node: CONTROL,
                 parameter: crate::ir::ParameterId::FIRST,

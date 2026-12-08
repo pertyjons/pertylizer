@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use thiserror::Error;
 
 use super::{
@@ -426,9 +426,8 @@ pub fn propose_transpose(
                 interval,
             });
         }
-        // This conversion follows the explicit exact-range check. MidiNote's
-        // saturating constructor never receives an out-of-domain value here.
-        let pitch = MidiNote::from(u8::try_from(shifted).map_err(|_| SymbolicError::Arithmetic)?);
+        let pitch = MidiNote::new(u8::try_from(shifted).map_err(|_| SymbolicError::Arithmetic)?)
+            .map_err(|_| SymbolicError::Arithmetic)?;
         if pitch != note.pitch {
             operations.push(ProjectOperation::SetNotePitch {
                 pattern,

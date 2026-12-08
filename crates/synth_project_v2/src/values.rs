@@ -4,7 +4,7 @@
 mod snapshot_backing;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use synth_core::{Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
+use synth_core_v2::{Cents, Gain, Hertz, Milliseconds, Seconds, Semitones};
 use thiserror::Error;
 
 use crate::sampling::UnitValue;
@@ -26,7 +26,7 @@ pub(crate) fn scalar<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f32, 
     parse_scalar(raw.get()).map_err(de::Error::custom)
 }
 
-pub(crate) fn parse_scalar(text: &str) -> Result<f32, ValueError> {
+pub fn parse_scalar(text: &str) -> Result<f32, ValueError> {
     let text = text.trim();
     let unsigned = text.strip_prefix('-').unwrap_or(text);
     if !unsigned.as_bytes().first().is_some_and(u8::is_ascii_digit) {
@@ -43,55 +43,20 @@ pub(crate) fn parse_scalar(text: &str) -> Result<f32, ValueError> {
     Ok(value)
 }
 
-/// Match the active legacy f32 serde decoder, including float_roundtrip feature
-/// selection. Canonical native JSON retains its independent direct path.
-pub(crate) fn parse_legacy_scalar(text: &str) -> Result<f32, ValueError> {
-    let checked = parse_scalar(text)?;
-    let source: f32 = serde_json::from_str(text).map_err(|_| ValueError::Scalar)?;
-    if !source.is_finite() || (source == 0.0 && checked != 0.0) {
-        return Err(ValueError::Scalar);
-    }
-    Ok(source)
-}
-
-/// V1's untagged ParamValue buffers numeric content before narrowing to f32.
-/// This path is distinct from direct f32 decoding under float_roundtrip.
-pub(crate) fn parse_legacy_parameter_scalar(text: &str) -> Result<f32, ValueError> {
-    let checked = parse_scalar(text)?;
-    let buffered: serde_json::Value = serde_json::from_str(text).map_err(|_| ValueError::Scalar)?;
-    let source: f32 = serde_json::from_value(buffered).map_err(|_| ValueError::Scalar)?;
-    if !source.is_finite() || (source == 0.0 && checked != 0.0) {
-        return Err(ValueError::Scalar);
-    }
-    Ok(source)
-}
-
-/// For binary32 source/native fields, validate the original native scalar domain
-/// before source rounding. Integer, boolean, text, null and composite fields keep
-/// their typed decoding; this helper does not promote binary32 to binary64.
-pub(crate) fn parse_legacy_value<T: serde::de::DeserializeOwned + Serialize>(
-    text: &str,
-) -> Result<T, serde_json::Error> {
-    let checked: T = serde_json::from_str(text)?;
-    let encoded = serde_json::to_value(&checked)?;
-    if encoded.as_number().is_some_and(serde_json::Number::is_f64) {
-        let source = parse_legacy_scalar(text).map_err(de::Error::custom)?;
-        serde_json::from_str(&serde_json::to_string(&source)?)
-    } else {
-        Ok(checked)
-    }
-}
-
 macro_rules! scalar_unit {
     ($name:ident, $unit:ty, $accessor:ident, $valid:expr, $canonical_zero:expr) => {
-        #[derive(Debug, Clone, Copy, Serialize)]
-        #[serde(transparent)]
+        #[derive(Debug, Clone, Copy)]
         #[must_use]
         pub struct $name($unit);
         crate::snapshot_storage::scalar!($name);
         impl $name {
             pub const fn $accessor(self) -> $unit {
                 self.0
+            }
+        }
+        impl Serialize for $name {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_f32(self.0.as_f32())
             }
         }
         impl TryFrom<$unit> for $name {
@@ -102,7 +67,7 @@ macro_rules! scalar_unit {
                     return Err(ValueError::Range);
                 }
                 Ok(Self(if $canonical_zero && raw == 0.0 {
-                    <$unit>::new(0.0)
+                    <$unit>::new(0.0).map_err(|_| ValueError::Range)?
                 } else {
                     value
                 }))
@@ -120,7 +85,8 @@ macro_rules! scalar_unit {
                 if !($valid)(raw) {
                     return Err(de::Error::custom(ValueError::Range));
                 }
-                Self::try_from(<$unit>::new(raw)).map_err(de::Error::custom)
+                let unit = <$unit>::new(raw).map_err(|_| de::Error::custom(ValueError::Range))?;
+                Self::try_from(unit).map_err(de::Error::custom)
             }
         }
     };
@@ -191,21 +157,28 @@ impl<'de> Deserialize<'de> for Pan {
 /// use synth_project_v2::values::{BipolarAmount, Pan};
 /// let fm_amount: BipolarAmount = Pan::CENTER;
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
-pub struct BipolarAmount(synth_core::BipolarValue);
+pub struct BipolarAmount(synth_core_v2::BipolarValue);
 impl BipolarAmount {
     /// No modulation.
-    pub const ZERO: Self = Self(synth_core::BipolarValue::CENTER);
-    pub const fn as_bipolar(self) -> synth_core::BipolarValue {
+    pub const ZERO: Self = Self(synth_core_v2::BipolarValue::CENTER);
+    pub const fn as_bipolar(self) -> synth_core_v2::BipolarValue {
         self.0
+    }
+}
+impl Serialize for BipolarAmount {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(self.0.as_f32())
     }
 }
 impl TryFrom<f32> for BipolarAmount {
     type Error = ValueError;
     fn try_from(value: f32) -> Result<Self, Self::Error> {
-        checked_bipolar(value).map(|raw| Self(synth_core::BipolarValue::new(raw)))
+        let raw = checked_bipolar(value)?;
+        synth_core_v2::BipolarValue::new(raw)
+            .map(Self)
+            .map_err(|_| ValueError::Range)
     }
 }
 impl<'de> Deserialize<'de> for BipolarAmount {

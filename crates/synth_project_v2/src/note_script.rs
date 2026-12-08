@@ -1,9 +1,9 @@
 //! Finite, off-thread native Note Grid Script preparation and evaluation.
 
-use synth_core::script::{MAX_SOURCES, NoteField, Op, RegisterFile};
-use synth_script::{
+use synth_script_v2::{
     Diagnostic, PortableNoteEvaluationError, PortableNoteProgram, SourceInput, symbols::Context,
 };
+use synth_script_v2::{MAX_SOURCES, NoteField, Op, RegisterFile};
 use thiserror::Error;
 
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum NoteScriptError {
     #[error("native note Script storage failed: {0}")]
-    Storage(#[from] synth_script::PortableScriptStorageError),
+    Storage(#[from] synth_script_v2::PortableScriptStorageError),
     #[error("native note Script compilation failed")]
     Compilation { diagnostics: Vec<Diagnostic> },
     #[error("native note Script has an unsupported or duplicate binding")]
@@ -65,7 +65,12 @@ impl<'a> PreparedScript<'a> {
         source: &str,
         controls: [Option<ControlSource<'a>>; 4],
     ) -> Result<Self, NoteScriptError> {
-        Self::compile_with(graph, source, controls, synth_script::compile_note_portable)
+        Self::compile_with(
+            graph,
+            source,
+            controls,
+            synth_script_v2::compile_note_portable,
+        )
     }
     fn compile_with(
         graph: GraphId,
@@ -75,7 +80,7 @@ impl<'a> PreparedScript<'a> {
             &str,
         ) -> Result<
             (Option<PortableNoteProgram>, Vec<Diagnostic>),
-            synth_script::PortableScriptStorageError,
+            synth_script_v2::PortableScriptStorageError,
         >,
     ) -> Result<Self, NoteScriptError> {
         let (program, diagnostics) = compile(source)?;

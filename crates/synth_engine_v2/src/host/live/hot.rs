@@ -175,8 +175,7 @@ impl LiveInputStream {
                     if let Some((index, _)) = selected {
                         let port = order.1;
                         let channel = entry.input.channel();
-                        let mut pedal_down =
-                            self.sources[port].pedal[usize::from(channel.as_index())];
+                        let mut pedal_down = self.sources[port].pedal[channel.as_index()];
                         let mut last_pedal = None;
                         for pending in self.entries.iter().flatten() {
                             if pending.outcome.is_some()
@@ -325,7 +324,7 @@ impl LiveInputStream {
             .position(|source| source.generation == entry.id.source)
             .ok_or(LiveInputError::Identity)?;
         let channel = entry.input.channel();
-        let channel_index = usize::from(channel.as_index());
+        let channel_index = channel.as_index();
         let executed = AuditionOutcome::Executed {
             epoch: self.epoch(),
             at,

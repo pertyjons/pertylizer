@@ -16,7 +16,7 @@ use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::{CompiledPlan, ParameterSlot};
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, Frequency, NormalizedLevel, ParameterValue, Seconds,
+    Amplitude, ChannelLayout, Hertz, NormalizedValue, ParameterValue, Seconds,
 };
 use synth_engine_v2::render::{
     AudioBlockMut, EventEnvelope, EventPayload, PreparedRenderer, Renderer, TimedEvent, TimedEvents,
@@ -95,7 +95,7 @@ fn a_constant_source_renders_deterministically() {
 fn a_sine_source_renders_deterministically_and_audibly() {
     let host = profile(512, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     });
     let first = render_live(admit(&ir, host), 2_048, 512);
@@ -120,7 +120,7 @@ fn varying_caller_block_sizes_produce_the_same_audio() {
     // the renderer never shortens a quantum to fit a block.
     let host = profile(4_096, ChannelLayout::Stereo);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(997.0).expect("finite"),
+        frequency: Hertz::new(997.0).expect("finite"),
         amplitude: Amplitude::new(0.8).expect("finite"),
     });
     let frames = 4_096;
@@ -143,7 +143,7 @@ fn a_maximum_block_below_one_quantum_is_admitted_and_renders_the_same_audio() {
     let small = profile(16, ChannelLayout::Mono);
     let large = profile(4_096, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(220.0).expect("finite"),
+        frequency: Hertz::new(220.0).expect("finite"),
         amplitude: Amplitude::new(0.3).expect("finite"),
     });
 
@@ -239,7 +239,7 @@ fn offline_and_live_render_the_same_content_and_differ_only_by_the_carry_delay()
     // different rate than its live path, so the two are not the same signal at all.
     let host = profile(512, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(330.0).expect("finite"),
+        frequency: Hertz::new(330.0).expect("finite"),
         amplitude: Amplitude::new(0.4).expect("finite"),
     });
     let quantum = QUANTUM_FRAMES as usize;
@@ -356,7 +356,7 @@ fn a_wrongly_shaped_output_block_is_refused_before_anything_is_rendered() {
 fn sine_renderer(block: u64) -> (PreparedRenderer, StreamEpoch) {
     let host = profile(block, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     });
     let (_control, renderer) = StreamControl::open(
@@ -540,9 +540,9 @@ fn gated_constant() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -735,7 +735,7 @@ fn a_quantum_over_its_event_capacity_is_rejected_before_anything_is_mutated() {
     let host = HostProfile::new(host.capabilities(), limits).expect("valid profile");
 
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     });
     let plan = compile(&ir, &RenderConfig::new(host))
@@ -791,7 +791,7 @@ fn a_parameter_change_takes_effect_at_the_next_quantum_boundary() {
     // control-rate response begins at the next boundary.
     let host = profile(1_024, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(100.0).expect("finite"),
+        frequency: Hertz::new(100.0).expect("finite"),
         amplitude: Amplitude::new(0.0).expect("finite"),
     });
     let quantum = QUANTUM_FRAMES as usize;
@@ -880,7 +880,7 @@ fn an_event_inside_a_calls_final_quantum_takes_effect_in_the_next_call() {
     // ADR-0001 exists to prevent, and it is invisible to a test that renders in one call.
     let host = profile(1_024, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(100.0).expect("finite"),
+        frequency: Hertz::new(100.0).expect("finite"),
         amplitude: Amplitude::new(0.0).expect("finite"),
     });
     let quantum = QUANTUM_FRAMES as usize;
@@ -973,7 +973,7 @@ fn an_offline_event_is_stamped_with_the_epoch_preparation_issued() {
     // rather than refused.
     let host = profile(256, ChannelLayout::Mono);
     let ir = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(1_000.0).expect("finite"),
+        frequency: Hertz::new(1_000.0).expect("finite"),
         amplitude: Amplitude::new(0.0).expect("finite"),
     });
     let quantum = QUANTUM_FRAMES as u64;
@@ -1014,7 +1014,7 @@ fn a_negative_frequency_stays_periodic_and_is_the_positive_render_inverted() {
     let forwards = render_live(
         admit(
             &source_plan(IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             }),
             host,
@@ -1025,7 +1025,7 @@ fn a_negative_frequency_stays_periodic_and_is_the_positive_render_inverted() {
     let backwards = render_live(
         admit(
             &source_plan(IrNodeKind::Sine {
-                frequency: Frequency::new(-440.0).expect("finite"),
+                frequency: Hertz::new(-440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             }),
             host,

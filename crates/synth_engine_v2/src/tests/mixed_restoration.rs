@@ -17,8 +17,8 @@ use crate::node::kernels::{NodeState, Playback};
 use crate::plan::{ParameterInstanceSpan, ParameterSlot};
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel,
-    NoteVelocity, ParameterValue, SampleRate, Seconds, VoiceCount,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue,
+    ParameterValue, SampleRate, Seconds, Velocity, VoiceCount,
 };
 use crate::render::slot::SlotState;
 use crate::sample::{
@@ -168,7 +168,7 @@ fn binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite frequency"),
+                frequency: Hertz::new(220.0).expect("finite frequency"),
                 amplitude: Amplitude::new(0.8).expect("finite amplitude"),
             },
             ExecutionScope::Voice,
@@ -178,9 +178,9 @@ fn binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("finite attack"),
                 decay: Seconds::new(0.0).expect("finite decay"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("finite release"),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
@@ -188,7 +188,7 @@ fn binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot
         .node(
             GLOBAL_SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(110.0).expect("finite frequency"),
+                frequency: Hertz::new(110.0).expect("finite frequency"),
                 amplitude: Amplitude::new(0.1).expect("finite amplitude"),
             },
             ExecutionScope::Global,
@@ -244,8 +244,8 @@ fn binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::LOWEST,
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::MIN,
+                velocity: Velocity::FULL,
             },
         )],
     )
@@ -269,12 +269,12 @@ fn sampler_binding_with_selection(
         .expect("finite mono sample");
     let region =
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(4096)).expect("nonempty region");
-    let first = SampleZone::new(SampleRef::new(0), KeyIdentity::LOWEST, region);
+    let first = SampleZone::new(SampleRef::new(0), MidiNote::MIN, region);
     let map = if selected {
-        let key_one = KeyIdentity::new(1).unwrap();
+        let key_one = MidiNote::new(1).unwrap();
         SampleMap::first_match(vec![
             first.selected_by_keys(
-                crate::sample::KeyRange::new(KeyIdentity::LOWEST, KeyIdentity::LOWEST).unwrap(),
+                crate::sample::KeyRange::new(MidiNote::MIN, MidiNote::MIN).unwrap(),
             ),
             SampleZone::new(SampleRef::new(1), key_one, region)
                 .selected_by_keys(crate::sample::KeyRange::new(key_one, key_one).unwrap()),
@@ -307,8 +307,8 @@ fn sampler_binding_with_selection(
                 fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::FULL,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: if selected {
                     PlayMode::OneShot
                 } else {
@@ -323,9 +323,9 @@ fn sampler_binding_with_selection(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -368,8 +368,8 @@ fn sampler_binding_with_selection(
             PlanPosition::ZERO,
             CompiledPayload::NoteOn {
                 slot,
-                key: KeyIdentity::LOWEST,
-                velocity: NoteVelocity::FULL,
+                key: MidiNote::MIN,
+                velocity: Velocity::FULL,
             },
         )],
     )
@@ -426,8 +426,8 @@ fn note_events(
                 identity,
                 edge: NoteEdge::On {
                     slot: note,
-                    key: KeyIdentity::LOWEST,
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::MIN,
+                    velocity: Velocity::FULL,
                 },
             },
         ),
@@ -505,8 +505,8 @@ fn mixed_boundary_release_ends_only_sounding_compiled_notes() {
                         identity,
                         edge: NoteEdge::On {
                             slot: note,
-                            key: KeyIdentity::LOWEST,
-                            velocity: NoteVelocity::FULL,
+                            key: MidiNote::MIN,
+                            velocity: Velocity::FULL,
                         },
                     },
                 )
@@ -537,7 +537,7 @@ fn mixed_boundary_release_ends_only_sounding_compiled_notes() {
             let invalid_note = crate::plan::NoteSlot::new(binding.plan().id(), usize::MAX);
             mixed
                 .live_notes
-                .admit(compiled, invalid_note, KeyIdentity::LOWEST);
+                .admit(compiled, invalid_note, MidiNote::MIN);
             let mut ended = [None; 2];
             assert_eq!(
                 mixed.release_mixed_compiled_boundary(
@@ -548,7 +548,7 @@ fn mixed_boundary_release_ends_only_sounding_compiled_notes() {
             );
             assert_eq!(mixed.live_notes.note_of(compiled), Some(invalid_note));
             assert_eq!(mixed.adoption_gate_len, 0);
-            mixed.live_notes.admit(compiled, note, KeyIdentity::LOWEST);
+            mixed.live_notes.admit(compiled, note, MidiNote::MIN);
             let before_live = states(&mixed, binding.instance_partition().live_rows());
             let mut too_short = [None; 1];
             assert_eq!(
@@ -702,8 +702,8 @@ fn mixed_boundary_release_refuses_missing_compiled_gate_or_trigger_row() {
                     identity: compiled,
                     edge: NoteEdge::On {
                         slot: note,
-                        key: KeyIdentity::LOWEST,
-                        velocity: NoteVelocity::FULL,
+                        key: MidiNote::MIN,
+                        velocity: Velocity::FULL,
                     },
                 },
             );
@@ -764,8 +764,8 @@ fn mixed_boundary_release_and_restoration_spend_frequency_seed() {
                     identity,
                     edge: NoteEdge::On {
                         slot: note,
-                        key: KeyIdentity::LOWEST,
-                        velocity: NoteVelocity::FULL,
+                        key: MidiNote::MIN,
+                        velocity: Velocity::FULL,
                     },
                 },
             )
@@ -945,8 +945,8 @@ fn scoped_trigger_restoration_falls_without_retriggering_or_moving_live_state() 
                 identity,
                 edge: NoteEdge::On {
                     slot: note,
-                    key: KeyIdentity::LOWEST,
-                    velocity: NoteVelocity::FULL,
+                    key: MidiNote::MIN,
+                    velocity: Velocity::FULL,
                 },
             },
         );
@@ -963,7 +963,7 @@ fn scoped_trigger_restoration_falls_without_retriggering_or_moving_live_state() 
             .expect("sampler pitch");
         let root = crate::tuning::PreparedTuning::equal_temperament()
             .expect("tuning")
-            .frequency_of(KeyIdentity::LOWEST);
+            .frequency_of(MidiNote::MIN);
         let compiled_pitch = TimedEvent::new(
             EventEnvelope::new(epoch, SampleTime::ZERO, TimeSource::Compiled),
             EventPayload::ScopedRestore(ScopedParameterRestore::override_for(
@@ -1268,8 +1268,8 @@ fn first_match_mixed_cut_stops_released_compiled_one_shots_and_preserves_live_no
                     identity,
                     edge: NoteEdge::On {
                         slot: note,
-                        key: KeyIdentity::new(key_value).unwrap(),
-                        velocity: NoteVelocity::FULL,
+                        key: MidiNote::new(key_value).unwrap(),
+                        velocity: Velocity::FULL,
                     },
                 },
             )

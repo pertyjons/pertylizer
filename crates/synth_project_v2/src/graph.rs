@@ -6,8 +6,8 @@
 #[path = "snapshot_storage/graph.rs"]
 mod snapshot_backing;
 
+use crate::choices::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 use serde::{Deserialize, Serialize};
-use synth_core::params::{AntiAliasMode, FmMode, PlayDirection, SamplerPlayMode, Waveform};
 
 use crate::{
     document::{DocumentError, DocumentWalk},
@@ -205,7 +205,7 @@ impl GraphDefinition {
         }
         Ok(())
     }
-    pub(crate) fn canonicalize(&mut self) {
+    pub fn canonicalize(&mut self) {
         self.nodes.sort_by_key(|node| node.id);
         self.edges.sort_by_key(|edge| edge.id);
     }

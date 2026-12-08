@@ -13,7 +13,7 @@
 use crate::node::kernels::{
     InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode, Segment, TimedControl, envelope,
 };
-use crate::quantities::{NormalizedLevel, ParameterValue, SegmentFrames};
+use crate::quantities::{NormalizedValue, ParameterValue, SegmentFrames};
 use crate::time::QuantumOffset;
 
 /// Run a kernel over one quantum-sized buffer and return what it wrote.
@@ -169,8 +169,8 @@ fn adsr(frames: u32, sustain: f32) -> PreparedNode {
         attack: secs(SegmentFrames::new(frames)),
         decay: secs(SegmentFrames::new(frames)),
         release: secs(SegmentFrames::new(frames)),
-        sustain: NormalizedLevel::new(sustain).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+        sustain: NormalizedValue::new(sustain).expect("a level within the range"),
+        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
         rate: RATE,
     }
 }
@@ -413,8 +413,8 @@ fn a_zero_length_attack_is_instantaneous_rather_than_infinite() {
         attack: secs(SegmentFrames::NONE),
         decay: secs(SegmentFrames::new(2)),
         release: secs(SegmentFrames::new(2)),
-        sustain: NormalizedLevel::new(0.5).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+        sustain: NormalizedValue::new(0.5).expect("a level within the range"),
+        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -433,7 +433,7 @@ fn a_control_index_the_record_does_not_have_reads_as_nothing() {
     // that failure would look like from outside: an index the kind does not declare.
     let prepared = PreparedNode::Sine {
         seconds_per_frame: 1.0 / 48_000.0,
-        frequency: crate::quantities::Frequency::new(440.0).expect("finite"),
+        frequency: crate::quantities::Hertz::new(440.0).expect("finite"),
         amplitude: crate::quantities::Amplitude::UNITY,
     };
     assert_eq!(
@@ -459,8 +459,8 @@ fn a_gate_edge_inside_a_quantum_takes_effect_at_its_own_sample() {
         attack: secs(SegmentFrames::NONE),
         decay: secs(SegmentFrames::NONE),
         release: secs(SegmentFrames::NONE),
-        sustain: NormalizedLevel::new(0.5).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+        sustain: NormalizedValue::new(0.5).expect("a level within the range"),
+        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -492,8 +492,8 @@ fn two_edges_in_one_quantum_each_take_effect_at_their_own_sample() {
         attack: secs(SegmentFrames::NONE),
         decay: secs(SegmentFrames::NONE),
         release: secs(SegmentFrames::NONE),
-        sustain: NormalizedLevel::new(0.5).expect("a level within the range"),
-        velocity_sensitivity: crate::quantities::NormalizedLevel::FULL,
+        sustain: NormalizedValue::new(0.5).expect("a level within the range"),
+        velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -586,7 +586,7 @@ fn the_widening_writes_every_channel_of_every_frame() {
 fn saw_at(hz: f32, peak: f32) -> PreparedNode {
     PreparedNode::Saw {
         seconds_per_frame: 1.0 / 48_000.0,
-        frequency: crate::quantities::Frequency::new(hz).expect("finite"),
+        frequency: crate::quantities::Hertz::new(hz).expect("finite"),
         amplitude: crate::quantities::Amplitude::new(peak).expect("finite"),
     }
 }
@@ -681,7 +681,7 @@ fn band_limiting_removes_energy_from_the_bins_the_aliases_fold_into() {
     let limited = run(crate::node::kernels::saw, &prepared, &mut state, 480);
     let naive = naive_saw(5_000.0, 1.0, 480);
 
-    // Frequency to bin, for a 480-frame window at 48 kHz: f / 100.
+    // Hertz to bin, for a 480-frame window at 48 kHz: f / 100.
     for alias_hz in [23_000, 18_000, 13_000, 8_000, 3_000] {
         let bin = alias_hz / 100;
         let corrected = bin_magnitude(&limited, bin);
@@ -1027,4 +1027,122 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
             }
         }
     }
+}
+
+#[test]
+fn engine_dsp_primitives_hash_and_choice_ids_hold_invariants() {
+    use crate::dsp::{
+        AllpassState, BufferIndex, FilterState, NoiseState, OnePoleSmooth, Phase, StereoBalance,
+        StereoSample, easing_position,
+    };
+    use crate::hash::{RtRng, splitmix64, splitmix64_unit};
+    use crate::inserts::{
+        ConvolverDecay, FftSizeOption, ImpulseResponse, ReverseGateMode, ReverseGateTrigger,
+        WaveshaperCurve,
+    };
+    use crate::quantities::{SampleRate, Seconds};
+    use crate::voice::{
+        ChaoticSystem, EasingCurve, GrainSource, GrainWindow, KineticLoopMode, MathAlgo,
+        MechanicalNoiseType, SidClock, SidFrequencyRegister, SidModel, SidNoiseSeed,
+        SidPulseWidthRegister, SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask,
+        SubOscWaveform, TuringScale, Waveform,
+    };
+
+    // ConvolverDecay boundary validation
+    assert!(ConvolverDecay::new(0.1).is_ok());
+    assert!(ConvolverDecay::new(1.0).is_ok());
+    for bad in [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        0.099,
+        1.001,
+        -0.5,
+    ] {
+        assert!(
+            ConvolverDecay::new(bad).is_err(),
+            "expected refusal for {bad}"
+        );
+    }
+
+    // SidNoiseSeed and SID register boundary validation
+    assert!(SidNoiseSeed::new(0).is_err());
+    assert!(SidNoiseSeed::new(SidNoiseSeed::MAX + 1).is_err());
+    assert_eq!(SidNoiseSeed::new(1).unwrap().as_u32(), 1);
+    assert_eq!(
+        SidNoiseSeed::new(SidNoiseSeed::MAX).unwrap().as_u32(),
+        SidNoiseSeed::MAX
+    );
+    assert!(SidFrequencyRegister::try_from(65536).is_err());
+    assert!(SidPulseWidthRegister::try_from(4096).is_err());
+    assert!(SidSequenceLength::try_from(17).is_err());
+    assert!(SidSequenceRate::try_from(0).is_err());
+    assert!(SidSequenceRate::try_from(17).is_err());
+    assert!(SidWaveformMask::try_from(16).is_err());
+
+    // Hash and RtRng determinism and range
+    for seed in [0_u64, 1, 42, 1_000_000, u64::MAX] {
+        let u = splitmix64_unit(seed);
+        assert!((0.0..1.0).contains(&u), "seed {seed} -> {u}");
+        assert_eq!(u, splitmix64_unit(seed));
+    }
+    assert_ne!(splitmix64(1), splitmix64(2));
+    let mut r1 = RtRng::new(42);
+    let mut r2 = RtRng::new(42);
+    assert_eq!(r1.next_bipolar().to_bits(), r2.next_bipolar().to_bits());
+    assert_eq!(r1.next_bipolar().to_bits(), r2.next_bipolar().to_bits());
+
+    // DSP primitive sanity checks
+    let mut noise = NoiseState::new(0);
+    let s = noise.next_bipolar();
+    assert!((-1.0..=1.0).contains(&s));
+    let mut ap = AllpassState::ZERO;
+    assert_eq!(ap.process(1.0, 0.5), 0.5);
+    let mut flt = FilterState::ZERO;
+    assert!((flt.one_pole(1.0, 0.5) - 0.5).abs() < 1e-6);
+    let buf = [0.0_f32, 1.0, 2.0, 3.0];
+    let idx = BufferIndex::ZERO.advance(buf.len());
+    assert_eq!(idx.as_usize(), 1);
+    assert_eq!(idx.delay_read(1, buf.len()).as_usize(), 0);
+    assert!((idx.read_interpolated(&buf, 0.5) - 0.5).abs() < 1e-6);
+    assert!((idx.read_interpolated_newest(&buf, 0.0) - 0.0).abs() < 1e-6);
+    let p = Phase::ZERO.advance(0.25);
+    assert!((p.triangle() - 0.0).abs() < 1e-6);
+    assert!((p.sawtooth() - (-0.5)).abs() < 1e-6);
+    let panned = StereoSample::from_mono(1.0).apply_pan(StereoBalance::CENTER);
+    assert!((panned.left - panned.right).abs() < 1e-6);
+    let mut sm = OnePoleSmooth::new(Seconds::new(0.005).unwrap(), SampleRate::DVD_QUALITY);
+    sm.set(0.25);
+    assert!(sm.process(1.0) > 0.25);
+    for curve in EasingCurve::ALL {
+        assert!(easing_position(curve, 0.0, 0.5).is_finite());
+        assert!((easing_position(curve, 1.0, 0.5) - 1.0).abs() < 1e-5);
+    }
+
+    // Choice key parity spot checks (exact V1 choice IDs, including `"bitwise"`)
+    assert_eq!(MathAlgo::BitWise.id(), "bitwise");
+    let assert_unique = |ids: &[&str]| {
+        for (i, id) in ids.iter().enumerate() {
+            assert!(!id.is_empty());
+            assert!(!ids[..i].contains(id), "duplicate choice id {id}");
+        }
+    };
+    assert_unique(&WaveshaperCurve::ALL.map(WaveshaperCurve::id));
+    assert_unique(&ReverseGateMode::ALL.map(ReverseGateMode::id));
+    assert_unique(&ReverseGateTrigger::ALL.map(ReverseGateTrigger::id));
+    assert_unique(&FftSizeOption::ALL.map(FftSizeOption::id));
+    assert_unique(&ImpulseResponse::ALL.map(ImpulseResponse::id));
+    assert_unique(&SubOscWaveform::ALL.map(SubOscWaveform::id));
+    assert_unique(&Waveform::ALL.map(Waveform::id));
+    assert_unique(&MechanicalNoiseType::ALL.map(MechanicalNoiseType::id));
+    assert_unique(&EasingCurve::ALL.map(EasingCurve::id));
+    assert_unique(&KineticLoopMode::ALL.map(KineticLoopMode::id));
+    assert_unique(&ChaoticSystem::ALL.map(ChaoticSystem::id));
+    assert_unique(&MathAlgo::ALL.map(MathAlgo::id));
+    assert_unique(&TuringScale::ALL.map(TuringScale::id));
+    assert_unique(&GrainWindow::ALL.map(GrainWindow::id));
+    assert_unique(&GrainSource::ALL.map(GrainSource::id));
+    assert_unique(&SidModel::ALL.map(SidModel::id));
+    assert_unique(&SidClock::ALL.map(SidClock::id));
+    assert_unique(&SidQuality::ALL.map(SidQuality::id));
 }

@@ -22,8 +22,8 @@ impl StreamControl {
         store: &mut crate::ingress::PerformanceIngress,
         time: crate::time::SampleTime,
         note: crate::plan::NoteSlot,
-        key: crate::quantities::KeyIdentity,
-        velocity: crate::quantities::NoteVelocity,
+        key: crate::quantities::MidiNote,
+        velocity: crate::quantities::Velocity,
     ) -> Result<NoteIdentity, crate::ingress::IngressRefused> {
         // The authoritative minter may not move while a candidate holds a snapshot of it,
         // and a mint is exactly a move. Refused rather than allowed to rewind: ADR-0050

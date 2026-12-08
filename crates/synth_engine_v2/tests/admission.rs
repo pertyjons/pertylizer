@@ -33,8 +33,8 @@ use synth_engine_v2::profile::{
     ScriptLimits, StreamLimits, VoiceLimits,
 };
 use synth_engine_v2::quantities::{
-    Amplitude, BusCount, ChannelLayout, CostRatio, EdgeCount, EventCount, FanOut, Frequency,
-    GainFactor, HeldNoteCount, InstructionCount, MixChannelCount, NodeCount, NormalizedLevel,
+    Amplitude, BusCount, ChannelLayout, CostRatio, EdgeCount, EventCount, FanOut, Gain,
+    HeldNoteCount, Hertz, InstructionCount, MixChannelCount, NodeCount, NormalizedValue,
     PhaseOffset, PreparedBytes, SendCount, SlotCount, TapCount, VoiceCount,
 };
 use synth_engine_v2::report::{ResourceAmount, ResourceField, ResourceReport};
@@ -199,7 +199,7 @@ fn one_channel_two_sends_two_buses() -> GraphIr {
     const MASTER: NodeId = NodeId::new(37);
     let channel = || IrNodeKind::Channel {
         fader: synth_engine_v2::quantities::Amplitude::UNITY,
-        pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+        pan: synth_engine_v2::controller::BipolarValue::ZERO,
         muted: false,
     };
     let audio = |from: NodeId, to: NodeId| ((from, PortId::FIRST), (to, PortId::FIRST));
@@ -210,7 +210,7 @@ fn one_channel_two_sends_two_buses() -> GraphIr {
             POST,
             IrNodeKind::PostFaderSend {
                 fader: synth_engine_v2::quantities::Amplitude::UNITY,
-                pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+                pan: synth_engine_v2::controller::BipolarValue::ZERO,
                 muted: false,
                 level: synth_engine_v2::quantities::Amplitude::UNITY,
             },
@@ -293,7 +293,7 @@ fn two_channels() -> GraphIr {
     const MIX: NodeId = NodeId::new(25);
     let channel = || IrNodeKind::Channel {
         fader: synth_engine_v2::quantities::Amplitude::UNITY,
-        pan: synth_engine_v2::controller::BipolarLevel::ZERO,
+        pan: synth_engine_v2::controller::BipolarValue::ZERO,
         muted: false,
     };
     GraphIr::builder()
@@ -390,7 +390,7 @@ fn declared() -> PlanDeclarations {
 fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile)> {
     let silence = source_plan(IrNodeKind::Silence);
     let sine = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     });
     // Two edges leaving one output port, which is what the fan-out row measures. Both
@@ -403,7 +403,7 @@ fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile
         .node(
             NodeId::new(20),
             IrNodeKind::Gain {
-                factor: GainFactor::new(0.5).expect("finite"),
+                factor: Gain::new(0.5).expect("finite"),
             },
             ExecutionScope::Global,
         )
@@ -431,8 +431,8 @@ fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile
             IrNodeKind::Lfo {
                 restart_on_assignment: false,
                 waveform: LfoWaveform::Sine,
-                rate: Frequency::new(2.0).expect("finite"),
-                depth: NormalizedLevel::FULL,
+                rate: Hertz::new(2.0).expect("finite"),
+                depth: NormalizedValue::FULL,
                 phase_offset: PhaseOffset::ZERO,
                 polarity: LfoPolarity::Bipolar,
             },
@@ -441,7 +441,7 @@ fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -1057,7 +1057,7 @@ fn a_memory_refusal_names_the_node_rather_than_the_plan() {
     // refusal points at the node that dominates it.
     let host = profile(256, ChannelLayout::Mono);
     let sine = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     });
     let mut groups = Groups::of(&host);
@@ -1408,7 +1408,7 @@ fn every_row_names_a_contributor() {
     // invariant forbids is a row with nothing at all.
     let host = profile(256, ChannelLayout::Mono);
     let sine = source_plan(IrNodeKind::Sine {
-        frequency: Frequency::new(440.0).expect("finite"),
+        frequency: Hertz::new(440.0).expect("finite"),
         amplitude: Amplitude::new(0.5).expect("finite"),
     });
     let outcome = compile(&sine, &RenderConfig::new(host));
@@ -1614,7 +1614,7 @@ fn a_node_id_is_an_identity_and_not_a_position() {
         .node(
             NodeId::new(42),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -1627,7 +1627,7 @@ fn a_node_id_is_an_identity_and_not_a_position() {
         .node(
             NodeId::new(42),
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -2172,7 +2172,7 @@ fn admission_stays_linear_in_the_node_count() {
             .node(
                 id,
                 IrNodeKind::Gain {
-                    factor: synth_engine_v2::quantities::GainFactor::UNITY,
+                    factor: synth_engine_v2::quantities::Gain::UNITY,
                 },
                 ExecutionScope::Voice,
             )

@@ -40,7 +40,6 @@ use synth_project_v2::{
     authoring::{
         AllocationAuthority,
         application::ApplicationService,
-        native_parameters::convert_native_parameters,
         operations::{
             ApplicationCore, ApplicationLimits, AtomicEdit, DocumentByteCount, HistoryUnitCount,
             OperationCount, OperationEffect, ParameterBaseValue, PreparationByteCount,
@@ -54,6 +53,7 @@ use synth_project_v2::{
     graph::NodeDefinition,
     identity::*,
 };
+use synth_v1_import::authoring::native_parameters::convert_native_parameters;
 
 #[derive(Debug, thiserror::Error)]
 enum ProjectionError {
@@ -241,7 +241,7 @@ fn prepare(source: ProjectSnapshot) -> Result<PreparedRuntime, ProjectionError> 
         let (mut host, descriptor) = super::Host::new(kind);
         if let NodeDefinition::Amplifier(value) = &node.definition {
             host.set(Param::Amplifier(AmplifierParam::Level(
-                value.level.as_gain(),
+                synth_core::Gain::new(value.level.as_gain().as_f32()),
             )));
             host.set(Param::Amplifier(AmplifierParam::Pan(
                 synth_core::BipolarValue::new(value.pan.as_f32()),
@@ -299,7 +299,7 @@ fn prepare(source: ProjectSnapshot) -> Result<PreparedRuntime, ProjectionError> 
         None,
         projected_song,
         GlobalProjectState {
-            master_volume: data.master.volume.as_gain(),
+            master_volume: synth_core::Gain::new(data.master.volume.as_gain().as_f32()),
             ..Default::default()
         },
     );
@@ -432,9 +432,9 @@ fn committed_canonical_gain_and_pan_reach_real_audio_and_v1_saved_state() {
                     graph: graph.id,
                     node,
                     value: ParameterBaseValue::AmplifierLevel(
-                        synth_project_v2::values::LinearGain::try_from(synth_core::Gain::new(
-                            0.125,
-                        ))
+                        synth_project_v2::values::LinearGain::try_from(
+                            synth_core_v2::Gain::new(0.125).unwrap(),
+                        )
                         .unwrap(),
                     ),
                 },

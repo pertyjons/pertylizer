@@ -4,7 +4,7 @@ use crate::{
     ir::NodeId,
     plan::{CompiledPlan, NodeSlot, NoteSlot},
     profile::HostProfile,
-    quantities::{EventCount, KeyIdentity, NoteVelocity},
+    quantities::{EventCount, MidiNote, Velocity},
     render::PreparedRenderer,
     schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload},
     script::ScriptDomain,
@@ -64,8 +64,8 @@ pub struct AuthoredNote {
     pub tick: ScriptTick,
     pub duration: Option<ScriptDuration>,
     pub cut: MusicalTick,
-    pub key: KeyIdentity,
-    pub velocity: NoteVelocity,
+    pub key: MidiNote,
+    pub velocity: Velocity,
 }
 /// Complete immutable input and mapping supplied before playback.
 #[derive(Debug)]
@@ -107,8 +107,8 @@ pub struct GeneratedNote {
     pub occurrence: AuthoredOccurrenceId,
     pub start: SampleTime,
     pub end: SampleTime,
-    pub key: KeyIdentity,
-    pub velocity: NoteVelocity,
+    pub key: MidiNote,
+    pub velocity: Velocity,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {

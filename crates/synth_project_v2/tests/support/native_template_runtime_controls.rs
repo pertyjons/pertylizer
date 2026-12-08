@@ -26,9 +26,9 @@ fn endpoint(node: NodeId, port: &str) -> GraphEndpoint {
 
 pub(super) fn filter_definition() -> NodeDefinition {
     serde_json::from_value(serde_json::json!({"filter":{
-        "mode":synth_core::FilterMode::Lowpass,"cutoff":2000.0,"resonance":0.3,
+        "mode":synth_project_v2::choices::FilterMode::Lowpass,"cutoff":2000.0,"resonance":0.3,
         "key_tracking":0.0,"drive":1.0,"envelope_amount":0.25,"cutoff_mod":1.0,
-        "model":synth_core::FilterModel::Standard,"morph":0.0
+        "model":synth_project_v2::choices::FilterModel::Standard,"morph":0.0
     }}))
     .unwrap()
 }
@@ -68,7 +68,7 @@ pub(super) fn packages() -> Vec<(TemplateRuntimeHost, Arc<ValidatedPackage>)> {
         let extra = match kind {
             C::Channel => Some(
                 serde_json::from_value(serde_json::json!({"distortion":{
-                    "mode":synth_core::DistortionMode::SoftClip,"drive":0.5,"tone":0.5,
+                    "mode":synth_project_v2::choices::DistortionMode::SoftClip,"drive":0.5,"tone":0.5,
                     "mix":0.5,"bit_depth":16.0
                 }}))
                 .unwrap(),
@@ -76,7 +76,7 @@ pub(super) fn packages() -> Vec<(TemplateRuntimeHost, Arc<ValidatedPackage>)> {
             C::Filter => Some(filter_definition()),
             C::Lfo => Some(
                 serde_json::from_value(serde_json::json!({"lfo":{
-                    "waveform":synth_core::LfoWaveform::Sine,"rate":5.5,"depth":0.3,
+                    "waveform":synth_project_v2::choices::LfoWaveform::Sine,"rate":5.5,"depth":0.3,
                     "phase":0.0,"tempo_sync":false,"sync_division":1.0,"retrigger":false
                 }}))
                 .unwrap(),

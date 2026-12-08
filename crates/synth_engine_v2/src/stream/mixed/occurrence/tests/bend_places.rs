@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     ingress::{IngressRefused, MixedBendOrigin, ReleaseCause},
-    quantities::{Cents, ChannelLayout, NoteVelocity},
+    quantities::{Cents, ChannelLayout, Velocity},
     render::AudioBlockMut,
     time::SampleTime,
 };
@@ -506,7 +506,7 @@ fn the_bend_credit_invariant_holds_under_a_scripted_command_storm() {
                 // A full ring, or a possibly bent scope without a free credit,
                 // refuses at the caller.
                 if let Ok((_, MixedIngressRequest::Onset { occurrence, .. })) =
-                    control.submit_onset(ORIGIN, s, stamp, key(raw), NoteVelocity::FULL)
+                    control.submit_onset(ORIGIN, s, stamp, key(raw), Velocity::FULL)
                 {
                     open.push(occurrence);
                 }

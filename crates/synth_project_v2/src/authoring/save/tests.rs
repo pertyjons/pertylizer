@@ -373,7 +373,7 @@ fn pitch(application: &mut ApplicationService<()>, value: u8) {
             AtomicEdit::single(ProjectOperation::SetNotePitch {
                 pattern: p.id,
                 note: p.note_order[0],
-                pitch: synth_core::MidiNote::from(value),
+                pitch: synth_core_v2::MidiNote::new(value).unwrap(),
             }),
         )
         .unwrap();
@@ -1087,7 +1087,7 @@ fn recovery_queue_and_closed_failed_cleanup_keep_large_pcm_pinned_until_actual_r
         ApplicationService::<()>::new(ApplicationCore::new(owner, application_limits()).unwrap());
     let pcm = CanonicalAsset::from_pcm(
         PcmShape::new(
-            SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY).unwrap(),
+            SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
             SourceChannelCount::try_from(1).unwrap(),
             SourceFrameCount::try_from(262_144).unwrap(),
         ),

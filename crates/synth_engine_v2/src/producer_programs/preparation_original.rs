@@ -146,7 +146,7 @@ impl ProducerPrograms {
             authored: authored.into_boxed_slice(),
             internal: internal.into_boxed_slice(),
             internal_bound: EventCount::measured(internal_bound),
-            internal_clear_work: synth_core::SampleCount::new(internal_clear_work),
+            internal_clear_work: crate::quantities::SampleCount::new(internal_clear_work),
         })
     }
 }

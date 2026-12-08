@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
-use synth_core::{Cents, Gain, MidiNote, audio::DeviceSampleRate};
+use synth_core_v2::{Cents, DeviceSampleRate, Gain, MidiNote};
 use synth_project_v2::{
     assets::{
         AssetEncoding, AssetError, AssetId, CanonicalAsset, CanonicalAssets, PcmShape,
@@ -35,7 +35,7 @@ fn settings(keys: KeyRange, velocities: VelocityRange) -> SampleZoneSettings {
         keys,
         velocities,
         MidiNote::C4,
-        ZoneFineTune::try_from(Cents::new(12.5)).unwrap(),
+        ZoneFineTune::try_from(Cents::new(12.5).unwrap()).unwrap(),
         region(0, 8),
         Some(SampleLoop::new(region(3, 5), SampleFrameLength::new(1))),
         ZoneGain::try_from(Gain::UNITY).unwrap(),
@@ -92,7 +92,7 @@ fn fixture() -> (SamplingData, CanonicalAssets) {
         SampleZoneId::try_from(4).unwrap(),
         first.id(),
         settings(
-            KeyRange::new(MidiNote::MIN, MidiNote::new(63)).unwrap(),
+            KeyRange::new(MidiNote::MIN, MidiNote::new(63).unwrap()).unwrap(),
             VelocityRange::new(SampleVelocity::MIN, vel(0.5)).unwrap(),
         ),
     );
@@ -100,7 +100,7 @@ fn fixture() -> (SamplingData, CanonicalAssets) {
         SampleZoneId::try_from(5).unwrap(),
         second.id(),
         settings(
-            KeyRange::new(MidiNote::new(64), MidiNote::MAX).unwrap(),
+            KeyRange::new(MidiNote::new(64).unwrap(), MidiNote::MAX).unwrap(),
             VelocityRange::new(vel(0.5), SampleVelocity::MAX).unwrap(),
         ),
     );
@@ -136,7 +136,7 @@ fn one_zone_and_multizone_use_the_same_model_and_preserve_metadata_round_trip() 
         (72, 0.25, None),
     ] {
         assert_eq!(
-            map.select_zone(MidiNote::new(key), vel(velocity))
+            map.select_zone(MidiNote::new(key).unwrap(), vel(velocity))
                 .map(|zone| zone.id().as_u64()),
             expected
         );
@@ -152,7 +152,7 @@ fn one_zone_and_multizone_use_the_same_model_and_preserve_metadata_round_trip() 
     one.validate(&allocation(), &assets).unwrap();
     assert_eq!(one.maps()[0].zones()[0], data.maps()[0].zones()[0]);
     assert_eq!(
-        one.maps()[0].select_zone(MidiNote::new(72), vel(0.75)),
+        one.maps()[0].select_zone(MidiNote::new(72).unwrap(), vel(0.75)),
         None
     );
     let first = &restored.samples()[0];
@@ -390,13 +390,15 @@ fn region_loop_range_and_numeric_invariants_refuse_without_clamping() {
         ));
     }
     for raw in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        assert!(ZoneGain::try_from(Gain::new(raw)).is_err());
-        assert!(ZoneFineTune::try_from(Cents::new(raw)).is_err());
+        assert!(Gain::new(raw).is_err());
+        assert!(Cents::new(raw).is_err());
     }
     // Signed finite linear gain retains phase-inverting intent, like GainFactor.
     assert_eq!(
-        ZoneGain::try_from(Gain::new(-1.0)).unwrap().as_gain(),
-        Gain::new(-1.0)
+        ZoneGain::try_from(Gain::new(-1.0).unwrap())
+            .unwrap()
+            .as_gain(),
+        Gain::new(-1.0).unwrap()
     );
     for invalid in ["-0.1", "1.1", "null", r#""0.5""#] {
         assert!(serde_json::from_str::<UnitValue>(invalid).is_err());
@@ -500,9 +502,9 @@ fn exact_decimal_unit_bounds_match_an_independent_integer_oracle() {
 
 #[test]
 fn finite_authored_gain_and_tuning_keep_signed_bits_in_equality_and_storage() {
-    let gain = ZoneGain::try_from(Gain::new(-0.0)).unwrap();
-    let tune = ZoneFineTune::try_from(Cents::new(-0.0)).unwrap();
-    assert_ne!(gain, ZoneGain::try_from(Gain::MUTE).unwrap());
+    let gain = ZoneGain::try_from(Gain::new(-0.0).unwrap()).unwrap();
+    let tune = ZoneFineTune::try_from(Cents::new(-0.0).unwrap()).unwrap();
+    assert_ne!(gain, ZoneGain::try_from(Gain::SILENT).unwrap());
     assert_ne!(tune, ZoneFineTune::try_from(Cents::ZERO).unwrap());
     assert_eq!(
         serde_json::from_str::<ZoneGain>(&serde_json::to_string(&gain).unwrap()).unwrap(),

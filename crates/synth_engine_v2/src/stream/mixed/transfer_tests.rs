@@ -1,11 +1,11 @@
 //! Crate-internal ADR-0078 transfer fixtures: what the opaque public API cannot forge or
 //! practically exhaust, and allocation around the complete callback.
 
+use crate::quantities::MidiChannel;
 use ringbuf::{
     HeapCons, HeapProd, HeapRb,
     traits::{Consumer, Observer, Producer, Split},
 };
-use synth_core::MidiChannel;
 
 use super::super::{
     MixedAudioQueues, MixedBendScopeCell, MixedIngressCommand, MixedIngressCommandId,
@@ -13,7 +13,7 @@ use super::super::{
 };
 use super::*;
 use crate::{
-    quantities::{ChannelLayout, KeyIdentity, NoteVelocity},
+    quantities::{ChannelLayout, MidiNote, Velocity},
     render::AudioBlockMut,
     render_allocation::count_allocs,
     time::FrameCount,
@@ -109,15 +109,15 @@ fn arm() -> Armed {
 }
 
 fn channel(number: u8) -> MidiChannel {
-    MidiChannel::new(number)
+    MidiChannel::new(number).expect("valid channel")
 }
 
 pub(super) fn note_on(frames: u64, raw: u8) -> MixedSourceNoteOn {
     MixedSourceNoteOn {
         at: SampleTime::new(frames),
         channel: MidiChannel::CH1,
-        key: KeyIdentity::new(raw).expect("key"),
-        velocity: NoteVelocity::FULL,
+        key: MidiNote::new(raw).expect("key"),
+        velocity: Velocity::FULL,
     }
 }
 
@@ -902,8 +902,8 @@ fn audio_faults_an_earlier_stamped_or_duplicate_packet_before_mutation() {
             occurrence: handle.occurrence(),
             scope: MixedLiveScope::new(REHEARSAL_SOURCE, MidiChannel::CH1),
             at: SampleTime::new(20),
-            key: KeyIdentity::new(60).expect("key"),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(60).expect("key"),
+            velocity: Velocity::FULL,
         },
     );
     assert_eq!(

@@ -17,7 +17,7 @@ use pert_ui::{
 };
 use serde_json::Value;
 use std::{collections::BTreeMap, rc::Rc};
-use synth_core::params::MacroSource;
+use synth_project_v2::choices::MacroSource;
 use synth_project_v2::{
     authoring::{
         parameter_domains::{self, ChoiceOption},
@@ -148,10 +148,9 @@ impl Choices {
                 continue;
             }
             let variant = ParameterOwner::Native(&node.definition).variant()?;
-            for port in presentation::ports(&variant)
-                .iter()
-                .filter(|p| p.direction == synth_core::PortDirection::Output)
-            {
+            for port in presentation::ports(&variant).iter().filter(|p| {
+                p.direction == synth_project_v2::authoring::presentation::PortDirection::Output
+            }) {
                 let value = serde_json::to_value(ModulationSource::Signal {
                     node: node.id,
                     port: PortKey::try_from(port.key.to_owned())?,

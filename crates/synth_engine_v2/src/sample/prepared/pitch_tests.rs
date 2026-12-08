@@ -4,7 +4,7 @@ use crate::{
         self, InputBuffer, MAX_INPUTS, NodeIo, NodeState, PreparedNode, SAMPLER_PITCH,
         SAMPLER_TRIGGER, TimedControl,
     },
-    quantities::{Amplitude, Cents, ChannelLayout, NormalizedLevel, ParameterValue, SampleRate},
+    quantities::{Amplitude, Cents, ChannelLayout, NormalizedValue, ParameterValue, SampleRate},
     sample::{PlayMode, PreparedSample, SampleFrame, SampleRef},
     time::{QUANTUM_FRAMES, QuantumOffset, QuantumTimeline},
     tuning::PreparedTuning,
@@ -17,14 +17,14 @@ struct PitchFixture {
     maps: [PreparedSamplerMap; 1],
     samples: [PreparedSample; 2],
     pcm: [Vec<f32>; 2],
-    roots: [Frequency; 2],
+    roots: [Hertz; 2],
 }
 
 fn fixture() -> PitchFixture {
     let owner = crate::plan::issue_plan_id().unwrap();
     let tuning =
-        PreparedTuning::prepare(&synth_core::tuning::TuningTable::equal_temperament_19()).unwrap();
-    let keys = [KeyIdentity::new(60).unwrap(), KeyIdentity::new(72).unwrap()];
+        PreparedTuning::prepare(&crate::tuning::TuningTable::equal_temperament_19()).unwrap();
+    let keys = [MidiNote::new(60).unwrap(), MidiNote::new(72).unwrap()];
     let roots = keys.map(|key| tuning.frequency_of(key));
     let bounds =
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(4 * QUANTUM_FRAMES)).unwrap();
@@ -47,8 +47,8 @@ fn fixture() -> PitchFixture {
         pitch_tracking: crate::sample::PitchTracking::Follow,
         map,
         level: Amplitude::UNITY,
-        velocity_sensitivity: NormalizedLevel::FULL,
-        start_offset: NormalizedLevel::ZERO,
+        velocity_sensitivity: NormalizedValue::FULL,
+        start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::OneShot,
     };
     let pcm = [
@@ -220,7 +220,7 @@ fn only_reset_clears_the_effective_pitch_and_its_derived_rate() {
     else {
         panic!("sampler state");
     };
-    assert_eq!(pitch, Frequency::ZERO);
+    assert_eq!(pitch, Hertz::ZERO);
     assert_eq!(position, 0.0);
     assert_eq!(rate, 0.0);
     assert!(!held);

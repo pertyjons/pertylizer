@@ -1,6 +1,6 @@
 //! Native codec, actual sampler waveforms and attributable editing-only refusals.
 use super::*;
-use synth_core::params::{PlayDirection, SamplerPlayMode};
+use synth_project_v2::choices::{PlayDirection, SamplerPlayMode};
 use synth_project_v2::{
     format::{DecodedEnvelope, FormatReadLimits, SemanticProjectDigest, encode_envelope},
     sampling::{SampleFrameLength, SampleLoop, UnitValue},

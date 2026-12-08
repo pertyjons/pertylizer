@@ -11,8 +11,8 @@ use crate::{
     },
 };
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
-use synth_core::PortValueDomain;
 use synth_engine_v2::{ir::PortId, validate::PortDirection};
+use synth_project_v2::authoring::presentation::PortValueDomain;
 use synth_project_v2::{
     authoring::{
         parameter_fields::ParameterOwner,
@@ -23,10 +23,10 @@ use synth_project_v2::{
     graph::{GraphEdge, GraphEndpoint, NodeDefinition},
 };
 
-fn direction(side: synth_core::PortDirection) -> PortDirection {
+fn direction(side: synth_project_v2::authoring::presentation::PortDirection) -> PortDirection {
     match side {
-        synth_core::PortDirection::Input => PortDirection::Input,
-        synth_core::PortDirection::Output => PortDirection::Output,
+        synth_project_v2::authoring::presentation::PortDirection::Input => PortDirection::Input,
+        synth_project_v2::authoring::presentation::PortDirection::Output => PortDirection::Output,
     }
 }
 

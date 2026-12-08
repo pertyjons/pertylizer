@@ -3,7 +3,7 @@ use crate::{
     compile::{RenderConfig, compile},
     ir::{ExecutionScope, GraphIr, IrNodeKind, PortId, SignalDomain},
     profile::HostProfile,
-    quantities::{Amplitude, NormalizedLevel, PreparedBytes},
+    quantities::{Amplitude, NormalizedValue, PreparedBytes},
     sample::{
         PlayDirection, PlayMode, PlaybackRegion, PreparedSample, SampleFrame, SampleMap,
         SampleMapRef, SampleRef, SampleZone,
@@ -26,7 +26,7 @@ fn sampler_plan() -> CompiledPlan {
     .unwrap();
     let zone = SampleZone::new(
         SampleRef::new(0),
-        crate::quantities::KeyIdentity::new(60).unwrap(),
+        crate::quantities::MidiNote::new(60).unwrap(),
         PlaybackRegion::new(SampleFrame::new(0), SampleFrame::new(64)).unwrap(),
     );
     let ir = GraphIr::builder()
@@ -39,8 +39,8 @@ fn sampler_plan() -> CompiledPlan {
                 fine_tune: crate::quantities::Cents::ZERO,
                 map: SampleMapRef::new(0),
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::FULL,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: PlayMode::Sustain,
                 direction: PlayDirection::Forward,
             },

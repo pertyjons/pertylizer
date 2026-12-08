@@ -4,7 +4,7 @@
 use super::Ledger;
 use std::num::NonZeroU32;
 
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use thiserror::Error;
 
 use crate::{
@@ -516,8 +516,7 @@ impl ArpProcessor<'_> {
         let midi = i16::from(source.pitch().as_u8()) + interval;
         let pitch = u8::try_from(midi)
             .ok()
-            .filter(|v| *v <= 127)
-            .map(MidiNote::new)
+            .and_then(|v| MidiNote::new(v).ok())
             .ok_or(NoteTransformError::Pitch {
                 node: self.node,
                 origin: source.occurrence().origin(),

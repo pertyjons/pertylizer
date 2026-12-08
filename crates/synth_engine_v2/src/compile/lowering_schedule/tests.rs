@@ -6,7 +6,7 @@ use crate::{
         post_lowering_tests, routing::tests as routing,
     },
     ir::{LfoPolarity, LfoWaveform, ModulationDepth, ModulationUnit, parameters},
-    quantities::{Amplitude, Frequency, PhaseOffset},
+    quantities::{Amplitude, Hertz, PhaseOffset},
     render_allocation::measure_allocations,
 };
 pub(crate) fn feedback() -> GraphIr {
@@ -40,8 +40,8 @@ fn modulation() -> GraphIr {
     let global = ExecutionScope::Global;
     let lfo = IrNodeKind::Lfo {
         restart_on_assignment: false,
-        rate: Frequency::new(2.0).unwrap(),
-        depth: crate::quantities::NormalizedLevel::FULL,
+        rate: Hertz::new(2.0).unwrap(),
+        depth: crate::quantities::NormalizedValue::FULL,
         phase_offset: PhaseOffset::ZERO,
         waveform: LfoWaveform::Sine,
         polarity: LfoPolarity::Bipolar,
@@ -52,7 +52,7 @@ fn modulation() -> GraphIr {
         .node(
             NodeId::new(5),
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             global,

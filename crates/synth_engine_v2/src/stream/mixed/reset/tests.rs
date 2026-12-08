@@ -20,7 +20,7 @@ use super::{MixedResetPair, MixedResetRefused, MixedResetState, hot::fade_gain};
 use crate::{
     identity::Resolution,
     ingress::ReleaseCause,
-    quantities::{ChannelLayout, EventCount, HeldNoteCount, NoteVelocity},
+    quantities::{ChannelLayout, EventCount, HeldNoteCount, Velocity},
     render::{AudioBlockMut, EventPayload},
     schedule::PlanEvent,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime},
@@ -48,7 +48,7 @@ fn bound() -> MixedJoinedPrepared {
                 CompiledPayload::NoteOn {
                     slot: note,
                     key: key(raw),
-                    velocity: NoteVelocity::FULL,
+                    velocity: Velocity::FULL,
                 },
             )
         };
@@ -72,7 +72,7 @@ fn onset(control: &mut MixedOneShotControl, at: u64, raw: u8) -> LiveOccurrenceI
             TEST_SCOPE,
             SampleTime::new(at),
             key(raw),
-            NoteVelocity::FULL,
+            Velocity::FULL,
         )
         .expect("onset and its release place fit");
     let MixedIngressRequest::Onset { occurrence, .. } = request else {

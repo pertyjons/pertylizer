@@ -21,7 +21,7 @@ fn lowered(profile: HostProfile, extra: bool) -> LoweredProject {
         .node(
             NodeId::new(1),
             IrNodeKind::Sine {
-                frequency: synth_engine_v2::quantities::Frequency::new(317.0).unwrap(),
+                frequency: synth_engine_v2::quantities::Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.25).unwrap(),
             },
             ExecutionScope::Global,

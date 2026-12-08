@@ -1,6 +1,6 @@
 //! Actual finite exact-source recorder. Fixture IDs remain engine-local labels;
 //! canonical authority comes exclusively from RecordingOwner's arm snapshot.
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use synth_engine_v2::{
     host::ConnectionGeneration,
     profile::{CaptureLimits, CaptureLimitsInput, RecordingLimits as EngineLimits},
@@ -239,7 +239,7 @@ impl CaptureBackend for Backend {
                     ),
                     start: SongTick::new(note.onset().tick().as_u64()),
                     end: SongTick::new(note.release().tick().as_u64()),
-                    pitch: MidiNote::from(note.key().as_u8()),
+                    pitch: checked(MidiNote::new(note.key().as_u8()))?,
                     velocity: NoteVelocity::new(checked(UnitValue::try_from(
                         note.velocity().as_f32(),
                     ))?),

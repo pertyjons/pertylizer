@@ -72,7 +72,7 @@ use source_custody::{
     SourceHandoff, SourceHostHalt, SourceInbox, SourceOwnedSendError, SourceProducer,
     SourceRetryToken,
 };
-use synth_core::MidiChannel;
+use synth_engine_v2::quantities::MidiChannel;
 use synth_engine_v2::{
     compile::{RenderConfig, compile},
     host::{
@@ -104,8 +104,8 @@ use synth_engine_v2::{
     profile::{CaptureLimits, CaptureLimitsInput, HostProfile, RecordingLimits},
     quantities::{
         Amplitude, CapturePassCount, CaptureResultCount, CaptureSourceCount, ChannelLayout,
-        EventCount, Frequency, HeldNoteCount, KeyIdentity, NormalizedLevel, NoteVelocity,
-        PreparedBytes, ProjectionTickCount, Seconds, TrackedInputNoteCount,
+        EventCount, HeldNoteCount, Hertz, MidiNote, NormalizedValue, PreparedBytes,
+        ProjectionTickCount, Seconds, TrackedInputNoteCount, Velocity,
     },
     recording::notes::{
         CaptureDisposition, CaptureMode, CaptureQuantization, ControllerSnapshot, FixtureRevision,
@@ -331,8 +331,8 @@ fn places() -> usize {
     depth() + 1
 }
 
-fn key(raw: u8) -> KeyIdentity {
-    KeyIdentity::new(raw).expect("valid key")
+fn key(raw: u8) -> MidiNote {
+    MidiNote::new(raw).expect("valid key")
 }
 
 fn at(frames: u64) -> SampleTime {
@@ -361,7 +361,7 @@ fn plan_with(amplitude: f32, profile: HostProfile) -> CompiledPlan {
         .node(
             SOURCE_NODE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(220.0).expect("finite"),
+                frequency: Hertz::new(220.0).expect("finite"),
                 amplitude: Amplitude::new(amplitude).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -371,9 +371,9 @@ fn plan_with(amplitude: f32, profile: HostProfile) -> CompiledPlan {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -421,7 +421,7 @@ fn prepared_plan_at(
         CompiledPayload::NoteOn {
             slot: note,
             key: key(57),
-            velocity: NoteVelocity::FULL,
+            velocity: Velocity::FULL,
         },
     )];
     let stream = AdmittedCompiledStream::admit(&plan, &events).expect("admitted stream");

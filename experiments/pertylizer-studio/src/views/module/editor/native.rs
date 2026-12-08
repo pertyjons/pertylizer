@@ -10,7 +10,7 @@ use crate::document::app_error;
 use pert_ui::RuntimeError;
 use pert_ui::component::UpdateContext;
 use std::marker::PhantomData;
-use synth_core::{Gain, Seconds};
+use synth_core_v2::{Gain, Seconds};
 use synth_project_v2::native::{AuthoredSeconds, CurveShape, SignedAmplitude};
 use synth_project_v2::sampling::{SamplingError, UnitValue};
 use synth_project_v2::values::{LinearGain, ValueError};
@@ -26,7 +26,8 @@ pub(super) trait Native: Copy {
 impl Native for AuthoredSeconds {
     type Error = ValueError;
     fn from_control(value: f32) -> Result<Self, Self::Error> {
-        Self::try_from(Seconds::new(value))
+        let seconds = Seconds::new(value).map_err(|_| ValueError::Range)?;
+        Self::try_from(seconds)
     }
     fn control(self) -> f32 {
         self.as_seconds().as_f32()
@@ -56,7 +57,8 @@ impl Native for CurveShape {
 impl Native for SignedAmplitude {
     type Error = ValueError;
     fn from_control(value: f32) -> Result<Self, Self::Error> {
-        Self::try_from(Gain::new(value))
+        let gain = Gain::new(value).map_err(|_| ValueError::Range)?;
+        Self::try_from(gain)
     }
     fn control(self) -> f32 {
         self.as_gain().as_f32()
@@ -66,7 +68,8 @@ impl Native for SignedAmplitude {
 impl Native for LinearGain {
     type Error = ValueError;
     fn from_control(value: f32) -> Result<Self, Self::Error> {
-        Self::try_from(Gain::new(value))
+        let gain = Gain::new(value).map_err(|_| ValueError::Range)?;
+        Self::try_from(gain)
     }
     fn control(self) -> f32 {
         self.as_gain().as_f32()

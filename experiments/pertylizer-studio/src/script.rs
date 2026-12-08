@@ -56,9 +56,9 @@ pub(crate) struct Check {
 /// Compiles a draft as the document's declaration reader does for the domain.
 pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
     let control = domain == ScriptDomain::Control;
-    let (program, diagnostics) = synth_script::compile(
+    let (program, diagnostics) = synth_script_v2::compile(
         text,
-        &synth_script::CompileOptions {
+        &synth_script_v2::CompileOptions {
             control_ports: control,
             audio_rate: !control,
             ..Default::default()
@@ -106,19 +106,19 @@ pub(crate) fn check(domain: ScriptDomain, text: &str) -> Check {
             || !(param.min..=param.max).contains(&param.default)
         {
             refuse(
-                param.name_str,
+                param.name(),
                 "its range must be finite and hold its default".to_owned(),
             );
             continue;
         }
-        match ParameterKey::try_from(param.name_str.to_owned()) {
+        match ParameterKey::try_from(param.name().to_owned()) {
             Ok(key) => parameters.push(key),
-            Err(error) => refuse(param.name_str, error.to_string()),
+            Err(error) => refuse(param.name(), error.to_string()),
         }
     }
     let mut references = BTreeSet::new();
     for input in &program.inputs {
-        let synth_script::compile::SourceInput::Module {
+        let synth_script_v2::compile::SourceInput::Module {
             module,
             instance,
             member,
@@ -185,16 +185,9 @@ pub(crate) fn module_name(definition: &NodeDefinition) -> Option<&'static str> {
     module_name_of(&ParameterOwner::Native(definition).variant().ok()?)
 }
 
-/// The lexical module name of a native type name. The native wavetable
-/// oscillator is the one type whose name differs from the module type's.
+/// The lexical module name of a native type name.
 fn module_name_of(variant: &str) -> Option<&'static str> {
-    let module = match variant {
-        "wavetable_oscillator" => "wavetable_osc",
-        other => other,
-    };
-    serde_json::from_value::<synth_core::ModuleType>(serde_json::Value::String(module.to_owned()))
-        .ok()
-        .map(|kind| kind.prefix())
+    presentation::script_module_prefix(variant)
 }
 
 /// The target a reference reads when its module name and instance are taken
@@ -216,7 +209,7 @@ pub(crate) fn proposal(
     let member = selector.member().as_str();
     let output = presentation::ports(&variant)
         .iter()
-        .any(|p| p.direction == synth_core::PortDirection::Output && p.key == member);
+        .any(|p| p.direction == presentation::PortDirection::Output && p.key == member);
     if output {
         return Some(ScriptBindingTarget::Signal {
             node: node.id,

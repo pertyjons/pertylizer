@@ -1,6 +1,6 @@
 //! A small canonical root for the authoring operation, without engine/UI state.
 use serde_json::json;
-use synth_core::{Cents, Hertz, MidiNote};
+use synth_core_v2::{Cents, Hertz, MidiNote};
 use synth_project_v2::{
     assets::CanonicalAssets,
     authoring::{AllocationAuthority, AllocationBatch},

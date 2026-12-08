@@ -39,13 +39,13 @@ pub(super) fn construct(
         let ramp = match (point.is_ramp(), next) {
             (true, Some(next)) => Some(RampEnd {
                 end_tick: next.tick().as_u64(),
-                end_bpm: next.bpm().as_f64(),
+                end_bpm: next.bpm(),
             }),
             _ => None,
         };
         let segment = Segment {
             start_tick: point.tick().as_u64(),
-            bpm: point.bpm().as_f64(),
+            bpm: point.bpm(),
             start_seconds: seconds,
             ramp,
         };

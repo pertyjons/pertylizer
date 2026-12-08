@@ -1,25 +1,21 @@
 use super::*;
-use crate::quantities::NoteVelocity;
+use crate::quantities::Velocity;
 use crate::sample::{KeyRange, PlaybackRegion, SampleFrame, SampleRef, VelocityRange};
 fn zone(number: u32, low_key: u8, high_key: u8, low: f32, high: f32) -> SampleZone {
     SampleZone::new(
         SampleRef::new(number),
-        KeyIdentity::new(69).unwrap(),
+        MidiNote::new(69).unwrap(),
         PlaybackRegion::new(SampleFrame::FIRST, SampleFrame::new(8)).unwrap(),
     )
     .selected_by_keys(
         KeyRange::new(
-            KeyIdentity::new(low_key).unwrap(),
-            KeyIdentity::new(high_key).unwrap(),
+            MidiNote::new(low_key).unwrap(),
+            MidiNote::new(high_key).unwrap(),
         )
         .unwrap(),
     )
     .selected_by_velocities(
-        VelocityRange::new(
-            NoteVelocity::new(low).unwrap(),
-            NoteVelocity::new(high).unwrap(),
-        )
-        .unwrap(),
+        VelocityRange::new(Velocity::new(low).unwrap(), Velocity::new(high).unwrap()).unwrap(),
     )
 }
 fn limits(map: &SampleMap) -> SelectionLimits {
@@ -35,15 +31,15 @@ fn limits(map: &SampleMap) -> SelectionLimits {
 fn choose(selector: &FirstMatchSelector, key: u8, velocity: f32) -> Option<SampleRef> {
     selector
         .select(
-            KeyIdentity::new(key).unwrap(),
-            NoteVelocity::new(velocity).unwrap(),
+            MidiNote::new(key).unwrap(),
+            Velocity::new(velocity).unwrap(),
         )
         .unwrap()
         .map(|choice| selector.resolve(choice).unwrap().sample())
 }
 fn oracle(map: &SampleMap, key: u8, velocity: f32) -> Option<SampleRef> {
-    let key = KeyIdentity::new(key).unwrap();
-    let velocity = NoteVelocity::new(velocity).unwrap();
+    let key = MidiNote::new(key).unwrap();
+    let velocity = Velocity::new(velocity).unwrap();
     map.zones()
         .iter()
         .find(|zone| zone.keys().holds(key) && zone.velocities().holds(velocity))
@@ -249,8 +245,8 @@ fn choices_are_bound_to_selector_and_first_queries_allocate_nothing() {
             for velocity in [0.0, -0.0, 0.5, 1.0] {
                 let choice = selector
                     .select(
-                        KeyIdentity::new(key).unwrap(),
-                        NoteVelocity::new(velocity).unwrap(),
+                        MidiNote::new(key).unwrap(),
+                        Velocity::new(velocity).unwrap(),
                     )
                     .unwrap()
                     .unwrap();
@@ -281,7 +277,7 @@ fn invalid_private_storage_is_a_fault_not_a_silent_range_miss() {
     let mut selector = FirstMatchSelector::prepare(&map, limits(&map)).unwrap();
     selector.rows[0].start = RunOffset(u32::MAX);
     assert!(matches!(
-        selector.select(KeyIdentity::LOWEST, NoteVelocity::FULL),
+        selector.select(MidiNote::MIN, Velocity::FULL),
         Err(SelectionError::InvalidStorage)
     ));
     let choice = SelectedZone {

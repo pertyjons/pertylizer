@@ -929,7 +929,7 @@ fn script_states_bindings_and_hidden_matrix_children_remap_with_the_component() 
         id: batch.allocate().unwrap(),
         description: "Matrix".into(),
         definition: NodeDefinition::ModMatrix(Box::new(
-            ModMatrixDefinition::new(synth_core::params::ModMatrixGridSize::Grid4x4, slots)
+            ModMatrixDefinition::new(synth_project_v2::choices::ModMatrixGridSize::Grid4x4, slots)
                 .unwrap(),
         )),
     };

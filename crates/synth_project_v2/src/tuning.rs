@@ -4,6 +4,7 @@
 //! override the normalized authored definition at preparation/save time.
 
 mod builtin;
+pub use builtin::TuningPreset;
 mod interval_json;
 #[path = "snapshot_storage/tuning.rs"]
 mod snapshot_backing;
@@ -11,7 +12,7 @@ mod snapshot_backing;
 use std::{cmp::Ordering, num::NonZeroU32};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use synth_core::{Cents, Hertz, MidiNote};
+use synth_core_v2::{Cents, Hertz, MidiNote};
 use thiserror::Error;
 
 use crate::{
@@ -47,14 +48,19 @@ pub enum TuningError {
 }
 
 /// Finite authored cents, retaining the shared musical unit.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ScaleCents(Cents);
 
 impl ScaleCents {
     pub const fn as_cents(self) -> Cents {
         self.0
+    }
+}
+
+impl Serialize for ScaleCents {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(self.0.as_f32())
     }
 }
 
@@ -71,19 +77,26 @@ impl TryFrom<Cents> for ScaleCents {
 
 impl<'de> Deserialize<'de> for ScaleCents {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(Cents::deserialize(deserializer)?).map_err(de::Error::custom)
+        let raw = f32::deserialize(deserializer)?;
+        let cents = Cents::new(raw).map_err(|_| de::Error::custom(TuningError::NonFiniteCents))?;
+        Self::try_from(cents).map_err(de::Error::custom)
     }
 }
 
 /// Positive finite authored reference frequency; no silent A4 replacement.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ReferenceFrequency(Hertz);
 
 impl ReferenceFrequency {
     pub const fn as_hertz(self) -> Hertz {
         self.0
+    }
+}
+
+impl Serialize for ReferenceFrequency {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(self.0.as_f32())
     }
 }
 
@@ -100,7 +113,10 @@ impl TryFrom<Hertz> for ReferenceFrequency {
 
 impl<'de> Deserialize<'de> for ReferenceFrequency {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Self::try_from(Hertz::deserialize(deserializer)?).map_err(de::Error::custom)
+        let raw = f32::deserialize(deserializer)?;
+        let hertz = Hertz::new(raw)
+            .map_err(|_| de::Error::custom(TuningError::InvalidReferenceFrequency))?;
+        Self::try_from(hertz).map_err(de::Error::custom)
     }
 }
 
@@ -369,6 +385,7 @@ pub struct TuningDefinition {
     name: String,
     scale: ScaleDefinition,
     mapping: KeyboardMapping,
+    #[serde(with = "crate::units_serde::midi_note")]
     reference_key: MidiNote,
     reference_frequency: ReferenceFrequency,
     provenance: Option<TuningProvenance>,
@@ -381,6 +398,7 @@ struct TuningFields {
     name: String,
     scale: ScaleDefinition,
     mapping: KeyboardMapping,
+    #[serde(with = "crate::units_serde::midi_note")]
     reference_key: MidiNote,
     reference_frequency: ReferenceFrequency,
     #[serde(deserialize_with = "required_option")]
@@ -516,7 +534,8 @@ impl TuningDefinition {
     pub fn derive_frequencies(&self) -> Result<DerivedTuningFrequencies, TuningError> {
         let mut frequencies = [Hertz::ZERO; 128];
         for raw in 0..=127_u8 {
-            let key = MidiNote::new(raw); // The loop proves the validated MIDI range.
+            let key = MidiNote::new(raw)
+                .map_err(|_| TuningError::UnusableFrequency { key: MidiNote::MIN })?; // The loop proves the validated MIDI range.
             frequencies[usize::from(raw)] = self.frequency_at(key)?;
         }
         Ok(DerivedTuningFrequencies { frequencies })
@@ -547,7 +566,7 @@ impl TuningDefinition {
         }
         #[allow(clippy::cast_possible_truncation)] // Proven finite and in f32 range above.
         let hz = hz as f32;
-        Ok(Hertz::new(hz))
+        Hertz::new(hz).map_err(|_| failure())
     }
 }
 

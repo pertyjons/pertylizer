@@ -15,7 +15,7 @@ pub use analysis::{
 pub use delay::{DelayRepeatRequest, DelayTickRequest, NoteDelayVersion, NoteDelayVersionError};
 
 use serde::{Deserialize, Serialize};
-use synth_core::MidiNote;
+use synth_core_v2::MidiNote;
 use thiserror::Error;
 
 use crate::{
@@ -257,6 +257,7 @@ pub enum NoteGridConfig {
         pulses: EuclideanPulseCount,
         rotation: EuclideanRotation,
         step_length: TickSpan,
+        #[serde(with = "crate::units_serde::midi_note")]
         pitch: MidiNote,
         velocity: NoteVelocity,
     },
@@ -370,7 +371,7 @@ impl NoteGridConfig {
             _ => &[],
         }
     }
-    pub(crate) const fn stream_input(&self) -> bool {
+    pub const fn stream_input(&self) -> bool {
         !matches!(
             self,
             Self::Euclidean { .. }
@@ -379,10 +380,10 @@ impl NoteGridConfig {
                 | Self::Envelope { .. }
         )
     }
-    pub(crate) const fn stream_output(&self) -> bool {
+    pub const fn stream_output(&self) -> bool {
         !self.value_output()
     }
-    pub(crate) const fn value_output(&self) -> bool {
+    pub const fn value_output(&self) -> bool {
         matches!(
             self,
             Self::NoteLfo { .. } | Self::StepLfo { .. } | Self::Envelope { .. }
@@ -515,7 +516,7 @@ impl NoteGrid {
             walk.owned_reference(node, owner, "note_grid.output");
         }
     }
-    pub(crate) fn validate_structure(&self) -> Result<(), NoteGridDataError> {
+    pub fn validate_structure(&self) -> Result<(), NoteGridDataError> {
         for node in &self.nodes {
             node.config
                 .validate()

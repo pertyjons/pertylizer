@@ -455,21 +455,13 @@ impl SimulatedNoteRecorder {
                 }
             }
             Midi1Event::Sustain { down } => {
-                if let Some(pedal) = source
-                    .controls
-                    .pedals
-                    .get_mut(usize::from(input.channel.as_index()))
-                {
+                if let Some(pedal) = source.controls.pedals.get_mut(input.channel.as_index()) {
                     *pedal = down;
                 }
                 Ok(None)
             }
             Midi1Event::PitchBend { value } => {
-                if let Some(bend) = source
-                    .controls
-                    .bends
-                    .get_mut(usize::from(input.channel.as_index()))
-                {
+                if let Some(bend) = source.controls.bends.get_mut(input.channel.as_index()) {
                     *bend = value;
                 }
                 Ok(None)
@@ -664,7 +656,7 @@ impl SimulatedNoteRecorder {
                 });
                 history.earliest = history.earliest.min(record.stamp.nominal);
                 history.latest = history.latest.max(record.stamp.nominal);
-                let channel = usize::from(record.input.channel.as_index());
+                let channel = record.input.channel.as_index();
                 *history
                     .seen
                     .get_mut(channel)
@@ -818,7 +810,7 @@ impl SimulatedNoteRecorder {
                 && source.source == record.source
             {
                 source.through = record.sequence;
-                let channel = usize::from(record.input.channel.as_index());
+                let channel = record.input.channel.as_index();
                 match record.input.event {
                     Midi1Event::Sustain { down } => {
                         if let Some(value) = source.controls.pedals.get_mut(channel) {
@@ -1117,7 +1109,7 @@ impl SimulatedNoteRecorder {
                     && record.stamp.nominal < at
                 {
                     snapshot.through = record.sequence;
-                    let channel = usize::from(record.input.channel.as_index());
+                    let channel = record.input.channel.as_index();
                     match record.input.event {
                         Midi1Event::Sustain { down } => {
                             if let Some(pedal) = snapshot.controls.pedals.get_mut(channel) {
@@ -1185,8 +1177,8 @@ impl SimulatedNoteRecorder {
 impl RecordedSourceState {
     /// Known pedal state at this snapshot's boundary, including refused observations.
     /// None explicitly marks a cut through coalesced refused history; it is never guessed.
-    pub fn observed_pedal(&self, channel: synth_core::MidiChannel) -> Option<bool> {
-        let index = usize::from(channel.as_index());
+    pub fn observed_pedal(&self, channel: crate::quantities::MidiChannel) -> Option<bool> {
+        let index = channel.as_index();
         let captured = self.controls.pedals.get(index).copied()?;
         let Some(refused) = self.refused_pedals else {
             return Some(captured);

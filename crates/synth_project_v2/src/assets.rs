@@ -10,7 +10,7 @@ mod preparation;
 pub use preparation::{
     DerivedPcm, DerivedPcmFrame, DerivedPcmRegion, PcmPreparationAlgorithm, PcmPreparationError,
     PcmPreparationGeometry, PcmPreparationKey, PcmPreparationLimits, PcmPreparationProfile,
-    PcmPreparationQuote, PcmPreparationWork, prepare_derived_pcm,
+    PcmPreparationQuote, PcmPreparationWork, PreparedFrameCount, prepare_derived_pcm,
 };
 #[path = "snapshot_storage/assets.rs"]
 mod snapshot_backing;
@@ -25,7 +25,7 @@ use std::{
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use sha2::{Digest, Sha256};
-use synth_core::audio::DeviceSampleRate;
+use synth_core_v2::DeviceSampleRate;
 use thiserror::Error;
 #[cfg(test)]
 #[path = "snapshot_storage/assets_original.rs"]
@@ -399,7 +399,9 @@ pub(crate) fn pcm_header_shape(bytes: &[u8]) -> Result<PcmShape, AssetError> {
             .ok_or(AssetError::InvalidHeader)?,
     );
     Ok(PcmShape::new(
-        SourceSampleRate::try_from(DeviceSampleRate::new(rate))?,
+        SourceSampleRate::try_from(
+            DeviceSampleRate::new(rate).map_err(|_| AssetError::EmptyShape)?,
+        )?,
         SourceChannelCount::try_from(channels)?,
         SourceFrameCount::try_from(frames)?,
     ))

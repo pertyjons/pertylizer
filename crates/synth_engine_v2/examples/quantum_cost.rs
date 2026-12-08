@@ -34,8 +34,8 @@ use synth_engine_v2::offline::{OfflineEvent, render_offline};
 use synth_engine_v2::plan::CompiledPlan;
 use synth_engine_v2::profile::HostProfile;
 use synth_engine_v2::quantities::{
-    Amplitude, ChannelLayout, CutoffFrequency, Frequency, GainFactor, NormalizedLevel, Resonance,
-    SampleRate, Seconds,
+    Amplitude, ChannelLayout, CutoffFrequency, Gain, Hertz, NormalizedValue, Resonance, SampleRate,
+    Seconds,
 };
 use synth_engine_v2::render::{AudioBlockMut, PreparedRenderer, Renderer, TimedEvent, TimedEvents};
 use synth_engine_v2::stream::StreamControl;
@@ -113,16 +113,16 @@ fn voice() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.010).expect("finite"),
                 decay: Seconds::new(0.100).expect("finite"),
-                sustain: NormalizedLevel::new(0.700).expect("in range"),
+                sustain: NormalizedValue::new(0.700).expect("in range"),
                 release: Seconds::new(0.200).expect("finite"),
-                velocity_sensitivity: synth_engine_v2::quantities::NormalizedLevel::FULL,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
         .node(
             SINE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -188,7 +188,7 @@ fn gain_chain() -> GraphIr {
         .node(
             SINE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(440.0).expect("finite"),
+                frequency: Hertz::new(440.0).expect("finite"),
                 amplitude: Amplitude::new(0.5).expect("finite"),
             },
             ExecutionScope::Voice,
@@ -204,7 +204,7 @@ fn gain_chain() -> GraphIr {
                 IrNodeKind::Gain {
                     // Unity would be a factor the arithmetic could not distinguish from
                     // no gain at all; this one is a multiply whose result is used.
-                    factor: GainFactor::new(0.999).expect("finite"),
+                    factor: Gain::new(0.999).expect("finite"),
                 },
                 ExecutionScope::Voice,
             )
@@ -367,9 +367,9 @@ fn settled(shape: Shape, carry: Option<&mut InputCarry>) -> (PreparedRenderer, V
                         // A4, the 440 Hz the voice fixture prepares. A note-on writes its key through the
                         // tuning now, so any other key would retune the oscillator and the
                         // pinned digests would stop reproducing; a squash review found 60 here.
-                        key: synth_engine_v2::quantities::KeyIdentity::new(69)
-                            .unwrap_or(synth_engine_v2::quantities::KeyIdentity::LOWEST),
-                        velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                        key: synth_engine_v2::quantities::MidiNote::new(69)
+                            .unwrap_or(synth_engine_v2::quantities::MidiNote::MIN),
+                        velocity: synth_engine_v2::quantities::Velocity::FULL,
                     },
                 )],
             )
@@ -436,9 +436,9 @@ fn digest(shape: Shape) -> String {
                 // A4, the 440 Hz the voice fixture prepares. A note-on writes its key through the
                 // tuning now, so any other key would retune the oscillator and the
                 // pinned digests would stop reproducing; a squash review found 60 here.
-                key: synth_engine_v2::quantities::KeyIdentity::new(69)
-                    .unwrap_or(synth_engine_v2::quantities::KeyIdentity::LOWEST),
-                velocity: synth_engine_v2::quantities::NoteVelocity::FULL,
+                key: synth_engine_v2::quantities::MidiNote::new(69)
+                    .unwrap_or(synth_engine_v2::quantities::MidiNote::MIN),
+                velocity: synth_engine_v2::quantities::Velocity::FULL,
             },
         )]
     } else {

@@ -5,7 +5,7 @@
 //! so the plan renders silence while that source rests at zero.
 use super::*;
 use crate::{
-    controller::{ControllerKind, MidiController},
+    controller::{ControllerKind, MidiCcNumber},
     host::mixed_targets::MixedControllerRoute,
     stream::{MixedControllerWrite, MixedTransferOutcome},
 };
@@ -13,8 +13,8 @@ use crate::{
 const CC: NodeId = NodeId::new(70);
 const LEVEL: NodeId = NodeId::new(80);
 
-fn cc74() -> MidiController {
-    MidiController::new(74).expect("CC")
+fn cc74() -> MidiCcNumber {
+    MidiCcNumber::new(74).expect("CC")
 }
 
 /// The voice program into a trim at `level` and the mono fold, then a global amplifier the
@@ -23,7 +23,7 @@ fn cc74() -> MidiController {
 fn targets(
     profile: HostProfile,
     level: f32,
-    channel: Option<synth_core::MidiChannel>,
+    channel: Option<crate::quantities::MidiChannel>,
     routed: bool,
     seed: Option<f32>,
 ) -> MixedTargetAdmission {
@@ -33,7 +33,7 @@ fn targets(
         .node(
             SOURCE,
             IrNodeKind::Sine {
-                frequency: Frequency::new(317.0).unwrap(),
+                frequency: Hertz::new(317.0).unwrap(),
                 amplitude: Amplitude::new(0.3).unwrap(),
             },
             voice,
@@ -43,9 +43,9 @@ fn targets(
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             voice,
         )
@@ -132,8 +132,8 @@ fn targets(
         PlanPosition::ZERO,
         CompiledPayload::NoteOn {
             slot,
-            key: KeyIdentity::new(60).unwrap(),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(60).unwrap(),
+            velocity: Velocity::FULL,
         },
     )];
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();
@@ -144,7 +144,7 @@ fn targets(
             plan.resolve_controller(CC).expect("a controller"),
         );
         vec![match seed {
-            Some(value) => route.seeded(NormalizedLevel::new(value).unwrap()),
+            Some(value) => route.seeded(NormalizedValue::new(value).unwrap()),
             None => route,
         }]
     } else {
@@ -196,8 +196,8 @@ fn change(armed: &mut Armed, value: f32) {
     let origin = armed.control.origin();
     let write = MixedControllerWrite::received(
         cc74(),
-        synth_core::MidiChannel::new(1),
-        NormalizedLevel::new(value).unwrap(),
+        crate::quantities::MidiChannel::new(1).expect("valid channel"),
+        NormalizedValue::new(value).unwrap(),
     );
     let (_id, request) = armed
         .control
@@ -232,7 +232,7 @@ fn written(outcomes: &[MixedTransferOutcome]) -> Vec<u32> {
 #[test]
 fn a_seeded_cell_starts_its_source_cold_and_a_change_is_resolved_on_audio() {
     let profile = profile(48_000.0);
-    let channel = Some(synth_core::MidiChannel::new(1));
+    let channel = Some(crate::quantities::MidiChannel::new(1).expect("valid channel"));
     // Unseeded: the source rests at zero until a change reaches it.
     let mut armed = arm(targets(profile, 0.8, channel, true, None), profile);
     for _ in 0..8 {
@@ -284,7 +284,7 @@ fn a_seeded_cell_starts_its_source_cold_and_a_change_is_resolved_on_audio() {
 #[test]
 fn a_plan_holding_a_live_controller_cell_never_continues() {
     let profile = profile(48_000.0);
-    let channel = Some(synth_core::MidiChannel::new(1));
+    let channel = Some(crate::quantities::MidiChannel::new(1).expect("valid channel"));
     for (successor, why) in [
         (targets(profile, 0.8, channel, true, None), "the same cells"),
         (targets(profile, 0.4, channel, true, None), "a changed trim"),
@@ -292,7 +292,7 @@ fn a_plan_holding_a_live_controller_cell_never_continues() {
             targets(
                 profile,
                 0.4,
-                Some(synth_core::MidiChannel::new(2)),
+                Some(crate::quantities::MidiChannel::new(2).expect("valid channel")),
                 true,
                 None,
             ),

@@ -63,7 +63,7 @@ impl CanonicalScriptIdentity {
         self.state
     }
     fn seed(self, project: ProjectSeed) -> ScriptSeed {
-        use synth_core::hash::splitmix64;
+        use crate::hash::splitmix64;
         let mut seed = splitmix64(project.as_u64() ^ 0x5049_4453_4352_0001);
         let [high, low] = self.node.namespace().words();
         for word in [high, low, self.node.ordinal(), self.state.as_u64()] {
@@ -289,7 +289,7 @@ pub enum ScriptSource {
 /// One compiler source name and its explicit meaning. No dangling name reads zero.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScriptBinding {
-    pub input: synth_script::compile::SourceInput,
+    pub input: synth_script_v2::compile::SourceInput,
     pub source: ScriptSource,
 }
 
@@ -297,7 +297,7 @@ pub struct ScriptBinding {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScriptParameter {
     pub id: ParameterId,
-    pub declaration: synth_core::script::ScriptParamDecl,
+    pub declaration: synth_script_v2::ScriptParamDecl,
     pub default: ScriptDefault,
 }
 
@@ -308,7 +308,7 @@ pub(crate) enum ProgramInput {
     SampleRate,
     ControlRate,
     FirstSample,
-    NoteField(synth_core::script::NoteField),
+    NoteField(synth_script_v2::NoteField),
 }
 
 /// Execution cadence and output shape, fixed by compilation.
@@ -351,9 +351,9 @@ pub struct ScriptProgram {
     domain: ScriptDomain,
     mono_output: bool,
     pub(crate) identity: ScriptIdentity,
-    pub(crate) code: synth_core::script::CompiledScript,
+    pub(crate) code: synth_script_v2::CompiledScript,
     pub(crate) inputs: Vec<ProgramInput>,
-    pub(crate) spans: Vec<synth_script::span::Span>,
+    pub(crate) spans: Vec<synth_script_v2::span::Span>,
     /// Off-thread provenance aligned with compiled inputs; absent on numeric-only programs.
     logical_inputs: Vec<Option<crate::logical::LogicalSourceClaim>>,
     parameters: Vec<ScriptParameter>,
@@ -362,7 +362,7 @@ pub struct ScriptProgram {
     source: String,
     rate: crate::quantities::SampleRate,
     work: crate::ir::IrProgram,
-    warnings: Vec<synth_script::diag::Diagnostic>,
+    warnings: Vec<synth_script_v2::diag::Diagnostic>,
     /// Named state cells followed by opcode state-address uses: exact layout, not a hash.
     layout: Vec<String>,
 }
@@ -374,7 +374,7 @@ impl ScriptIdentity {
         source: &str,
         rate: crate::quantities::SampleRate,
         bindings: &[ScriptBinding],
-    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<ScriptProgram, Vec<synth_script_v2::diag::Diagnostic>> {
         self.compile_domain(source, rate, bindings, ScriptDomain::Control)
     }
 
@@ -385,7 +385,7 @@ impl ScriptIdentity {
         rate: crate::quantities::SampleRate,
         layout: crate::quantities::ChannelLayout,
         bindings: &[ScriptBinding],
-    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<ScriptProgram, Vec<synth_script_v2::diag::Diagnostic>> {
         self.compile_domain(source, rate, bindings, ScriptDomain::Audio(layout))
     }
 
@@ -395,10 +395,10 @@ impl ScriptIdentity {
         source: &str,
         rate: crate::quantities::SampleRate,
         bindings: &[ScriptBinding],
-    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<ScriptProgram, Vec<synth_script_v2::diag::Diagnostic>> {
         if self.canonical_identity().is_some() {
-            return Err(vec![synth_script::diag::Diagnostic::error(
-                synth_script::span::Span::new(0, 0),
+            return Err(vec![synth_script_v2::diag::Diagnostic::error(
+                synth_script_v2::span::Span::new(0, 0),
                 "canonical Note programs require the authored occurrence seed owner",
             )]);
         }
@@ -411,7 +411,7 @@ impl ScriptIdentity {
         rate: crate::quantities::SampleRate,
         bindings: &[ScriptBinding],
         domain: ScriptDomain,
-    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<ScriptProgram, Vec<synth_script_v2::diag::Diagnostic>> {
         PreparedScriptSource::prepare(source, rate, domain)?.bind(self, bindings)
     }
 }
@@ -428,25 +428,25 @@ pub struct PreparedScriptSource {
     source: String,
     rate: crate::quantities::SampleRate,
     domain: ScriptDomain,
-    compiled: synth_script::compile::CompiledProgram,
-    ast: synth_script::ast::Program,
-    diagnostics: Vec<synth_script::diag::Diagnostic>,
+    compiled: synth_script_v2::compile::CompiledProgram,
+    ast: synth_script_v2::ast::Program,
+    diagnostics: Vec<synth_script_v2::diag::Diagnostic>,
 }
 impl PreparedScriptSource {
     pub fn control(
         source: &str,
         rate: crate::quantities::SampleRate,
-    ) -> Result<Self, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<Self, Vec<synth_script_v2::diag::Diagnostic>> {
         Self::prepare(source, rate, ScriptDomain::Control)
     }
     pub fn audio(
         source: &str,
         rate: crate::quantities::SampleRate,
         layout: crate::quantities::ChannelLayout,
-    ) -> Result<Self, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<Self, Vec<synth_script_v2::diag::Diagnostic>> {
         Self::prepare(source, rate, ScriptDomain::Audio(layout))
     }
-    pub fn inputs(&self) -> &[synth_script::compile::SourceInput] {
+    pub fn inputs(&self) -> &[synth_script_v2::compile::SourceInput] {
         &self.compiled.inputs
     }
     pub fn source(&self) -> &str {
@@ -458,14 +458,14 @@ impl PreparedScriptSource {
     pub const fn sample_rate(&self) -> crate::quantities::SampleRate {
         self.rate
     }
-    pub fn diagnostics(&self) -> &[synth_script::diag::Diagnostic] {
+    pub fn diagnostics(&self) -> &[synth_script_v2::diag::Diagnostic] {
         &self.diagnostics
     }
     /// Only members of this compilation have provenance in this source.
     pub fn input_span(
         &self,
-        input: &synth_script::compile::SourceInput,
-    ) -> Option<synth_script::span::Span> {
+        input: &synth_script_v2::compile::SourceInput,
+    ) -> Option<synth_script_v2::span::Span> {
         self.compiled
             .inputs
             .contains(input)
@@ -475,9 +475,9 @@ impl PreparedScriptSource {
         source: &str,
         rate: crate::quantities::SampleRate,
         domain: ScriptDomain,
-    ) -> Result<Self, Vec<synth_script::diag::Diagnostic>> {
-        use synth_script::{compile::CompileOptions, diag::Diagnostic, span::Span};
-        if source.len() > synth_core::script::MAX_SOURCE_LEN {
+    ) -> Result<Self, Vec<synth_script_v2::diag::Diagnostic>> {
+        use synth_script_v2::{compile::CompileOptions, diag::Diagnostic, span::Span};
+        if source.len() > synth_script_v2::MAX_SOURCE_LEN {
             return Err(vec![Diagnostic::error(
                 Span::new(0, 0),
                 "script source exceeds the compiler byte limit",
@@ -490,9 +490,9 @@ impl PreparedScriptSource {
             audio_rate: matches!(domain, ScriptDomain::Audio(_)),
         };
         let (compiled, mut diagnostics) = if domain == ScriptDomain::Note {
-            synth_script::compile::compile_note_with_params(source, options.control_rate)
+            synth_script_v2::compile::compile_note_with_params(source, options.control_rate)
         } else {
-            synth_script::compile::compile(source, &options)
+            synth_script_v2::compile::compile(source, &options)
         };
         let Some(compiled) = compiled else {
             return Err(diagnostics);
@@ -506,14 +506,14 @@ impl PreparedScriptSource {
             .script
             .code()
             .iter()
-            .any(|op| matches!(op, synth_core::script::Op::StoreOut(slot) if *slot >= output_slots))
+            .any(|op| matches!(op, synth_script_v2::Op::StoreOut(slot) if *slot >= output_slots))
         {
             diagnostics.push(Diagnostic::error(
                 Span::new(0, 0),
                 "script output exceeds its explicitly declared channel layout",
             ));
         }
-        let (ast, _) = synth_script::parser::parse(source);
+        let (ast, _) = synth_script_v2::parser::parse(source);
         Ok(Self {
             source: source.to_owned(),
             rate,
@@ -532,14 +532,14 @@ impl PreparedScriptSource {
         identity: &mut ScriptIdentity,
         bindings: &[ScriptBinding],
         logical_bindings: &[crate::logical::LogicalScriptBinding],
-    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
+    ) -> Result<ScriptProgram, Vec<synth_script_v2::diag::Diagnostic>> {
         let unchecked: Vec<_> = bindings
             .iter()
             .filter(|binding| !matches!(binding.source, ScriptSource::Constant(_)))
             .map(|binding| {
-                synth_script::diag::Diagnostic::error(
+                synth_script_v2::diag::Diagnostic::error(
                     self.input_span(&binding.input)
-                        .unwrap_or(synth_script::span::Span::new(0, 0)),
+                        .unwrap_or(synth_script_v2::span::Span::new(0, 0)),
                     "nonconstant sources require a checked logical binding",
                 )
             })
@@ -587,8 +587,8 @@ impl PreparedScriptSource {
         self,
         identity: &mut ScriptIdentity,
         bindings: &[ScriptBinding],
-    ) -> Result<ScriptProgram, Vec<synth_script::diag::Diagnostic>> {
-        use synth_script::{compile::SourceInput, diag::Diagnostic, span::Span};
+    ) -> Result<ScriptProgram, Vec<synth_script_v2::diag::Diagnostic>> {
+        use synth_script_v2::{compile::SourceInput, diag::Diagnostic, span::Span};
         let Self {
             source,
             rate,
@@ -609,9 +609,9 @@ impl PreparedScriptSource {
             let span = ast
                 .params
                 .iter()
-                .find(|p| p.name.name == declaration.name_str)
+                .find(|p| p.name.name == declaration.name())
                 .map_or(Span::new(0, 0), |p| p.span);
-            let id = match staged.parameter(declaration.name_str) {
+            let id = match staged.parameter(declaration.name()) {
                 Ok(id) => id,
                 Err(error) => {
                     diagnostics.push(Diagnostic::error(span, error.to_string()));
@@ -646,9 +646,9 @@ impl PreparedScriptSource {
                     SourceInput::NoteField(_)
                         | SourceInput::LocalParam(_)
                         | SourceInput::Context(
-                            synth_script::symbols::Context::Sr
-                                | synth_script::symbols::Context::Cr
-                                | synth_script::symbols::Context::FirstSample
+                            synth_script_v2::symbols::Context::Sr
+                                | synth_script_v2::symbols::Context::Cr
+                                | synth_script_v2::symbols::Context::FirstSample
                         )
                 )
             {
@@ -684,13 +684,13 @@ impl PreparedScriptSource {
                     .map(|index| {
                         ProgramInput::Local(crate::node::kernels::ControlIndex::new(index))
                     }),
-                SourceInput::Context(synth_script::symbols::Context::Sr) => {
+                SourceInput::Context(synth_script_v2::symbols::Context::Sr) => {
                     Some(ProgramInput::SampleRate)
                 }
-                SourceInput::Context(synth_script::symbols::Context::Cr) => {
+                SourceInput::Context(synth_script_v2::symbols::Context::Cr) => {
                     Some(ProgramInput::ControlRate)
                 }
-                SourceInput::Context(synth_script::symbols::Context::FirstSample) => {
+                SourceInput::Context(synth_script_v2::symbols::Context::FirstSample) => {
                     Some(ProgramInput::FirstSample)
                 }
                 _ => bindings
@@ -723,7 +723,7 @@ impl PreparedScriptSource {
             mono_output: ast
                 .outputs
                 .iter()
-                .any(|output| output.channel == synth_script::ast::OutChannel::Mono),
+                .any(|output| output.channel == synth_script_v2::ast::OutChannel::Mono),
             identity: staged.clone(),
             code: compiled.script,
             inputs,
@@ -800,7 +800,7 @@ impl ScriptProgram {
         (size_of::<PreparedScript>() as u64)
             .saturating_add(
                 (self.code.code().len() as u64)
-                    .saturating_mul(size_of::<synth_core::script::Op>() as u64),
+                    .saturating_mul(size_of::<synth_script_v2::Op>() as u64),
             )
             .saturating_add(
                 (self.code.constants().len() as u64).saturating_mul(size_of::<f32>() as u64),
@@ -822,7 +822,7 @@ impl ScriptProgram {
     pub fn parameters(&self) -> &[ScriptParameter] {
         &self.parameters
     }
-    pub fn warnings(&self) -> &[synth_script::diag::Diagnostic] {
+    pub fn warnings(&self) -> &[synth_script_v2::diag::Diagnostic] {
         &self.warnings
     }
     pub fn source(&self) -> &str {
@@ -861,10 +861,10 @@ pub enum ScriptInitialValueError {
 }
 
 fn source_span(
-    ast: &synth_script::ast::Program,
-    input: &synth_script::compile::SourceInput,
-) -> synth_script::span::Span {
-    use synth_script::compile::SourceInput;
+    ast: &synth_script_v2::ast::Program,
+    input: &synth_script_v2::compile::SourceInput,
+) -> synth_script_v2::span::Span {
+    use synth_script_v2::compile::SourceInput;
     if let SourceInput::Module {
         module,
         instance,
@@ -879,15 +879,15 @@ fn source_span(
                     && binding.address.instance.unwrap_or(1) == *instance
                     && binding.address.member == *member
             })
-            .map_or(synth_script::span::Span::new(0, 0), |binding| {
+            .map_or(synth_script_v2::span::Span::new(0, 0), |binding| {
                 binding.address.span
             });
     }
-    synth_script::span::Span::new(0, 0)
+    synth_script_v2::span::Span::new(0, 0)
 }
 
-fn state_layout_entry(op: &synth_core::script::Op) -> Option<String> {
-    use synth_core::script::Op;
+fn state_layout_entry(op: &synth_script_v2::Op) -> Option<String> {
+    use synth_script_v2::Op;
     match op {
         Op::Lag(_)
         | Op::Slew(_)
@@ -908,11 +908,11 @@ fn state_layout_entry(op: &synth_core::script::Op) -> Option<String> {
 
 fn program_work(
     node: NodeId,
-    code: &synth_core::script::CompiledScript,
-    ast: &synth_script::ast::Program,
+    code: &synth_script_v2::CompiledScript,
+    ast: &synth_script_v2::ast::Program,
 ) -> crate::ir::IrProgram {
     use crate::quantities::{InstructionCount, SlotCount};
-    use synth_core::script::Op;
+    use synth_script_v2::Op;
     let mut depth = 0usize;
     let mut maximum = 0usize;
     for op in code.code() {
@@ -1025,7 +1025,7 @@ impl ScriptSeed {
         self.0
     }
     pub(crate) fn for_voice(self, voice: ScriptVoiceId) -> Self {
-        Self(synth_core::hash::splitmix64(
+        Self(crate::hash::splitmix64(
             self.0 ^ u64::from(voice.0) ^ 0x564F_4943_4500_0001,
         ))
     }
@@ -1048,7 +1048,7 @@ pub enum ScriptFault {
 
 impl ScriptProgram {
     pub(crate) fn seed(&self) -> ScriptSeed {
-        use synth_core::hash::splitmix64;
+        use crate::hash::splitmix64;
         if let Some(identity) = self.canonical_identity() {
             return identity.seed(self.identity.project_seed());
         }
@@ -1111,22 +1111,14 @@ impl ScriptProgram {
         crate::node::NodeDescriptor {
             kernel,
             // ProgramInput is nonzero-sized; its Vec length leaves room for one output.
-            ports: DescriptorValues::script(
-                self,
-                self.signals().count() + 1,
-                Self::next_descriptor_port,
-            ),
-            controls: DescriptorValues::script(
-                self,
-                self.parameters.len(),
-                Self::next_descriptor_control,
-            ),
+            ports: DescriptorValues::script(self, self.signals().count() + 1),
+            controls: DescriptorValues::script(self, self.parameters.len()),
             in_place_safe: false,
             note_control: None,
         }
     }
 
-    fn next_descriptor_port(
+    pub(crate) fn next_descriptor_port(
         &self,
         position: &mut usize,
         emitted: &mut usize,
@@ -1173,11 +1165,11 @@ impl ScriptProgram {
         None
     }
 
-    fn next_descriptor_control(
-        &self,
+    pub(crate) fn next_descriptor_control<'a>(
+        &'a self,
         position: &mut usize,
         _emitted: &mut usize,
-    ) -> Option<crate::node::ControlSpec> {
+    ) -> Option<crate::node::ControlSpec<'a>> {
         use crate::node::{ControlSpec, ModulationLaw, ParameterDefault, Smoothing};
         let index = *position;
         let parameter = self.parameters.get(index)?;
@@ -1185,7 +1177,7 @@ impl ScriptProgram {
         Some(ControlSpec {
             controller: false,
             parameter: parameter.id,
-            name: parameter.declaration.name_str,
+            name: parameter.declaration.name(),
             default: ParameterDefault::ScriptScalar(self.parameter_initial(parameter)),
             law: ModulationLaw::PhysicalLinearAdditive,
             smoothing: Smoothing::None,
@@ -1205,7 +1197,7 @@ pub use cost::{AudioScriptCost, VmWorkUnits};
 /// Numeric source binding; names and graph lookup remain off the audio thread.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum PreparedInput {
-    NoteField(synth_core::script::NoteField),
+    NoteField(synth_script_v2::NoteField),
     Local(crate::node::kernels::ControlIndex),
     Signal(ScriptSignalIndex),
     AudioSignal {
@@ -1229,9 +1221,9 @@ pub struct PreparedScript {
     pub(crate) domain: ScriptDomain,
     pub(crate) node: NodeId,
     pub(crate) seed: ScriptSeed,
-    pub(crate) initial_sources: [f32; synth_core::script::MAX_SOURCES],
+    pub(crate) initial_sources: [f32; synth_script_v2::MAX_SOURCES],
     mono_output: bool,
-    pub(crate) code: synth_core::script::CompiledScript,
+    pub(crate) code: synth_script_v2::CompiledScript,
     pub(crate) inputs: Vec<PreparedInput>,
 }
 
@@ -1304,7 +1296,7 @@ impl ScriptProgram {
         s.add(
             s.add(
                 s.bytes::<PreparedInput>(self.inputs.len())?,
-                s.bytes::<synth_core::script::Op>(self.code.code().len())?,
+                s.bytes::<synth_script_v2::Op>(self.code.code().len())?,
             )?,
             s.bytes::<f32>(self.code.constants().len())?,
         )
@@ -1389,7 +1381,7 @@ impl ScriptProgram {
             };
             storage.push(&mut inputs, prepared, "Script inputs")?;
         }
-        let mut initial_sources = [0.0; synth_core::script::MAX_SOURCES];
+        let mut initial_sources = [0.0; synth_script_v2::MAX_SOURCES];
         for (input, value) in inputs.iter().zip(&mut initial_sources) {
             *value = match *input {
                 PreparedInput::Local(index) => self
@@ -1413,7 +1405,7 @@ impl ScriptProgram {
             seed: self.seed().for_voice(ScriptVoiceId::ZERO),
             initial_sources,
             mono_output: self.mono_output,
-            code: synth_core::script::CompiledScript::new(
+            code: synth_script_v2::CompiledScript::new(
                 storage.copy(self.code.code(), "Script bytecode")?,
                 storage.copy(self.code.constants(), "Script constants")?,
                 self.code.source_count(),
@@ -1480,7 +1472,7 @@ impl ScriptProgram {
         {
             return Err(crate::diagnostics::CompileError::ScriptBinding {
                 node: self.node(),
-                span: synth_script::span::Span::new(0, 0),
+                span: synth_script_v2::span::Span::new(0, 0),
                 reason: ScriptBindingFault::Scope {
                     source_node: self.node(),
                 },

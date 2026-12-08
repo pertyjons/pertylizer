@@ -130,15 +130,15 @@ fn real_mixed_arm_returns_unchanged_owner_and_candidate_on_each_component_failur
                         crate::time::PlanPosition::ZERO,
                         crate::schedule::CompiledPayload::NoteOn {
                             slot: note,
-                            key: crate::quantities::KeyIdentity::new(60).unwrap(),
-                            velocity: crate::quantities::NoteVelocity::FULL,
+                            key: crate::quantities::MidiNote::new(60).unwrap(),
+                            velocity: crate::quantities::Velocity::FULL,
                         },
                     ),
                     crate::schedule::PlanEvent::new(
                         crate::time::PlanPosition::new(128),
                         crate::schedule::CompiledPayload::NoteOff {
                             slot: note,
-                            key: crate::quantities::KeyIdentity::new(60).unwrap(),
+                            key: crate::quantities::MidiNote::new(60).unwrap(),
                         },
                     ),
                 ]

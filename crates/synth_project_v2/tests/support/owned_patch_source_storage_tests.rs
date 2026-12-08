@@ -1,7 +1,7 @@
 use super::*;
 use crate::owned_patch_cases::{capture, fixture, limits, profile, render, requests};
 use synth_engine_v2::{
-    quantities::{KeyIdentity, NoteVelocity},
+    quantities::{MidiNote, Velocity},
     schedule::exact::notes::ProjectedNoteIntent,
 };
 use synth_engine_v2::{
@@ -27,8 +27,8 @@ type NoteEventRecord = (
     usize,
     bool,
     usize,
-    KeyIdentity,
-    Option<NoteVelocity>,
+    MidiNote,
+    Option<Velocity>,
 );
 fn events(program: &NativeProgram) -> Vec<NoteEventRecord> {
     program
@@ -526,7 +526,7 @@ fn mixed_preplan_quote_uses_compiled_span_preserves_total_validation_and_rejects
 
 #[test]
 fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
-    use synth_core::MidiNote;
+    use synth_core_v2::MidiNote;
     use synth_project_v2::{
         authoring::AllocationAuthority, graph::GraphNode, identity::NodeId, notes::TickSpan,
         sampling::KeyRange,
@@ -536,10 +536,10 @@ fn omitted_collapsed_and_effect_metadata_match_frozen_source_assembly() {
         match case {
             0 => {
                 data.instruments[0].performance.key_range =
-                    KeyRange::new(MidiNote::new(0), MidiNote::new(60)).unwrap()
+                    KeyRange::new(MidiNote::new(0).unwrap(), MidiNote::new(60).unwrap()).unwrap()
             }
             1 => {
-                data.patterns[0].notes[0].pitch = MidiNote::new(127);
+                data.patterns[0].notes[0].pitch = MidiNote::new(127).unwrap();
                 data.instruments[0].performance.transpose =
                     serde_json::from_value(serde_json::json!(1.0)).unwrap();
             }

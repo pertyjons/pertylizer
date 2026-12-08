@@ -8,8 +8,8 @@ use synth_engine_v2::{
     profile::HostProfile,
     publish::PublicationArbiter,
     quantities::{
-        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, KeyIdentity, NormalizedLevel,
-        NoteVelocity, SampleRate, Seconds,
+        Amplitude, Cents, ChannelLayout, EventCount, HeldNoteCount, MidiNote, NormalizedValue,
+        SampleRate, Seconds, Velocity,
     },
     render::AudioBlockMut,
     sample::{
@@ -33,7 +33,7 @@ pub fn render(data: &DerivedPcm) -> Vec<f32> {
     .unwrap();
     let map = SampleMap::first_match(vec![SampleZone::new(
         SampleRef::new(0),
-        KeyIdentity::new(69).unwrap(),
+        MidiNote::new(69).unwrap(),
         region,
     )]);
     let req = SelectionRequirements::for_map(&map).unwrap();
@@ -65,8 +65,8 @@ pub fn render(data: &DerivedPcm) -> Vec<f32> {
                 pitch_tracking: PitchTracking::Fixed,
                 fine_tune: Cents::ZERO,
                 level: Amplitude::UNITY,
-                velocity_sensitivity: NormalizedLevel::FULL,
-                start_offset: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::FULL,
+                start_offset: NormalizedValue::ZERO,
                 play_mode: PlayMode::OneShot,
                 direction: PlayDirection::Forward,
             },
@@ -77,9 +77,9 @@ pub fn render(data: &DerivedPcm) -> Vec<f32> {
             IrNodeKind::Envelope {
                 attack: Seconds::ZERO,
                 decay: Seconds::ZERO,
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
-                velocity_sensitivity: NormalizedLevel::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
             },
             ExecutionScope::Voice,
         )
@@ -121,8 +121,8 @@ pub fn render(data: &DerivedPcm) -> Vec<f32> {
         PlanPosition::ZERO,
         CompiledPayload::NoteOn {
             slot,
-            key: KeyIdentity::new(69).unwrap(),
-            velocity: NoteVelocity::FULL,
+            key: MidiNote::new(69).unwrap(),
+            velocity: Velocity::FULL,
         },
     )];
     let stream = AdmittedCompiledStream::admit(&plan, &events).unwrap();

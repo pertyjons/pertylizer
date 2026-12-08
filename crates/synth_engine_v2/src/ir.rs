@@ -35,10 +35,10 @@ pub use producer_programs::{
 };
 
 use crate::quantities::{
-    Amplitude, CostRatio, CutoffFrequency, DelayFeedback, DelayTime, EventCount, Frequency,
-    GainFactor, HeldNoteCount, InstructionCount, NodeCount, NormalizedLevel, PhaseOffset,
-    PreparedBytes, RecordCount, Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount,
-    VoiceCount, WritesPerNote,
+    Amplitude, CostRatio, CutoffFrequency, DelayFeedback, DelayTime, EventCount, Gain,
+    HeldNoteCount, Hertz, InstructionCount, NodeCount, NormalizedValue, PhaseOffset, PreparedBytes,
+    RecordCount, Resonance, SampleRate, ScriptWorkPerQuantum, Seconds, SlotCount, VoiceCount,
+    WritesPerNote,
 };
 use crate::sample::{PlayDirection, PlayMode, PreparedSample, SampleMap, SampleMapRef};
 use crate::time::{FrameCount, PlanPosition};
@@ -251,7 +251,7 @@ pub enum IrNodeKind {
     /// diagnostic can be produced at all.
     Sine {
         /// Starting frequency.
-        frequency: Frequency,
+        frequency: Hertz,
         /// Peak amplitude.
         amplitude: Amplitude,
     },
@@ -268,7 +268,7 @@ pub enum IrNodeKind {
     /// rises.
     Saw {
         /// Starting frequency.
-        frequency: Frequency,
+        frequency: Hertz,
         /// Peak amplitude. The ramp runs between its negation and it.
         amplitude: Amplitude,
     },
@@ -287,7 +287,7 @@ pub enum IrNodeKind {
     /// phase's validation work may not pre-empt it.
     Gain {
         /// The factor applied to every sample.
-        factor: GainFactor,
+        factor: Gain,
     },
     /// A four-segment envelope, gated by a note edge.
     ///
@@ -309,12 +309,12 @@ pub enum IrNodeKind {
         /// How long full level takes to reach the sustain level.
         decay: Seconds,
         /// The level a held gate settles at.
-        sustain: NormalizedLevel,
+        sustain: NormalizedValue,
         /// How long the level takes to reach silence once the gate falls.
         release: Seconds,
         /// How much the note's velocity scales the emitted level — V1's `vel_sens`: the scale
         /// is `1 − s × (1 − v)`, so one is the full velocity and zero ignores it (ADR-0059).
-        velocity_sensitivity: NormalizedLevel,
+        velocity_sensitivity: NormalizedValue,
     },
     /// A two-pole low-pass over one mono input.
     ///
@@ -349,14 +349,14 @@ pub enum IrNodeKind {
     /// Unpatched CV is unity. Saved level smoothing is not implemented by this kind.
     VoiceAmplifier {
         /// Constant-power pan, averaged back to the mono output V1 exposes.
-        pan: crate::controller::BipolarLevel,
+        pan: crate::controller::BipolarValue,
     },
     /// V1's terminating stereo stage, before velocity and voice summation.
     VoiceOutput {
         /// Saved master level in zero through one.
-        master: NormalizedLevel,
+        master: NormalizedValue,
         /// Constant-power pan.
-        pan: crate::controller::BipolarLevel,
+        pan: crate::controller::BipolarValue,
         /// A muted voice emits silence.
         muted: bool,
         /// Explicit output limiting policy.
@@ -369,14 +369,14 @@ pub enum IrNodeKind {
     /// ADR-0059's velocity law on a stereo voice output, with frame-positioned controls.
     StereoVelocityScaler {
         /// Independent voice-output sensitivity.
-        sensitivity: NormalizedLevel,
+        sensitivity: NormalizedValue,
     },
     /// V1's voice-output velocity stage (ADR-0059): a pass-through scaled by
     /// `(1 − s) + s × v` from its own velocity destination and this sensitivity, which the
     /// lowerer places between a voice's terminating node and the output.
     VelocityScaler {
         /// V1's `velocity_amp_sensitivity`: one is the full velocity, zero ignores it.
-        sensitivity: NormalizedLevel,
+        sensitivity: NormalizedValue,
     },
     /// A mix channel (`P08-S001`, `SOUND-INV-031`): one stereo signal scaled by a fader,
     /// placed by a constant-power pan and silenced by a mute, each a declared control.
@@ -395,7 +395,7 @@ pub enum IrNodeKind {
         /// The authored fader, a linear amplitude.
         fader: Amplitude,
         /// The authored pan, `−1` hard left through `0` centre to `1` hard right.
-        pan: crate::controller::BipolarLevel,
+        pan: crate::controller::BipolarValue,
         /// Whether the channel starts muted.
         muted: bool,
     },
@@ -417,7 +417,7 @@ pub enum IrNodeKind {
         /// The authored level, a linear amplitude — V1's track volume, `0..1`.
         level: Amplitude,
         /// The authored balance, `−1` hard left through `0` centre to `1` hard right.
-        pan: crate::controller::BipolarLevel,
+        pan: crate::controller::BipolarValue,
         /// Whether the stage starts muted.
         muted: bool,
     },
@@ -457,7 +457,7 @@ pub enum IrNodeKind {
         /// The channel's fader, a linear amplitude.
         fader: Amplitude,
         /// The channel's pan.
-        pan: crate::controller::BipolarLevel,
+        pan: crate::controller::BipolarValue,
         /// Whether the channel starts muted.
         muted: bool,
         /// The authored send level.
@@ -485,11 +485,11 @@ pub enum IrNodeKind {
     /// its own law rather than as a mode this kernel selects between (`SOUND-INV-013`).
     Distortion {
         /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedLevel,
+        drive: NormalizedValue,
         /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
         /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// Stereo Waveshaper effect.
     Waveshaper {
@@ -584,9 +584,9 @@ pub enum IrNodeKind {
     /// Four-corner equal-power mixer with bipolar XY controls.
     VectorMixer {
         /// Horizontal position.
-        x: synth_core::BipolarValue,
+        x: crate::controller::BipolarValue,
         /// Vertical position.
-        y: synth_core::BipolarValue,
+        y: crate::controller::BipolarValue,
     },
     /// Native LadderFilter voice module.
     LadderFilter {
@@ -731,71 +731,71 @@ pub enum IrNodeKind {
     /// V1 mid/side stereo field processor with independent gains and rotation.
     MidSide {
         /// Normalized width, with one half corresponding to normal stereo.
-        width: NormalizedLevel,
+        width: NormalizedValue,
         /// Linear mid gain.
-        mid_gain: crate::quantities::GainFactor,
+        mid_gain: crate::quantities::Gain,
         /// Linear side gain.
-        side_gain: crate::quantities::GainFactor,
+        side_gain: crate::quantities::Gain,
         /// Signed fraction of a half turn.
-        rotation: crate::controller::BipolarLevel,
+        rotation: crate::controller::BipolarValue,
         /// Wet proportion.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// Stereo spectral tilt around the authored pivot frequency.
     TiltEq {
         /// Negative darkens and positive brightens the input.
-        tilt: crate::controller::BipolarLevel,
+        tilt: crate::controller::BipolarValue,
         /// Pivot of the one-pole split.
         center: CutoffFrequency,
         /// Dry/wet proportion.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// V1 HardClipDistortion with its own fixed processing law.
     HardClipDistortion {
         /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedLevel,
+        drive: NormalizedValue,
         /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
         /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// V1 TubeDistortion with its own fixed processing law.
     TubeDistortion {
         /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedLevel,
+        drive: NormalizedValue,
         /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
         /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// V1 FoldbackDistortion with its own fixed processing law.
     FoldbackDistortion {
         /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedLevel,
+        drive: NormalizedValue,
         /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
         /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// V1 BitcrushDistortion with its own fixed processing law.
     BitcrushDistortion {
         /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedLevel,
+        drive: NormalizedValue,
         /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
         /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
         /// Continuous, checked authored precision; changing it requires a new plan.
         bit_depth: crate::quantities::BitDepth,
     },
     /// V1 VariableDistortion with its own fixed processing law.
     VariableDistortion {
         /// The drive, `0` clean through `1` at `51×` gain.
-        drive: NormalizedLevel,
+        drive: NormalizedValue,
         /// The tone, `0` darkest through `1` at a 15.2 kHz corner.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
         /// The dry/wet mix, `0` dry through `1` wet.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
     },
     /// V1's delay insert in its mono mode as an explicit node (`P08-S003`, `SOUND-INV-033`):
     /// one line per side, `2 s` long at the stream's rate, read at each side's own time by
@@ -818,9 +818,9 @@ pub enum IrNodeKind {
         /// the kind declares exists.
         feedback: DelayFeedback,
         /// The dry/wet mix.
-        mix: NormalizedLevel,
+        mix: NormalizedValue,
         /// The feedback high cut, `0` at a 200 Hz corner through `1` at 20 kHz.
-        tone: NormalizedLevel,
+        tone: NormalizedValue,
     },
     /// Explicit shared stereo history boundary of one quantum (ADR-0033).
     FeedbackDelay,
@@ -856,10 +856,10 @@ pub enum IrNodeKind {
         /// The level it emits at, V1's `level`; quantum-rate and authored.
         level: Amplitude,
         /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
-        velocity_sensitivity: NormalizedLevel,
+        velocity_sensitivity: NormalizedValue,
         /// Where in the zone's region a note starts, as a fraction of it; V1's
         /// `start_offset`.
-        start_offset: NormalizedLevel,
+        start_offset: NormalizedValue,
         /// How it plays once triggered.
         play_mode: PlayMode,
         /// Which way it plays. Forward and Reverse are built; PingPong is refused.
@@ -875,10 +875,10 @@ pub enum IrNodeKind {
         /// The level it emits at, V1's `level`; quantum-rate and authored.
         level: Amplitude,
         /// How much the velocity scales the output: `(1 − s) + s × v`, V1's own.
-        velocity_sensitivity: NormalizedLevel,
+        velocity_sensitivity: NormalizedValue,
         /// Where in the zone's region a note starts, as a fraction of it; V1's
         /// `start_offset`.
-        start_offset: NormalizedLevel,
+        start_offset: NormalizedValue,
         /// How it plays once triggered.
         play_mode: PlayMode,
         /// Which way it plays. Forward and Reverse are built; PingPong is refused.
@@ -908,9 +908,9 @@ pub enum IrNodeKind {
         /// The shape it traces over one period.
         waveform: LfoWaveform,
         /// Cycles per second. Negative runs the cycle backwards, as an oscillator's does.
-        rate: Frequency,
+        rate: Hertz,
         /// The peak the shape is scaled to.
-        depth: NormalizedLevel,
+        depth: NormalizedValue,
         /// Where in the period it starts.
         phase_offset: PhaseOffset,
         /// Whether the shape spans `[-1, 1]` or `[0, 1]`.
@@ -1603,7 +1603,7 @@ pub enum IrError {
     #[error("{node} script source at {span:?}: {reason}")]
     ScriptBinding {
         node: NodeId,
-        span: synth_script::span::Span,
+        span: synth_script_v2::span::Span,
         reason: crate::script::ScriptBindingFault,
     },
     /// Two nodes claim one identity.
@@ -2041,7 +2041,7 @@ impl GraphIr {
         &self,
         node: NodeId,
         parameter: ParameterId,
-    ) -> Option<crate::node::InstalledParameterDescription> {
+    ) -> Option<crate::node::InstalledParameterDescription<'_>> {
         let kind = self.node(node)?.kind();
         let mut declaration = self
             .descriptor(kind)?
@@ -3150,7 +3150,7 @@ mod tests {
             .node(
                 SOURCE,
                 IrNodeKind::Sine {
-                    frequency: Frequency::new(440.0).expect("a finite test frequency"),
+                    frequency: Hertz::new(440.0).expect("a finite test frequency"),
                     amplitude: Amplitude::new(0.5).expect("a finite test amplitude"),
                 },
                 ExecutionScope::Voice,

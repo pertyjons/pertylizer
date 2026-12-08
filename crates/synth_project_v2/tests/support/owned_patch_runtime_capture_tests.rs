@@ -106,7 +106,7 @@ fn audio_context(
 fn pcm_input(frames: usize, trim: bool, layout: ChannelLayout) -> NativeArmInput {
     NativeArmInput::Pcm(NativePcmInput {
         samples: samples(frames * layout.channels()),
-        rate: SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::CD_QUALITY).unwrap(),
+        rate: SourceSampleRate::try_from(synth_core_v2::DeviceSampleRate::CD_QUALITY).unwrap(),
         layout,
         trim_start: FrameCount::new(u64::from(trim)),
         trim_end: FrameCount::new(u64::from(trim)),
@@ -554,9 +554,10 @@ fn invalid_original_values_geometry_rate_window_and_length_register_nothing() {
                 input.samples.pop();
             }
             3 => {
-                input.rate =
-                    SourceSampleRate::try_from(synth_core::audio::DeviceSampleRate::new(48_000))
-                        .unwrap()
+                input.rate = SourceSampleRate::try_from(
+                    synth_core_v2::DeviceSampleRate::new(48_000).unwrap(),
+                )
+                .unwrap()
             }
             4 => {}
             _ => input.samples.truncate(2),

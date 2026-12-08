@@ -1,7 +1,33 @@
 //! Borrowed tables or linear Script metadata generators; no owned backing.
-use crate::script::ScriptProgram;
+use crate::{node::ControlSpec, script::ScriptProgram, validate::PortSpec};
 
-type Generate<T> = fn(&ScriptProgram, &mut usize, &mut usize) -> Option<T>;
+pub(crate) trait ScriptDescriptorItem<'a>: Copy {
+    fn next_script_item(
+        program: &'a ScriptProgram,
+        position: &mut usize,
+        emitted: &mut usize,
+    ) -> Option<Self>;
+}
+
+impl<'a> ScriptDescriptorItem<'a> for PortSpec {
+    fn next_script_item(
+        program: &'a ScriptProgram,
+        position: &mut usize,
+        emitted: &mut usize,
+    ) -> Option<Self> {
+        program.next_descriptor_port(position, emitted)
+    }
+}
+
+impl<'a> ScriptDescriptorItem<'a> for ControlSpec<'a> {
+    fn next_script_item(
+        program: &'a ScriptProgram,
+        position: &mut usize,
+        emitted: &mut usize,
+    ) -> Option<Self> {
+        program.next_descriptor_control(position, emitted)
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 enum Source<'a, T: Copy> {
@@ -10,7 +36,6 @@ enum Source<'a, T: Copy> {
     Script {
         program: &'a ScriptProgram,
         count: usize,
-        next: Generate<T>,
     },
 }
 
@@ -27,19 +52,17 @@ impl<'a, T: Copy> DescriptorValues<'a, T> {
         Self(Source::Borrowed(values))
     }
 
-    pub(crate) const fn script(
-        program: &'a ScriptProgram,
-        count: usize,
-        next: Generate<T>,
-    ) -> Self {
-        Self(Source::Script {
-            program,
-            count,
-            next,
-        })
+    pub(crate) const fn script(program: &'a ScriptProgram, count: usize) -> Self
+    where
+        T: ScriptDescriptorItem<'a>,
+    {
+        Self(Source::Script { program, count })
     }
 
-    pub(crate) fn iter(&self) -> DescriptorIter<'a, T> {
+    pub(crate) fn iter(&self) -> DescriptorIter<'a, T>
+    where
+        T: ScriptDescriptorItem<'a>,
+    {
         let remaining = match self.0 {
             Source::One(_) => 1,
             Source::Borrowed(values) => values.len(),
@@ -61,7 +84,7 @@ pub(crate) struct DescriptorIter<'a, T: Copy> {
     remaining: usize,
 }
 
-impl<T: Copy> Iterator for DescriptorIter<'_, T> {
+impl<'a, T: ScriptDescriptorItem<'a>> Iterator for DescriptorIter<'a, T> {
     type Item = T;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -75,8 +98,8 @@ impl<T: Copy> Iterator for DescriptorIter<'_, T> {
                 self.position += 1;
                 value
             }
-            Source::Script { program, next, .. } => {
-                next(program, &mut self.position, &mut self.emitted)
+            Source::Script { program, .. } => {
+                T::next_script_item(program, &mut self.position, &mut self.emitted)
             }
         };
         if value.is_some() {
@@ -92,17 +115,17 @@ impl<T: Copy> Iterator for DescriptorIter<'_, T> {
     }
 }
 
-impl<T: Copy> ExactSizeIterator for DescriptorIter<'_, T> {}
-impl<T: Copy> std::iter::FusedIterator for DescriptorIter<'_, T> {}
+impl<'a, T: ScriptDescriptorItem<'a>> ExactSizeIterator for DescriptorIter<'a, T> {}
+impl<'a, T: ScriptDescriptorItem<'a>> std::iter::FusedIterator for DescriptorIter<'a, T> {}
 
-impl<'a, T: Copy> IntoIterator for DescriptorValues<'a, T> {
+impl<'a, T: ScriptDescriptorItem<'a>> IntoIterator for DescriptorValues<'a, T> {
     type Item = T;
     type IntoIter = DescriptorIter<'a, T>;
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
 }
-impl<'a, T: Copy> IntoIterator for &DescriptorValues<'a, T> {
+impl<'a, T: ScriptDescriptorItem<'a>> IntoIterator for &DescriptorValues<'a, T> {
     type Item = T;
     type IntoIter = DescriptorIter<'a, T>;
     fn into_iter(self) -> Self::IntoIter {

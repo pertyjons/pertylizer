@@ -21,7 +21,7 @@ use crate::ir::{
 };
 use crate::profile::HostProfile;
 use crate::quantities::{
-    Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedLevel, ParameterValue,
+    Amplitude, ChannelLayout, EventCount, HeldNoteCount, NormalizedValue, ParameterValue,
     PreparedBytes, SampleRate, Seconds,
 };
 use crate::recording::notes::Midi1Input;
@@ -59,9 +59,9 @@ fn gated_constant() -> GraphIr {
             IrNodeKind::Envelope {
                 attack: Seconds::new(0.0).expect("not negative"),
                 decay: Seconds::new(0.0).expect("not negative"),
-                sustain: NormalizedLevel::FULL,
+                sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
-                velocity_sensitivity: NormalizedLevel::FULL,
+                velocity_sensitivity: NormalizedValue::FULL,
             },
             ExecutionScope::Voice,
         )
