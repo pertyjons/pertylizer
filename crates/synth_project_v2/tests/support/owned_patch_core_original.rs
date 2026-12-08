@@ -216,7 +216,12 @@ pub(super) fn lower_graph_original(
             (NodeDefinition::VectorMixer(_), "in_d", SignalDomain::Audio) => PortId::new(3),
             (NodeDefinition::VectorMixer(_), "x_cv", SignalDomain::Control) => PortId::new(4),
             (NodeDefinition::VectorMixer(_), "y_cv", SignalDomain::Control) => PortId::new(5),
-            (NodeDefinition::LadderFilter(_), "cutoff_cv", SignalDomain::Control) => PortId::new(1),
+            (
+                NodeDefinition::LadderFilter(_) | NodeDefinition::Filter(_),
+                "cutoff_cv",
+                SignalDomain::Control,
+            ) => PortId::new(1),
+            (NodeDefinition::Filter(_), "res_cv", SignalDomain::Control) => PortId::new(2),
             (
                 NodeDefinition::Fooglers(_) | NodeDefinition::LaSynth(_),
                 "in",

@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 90] = [
+    const DECLARED: [(&str, &str); 91] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -386,6 +386,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("VoiceSynth { .. }", "VOICE_SYNTH"),
         ("SidOscillator { .. }", "SID_OSCILLATOR"),
         ("Oscillator { .. }", "OSCILLATOR"),
+        ("MultimodeFilter { .. }", "MULTIMODE_FILTER"),
         ("EnvelopeFollower { .. }", "ENVELOPE_FOLLOWER"),
         ("MidSide { .. }", "MID_SIDE"),
         ("TiltEq { .. }", "TILT_EQ"),
@@ -1096,6 +1097,19 @@ fn discovery_and_validation_describe_the_same_ports() {
                     seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
                 },
             },
+            NodeKindId::MultimodeFilter => IrNodeKind::MultimodeFilter {
+                settings: synth_engine_v2::voice::MultimodeFilterSettings {
+                    mode: synth_engine_v2::voice::FilterMode::Lowpass,
+                    model: synth_engine_v2::voice::FilterModel::Standard,
+                    cutoff: synth_engine_v2::quantities::Hertz::new(2400.0).unwrap(),
+                    resonance: synth_engine_v2::quantities::NormalizedValue::new(0.24).unwrap(),
+                    key_tracking: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    drive: synth_engine_v2::quantities::Gain::UNITY,
+                    envelope_amount: synth_engine_v2::controller::BipolarValue::ZERO,
+                    cutoff_mod: synth_engine_v2::controller::BipolarValue::ZERO,
+                    morph: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                },
+            },
             NodeKindId::EnvelopeFollower => IrNodeKind::EnvelopeFollower {
                 settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
                     attack: synth_engine_v2::quantities::Milliseconds::new(5.0).unwrap(),
@@ -1221,7 +1235,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        98,
+        99,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

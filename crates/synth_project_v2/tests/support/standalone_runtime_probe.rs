@@ -141,10 +141,7 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
             (field == "glide_time" && v.glide_time.as_seconds().as_f32() != 0.0)
                 || (field == "unison_voices" && v.unison_voices.as_u32() > 7)
         }
-        NodeDefinition::Filter(_) => matches!(
-            field,
-            "mode" | "model" | "key_tracking" | "drive" | "cutoff_mod" | "morph" | "resonance"
-        ),
+        NodeDefinition::Filter(_) => false,
         NodeDefinition::Lfo(_) => matches!(
             field,
             "tempo_sync" | "retrigger" | "sync_division" | "rate" | "waveform"

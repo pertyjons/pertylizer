@@ -1534,6 +1534,8 @@ pub enum NodeKindId {
     SidOscillator,
     /// Native multi-waveform Oscillator module.
     Oscillator,
+    /// Native multimode and character Filter module.
+    MultimodeFilter,
     /// Native EnvelopeFollower module.
     EnvelopeFollower,
     /// Mid/side stereo field processor.
@@ -2619,7 +2621,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 98] = [
+static DECLARED: [&NodeDeclaration; 99] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2693,6 +2695,7 @@ static DECLARED: [&NodeDeclaration; 98] = [
     &VOICE_SYNTH,
     &SID_OSCILLATOR,
     &OSCILLATOR,
+    &MULTIMODE_FILTER,
     &LA_SYNTH,
     &ENVELOPE_FOLLOWER,
     &MID_SIDE,
@@ -5610,6 +5613,56 @@ static OSCILLATOR: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<crate::voice::PreparedOscillator>() as u64,
     state_bytes: size_of::<crate::voice::OscillatorState>() as u64,
 };
+fn prepare_multimodefilter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::MultimodeFilter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let prepared = crate::voice::PreparedMultimodeFilter::new(settings, ctx.rate)
+        .map_err(|field| insert_range(node, field))?;
+    Ok(PreparedNode::MultimodeFilter(prepared))
+}
+static MULTIMODE_FILTER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::MultimodeFilter,
+    name: "multimode_filter",
+    kernel: kernels::MULTIMODE_FILTER,
+    ports: &[AUDIO_IN, AMPLIFIER_CONTROL_IN, THIRD_CV_IN, AUDIO_OUT],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::FILTER_CUTOFF,
+            name: "cutoff",
+            default: ParameterDefault::Hertz(crate::quantities::Hertz::A4),
+            law: ModulationLaw::SemitoneAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::FILTER_CUTOFF,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::FILTER_RESONANCE,
+            name: "resonance",
+            default: ParameterDefault::NormalizedValue(crate::quantities::NormalizedValue::ZERO),
+            law: ModulationLaw::NormalizedAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::FILTER_RESONANCE,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        VOICE_KEY,
+    ],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_multimodefilter,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<crate::voice::PreparedMultimodeFilter>() as u64,
+    state_bytes: size_of::<crate::voice::MultimodeFilterState>() as u64,
+};
 fn prepare_envelopefollower(
     node: NodeId,
     kind: IrNodeKind,
@@ -6523,6 +6576,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::VoiceSynth { .. } => Some(&VOICE_SYNTH),
         IrNodeKind::SidOscillator { .. } => Some(&SID_OSCILLATOR),
         IrNodeKind::Oscillator { .. } => Some(&OSCILLATOR),
+        IrNodeKind::MultimodeFilter { .. } => Some(&MULTIMODE_FILTER),
         IrNodeKind::LaSynth { .. } => Some(&LA_SYNTH),
         IrNodeKind::EnvelopeFollower { .. } => Some(&ENVELOPE_FOLLOWER),
         IrNodeKind::MidSide { .. } => Some(&MID_SIDE),
@@ -6656,6 +6710,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::VoiceSynth { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::SidOscillator { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Oscillator { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::MultimodeFilter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::LaSynth { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::EnvelopeFollower { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MidSide { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6981,6 +7036,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::VoiceSynth { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::SidOscillator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Oscillator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::MultimodeFilter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::LaSynth { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::EnvelopeFollower { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -7143,6 +7199,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::VoiceSynth { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::SidOscillator { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Oscillator { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::MultimodeFilter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::LaSynth { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::EnvelopeFollower { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -7564,6 +7621,7 @@ mod tests {
                 | IrNodeKind::VoiceSynth { .. }
                 | IrNodeKind::SidOscillator { .. }
                 | IrNodeKind::Oscillator { .. }
+                | IrNodeKind::MultimodeFilter { .. }
                 | IrNodeKind::LaSynth { .. }
                 | IrNodeKind::EnvelopeFollower { .. }
                 | IrNodeKind::Phaser { .. }
@@ -8218,6 +8276,19 @@ mod tests {
                     anti_alias: crate::voice::OscillatorAntiAlias::PolyBlep,
                     glide_time: crate::quantities::Seconds::ZERO,
                     seed: crate::voice::VoiceNoiseSeed::from_identity(1),
+                },
+            },
+            IrNodeKind::MultimodeFilter {
+                settings: crate::voice::MultimodeFilterSettings {
+                    mode: crate::voice::FilterMode::Lowpass,
+                    model: crate::voice::FilterModel::Standard,
+                    cutoff: crate::quantities::Hertz::new(2400.0).unwrap(),
+                    resonance: crate::quantities::NormalizedValue::new(0.24).unwrap(),
+                    key_tracking: crate::quantities::NormalizedValue::ZERO,
+                    drive: crate::quantities::Gain::UNITY,
+                    envelope_amount: crate::controller::BipolarValue::ZERO,
+                    cutoff_mod: crate::controller::BipolarValue::ZERO,
+                    morph: crate::quantities::NormalizedValue::ZERO,
                 },
             },
             IrNodeKind::EnvelopeFollower {
@@ -9300,6 +9371,10 @@ mod tests {
                     )
                     | (IrNodeKind::Oscillator { .. }, PreparedNode::Oscillator(_))
                     | (
+                        IrNodeKind::MultimodeFilter { .. },
+                        PreparedNode::MultimodeFilter(_),
+                    )
+                    | (
                         IrNodeKind::EnvelopeFollower { .. },
                         PreparedNode::EnvelopeFollower { .. }
                     )
@@ -9448,6 +9523,7 @@ mod tests {
                 | IrNodeKind::VoiceSynth { .. }
                 | IrNodeKind::SidOscillator { .. }
                 | IrNodeKind::Oscillator { .. }
+                | IrNodeKind::MultimodeFilter { .. }
                 | IrNodeKind::LaSynth { .. }
                 | IrNodeKind::EnvelopeFollower { .. }
                 | IrNodeKind::Phaser { .. }

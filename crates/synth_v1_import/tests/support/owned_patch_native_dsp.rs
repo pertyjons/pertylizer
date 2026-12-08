@@ -67,9 +67,14 @@ fn saved_native_oscillator_filter_output_keep_actual_parameters_identity_and_aud
                         && settings.frequency.as_f32() == 440.0
                         && settings.level.as_f32() == 0.5
             )),
-            synth_project_v2::graph::NodeDefinition::Filter(_) => assert!(
-                matches!(lowered.kind(), IrNodeKind::Filter{cutoff,resonance} if cutoff.as_f32()==1200.0 && resonance.as_f32()==1.0)
-            ),
+            synth_project_v2::graph::NodeDefinition::Filter(_) => assert!(matches!(
+                lowered.kind(),
+                IrNodeKind::MultimodeFilter { settings }
+                    if settings.cutoff.as_f32() == 1200.0
+                        && settings.resonance.as_f32() == 0.5
+                        && settings.mode == synth_engine_v2::voice::FilterMode::Lowpass
+                        && settings.model == synth_engine_v2::voice::FilterModel::Standard
+            )),
             synth_project_v2::graph::NodeDefinition::StereoOutput(_) => assert!(
                 matches!(lowered.kind(), IrNodeKind::VoiceOutput{master,limiting:synth_engine_v2::output::OutputLimiting::HardClamp,..} if master.as_f32()==0.75)
             ),
@@ -160,12 +165,6 @@ fn saved_native_source_order_pitch_and_limiting_are_audible_or_invariant_as_decl
 fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication() {
     for (index, key, value, field) in [
         (0, "glide_time", json!(0.1), "glide_time"),
-        (3, "type", json!("highpass"), "mode"),
-        (3, "key_track", json!(0.5), "key_tracking"),
-        (3, "drive", json!(2.0), "drive"),
-        (3, "cv_amt", json!(0.5), "cutoff_mod"),
-        (3, "morph", json!(0.5), "morph"),
-        (3, "model", json!("fluid"), "model"),
         (4, "dither", json!(true), "dither"),
     ] {
         let mut source = source();
@@ -259,10 +258,10 @@ fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publica
     );
 }
 #[test]
-fn unsupported_amplifier_stereo_outlet_and_filter_control_inlet_are_refused() {
+fn unsupported_amplifier_stereo_outlet_and_pan_control_inlet_are_refused() {
     for (index, side, port, field) in [
         (3, "from", "out_l", "source port"),
-        (0, "to", "cutoff_cv", "target port/domain"),
+        (2, "to", "pan_cv", "target port/domain"),
     ] {
         let mut source = source();
         source.connections[index][side][1] = json!(port);
@@ -271,6 +270,108 @@ fn unsupported_amplifier_stereo_outlet_and_filter_control_inlet_are_refused() {
             matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field:actual,..}) if actual==field)
         );
     }
+}
+
+#[test]
+fn native_filter_modes_models_key_tracking_drive_morph_and_cv_render_distinctly() {
+    // Rich sawtooth source so every filter mode, model, morph, drive, key_tracking,
+    // resonance > 0.99, cutoff_cv, and res_cv change produces a clear audio difference.
+    let mut base = source();
+    base.modules[0]["parameters"]["waveform"] = json!("sawtooth");
+    base.modules[3]["parameters"]["cutoff"] = json!(800.0);
+    base.modules[3]["parameters"]["resonance"] = json!(0.4);
+    let base_audio = audio(&base);
+    assert!(base_audio.iter().all(|s| s.is_finite()));
+
+    // All non-default modes differ from Lowpass.
+    for mode in [
+        "highpass",
+        "bandpass",
+        "notch",
+        "peak",
+        "low_shelf",
+        "high_shelf",
+    ] {
+        let mut s = base.clone();
+        s.modules[3]["parameters"]["type"] = json!(mode);
+        let rendered = audio(&s);
+        assert!(rendered.iter().all(|v| v.is_finite()), "mode={mode}");
+        assert_ne!(base_audio, rendered, "filter mode {mode} must alter audio");
+    }
+
+    // All non-default models differ from Standard, and Fluid morph sweeps response.
+    for model in ["fluid", "screamer", "acid", "karlsen"] {
+        let mut s = base.clone();
+        s.modules[3]["parameters"]["model"] = json!(model);
+        let rendered = audio(&s);
+        assert!(rendered.iter().all(|v| v.is_finite()), "model={model}");
+        assert_ne!(
+            base_audio, rendered,
+            "filter model {model} must alter audio"
+        );
+    }
+    let mut fluid_lo = base.clone();
+    fluid_lo.modules[3]["parameters"]["model"] = json!("fluid");
+    fluid_lo.modules[3]["parameters"]["morph"] = json!(0.0);
+    let mut fluid_hi = fluid_lo.clone();
+    fluid_hi.modules[3]["parameters"]["morph"] = json!(0.67);
+    assert_ne!(
+        audio(&fluid_lo),
+        audio(&fluid_hi),
+        "Fluid morph must alter audio"
+    );
+
+    // Resonance > 0.99 (1.0) compiles, stays finite, and differs from 0.99.
+    let mut res_99 = base.clone();
+    res_99.modules[3]["parameters"]["resonance"] = json!(0.99);
+    let mut res_100 = base.clone();
+    res_100.modules[3]["parameters"]["resonance"] = json!(1.0);
+    let r99 = audio(&res_99);
+    let r100 = audio(&res_100);
+    assert!(r100.iter().all(|v| v.is_finite()));
+    assert_ne!(r99, r100, "resonance 1.0 must differ from 0.99");
+
+    // Key tracking (source plays A4 = 69 != C4 = 60) and drive alter audio.
+    let mut kt = base.clone();
+    kt.modules[3]["parameters"]["key_track"] = json!(1.0);
+    assert_ne!(base_audio, audio(&kt), "key_tracking must alter audio");
+
+    let mut drv = base.clone();
+    drv.modules[3]["parameters"]["drive"] = json!(3.0);
+    assert_ne!(base_audio, audio(&drv), "drive must alter audio");
+
+    // Direct cutoff_cv (with env_amt and cv_amt) and res_cv cables compile and alter audio.
+    let mut cv_src = base.clone();
+    cv_src.modules[3]["parameters"]["env_amt"] = json!(0.5);
+    cv_src.modules[3]["parameters"]["cv_amt"] = json!(1.0);
+    let unpatched = audio(&cv_src);
+    cv_src
+        .connections
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"from": ["env-1", "out"], "to": ["flt-1", "cutoff_cv"]}));
+    let cutoff_cv_pos = audio(&cv_src);
+    assert_ne!(unpatched, cutoff_cv_pos, "cutoff_cv cable must alter audio");
+
+    let mut cv_neg = cv_src.clone();
+    cv_neg.modules[3]["parameters"]["cv_amt"] = json!(-1.0);
+    assert_ne!(
+        cutoff_cv_pos,
+        audio(&cv_neg),
+        "cutoff_mod polarity must alter audio"
+    );
+
+    let mut res_cv_src = base.clone();
+    res_cv_src
+        .connections
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"from": ["env-1", "out"], "to": ["flt-1", "res_cv"]}));
+    assert_ne!(
+        base_audio,
+        audio(&res_cv_src),
+        "res_cv cable must alter audio"
+    );
 }
 
 #[test]

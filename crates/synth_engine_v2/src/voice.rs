@@ -3,12 +3,12 @@
 mod types;
 pub use crate::diagnostics::{OscillatorUnisonError, SidRegisterRange};
 pub use types::{
-    ChaoticSystem, EasingCurve, GrainSource, GrainWindow, KineticLoopMode, MAX_OSCILLATOR_UNISON,
-    MathAlgo, MechanicalNoiseType, OscillatorAntiAlias, OscillatorFmMode, OscillatorUnisonCount,
-    OscillatorWaveform, Polarity, SID_FREQ_REG_MAX, SID_PW_REG_MAX, SID_SEQ_STEPS, SidClock,
-    SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed, SidPulseWidthRegister,
-    SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask, StepCount, SubOscOctave,
-    SubOscWaveform, TuringScale, Waveform,
+    ChaoticSystem, EasingCurve, FilterMode, FilterModel, GrainSource, GrainWindow, KineticLoopMode,
+    MAX_OSCILLATOR_UNISON, MathAlgo, MechanicalNoiseType, OscillatorAntiAlias, OscillatorFmMode,
+    OscillatorUnisonCount, OscillatorWaveform, Polarity, SID_FREQ_REG_MAX, SID_PW_REG_MAX,
+    SID_SEQ_STEPS, SidClock, SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed,
+    SidPulseWidthRegister, SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask,
+    StepCount, SubOscOctave, SubOscWaveform, TuringScale, Waveform,
 };
 
 /// Authored BodyResonance settings.
@@ -1134,6 +1134,37 @@ pub struct OscillatorSettings {
 
 pub(crate) mod oscillator;
 pub use oscillator::{OscillatorState, PreparedOscillator};
+
+/// Authored native multimode and character filter controls.
+///
+/// Audio-thread bounds: effective cutoff after key tracking and `cutoff_cv`
+/// modulation is clamped to `[20.0, max(20.0, rate * 0.49)]` Hz; effective
+/// resonance after `res_cv` modulation is clamped to `[0.0, 1.0]` (`0.999`
+/// ceiling in ZDF SVF damping for stability).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MultimodeFilterSettings {
+    /// Filter response mode (Standard and Acid models).
+    pub mode: FilterMode,
+    /// Filter character model.
+    pub model: FilterModel,
+    /// Base cutoff frequency in Hz (`0 < cutoff < rate / 2`).
+    pub cutoff: crate::quantities::Hertz,
+    /// Normalized resonance in `[0, 1]`.
+    pub resonance: crate::quantities::NormalizedValue,
+    /// Keyboard tracking amount in `[0, 1]` relative to MIDI note 60 (C4).
+    pub key_tracking: crate::quantities::NormalizedValue,
+    /// Pre-filter / feedback drive linear gain (`>= 0`).
+    pub drive: crate::quantities::Gain,
+    /// Direct `cutoff_cv` envelope amount in `[-1, 1]` (±48 semitones at full scale).
+    pub envelope_amount: crate::controller::BipolarValue,
+    /// Direct `cutoff_cv` attenuverter in `[-1, 1]`.
+    pub cutoff_mod: crate::controller::BipolarValue,
+    /// `Fluid` model crossfade position in `[0, 1]` (`LP -> BP -> HP -> Notch`).
+    pub morph: crate::quantities::NormalizedValue,
+}
+
+pub(crate) mod filter;
+pub use filter::{MultimodeFilterState, PreparedMultimodeFilter};
 
 pub(crate) fn keyboard_position(position: f32, curve: crate::controller::BipolarValue) -> f32 {
     let curve = curve.as_f32().clamp(-0.99, 0.99);

@@ -41,17 +41,23 @@ confirmed `PitchTracker` confidence normalization), and Stage 2 (native V2
 `Oscillator`: all 6 waveforms, frequency/detune/octave/phase, exponential and
 linear FM, cross-modulation, PolyBLEP/MinBLEP/Raw anti-aliasing, stereo unison
 1–7 with detune/spread/seeded random phase, and `out`/`out_l`/`out_r`/`phase`
-outputs; `glide_time` stays refused until Stage 7; register totals now 383
-Played, 33 Reference, 122 Refused, 9 DeclaredInert, 1 Presentation, 10
-Observation). On 2026-12-08 the maintainer also recorded direction decisions in
+outputs; `glide_time` stays refused until Stage 7), and Stage 3 (native V2
+`MultimodeFilter`: all 7 modes Lowpass/Highpass/Bandpass/Notch/Peak/LowShelf/
+HighShelf, all 5 models Standard/Fluid/Screamer/Acid/Karlsen, key tracking,
+drive, morph, resonance up to `1.0`, quantum-rate Mod Matrix cutoff/resonance,
+and direct `cutoff_cv`/`res_cv` with `envelope_amount` and `cutoff_mod`;
+register totals now 390 Played, 33 Reference, 117 Refused, 7 DeclaredInert, 1
+Presentation, 10 Observation). On 2026-12-08 the maintainer also recorded
+direction decisions in
 [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
 for Stage 4 (envelope power-curve progress law and `time_scale` on resolved
 slot time, pending an ADR amending ADR-0042), Stage 5 (`Smoothing::Quantum`
 target policy, subject to the pre-declared `P05-R001` A/B measurement and
-`-50 dB` / `1.5x` / `37,64,256,512` partition-invariance falsifier), and Stage 9 (constant-power
-stereo `out_l`/`out_r` plus arithmetic-mean `out` on `granular_osc`, noting the
-deliberate `-3.01 dB` center shift on `out`). Next actions: Stage 3 (Filter)
-onward in [native-catalogue-completion.md](native-catalogue-completion.md).
+`-50 dB` / `1.5x` / `37,64,256,512` partition-invariance falsifier), and Stage 9
+(constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
+`granular_osc`, noting the deliberate `-3.01 dB` center shift on `out`). Next
+actions: Stage 4 (Envelope, starting with an ADR amending ADR-0042) onward in
+[native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
 

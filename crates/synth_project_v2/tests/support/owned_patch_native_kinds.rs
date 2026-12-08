@@ -1,12 +1,28 @@
 //! Explicit, deliberately bounded saved native DSP subset; no value clamping.
 use super::*;
-use synth_engine_v2::{
-    output::OutputLimiting,
-    quantities::{CutoffFrequency, Hertz, Resonance},
-    voice as ev,
-};
+use synth_engine_v2::{output::OutputLimiting, quantities::Hertz, voice as ev};
 use synth_project_v2::choices::{AntiAliasMode, FilterMode, FilterModel, FmMode, Waveform};
 
+fn map_filter_mode(v: FilterMode) -> ev::FilterMode {
+    match v {
+        FilterMode::Lowpass => ev::FilterMode::Lowpass,
+        FilterMode::Highpass => ev::FilterMode::Highpass,
+        FilterMode::Bandpass => ev::FilterMode::Bandpass,
+        FilterMode::Notch => ev::FilterMode::Notch,
+        FilterMode::Peak => ev::FilterMode::Peak,
+        FilterMode::LowShelf => ev::FilterMode::LowShelf,
+        FilterMode::HighShelf => ev::FilterMode::HighShelf,
+    }
+}
+fn map_filter_model(v: FilterModel) -> ev::FilterModel {
+    match v {
+        FilterModel::Standard => ev::FilterModel::Standard,
+        FilterModel::Fluid => ev::FilterModel::Fluid,
+        FilterModel::Screamer => ev::FilterModel::Screamer,
+        FilterModel::Acid => ev::FilterModel::Acid,
+        FilterModel::Karlsen => ev::FilterModel::Karlsen,
+    }
+}
 fn map_sub_osc_waveform(v: synth_project_v2::choices::SubOscWaveform) -> ev::SubOscWaveform {
     match v {
         synth_project_v2::choices::SubOscWaveform::Sine => ev::SubOscWaveform::Sine,
@@ -528,43 +544,19 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                 },
             }
         }
-        NodeDefinition::Filter(filter) => {
-            if filter.mode != FilterMode::Lowpass {
-                return Err(unsupported(node.id, "mode"));
-            }
-            if filter.model != FilterModel::Standard {
-                return Err(unsupported(node.id, "model"));
-            }
-            // Envelope amount only scales direct cutoff CV. The port mapper
-            // rejects cables to that input on the standard filter.
-            for (field, actual, expected) in [
-                (
-                    "key_tracking",
-                    filter.key_tracking.as_normalized().as_f32(),
-                    0.0,
-                ),
-                ("drive", filter.drive.as_gain().as_f32(), 1.0),
-                ("morph", filter.morph.as_normalized().as_f32(), 0.0),
-            ] {
-                if actual != expected {
-                    return Err(unsupported(node.id, field));
-                }
-            }
-            // The Studio preset disables cutoff CV. The import default has unity
-            // depth. Neither contributes without a cable, and this path refuses
-            // direct cutoff CV edges.
-            if !matches!(filter.cutoff_mod.as_bipolar().as_f32(), 0.0 | 1.0) {
-                return Err(unsupported(node.id, "cutoff_mod"));
-            }
-            let r = filter.resonance.as_normalized().as_f32();
-            if r > 0.99 {
-                return Err(unsupported(node.id, "resonance"));
-            }
-            IrNodeKind::Filter {
-                cutoff: checked(CutoffFrequency::new(filter.cutoff.as_hertz().as_f32()))?,
-                resonance: checked(Resonance::new(1.0 / (2.0 - 2.0 * r)))?,
-            }
-        }
+        NodeDefinition::Filter(filter) => IrNodeKind::MultimodeFilter {
+            settings: ev::MultimodeFilterSettings {
+                mode: map_filter_mode(filter.mode),
+                model: map_filter_model(filter.model),
+                cutoff: hz(filter.cutoff.as_hertz())?,
+                resonance: norm(filter.resonance.as_normalized())?,
+                key_tracking: norm(filter.key_tracking.as_normalized())?,
+                drive: gain(filter.drive.as_gain())?,
+                envelope_amount: bipolar(filter.envelope_amount.as_bipolar())?,
+                cutoff_mod: bipolar(filter.cutoff_mod.as_bipolar())?,
+                morph: norm(filter.morph.as_normalized())?,
+            },
+        },
         NodeDefinition::Lfo(lfo) => {
             use synth_engine_v2::ir::{LfoPolarity, LfoWaveform};
             if lfo.tempo_sync {

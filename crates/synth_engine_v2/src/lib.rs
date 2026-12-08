@@ -168,6 +168,10 @@ mod kernel_tests;
 mod oscillator_tests;
 
 #[cfg(test)]
+#[path = "tests/filter.rs"]
+mod filter_tests;
+
+#[cfg(test)]
 #[path = "tests/tuning.rs"]
 mod tuning_tests;
 

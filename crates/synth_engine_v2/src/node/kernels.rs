@@ -302,6 +302,8 @@ pub const VOICE_SYNTH: Kernel = Kernel(voice_synth);
 pub const SID_OSCILLATOR: Kernel = Kernel(sid_oscillator);
 /// Native multi-waveform Oscillator voice processing.
 pub const OSCILLATOR: Kernel = Kernel(oscillator);
+/// Native multimode and character Filter voice processing.
+pub const MULTIMODE_FILTER: Kernel = Kernel(multimode_filter);
 /// Native EnvelopeFollower signal processor.
 pub const ENVELOPE_FOLLOWER: Kernel = Kernel(envelope_follower);
 /// Windowed spectral pitch transposition or held-spectrum playback.
@@ -990,6 +992,8 @@ pub enum PreparedNode {
     },
     /// Prepared multi-waveform Oscillator voice controls and unison tables.
     Oscillator(crate::voice::PreparedOscillator),
+    /// Prepared multimode and character Filter controls.
+    MultimodeFilter(crate::voice::PreparedMultimodeFilter),
     /// Prepared EnvelopeFollower controls and stream rate.
     EnvelopeFollower {
         /// Authored settings.
@@ -1376,6 +1380,8 @@ pub enum NodeState {
     SidOscillator(crate::voice::SidOscillatorState),
     /// Per-voice native Oscillator state.
     Oscillator(crate::voice::OscillatorState),
+    /// Per-voice native MultimodeFilter integrator state.
+    MultimodeFilter(crate::voice::MultimodeFilterState),
     /// EnvelopeFollower signal history.
     EnvelopeFollower(crate::voice::EnvelopeFollowerState),
     /// Convolution filter and partition cursors.
@@ -1730,6 +1736,9 @@ impl NodeState {
             PreparedNode::Oscillator(prepared) => {
                 Self::Oscillator(crate::voice::OscillatorState::initial(prepared.settings))
             }
+            PreparedNode::MultimodeFilter(_) => {
+                Self::MultimodeFilter(crate::voice::MultimodeFilterState::initial())
+            }
             PreparedNode::BodyResonance { .. } => Self::BodyResonance(Default::default()),
             PreparedNode::LadderFilter { .. } => Self::LadderFilter(Default::default()),
             PreparedNode::FormantFilter { .. } => Self::FormantFilter(Default::default()),
@@ -2017,6 +2026,7 @@ impl NodeState {
             | Self::Fof(_)
             | Self::VoiceSynth(_)
             | Self::SidOscillator(_)
+            | Self::MultimodeFilter(_)
             | Self::LadderFilter(_)
             | Self::FormantFilter(_)
             | Self::DriftGenerator(_)
@@ -2131,6 +2141,13 @@ pub(crate) fn authored_value(
         } => match control {
             FILTER_CUTOFF => Some(ParameterValue::saturating(cutoff.as_f32())),
             FILTER_RESONANCE => Some(ParameterValue::saturating(resonance.as_f32())),
+            _ => None,
+        },
+        PreparedNode::MultimodeFilter(prepared) => match control {
+            FILTER_CUTOFF => Some(ParameterValue::saturating(
+                prepared.settings().cutoff.as_f32(),
+            )),
+            FILTER_RESONANCE => Some(ParameterValue::from_level(prepared.settings().resonance)),
             _ => None,
         },
         PreparedNode::VelocityScaler { sensitivity } => match control {
@@ -8124,6 +8141,43 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             *slot = raw_phase;
         }
     }
+}
+
+/// Render the native multimode and character filter voice.
+pub fn multimode_filter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::MultimodeFilter(prepared), NodeState::MultimodeFilter(s)) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let (cutoffs, resonances) = (ramp_of(io.ramps, 0), ramp_of(io.ramps, 1));
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                s.reset();
+            }
+            if event.control == KEYBOARD_KEY {
+                s.set_normalized_key(event.value.as_f32());
+            }
+        }
+        let input = stage_input(io.inputs[0], io.out, i);
+        let cutoff_cv = voice_cv(io.inputs[1], io.out, i);
+        let res_cv = voice_cv(io.inputs[2], io.out, i);
+        let cutoff_hz = control_at(cutoffs, i, prepared.settings().cutoff.as_f32());
+        let resonance = control_at(resonances, i, prepared.settings().resonance.as_f32());
+        io.out[i] = s.frame(
+            prepared,
+            crate::voice::filter::MultimodeFilterFrameInputs {
+                input,
+                cutoff_hz,
+                resonance,
+                cutoff_cv,
+                res_cv,
+            },
+        );
+    }
+    s.flush_subnormals();
 }
 
 fn clear_voice_outputs(io: &mut NodeIo<'_>) {

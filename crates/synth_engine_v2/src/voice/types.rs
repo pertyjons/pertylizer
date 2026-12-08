@@ -867,3 +867,64 @@ impl OscillatorAntiAlias {
     /// All supported anti-aliasing modes.
     pub const ALL: [Self; 3] = [Self::PolyBlep, Self::MinBlep, Self::Raw];
 }
+
+/// Native `MultimodeFilter` response mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum FilterMode {
+    /// Passes frequencies below cutoff.
+    #[default]
+    Lowpass,
+    /// Passes frequencies above cutoff.
+    Highpass,
+    /// Passes frequencies around cutoff.
+    Bandpass,
+    /// Attenuates frequencies around cutoff.
+    Notch,
+    /// Resonant all-pass/peak response (`LP - HP`).
+    Peak,
+    /// Low-frequency shelf (`0.5 * input + 0.5 * LP`).
+    LowShelf,
+    /// High-frequency shelf (`0.5 * input + 0.5 * HP`).
+    HighShelf,
+}
+
+impl FilterMode {
+    /// All supported filter response modes.
+    pub const ALL: [Self; 7] = [
+        Self::Lowpass,
+        Self::Highpass,
+        Self::Bandpass,
+        Self::Notch,
+        Self::Peak,
+        Self::LowShelf,
+        Self::HighShelf,
+    ];
+}
+
+/// Native `MultimodeFilter` character topology.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum FilterModel {
+    /// Clean 2-pole ZDF TPT state-variable filter with optional pre-drive saturation.
+    #[default]
+    Standard,
+    /// Morphing ZDF TPT SVF with normalized `tanh` pre-saturation and constant-power
+    /// `LP -> BP -> HP -> Notch` crossfade driven by `morph`.
+    Fluid,
+    /// Aggressive 4-pole TPT cascade with asymmetric diode-clipped feedback.
+    Screamer,
+    /// 2-pole ZDF resonant filter with resonance-dependent `tanh`-to-sine-fold feedback.
+    Acid,
+    /// 4-pole constant-Q fast ladder with smooth pre-drive and bounded feedback.
+    Karlsen,
+}
+
+impl FilterModel {
+    /// All supported filter character models.
+    pub const ALL: [Self; 5] = [
+        Self::Standard,
+        Self::Fluid,
+        Self::Screamer,
+        Self::Acid,
+        Self::Karlsen,
+    ];
+}

@@ -366,6 +366,7 @@ struct VariantFixtures {
     mechanical_noise_vel: Option<ProjectSnapshot>,
     osc_fm: Option<ProjectSnapshot>,
     osc_cross_mod: Option<ProjectSnapshot>,
+    filter_cutoff_cv: Option<ProjectSnapshot>,
 }
 
 impl VariantFixtures {
@@ -524,6 +525,17 @@ impl VariantFixtures {
                 .push(json!({"from":["osc-2","out"],"to":["osc-1","cross_mod"]}));
             captured_dsp_source(&source)
         });
+        let filter_cutoff_cv = (variant == "filter").then(|| {
+            let mut source = native_dsp::source();
+            source.modules[0]["parameters"]["waveform"] = json!("sawtooth");
+            source.modules[3]["parameters"]["cutoff"] = json!(800.0);
+            source
+                .connections
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"from":["env-1","out"],"to":["flt-1","cutoff_cv"]}));
+            captured_dsp_source(&source)
+        });
         Self {
             base,
             node_id,
@@ -539,6 +551,7 @@ impl VariantFixtures {
             mechanical_noise_vel,
             osc_fm,
             osc_cross_mod,
+            filter_cutoff_cv,
         }
     }
 
@@ -739,6 +752,34 @@ impl VariantFixtures {
             },
             ("mid_side", "/mix") => CounterfactualCase {
                 snapshot: apply_field(base, node_id, "/width", "0.0"),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("filter", "/morph") => CounterfactualCase {
+                snapshot: apply_field(base, node_id, "/model", "\"Fluid\""),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("filter", "/cutoff_mod") => CounterfactualCase {
+                snapshot: apply_field(
+                    self.filter_cutoff_cv.as_ref().unwrap(),
+                    node_id,
+                    "/envelope_amount",
+                    "0.5",
+                ),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("filter", "/envelope_amount") => CounterfactualCase {
+                snapshot: apply_field(
+                    self.filter_cutoff_cv.as_ref().unwrap(),
+                    node_id,
+                    "/cutoff_mod",
+                    "1.0",
+                ),
                 frames: 2048,
                 referents: None,
                 extra_tokens: Vec::new(),
@@ -1008,7 +1049,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        29
+        22
     );
 
     let mut played_count = 0_usize;
@@ -1513,7 +1554,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (383, 33, 122, 9, 1, 10)
+        (390, 33, 117, 7, 1, 10)
     );
     assert_eq!(
         played_count
@@ -1530,14 +1571,13 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .filter(|d| matches!(
                 d.playback_class,
                 PlaybackClass::DeclaredInert {
-                    stage: CatalogueStage::Stage3
-                        | CatalogueStage::Stage9
+                    stage: CatalogueStage::Stage9
                         | CatalogueStage::Stage10
                         | CatalogueStage::Stage11
                 }
             ))
             .count(),
-        9
+        7
     );
 }
 

@@ -557,24 +557,20 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 383);
+    assert_eq!(counts["played"], 390);
     assert_eq!(counts["reference"], 33);
-    assert_eq!(counts["refused"], 122);
-    assert_eq!(counts["declared_inert"], 9);
+    assert_eq!(counts["refused"], 117);
+    assert_eq!(counts["declared_inert"], 7);
     assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);
 
     assert_eq!(
         field("filter", "/envelope_amount").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage3
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("filter", "/cutoff_mod").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage3
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("shimmer_reverb", "/decay").unwrap().playback_class,
@@ -646,9 +642,9 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         ("sampler", "/map", json!({"kind": "reference"})),
         ("oscillator", "/glide_time", json!({"kind": "refused"})),
         (
-            "filter",
-            "/envelope_amount",
-            json!({"kind": "declared_inert", "stage": "Stage 3"}),
+            "granular_osc",
+            "/freeze",
+            json!({"kind": "declared_inert", "stage": "Stage 9"}),
         ),
         ("mod_matrix", "/grid_size", json!({"kind": "presentation"})),
         ("oscilloscope", "/gain", json!({"kind": "observation"})),
