@@ -544,7 +544,7 @@ fn live_ranges(
         let (reads, writes) = accesses(op);
         let auxiliary = match op {
             PlanOp::Node(step) => step.auxiliary(),
-            _ => [None; 2],
+            _ => [None; crate::node::kernels::MAX_AUXILIARY_OUTPUTS],
         };
         for out in writes
             .into_iter()

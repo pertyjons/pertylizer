@@ -364,6 +364,8 @@ struct VariantFixtures {
     random_gates_gate: Option<ProjectSnapshot>,
     turing_clocked: Option<ProjectSnapshot>,
     mechanical_noise_vel: Option<ProjectSnapshot>,
+    osc_fm: Option<ProjectSnapshot>,
+    osc_cross_mod: Option<ProjectSnapshot>,
 }
 
 impl VariantFixtures {
@@ -498,6 +500,30 @@ impl VariantFixtures {
             source.connections[0]["from"] = json!([id, "out"]);
             with_note_shape(&captured_dsp_source(&source), None, Some(960), Some(0.5))
         });
+        let osc_fm = (variant == "oscillator").then(|| {
+            let mut source = native_dsp::source();
+            source
+                .connections
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"from":["env-1","out"],"to":["osc-1","fm"]}));
+            captured_dsp_source(&source)
+        });
+        let osc_cross_mod = (variant == "oscillator").then(|| {
+            let mut source = native_dsp::source();
+            source.modules.as_array_mut().unwrap().push(json!({
+                "id": "osc-2",
+                "type": "oscillator",
+                "position": {"x": 0.0, "y": 0.0},
+                "parameters": {"waveform": "sawtooth", "frequency": 220.0, "level": 1.0, "uni_phase": 0.0}
+            }));
+            source
+                .connections
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"from":["osc-2","out"],"to":["osc-1","cross_mod"]}));
+            captured_dsp_source(&source)
+        });
         Self {
             base,
             node_id,
@@ -511,6 +537,8 @@ impl VariantFixtures {
             random_gates_gate,
             turing_clocked,
             mechanical_noise_vel,
+            osc_fm,
+            osc_cross_mod,
         }
     }
 
@@ -711,6 +739,42 @@ impl VariantFixtures {
             },
             ("mid_side", "/mix") => CounterfactualCase {
                 snapshot: apply_field(base, node_id, "/width", "0.0"),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("oscillator", "/anti_alias") => CounterfactualCase {
+                snapshot: apply_field(base, node_id, "/waveform", "\"Sawtooth\""),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("oscillator", "/cross_mod_amount") => CounterfactualCase {
+                snapshot: self.osc_cross_mod.clone().unwrap(),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("oscillator", "/fm_amount" | "/fm_mode") => CounterfactualCase {
+                snapshot: self.osc_fm.clone().unwrap(),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("oscillator", "/phase") => CounterfactualCase {
+                snapshot: base.clone(),
+                frames: 2048,
+                referents: None,
+                extra_tokens: vec!["0.25".to_owned()],
+            },
+            ("oscillator", "/pulse_width") => CounterfactualCase {
+                snapshot: apply_field(base, node_id, "/waveform", "\"Pulse\""),
+                frames: 2048,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("oscillator", "/unison_detune" | "/unison_spread") => CounterfactualCase {
+                snapshot: apply_field(base, node_id, "/unison_voices", "3"),
                 frames: 2048,
                 referents: None,
                 extra_tokens: Vec::new(),
@@ -944,7 +1008,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        43
+        29
     );
 
     let mut played_count = 0_usize;
@@ -1449,7 +1513,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (370, 33, 135, 9, 1, 10)
+        (383, 33, 122, 9, 1, 10)
     );
     assert_eq!(
         played_count

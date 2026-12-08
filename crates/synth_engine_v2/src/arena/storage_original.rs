@@ -364,7 +364,7 @@ fn live_ranges(ops: &[PlanOp], virtual_count: usize) -> Vec<(usize, usize)> {
         let (reads, writes) = accesses(op);
         let auxiliary = match op {
             PlanOp::Node(step) => step.auxiliary(),
-            _ => [None; 2],
+            _ => [None; crate::node::kernels::MAX_AUXILIARY_OUTPUTS],
         };
         for out in writes
             .into_iter()

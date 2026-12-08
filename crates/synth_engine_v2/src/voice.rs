@@ -1,10 +1,11 @@
 //! Authored controls and fixed-size DSP for native voice nodes.
 
 mod types;
-pub use crate::diagnostics::SidRegisterRange;
+pub use crate::diagnostics::{OscillatorUnisonError, SidRegisterRange};
 pub use types::{
-    ChaoticSystem, EasingCurve, GrainSource, GrainWindow, KineticLoopMode, MathAlgo,
-    MechanicalNoiseType, Polarity, SID_FREQ_REG_MAX, SID_PW_REG_MAX, SID_SEQ_STEPS, SidClock,
+    ChaoticSystem, EasingCurve, GrainSource, GrainWindow, KineticLoopMode, MAX_OSCILLATOR_UNISON,
+    MathAlgo, MechanicalNoiseType, OscillatorAntiAlias, OscillatorFmMode, OscillatorUnisonCount,
+    OscillatorWaveform, Polarity, SID_FREQ_REG_MAX, SID_PW_REG_MAX, SID_SEQ_STEPS, SidClock,
     SidFrequencyMask, SidFrequencyRegister, SidModel, SidNoiseSeed, SidPulseWidthRegister,
     SidQuality, SidSequenceLength, SidSequenceRate, SidWaveformMask, StepCount, SubOscOctave,
     SubOscWaveform, TuringScale, Waveform,
@@ -1086,6 +1087,53 @@ pub struct SidOscillatorSettings {
 
 pub(crate) mod sid;
 pub use sid::SidOscillatorState;
+
+/// Authored native Oscillator controls.
+///
+/// Audio-thread pitch and phase bounds: derived instantaneous base frequency is
+/// clamped to `[0.01, 100_000]` Hz (`[1.0, 100_000]` Hz in linear FM mode), and
+/// per-sample phase increment `dt` is clamped to `[0.0, 0.499]` turns per sample.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OscillatorSettings {
+    /// Oscillator waveform shape.
+    pub waveform: OscillatorWaveform,
+    /// Authored frequency at the reference note (A4 = 440 Hz).
+    pub frequency: crate::quantities::Hertz,
+    /// Fine tuning detune in cents.
+    pub detune: crate::quantities::PitchCents,
+    /// Coarse transpose in semitones.
+    pub octave: crate::quantities::Semitones,
+    /// Pulse duty cycle in `[0, 1]` (modulated with depth `0.49` when PWM is patched,
+    /// and clamped to `[0.01, 0.99]` in Pulse mode).
+    pub pulse_width: crate::quantities::NormalizedValue,
+    /// Output linear gain.
+    pub level: crate::quantities::Gain,
+    /// Starting phase offset in turns `[0, 1]`.
+    pub phase: crate::quantities::NormalizedValue,
+    /// Frequency modulation law.
+    pub fm_mode: OscillatorFmMode,
+    /// FM input attenuverter in `[-1, 1]`.
+    pub fm_amount: crate::controller::BipolarValue,
+    /// Intra-voice unison count (`1..=7`).
+    pub unison_voices: OscillatorUnisonCount,
+    /// Unison detune spread in cents.
+    pub unison_detune: crate::quantities::PitchCents,
+    /// Unison stereo pan spread in `[0, 1]`.
+    pub unison_spread: crate::quantities::NormalizedValue,
+    /// Deterministic phase randomization depth on note trigger in `[0, 1]`.
+    pub unison_phase_random: crate::quantities::NormalizedValue,
+    /// Cross-modulation input depth in `[0, 1]`.
+    pub cross_mod_amount: crate::quantities::NormalizedValue,
+    /// Anti-aliasing algorithm.
+    pub anti_alias: OscillatorAntiAlias,
+    /// Per-oscillator portamento time (refused when nonzero until Stage 7).
+    pub glide_time: crate::quantities::Seconds,
+    /// Deterministic seed derived from authored node identity.
+    pub seed: VoiceNoiseSeed,
+}
+
+pub(crate) mod oscillator;
+pub use oscillator::{OscillatorState, PreparedOscillator};
 
 pub(crate) fn keyboard_position(position: f32, curve: crate::controller::BipolarValue) -> f32 {
     let curve = curve.as_f32().clamp(-0.99, 0.99);

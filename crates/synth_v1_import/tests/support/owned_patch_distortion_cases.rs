@@ -231,7 +231,7 @@ fn direct_prepared(
     };
     let mut io = NodeIo {
         assignments: Default::default(),
-        auxiliary: [None, None],
+        auxiliary: [None, None, None],
         out: &mut output,
         channels: ChannelLayout::Stereo,
         inputs,

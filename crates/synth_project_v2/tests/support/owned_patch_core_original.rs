@@ -271,8 +271,16 @@ pub(super) fn lower_graph_original(
             (NodeDefinition::SidOscillator(_), "sync", SignalDomain::Audio) => PortId::new(2),
             (NodeDefinition::SidOscillator(_), "ring", SignalDomain::Audio) => PortId::new(3),
             (NodeDefinition::SidOscillator(_), "test", SignalDomain::Control) => PortId::new(4),
+            (NodeDefinition::Oscillator(_), "fm", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::Oscillator(_), "pm", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::Oscillator(_), "pwm", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::Oscillator(_), "cross_mod", SignalDomain::Control) => PortId::new(3),
+            (NodeDefinition::Oscillator(_), "sync", SignalDomain::Audio) => PortId::new(4),
             (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
-            _ => return Err(unsupported(edge.id, "target port/domain")),
+            _ => {
+                oscillator_audio_modulation_port(&target.definition, edge.to.port.as_str(), domain)
+                    .ok_or_else(|| unsupported(edge.id, "target port/domain"))?
+            }
         };
         builder = builder.connect(
             (core(edge.from.node)?, outlet),

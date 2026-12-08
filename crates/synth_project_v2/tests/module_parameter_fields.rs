@@ -557,9 +557,9 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 370);
+    assert_eq!(counts["played"], 383);
     assert_eq!(counts["reference"], 33);
-    assert_eq!(counts["refused"], 135);
+    assert_eq!(counts["refused"], 122);
     assert_eq!(counts["declared_inert"], 9);
     assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);
@@ -644,7 +644,7 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
     for (variant, path, expected_json) in [
         ("oscillator", "/level", json!({"kind": "played"})),
         ("sampler", "/map", json!({"kind": "reference"})),
-        ("oscillator", "/frequency", json!({"kind": "refused"})),
+        ("oscillator", "/glide_time", json!({"kind": "refused"})),
         (
             "filter",
             "/envelope_amount",

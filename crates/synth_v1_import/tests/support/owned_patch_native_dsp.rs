@@ -60,9 +60,13 @@ fn saved_native_oscillator_filter_output_keep_actual_parameters_identity_and_aud
             )
         );
         match &node.definition {
-            synth_project_v2::graph::NodeDefinition::Oscillator(_) => assert!(
-                matches!(lowered.kind(), IrNodeKind::Sine{frequency,amplitude} if frequency.as_f32()==440.0 && amplitude.as_f32()==0.5)
-            ),
+            synth_project_v2::graph::NodeDefinition::Oscillator(_) => assert!(matches!(
+                lowered.kind(),
+                IrNodeKind::Oscillator { settings }
+                    if settings.waveform == synth_engine_v2::voice::OscillatorWaveform::Sine
+                        && settings.frequency.as_f32() == 440.0
+                        && settings.level.as_f32() == 0.5
+            )),
             synth_project_v2::graph::NodeDefinition::Filter(_) => assert!(
                 matches!(lowered.kind(), IrNodeKind::Filter{cutoff,resonance} if cutoff.as_f32()==1200.0 && resonance.as_f32()==1.0)
             ),
@@ -155,21 +159,7 @@ fn saved_native_source_order_pitch_and_limiting_are_audible_or_invariant_as_decl
 #[test]
 fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication() {
     for (index, key, value, field) in [
-        (0, "frequency", json!(880.0), "frequency"),
-        (0, "detune", json!(7.0), "detune"),
-        (0, "octave", json!(12.0), "octave"),
-        (0, "phase", json!(0.2), "phase"),
-        (0, "pulse_width", json!(0.3), "pulse_width"),
-        (0, "fm_mode", json!("linear"), "fm_mode"),
-        (0, "fm_amt", json!(0.5), "fm_amount"),
-        (0, "unison", json!(2), "unison_voices"),
-        (0, "uni_detune", json!(12.0), "unison_detune"),
-        (0, "uni_spread", json!(0.2), "unison_spread"),
-        (0, "uni_phase", json!(0.1), "unison_phase_random"),
-        (0, "x_mod", json!(0.5), "cross_mod_amount"),
-        (0, "anti_alias", json!("raw"), "anti_alias"),
         (0, "glide_time", json!(0.1), "glide_time"),
-        (0, "waveform", json!("square"), "waveform"),
         (3, "type", json!("highpass"), "mode"),
         (3, "key_track", json!(0.5), "key_tracking"),
         (3, "drive", json!(2.0), "drive"),
@@ -228,11 +218,50 @@ fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publica
             before
         );
     }
+
+    // Native V2 accepts unison_voices >= 8 in the document schema, while the owned-patch
+    // compiler refuses counts above 7 by owner and field name ("unison_voices").
+    let base = captured_dsp_source(&source());
+    let mut candidate = base.document().candidate();
+    let osc_node = candidate.instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter_mut()
+        .find(|n| {
+            matches!(
+                n.definition,
+                synth_project_v2::graph::NodeDefinition::Oscillator(_)
+            )
+        })
+        .unwrap();
+    let osc_id = osc_node.id;
+    synth_project_v2::authoring::parameter_fields::FieldChange::new("/unison_voices", "8")
+        .unwrap()
+        .apply(&mut osc_node.definition)
+        .unwrap();
+    let snapshot = capture(candidate, base.assets().clone());
+    assert!(
+        matches!(
+            owned_patch::compile(
+                &snapshot,
+                &requests(&snapshot),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(owned_patch::Fault::Unsupported {
+                owner,
+                field: "unison_voices"
+            }) if owner == synth_project_v2::identity_table::EntityIdentity::of(osc_id)
+        ),
+        "native oscillator unison_voices = 8 must refuse by owner and field name"
+    );
 }
 #[test]
-fn unsupported_phase_outlet_and_filter_control_inlet_are_refused() {
+fn unsupported_amplifier_stereo_outlet_and_filter_control_inlet_are_refused() {
     for (index, side, port, field) in [
-        (0, "from", "phase", "source port"),
+        (3, "from", "out_l", "source port"),
         (0, "to", "cutoff_cv", "target port/domain"),
     ] {
         let mut source = source();
@@ -242,6 +271,91 @@ fn unsupported_phase_outlet_and_filter_control_inlet_are_refused() {
             matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field:actual,..}) if actual==field)
         );
     }
+}
+
+#[test]
+fn native_oscillator_phase_sync_audio_fm_and_stereo_unison_render_distinctly() {
+    // Hard sync via phase outlet: master osc-2.phase -> slave osc-1.sync.
+    let mut sync_source = source();
+    sync_source.modules[0]["parameters"]["waveform"] = json!("sawtooth");
+    sync_source.modules[0]["parameters"]["frequency"] = json!(660.0);
+    sync_source.modules.as_array_mut().unwrap().push(json!({
+        "id": "osc-2",
+        "type": "oscillator",
+        "position": {"x": 0.0, "y": 0.0},
+        "parameters": {"waveform": "sawtooth", "frequency": 220.0, "level": 1.0, "uni_phase": 0.0}
+    }));
+    let free = audio(&sync_source);
+    sync_source
+        .connections
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"from": ["osc-2", "phase"], "to": ["osc-1", "sync"]}));
+    let synced = audio(&sync_source);
+    assert!(synced.iter().all(|s| s.is_finite()));
+    assert_ne!(free, synced, "hard sync from osc-2.phase must alter audio");
+
+    // Audio-rate FM, PM, PWM, and cross-mod: osc-2.out -> osc-1.{fm, pm, pwm, cross_mod}.
+    for (port, extra_param) in [
+        ("fm", None),
+        ("pm", None),
+        ("pwm", Some(("waveform", json!("pulse")))),
+        ("cross_mod", Some(("x_mod", json!(0.8)))),
+    ] {
+        let mut mod_source = source();
+        if let Some((key, val)) = extra_param {
+            mod_source.modules[0]["parameters"][key] = val;
+        }
+        mod_source.modules.as_array_mut().unwrap().push(json!({
+            "id": "osc-2",
+            "type": "oscillator",
+            "position": {"x": 0.0, "y": 0.0},
+            "parameters": {"waveform": "sine", "frequency": 110.0, "level": 1.0, "uni_phase": 0.0}
+        }));
+        let dry = audio(&mod_source);
+        mod_source
+            .connections
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"from": ["osc-2", "out"], "to": ["osc-1", port]}));
+        let wet = audio(&mod_source);
+        assert!(wet.iter().all(|s| s.is_finite()), "{port}");
+        assert_ne!(
+            dry, wet,
+            "audio-rate {port} from osc-2.out must alter audio"
+        );
+    }
+
+    // Stereo unison outputs out_l and out_r carry distinct left/right channels.
+    let mut stereo_source = source();
+    stereo_source.modules[0]["parameters"]["waveform"] = json!("sawtooth");
+    stereo_source.modules[0]["parameters"]["unison"] = json!(5);
+    stereo_source.modules[0]["parameters"]["uni_detune"] = json!(30.0);
+    stereo_source.modules[0]["parameters"]["uni_spread"] = json!(1.0);
+    stereo_source.modules.as_array_mut().unwrap().push(json!({
+        "id": "amp-2",
+        "type": "amplifier",
+        "position": {"x": 0.0, "y": 0.0},
+        "parameters": {}
+    }));
+    stereo_source.connections = json!([
+        {"from": ["osc-1", "out_l"], "to": ["amp-1", "in"]},
+        {"from": ["env-1", "out"], "to": ["amp-1", "cv"]},
+        {"from": ["amp-1", "out"], "to": ["out-1", "in_l"]},
+        {"from": ["osc-1", "out_r"], "to": ["amp-2", "in"]},
+        {"from": ["env-1", "out"], "to": ["amp-2", "cv"]},
+        {"from": ["amp-2", "out"], "to": ["out-1", "in_r"]}
+    ]);
+    let stereo = audio(&stereo_source);
+    assert!(stereo.iter().all(|s| s.is_finite()));
+    assert!(
+        stereo
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|frame| (frame[0] - frame[1]).abs() > 1e-4),
+        "stereo unison out_l/out_r must diverge when spread = 1.0"
+    );
 }
 
 #[test]

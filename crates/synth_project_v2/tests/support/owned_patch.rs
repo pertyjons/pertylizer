@@ -1234,6 +1234,9 @@ fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
         (NodeDefinition::Fof(_), "out_r") => Some(PortId::new(2)),
         (NodeDefinition::VoiceSynth(_), "out_l") => Some(PortId::new(1)),
         (NodeDefinition::VoiceSynth(_), "out_r") => Some(PortId::new(2)),
+        (NodeDefinition::Oscillator(_), "out_l") => Some(PortId::new(1)),
+        (NodeDefinition::Oscillator(_), "out_r") => Some(PortId::new(2)),
+        (NodeDefinition::Oscillator(_), "phase") => Some(PortId::new(3)),
         (NodeDefinition::SidOscillator(_), "msb") => Some(PortId::new(1)),
         (
             NodeDefinition::Euclidean(_)
@@ -1243,6 +1246,22 @@ fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
             _,
         ) => None,
         (_, "out") => Some(PortId::FIRST),
+        _ => None,
+    }
+}
+fn oscillator_audio_modulation_port(
+    target: &NodeDefinition,
+    port: &str,
+    domain: SignalDomain,
+) -> Option<PortId> {
+    if !matches!(target, NodeDefinition::Oscillator(_)) || domain != SignalDomain::Audio {
+        return None;
+    }
+    match port {
+        "fm" => Some(PortId::new(5)),
+        "pm" => Some(PortId::new(6)),
+        "pwm" => Some(PortId::new(7)),
+        "cross_mod" => Some(PortId::new(8)),
         _ => None,
     }
 }
@@ -1809,8 +1828,16 @@ fn lower_graph_ir(
             (NodeDefinition::SidOscillator(_), "sync", SignalDomain::Audio) => PortId::new(2),
             (NodeDefinition::SidOscillator(_), "ring", SignalDomain::Audio) => PortId::new(3),
             (NodeDefinition::SidOscillator(_), "test", SignalDomain::Control) => PortId::new(4),
+            (NodeDefinition::Oscillator(_), "fm", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::Oscillator(_), "pm", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::Oscillator(_), "pwm", SignalDomain::Control) => PortId::new(2),
+            (NodeDefinition::Oscillator(_), "cross_mod", SignalDomain::Control) => PortId::new(3),
+            (NodeDefinition::Oscillator(_), "sync", SignalDomain::Audio) => PortId::new(4),
             (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
-            _ => return Err(unsupported(edge.id, "target port/domain")),
+            _ => {
+                oscillator_audio_modulation_port(&target.definition, edge.to.port.as_str(), domain)
+                    .ok_or_else(|| unsupported(edge.id, "target port/domain"))?
+            }
         };
         builder = builder.connect(
             (core(edge.from.node)?, outlet),

@@ -137,26 +137,10 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
         NodeDefinition::BodyResonance(_) => false,
         NodeDefinition::EnvelopeFollower(_) => false,
         NodeDefinition::DriftGenerator(_) => false,
-        NodeDefinition::Oscillator(_) => matches!(
-            field,
-            "frequency"
-                | "detune"
-                | "octave"
-                | "pulse_width"
-                | "phase"
-                | "fm_amount"
-                | "hard_sync"
-                | "phase_random"
-                | "unison_detune"
-                | "unison_spread"
-                | "unison_phase_random"
-                | "cross_mod_amount"
-                | "glide_time"
-                | "unison_voices"
-                | "fm_mode"
-                | "anti_alias"
-                | "waveform"
-        ),
+        NodeDefinition::Oscillator(v) => {
+            (field == "glide_time" && v.glide_time.as_seconds().as_f32() != 0.0)
+                || (field == "unison_voices" && v.unison_voices.as_u32() > 7)
+        }
         NodeDefinition::Filter(_) => matches!(
             field,
             "mode" | "model" | "key_tracking" | "drive" | "cutoff_mod" | "morph" | "resonance"

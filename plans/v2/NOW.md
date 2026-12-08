@@ -34,11 +34,17 @@ extraction and `ProjectFileRoot` decoupling, Slice 0.4 `synth_script_v2`
 extraction and `synth_engine_v2` V1 removal, and Slice 0.5 final normal/build
 V1 dependency removal and `crate_boundary` closure across all four V2 crates,
 both standalone probes, and Studio; `synth_project_v2` retains only its two
-pinned dev-only comparison oracles `synth_core` and `synth_sequencer`) and
+pinned dev-only comparison oracles `synth_core` and `synth_sequencer`),
 Stage 1 (register honesty: typed `PlaybackClass` and `CatalogueStage` across all
 558 fields / 73 node variants, bit-for-bit audio counterfactual probes, and
-confirmed `PitchTracker` confidence normalization). Next actions: Stage 2 onward
-in [native-catalogue-completion.md](native-catalogue-completion.md).
+confirmed `PitchTracker` confidence normalization), and Stage 2 (native V2
+`Oscillator`: all 6 waveforms, frequency/detune/octave/phase, exponential and
+linear FM, cross-modulation, PolyBLEP/MinBLEP/Raw anti-aliasing, stereo unison
+1–7 with detune/spread/seeded random phase, and `out`/`out_l`/`out_r`/`phase`
+outputs; `glide_time` stays refused until Stage 7; register totals now 383
+Played, 33 Reference, 122 Refused, 9 DeclaredInert, 1 Presentation, 10
+Observation). Next actions: Stage 3 (Filter) onward in
+[native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
 

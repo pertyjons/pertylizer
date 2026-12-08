@@ -329,7 +329,7 @@ impl Lowering {
         role: NodeRole,
     ) -> Result<(NodeSlot, BufferSlot), PreparationStorageError> {
         let out = self.reserve_output(layout)?;
-        let mut auxiliary = [None; 2];
+        let mut auxiliary = [None; crate::node::kernels::MAX_AUXILIARY_OUTPUTS];
         for (ordinal, port) in descriptor
             .ports
             .iter()

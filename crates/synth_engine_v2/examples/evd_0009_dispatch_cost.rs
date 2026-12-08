@@ -282,7 +282,7 @@ impl Hand {
             &mut self.envelope_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.control,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -311,7 +311,7 @@ impl Hand {
             &mut self.oscillator_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -329,7 +329,7 @@ impl Hand {
             &mut self.filter_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -347,7 +347,7 @@ impl Hand {
             &mut self.envelope_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.control,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -365,7 +365,7 @@ impl Hand {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut self.audio,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -486,7 +486,7 @@ impl Table {
                     state,
                     &mut NodeIo {
                         assignments: Default::default(),
-                        auxiliary: [None, None],
+                        auxiliary: [None, None, None],
                         sampler_maps: Default::default(),
                         out: &mut scratch,
                         channels: synth_engine_v2::quantities::ChannelLayout::Mono,

@@ -141,6 +141,29 @@ fn map_sid_quality(v: synth_project_v2::choices::SidQuality) -> ev::SidQuality {
         synth_project_v2::choices::SidQuality::High => ev::SidQuality::High,
     }
 }
+fn map_oscillator_waveform(v: Waveform) -> ev::OscillatorWaveform {
+    match v {
+        Waveform::Sine => ev::OscillatorWaveform::Sine,
+        Waveform::Triangle => ev::OscillatorWaveform::Triangle,
+        Waveform::Sawtooth => ev::OscillatorWaveform::Sawtooth,
+        Waveform::Square => ev::OscillatorWaveform::Square,
+        Waveform::Pulse => ev::OscillatorWaveform::Pulse,
+        Waveform::DsfSaw => ev::OscillatorWaveform::DsfSaw,
+    }
+}
+fn map_oscillator_fm_mode(v: FmMode) -> ev::OscillatorFmMode {
+    match v {
+        FmMode::Exponential => ev::OscillatorFmMode::Exponential,
+        FmMode::Linear => ev::OscillatorFmMode::Linear,
+    }
+}
+fn map_oscillator_anti_alias(v: AntiAliasMode) -> ev::OscillatorAntiAlias {
+    match v {
+        AntiAliasMode::PolyBlep => ev::OscillatorAntiAlias::PolyBlep,
+        AntiAliasMode::MinBlep => ev::OscillatorAntiAlias::MinBlep,
+        AntiAliasMode::Raw => ev::OscillatorAntiAlias::Raw,
+    }
+}
 
 pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
     Ok(Some(match &node.definition {
@@ -476,56 +499,33 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             },
         },
         NodeDefinition::Oscillator(osc) => {
-            for (field, actual, expected) in [
-                ("frequency", osc.frequency.as_hertz().as_f32(), 440.0),
-                ("detune", osc.detune.as_cents().as_f32(), 0.0),
-                ("octave", osc.octave.as_semitones().as_f32(), 0.0),
-                ("pulse_width", osc.pulse_width.as_normalized().as_f32(), 0.5),
-                ("phase", osc.phase.as_normalized().as_f32(), 0.0),
-                ("fm_amount", osc.fm_amount.as_bipolar().as_f32(), 1.0),
-                ("unison_detune", osc.unison_detune.as_cents().as_f32(), 10.0),
-                (
-                    "unison_spread",
-                    osc.unison_spread.as_normalized().as_f32(),
-                    0.5,
-                ),
-                (
-                    "unison_phase_random",
-                    osc.unison_phase_random.as_normalized().as_f32(),
-                    0.0,
-                ),
-                (
-                    "cross_mod_amount",
-                    osc.cross_mod_amount.as_normalized().as_f32(),
-                    0.0,
-                ),
-                ("glide_time", osc.glide_time.as_seconds().as_f32(), 0.0),
-            ] {
-                if actual != expected {
-                    return Err(unsupported(node.id, field));
-                }
+            if osc.glide_time.as_seconds().as_f32() != 0.0 {
+                return Err(unsupported(node.id, "glide_time"));
             }
-            if osc.unison_voices.as_u32() != 1 {
-                return Err(unsupported(node.id, "unison_voices"));
-            }
-            if osc.fm_mode != FmMode::Exponential {
-                return Err(unsupported(node.id, "fm_mode"));
-            }
-            if osc.anti_alias != AntiAliasMode::PolyBlep {
-                return Err(unsupported(node.id, "anti_alias"));
-            }
-            let frequency = checked(Hertz::new(osc.frequency.as_hertz().as_f32()))?;
-            let amplitude = amplitude(osc.level.as_gain().as_f32())?;
-            match osc.waveform {
-                Waveform::Sine => IrNodeKind::Sine {
-                    frequency,
-                    amplitude,
+            let unison_voices = ev::OscillatorUnisonCount::try_from(osc.unison_voices.as_u32())
+                .map_err(|_| unsupported(node.id, "unison_voices"))?;
+            IrNodeKind::Oscillator {
+                settings: ev::OscillatorSettings {
+                    waveform: map_oscillator_waveform(osc.waveform),
+                    frequency: hz(osc.frequency.as_hertz())?,
+                    detune: cents(osc.detune.as_cents())?,
+                    octave: checked(synth_engine_v2::quantities::Semitones::new(
+                        osc.octave.as_semitones().as_f32(),
+                    ))?,
+                    pulse_width: norm(osc.pulse_width.as_normalized())?,
+                    level: gain(osc.level.as_gain())?,
+                    phase: norm(osc.phase.as_normalized())?,
+                    fm_mode: map_oscillator_fm_mode(osc.fm_mode),
+                    fm_amount: bipolar(osc.fm_amount.as_bipolar())?,
+                    unison_voices,
+                    unison_detune: cents(osc.unison_detune.as_cents())?,
+                    unison_spread: norm(osc.unison_spread.as_normalized())?,
+                    unison_phase_random: norm(osc.unison_phase_random.as_normalized())?,
+                    cross_mod_amount: norm(osc.cross_mod_amount.as_normalized())?,
+                    anti_alias: map_oscillator_anti_alias(osc.anti_alias),
+                    glide_time: sec(osc.glide_time.as_seconds())?,
+                    seed: ev::VoiceNoiseSeed::from_identity(node.id.as_u64()),
                 },
-                Waveform::Sawtooth => IrNodeKind::Saw {
-                    frequency,
-                    amplitude,
-                },
-                _ => return Err(unsupported(node.id, "waveform")),
             }
         }
         NodeDefinition::Filter(filter) => {

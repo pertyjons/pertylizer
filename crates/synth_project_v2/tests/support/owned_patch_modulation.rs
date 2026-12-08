@@ -128,13 +128,13 @@ pub(super) fn routes(
                     (parameters::FILTER_CUTOFF, CUTOFF_MOD_SEMITONES)
                 }
                 (NodeDefinition::Oscillator(_), "pitch") => {
-                    (parameters::SINE_FREQUENCY, PITCH_MOD_SEMITONES)
+                    (parameters::SAMPLER_PITCH, PITCH_MOD_SEMITONES)
                 }
                 (NodeDefinition::Oscillator(_), "detune") => {
-                    (parameters::SINE_FREQUENCY, DETUNE_MOD_SEMITONES)
+                    (parameters::SAMPLER_PITCH, DETUNE_MOD_SEMITONES)
                 }
                 (NodeDefinition::Oscillator(_), "frequency") => {
-                    (parameters::SINE_FREQUENCY, FREQUENCY_MOD_SEMITONES)
+                    (parameters::SAMPLER_PITCH, FREQUENCY_MOD_SEMITONES)
                 }
                 _ => return Err(unsupported(matrix.id, "modulation target law")),
             };

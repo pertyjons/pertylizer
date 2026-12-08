@@ -38,6 +38,9 @@ use crate::time::{PlanPosition, QuantumOffset};
 /// number of them. Raising it is a deliberate change to the kernel signature.
 pub const MAX_INPUTS: usize = synth_script_v2::MAX_SOURCES;
 
+/// Maximum number of secondary independently routed output buffers per node.
+pub const MAX_AUXILIARY_OUTPUTS: usize = 3;
+
 /// Fill the first two input bindings for native nodes.
 pub(crate) const fn pair_inputs(
     first: Option<crate::plan::BufferSlot>,
@@ -297,6 +300,8 @@ pub const FOF: Kernel = Kernel(fof);
 pub const VOICE_SYNTH: Kernel = Kernel(voice_synth);
 /// Native SidOscillator voice processing.
 pub const SID_OSCILLATOR: Kernel = Kernel(sid_oscillator);
+/// Native multi-waveform Oscillator voice processing.
+pub const OSCILLATOR: Kernel = Kernel(oscillator);
 /// Native EnvelopeFollower signal processor.
 pub const ENVELOPE_FOLLOWER: Kernel = Kernel(envelope_follower);
 /// Windowed spectral pitch transposition or held-spectrum playback.
@@ -983,6 +988,8 @@ pub enum PreparedNode {
         /// Stream sample rate.
         rate: SampleRate,
     },
+    /// Prepared multi-waveform Oscillator voice controls and unison tables.
+    Oscillator(crate::voice::PreparedOscillator),
     /// Prepared EnvelopeFollower controls and stream rate.
     EnvelopeFollower {
         /// Authored settings.
@@ -1367,6 +1374,8 @@ pub enum NodeState {
     VoiceSynth(crate::voice::VoiceSynthState),
     /// Per-voice SidOscillator history.
     SidOscillator(crate::voice::SidOscillatorState),
+    /// Per-voice native Oscillator state.
+    Oscillator(crate::voice::OscillatorState),
     /// EnvelopeFollower signal history.
     EnvelopeFollower(crate::voice::EnvelopeFollowerState),
     /// Convolution filter and partition cursors.
@@ -1718,6 +1727,9 @@ impl NodeState {
             PreparedNode::SidOscillator { settings, .. } => {
                 Self::SidOscillator(crate::voice::SidOscillatorState::initial(*settings))
             }
+            PreparedNode::Oscillator(prepared) => {
+                Self::Oscillator(crate::voice::OscillatorState::initial(prepared.settings))
+            }
             PreparedNode::BodyResonance { .. } => Self::BodyResonance(Default::default()),
             PreparedNode::LadderFilter { .. } => Self::LadderFilter(Default::default()),
             PreparedNode::FormantFilter { .. } => Self::FormantFilter(Default::default()),
@@ -1966,6 +1978,10 @@ impl NodeState {
                 }),
                 _ => None,
             },
+            Self::Oscillator(value) => match control {
+                SAMPLER_PITCH => ParameterValue::new(value.pitch.as_f32()).ok(),
+                _ => None,
+            },
             Self::Filter { .. }
             | Self::Sum { .. }
             | Self::Lfo { .. }
@@ -2210,6 +2226,7 @@ pub(crate) fn authored_value(
             _ => None,
         },
         PreparedNode::SidOscillator { .. }
+        | PreparedNode::Oscillator(_)
         | PreparedNode::VoiceSynth { .. }
         | PreparedNode::Fof { .. }
         | PreparedNode::VocalTract { .. }
@@ -2466,8 +2483,8 @@ pub enum InputBuffer<'a> {
 pub struct NodeIo<'a> {
     /// Voice assignment positions in this quantum. Empty for unvoiced nodes.
     pub assignments: crate::time::VoiceAssignments,
-    /// Optional signal buffers for the second and third named outputs.
-    pub auxiliary: [Option<&'a mut [f32]>; 2],
+    /// Optional signal buffers for additional independently routed outputs.
+    pub auxiliary: [Option<&'a mut [f32]>; MAX_AUXILIARY_OUTPUTS],
     /// The buffer this node writes: `Q` frames of [`Self::channels`], interleaved.
     pub out: &'a mut [f32],
     /// How many channels the output holds, frame-major.
@@ -2618,7 +2635,7 @@ pub fn bind<'a>(
     resources: NodeResources<'a>,
 ) -> Option<NodeIo<'a>> {
     let mut out: Option<&'a mut [f32]> = None;
-    let mut auxiliary = [None, None];
+    let mut auxiliary = [None, None, None];
     let mut inputs = [InputBuffer::Unpatched; MAX_INPUTS];
     let mut rest = buffers;
     let mut consumed = 0_usize;
@@ -8050,6 +8067,63 @@ pub fn fof(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
 /// Render the voice synth voice.
 pub fn voice_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     choir(prepared, state, io);
+}
+
+/// Render the native multi-waveform oscillator voice.
+pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::Oscillator(prepared), NodeState::Oscillator(s)) = (prepared, state) else {
+        return;
+    };
+    let pwm_connected = !matches!(io.inputs[2], InputBuffer::Unpatched)
+        || !matches!(io.inputs[7], InputBuffer::Unpatched);
+    let sync_connected = !matches!(io.inputs[4], InputBuffer::Unpatched);
+    let mut next = 0;
+    for i in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, i) {
+            if event.control == ControlIndex::RESET {
+                *s = crate::voice::OscillatorState::initial(prepared.settings);
+            }
+            if event.control == SAMPLER_PITCH {
+                s.pitch = event.value.into_frequency();
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                s.trigger(prepared.settings);
+            }
+        }
+        let fm = voice_cv(io.inputs[0], io.out, i) + voice_cv(io.inputs[5], io.out, i);
+        let pm = voice_cv(io.inputs[1], io.out, i) + voice_cv(io.inputs[6], io.out, i);
+        let pwm = voice_cv(io.inputs[2], io.out, i) + voice_cv(io.inputs[7], io.out, i);
+        let cross_mod = voice_cv(io.inputs[3], io.out, i) + voice_cv(io.inputs[8], io.out, i);
+        let sync = voice_cv(io.inputs[4], io.out, i);
+        let [mono, left, right, raw_phase] = s.frame(
+            prepared,
+            crate::voice::oscillator::OscillatorFrameInputs {
+                fm,
+                pm,
+                pwm,
+                pwm_connected,
+                cross_mod,
+                sync,
+                sync_connected,
+            },
+        );
+        io.out[i] = mono;
+        if let Some(aux) = &mut io.auxiliary[0]
+            && let Some(slot) = aux.get_mut(i)
+        {
+            *slot = left;
+        }
+        if let Some(aux) = &mut io.auxiliary[1]
+            && let Some(slot) = aux.get_mut(i)
+        {
+            *slot = right;
+        }
+        if let Some(aux) = &mut io.auxiliary[2]
+            && let Some(slot) = aux.get_mut(i)
+        {
+            *slot = raw_phase;
+        }
+    }
 }
 
 fn clear_voice_outputs(io: &mut NodeIo<'_>) {

@@ -325,7 +325,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 89] = [
+    const DECLARED: [(&str, &str); 90] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -385,6 +385,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Fof { .. }", "FOF"),
         ("VoiceSynth { .. }", "VOICE_SYNTH"),
         ("SidOscillator { .. }", "SID_OSCILLATOR"),
+        ("Oscillator { .. }", "OSCILLATOR"),
         ("EnvelopeFollower { .. }", "ENVELOPE_FOLLOWER"),
         ("MidSide { .. }", "MID_SIDE"),
         ("TiltEq { .. }", "TILT_EQ"),
@@ -1074,6 +1075,27 @@ fn discovery_and_validation_describe_the_same_ports() {
                     seq_loop: false,
                 },
             },
+            NodeKindId::Oscillator => IrNodeKind::Oscillator {
+                settings: synth_engine_v2::voice::OscillatorSettings {
+                    waveform: synth_engine_v2::voice::OscillatorWaveform::Sawtooth,
+                    frequency: synth_engine_v2::quantities::Hertz::A4,
+                    detune: synth_engine_v2::quantities::PitchCents::ZERO,
+                    octave: synth_engine_v2::quantities::Semitones::ZERO,
+                    pulse_width: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    level: synth_engine_v2::quantities::Gain::UNITY,
+                    phase: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    fm_mode: synth_engine_v2::voice::OscillatorFmMode::Exponential,
+                    fm_amount: synth_engine_v2::controller::BipolarValue::MAX,
+                    unison_voices: synth_engine_v2::voice::OscillatorUnisonCount::ONE,
+                    unison_detune: synth_engine_v2::quantities::PitchCents::new(10.0).unwrap(),
+                    unison_spread: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    unison_phase_random: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    cross_mod_amount: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    anti_alias: synth_engine_v2::voice::OscillatorAntiAlias::PolyBlep,
+                    glide_time: synth_engine_v2::quantities::Seconds::ZERO,
+                    seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
+                },
+            },
             NodeKindId::EnvelopeFollower => IrNodeKind::EnvelopeFollower {
                 settings: synth_engine_v2::voice::EnvelopeFollowerSettings {
                     attack: synth_engine_v2::quantities::Milliseconds::new(5.0).unwrap(),
@@ -1199,7 +1221,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        97,
+        98,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

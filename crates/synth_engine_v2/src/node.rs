@@ -1532,6 +1532,8 @@ pub enum NodeKindId {
     VoiceSynth,
     /// Native SidOscillator module.
     SidOscillator,
+    /// Native multi-waveform Oscillator module.
+    Oscillator,
     /// Native EnvelopeFollower module.
     EnvelopeFollower,
     /// Mid/side stereo field processor.
@@ -1813,6 +1815,42 @@ const THIRD_CV_IN: PortSpec = PortSpec::new(
 const THIRD_AUDIO_OUT: PortSpec = PortSpec::new(
     crate::ir::PortId::new(2),
     PortDirection::Output,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const FOURTH_AUDIO_OUT: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(3),
+    PortDirection::Output,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const OSC_SYNC_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(4),
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const OSC_FM_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(5),
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const OSC_PM_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(6),
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const OSC_PWM_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(7),
+    PortDirection::Input,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const OSC_CROSS_MOD_AUDIO_IN: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(8),
+    PortDirection::Input,
     SignalDomain::Audio,
     ChannelLayout::Mono,
 );
@@ -2581,7 +2619,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 97] = [
+static DECLARED: [&NodeDeclaration; 98] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2654,6 +2692,7 @@ static DECLARED: [&NodeDeclaration; 97] = [
     &FOF,
     &VOICE_SYNTH,
     &SID_OSCILLATOR,
+    &OSCILLATOR,
     &LA_SYNTH,
     &ENVELOPE_FOLLOWER,
     &MID_SIDE,
@@ -5500,6 +5539,77 @@ static SID_OSCILLATOR: NodeDeclaration = NodeDeclaration {
     prepared_bytes: size_of::<(crate::voice::SidOscillatorSettings, SampleRate)>() as u64,
     state_bytes: size_of::<crate::voice::SidOscillatorState>() as u64,
 };
+fn prepare_oscillator(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Oscillator { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
+        return Err(insert_range(node, "sample rate"));
+    }
+    if settings.glide_time.as_f32() != 0.0 {
+        return Err(insert_range(node, "per-oscillator glide_time"));
+    }
+    if !settings.frequency.as_f32().is_finite() || settings.frequency.as_f32() <= 0.0 {
+        return Err(insert_range(node, "frequency"));
+    }
+    if !settings.level.as_f32().is_finite() || settings.level.as_f32() < 0.0 {
+        return Err(insert_range(node, "level"));
+    }
+    check_voice_controls(
+        node,
+        [
+            ("pulse_width", settings.pulse_width.as_f32(), 0.0..=1.0),
+            ("phase", settings.phase.as_f32(), 0.0..=1.0),
+            ("fm_amount", settings.fm_amount.as_f32(), -1.0..=1.0),
+            ("unison_spread", settings.unison_spread.as_f32(), 0.0..=1.0),
+            (
+                "unison_phase_random",
+                settings.unison_phase_random.as_f32(),
+                0.0..=1.0,
+            ),
+            (
+                "cross_mod_amount",
+                settings.cross_mod_amount.as_f32(),
+                0.0..=1.0,
+            ),
+        ],
+    )?;
+    let prepared = crate::voice::PreparedOscillator::new(settings, ctx.rate)
+        .map_err(|field| insert_range(node, field))?;
+    Ok(PreparedNode::Oscillator(prepared))
+}
+static OSCILLATOR: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Oscillator,
+    name: "oscillator",
+    kernel: kernels::OSCILLATOR,
+    ports: &[
+        VOICE_CV_IN,
+        AMPLIFIER_CONTROL_IN,
+        THIRD_CV_IN,
+        FOURTH_CV_IN,
+        OSC_SYNC_IN,
+        OSC_FM_AUDIO_IN,
+        OSC_PM_AUDIO_IN,
+        OSC_PWM_AUDIO_IN,
+        OSC_CROSS_MOD_AUDIO_IN,
+        AUDIO_OUT,
+        SECOND_AUDIO_OUT,
+        THIRD_AUDIO_OUT,
+        FOURTH_AUDIO_OUT,
+    ],
+    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_oscillator,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<crate::voice::PreparedOscillator>() as u64,
+    state_bytes: size_of::<crate::voice::OscillatorState>() as u64,
+};
 fn prepare_envelopefollower(
     node: NodeId,
     kind: IrNodeKind,
@@ -6412,6 +6522,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::Fof { .. } => Some(&FOF),
         IrNodeKind::VoiceSynth { .. } => Some(&VOICE_SYNTH),
         IrNodeKind::SidOscillator { .. } => Some(&SID_OSCILLATOR),
+        IrNodeKind::Oscillator { .. } => Some(&OSCILLATOR),
         IrNodeKind::LaSynth { .. } => Some(&LA_SYNTH),
         IrNodeKind::EnvelopeFollower { .. } => Some(&ENVELOPE_FOLLOWER),
         IrNodeKind::MidSide { .. } => Some(&MID_SIDE),
@@ -6544,6 +6655,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Fof { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VoiceSynth { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::SidOscillator { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Oscillator { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::LaSynth { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::EnvelopeFollower { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MidSide { .. } => declared.map(NodeDeclaration::descriptor),
@@ -6868,6 +6980,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Fof { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::VoiceSynth { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::SidOscillator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Oscillator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::LaSynth { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::EnvelopeFollower { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -7029,6 +7142,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Fof { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::VoiceSynth { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::SidOscillator { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Oscillator { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::LaSynth { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::EnvelopeFollower { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MidSide { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -7449,6 +7563,7 @@ mod tests {
                 | IrNodeKind::Fof { .. }
                 | IrNodeKind::VoiceSynth { .. }
                 | IrNodeKind::SidOscillator { .. }
+                | IrNodeKind::Oscillator { .. }
                 | IrNodeKind::LaSynth { .. }
                 | IrNodeKind::EnvelopeFollower { .. }
                 | IrNodeKind::Phaser { .. }
@@ -8084,6 +8199,27 @@ mod tests {
                     seq_loop: false,
                 },
             },
+            IrNodeKind::Oscillator {
+                settings: crate::voice::OscillatorSettings {
+                    waveform: crate::voice::OscillatorWaveform::Sawtooth,
+                    frequency: crate::quantities::Hertz::A4,
+                    detune: crate::quantities::PitchCents::ZERO,
+                    octave: crate::quantities::Semitones::ZERO,
+                    pulse_width: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    level: crate::quantities::Gain::UNITY,
+                    phase: crate::quantities::NormalizedValue::ZERO,
+                    fm_mode: crate::voice::OscillatorFmMode::Exponential,
+                    fm_amount: crate::controller::BipolarValue::MAX,
+                    unison_voices: crate::voice::OscillatorUnisonCount::ONE,
+                    unison_detune: crate::quantities::PitchCents::new(10.0).unwrap(),
+                    unison_spread: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    unison_phase_random: crate::quantities::NormalizedValue::ZERO,
+                    cross_mod_amount: crate::quantities::NormalizedValue::ZERO,
+                    anti_alias: crate::voice::OscillatorAntiAlias::PolyBlep,
+                    glide_time: crate::quantities::Seconds::ZERO,
+                    seed: crate::voice::VoiceNoiseSeed::from_identity(1),
+                },
+            },
             IrNodeKind::EnvelopeFollower {
                 settings: crate::voice::EnvelopeFollowerSettings {
                     attack: crate::quantities::Milliseconds::new(5.0).unwrap(),
@@ -8392,7 +8528,7 @@ mod tests {
                     &mut state,
                     &mut NodeIo {
                         assignments: Default::default(),
-                        auxiliary: [None, None],
+                        auxiliary: [None, None, None],
                         out: &mut out,
                         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                         channels: crate::quantities::ChannelLayout::Mono,
@@ -8453,7 +8589,7 @@ mod tests {
                     state,
                     &mut NodeIo {
                         assignments: Default::default(),
-                        auxiliary: [None, None],
+                        auxiliary: [None, None, None],
                         out: &mut [0.0; 8],
                         inputs: [InputBuffer::Unpatched; MAX_INPUTS],
                         channels: crate::quantities::ChannelLayout::Mono,
@@ -9162,6 +9298,7 @@ mod tests {
                         IrNodeKind::SidOscillator { .. },
                         PreparedNode::SidOscillator { .. }
                     )
+                    | (IrNodeKind::Oscillator { .. }, PreparedNode::Oscillator(_))
                     | (
                         IrNodeKind::EnvelopeFollower { .. },
                         PreparedNode::EnvelopeFollower { .. }
@@ -9310,6 +9447,7 @@ mod tests {
                 | IrNodeKind::Fof { .. }
                 | IrNodeKind::VoiceSynth { .. }
                 | IrNodeKind::SidOscillator { .. }
+                | IrNodeKind::Oscillator { .. }
                 | IrNodeKind::LaSynth { .. }
                 | IrNodeKind::EnvelopeFollower { .. }
                 | IrNodeKind::Phaser { .. }

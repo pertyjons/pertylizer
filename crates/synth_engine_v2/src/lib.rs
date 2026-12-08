@@ -164,6 +164,10 @@ mod voice_tests;
 mod kernel_tests;
 
 #[cfg(test)]
+#[path = "tests/oscillator.rs"]
+mod oscillator_tests;
+
+#[cfg(test)]
 #[path = "tests/tuning.rs"]
 mod tuning_tests;
 

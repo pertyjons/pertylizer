@@ -90,7 +90,7 @@ fn run(
             state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 out: &mut output,
                 channels: ChannelLayout::Mono,
                 inputs: [InputBuffer::Unpatched; MAX_INPUTS],

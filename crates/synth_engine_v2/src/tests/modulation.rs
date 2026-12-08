@@ -68,7 +68,7 @@ fn run(
     ramps.extend(std::iter::repeat_n(depth, Q));
     let mut io = NodeIo {
         assignments: Default::default(),
-        auxiliary: [None, None],
+        auxiliary: [None, None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,
@@ -168,7 +168,7 @@ fn the_rate_is_read_per_frame_from_the_ramps() {
     ramps.extend(std::iter::repeat_n(1.0, Q));
     let mut io = NodeIo {
         assignments: Default::default(),
-        auxiliary: [None, None],
+        auxiliary: [None, None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,

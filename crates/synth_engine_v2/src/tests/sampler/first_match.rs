@@ -471,7 +471,7 @@ fn foreign_or_unknown_timed_context_silences_remainder_and_keeps_prior_valid_sta
     let run = |state: &mut NodeState, output: &mut [f32], controls: &[TimedControl]| {
         let mut io = NodeIo {
             assignments: Default::default(),
-            auxiliary: [None, None],
+            auxiliary: [None, None, None],
             sampler_maps: plan.sampler_map_resources(),
             out: output,
             channels: ChannelLayout::Mono,

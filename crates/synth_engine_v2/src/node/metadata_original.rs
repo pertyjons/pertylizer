@@ -108,6 +108,7 @@ pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor
         IrNodeKind::Fof { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::VoiceSynth { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::SidOscillator { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::Oscillator { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::LaSynth { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::EnvelopeFollower { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::MidSide { .. } => declared.map(NodeDeclaration::descriptor_original),

@@ -27,6 +27,14 @@ use crate::time::{FrameCount, TimeError};
 #[error("SID register value outside its supported range")]
 pub struct SidRegisterRange;
 
+/// Invalid oscillator unison voice count (must be within `1..=7`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("oscillator unison voice count {value} must be within 1..=7")]
+pub struct OscillatorUnisonError {
+    /// Rejected count.
+    pub value: u32,
+}
+
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {

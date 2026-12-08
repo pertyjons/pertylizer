@@ -24,7 +24,7 @@ pub use continuation::ContinuationError;
 
 use crate::ir::{NodeId, ParameterId};
 use crate::node::NoteMagnitude;
-use crate::node::kernels::{ControlIndex, Kernel, MAX_INPUTS, PreparedNode};
+use crate::node::kernels::{ControlIndex, Kernel, MAX_AUXILIARY_OUTPUTS, MAX_INPUTS, PreparedNode};
 use crate::quantities::{ChannelLayout, EventCount, HeldNoteCount, SampleRate, VoiceCount};
 use crate::time::FrameCount;
 
@@ -409,7 +409,7 @@ pub struct NodeStep {
 /// Immutable after admission; sized for every YAMS source without widening each plan operation.
 #[derive(Debug, Clone, PartialEq)]
 struct StepInputs {
-    auxiliary: [Option<BufferSlot>; 2],
+    auxiliary: [Option<BufferSlot>; MAX_AUXILIARY_OUTPUTS],
     inputs: [Option<BufferSlot>; MAX_INPUTS],
     /// What each input resolves to, decided here rather than per quantum.
     bindings: [InputBinding; MAX_INPUTS],
@@ -419,7 +419,7 @@ struct StepInputs {
     /// Ascending because the borrows are handed out by walking the arena forwards and
     /// splitting each region off in turn, which permits one mutable and up to 32 shared
     /// borrows without `unsafe`. Admission sorts the entries once for the hot walk.
-    order: [u8; MAX_INPUTS + 3],
+    order: [u8; MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS],
 }
 
 impl NodeStep {
@@ -505,10 +505,11 @@ impl NodeStep {
             }
         }
 
-        // The regions to borrow, ascending by where they sit in the arena. Three entries
-        // at most, so an insertion is cheaper and clearer than a sort — and this runs once
-        // per compile either way.
-        let mut order: [(usize, u8); MAX_INPUTS + 3] = [(usize::MAX, u8::MAX); MAX_INPUTS + 3];
+        // The regions to borrow, ascending by where they sit in the arena. Insertion sort
+        // stays small and allocation-free over the bounded step I/O list and runs once
+        // per compile.
+        let mut order: [(usize, u8); MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS] =
+            [(usize::MAX, u8::MAX); MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS];
         let mut count = 0;
         let push = |at: usize, role: u8, order: &mut [(usize, u8)], count: &mut usize| {
             let mut position = *count;
@@ -557,7 +558,7 @@ impl NodeStep {
             push(position_of(slot), index as u8 + 1, &mut order, &mut count);
         }
 
-        self.io[0].order = [u8::MAX; MAX_INPUTS + 3];
+        self.io[0].order = [u8::MAX; MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS];
         for (entry, (_, role)) in self.io[0].order.iter_mut().zip(order.iter()) {
             *entry = *role;
         }
@@ -569,7 +570,7 @@ impl NodeStep {
     }
 
     /// The regions to borrow, in ascending slot order.
-    pub const fn order(&self) -> &[u8; MAX_INPUTS + 3] {
+    pub const fn order(&self) -> &[u8; MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS] {
         &self.io[0].order
     }
 
@@ -599,12 +600,12 @@ impl NodeStep {
     }
 
     /// Virtual or physically assigned buffers for additional independently routed outputs.
-    pub const fn auxiliary(&self) -> [Option<BufferSlot>; 2] {
+    pub const fn auxiliary(&self) -> [Option<BufferSlot>; MAX_AUXILIARY_OUTPUTS] {
         self.io[0].auxiliary
     }
 
     /// Attach the secondary output buffers while building the virtual schedule.
-    pub(crate) fn set_auxiliary(&mut self, slots: [Option<BufferSlot>; 2]) {
+    pub(crate) fn set_auxiliary(&mut self, slots: [Option<BufferSlot>; MAX_AUXILIARY_OUTPUTS]) {
         self.io[0].auxiliary = slots;
         self.resolve(&[]);
     }
@@ -627,7 +628,7 @@ impl NodeStep {
         self.kernel.is_same(other.kernel)
     }
 
-    pub(crate) fn remap_auxiliary(&mut self, slots: [Option<BufferSlot>; 2]) {
+    pub(crate) fn remap_auxiliary(&mut self, slots: [Option<BufferSlot>; MAX_AUXILIARY_OUTPUTS]) {
         self.io[0].auxiliary = slots;
     }
 
@@ -2199,6 +2200,7 @@ impl CompiledPlan {
                         | crate::node::kernels::PreparedNode::Fof { .. }
                         | crate::node::kernels::PreparedNode::VoiceSynth { .. }
                         | crate::node::kernels::PreparedNode::SidOscillator { .. }
+                        | crate::node::kernels::PreparedNode::Oscillator(_)
                         | crate::node::kernels::PreparedNode::EnvelopeFollower { .. }
                 ) {
                     return (parameter.control == crate::node::kernels::SAMPLER_TRIGGER)

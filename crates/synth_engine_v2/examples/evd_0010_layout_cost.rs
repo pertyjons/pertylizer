@@ -696,7 +696,7 @@ impl Planar {
             &mut self.sine_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -714,7 +714,7 @@ impl Planar {
             &mut self.filter_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -732,7 +732,7 @@ impl Planar {
             &mut self.envelope_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -751,7 +751,7 @@ impl Planar {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -771,7 +771,7 @@ impl Planar {
             &mut self.copy_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -796,7 +796,7 @@ impl Planar {
             &mut self.sine_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -815,7 +815,7 @@ impl Planar {
             &mut self.copy_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -833,7 +833,7 @@ impl Planar {
             &mut self.filter_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -851,7 +851,7 @@ impl Planar {
             &mut self.filter_right_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -869,7 +869,7 @@ impl Planar {
             &mut self.envelope_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -888,7 +888,7 @@ impl Planar {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -907,7 +907,7 @@ impl Planar {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -938,7 +938,7 @@ impl Planar {
             &mut self.sine_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -957,7 +957,7 @@ impl Planar {
             &mut self.copy_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -975,7 +975,7 @@ impl Planar {
             &mut self.filter_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -993,7 +993,7 @@ impl Planar {
             &mut self.filter_right_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1011,7 +1011,7 @@ impl Planar {
             &mut self.envelope_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1030,7 +1030,7 @@ impl Planar {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1048,7 +1048,7 @@ impl Planar {
             &mut self.envelope_right_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1067,7 +1067,7 @@ impl Planar {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1245,7 +1245,7 @@ impl Interleaved {
             &mut self.sine_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1263,7 +1263,7 @@ impl Interleaved {
             &mut self.filter_mono_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1281,7 +1281,7 @@ impl Interleaved {
             &mut self.envelope_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1300,7 +1300,7 @@ impl Interleaved {
             &mut self.amplifier_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1319,7 +1319,7 @@ impl Interleaved {
             &mut self.stateless,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1345,7 +1345,7 @@ impl Interleaved {
             &mut self.sine_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1364,7 +1364,7 @@ impl Interleaved {
             &mut self.stateless,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1382,7 +1382,7 @@ impl Interleaved {
             &mut self.filter_stereo_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.stereo),
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1400,7 +1400,7 @@ impl Interleaved {
             &mut self.envelope_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1419,7 +1419,7 @@ impl Interleaved {
             &mut self.stateless,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1445,7 +1445,7 @@ impl Interleaved {
             &mut self.sine_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.mono),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1464,7 +1464,7 @@ impl Interleaved {
             &mut self.stateless,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1482,7 +1482,7 @@ impl Interleaved {
             &mut self.filter_stereo_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.stereo),
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,
@@ -1500,7 +1500,7 @@ impl Interleaved {
             &mut self.envelope_left_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_left),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1518,7 +1518,7 @@ impl Interleaved {
             &mut self.envelope_right_state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: one(&mut self.arena, self.control_right),
                 channels: synth_engine_v2::quantities::ChannelLayout::Mono,
@@ -1542,7 +1542,7 @@ impl Interleaved {
             &mut self.stateless,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out,
                 channels: synth_engine_v2::quantities::ChannelLayout::Stereo,

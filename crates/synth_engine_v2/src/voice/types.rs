@@ -1,6 +1,6 @@
 //! Engine-owned executable voice choice enums, register types, and formant tables.
 
-use crate::diagnostics::SidRegisterRange;
+use crate::diagnostics::{OscillatorUnisonError, SidRegisterRange};
 
 /// Shared formant frequencies, bandwidths and gains for synthesized vowels (A, E, I, O, U).
 pub(crate) mod formant {
@@ -746,4 +746,124 @@ impl SidQuality {
             Self::High => "high",
         }
     }
+}
+
+/// Maximum number of intra-voice unison oscillators supported by `Oscillator`.
+pub const MAX_OSCILLATOR_UNISON: u8 = 7;
+
+/// Validated intra-voice unison voice count for `Oscillator` (`1..=7`).
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct OscillatorUnisonCount(u8);
+
+impl OscillatorUnisonCount {
+    /// Single-voice oscillator (unison disabled).
+    pub const ONE: Self = Self(1);
+    /// Maximum supported unison voice count.
+    pub const MAX: Self = Self(MAX_OSCILLATOR_UNISON);
+
+    /// Construct a validated unison voice count in `1..=7`.
+    pub fn new(count: u8) -> Result<Self, OscillatorUnisonError> {
+        if (1..=MAX_OSCILLATOR_UNISON).contains(&count) {
+            Ok(Self(count))
+        } else {
+            Err(OscillatorUnisonError {
+                value: u32::from(count),
+            })
+        }
+    }
+
+    /// Raw voice count as `u8`.
+    #[inline]
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self.0
+    }
+
+    /// Raw voice count as `usize`.
+    #[inline]
+    #[must_use]
+    pub const fn as_usize(self) -> usize {
+        self.0 as usize
+    }
+}
+
+impl Default for OscillatorUnisonCount {
+    fn default() -> Self {
+        Self::ONE
+    }
+}
+
+impl TryFrom<u32> for OscillatorUnisonCount {
+    type Error = OscillatorUnisonError;
+
+    fn try_from(value: u32) -> Result<Self, Self::Error> {
+        u8::try_from(value)
+            .ok()
+            .and_then(|count| Self::new(count).ok())
+            .ok_or(OscillatorUnisonError { value })
+    }
+}
+
+/// Native `Oscillator` waveform shapes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum OscillatorWaveform {
+    /// Pure sine wave.
+    #[default]
+    Sine,
+    /// Triangle wave (PolyBLAMP corner-corrected at phase `0` and `0.5` unless `Raw`).
+    Triangle,
+    /// Sawtooth wave.
+    Sawtooth,
+    /// 50% square wave.
+    Square,
+    /// Variable-width pulse wave.
+    Pulse,
+    /// Closed-form O(1) Discrete Summation Formula (DSF) band-limited sawtooth.
+    DsfSaw,
+}
+
+impl OscillatorWaveform {
+    /// All supported oscillator waveforms.
+    pub const ALL: [Self; 6] = [
+        Self::Sine,
+        Self::Triangle,
+        Self::Sawtooth,
+        Self::Square,
+        Self::Pulse,
+        Self::DsfSaw,
+    ];
+}
+
+/// Native `Oscillator` FM scaling mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum OscillatorFmMode {
+    /// Exponential FM via `dsp_math::apply_fm_hz` (`freq * 2^(cv.clamp(-1, 1) * 2)`,
+    /// clamped to `[0.01, 100_000]` Hz).
+    #[default]
+    Exponential,
+    /// Linear FM (`(freq + fm * freq * 4).clamp(1.0, 100_000.0)`).
+    Linear,
+}
+
+impl OscillatorFmMode {
+    /// All supported FM modes.
+    pub const ALL: [Self; 2] = [Self::Exponential, Self::Linear];
+}
+
+/// Native `Oscillator` anti-aliasing algorithm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum OscillatorAntiAlias {
+    /// Polynomial Band-Limited Step (PolyBLEP / PolyBLAMP).
+    #[default]
+    PolyBlep,
+    /// Minimum-phase windowed-sinc band-limited step table.
+    MinBlep,
+    /// Uncorrected naive waveform.
+    Raw,
+}
+
+impl OscillatorAntiAlias {
+    /// All supported anti-aliasing modes.
+    pub const ALL: [Self; 3] = [Self::PolyBlep, Self::MinBlep, Self::Raw];
 }

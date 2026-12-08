@@ -10,8 +10,20 @@ use crate::quantities::{Decibels, Hertz, MidiNote, Milliseconds, SampleRate, Sec
 /// Exponential FM modulation (±2 octaves per unit CV), clamped to `[0.01, 100_000]` Hz.
 #[inline]
 pub(crate) fn apply_fm(freq: Hertz, cv: BipolarValue) -> Hertz {
-    let modulated = (freq.as_f32() * (cv.as_f32() * 2.0).exp2()).clamp(0.01, 100_000.0);
+    let modulated = apply_fm_hz(freq.as_f32(), cv.as_f32());
     Hertz::new(modulated).unwrap_or(Hertz::ZERO)
+}
+
+/// Exponential FM modulation on a raw finite Hz value (±2 octaves per unit CV,
+/// CV saturated to `[-1, 1]`), clamped to `[0.01, 100_000]` Hz.
+#[inline]
+pub(crate) fn apply_fm_hz(base_hz: f32, cv: f32) -> f32 {
+    let clamped_cv = if cv.is_finite() {
+        cv.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    (base_hz * (clamped_cv * 2.0).exp2()).clamp(0.01, 100_000.0)
 }
 
 /// 1V/octave CV pitch tracking (`freq * 2^cv`).
@@ -83,6 +95,12 @@ pub(crate) fn db_to_linear_f32(db: f32) -> f32 {
 #[inline]
 pub(crate) fn semitones_to_ratio(st: Semitones) -> f32 {
     (st.as_f32() / 12.0).exp2()
+}
+
+/// Equal-temperament pitch ratio from cents (`2^(cents / 1200)`).
+#[inline]
+pub(crate) fn cents_to_ratio(cents: crate::quantities::PitchCents) -> f32 {
+    (cents.as_f32() / 1200.0).exp2()
 }
 
 /// Hardcoded 12-TET reference pitch for `ModalResonator` (A4 = 440 Hz), preserving

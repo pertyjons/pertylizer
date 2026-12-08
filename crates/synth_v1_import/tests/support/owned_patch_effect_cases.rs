@@ -621,7 +621,7 @@ fn stereo_insert_reset_at_a_sample_boundary_matches_real_v1_with_and_without_ali
                     ); 2];
                     let mut io = NodeIo {
                         assignments: Default::default(),
-                        auxiliary: [None, None],
+                        auxiliary: [None, None, None],
                         out,
                         inputs,
                         channels: synth_engine_v2::quantities::ChannelLayout::Stereo,

@@ -24,7 +24,7 @@ fn kernel(source: &[f32], out: &mut [f32]) -> allocation_counter::AllocationInfo
     inputs[0] = InputBuffer::Patched(source);
     let mut io = NodeIo {
         assignments: Default::default(),
-        auxiliary: [None, None],
+        auxiliary: [None, None, None],
         sampler_maps: Default::default(),
         out,
         channels: ChannelLayout::Mono,
@@ -65,7 +65,7 @@ fn voice_output_prefers_mono_sides_and_duplicates_a_single_side() {
         let mut state = NodeState::initial(&prepared);
         let mut io = NodeIo {
             assignments: Default::default(),
-            auxiliary: [None, None],
+            auxiliary: [None, None, None],
             sampler_maps: Default::default(),
             out: &mut out,
             channels: ChannelLayout::Stereo,
@@ -155,7 +155,7 @@ fn unpatched_input_writes_defined_silence() {
     let mut out = [99.0; 64];
     let mut io = NodeIo {
         assignments: Default::default(),
-        auxiliary: [None, None],
+        auxiliary: [None, None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: ChannelLayout::Mono,

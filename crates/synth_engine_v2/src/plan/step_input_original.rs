@@ -35,10 +35,10 @@ impl OriginalNodeStep {
             out,
             out_layout,
             io: Box::new(StepInputs {
-                auxiliary: [None; 2],
+                auxiliary: [None; MAX_AUXILIARY_OUTPUTS],
                 inputs,
                 bindings: [InputBinding::Unpatched; MAX_INPUTS],
-                order: [u8::MAX; MAX_INPUTS + 3],
+                order: [u8::MAX; MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS],
             }),
             in_place_safe,
             role: NodeRole::Unclassified,
@@ -72,10 +72,11 @@ impl OriginalNodeStep {
             }
         }
 
-        // The regions to borrow, ascending by where they sit in the arena. Three entries
-        // at most, so an insertion is cheaper and clearer than a sort — and this runs once
-        // per compile either way.
-        let mut order: [(usize, u8); MAX_INPUTS + 3] = [(usize::MAX, u8::MAX); MAX_INPUTS + 3];
+        // The regions to borrow, ascending by where they sit in the arena. Insertion sort
+        // stays small and allocation-free over the bounded step I/O list and runs once
+        // per compile.
+        let mut order: [(usize, u8); MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS] =
+            [(usize::MAX, u8::MAX); MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS];
         let mut count = 0;
         let push = |at: usize, role: u8, order: &mut [(usize, u8)], count: &mut usize| {
             let mut position = *count;
@@ -114,7 +115,7 @@ impl OriginalNodeStep {
             push(position_of(slot), index as u8 + 1, &mut order, &mut count);
         }
 
-        self.io.order = [u8::MAX; MAX_INPUTS + 3];
+        self.io.order = [u8::MAX; MAX_INPUTS + 1 + MAX_AUXILIARY_OUTPUTS];
         for (entry, (_, role)) in self.io.order.iter_mut().zip(order.iter()) {
             *entry = *role;
         }

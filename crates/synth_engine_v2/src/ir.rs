@@ -723,6 +723,11 @@ pub enum IrNodeKind {
         /// Authored voice controls.
         settings: crate::voice::SidOscillatorSettings,
     },
+    /// Native multi-waveform Oscillator voice module.
+    Oscillator {
+        /// Authored voice controls.
+        settings: crate::voice::OscillatorSettings,
+    },
     /// Native EnvelopeFollower voice module.
     EnvelopeFollower {
         /// Authored controls.

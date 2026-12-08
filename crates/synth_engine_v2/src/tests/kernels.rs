@@ -40,7 +40,7 @@ fn run_with(
     let ramps = [amplitude_of(prepared); crate::time::QUANTUM_FRAMES as usize];
     let mut io = NodeIo {
         assignments: Default::default(),
-        auxiliary: [None, None],
+        auxiliary: [None, None, None],
         sampler_maps: Default::default(),
         out: &mut out,
         channels: crate::quantities::ChannelLayout::Mono,
@@ -89,7 +89,7 @@ fn impulse_visits_every_mapped_frame_including_multiple_turns_inside_a_quantum()
                         &mut state,
                         &mut NodeIo {
                             assignments: Default::default(),
-                            auxiliary: [None, None],
+                            auxiliary: [None, None, None],
                             sampler_maps: Default::default(),
                             out: &mut out,
                             channels: crate::quantities::ChannelLayout::Mono,
@@ -141,7 +141,7 @@ fn impulse_is_silent_on_a_held_quantum_even_at_its_own_position() {
             &mut state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut out,
                 channels: crate::quantities::ChannelLayout::Mono,
@@ -541,7 +541,7 @@ fn the_widening_writes_every_channel_of_every_frame() {
         inputs[0] = InputBuffer::Patched(&source);
         let mut io = NodeIo {
             assignments: Default::default(),
-            auxiliary: [None, None],
+            auxiliary: [None, None, None],
             sampler_maps: Default::default(),
             out: &mut out,
             channels: layout,
@@ -868,7 +868,7 @@ fn a_latency_reset_invalidates_history_without_clearing_the_line() {
             &mut state,
             &mut NodeIo {
                 assignments: Default::default(),
-                auxiliary: [None, None],
+                auxiliary: [None, None, None],
                 sampler_maps: Default::default(),
                 out: &mut out,
                 channels: crate::quantities::ChannelLayout::Mono,
@@ -911,7 +911,7 @@ fn a_latency_keeps_stereo_order_in_place_and_resets_at_the_positioned_sample() {
         &mut state,
         &mut NodeIo {
             assignments: Default::default(),
-            auxiliary: [None, None],
+            auxiliary: [None, None, None],
             sampler_maps: Default::default(),
             out: &mut out,
             channels: crate::quantities::ChannelLayout::Stereo,
@@ -973,7 +973,7 @@ fn voice_sum_fades_spend_one_step_per_frame_with_identical_channel_gain() {
                         &mut state,
                         &mut NodeIo {
                             assignments: Default::default(),
-                            auxiliary: [None, None],
+                            auxiliary: [None, None, None],
                             sampler_maps: Default::default(),
                             out: &mut output,
                             channels: layout,

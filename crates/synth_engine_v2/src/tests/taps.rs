@@ -146,7 +146,7 @@ fn the_monitor_kernel_passes_its_input_through_in_every_input_state() {
         inputs[0] = input;
         let mut io = NodeIo {
             assignments: Default::default(),
-            auxiliary: [None, None],
+            auxiliary: [None, None, None],
             sampler_maps: Default::default(),
             out: &mut out,
             channels: ChannelLayout::Mono,
