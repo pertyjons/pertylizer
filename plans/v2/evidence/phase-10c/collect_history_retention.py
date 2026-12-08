@@ -56,7 +56,7 @@ def main():
         captured_utc=datetime.now(timezone.utc).isoformat(),
         rustc=subprocess.check_output(["rustc", "-Vv"], cwd=ROOT, text=True),
         platform=subprocess.check_output(["uname", "-srm"], cwd=ROOT, text=True).strip(),
-        profile={"workspace_default": "Cargo test profile inheriting dev opt-level=1",
+        profile={"workspace_default": "Cargo test profile inheriting dev opt-level=1, debug=line-tables-only (external dependencies debug=0)",
                  "build_environment": {key: value for key, value in os.environ.items()
                      if key in {"RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTUP_TOOLCHAIN"}
                      or key.startswith("CARGO_PROFILE_TEST_") or key.startswith("CARGO_PROFILE_DEV_")}},

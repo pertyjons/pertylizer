@@ -49,127 +49,43 @@ changes already in the worktree, and do not stage them. "Clean" below means that
 the checks report no warnings or errors and that the intended change contains no
 unexplained files; it does not mean that the worktree has no uncommitted change.
 
-Choose the smallest gate that covers the changed risk:
+Choose the smallest gate that covers the changed risk. While iterating before
+a commit, run only the narrowest targeted test targets or filters that exercise
+the edited code (`cargo test -p <pkg> --test <target> <filter>` or `--lib
+<module>::`); run the commit gate below once the change is ready to commit.
 
 When more than one row applies, use the strongest applicable gate. The complete
-repository gate includes the core and evidence gates; the core gate includes the
-evidence gate.
+repository gate includes the core, JSON feature-union, and evidence gates; the
+core gate includes the fast documentation gate and adds `--evidence` only when
+the EVD-0016 closure changes.
 
 | Change | Required verification before commit |
 |---|---|
-| Mechanical documentation, status, links, or indexes | `git diff --check`; for Core V2, run the fast documentation gate below |
+| Mechanical documentation, status, links, or indexes | `git diff --check`; for Core V2, run the fast documentation gate |
 | Documentation-checker behavior | The fast documentation gate plus author diff review; use the evidence gate when simulator selection, validation or dependency controls change |
 | Normative documentation, ADRs, specifications, process rules, or evidence conclusions | The fast documentation gate plus one independent semantic review |
-| Evidence method, harness, digest, phase exit, or Core V2 code in the EVD-0016 simulator dependency closure | The evidence gate below plus the review required by the change's other risk |
-| Rust behavior confined to one package and outside the boundary-sensitive set below | The targeted Rust gate plus author review of the complete diff |
-| Admission, scheduling, identity, concurrency, persistence, protocol, real-time boundaries, or production-facing APIs | The core Rust gate plus one independent uncommitted review |
+| Evidence method, harness, digest, phase exit, or Core V2 code in the EVD-0016 simulator dependency closure | The evidence gate plus the review required by the change's other risk |
+| Ordinary Rust behavior outside the boundary-sensitive set below (one or more packages) | The targeted Rust gate on every affected package plus author review of the complete diff |
+| Admission, scheduling, identity, concurrency, persistence, protocol, real-time boundaries, or production-facing APIs | The core Rust gate (plus only the affected feature-gated checks) plus one independent uncommitted review |
+| JSON/serde numeric decoding, tagged tuning readers, `serialization_probe`, or `crate_boundary`-pinned tests (`synth_v1_import`, `project_fresh_root`, `native_project_parameters`) | The core Rust gate plus the JSON feature-union matrix gate plus one independent uncommitted review |
 | Features, dependencies, build configuration, phase exit, or release | The complete repository gate plus one independent uncommitted review |
-| Merge to `main` | The complete repository gate; reuse completed branch reviews for unchanged content as described below |
+| Merge to `main` | The core Rust gate plus affected feature checks, adding the JSON feature-union matrix or complete repository gate when its row above applies; reuse completed branch reviews for unchanged content as described below |
 
-The fast Core V2 documentation gate is:
+The commands for each gate (fast documentation, evidence, targeted Rust, core
+Rust, JSON feature-union matrix, and complete repository gate) and when each
+command is needed are in [`docs/workflow/gates.md`](docs/workflow/gates.md).
+Read it before running a gate.
 
-```bash
-python3 -B scripts/check_v2_docs.py
-python3 -B -m unittest scripts/test_check_v2_docs.py
-```
-
-It checks structure, links, registers, Python evidence controls, specification
-coverage, and active-document style without compiling Rust.
-
-The Core V2 evidence gate adds the deterministic EVD-0016 simulator:
-
-```bash
-python3 -B scripts/check_v2_docs.py --evidence
-python3 -B -m unittest scripts/test_check_v2_docs.py
-```
-
-The quality workflow always runs the evidence gate. Run it locally when an
-evidence method, harness, digest, phase exit, or any code in the simulator's
-dependency closure changes. The simulator evaluates roughly 11.5 million
-long-horizon observations; ordinary mechanical documentation does not need to
-repeat it. The simulator must remain in `synth_engine_v2`'s
-system-library-free dependency closure because CI runs it before installing
-Linux system libraries.
-
-The targeted Rust gate, valid only while every changed Rust path is inside one
-package, is:
-
-```bash
-cargo fmt --check
-cargo clippy -p <package> --all-targets
-cargo test -p <package>
-```
-
-Use the core Rust gate instead when a diff crosses package boundaries or touches
+Use the core Rust gate instead of the targeted Rust gate when a diff touches
 admission, scheduling, identity, concurrency, persistence, a protocol, a
-real-time boundary, or a production-facing API. A package-local change does not
-become boundary-sensitive merely because it fixes ordinary UI, formatting,
-diagnostic wording, or isolated non-real-time logic.
+real-time boundary, or a production-facing API. A change does not become
+boundary-sensitive merely because it crosses two packages for ordinary UI,
+tests, formatting, diagnostic wording, or isolated non-real-time logic; run the
+targeted Rust gate over every affected package (adding fast `crate_boundary`
+when V2/V1 crate boundaries or manifests are touched).
 
-The core Rust gate is:
-
-```bash
-python3 -B scripts/check_v2_docs.py --evidence
-python3 -B -m unittest scripts/test_check_v2_docs.py
-cargo fmt --check
-cargo build --workspace
-cargo clippy --workspace --all-targets
-cargo clippy -p pertylizer --all-targets --features v2-lowering
-cargo test --workspace
-cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
-cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_source_bridge
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --lib
-cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
-cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal
-cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal
-cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge
-cargo test -p synth_project_v2 --features mixed-source-rehearsal --test recording_exact
-cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
-cargo doc --workspace --no-deps
-```
-
-The complete repository gate adds configuration, mixed application and MSRV coverage:
-
-```bash
-cargo check --workspace --all-targets --no-default-features
-cargo check --workspace --all-targets --all-features
-cargo check -p pertylizer --no-default-features --features v2-lowering
-cargo check -p pertylizer --no-default-features --features v2-mixed-app
-cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app
-cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
-cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
-cargo +1.100.1 check --workspace
-cargo +1.100.1 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
-cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
-cargo +1.100.1 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
-cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
-cargo +1.100.1 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets
-```
-
-`--workspace` is required. The workspace has
-`default-members = ["crates/pertylizer"]`, and the standalone
-`synth_engine_v2` crate is not a dependency of that package. A bare Cargo command
-therefore does not cover every workspace target. The explicit release-mode test
-is also required because its `#[cfg(not(debug_assertions))]` branch is not
-compiled by the ordinary development-profile test run. The feature-specific
-Clippy and test commands cover V2's GUI flow and backend processor retirement, which the default workspace
-commands do not compile or execute; V2's switch tests already run under
-`cargo test --workspace`. The mixed-transfer feature also needs the explicit
-integration, library, documentation, and Clippy commands above because the
-default workspace build does not enable it. Changes to its admission, identity,
-concurrency, or real-time path use the core Rust gate.
-The exact project source feature also needs its explicit integration tests and
-Clippy command: it exercises canonical exact notes through the real mixed and
-owning session paths. The complete gate checks that feature at MSRV as CI does.
-
-The complete gate mirrors `.github/workflows/quality.yml`: the core gate plus
-the configuration, mixed application and MSRV commands above. The `v2-lowering` and `v2-mixed-app` checks cover their respective
-headless experimental application configurations without default GUI features. The MSRV
-commands require the Rust 1.100.1 toolchain. The standalone serialization consumer
-has its own workspace, so its explicit Clippy and MSRV commands are required in
-addition to `--workspace` coverage.
+The EVD-0016 simulator must remain in `synth_engine_v2`'s system-library-free
+dependency closure because CI runs it before installing Linux system libraries.
 
 The only pre-approved Clippy exceptions are `too_many_lines` for large
 `process()` functions, `cast_precision_loss` for `usize` to `f32` conversion in
@@ -198,7 +114,7 @@ Pick the reader you are not:
 | Author | Reader | Command |
 |---|---|---|
 | Claude Code | Codex | `codex review --uncommitted` |
-| Codex | Claude Code | the inline invocation below |
+| Codex | Claude Code | the invocation in `docs/workflow/review.md` |
 | Gemini CLI | Codex, or Claude Code | either of the above |
 
 Claude Code's `/code-review` skill may fan the review out to subagents rather
@@ -207,44 +123,9 @@ not be used as the reader here. Invoke Claude Code directly instead: the tool
 allowlist omits the subagent tool and `--disable-slash-commands` keeps the skill
 from being reached, so neither is left to the reader's discretion.
 
-```bash
-set -o pipefail
-{ set -e
-  git status --short --untracked-files=all
-  printf '\n=== staged ===\n';   git diff --cached
-  printf '\n=== unstaged ===\n'; git diff
-} | claude -p \
-  "Review this uncommitted change against CLAUDE.md's invariants. The status
-   block lists untracked files; open them yourself. Report defects only. Do
-   not fix anything." \
-  --tools "Read,Grep,Glob" --disable-slash-commands \
-  --strict-mcp-config --mcp-config '{"mcpServers":{}}'
-```
-
-Check the exit status. Five details are load-bearing:
-
-- **Staged and unstaged go separately.** `git diff` alone omits the index, and
-  `git diff HEAD` alone can render as empty when a staged edit is changed back
-  in the worktree — the commit would then be reviewed without its own content.
-  Emitting both is the same rule this file already applies before a commit. The
-  status block with `--untracked-files=all` covers the third case, new files,
-  which no diff carries.
-- **MCP is switched off.** `--tools` restricts only the built-in set; the
-  servers in `.mcp.json` still load, and `.claude/settings.local.json`
-  preapproves mutating `synth` calls such as `save_project`. `--strict-mcp-config`
-  with an empty `--mcp-config` is what removes them. Verified: the reader then
-  reports no `mcp__` tool at all.
-- **The allowlist omits the shell.** `Bash` is not read-only here:
-  `.claude/settings.local.json` preauthorizes `git add` and `git commit`, so a
-  reader holding `Bash` can write. `Read`, `Grep` and `Glob` are enough to open
-  the untracked files the status block names.
-- **No `--permission-mode plan`.** The reader then needs a tool the allowlist
-  withholds and cannot finish. The allowlist is already the write barrier, and
-  omitting the subagent tool is what enforces the no-delegation clause below.
-- **`set -o pipefail` and `set -e`.** Without both, a failure while collecting
-  the change set is masked by the reader's own success, and an empty or partial
-  review passes the gate. Measured: the guarded pipeline exits non-zero when
-  collection fails and zero when it succeeds.
+The exact invocation and the five details it depends on are in
+[`docs/workflow/review.md`](docs/workflow/review.md). Use it as written and
+check its exit status.
 
 `CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` are the same file. This rule
 therefore reaches every agent that reads it, including one invoked as a reader,
@@ -332,12 +213,15 @@ git switch main
 git merge --squash <branch>
 ```
 
-Inspect the staged squash and run the complete repository gate. Reuse the
-branch's completed independent reviews for unchanged reviewed content; a squash
-merge alone does not require another independent review. New changes and
-conflict resolutions follow the risk-selected verification and review rules
-above. A prior review waiver does not become a qualifying independent review
-through merging.
+Inspect the staged squash and run the merge gate required by the table above
+(the core Rust gate plus affected feature checks, adding the JSON feature-union
+matrix or complete repository gate whenever its row above applies; CI runs the
+workspace suite, MSRV, and the 8-way JSON feature-union matrix on every push to
+`main` and PR). Reuse the branch's completed independent reviews for unchanged
+reviewed content; a squash merge alone does not require another independent
+review. New changes and conflict resolutions follow the risk-selected
+verification and review rules above. A prior review waiver does not become a
+qualifying independent review through merging.
 
 Then:
 
@@ -351,46 +235,8 @@ fast-forward merge for completed branch work.
 
 ### Creating a new version
 
-1. **Document every commit since the previous version.** The boundary is the
-   most recent release commit, not a tag. Enumerate the range with:
-   ```bash
-   git log "$(git log --grep='^Release v' --format=%H -n 1)"..HEAD --oneline
-   ```
-   Fold every listed commit into the new history entry; no commit may be omitted.
-2. Add the newest entry at the top of `docs/history.md` as
-   `## [x.y.z] - YYYY-MM-DD`.
-3. Review `plans/TODO.md` and mark completed tasks.
-4. Update `crates/pertylizer/Cargo.toml`, then run `cargo build --workspace` so
-   `Cargo.lock` is synchronized.
-5. If dependencies changed since the last release, regenerate attribution:
-   ```bash
-   cargo about generate --manifest-path crates/pertylizer/Cargo.toml \
-     about.hbs -o THIRD-PARTY-LICENSES.md
-   ```
-   This requires `cargo-about` (`cargo install cargo-about --locked --features
-   cli`). If generation rejects a license, add it to `about.toml` only after
-   confirming it is redistributable. Commit the regenerated file.
-6. Follow the full commit workflow and commit on `main` as
-   `Release vX.Y.Z: <summary>`.
-7. Verify that the Cargo version and `docs/history.md` section both equal the tag
-   version. Create the tag and atomically push `main` and the tag:
-   ```bash
-   git tag vX.Y.Z
-   git push --atomic origin main vX.Y.Z
-   ```
-
-Pushing a `v*` tag is the only release trigger in
-`.github/workflows/build.yml`; ordinary commits and manual dispatch do not start
-a release. The tag name is the release version's source of truth
-(`v0.313.0` becomes `0.313.0`), and the workflow extracts release notes from the
-matching `docs/history.md` section. The tag must therefore point at a commit
-that already contains both the matching Cargo version and history entry.
-
-### `docs/history.md` style
-
-Keep each fix or change description to one or two sentences: what was broken or
-added, followed by the essence of the fix. Do not include multi-paragraph design
-rationale or test-list enumerations; the commit and code carry the detail.
+Follow [`docs/workflow/release.md`](docs/workflow/release.md), which also fixes
+the `docs/history.md` style.
 
 ---
 
@@ -411,12 +257,6 @@ fn set_frequency(freq: Hertz) { ... }
 
 Raw primitives are acceptable for loop counters, intermediate arithmetic, and
 FFI or serialization internals.
-
-| Crate | Examples |
-|---|---|
-| `synth_core` | `Hertz`, `SampleRate`, `DeviceSampleRate`, `Cents`, `Semitones`, `MidiNote`, `MidiChannel`, `Velocity`, `Gain`, `Decibels`, `Seconds`, `Milliseconds`, `Bpm`, `NormalizedValue`, `NormalizedDelta`, `BipolarValue`, `BipolarDelta`, `Phase`, `SampleCount`, `BlockSize`, `PortName`, `Meters`, `MetersPerSecond`, `SampleOffset`, `Position3`, `InstrumentId`, `SampleId` |
-| `synth_sequencer` | `PatternId`, `TrackId`, `NoteId`, `Tick`, `PatternTick`, `Duration`, `Pitch`, `TrackIndex`, `RowIndex`, `NoteGraphId`, `NoteModuleId` |
-| `synth_engine` | `TransactionId`, `ClientId`, `MidiChannelSelection`, `ConnectionCount`, `ModuleId`; instrument IDs use `synth_core::InstrumentId` |
 
 Newtype invariants:
 
@@ -544,26 +384,10 @@ in `widgets/frame.rs` and call small controls helpers.
 
 ### pert-ui wishlist
 
-Record concrete pert-ui bugs, missing capabilities and improvements in
-`WISHLIST.md` at the root of the pert-ui checkout used by Studio (normally
-`../pert-ui` beside the Pertylizer checkout). This file is local to that
-checkout and ignored by Git. If working in a temporary clone, use the known
-development checkout. If it cannot be located, or the session is read-only,
-report the finding to the user. Create the wishlist file when first needed
-inside an existing pert-ui checkout.
-
-- Write new requests in English. Include the requester, request date (YYYY-MM-DD)
-  and status `Open`. Describe the task, what happened, its impact, the desired
-  behavior and an observable check. Include reproduction steps for bugs.
-- When revisiting the workflow, check unresolved requests for implementations
-  or further fixes. Record the implementation reference and mark such entries
-  `Implemented, awaiting verification`.
-- Run the request's check in the original workflow. Append the date, tester,
-  observed result, reliability and fit. Mark the entry `Verified` when the
-  check passes and the result meets the workflow need. Otherwise use
-  `Needs follow-up` and describe what remains.
-- Append follow-ups to the original entry. Preserve its history and leave
-  unknown requester or date details in older entries unspecified.
+Work on Studio records pert-ui findings in the pert-ui checkout's
+`WISHLIST.md`, as
+[`experiments/pertylizer-studio/CLAUDE.md`](experiments/pertylizer-studio/CLAUDE.md)
+describes.
 
 ### Search and structural rewrites
 
@@ -586,18 +410,6 @@ syntactic match does not establish domain correctness or real-time safety.
 The repository's `synth` MCP server is available at
 `http://127.0.0.1:9850/mcp`. Gemini CLI configuration is in
 `.gemini/settings.json`; Claude Code configuration is in `.mcp.json`.
-
-Representative tools:
-
-- Discovery: `list_module_types`, `get_module_type_info`, `search_modules`,
-  `list_port_types`.
-- Instruments: `create_instrument`, `build_instrument`, `list_instruments`,
-  `set_parameter`.
-- Sequencer: `create_pattern`, `add_note`, `create_track`, `place_pattern`.
-- Analysis: `analyze_harmony`, `analyze_mix_bus`, `analyze_section`.
-
-Use `batch_execute` for independent operations that can safely be issued
-together.
 
 #### MCP feedback is mandatory
 

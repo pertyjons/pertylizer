@@ -206,4 +206,11 @@ panic = "abort"
 strip = true
 
 [profile.dev]
-opt-level = 1  # Some optimization in dev for audio performance
+# Keep audio, DSP, and exhaustive project tests responsive while cutting binary
+# size and link time (full debug=2 DWARF info is over 95% of dev test binaries).
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = 0

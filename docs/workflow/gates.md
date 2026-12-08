@@ -1,0 +1,179 @@
+# Repository gates
+
+The commands for each gate. The table in the repository's `CLAUDE.md` (also
+`AGENTS.md` and `GEMINI.md`) decides which gate a change needs; this file says
+how to run it.
+
+## Fast edit/test iteration
+
+While iterating before a commit, run only the narrowest test target or filter
+that exercises the edited code — for example:
+
+```bash
+cargo test -p <package> --lib <module>::
+cargo test -p <package> --test <integration_test> <filter>
+```
+
+Do not run `--workspace`, MSRV checks, or feature-matrix builds on every edit.
+Run the risk-selected commit gate below once the change is ready to commit.
+
+## Fast Core V2 documentation gate
+
+```bash
+python3 -B scripts/check_v2_docs.py
+python3 -B -m unittest scripts/test_check_v2_docs.py
+```
+
+Checks structure, links, registers, Python evidence controls, specification
+coverage, and active-document style without compiling Rust.
+
+## Core V2 evidence gate
+
+Adds the deterministic EVD-0016 simulator (~11.5 million observations):
+
+```bash
+python3 -B scripts/check_v2_docs.py --evidence
+python3 -B -m unittest scripts/test_check_v2_docs.py
+```
+
+Run locally only when an evidence method, harness, digest, phase exit, or any
+code in the EVD-0016 simulator's dependency closure changes (and in CI /
+release). The simulator must remain in `synth_engine_v2`'s system-library-free
+dependency closure because CI runs it before installing Linux system libraries.
+
+## Targeted Rust gate
+
+Use for ordinary Rust changes outside the boundary-sensitive set (one or more
+affected packages):
+
+```bash
+cargo fmt --check
+cargo clippy -p <pkg1> [-p <pkg2> ...] --all-targets -- -D warnings
+cargo test -p <pkg1> [-p <pkg2> ...]
+```
+
+When a change touches V2/V1 crate boundaries or `crate_boundary`, also run the
+fast boundary suite (without the ignored 8-way JSON feature-union matrix):
+
+```bash
+cargo test -p synth_engine_v2 --test crate_boundary
+```
+
+When editing feature-gated code (`v2-lowering`, `v2-mixed-app`,
+`mixed-transfer-rehearsal`, `mixed-source-rehearsal`), also run the matching
+feature commands listed under the Core Rust gate below.
+
+## Core Rust gate
+
+Use for boundary-sensitive changes (admission, scheduling, identity,
+concurrency, persistence, protocol, real-time boundaries, production-facing
+APIs) and ordinary merges to `main`:
+
+```bash
+python3 -B scripts/check_v2_docs.py
+python3 -B -m unittest scripts/test_check_v2_docs.py
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+Add `--evidence` to `check_v2_docs.py` only when the EVD-0016 simulator
+dependency closure or evidence files changed.
+
+Add **only** the feature-gated commands whose surface was touched by the diff:
+
+- **`v2-lowering` / backend retirement / V2 GUI flow:**
+  ```bash
+  cargo clippy -p pertylizer --all-targets --features v2-lowering -- -D warnings
+  cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+  cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+  ```
+- **`v2-mixed-app` / mixed lowering:**
+  ```bash
+  cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app -- -D warnings
+  cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
+  cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
+  ```
+- **`synth_engine_v2` `mixed-transfer-rehearsal`:**
+  ```bash
+  cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal -- -D warnings
+  cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge --lib
+  cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+  ```
+- **`synth_project_v2` / `synth_v1_import` `mixed-source-rehearsal`:**
+  ```bash
+  cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal -- -D warnings
+  cargo clippy -p synth_v1_import --all-targets --features mixed-source-rehearsal -- -D warnings
+  cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge --test recording_exact
+  ```
+- **V1 `synth_engine` RT resource-limit probe (`#[cfg(not(debug_assertions))]`):**
+  ```bash
+  cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+  ```
+
+`--workspace` is required for the core gate because root `Cargo.toml` sets
+`default-members = ["crates/pertylizer"]`, so bare `cargo test` omits
+standalone V2 crates. `project_tagged_tuning_reader_survives_json_feature_unions`
+is marked `#[ignore]` so `cargo test --workspace` stays fast (minutes rather
+than 40+ minutes).
+
+## JSON feature-union matrix gate
+
+Run when changing JSON/serde numeric decoding, tagged tuning readers,
+`serialization_probe`, `synth_v1_import` JSON parsers or `crate_boundary`-pinned
+test names/counts (`synth_v1_import`, `project_fresh_root`,
+`native_project_parameters`), features/dependencies, phase exit, or release
+(and always in CI and tagged release workflows):
+
+```bash
+cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
+```
+
+This builds `serialization_probe`, `synth_project_v2`, `synth_v1_import`, and
+selected `pertylizer` controls across all eight `serde_json` feature unions
+(with `CARGO_PROFILE_DEV_DEBUG=0` to keep disk usage bounded).
+
+## Complete repository gate
+
+Use for **features, dependencies, build configuration, phase exit, or release**
+(covers the checks in `.github/workflows/quality.yml`, with `-D warnings`
+enforced locally on Clippy):
+
+```bash
+python3 -B scripts/check_v2_docs.py --evidence
+python3 -B -m unittest scripts/test_check_v2_docs.py
+cargo fmt --check
+cargo build --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p pertylizer --all-targets --features v2-lowering -- -D warnings
+cargo test --workspace
+cargo test -p synth_engine_v2 --test crate_boundary -- --ignored
+cargo test -p pertylizer --no-default-features --features v2-lowering --lib audio::backends::retirement::tests::
+cargo test -p pertylizer --features v2-lowering --lib gui::egui_backend::v2_flow::
+cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --test mixed_transfer_rehearsal --test mixed_source_bridge --lib
+cargo test -p synth_engine_v2 --no-default-features --features mixed-transfer-rehearsal --doc
+cargo clippy -p synth_engine_v2 --all-targets --no-default-features --features mixed-transfer-rehearsal -- -D warnings
+cargo clippy -p synth_project_v2 --all-targets --features mixed-source-rehearsal -- -D warnings
+cargo clippy -p synth_v1_import --all-targets --features mixed-source-rehearsal -- -D warnings
+cargo test -p synth_project_v2 --features mixed-source-rehearsal --test sampler_runtime_bridge --test recording_exact
+cargo test -p synth_engine --release resource_limit_probe_oversized_callback_exposes_build_mode_failure
+cargo doc --workspace --no-deps
+cargo check --workspace --all-targets --no-default-features
+cargo check --workspace --all-targets --all-features
+cargo check -p pertylizer --no-default-features --features v2-lowering
+cargo check -p pertylizer --no-default-features --features v2-mixed-app
+cargo clippy -p pertylizer --all-targets --no-default-features --features v2-mixed-app -- -D warnings
+cargo test -p pertylizer --no-default-features --features v2-mixed-app --lib lowering::
+cargo test -p pertylizer --features v2-mixed-app --lib gui::egui_backend::v2_flow::
+cargo +1.100.1 check --workspace
+cargo +1.100.1 check -p synth_project_v2 --all-targets --features mixed-source-rehearsal
+cargo +1.100.1 check -p synth_v1_import --all-targets --features mixed-source-rehearsal
+cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets -- -D warnings
+cargo +1.100.1 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml --all-targets
+cargo clippy --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets -- -D warnings
+cargo +1.100.1 check --locked --manifest-path crates/synth_project_v2/tests/fixtures/sample_map_editor_probe/Cargo.toml --all-targets
+```
+
+The standalone probes (`serialization_probe`, `sample_map_editor_probe`) have
+their own Cargo workspaces, so their explicit `--locked` Clippy and MSRV
+commands remain required in the complete gate.

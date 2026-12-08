@@ -2493,6 +2493,7 @@ fn native_sample_map_widget_uses_normal_project_data_without_an_engine() {
 }
 
 #[test]
+#[ignore = "slow 8-way serde_json feature-union matrix; run explicitly in CI, releases, and serde/tuning changes with -- --ignored"]
 fn project_tagged_tuning_reader_survives_json_feature_unions() {
     let root = repo_root();
     let fixture =
@@ -3395,6 +3396,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         }
         let output = command
             .env("CARGO_TARGET_DIR", &target)
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
             .current_dir(root)
             .output()
             .expect("conversion feature control runs");
@@ -3433,6 +3435,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         }
         let output = command
             .env("CARGO_TARGET_DIR", &target)
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
             .current_dir(root)
             .output()
             .expect("native fresh-root feature control runs");
@@ -3484,6 +3487,7 @@ fn run_legacy_conversion_feature_controls(root: &Path, features: &str) {
         let output = command
             .args(["--", "--exact"])
             .env("CARGO_TARGET_DIR", &target)
+            .env("CARGO_PROFILE_DEV_DEBUG", "0")
             .current_dir(root)
             .output()
             .expect("actual ignored-global-value oracle runs");
@@ -3547,6 +3551,7 @@ fn run_normal_consumer(
     }
     let output = command
         .env("CARGO_TARGET_DIR", target)
+        .env("CARGO_PROFILE_DEV_DEBUG", "0")
         .current_dir(root)
         .output()
         .expect("normal-dependency consumer runs");
