@@ -6103,6 +6103,8 @@ fn the_corpus_mod_matrix_slot_lowers_to_one_edge_at_v1s_scale() {
             depth: NormalizedValue::FULL,
             phase_offset: PhaseOffset::ZERO,
             polarity: LfoPolarity::Bipolar,
+            tempo_sync: None,
+            seed: None,
         }
     );
     assert_eq!(node.scope(), ExecutionScope::Voice);
@@ -6521,6 +6523,8 @@ fn an_lfo_lowers_with_v1s_defaults_clamps_and_wrap() {
         depth: NormalizedValue::new(depth).expect("a level"),
         phase_offset: PhaseOffset::new(phase).expect("a phase"),
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     assert_eq!(kind_of(&[], None), expect(LfoWaveform::Sine, 1.0, 1.0, 0.0));
     assert_eq!(
@@ -6663,6 +6667,8 @@ fn a_global_mod_grid_lfo_into_a_module_target_lowers_to_a_global_node_and_edges(
             depth: NormalizedValue::new(0.5).expect("a level"),
             phase_offset: PhaseOffset::new(0.25).expect("a phase"),
             polarity: LfoPolarity::Bipolar,
+            tempo_sync: None,
+            seed: None,
         }
     );
     assert_eq!(node.scope(), ExecutionScope::Global);

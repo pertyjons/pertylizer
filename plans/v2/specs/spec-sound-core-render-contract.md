@@ -1365,24 +1365,41 @@ storage assigned to compiled signal lifetimes.
     cycle on the sample that starts an occurrence on its voice index. An
     instrument-scoped LFO opting in requires its declared voice group. This
     includes the first assignment, released-index reuse and a deferred start
-    after a steal fade. Other sounding voice indices keep their phases. Saved
-    patch LFOs reproduce V1’s idle-voice start. V1 resets a voice when its
-    release finishes or its steal fade completes. An early released-index
-    reuse follows the native allocation rule. Under the native `SameNote`
-    policy a same-key retrigger starts a new occurrence, so an opted-in LFO
-    also restarts there. V1 keeps the phase on same-key reuse of a sounding
-    voice and on mono retrigger. The native development host qualifies
-    polyphonic idle reuse and, for exclusively owned instruments, oldest-voice
-    fades. It refuses saved patches with the external retrigger port enabled.
+    after a steal fade. Other sounding voice indices keep their phases. Legacy
+    V1 lowering (`pertylizer/src/lowering/modulation.rs`) lowers voice-scope
+    LFOs with `restart_on_assignment = true` to reproduce V1's idle-voice
+    start (V1 resets a voice when its release finishes or its steal fade
+    completes; an early released-index reuse follows the native allocation
+    rule, and under `SameNote` a same-key retrigger starts a new occurrence
+    where V1 keeps phase on same-key reuse and mono retrigger). The native
+    development host qualifies polyphonic idle reuse and, for exclusively owned
+    instruments, oldest-voice fades; under ADR-0104 Stage 6 (maintainer
+    decision 2026-12-09), it lowers `lfo.retrigger` directly onto
+    `restart_on_assignment` (`false` = free-running, `true` = restart on voice
+    assignment), while direct LFO cables (including the external `retrigger`
+    gate port) remain refused until Stage 8.
     A global Mod Grid LFO has no voice assignment and keeps its clock.
 
     **The LFO is the first source.** A control-domain output and no input; a rate in hertz
-    under the semitone law and a depth under the normalized law, both quantum-rate controls,
-    so an LFO is itself a target; V1's sine, triangle, sawtooth and square shapes, bipolar or
-    folded to `[0, 1]`, from an authored phase offset applied where the shape is read so that
-    a reset restarts the authored cycle. The two random shapes are declared and refused by
-    name because native LFO nodes have no authored seed field. ADR-0008 defines
-    script seeds; it does not enable native random LFO shapes.
+    under the semitone law (zero holds stationary at `phase_offset`) and a depth under the
+    normalized law, both quantum-rate controls, so an LFO is itself a target; V1's sine,
+    triangle, sawtooth and square shapes, bipolar or folded to `[0, 1]`, from an authored
+    phase offset applied where the shape is read so that a reset restarts the authored cycle.
+    Under ADR-0104 Stage 6, `SampleAndHold` and `SmoothRandom` (C1 cosine interpolation
+    between per-cycle targets in both forward and reverse phase motion) are enabled when an
+    explicit `seed: Some(LfoSeed)` is supplied in the IR (derived from stable node identity
+    via `LfoSeed::from_identity` in native V2, decorrelated per voice instance in
+    `initialize_noise_instance`, and restored on `ControlIndex::RESET`); omitting `seed`
+    still fails closed at validation with `SeedlessRandomWaveform` (`P06-R001`) and renders
+    silence in the kernel. Optional `tempo_sync: Option<LfoTempoSync>` (`Bpm` +
+    `BeatDivision`) derives `(tempo / 60) / division` Hz (refusing unrepresentable sync
+    rates at preparation via `PreparationFault::LfoSyncRateUnrepresentable`): when
+    `restart_on_assignment` is `false`, deterministic shapes lock phase strictly to the
+    active `QuantumTimeline` while playing and advance smoothly on transition to held, while
+    random shapes remain history-based per ADR-0008 clause 4 (seeks/loops draw fresh values
+    on cycle-floor changes and held-to-playing resume re-anchors `last_sync_cycle`); when
+    `restart_on_assignment` is `true`, voice assignment restarts from `phase = 0` at the
+    synced rate.
 
     **Built by `P07-S001`.** `ir::IrModulation`, `ModulationDepth` and `ModulationUnit`;
     `plan::ModulationStep` under `PlanOp::Modulate` and `CompiledPlan::prepass_ops`; the

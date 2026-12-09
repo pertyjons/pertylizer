@@ -435,6 +435,8 @@ fn refusal_cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProfile
                 depth: NormalizedValue::FULL,
                 phase_offset: PhaseOffset::ZERO,
                 polarity: LfoPolarity::Bipolar,
+                tempo_sync: None,
+                seed: None,
             },
             ExecutionScope::Global,
         )

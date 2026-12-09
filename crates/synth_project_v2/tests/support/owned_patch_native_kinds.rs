@@ -181,7 +181,10 @@ fn map_oscillator_anti_alias(v: AntiAliasMode) -> ev::OscillatorAntiAlias {
     }
 }
 
-pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
+pub(super) fn kind(
+    node: &synth_project_v2::graph::GraphNode,
+    transport: Option<&synth_project_v2::transport::Transport>,
+) -> Result<Option<IrNodeKind>> {
     Ok(Some(match &node.definition {
         NodeDefinition::BodyResonance(value) => IrNodeKind::BodyResonance {
             settings: synth_engine_v2::voice::BodyResonanceSettings {
@@ -558,30 +561,31 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
             },
         },
         NodeDefinition::Lfo(lfo) => {
-            use synth_engine_v2::ir::{LfoPolarity, LfoWaveform};
-            if lfo.tempo_sync {
-                return Err(unsupported(node.id, "tempo_sync"));
-            }
-            if lfo.retrigger {
-                return Err(unsupported(node.id, "retrigger"));
-            }
-            if lfo.sync_division.as_f32() != 1.0 {
-                return Err(unsupported(node.id, "sync_division"));
-            }
-            if lfo.rate.as_hertz().as_f32() == 0.0 {
-                return Err(unsupported(node.id, "rate"));
-            }
+            use synth_engine_v2::ir::{LfoPolarity, LfoSeed, LfoTempoSync, LfoWaveform};
+            use synth_engine_v2::quantities::BeatDivision;
             let waveform = match lfo.waveform {
                 synth_project_v2::choices::LfoWaveform::Sine => LfoWaveform::Sine,
                 synth_project_v2::choices::LfoWaveform::Triangle => LfoWaveform::Triangle,
                 synth_project_v2::choices::LfoWaveform::Sawtooth => LfoWaveform::Sawtooth,
                 synth_project_v2::choices::LfoWaveform::Square => LfoWaveform::Square,
-                _ => return Err(unsupported(node.id, "waveform")),
+                synth_project_v2::choices::LfoWaveform::SampleAndHold => LfoWaveform::SampleAndHold,
+                synth_project_v2::choices::LfoWaveform::SmoothRandom => LfoWaveform::SmoothRandom,
             };
-            // Patch nodes belong to a voice. V1 initializes an idle voice from reset state;
-            // the saved retrigger switch governs a separate external gate port.
+            let division = checked(BeatDivision::new(lfo.sync_division.as_f32()))?;
+            let tempo_sync = if lfo.tempo_sync {
+                let tempo = match transport {
+                    Some(transport) => clock_tempo(transport, node.id)?,
+                    None => return Err(unsupported(node.id, "tempo_sync")),
+                };
+                Some(LfoTempoSync::new(tempo, division))
+            } else {
+                None
+            };
+            // Native V2 Stage 6 (maintainer decision 2026-12-09): `lfo.retrigger` governs
+            // voice assignment restart (`false` = free-running, `true` = restart on note
+            // assignment; external retrigger gate cables remain Stage 8).
             IrNodeKind::Lfo {
-                restart_on_assignment: true,
+                restart_on_assignment: lfo.retrigger,
                 waveform,
                 rate: checked(Hertz::new(lfo.rate.as_hertz().as_f32()))?,
                 depth: unit(lfo.depth.as_normalized().as_f32())?,
@@ -589,6 +593,8 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                     lfo.phase.as_f32(),
                 ))?,
                 polarity: LfoPolarity::Bipolar,
+                tempo_sync,
+                seed: Some(LfoSeed::from_identity(node.id.as_u64())),
             }
         }
         NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {

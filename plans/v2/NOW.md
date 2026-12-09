@@ -60,17 +60,26 @@ without additive RNG noise; downstream mix/insert stages remain float32) on
 `VoiceOutput`; `Glitch Pad` built-in preset unlocked; adding
 `VOICE_AMPLIFIER_LEVEL` raises the post-Stage-5 session-event share by `+1` per
 instrument with a `VoiceAmplifier` relative to `EVD-0021`'s baseline (`29->30`,
-`33->34`, `64->66`, still well under the `128`-event share limit); register
-totals now 397 Played, 33 Reference, 110 Refused, 7 DeclaredInert, 1
-Presentation, 10 Observation). On 2026-12-08 the maintainer also recorded
+`33->34`, `64->66`, still well under the `128`-event share limit)), and Stage 6
+(native V2 `Lfo`: `tempo_sync` + `sync_division` via typed `BeatDivision` and
+`LfoTempoSync` — beat-locked to active transport when free-running, accumulating
+at synced rate when held or retriggered, refusing tempo-changing transport —
+`retrigger` wired to voice `restart_on_assignment` (explicit unversioned native
+V2 semantic decision approved by the maintainer 2026-12-09), seeded
+`SampleAndHold` and bidirectional C1 cosine `SmoothRandom` (`LfoSeed`, with
+per-voice instance decorrelation and fail-closed `SeedlessRandomWaveform` when
+`seed` is `None`), and stationary `rate = 0`;
+register totals now 400 Played, 33 Reference, 107 Refused, 7 DeclaredInert, 1
+Presentation, 10 Observation, with 10 executable fields retaining
+`probe_refusals`). On 2026-12-08 and 2026-12-09 the maintainer also recorded
 direction decisions in
 [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
-for Stage 4 (codified in ADR-0105), Stage 5 (now closed with `P05-R001`), and
-Stage 9 (constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
+for Stage 4 (codified in ADR-0105), Stage 5 (now closed with `P05-R001`),
+Stage 6 (native V2 `lfo.retrigger` = voice assignment retrigger, now closed),
+and Stage 9 (constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
 `granular_osc`, noting the deliberate `-3.01 dB` center shift on `out`). Next
-actions: Stage 6 (LFO: `tempo_sync`, `sync_division`, `retrigger`, `SampleAndHold`,
-`SmoothRandom`, rate zero) onward in
-[native-catalogue-completion.md](native-catalogue-completion.md).
+actions: Stage 7 (glide on every oscillator kind, then instrument glide) onward
+in [native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
 

@@ -557,6 +557,8 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
                     phase_offset: PhaseOffset::new(0.0).unwrap(),
                     polarity: LfoPolarity::Bipolar,
                     restart_on_assignment: false,
+                    tempo_sync: None,
+                    seed: None,
                 },
                 ExecutionScope::Global,
             );

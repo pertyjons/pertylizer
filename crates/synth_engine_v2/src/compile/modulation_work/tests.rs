@@ -48,6 +48,8 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
         phase_offset: PhaseOffset::ZERO,
         waveform: LfoWaveform::Sine,
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     let mut nodes = vec![
         (9, lfo, ExecutionScope::Global),

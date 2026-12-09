@@ -755,9 +755,8 @@ pub enum CompileError {
         target_scope: crate::ir::ExecutionScope,
     },
 
-    /// An LFO authors a random shape, and no node may consume randomness before ADR-0008
-    /// decides what a seed is (`P06-R001`).
-    #[error("{node} authors the {waveform} shape, which needs a seed no record defines yet")]
+    /// An LFO authors a random shape without an explicit [`crate::ir::LfoSeed`] (`P06-R001`).
+    #[error("{node} authors the {waveform} shape without an explicit seed")]
     SeedlessRandomWaveform {
         /// The LFO.
         node: crate::ir::NodeId,
@@ -829,6 +828,17 @@ pub enum PreparationFault {
     InsertRange {
         /// Authored field, or the stream sample rate.
         field: &'static str,
+    },
+    /// A tempo-synchronized LFO's `(tempo / 60) / division` rate is not finitely
+    /// representable as a positive per-frame phase increment at the stream sample rate.
+    #[error(
+        "tempo-synced LFO rate for {tempo} over {division:?} beats is not finitely representable"
+    )]
+    LfoSyncRateUnrepresentable {
+        /// Transport tempo.
+        tempo: crate::tempo::Bpm,
+        /// Authored beat division.
+        division: crate::quantities::BeatDivision,
     },
     /// A filter's corner frequency is at or above the stream's Nyquist frequency.
     ///

@@ -1169,13 +1169,16 @@ pub enum PreparedNode {
     /// makes a mono-to-stereo widening a scheduled operation with an identity, and this
     /// is the kernel that performs it.
     Copy,
-    /// A low-frequency oscillator's shape, polarity and offset, with its phase step and the
-    /// bases its two slots start from (`SOUND-INV-027`).
+    /// A low-frequency oscillator's shape, polarity, offset, optional tempo sync, and
+    /// optional deterministic seed, with its phase step and the bases its two slots start
+    /// from (`SOUND-INV-027`, ADR-0104 Stage 6).
     Lfo {
         /// Restart the voice oscillator at each assignment sample.
         assignment_scope: Option<crate::ir::ExecutionScope>,
         /// One frame as a fraction of a second, as a sine's is.
         seconds_per_frame: f64,
+        /// Precomputed cycles per frame when `tempo_sync` is active.
+        synced_cycles_per_frame: Option<f64>,
         /// The shape traced over one period.
         waveform: crate::ir::LfoWaveform,
         /// Whether the shape is folded into `[0, 1]`.
@@ -1186,7 +1189,107 @@ pub enum PreparedNode {
         rate: Hertz,
         /// The depth the slot starts from.
         depth: NormalizedValue,
+        /// Explicit seed for random shapes (`SampleAndHold`, `SmoothRandom`).
+        seed: Option<crate::ir::LfoSeed>,
     },
+}
+
+/// Per-instance runtime state for [`PreparedNode::Lfo`] (`SOUND-INV-027`, ADR-0104 Stage 6).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct LfoState {
+    /// The accumulator in `[0, 1)`, before the authored offset.
+    pub(crate) phase: f64,
+    /// Stable per-instance seed restored on `ControlIndex::RESET`.
+    pub(crate) initial_seed: u64,
+    /// Current SplitMix64 state for seeded random shapes.
+    pub(crate) rng_state: u64,
+    /// Held value in `[-1, 1)` for `SampleAndHold`.
+    pub(crate) sh_value: f64,
+    /// Segment start in `[-1, 1)` for `SmoothRandom`.
+    pub(crate) smooth_start: f64,
+    /// Segment target in `[-1, 1)` for `SmoothRandom`.
+    pub(crate) smooth_target: f64,
+    /// Last transport beat-locked cycle floor observed under `tempo_sync`.
+    pub(crate) last_sync_cycle: Option<f64>,
+    /// Whether at least one frame has been rendered since init or `ControlIndex::RESET`.
+    pub(crate) started: bool,
+}
+
+impl LfoState {
+    #[inline]
+    pub(crate) fn for_seed(initial_seed: u64) -> Self {
+        let mut rng_state = initial_seed;
+        let sh_value = lfo_next_bipolar(&mut rng_state);
+        let smooth_start = lfo_next_bipolar(&mut rng_state);
+        let smooth_target = lfo_next_bipolar(&mut rng_state);
+        Self {
+            phase: 0.0,
+            initial_seed,
+            rng_state,
+            sh_value,
+            smooth_start,
+            smooth_target,
+            last_sync_cycle: None,
+            started: false,
+        }
+    }
+
+    #[inline]
+    fn advance_random(&mut self) {
+        self.sh_value = lfo_next_bipolar(&mut self.rng_state);
+        self.smooth_start = self.smooth_target;
+        self.smooth_target = lfo_next_bipolar(&mut self.rng_state);
+    }
+
+    #[inline]
+    fn advance_random_backward(&mut self) {
+        self.sh_value = lfo_next_bipolar(&mut self.rng_state);
+        self.smooth_target = self.smooth_start;
+        self.smooth_start = lfo_next_bipolar(&mut self.rng_state);
+    }
+
+    #[inline]
+    fn retrigger_random(&mut self, current_position: f64) {
+        self.sh_value = lfo_next_bipolar(&mut self.rng_state);
+        let interp = 0.5 * (1.0 - (std::f64::consts::PI * current_position).cos());
+        self.smooth_start += (self.smooth_target - self.smooth_start) * interp;
+        self.smooth_target = lfo_next_bipolar(&mut self.rng_state);
+    }
+}
+
+#[inline]
+fn lfo_splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+#[inline]
+fn lfo_next_bipolar(state: &mut u64) -> f64 {
+    let hi = u32::try_from(lfo_splitmix64(state) >> 32).unwrap_or(0);
+    f64::from(hi) * (1.0 / 4_294_967_296.0) * 2.0 - 1.0
+}
+
+#[inline]
+fn lfo_wrap_unit(value: f64) -> f64 {
+    if !value.is_finite() {
+        return 0.0;
+    }
+    let mut wrapped = value - value.floor();
+    if !(0.0..1.0).contains(&wrapped) {
+        wrapped = 0.0;
+    }
+    wrapped
+}
+
+#[inline]
+fn lfo_u64_to_f64(value: u64) -> f64 {
+    let hi = u32::try_from(value >> 32).unwrap_or(0);
+    let lo = u32::try_from(value & 0xFFFF_FFFF).unwrap_or(0);
+    f64::from(hi) * 4_294_967_296.0 + f64::from(lo)
 }
 
 /// A node's mutable state.
@@ -1436,12 +1539,9 @@ pub enum NodeState {
         /// Frames written since the last logical reset, bounded by the line length.
         valid: usize,
     },
-    /// An LFO's place in its period, in `[0, 1)` (`SOUND-INV-027`). Its rate and depth are
-    /// quantum-rate slots and are read from the ramps.
-    Lfo {
-        /// The accumulator, before the authored offset.
-        phase: f64,
-    },
+    /// An LFO's phase and deterministic random state (`SOUND-INV-027`, ADR-0104 Stage 6).
+    /// Its rate and depth are quantum-rate slots and are read from the ramps.
+    Lfo(LfoState),
     /// A sampler's playback, held between quanta (ADR-0026 clause 9).
     ///
     /// One record per voice instance, sized at preparation and reset by the on edge: what
@@ -1806,7 +1906,9 @@ impl NodeState {
             PreparedNode::Send { muted, .. } => Self::Send { muted: *muted },
             PreparedNode::PostFaderSend { muted, .. } => Self::PostFaderSend { muted: *muted },
             PreparedNode::Controller { .. } | PreparedNode::NoteSource => Self::Stateless,
-            PreparedNode::Lfo { .. } => Self::Lfo { phase: 0.0 },
+            PreparedNode::Lfo { seed, .. } => Self::Lfo(LfoState::for_seed(
+                seed.map_or(0, |s| u64::from(s.as_u32())),
+            )),
             PreparedNode::Sampler { map, .. } | PreparedNode::NoteSampler { map, .. } => {
                 Self::Sampler {
                     cursor: crate::sample::prepared::SamplerCursor::initial(*map),
@@ -1856,6 +1958,16 @@ impl NodeState {
                 *state = crate::voice::DriftGeneratorState::for_seed(
                     settings.seed.as_u32().wrapping_add(offset),
                 )
+            }
+            (
+                Self::Lfo(state),
+                PreparedNode::Lfo {
+                    seed: Some(seed), ..
+                },
+            ) => {
+                let voice_seed = u64::from(seed.as_u32())
+                    ^ u64::from(ordinal).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                *state = LfoState::for_seed(voice_seed);
             }
             _ => {}
         }
@@ -2866,39 +2978,47 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
     *phase = running;
 }
 
-/// A low-frequency oscillator: one control-rate value per frame from a phase accumulator,
-/// `SOUND-INV-027`'s first modulation source.
+/// A low-frequency oscillator (`SOUND-INV-027`, ADR-0104 Stage 6).
 ///
 /// Per frame, `depth × shape(phase + offset)`, the shape folded to `[0, 1]` under the
-/// unipolar polarity; then the phase advances by the frame's rate. Both the rate and the
-/// depth are quantum-rate slots read per frame from the ramps, so the kernel composes
-/// nothing. The shapes are V1's own: `sin(2πp)`, a triangle from `-1` at the period's start
-/// through `1` at its middle, `2p − 1`, and a square high through the first half. The two
-/// random shapes reach no kernel — validation refuses them by name until ADR-0008 gives a
-/// node a seed — and the arm writes silence rather than inventing a stream.
+/// unipolar polarity; then the phase advances by the frame's rate (or tempo-synced rate).
+/// Both rate and depth are quantum-rate slots read per frame from the ramps.
 ///
-/// A steal reset (ADR-0058), or an opted-in voice assignment, returns the
-/// accumulator to the start of the authored cycle before writing the named frame.
+/// Deterministic shapes trace `sin(2πp)`, triangle (`-1` to `1` and back), sawtooth
+/// (`2p − 1`), and square (`1` first half, `-1` second half). `SampleAndHold` holds one
+/// seeded random draw in `[-1, 1)` per cycle; `SmoothRandom` cosine-interpolates C1-smoothly
+/// between per-cycle seeded random targets. Random shapes without a seed write silence (and
+/// fail closed at validation).
+///
+/// When `synced_cycles_per_frame` is `Some` and `assignment_scope` is `None`, deterministic
+/// shapes lock phase strictly to the active transport `QuantumTimeline` while playing and
+/// continue smoothly at the synced rate while held; random shapes remain history-based per
+/// ADR-0008 clause 4 (seeks/loops draw fresh values on cycle-floor changes, and resuming from
+/// held re-anchors `last_sync_cycle`). A steal reset (`ControlIndex::RESET`) restores the
+/// per-instance seeded state; an opted-in voice assignment restarts the cycle and advances
+/// random shapes once the voice has started.
 pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Lfo {
         assignment_scope,
         seconds_per_frame,
+        synced_cycles_per_frame,
         waveform,
         polarity,
         phase_offset,
+        seed,
         ..
     } = prepared
     else {
         return;
     };
-    let NodeState::Lfo { phase } = state else {
+    let NodeState::Lfo(memory) = state else {
         return;
     };
     let assignments = io.assignments.for_scope(*assignment_scope);
     let rate = ramp_of(io.ramps, 0);
     let depth = ramp_of(io.ramps, 1);
-    let mut running = *phase;
     let mut due = 0_usize;
+    let beat_lock = synced_cycles_per_frame.is_some() && assignment_scope.is_none();
     for (frame, sample) in io.out.iter_mut().enumerate() {
         while let Some(control) = io.controls.get(due) {
             if control.offset.as_usize() != frame {
@@ -2909,16 +3029,64 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                 continue;
             };
             if matches!(control.control, ControlIndex::RESET) {
-                running = 0.0;
+                *memory = LfoState::for_seed(memory.initial_seed);
             }
         }
         if assignments.contains(frame) {
-            running = 0.0;
+            if memory.started {
+                let current_position = lfo_wrap_unit(memory.phase + *phase_offset);
+                memory.retrigger_random(current_position);
+            }
+            memory.phase = 0.0;
+            memory.last_sync_cycle = None;
         }
-        let mut position = running + phase_offset;
-        if !(0.0..1.0).contains(&position) {
-            position -= position.floor();
-        }
+
+        let timeline_pos = if beat_lock && !io.timeline.is_held() {
+            u16::try_from(frame)
+                .ok()
+                .and_then(|offset| crate::time::QuantumOffset::new(offset).ok())
+                .and_then(|offset| io.timeline.position_at(offset))
+        } else {
+            None
+        };
+
+        let (position, advance_step) = match (synced_cycles_per_frame, timeline_pos) {
+            (Some(sync_step), Some(pos)) => {
+                let raw_beats_phase = lfo_u64_to_f64(pos.as_u64()) * *sync_step;
+                let raw_cycle = raw_beats_phase + *phase_offset;
+                if raw_cycle.is_finite() {
+                    let cycle_floor = raw_cycle.floor();
+                    if let Some(prev) = memory.last_sync_cycle
+                        && prev.to_bits() != cycle_floor.to_bits()
+                    {
+                        memory.advance_random();
+                    }
+                    memory.last_sync_cycle = Some(cycle_floor);
+                    // Store the NEXT frame's phase so a playing-to-held transition advances
+                    // cleanly without repeating the last locked sample.
+                    memory.phase = lfo_wrap_unit(raw_beats_phase + *sync_step);
+                    (lfo_wrap_unit(raw_cycle), None)
+                } else {
+                    (lfo_wrap_unit(memory.phase + *phase_offset), None)
+                }
+            }
+            (Some(sync_step), None) => {
+                memory.last_sync_cycle = None;
+                (
+                    lfo_wrap_unit(memory.phase + *phase_offset),
+                    Some(*sync_step),
+                )
+            }
+            (None, _) => {
+                let raw_hz = f64::from(rate.get(frame).or(rate.last()).copied().unwrap_or(0.0));
+                let hertz = if raw_hz.is_finite() { raw_hz } else { 0.0 };
+                (
+                    lfo_wrap_unit(memory.phase + *phase_offset),
+                    Some(hertz * *seconds_per_frame),
+                )
+            }
+        };
+
         let raw = match waveform {
             crate::ir::LfoWaveform::Sine => (std::f64::consts::TAU * position).sin(),
             crate::ir::LfoWaveform::Triangle => {
@@ -2936,21 +3104,50 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                     -1.0
                 }
             }
-            crate::ir::LfoWaveform::SampleAndHold | crate::ir::LfoWaveform::SmoothRandom => 0.0,
+            crate::ir::LfoWaveform::SampleAndHold => {
+                if seed.is_some() {
+                    memory.sh_value
+                } else {
+                    0.0
+                }
+            }
+            crate::ir::LfoWaveform::SmoothRandom => {
+                if seed.is_some() {
+                    let interp = 0.5 * (1.0 - (std::f64::consts::PI * position).cos());
+                    memory.smooth_start + (memory.smooth_target - memory.smooth_start) * interp
+                } else {
+                    0.0
+                }
+            }
         };
         let shaped = match polarity {
             crate::ir::LfoPolarity::Bipolar => raw,
             crate::ir::LfoPolarity::Unipolar => (raw + 1.0) * 0.5,
         };
-        let peak = f64::from(depth.get(frame).or(depth.last()).copied().unwrap_or(0.0));
-        *sample = (peak * shaped) as f32;
-        let hertz = f64::from(rate.get(frame).or(rate.last()).copied().unwrap_or(0.0));
-        running += hertz * seconds_per_frame;
-        if !(0.0..1.0).contains(&running) {
-            running -= running.floor();
+        let raw_peak = f64::from(depth.get(frame).or(depth.last()).copied().unwrap_or(0.0));
+        let peak = if raw_peak.is_finite() { raw_peak } else { 0.0 };
+        let value = peak * shaped;
+        *sample = if value.is_finite() { value as f32 } else { 0.0 };
+
+        if let Some(step) = advance_step
+            && step.is_finite()
+            && step != 0.0
+        {
+            let old_pos = memory.phase + *phase_offset;
+            let next_pos = old_pos + step;
+            if next_pos.is_finite() {
+                let next_floor = next_pos.floor();
+                let old_floor = old_pos.floor();
+                if next_floor > old_floor {
+                    memory.advance_random();
+                } else if next_floor < old_floor {
+                    memory.advance_random_backward();
+                }
+                memory.phase = lfo_wrap_unit(memory.phase + step);
+            }
         }
+        memory.started = true;
     }
-    *phase = running;
 }
 
 /// The PolyBLEP residual at a normalized phase, for a step of `dt` per frame.

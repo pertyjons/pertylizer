@@ -77,6 +77,11 @@ fn step(plan: &CompiledPlan, node: NodeSlot) -> Option<&NodeStep> {
 //   and stays eligible, while `VoiceOutput { dither: true, .. }` requires logical identity
 //   so its per-channel error feedback migrates cleanly (failing closed with `UnidentifiedState`
 //   otherwise).
+// Stage 6 (ADR-0104):
+// - `Lfo` carries inline `LfoState` (phase, per-instance PRNG state, S&H/SmoothRandom segment
+//   state, beat-lock cycle floor, and started flag). Unchanged `PreparedNode::Lfo` migrates
+//   its full `LfoState` cleanly across slot relocation; changing waveform, tempo_sync, or seed
+//   alters `PreparedNode::Lfo` and starts the successor fresh.
 const fn eligible(prepared: &PreparedNode) -> bool {
     matches!(
         prepared,

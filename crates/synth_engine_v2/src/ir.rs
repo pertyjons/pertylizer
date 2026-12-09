@@ -917,7 +917,7 @@ pub enum IrNodeKind {
     /// Phase 2's work, and pretending to do it here would preempt it.
     Output,
     /// A low-frequency oscillator: a control-rate signal from a phase accumulator, the
-    /// first native modulation source (`SOUND-INV-027`, `P07-S001`).
+    /// first native modulation source (`SOUND-INV-027`, `P07-S001`, ADR-0104 Stage 6).
     ///
     /// Its rate and depth are quantum-rate controls, so an LFO can itself be a modulation
     /// target — V1's `LfoRate` and `LfoDepth` destinations. The offset is applied where the
@@ -927,7 +927,8 @@ pub enum IrNodeKind {
         restart_on_assignment: bool,
         /// The shape it traces over one period.
         waveform: LfoWaveform,
-        /// Cycles per second. Negative runs the cycle backwards, as an oscillator's does.
+        /// Cycles per second when free-running (`tempo_sync` is `None`). Zero holds
+        /// stationary at `phase_offset`; negative runs the cycle backwards.
         rate: Hertz,
         /// The peak the shape is scaled to.
         depth: NormalizedValue,
@@ -935,15 +936,81 @@ pub enum IrNodeKind {
         phase_offset: PhaseOffset,
         /// Whether the shape spans `[-1, 1]` or `[0, 1]`.
         polarity: LfoPolarity,
+        /// Optional tempo-synchronized cycle rate `(tempo / 60) / division` Hz.
+        ///
+        /// When `Some` and `restart_on_assignment` is `false`, phase locks to the active
+        /// transport timeline while playing and falls back to accumulating at the synced
+        /// rate while held. When `restart_on_assignment` is `true`, each voice assignment
+        /// restarts at `phase_offset` and advances at the synced rate.
+        tempo_sync: Option<LfoTempoSync>,
+        /// Explicit deterministic seed for random shapes (`SampleAndHold`, `SmoothRandom`).
+        ///
+        /// Random shapes with `seed: None` fail closed at validation with
+        /// `CompileError::SeedlessRandomWaveform` (`P06-R001`, ADR-0008).
+        seed: Option<LfoSeed>,
     },
+}
+
+/// Deterministic base seed for [`IrNodeKind::Lfo`] random shapes (global or voice scope).
+///
+/// Voice-scoped LFOs decorrelate this seed per voice instance in `initialize_noise_instance`;
+/// global-scoped LFOs use it directly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use]
+pub struct LfoSeed(u32);
+
+impl LfoSeed {
+    /// Preserve an explicit 32-bit seed.
+    pub const fn new(seed: u32) -> Self {
+        Self(seed)
+    }
+
+    /// Derive a deterministic 32-bit seed from a stable 64-bit node identity.
+    pub const fn from_identity(identity: u64) -> Self {
+        let [a, b, c, d, e, f, g, h] = u64::to_le_bytes(identity);
+        Self(
+            u32::from_le_bytes([a, b, c, d])
+                ^ u32::from_le_bytes([e, f, g, h]).wrapping_mul(0x9E37_79B1),
+        )
+    }
+
+    /// Raw 32-bit base seed before per-voice decorrelation.
+    #[must_use]
+    pub const fn as_u32(self) -> u32 {
+        self.0
+    }
+}
+
+/// Tempo-synchronization parameters for [`IrNodeKind::Lfo`] (ADR-0104 Stage 6).
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[must_use]
+pub struct LfoTempoSync {
+    tempo: crate::tempo::Bpm,
+    division: crate::quantities::BeatDivision,
+}
+
+impl LfoTempoSync {
+    /// Construct a validated tempo-synchronization pair.
+    pub const fn new(tempo: crate::tempo::Bpm, division: crate::quantities::BeatDivision) -> Self {
+        Self { tempo, division }
+    }
+
+    /// Transport tempo in beats per minute.
+    pub const fn tempo(self) -> crate::tempo::Bpm {
+        self.tempo
+    }
+
+    /// Beats per LFO cycle (for example `BeatDivision::QUARTER` for one beat).
+    pub const fn division(self) -> crate::quantities::BeatDivision {
+        self.division
+    }
 }
 
 /// The shape an [`IrNodeKind::Lfo`] traces, V1's six by name.
 ///
-/// The two random shapes are **declared and refused**: a node that consumes randomness needs
-/// a seed, and what a seed is belongs to ADR-0008, which is `Proposed`. Naming them here is
-/// what lets a plan authoring one be refused by name at validation rather than mapped to a
-/// deterministic shape without a word — `P06-R001` fails closed the same way.
+/// The two random shapes (`SampleAndHold` and `SmoothRandom`) require an explicit
+/// `seed: Some(...)` on [`IrNodeKind::Lfo`]; omitting the seed fails closed at validation
+/// (`P06-R001`, ADR-0008).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LfoWaveform {
     /// `sin(2πp)`.
@@ -954,14 +1021,14 @@ pub enum LfoWaveform {
     Sawtooth,
     /// `1` through the first half, `-1` through the second.
     Square,
-    /// A new random level at each period's start. Refused until ADR-0008 gives it a seed.
+    /// A new deterministic random level in `[-1, 1)` at each period boundary (requires seed).
     SampleAndHold,
-    /// A random target per period, reached by cosine interpolation. Refused likewise.
+    /// A deterministic random target per period reached by C1 cosine interpolation (requires seed).
     SmoothRandom,
 }
 
 impl LfoWaveform {
-    /// Whether the shape draws on a random stream, which no node may do before ADR-0008.
+    /// Whether the shape draws on a deterministic seeded random stream (ADR-0008).
     #[must_use]
     pub const fn needs_seed(self) -> bool {
         matches!(self, Self::SampleAndHold | Self::SmoothRandom)

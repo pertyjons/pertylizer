@@ -763,6 +763,8 @@ catalog! {
         depth: NormalizedValue::FULL,
         phase_offset: synth_engine_v2::quantities::PhaseOffset::ZERO,
         polarity: synth_engine_v2::ir::LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     } => IrNodeKind::Lfo { .. },
     IrNodeKind::FeedbackDelay => IrNodeKind::FeedbackDelay,
     IrNodeKind::VoiceAmplifier { level: synth_engine_v2::quantities::Amplitude::UNITY, pan: synth_engine_v2::controller::BipolarValue::ZERO, cv_bipolar: false } => IrNodeKind::VoiceAmplifier { .. },

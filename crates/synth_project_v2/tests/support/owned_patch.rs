@@ -1403,6 +1403,13 @@ fn selector_preflight(
 mod native_kinds;
 
 fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
+    simple_kind_with_transport(node, None)
+}
+
+fn simple_kind_with_transport(
+    node: &synth_project_v2::graph::GraphNode,
+    transport: Option<&synth_project_v2::transport::Transport>,
+) -> Result<Option<IrNodeKind>> {
     Ok(Some(match &node.definition {
         NodeDefinition::Sampler(_) => return Ok(None),
         NodeDefinition::Envelope(env) => {
@@ -1428,7 +1435,7 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
             pan: pan(amp.pan.as_f32())?,
             cv_bipolar: amp.cv_bipolar,
         },
-        _ => return native_kinds::kind(node),
+        _ => return native_kinds::kind(node, transport),
     }))
 }
 #[cfg(test)]
@@ -1568,7 +1575,7 @@ fn lower_graph_ir(
         NativeBindings::prepare(BindingEntries::new(nodes.len()), "simple node kinds")?;
     let mut gate = None;
     for node in &nodes {
-        let kind = simple_kind(node)?
+        let kind = simple_kind_with_transport(node, Some(&data.transport))?
             .map(|mut k| {
                 if let IrNodeKind::Euclidean { settings } = &mut k {
                     settings.tempo = clock_tempo(&data.transport, node.id)?;

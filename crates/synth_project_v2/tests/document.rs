@@ -19563,6 +19563,8 @@ mod saved_script_graph {
             depth: EngineNormalized::new(lfo.depth.as_normalized().as_f32()).map_err(unit)?,
             phase_offset: PhaseOffset::new(lfo.phase.as_f32()).map_err(quantity)?,
             polarity: LfoPolarity::Bipolar,
+            tempo_sync: None,
+            seed: None,
         }))
     }
     // Closed canonical key translation. Core display names and declaration positions

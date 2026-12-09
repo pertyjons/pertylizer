@@ -44,13 +44,13 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
     "Generates a repeating control signal for modulating parameters such as filter cutoff."
     ["lfo", "modulation"] {
         Primary "" {
-            "waveform" "Waveform" / "Wave" "Shape of the modulation signal over one cycle. The owned-patch path supports the four basic waveforms.";
-            "rate" "Modulation rate" / "Rate" "Cycles per second when tempo sync is off. The owned-patch path requires a positive rate.";
+            "waveform" "Waveform" / "Wave" "Shape of the modulation signal over one cycle, including seeded Sample & Hold and Smooth Random.";
+            "rate" "Modulation rate" / "Rate" "Cycles per second when tempo sync is off. Zero holds stationary at the starting phase.";
             "depth" "Modulation depth" / "Depth" "Amount of modulation, from zero to full strength.";
             "phase" "Starting phase" / "Phase" "Starting position within one cycle, shown in degrees.";
-            "sync_division" "Sync division" / "Div" "Length of one modulation cycle in units of 1/64 beat when tempo sync is on. The owned-patch path requires a division of one.";
-            "tempo_sync" "Tempo sync" / "Sync" "Request a tempo-synchronized cycle. The owned-patch path requires Sync off.";
-            "retrigger" "Retrigger" / "Retrig" "Request external retriggering. The owned-patch renderer rejects this setting when enabled.";
+            "sync_division" "Sync division" / "Div" "Length of one modulation cycle in beats (displayed in 1/64 beat steps) when tempo sync is on.";
+            "tempo_sync" "Tempo sync" / "Sync" "Synchronize the modulation cycle to the transport tempo and sync division.";
+            "retrigger" "Retrigger" / "Retrig" "Restart the LFO cycle at each voice note assignment.";
         }
     }
     "drift_generator" Modulator "Drift generator" / "Drift"

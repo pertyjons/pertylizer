@@ -637,8 +637,9 @@ pub(crate) fn scope_read_allowed(source: ExecutionScope, target: ExecutionScope)
 /// edge's.
 fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
     for node in ir.nodes() {
-        if let IrNodeKind::Lfo { waveform, .. } = node.kind()
+        if let IrNodeKind::Lfo { waveform, seed, .. } = node.kind()
             && waveform.needs_seed()
+            && seed.is_none()
         {
             return Err(CompileError::SeedlessRandomWaveform {
                 node: node.id(),

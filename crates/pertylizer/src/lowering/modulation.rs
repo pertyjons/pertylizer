@@ -294,29 +294,29 @@ fn lfo_kind(
         synth_core::LfoWaveform::Triangle => LfoWaveform::Triangle,
         synth_core::LfoWaveform::Sawtooth => LfoWaveform::Sawtooth,
         synth_core::LfoWaveform::Square => LfoWaveform::Square,
-        // V2 declares both and refuses them at compilation (`SeedlessRandomWaveform`); the
-        // refusal is raised here so it names the module rather than a plan.
+        // Legacy V1 lowering does not supply a V1-parity random LFO seed; refuse here
+        // so the diagnostic names the saved module rather than failing on a seedless plan.
         synth_core::LfoWaveform::SampleAndHold | synth_core::LfoWaveform::SmoothRandom => {
             diagnostics.push(LoweringDiagnostic::refused(
                 subject(),
                 LoweringReason::OwnedByLaterPhase {
-                    capability: "an LFO shape that draws on a random stream, which no node may \
-                                 do before a seed exists (P06-R001)",
-                    owner: "Phase 7, once ADR-0008 defines a seed",
+                    capability: "a legacy V1 LFO shape drawing on a random stream (V1 lowering \
+                                 does not opt into seeded native random LFOs)",
+                    owner: "legacy V1 lowering",
                 },
             ));
             return None;
         }
     };
-    // A synced LFO takes its phase from the transport's beat position and ignores its rate;
-    // V2's LFO has a rate and nothing else to follow.
+    // Legacy V1 lowering does not lower tempo-synced V1 LFOs (native V2 LFO tempo sync
+    // lives in the native owned-patch path under ADR-0104 Stage 6).
     if tempo_synced {
         diagnostics.push(LoweringDiagnostic::refused(
             subject(),
             LoweringReason::OwnedByLaterPhase {
-                capability: "a tempo-synced LFO, whose phase follows the transport's beat \
-                             position instead of a rate",
-                owner: "Phase 7",
+                capability: "a legacy V1 tempo-synced LFO (V1 lowering does not opt into \
+                             native LFO tempo sync)",
+                owner: "legacy V1 lowering",
             },
         ));
         return None;
@@ -331,6 +331,8 @@ fn lfo_kind(
         depth,
         phase_offset,
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     })
 }
 

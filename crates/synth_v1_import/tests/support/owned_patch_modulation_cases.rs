@@ -102,6 +102,9 @@ fn saved_lfo_matrix_roles_compile_without_proxy_and_actual_route_fields_reach_au
         (5, "waveform", json!("triangle")),
         (5, "waveform", json!("sawtooth")),
         (5, "waveform", json!("square")),
+        (5, "waveform", json!("sample_and_hold")),
+        (5, "waveform", json!("smooth_random")),
+        (5, "tempo_sync", json!(true)),
         (6, "slot_1_amount", json!(-0.25)),
         (6, "slot_1_dest", json!("osc-1.frequency")),
     ] {
@@ -109,6 +112,40 @@ fn saved_lfo_matrix_roles_compile_without_proxy_and_actual_route_fields_reach_au
         changed.modules[index]["parameters"][key] = value;
         different(&base, &audio(&changed));
     }
+    // Sync division changes rendered audio when tempo_sync is enabled.
+    let mut synced_a = source.clone();
+    synced_a.modules[5]["parameters"]["tempo_sync"] = json!(true);
+    synced_a.modules[5]["parameters"]["sync_division"] = json!(1.0);
+    let mut synced_b = synced_a.clone();
+    synced_b.modules[5]["parameters"]["sync_division"] = json!(0.25);
+    different(&audio(&synced_a), &audio(&synced_b));
+
+    // Retrigger restarts voice LFO phase at note onset when note starts after t = 0.
+    let mut delayed_off = captured_dsp_source(&source).document().candidate();
+    delayed_off.patterns[0].notes[0].start = synth_project_v2::notes::ClipTick::new(60);
+    let mut delayed_on = delayed_off.clone();
+    if let Some(synth_project_v2::graph::NodeDefinition::Lfo(lfo)) = delayed_on.instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter_mut()
+        .find(|n| {
+            matches!(
+                n.definition,
+                synth_project_v2::graph::NodeDefinition::Lfo(_)
+            )
+        })
+        .map(|n| &mut n.definition)
+    {
+        lfo.retrigger = true;
+    }
+    let assets = captured_dsp_source(&source).assets().clone();
+    let off_snap = capture(delayed_off, assets.clone());
+    let on_snap = capture(delayed_on, assets);
+    different(
+        &render(&compile(&off_snap, MixPolicy::FloatHeadroom), 8192),
+        &render(&compile(&on_snap, MixPolicy::FloatHeadroom), 8192),
+    );
     let mut disabled = source.clone();
     disabled.modules[6]["parameters"]["slot_1_enabled"] = json!(false);
     different(&base, &audio(&disabled));
@@ -216,11 +253,6 @@ fn saved_matrix_pitch_keys_keep_the_actual_v1_scales() {
 #[test]
 fn saved_modulation_unqualified_fields_and_zero_amount_routes_refuse_whole_program() {
     for (index, key, value, field) in [
-        (5, "tempo_sync", json!(true), "tempo_sync"),
-        (5, "retrigger", json!(true), "retrigger"),
-        (5, "sync_division", json!(2.0), "sync_division"),
-        (5, "waveform", json!("sample_and_hold"), "waveform"),
-        (5, "waveform", json!("smooth_random"), "waveform"),
         (
             6,
             "slot_1_source",
@@ -260,6 +292,7 @@ fn saved_modulation_unqualified_fields_and_zero_amount_routes_refuse_whole_progr
             before
         );
     }
+    // Stage 6: native LFO rate = 0.0 compiles and holds stationary at phase_offset.
     let original = captured_dsp_source(&source());
     let mut data = original.document().candidate();
     let lfo = data.instruments[0]
@@ -274,15 +307,61 @@ fn saved_modulation_unqualified_fields_and_zero_amount_routes_refuse_whole_progr
         .unwrap();
     lfo.rate = serde_json::from_value(json!(0.0)).unwrap();
     let native = capture(data, original.assets().clone());
-    assert!(matches!(
+    let stationary = render(&compile(&native, MixPolicy::FloatHeadroom), 8192);
+    different(
+        &render(&compile(&original, MixPolicy::FloatHeadroom), 8192),
+        &stationary,
+    );
+
+    // Tempo-synced LFO refuses non-empty tempo_changes while free-running LFO compiles.
+    let tempo_change = synth_project_v2::transport::TempoChange {
+        at: synth_project_v2::automation::SongTick::new(480),
+        bpm: synth_project_v2::transport::TempoBpm::try_from(140.0).unwrap(),
+        shape: synth_project_v2::transport::TempoShape::Step,
+    };
+    let mut free_with_changes = original.document().candidate();
+    free_with_changes.transport.tempo_changes.push(tempo_change);
+    let free_snap = capture(free_with_changes, original.assets().clone());
+    assert!(
         owned_patch::compile(
-            &native,
-            &requests(&native),
+            &free_snap,
+            &requests(&free_snap),
             profile(),
             limits(),
-            MixPolicy::FloatHeadroom
+            MixPolicy::FloatHeadroom,
+        )
+        .is_ok(),
+        "free-running LFO must still compile under tempo_changes"
+    );
+    let mut synced_with_changes = original.document().candidate();
+    synced_with_changes
+        .transport
+        .tempo_changes
+        .push(tempo_change);
+    let lfo = synced_with_changes.instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter_mut()
+        .find_map(|node| match &mut node.definition {
+            synth_project_v2::graph::NodeDefinition::Lfo(lfo) => Some(lfo),
+            _ => None,
+        })
+        .unwrap();
+    lfo.tempo_sync = true;
+    let synced_snap = capture(synced_with_changes, original.assets().clone());
+    assert!(matches!(
+        owned_patch::compile(
+            &synced_snap,
+            &requests(&synced_snap),
+            profile(),
+            limits(),
+            MixPolicy::FloatHeadroom,
         ),
-        Err(owned_patch::Fault::Unsupported { field: "rate", .. })
+        Err(owned_patch::Fault::Unsupported {
+            field: "tempo-changing rhythm clock",
+            ..
+        })
     ));
 }
 

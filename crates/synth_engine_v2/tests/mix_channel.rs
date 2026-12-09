@@ -389,6 +389,8 @@ fn a_fader_write_an_edge_and_a_script_compose_in_the_one_slot_under_the_decibel_
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("a quarter turn"),
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     let modulated = GraphIr::builder()
         .node(SOURCE, constant(LEVEL), ExecutionScope::Global)

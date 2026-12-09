@@ -609,6 +609,31 @@ It does not hold:
   low-frequency error energy (`0.2–2 kHz`) by `> 12 dB`, samples must be
   bit-identical across `37`, `64`, `256`, and `512`-frame host blocks, and
   mute/non-finite/`ControlIndex::RESET` must clear error state without latching.
+- **Decided by the maintainer 2026-12-09 and verified in Stage 6 (LFO):**
+  `IrNodeKind::Lfo` adds typed `tempo_sync: Option<LfoTempoSync>` (`Bpm` +
+  `BeatDivision`, private fields) and `seed: Option<LfoSeed>`. `SampleAndHold`
+  and `SmoothRandom` compile when `seed` is `Some(...)` (derived from stable
+  node identity in native V2 via `LfoSeed::from_identity` and decorrelated per
+  voice instance; `seed: None` still fails closed at validation with
+  `SeedlessRandomWaveform` per `P06-R001`). **Maintainer-approved native V2
+  semantic differences from V1:** (1) `lfo.retrigger` governs voice assignment
+  restart (`false` = free-running, `true` = restart on each voice note
+  assignment, plus external gate port once Stage 8 adds direct LFO cables) —
+  an explicit unversioned semantic break for native V2 relative to V1's
+  gate-port-only switch and legacy V1 lowering in `pertylizer` (which retains
+  `restart_on_assignment = scope.is_voice()`), (2) `SmoothRandom` uses
+  C1-continuous sample-rate-invariant cosine interpolation in both forward and
+  reverse phase motion rather than V1's sample-rate-dependent iterative blend,
+  and (3) `rate = 0` holds stationary at `phase_offset` rather than V1's
+  `0.01 Hz` floor clamp. Under `tempo_sync` (constant transport tempo;
+  tempo-changing transport refused), deterministic shapes lock phase strictly
+  to the active transport `QuantumTimeline` at `(tempo / 60) / division` Hz
+  when `retrigger` is off (advancing smoothly when transitioning to held),
+  while random shapes stay history-based per ADR-0008 clause 4 (seeks/loops
+  draw fresh values on cycle-floor change and held-to-playing resume re-anchors
+  `last_sync_cycle`). When `retrigger` is on, voice assignment restarts at
+  `phase = 0` and advances at the synced rate. Direct LFO cables remain
+  Stage 8.
 - **Decided by the maintainer 2026-12-08 (Stage 9 — Granular oscillator
   `pan_spread`):** add constant-power stereo `out_l` and `out_r` outputs and
   set mono `out = (out_l + out_r) * 0.5` (matching `SOUND-INV-037`'s stereo

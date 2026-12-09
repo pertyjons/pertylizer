@@ -420,6 +420,8 @@ fn modulation_cannot_leave_old_layers_in_an_unmodulated_successor() {
                 depth: NormalizedValue::FULL,
                 phase_offset: crate::quantities::PhaseOffset::new(0.0).unwrap(),
                 polarity: LfoPolarity::Bipolar,
+                tempo_sync: None,
+                seed: None,
             },
             ExecutionScope::Global,
         )
@@ -1008,4 +1010,180 @@ fn voice_amplifier_level_and_voice_output_dither_migrate_across_slot_relocation(
             .unwrap()),
         0
     );
+}
+
+#[test]
+fn lfo_random_and_tempo_sync_state_migrates_across_slot_relocation() {
+    use crate::ir::{LfoPolarity, LfoSeed, LfoTempoSync, LfoWaveform};
+    use crate::quantities::{BeatDivision, PhaseOffset};
+    use crate::tempo::Bpm;
+
+    let profile = profile(48_000.0);
+    let lfo_id = NodeId::new(25);
+    let build = |extra: bool, waveform: LfoWaveform, seed: u32, synced: bool| -> CompiledPlan {
+        let builder = GraphIr::builder()
+            .node(
+                SOURCE,
+                IrNodeKind::Constant {
+                    level: Amplitude::UNITY,
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                lfo_id,
+                IrNodeKind::Lfo {
+                    restart_on_assignment: false,
+                    waveform,
+                    rate: Hertz::new(37.0).unwrap(),
+                    depth: NormalizedValue::FULL,
+                    phase_offset: PhaseOffset::ZERO,
+                    polarity: LfoPolarity::Bipolar,
+                    tempo_sync: synced.then(|| {
+                        LfoTempoSync::new(
+                            Bpm::new(120.0).unwrap(),
+                            BeatDivision::new(0.25).unwrap(),
+                        )
+                    }),
+                    seed: Some(LfoSeed::new(seed)),
+                },
+                ExecutionScope::Global,
+            )
+            .node(FILTER, IrNodeKind::Amplifier, ExecutionScope::Global)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global);
+        let ir = if extra {
+            let extra_lfo = NodeId::new(35);
+            let extra_amp = NodeId::new(36);
+            let extra_mix = NodeId::new(37);
+            builder
+                .node(
+                    extra_lfo,
+                    IrNodeKind::Lfo {
+                        restart_on_assignment: false,
+                        waveform: LfoWaveform::Sine,
+                        rate: Hertz::ONE,
+                        depth: NormalizedValue::FULL,
+                        phase_offset: PhaseOffset::ZERO,
+                        polarity: LfoPolarity::Bipolar,
+                        tempo_sync: None,
+                        seed: None,
+                    },
+                    ExecutionScope::Global,
+                )
+                .node(extra_amp, IrNodeKind::Amplifier, ExecutionScope::Global)
+                .node(extra_mix, IrNodeKind::Mix, ExecutionScope::Global)
+                .connect(
+                    (SOURCE, PortId::FIRST),
+                    (extra_amp, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (extra_lfo, PortId::FIRST),
+                    (extra_amp, crate::node::AMPLIFIER_CONTROL),
+                    SignalDomain::Control,
+                )
+                .connect(
+                    (SOURCE, PortId::FIRST),
+                    (FILTER, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (lfo_id, PortId::FIRST),
+                    (FILTER, crate::node::AMPLIFIER_CONTROL),
+                    SignalDomain::Control,
+                )
+                .connect(
+                    (extra_amp, PortId::FIRST),
+                    (extra_mix, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (FILTER, PortId::FIRST),
+                    (extra_mix, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (extra_mix, PortId::FIRST),
+                    (OUTPUT, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .build()
+                .unwrap()
+        } else {
+            builder
+                .connect(
+                    (SOURCE, PortId::FIRST),
+                    (FILTER, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .connect(
+                    (lfo_id, PortId::FIRST),
+                    (FILTER, crate::node::AMPLIFIER_CONTROL),
+                    SignalDomain::Control,
+                )
+                .connect(
+                    (FILTER, PortId::FIRST),
+                    (OUTPUT, PortId::FIRST),
+                    SignalDomain::Audio,
+                )
+                .build()
+                .unwrap()
+        };
+        compile(&ir, &RenderConfig::new(profile))
+            .into_plan()
+            .unwrap()
+    };
+
+    // 1. Unchanged seeded SampleAndHold LFO migrates full LfoState (phase + PRNG) with 0 allocs.
+    let mut old = renderer(build(false, LfoWaveform::SampleAndHold, 42, true));
+    warm(&mut old);
+    let mut new = renderer(build(true, LfoWaveform::SampleAndHold, 42, true));
+    let old_slot = old
+        .plan
+        .non_voice_state_nodes()
+        .iter()
+        .find(|(id, _, _)| *id == lfo_id)
+        .unwrap()
+        .2;
+    let new_slot = new
+        .plan
+        .non_voice_state_nodes()
+        .iter()
+        .find(|(id, _, _)| *id == lfo_id)
+        .unwrap()
+        .2;
+    assert_ne!(old_slot, new_slot);
+    assert_ne!(
+        old.node_states[old_slot.index()],
+        new.node_states[new_slot.index()],
+        "warmed random LFO must advance state"
+    );
+    let migration = PreparedGlobalMigration::prepare(old.plan(), new.plan(), budget()).unwrap();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| migration
+            .transfer_into(&mut old, &mut new)
+            .unwrap()),
+        0
+    );
+    assert_eq!(
+        new.node_states[new_slot.index()],
+        old.node_states[old_slot.index()]
+    );
+
+    // 2. Changing waveform, seed, or tempo_sync leaves the successor fresh.
+    for (waveform, seed, synced) in [
+        (LfoWaveform::SmoothRandom, 42, true),
+        (LfoWaveform::SampleAndHold, 99, true),
+        (LfoWaveform::SampleAndHold, 42, false),
+    ] {
+        let mut changed = renderer(build(true, waveform, seed, synced));
+        let initial = changed.node_states[new_slot.index()];
+        let map = PreparedGlobalMigration::prepare(old.plan(), changed.plan(), budget()).unwrap();
+        assert_eq!(
+            crate::render_allocation::count_allocs(|| map
+                .transfer_into(&mut old, &mut changed)
+                .unwrap()),
+            0
+        );
+        assert_eq!(changed.node_states[new_slot.index()], initial);
+    }
 }

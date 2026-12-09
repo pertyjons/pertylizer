@@ -922,6 +922,22 @@ impl VariantFixtures {
                 referents: None,
                 extra_tokens: vec!["0.25".to_owned()],
             },
+            ("lfo", "/sync_division") => CounterfactualCase {
+                snapshot: apply_field(base, node_id, "/tempo_sync", "true"),
+                frames: 4096,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("lfo", "/retrigger") => {
+                let mut data = base.document().candidate();
+                data.patterns[0].notes[0].start = synth_project_v2::notes::ClipTick::new(60);
+                CounterfactualCase {
+                    snapshot: capture(data, base.assets().clone()),
+                    frames: 6144,
+                    referents: None,
+                    extra_tokens: Vec::new(),
+                }
+            }
             ("pitch_tracker", "/sensitivity") => CounterfactualCase {
                 snapshot: with_note_shape(base, None, Some(960), None),
                 frames: 4096,
@@ -1076,7 +1092,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        15
+        10
     );
 
     let mut played_count = 0_usize;
@@ -1581,7 +1597,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (397, 33, 110, 7, 1, 10)
+        (400, 33, 107, 7, 1, 10)
     );
     assert_eq!(
         played_count

@@ -45,6 +45,8 @@ fn modulation() -> GraphIr {
         phase_offset: PhaseOffset::ZERO,
         waveform: LfoWaveform::Sine,
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     GraphIr::builder()
         .node(NodeId::new(8), lfo, global)

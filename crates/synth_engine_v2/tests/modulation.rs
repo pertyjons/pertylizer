@@ -76,6 +76,8 @@ fn lfo(waveform: LfoWaveform, rate: f32) -> IrNodeKind {
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::ZERO,
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     }
 }
 
@@ -857,8 +859,8 @@ fn a_voice_scope_source_also_cabled_outside_its_scope_is_refused() {
 
 #[test]
 fn a_random_shape_is_refused_until_a_seed_exists() {
-    // `P06-R001`: no node may consume randomness before ADR-0008 decides what a seed is.
-    // Refused whether or not an edge reads the node.
+    // `P06-R001`: a random LFO shape without an explicit `LfoSeed` fails closed at
+    // validation whether or not a modulation edge reads the node.
     for waveform in [LfoWaveform::SampleAndHold, LfoWaveform::SmoothRandom] {
         let error = refuse(&modulated(
             ExecutionScope::Global,
@@ -995,6 +997,8 @@ fn a_source_modulating_another_sources_rate_is_composed_before_that_source_runs(
                 depth: NormalizedValue::FULL,
                 phase_offset: PhaseOffset::new(0.25).expect("in range"),
                 polarity: LfoPolarity::Bipolar,
+                tempo_sync: None,
+                seed: None,
             },
             ExecutionScope::Global,
         )
@@ -1172,6 +1176,8 @@ fn an_lfo_on_the_filters_resonance_is_the_filter_driven_by_the_composed_quality(
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("in range"),
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     let plan = admit(&filtered(
         &[(LFO, modulator)],
@@ -1208,6 +1214,8 @@ fn a_corner_with_no_usable_filter_holds_the_coefficients_in_force() {
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("in range"),
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     let past_nyquist = admit(&filtered(
         &[(LFO, constant)],
@@ -1424,6 +1432,8 @@ fn a_duration_moved_below_zero_is_an_instant_segment() {
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(0.25).expect("in range"),
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     let negative = played_envelope(
         0.05,
@@ -1468,4 +1478,100 @@ fn the_filter_and_the_envelope_are_discoverable_with_their_new_controls() {
             "release"
         ]
     );
+}
+
+#[test]
+fn stage6_seeded_random_lfo_and_tempo_sync_are_partition_invariant_and_seed_sensitive() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::ir::{LfoSeed, LfoTempoSync};
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{BeatDivision, SampleRate};
+    use synth_engine_v2::tempo::Bpm;
+
+    assert!(BeatDivision::new(0.0).is_err());
+    assert!(BeatDivision::new(-0.5).is_err());
+    assert!(BeatDivision::new(f32::NAN).is_err());
+    assert!(BeatDivision::new(f32::INFINITY).is_err());
+    assert_eq!(BeatDivision::QUARTER.as_f32(), 1.0);
+
+    let render_lfo = |kind: IrNodeKind, block_size: u64| -> Vec<f32> {
+        let ir = modulated(
+            ExecutionScope::Global,
+            &[(LFO, kind)],
+            &[(LFO, parameters::SINE_FREQUENCY, semitones(12.0))],
+        );
+        let profile = HostProfile::harness(
+            SampleRate::new(48_000.0).expect("rate"),
+            FrameCount::new(block_size),
+            ChannelLayout::Mono,
+        )
+        .expect("profile");
+        let plan = compile(&ir, &RenderConfig::new(profile))
+            .into_plan()
+            .expect("plan");
+        render_offline(plan, FrameCount::new(2048), PlanPosition::ZERO, &[]).expect("render")
+    };
+
+    for waveform in [LfoWaveform::SampleAndHold, LfoWaveform::SmoothRandom] {
+        let seeded = |seed: u32| IrNodeKind::Lfo {
+            restart_on_assignment: false,
+            waveform,
+            rate: hz(25.0),
+            depth: NormalizedValue::FULL,
+            phase_offset: PhaseOffset::ZERO,
+            polarity: LfoPolarity::Bipolar,
+            tempo_sync: None,
+            seed: Some(LfoSeed::new(seed)),
+        };
+        let a = seeded(11);
+        let b = seeded(29);
+        let ref_a = render_lfo(a, 64);
+        let ref_b = render_lfo(b, 64);
+        assert_ne!(bits(&ref_a), bits(&ref_b), "{waveform:?} must respect seed");
+        for block_size in [37_u64, 256, 512] {
+            assert_eq!(
+                bits(&render_lfo(a, block_size)),
+                bits(&ref_a),
+                "{waveform:?} drifted at block_size {block_size}"
+            );
+        }
+    }
+
+    let synced = |division: BeatDivision| IrNodeKind::Lfo {
+        restart_on_assignment: false,
+        waveform: LfoWaveform::Sine,
+        rate: hz(99.0),
+        depth: NormalizedValue::FULL,
+        phase_offset: PhaseOffset::ZERO,
+        polarity: LfoPolarity::Bipolar,
+        tempo_sync: Some(LfoTempoSync::new(Bpm::new(120.0).expect("bpm"), division)),
+        seed: None,
+    };
+    let synced_quarter = synced(BeatDivision::QUARTER);
+    let synced_sixteenth = synced(BeatDivision::new(0.25).expect("div"));
+    let free_2hz = lfo(LfoWaveform::Sine, 2.0);
+    let ref_sync = render_lfo(synced_quarter, 64);
+    let ref_fast = render_lfo(synced_sixteenth, 64);
+    let ref_free = render_lfo(free_2hz, 64);
+    assert_ne!(
+        bits(&ref_sync),
+        bits(&ref_fast),
+        "sync_division must change synced LFO frequency"
+    );
+    let max_err = ref_sync
+        .iter()
+        .zip(ref_free.iter())
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_err < 1e-4,
+        "120 BPM quarter-beat sync should match 2 Hz sine from PlanPosition::ZERO, max_err={max_err}"
+    );
+    for block_size in [37_u64, 256, 512] {
+        assert_eq!(
+            bits(&render_lfo(synced_quarter, block_size)),
+            bits(&ref_sync),
+            "tempo_sync drifted at block_size {block_size}"
+        );
+    }
 }

@@ -1232,6 +1232,8 @@ fn discovery_and_validation_describe_the_same_ports() {
                 depth: synth_engine_v2::quantities::NormalizedValue::FULL,
                 phase_offset: synth_engine_v2::quantities::PhaseOffset::ZERO,
                 polarity: synth_engine_v2::ir::LfoPolarity::Bipolar,
+                tempo_sync: None,
+                seed: None,
             },
         }
     };

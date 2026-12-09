@@ -142,10 +142,7 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
                 || (field == "unison_voices" && v.unison_voices.as_u32() > 7)
         }
         NodeDefinition::Filter(_) => false,
-        NodeDefinition::Lfo(_) => matches!(
-            field,
-            "tempo_sync" | "retrigger" | "sync_division" | "rate" | "waveform"
-        ),
+        NodeDefinition::Lfo(_) => false,
         NodeDefinition::Envelope(_) => false,
         NodeDefinition::Amplifier(_) => false,
         NodeDefinition::StereoOutput(_) => false,

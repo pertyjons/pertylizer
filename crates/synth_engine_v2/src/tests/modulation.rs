@@ -47,11 +47,13 @@ fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> Prepar
     PreparedNode::Lfo {
         assignment_scope: None,
         seconds_per_frame: 1.0 / f64::from(RATE),
+        synced_cycles_per_frame: None,
         waveform,
         polarity,
         phase_offset: f64::from(offset),
         rate: Hertz::ONE,
         depth: NormalizedValue::FULL,
+        seed: None,
     }
 }
 
@@ -109,9 +111,10 @@ fn each_deterministic_shape_traces_v1s_arithmetic_over_one_period() {
             );
         }
         // And the phase came back to where it started, one period on.
-        let NodeState::Lfo { phase } = state else {
+        let NodeState::Lfo(memory) = state else {
             panic!("an LFO keeps its phase")
         };
+        let phase = memory.phase;
         assert!(phase.abs() < 1e-9 || (1.0 - phase) < 1e-9, "phase {phase}");
     }
 }
@@ -229,6 +232,8 @@ fn constant_source(offset: f32) -> IrNodeKind {
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::new(offset).expect("in range"),
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     }
 }
 
@@ -252,6 +257,8 @@ fn a_modulated_row_advances_once_per_quantum_after_its_composition() {
                 depth: NormalizedValue::new(0.5).expect("in range"),
                 phase_offset: PhaseOffset::new(0.25).expect("in range"),
                 polarity: LfoPolarity::Bipolar,
+                tempo_sync: None,
+                seed: None,
             },
             ExecutionScope::Global,
         )
@@ -343,6 +350,8 @@ fn lfo_builder(restart_on_assignment: bool, scope: ExecutionScope) -> crate::ir:
             depth: NormalizedValue::FULL,
             phase_offset: PhaseOffset::ZERO,
             polarity: LfoPolarity::Bipolar,
+            tempo_sync: None,
+            seed: None,
         },
         scope,
     )
@@ -500,7 +509,7 @@ fn lfo_phases(renderer: &PreparedRenderer) -> Vec<f64> {
         .node_states()
         .iter()
         .filter_map(|state| match state {
-            NodeState::Lfo { phase } => Some(*phase),
+            NodeState::Lfo(memory) => Some(memory.phase),
             _ => None,
         })
         .collect()
@@ -586,6 +595,8 @@ fn assignment_reaches_an_ordinary_clock_in_the_main_schedule() {
         depth: NormalizedValue::FULL,
         phase_offset: PhaseOffset::ZERO,
         polarity: LfoPolarity::Bipolar,
+        tempo_sync: None,
+        seed: None,
     };
     let plan = stealing_voice_from(
         GraphIr::builder()
@@ -896,4 +907,298 @@ fn an_audio_script_resets_at_the_taken_voices_exact_sample() {
             );
         }
     }
+}
+
+#[test]
+fn seeded_sample_and_hold_holds_per_cycle_advances_on_wrap_and_resets_deterministically() {
+    use crate::ir::LfoSeed;
+
+    let make = |seed: u32| PreparedNode::Lfo {
+        assignment_scope: None,
+        seconds_per_frame: 1.0 / f64::from(RATE),
+        synced_cycles_per_frame: None,
+        waveform: LfoWaveform::SampleAndHold,
+        polarity: LfoPolarity::Bipolar,
+        phase_offset: 0.0,
+        rate: Hertz::ONE,
+        depth: NormalizedValue::FULL,
+        seed: Some(LfoSeed::new(seed)),
+    };
+
+    let p1 = make(42);
+    let mut s1 = NodeState::initial(&p1);
+    let cycle1 = run(&p1, &mut s1, PERIOD_PER_QUANTUM, 1.0, &[]);
+    let cycle2 = run(&p1, &mut s1, PERIOD_PER_QUANTUM, 1.0, &[]);
+    assert!(cycle1.iter().all(|&v| v.to_bits() == cycle1[0].to_bits()));
+    assert!(cycle2.iter().all(|&v| v.to_bits() == cycle2[0].to_bits()));
+    assert!((-1.0..=1.0).contains(&cycle1[0]) && (-1.0..=1.0).contains(&cycle2[0]));
+    assert_ne!(cycle1[0].to_bits(), cycle2[0].to_bits());
+
+    let reset = [TimedControl::parameter(
+        QuantumOffset::ZERO,
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
+    let after_reset = run(&p1, &mut s1, PERIOD_PER_QUANTUM, 1.0, &reset);
+    assert_eq!(after_reset, cycle1);
+
+    let mut s_zero = NodeState::initial(&p1);
+    let hold1 = run(&p1, &mut s_zero, 0.0, 1.0, &[]);
+    let hold2 = run(&p1, &mut s_zero, 0.0, 1.0, &[]);
+    assert_eq!(hold1, cycle1);
+    assert_eq!(hold2, cycle1);
+
+    let p2 = make(99);
+    let mut s2 = NodeState::initial(&p2);
+    let other = run(&p2, &mut s2, PERIOD_PER_QUANTUM, 1.0, &[]);
+    assert_ne!(other[0].to_bits(), cycle1[0].to_bits());
+}
+
+#[test]
+fn seeded_smooth_random_is_c1_continuous_forward_and_backward_and_resets_deterministically() {
+    use crate::ir::LfoSeed;
+
+    let prepared = PreparedNode::Lfo {
+        assignment_scope: None,
+        seconds_per_frame: 1.0 / f64::from(RATE),
+        synced_cycles_per_frame: None,
+        waveform: LfoWaveform::SmoothRandom,
+        polarity: LfoPolarity::Bipolar,
+        phase_offset: 0.0,
+        rate: Hertz::ONE,
+        depth: NormalizedValue::FULL,
+        seed: Some(LfoSeed::new(77)),
+    };
+    let mut state = NodeState::initial(&prepared);
+    let c1 = run(&prepared, &mut state, PERIOD_PER_QUANTUM, 1.0, &[]);
+    let c2 = run(&prepared, &mut state, PERIOD_PER_QUANTUM, 1.0, &[]);
+
+    assert!(c1.iter().chain(c2.iter()).all(|v| (-1.0..=1.0).contains(v)));
+    assert!((c1[Q - 1] - c1[0]).abs() > 0.05);
+    assert!((c2[Q - 1] - c2[0]).abs() > 0.05);
+    let boundary_step = (c2[0] - c1[Q - 1]).abs();
+    assert!(
+        boundary_step < 0.01,
+        "SmoothRandom jumped across forward cycle boundary: {boundary_step}"
+    );
+    let reset = [TimedControl::parameter(
+        QuantumOffset::ZERO,
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
+    let restarted = run(&prepared, &mut state, PERIOD_PER_QUANTUM, 1.0, &reset);
+    assert_eq!(restarted, c1);
+
+    // Reverse phase motion (negative rate) must also remain C1-continuous across wrap.
+    let mut rev_state = NodeState::initial(&prepared);
+    let r1 = run(&prepared, &mut rev_state, -PERIOD_PER_QUANTUM, 1.0, &[]);
+    let r2 = run(&prepared, &mut rev_state, -PERIOD_PER_QUANTUM, 1.0, &[]);
+    assert!(r1.iter().chain(r2.iter()).all(|v| (-1.0..=1.0).contains(v)));
+    let max_rev_step = r1
+        .iter()
+        .chain(r2.iter())
+        .copied()
+        .collect::<Vec<_>>()
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_rev_step < 0.1,
+        "SmoothRandom stepped discontinuously under negative rate: {max_rev_step}"
+    );
+    let rev_wrap_step = (r1[1] - r1[0]).abs();
+    assert!(
+        rev_wrap_step < 0.01,
+        "SmoothRandom jumped on initial backward wrap: {rev_wrap_step}"
+    );
+}
+
+#[test]
+fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held() {
+    let sync_step = (120.0_f64 / 60.0) / 1.0 / f64::from(RATE);
+    let prepared = PreparedNode::Lfo {
+        assignment_scope: None,
+        seconds_per_frame: 1.0 / f64::from(RATE),
+        synced_cycles_per_frame: Some(sync_step),
+        waveform: LfoWaveform::Sawtooth,
+        polarity: LfoPolarity::Bipolar,
+        phase_offset: 0.0,
+        rate: Hertz::new(99.0).expect("ignored under tempo_sync"),
+        depth: NormalizedValue::FULL,
+        seed: None,
+    };
+
+    let mut state = NodeState::initial(&prepared);
+    let mut out = vec![0.0_f32; Q];
+    let mut ramps = vec![99.0_f32; Q];
+    ramps.extend(std::iter::repeat_n(1.0_f32, Q));
+    let mut io = NodeIo {
+        assignments: Default::default(),
+        auxiliary: [None, None, None],
+        sampler_maps: Default::default(),
+        out: &mut out,
+        channels: ChannelLayout::Mono,
+        inputs: [InputBuffer::Unpatched; MAX_INPUTS],
+        timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::new(12_000))),
+        controls: &[],
+        ramps: &ramps,
+        samples: &[],
+        scripts: crate::script::ScriptResources::default(),
+        history: &mut [],
+    };
+    lfo(&prepared, &mut state, &mut io);
+    assert!(
+        out[0].abs() < 1e-6,
+        "beat-locked sawtooth at beat 0.5 should start at 0.0, got {}",
+        out[0]
+    );
+    let expected_last = (2.0 * (0.5 + 63.0 * sync_step) - 1.0) as f32;
+    assert!((out[Q - 1] - expected_last).abs() < 1e-6);
+
+    // Transitioning directly from playing to held must advance on frame 0 without
+    // repeating the last locked sample.
+    let mut transition_out = vec![0.0_f32; Q];
+    let mut transition_io = NodeIo {
+        assignments: Default::default(),
+        auxiliary: [None, None, None],
+        sampler_maps: Default::default(),
+        out: &mut transition_out,
+        channels: ChannelLayout::Mono,
+        inputs: [InputBuffer::Unpatched; MAX_INPUTS],
+        timeline: crate::time::QuantumTimeline::held(Some(PlanPosition::new(12_064))),
+        controls: &[],
+        ramps: &ramps,
+        samples: &[],
+        scripts: crate::script::ScriptResources::default(),
+        history: &mut [],
+    };
+    lfo(&prepared, &mut state, &mut transition_io);
+    let expected_next = (2.0 * (0.5 + 64.0 * sync_step) - 1.0) as f32;
+    assert!(
+        (transition_out[0] - expected_next).abs() < 1e-6,
+        "playing->held must advance cleanly to frame 64 ({expected_next}), got {}",
+        transition_out[0]
+    );
+    assert_ne!(transition_out[0].to_bits(), out[Q - 1].to_bits());
+
+    // Fresh held (stopped) timeline accumulates from phase 0 at sync_step.
+    let mut held_state = NodeState::initial(&prepared);
+    let mut held_out = vec![0.0_f32; Q];
+    let mut held_io = NodeIo {
+        assignments: Default::default(),
+        auxiliary: [None, None, None],
+        sampler_maps: Default::default(),
+        out: &mut held_out,
+        channels: ChannelLayout::Mono,
+        inputs: [InputBuffer::Unpatched; MAX_INPUTS],
+        timeline: crate::time::QuantumTimeline::held(Some(PlanPosition::new(12_000))),
+        controls: &[],
+        ramps: &ramps,
+        samples: &[],
+        scripts: crate::script::ScriptResources::default(),
+        history: &mut [],
+    };
+    lfo(&prepared, &mut held_state, &mut held_io);
+    assert!((held_out[0] - (-1.0)).abs() < 1e-6);
+    let expected_held_last = (2.0 * (63.0 * sync_step) - 1.0) as f32;
+    assert!((held_out[Q - 1] - expected_held_last).abs() < 1e-6);
+}
+
+#[test]
+fn voice_instance_decorrelation_gives_distinct_deterministic_random_lfo_streams() {
+    use crate::ir::LfoSeed;
+    use crate::plan::VoiceInstanceIndex;
+
+    let prepared = PreparedNode::Lfo {
+        assignment_scope: None,
+        seconds_per_frame: 1.0 / f64::from(RATE),
+        synced_cycles_per_frame: None,
+        waveform: LfoWaveform::SampleAndHold,
+        polarity: LfoPolarity::Bipolar,
+        phase_offset: 0.0,
+        rate: Hertz::ONE,
+        depth: NormalizedValue::FULL,
+        seed: Some(LfoSeed::new(1234)),
+    };
+    let mut v0 = NodeState::initial(&prepared);
+    let mut v1 = NodeState::initial(&prepared);
+    v0.initialize_noise_instance(&prepared, VoiceInstanceIndex::measured(0));
+    v1.initialize_noise_instance(&prepared, VoiceInstanceIndex::measured(1));
+    let out0 = run(&prepared, &mut v0, PERIOD_PER_QUANTUM, 1.0, &[]);
+    let out1 = run(&prepared, &mut v1, PERIOD_PER_QUANTUM, 1.0, &[]);
+    assert_ne!(out0[0].to_bits(), out1[0].to_bits());
+
+    let reset = [TimedControl::parameter(
+        QuantumOffset::ZERO,
+        ControlIndex::RESET,
+        ParameterValue::ZERO,
+    )];
+    let out1_reset = run(&prepared, &mut v1, PERIOD_PER_QUANTUM, 1.0, &reset);
+    assert_eq!(out1_reset, out1);
+}
+
+#[test]
+fn unrepresentable_lfo_sync_rate_fails_preparation_with_dedicated_fault() {
+    use crate::diagnostics::{CompileError, PreparationFault};
+    use crate::ir::LfoTempoSync;
+    use crate::quantities::BeatDivision;
+    use crate::tempo::Bpm;
+
+    let ir = GraphIr::builder()
+        .node(
+            LFO,
+            IrNodeKind::Lfo {
+                restart_on_assignment: false,
+                waveform: LfoWaveform::Sine,
+                rate: Hertz::ONE,
+                depth: NormalizedValue::FULL,
+                phase_offset: PhaseOffset::ZERO,
+                polarity: LfoPolarity::Bipolar,
+                tempo_sync: Some(LfoTempoSync::new(
+                    Bpm::new(f64::MAX).expect("valid large bpm"),
+                    BeatDivision::new(f32::MIN_POSITIVE).expect("valid tiny division"),
+                )),
+                seed: None,
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            CONSTANT,
+            IrNodeKind::Constant {
+                level: Amplitude::UNITY,
+            },
+            ExecutionScope::Global,
+        )
+        .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Global)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (CONSTANT, PortId::FIRST),
+            (AMPLIFIER, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (LFO, PortId::FIRST),
+            (AMPLIFIER, AMPLIFIER_CONTROL),
+            SignalDomain::Control,
+        )
+        .connect(
+            (AMPLIFIER, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .build()
+        .expect("graph");
+    let err = compile(&ir, &RenderConfig::new(profile()))
+        .into_plan()
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::LfoSyncRateUnrepresentable { .. }
+            } if node == LFO
+        ),
+        "expected LfoSyncRateUnrepresentable, got {err:?}"
+    );
 }

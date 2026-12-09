@@ -1093,6 +1093,56 @@ impl PhaseOffset {
     }
 }
 
+/// Musical cycle length in beats for tempo-synchronized nodes (for example an LFO's
+/// `sync_division`, where `1.0` is one quarter-note beat).
+///
+/// Finite and strictly positive by construction.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+#[must_use]
+pub struct BeatDivision(f32);
+
+impl BeatDivision {
+    /// One quarter-note beat per cycle.
+    pub const QUARTER: Self = Self(1.0);
+
+    /// A positive beat division, refused if non-finite or `<= 0.0`.
+    pub fn new(beats: f32) -> Result<Self, QuantityError> {
+        if !beats.is_finite() {
+            return Err(QuantityError::NotFinite {
+                quantity: "BeatDivision",
+                value: beats,
+            });
+        }
+        if beats <= 0.0 {
+            return Err(QuantityError::NotPositive {
+                quantity: "BeatDivision",
+                value: beats,
+            });
+        }
+        Ok(Self(beats))
+    }
+
+    /// The division in beats as `f32`.
+    #[must_use]
+    pub const fn as_f32(self) -> f32 {
+        self.0
+    }
+
+    /// The division in beats widened losslessly to `f64`.
+    #[must_use]
+    pub fn as_f64(self) -> f64 {
+        f64::from(self.0)
+    }
+}
+
+impl TryFrom<f32> for BeatDivision {
+    type Error = QuantityError;
+
+    fn try_from(value: f32) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
 /// What a stream's channels are — a **kind**, not a quantity.
 ///
 /// ADR-0041 admits Mono and Stereo. Device adapters validate the actual channel

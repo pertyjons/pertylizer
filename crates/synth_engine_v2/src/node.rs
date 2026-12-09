@@ -598,21 +598,42 @@ fn prepare_lfo(
         depth,
         phase_offset,
         polarity,
+        tempo_sync,
+        seed,
     } = kind
     else {
         return Err(declared_for_another_kind(node));
+    };
+    let spf = seconds_per_frame(ctx.rate);
+    let synced_cycles_per_frame = if let Some(sync) = tempo_sync {
+        let hz = (sync.tempo().as_f64() / 60.0) / sync.division().as_f64();
+        let step = hz * spf;
+        if !hz.is_finite() || !step.is_finite() || step <= 0.0 {
+            return Err(CompileError::NodeNotPreparable {
+                node,
+                fault: PreparationFault::LfoSyncRateUnrepresentable {
+                    tempo: sync.tempo(),
+                    division: sync.division(),
+                },
+            });
+        }
+        Some(step)
+    } else {
+        None
     };
     Ok(PreparedNode::Lfo {
         assignment_scope: ctx
             .ir
             .scope_of(node)
             .filter(|scope| restart_on_assignment && scope.is_voice()),
-        seconds_per_frame: seconds_per_frame(ctx.rate),
+        seconds_per_frame: spf,
+        synced_cycles_per_frame,
         waveform,
         polarity,
         phase_offset: f64::from(phase_offset.as_f32()),
         rate,
         depth,
+        seed,
     })
 }
 
@@ -2322,14 +2343,16 @@ pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
     timing: stateless_timing,
     prepared_bytes: size_of::<(
         f64,
+        Option<f64>,
         crate::ir::LfoWaveform,
         crate::ir::LfoPolarity,
         Option<crate::ir::ExecutionScope>,
         f64,
         crate::quantities::Hertz,
         NormalizedValue,
+        Option<crate::ir::LfoSeed>,
     )>() as u64,
-    state_bytes: size_of::<f64>() as u64,
+    state_bytes: size_of::<kernels::LfoState>() as u64,
 };
 
 /// Zeros, declared once — `P05-S003`. No control, nothing prepared, nothing kept.
@@ -8446,6 +8469,8 @@ mod tests {
                 depth: NormalizedValue::FULL,
                 phase_offset: crate::quantities::PhaseOffset::ZERO,
                 polarity: crate::ir::LfoPolarity::Bipolar,
+                tempo_sync: None,
+                seed: None,
             },
             IrNodeKind::Filter {
                 cutoff: CutoffFrequency::new(1_000.0).expect("positive"),
