@@ -50,17 +50,26 @@ Stage 4 (native V2 `Envelope` shaping under
 [ADR-0105](decisions/ADR-0105-envelope-curves-and-time-scale.md), amending
 ADR-0042: power-curve progress shaping on `attack_curve`, `decay_curve`, and
 `release_curve` with bit-for-bit linear fast path at `0.0`, plus `time_scale`
-on resolved attack/decay/release durations; register totals now 394 Played, 33
-Reference, 113 Refused, 7 DeclaredInert, 1 Presentation, 10 Observation). On
-2026-12-08 the maintainer also recorded direction decisions in
+on resolved attack/decay/release durations), and Stage 5 (`VoiceAmplifier`
+`level` with `Smoothing::Quantum` closing `P05-R001` via the pre-declared A/B
+measurement — `-60.59 dB` HF energy and `0.866x` peak delta vs `-31.43 dB` /
+`6.604x` unsmoothed, bit-identical across `37/64/256/512`-frame host blocks —
+plus `cv_bipolar`, stereo `out_l`/`out_r` outputs, and per-voice deterministic
+24-bit first-order error-feedback noise-shaped quantization (`H(z) = 1 - z^-1`,
+without additive RNG noise; downstream mix/insert stages remain float32) on
+`VoiceOutput`; `Glitch Pad` built-in preset unlocked; adding
+`VOICE_AMPLIFIER_LEVEL` raises the post-Stage-5 session-event share by `+1` per
+instrument with a `VoiceAmplifier` relative to `EVD-0021`'s baseline (`29->30`,
+`33->34`, `64->66`, still well under the `128`-event share limit); register
+totals now 397 Played, 33 Reference, 110 Refused, 7 DeclaredInert, 1
+Presentation, 10 Observation). On 2026-12-08 the maintainer also recorded
+direction decisions in
 [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
-for Stage 4 (now codified in ADR-0105), Stage 5 (`Smoothing::Quantum` target
-policy, subject to the pre-declared `P05-R001` A/B measurement and `-50 dB` /
-`1.5x` / `37,64,256,512` partition-invariance falsifier), and Stage 9
-(constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
+for Stage 4 (codified in ADR-0105), Stage 5 (now closed with `P05-R001`), and
+Stage 9 (constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
 `granular_osc`, noting the deliberate `-3.01 dB` center shift on `out`). Next
-actions: Stage 5 (Amplifier `level` + `P05-R001` measurement, `cv_bipolar`,
-and `stereo_output.dither`) onward in
+actions: Stage 6 (LFO: `tempo_sync`, `sync_division`, `retrigger`, `SampleAndHold`,
+`SmoothRandom`, rate zero) onward in
 [native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
@@ -299,7 +308,7 @@ read for an unevidenced observation bullet, and the ninth slice is what evidence
 | ID | Residual | Pull-forward rule |
 |---|---|---|
 | P05-R002 | **Closed:** the [structural/schema and real subscription lifecycle digest guard](phase-10d-work.md#observation-independent-semantic-digest) passes the complete gate and independent review. Initial round-trip tests preceded this guard and missed the required ordering; their receipts are not retroactive proof. | The guard is required before further round-trip, migration/conversion or production digest use. Before enabling consumers, 10E facade/OSC and Phase 11 GUI gates hold opening, consumption, saturation and closure to unchanged project bytes/digest/revision, plan and audio absent an explicit authored edit; runtime fields stay outside authoring. |
-| P05-R001 | The smoothing policy of a lowered level, owned by the first lowering that maps V1's *amplifier* level onto a V2 parameter, or first writes a V2 amplitude dynamically. **Half decided by `P08-S001`**: the mix channel's fader is the first dynamic write to a V2 amplitude and declares `Smoothing::None`, because V1 applies the instrument fader as one gain per block in `mix_channel_busses` and never ramps it (`SOUND-INV-031`). The amplifier-level half still binds the first slice that maps V1's amplifier level (Stage 5 of [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs) targets `Smoothing::Quantum`, still open until the Stage 5 A/B measurement and pre-declared `-50 dB` / `1.5x` / `37,64,256,512` partition-invariance falsifier close this row). | Every declared `Smoothing` is `None`, so a write is a step. That is V1 parity for the one quantum-rate control V2 has: the lowerer maps V1's *oscillator* level onto the V2 amplitude as a static base (`lowering/graph.rs`), and V1's oscillator applies that level unsmoothed (`synth_modules/src/oscillator.rs`, `effective_level`). The control V1 does de-zipper — a linear ramp per block landing exactly on the target — is its *amplifier* level (`synth_modules/src/amplifier.rs`), which the lowerer refuses unless unity because V2's amplifier has no level of its own. The decision the user took on 2026-09-05 is therefore: no declared policy changes now; the parameter that first receives V1's amplifier level, or the first dynamic write to a V2 amplitude, decides its `Smoothing` against V1's per-block ramp with an A/B to measure. Fails closed: nothing is silently ramped. The mechanism is built and mutation-verified (`P05-S007b`), so the decision is a one-line declaration change. An independent read corrected this row's first form, which named the oscillator's own lowering as the trigger — a point already passed |
+| P05-R001 | **Closed** by `P08-S001` (mix channel fader `Smoothing::None`, matching V1's per-block fader) and ADR-0104 Stage 5 (`VoiceAmplifier` `VOICE_AMPLIFIER_LEVEL` declaring `Smoothing::Quantum`). Pre-declared A/B measurement in `tests/output_stages.rs` (`p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier`) and the same-node in-crate A/B control in `parameter_slot::p05_r001_same_voice_amplifier_node_ab_measurement` (1024-sample 1 kHz carrier at 44.1 kHz, 0->1 step at n=256): `Smoothing::None` fails with HF energy `-31.43 dB` (> -50 dB) and peak delta `6.604x` (> 1.5x), while `Smoothing::Quantum` passes with HF energy `-60.59 dB`, peak delta `0.866x`, and bit-for-bit partition invariance across host block sizes `37`, `64`, `256`, and `512` frames (contrasting with V1's host-block-size-dependent per-block ramp). | Legacy V1 lowering in `pertylizer/src/lowering/graph.rs` retains its neutral-level guard until an explicit V1-lowering slice opts in; native V2 `VoiceAmplifier` smooths level updates under `Smoothing::Quantum` (`SOUND-INV-024`, `SOUND-INV-037`). |
 
 ## Phase 6 — closed
 
@@ -364,7 +373,9 @@ S006–S008 and the exit records are squash-merged to `main` on 2026-09-11;
 S001–S005 were already on `main`. The phase's coordination is archived in
 [phase-08](archive/phase-08/INDEX.md). Phase 9 entry readiness and its next implementation slice are stated below.
 Existing ADR-0028/P04-R004 still owns whole-project V1/V2 orchestration in Phase
-10B. P05-R001 still blocks nonunity amplifier-level lowering. The first consumer
+10B. `P05-R001` is now closed by Stage 5 (`VoiceAmplifier` declares
+`Smoothing::Quantum`; legacy V1 `pertylizer` lowering keeps its neutral-level
+guard). The first consumer
 of an uncarried saved effect, port, script, note-lifetime rule or modulation law
 must establish its fidelity disposition before lifting its diagnostic.
 

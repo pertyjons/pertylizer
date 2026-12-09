@@ -48,6 +48,7 @@ fn voice_output_prefers_mono_sides_and_duplicates_a_single_side() {
         threshold: 1.0,
         muted: false,
         limiting: synth_engine_v2::output::OutputLimiting::Unbounded,
+        dither: false,
     };
     let common = [5., 6., 7., 8.];
     let left = Patched(&[1., 2.]);

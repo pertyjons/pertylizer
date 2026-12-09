@@ -5005,7 +5005,14 @@ fn lower_module(
                 parameter("pan"),
                 diagnostics,
             )?;
-            (IrNodeKind::VoiceAmplifier { pan }, ExecutionScope::Voice)
+            (
+                IrNodeKind::VoiceAmplifier {
+                    level: Amplitude::UNITY,
+                    pan,
+                    cv_bipolar: false,
+                },
+                ExecutionScope::Voice,
+            )
         }
 
         ModuleType::StereoOutput => {
@@ -5050,6 +5057,7 @@ fn lower_module(
                     pan,
                     muted,
                     limiting,
+                    dither: false,
                 },
                 ExecutionScope::Voice,
             )

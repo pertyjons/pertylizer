@@ -549,6 +549,10 @@ const fn eligible(node: &PreparedNode) -> bool {
             | PreparedNode::Amplifier
             | PreparedNode::Copy
             | PreparedNode::Lfo { .. }
+            // Stage 5: `VoiceAmplifier` stays eligible (its `Smoothing::Quantum` level slot
+            // is guarded against base-trim continuation by `old.smoothing != Smoothing::None`
+            // above); `VoiceOutput` delegates `dither == true` state-identity checks to
+            // `render/migration.rs`.
             | PreparedNode::VoiceAmplifier { .. }
             | PreparedNode::VoiceOutput { .. }
             | PreparedNode::Send { .. }

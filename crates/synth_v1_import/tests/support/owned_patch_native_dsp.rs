@@ -163,60 +163,42 @@ fn saved_native_source_order_pitch_and_limiting_are_audible_or_invariant_as_decl
 }
 #[test]
 fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication() {
-    for (index, key, value, field) in [
-        (0, "glide_time", json!(0.1), "glide_time"),
-        (4, "dither", json!(true), "dither"),
-    ] {
-        let mut source = source();
-        source.modules[index]["parameters"][key] = value;
-        let snapshot = captured_dsp_source(&source);
-        let before = serde_json::to_value(snapshot.document().data()).unwrap();
-        let expected = match index {
-            0 => snapshot.document().data().instruments[0]
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .find(|n| {
-                    matches!(
-                        n.definition,
-                        synth_project_v2::graph::NodeDefinition::Oscillator(_)
-                    )
-                }),
-            3 => snapshot.document().data().instruments[0]
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .find(|n| {
-                    matches!(
-                        n.definition,
-                        synth_project_v2::graph::NodeDefinition::Filter(_)
-                    )
-                }),
-            _ => snapshot.document().data().instruments[0]
-                .patch
-                .graph
-                .nodes
-                .iter()
-                .find(|n| {
-                    matches!(
-                        n.definition,
-                        synth_project_v2::graph::NodeDefinition::StereoOutput(_)
-                    )
-                }),
-        }
+    let mut glide_source = source();
+    glide_source.modules[0]["parameters"]["glide_time"] = json!(0.1);
+    let snapshot = captured_dsp_source(&glide_source);
+    let before = serde_json::to_value(snapshot.document().data()).unwrap();
+    let expected = snapshot.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| {
+            matches!(
+                n.definition,
+                synth_project_v2::graph::NodeDefinition::Oscillator(_)
+            )
+        })
         .unwrap()
         .id;
-        assert!(
-            matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{owner,field:actual}) if actual==field && owner==synth_project_v2::identity_table::EntityIdentity::of(expected)),
-            "{index}.{key}"
-        );
-        assert_eq!(
-            serde_json::to_value(snapshot.document().data()).unwrap(),
-            before
-        );
-    }
+    assert!(
+        matches!(
+            owned_patch::compile(
+                &snapshot,
+                &requests(&snapshot),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom
+            ),
+            Err(owned_patch::Fault::Unsupported { owner, field })
+                if field == "glide_time"
+                    && owner == synth_project_v2::identity_table::EntityIdentity::of(expected)
+        ),
+        "0.glide_time"
+    );
+    assert_eq!(
+        serde_json::to_value(snapshot.document().data()).unwrap(),
+        before
+    );
 
     // Native V2 accepts unison_voices >= 8 in the document schema, while the owned-patch
     // compiler refuses counts above 7 by owner and field name ("unison_voices").
@@ -258,16 +240,55 @@ fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publica
     );
 }
 #[test]
-fn unsupported_amplifier_stereo_outlet_and_pan_control_inlet_are_refused() {
+fn amplifier_stereo_outlets_render_and_unsupported_pan_or_stereo_inlets_refuse() {
+    // Stage 5: `out_l` and `out_r` carry constant-power panned left/right outputs.
+    let mut stereo_out = source();
+    stereo_out.modules[2]["parameters"]["pan"] = json!(0.6);
+    stereo_out.connections[3] = json!({"from":["amp-1","out_l"],"to":["out-1","in_l"]});
+    stereo_out
+        .connections
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"from":["amp-1","out_r"],"to":["out-1","in_r"]}));
+    let snapshot = captured_dsp_source(&stereo_out);
+    let rendered = render(&compile(&snapshot, MixPolicy::FloatHeadroom), 2048);
+    let left_energy: f32 = rendered
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|f| f[0] * f[0])
+        .sum();
+    let right_energy: f32 = rendered
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|f| f[1] * f[1])
+        .sum();
+    assert!(
+        right_energy > left_energy * 2.0,
+        "positive pan on amp out_l/out_r must favor right: L={left_energy} R={right_energy}"
+    );
+
+    // Stereo amplifier inlets (`in_l`) and `pan_cv` remain refused by port/domain.
     for (index, side, port, field) in [
-        (3, "from", "out_l", "source port"),
+        (1, "to", "in_l", "target port/domain"),
         (2, "to", "pan_cv", "target port/domain"),
     ] {
-        let mut source = source();
-        source.connections[index][side][1] = json!(port);
-        let snapshot = captured_dsp_source(&source);
+        let mut src = source();
+        src.connections[index][side][1] = json!(port);
+        let snapshot = captured_dsp_source(&src);
         assert!(
-            matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field:actual,..}) if actual==field)
+            matches!(
+                owned_patch::compile(
+                    &snapshot,
+                    &requests(&snapshot),
+                    profile(),
+                    limits(),
+                    MixPolicy::FloatHeadroom
+                ),
+                Err(owned_patch::Fault::Unsupported { field: actual, .. }) if actual == field
+            ),
+            "{index}.{port}"
         );
     }
 }
@@ -674,4 +695,74 @@ fn saved_native_envelope_curves_and_time_scale_shape_rendered_audio() {
             "envelope {key} did not alter rendered audio"
         );
     }
+}
+
+#[test]
+fn saved_native_amplifier_level_bipolar_cv_and_output_dither_alter_rendered_audio() {
+    let base = source();
+    let render_src = |src: &DspSource| {
+        let snapshot = captured_dsp_source(src);
+        render(&compile(&snapshot, MixPolicy::FloatHeadroom), 4096)
+    };
+    let baseline = render_src(&base);
+    assert!(baseline.iter().any(|v| v.abs() > 0.01));
+
+    // Amplifier level scales output cleanly (0.5 -> half amplitude).
+    let mut half_level = base.clone();
+    half_level.modules[2]["parameters"]["level"] = json!(0.5);
+    let half_out = render_src(&half_level);
+    assert!(half_out.iter().all(|v| v.is_finite()));
+    let ratio = baseline
+        .iter()
+        .zip(half_out.iter())
+        .find(|(a, _)| a.abs() > 0.1)
+        .map(|(a, b)| b / a)
+        .unwrap();
+    assert!(
+        (ratio - 0.5).abs() < 1e-4,
+        "expected 0.5x gain, got {ratio}"
+    );
+
+    // StereoOutput dither quantizes onto the 24-bit grid and alters bits without NaN.
+    let mut dithered_src = base.clone();
+    dithered_src.modules[0]["parameters"]["level"] = json!(0.01);
+    let clean_low = render_src(&dithered_src);
+    dithered_src.modules[4]["parameters"]["dither"] = json!(true);
+    let dithered = render_src(&dithered_src);
+    assert!(dithered.iter().all(|v| v.is_finite()));
+    assert!(
+        clean_low
+            .iter()
+            .zip(dithered.iter())
+            .any(|(a, b)| a.to_bits() != b.to_bits()),
+        "stereo_output.dither did not alter rendered samples"
+    );
+
+    // Amplifier cv_bipolar passes negative CV through instead of clamping to 0.
+    let mut bipolar_src = base;
+    let chaos_id = format!("{}-1", synth_core::params::ModuleType::ChaoticOsc.prefix());
+    bipolar_src.modules.as_array_mut().unwrap().push(json!({
+        "id": chaos_id,
+        "type": "chaotic_osc",
+        "position": {"x": 0.0, "y": 0.0},
+        "parameters": {"rate": 20.0, "depth": 1.0}
+    }));
+    let conns = bipolar_src.connections.as_array_mut().unwrap();
+    for conn in conns.iter_mut() {
+        if conn["to"] == json!(["amp-1", "cv"]) {
+            conn["from"] = json!([chaos_id, "out"]);
+        }
+    }
+    conns.push(json!({"from":["env-1","out"],"to":["flt-1","cutoff_cv"]}));
+    let unipolar_out = render_src(&bipolar_src);
+    bipolar_src.modules[2]["parameters"]["cv_bipolar"] = json!(true);
+    let bipolar_out = render_src(&bipolar_src);
+    assert!(bipolar_out.iter().all(|v| v.is_finite()));
+    assert!(
+        unipolar_out
+            .iter()
+            .zip(bipolar_out.iter())
+            .any(|(a, b)| (a - b).abs() > 1e-4),
+        "amplifier.cv_bipolar did not alter rendered audio under bipolar CV"
+    );
 }

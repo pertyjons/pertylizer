@@ -147,8 +147,8 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
             "tempo_sync" | "retrigger" | "sync_division" | "rate" | "waveform"
         ),
         NodeDefinition::Envelope(_) => false,
-        NodeDefinition::Amplifier(_) => matches!(field, "level smoothing" | "cv_bipolar"),
-        NodeDefinition::StereoOutput(_) => field == "dither",
+        NodeDefinition::Amplifier(_) => false,
+        NodeDefinition::StereoOutput(_) => false,
         NodeDefinition::Delay(_) => matches!(
             field,
             "delay mode" | "tempo_sync" | "time_left" | "time_right" | "feedback"
@@ -462,6 +462,13 @@ pub(super) fn run_package(package: Arc<ValidatedPackage>) -> ProbeOutcome {
                     UnsupportedOwner::Node {
                         definition: definition_name(&node.definition),
                     }
+                }
+                EntityKind::Edge => {
+                    assert!(
+                        field == "direct LFO cable",
+                        "unreviewed edge refusal: {field}"
+                    );
+                    UnsupportedOwner::Edge
                 }
                 EntityKind::Graph => {
                     assert!(

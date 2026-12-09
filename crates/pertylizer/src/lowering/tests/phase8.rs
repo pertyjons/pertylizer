@@ -1015,7 +1015,8 @@ fn the_corpus_insert_chain_lowers_and_renders_under_the_default_share_too() {
         .expect("the session row");
     assert_eq!(
         session.requested(),
-        synth_engine_v2::report::ResourceAmount::Events(EventCount::measured(29))
+        // 29 at EVD-0021 + 1 for VOICE_AMPLIFIER_LEVEL (ADR-0104 Stage 5).
+        synth_engine_v2::report::ResourceAmount::Events(EventCount::measured(30))
     );
     assert_eq!(
         session.available(),
@@ -2035,7 +2036,9 @@ fn voice_amplifier_and_terminating_output_match_actual_v1_modules() {
                 .collect();
             assert_eq!(
                 render(IrNodeKind::VoiceAmplifier {
-                    pan: BipolarValue::new(pan).expect("pan")
+                    level: Amplitude::UNITY,
+                    pan: BipolarValue::new(pan).expect("pan"),
+                    cv_bipolar: false,
                 }),
                 expected,
                 "amp input {input} pan {pan}"
@@ -2067,6 +2070,7 @@ fn voice_amplifier_and_terminating_output_match_actual_v1_modules() {
                         } else {
                             OutputLimiting::HardClamp
                         },
+                        dither: false,
                     });
                     assert_eq!(
                         actual,

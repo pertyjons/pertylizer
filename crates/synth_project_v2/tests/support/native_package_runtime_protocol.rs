@@ -62,6 +62,7 @@ pub(crate) struct Compiled {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum UnsupportedOwner {
     Node { definition: String },
+    Edge,
     Instrument,
     Graph,
 }

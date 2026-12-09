@@ -591,21 +591,17 @@ pub(super) fn kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<I
                 polarity: LfoPolarity::Bipolar,
             }
         }
-        NodeDefinition::StereoOutput(output) => {
-            if output.dither {
-                return Err(unsupported(node.id, "dither"));
-            }
-            IrNodeKind::VoiceOutput {
-                master: unit(output.level.as_gain().as_f32())?,
-                pan: pan(output.pan.as_f32())?,
-                muted: output.mute,
-                limiting: if output.limiter_enabled {
-                    OutputLimiting::SoftKnee
-                } else {
-                    OutputLimiting::HardClamp
-                },
-            }
-        }
+        NodeDefinition::StereoOutput(output) => IrNodeKind::VoiceOutput {
+            master: unit(output.level.as_gain().as_f32())?,
+            pan: pan(output.pan.as_f32())?,
+            muted: output.mute,
+            limiting: if output.limiter_enabled {
+                OutputLimiting::SoftKnee
+            } else {
+                OutputLimiting::HardClamp
+            },
+            dither: output.dither,
+        },
         _ => return Err(unsupported(node.id, "node kind")),
     }))
 }

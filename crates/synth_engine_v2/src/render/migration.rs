@@ -68,6 +68,15 @@ fn step(plan: &CompiledPlan, node: NodeSlot) -> Option<&NodeStep> {
 // equal plan-relative script/sample slot indices never establish resource equivalence.
 // Send IDs are positional in current application lowering, so neither send kind
 // carries state or parameter overrides across a plan replacement.
+// Stage 5 (ADR-0104):
+// - `VoiceAmplifier` remains stateless (`NodeState::Stateless`) with one `Smoothing::Quantum`
+//   level slot whose override/controller layers migrate through parameter migration;
+//   trim-only continuation (`plan/continuation.rs`) refuses base changes via `smoothing != None`.
+// - `VoiceOutput` carries `VoiceOutputState` error feedback only when `dither == true`:
+//   an unidentified Global `VoiceOutput { dither: false, .. }` has permanently inert state
+//   and stays eligible, while `VoiceOutput { dither: true, .. }` requires logical identity
+//   so its per-channel error feedback migrates cleanly (failing closed with `UnidentifiedState`
+//   otherwise).
 const fn eligible(prepared: &PreparedNode) -> bool {
     matches!(
         prepared,
@@ -138,6 +147,9 @@ pub(crate) fn check_plan(plan: &CompiledPlan) -> Result<(), GlobalMigrationError
                     && !(matches!(prepared, PreparedNode::Copy)
                         && !plan.sum_groups().contains(&step.node())
                         && !plan.instance_groups().contains(&step.node()))
+                    // `VoiceOutput { dither: false, .. }` keeps its error-feedback state
+                    // permanently zeroed and never mutates it across quanta.
+                    && !matches!(prepared, PreparedNode::VoiceOutput { dither: false, .. })
                     && (NodeState::initial(prepared) != NodeState::Stateless
                         || history_frames(prepared) != 0)
                 {

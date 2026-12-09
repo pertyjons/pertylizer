@@ -841,3 +841,171 @@ fn duplicate_source_or_destination_refuses_before_any_history_owner_moves() {
         assert_eq!(new.parameter_slots, parameters);
     }
 }
+
+#[test]
+fn voice_amplifier_level_and_voice_output_dither_migrate_across_slot_relocation() {
+    use crate::controller::BipolarValue;
+    use crate::output::OutputLimiting;
+
+    let profile = profile(48_000.0);
+    let build = |extra: bool, dither: bool| -> CompiledPlan {
+        let mut builder = GraphIr::builder()
+            .node(
+                SOURCE,
+                IrNodeKind::Sine {
+                    frequency: Hertz::new(997.0).unwrap(),
+                    amplitude: Amplitude::new(1.0e-4).unwrap(),
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                FILTER,
+                IrNodeKind::VoiceAmplifier {
+                    level: Amplitude::new(0.5).unwrap(),
+                    pan: BipolarValue::ZERO,
+                    cv_bipolar: false,
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                DELAY,
+                IrNodeKind::VoiceOutput {
+                    master: NormalizedValue::FULL,
+                    pan: BipolarValue::ZERO,
+                    muted: false,
+                    limiting: OutputLimiting::SoftKnee,
+                    dither,
+                },
+                ExecutionScope::Global,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global);
+        let predecessor = if extra {
+            builder = builder
+                .node(
+                    EXTRA,
+                    IrNodeKind::Gain {
+                        factor: Gain::new(1.0).unwrap(),
+                    },
+                    ExecutionScope::Global,
+                )
+                .connect(
+                    (SOURCE, PortId::FIRST),
+                    (EXTRA, PortId::FIRST),
+                    SignalDomain::Audio,
+                );
+            EXTRA
+        } else {
+            SOURCE
+        };
+        let ir = builder
+            .connect(
+                (predecessor, PortId::FIRST),
+                (FILTER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (FILTER, PortId::FIRST),
+                (DELAY, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (DELAY, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .unwrap();
+        compile(&ir, &RenderConfig::new(profile))
+            .into_plan()
+            .unwrap()
+    };
+
+    // 1. Dithered VoiceOutput accumulates non-zero error-feedback state and migrates
+    //    both that state and VoiceAmplifier's Smoothing::Quantum level override across
+    //    slot relocation with zero allocations.
+    let mut old = renderer(build(false, true));
+    warm(&mut old);
+    let old_amp_slot = old
+        .plan
+        .resolve_parameter(FILTER, crate::ir::parameters::VOICE_AMPLIFIER_LEVEL)
+        .unwrap();
+    let written = old.parameter_slots[old_amp_slot.index()]
+        .write_override(crate::quantities::ParameterValue::new(0.8).unwrap());
+    // `VOICE_AMPLIFIER_LEVEL` uses `Smoothing::Quantum`, so `write_override`
+    // arms a 64-frame ramp from the current value `0.5` toward target `0.8`.
+    assert_eq!(written.as_f32(), 0.5);
+
+    let mut new = renderer(build(true, true));
+    let new_amp_slot = new
+        .plan
+        .resolve_parameter(FILTER, crate::ir::parameters::VOICE_AMPLIFIER_LEVEL)
+        .unwrap();
+    assert_ne!(
+        old.parameter_slots[old_amp_slot.index()],
+        new.parameter_slots[new_amp_slot.index()],
+        "armed Smoothing::Quantum override must differ from fresh target slot"
+    );
+    let old_out_slot = old
+        .plan
+        .non_voice_state_nodes()
+        .iter()
+        .find(|(id, _, _)| *id == DELAY)
+        .unwrap()
+        .2;
+    let new_out_slot = new
+        .plan
+        .non_voice_state_nodes()
+        .iter()
+        .find(|(id, _, _)| *id == DELAY)
+        .unwrap()
+        .2;
+    assert_ne!(old_out_slot, new_out_slot);
+    assert_ne!(
+        old.node_states[old_out_slot.index()],
+        new.node_states[new_out_slot.index()],
+        "warmed dithered VoiceOutput must hold non-zero error-feedback state"
+    );
+
+    let migration = PreparedGlobalMigration::prepare(old.plan(), new.plan(), budget()).unwrap();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| migration
+            .transfer_into(&mut old, &mut new)
+            .unwrap()),
+        0
+    );
+    assert_eq!(
+        new.node_states[new_out_slot.index()],
+        old.node_states[old_out_slot.index()]
+    );
+    assert_eq!(
+        new.parameter_slots[new_amp_slot.index()],
+        old.parameter_slots[old_amp_slot.index()]
+    );
+
+    // 2. Toggling VoiceOutput.dither (true -> false or false -> true) changes the
+    //    prepared record and leaves the destination VoiceOutput state fresh.
+    let mut toggled = renderer(build(true, false));
+    let initial_toggled = toggled.node_states[new_out_slot.index()];
+    let migration_toggle =
+        PreparedGlobalMigration::prepare(old.plan(), toggled.plan(), budget()).unwrap();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| migration_toggle
+            .transfer_into(&mut old, &mut toggled)
+            .unwrap()),
+        0
+    );
+    assert_eq!(toggled.node_states[new_out_slot.index()], initial_toggled);
+
+    // 3. Undithered VoiceOutput migrates cleanly with zero allocations.
+    let mut old_clean = renderer(build(false, false));
+    warm(&mut old_clean);
+    let mut new_clean = renderer(build(true, false));
+    let migration_clean =
+        PreparedGlobalMigration::prepare(old_clean.plan(), new_clean.plan(), budget()).unwrap();
+    assert_eq!(
+        crate::render_allocation::count_allocs(|| migration_clean
+            .transfer_into(&mut old_clean, &mut new_clean)
+            .unwrap()),
+        0
+    );
+}

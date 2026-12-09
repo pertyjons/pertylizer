@@ -367,6 +367,7 @@ struct VariantFixtures {
     osc_fm: Option<ProjectSnapshot>,
     osc_cross_mod: Option<ProjectSnapshot>,
     filter_cutoff_cv: Option<ProjectSnapshot>,
+    amp_bipolar_cv: Option<ProjectSnapshot>,
 }
 
 impl VariantFixtures {
@@ -536,6 +537,25 @@ impl VariantFixtures {
                 .push(json!({"from":["env-1","out"],"to":["flt-1","cutoff_cv"]}));
             captured_dsp_source(&source)
         });
+        let amp_bipolar_cv = (variant == "amplifier").then(|| {
+            let mut source = native_dsp::source();
+            let id = format!("{}-1", ModuleType::ChaoticOsc.prefix());
+            source.modules.as_array_mut().unwrap().push(json!({
+                "id": id,
+                "type": "chaotic_osc",
+                "position": {"x": 0.0, "y": 0.0},
+                "parameters": {"rate": 20.0, "depth": 1.0}
+            }));
+            // Route chaotic bipolar control into amp-1.cv while keeping env-1 connected to filter.
+            let conns = source.connections.as_array_mut().unwrap();
+            for conn in conns.iter_mut() {
+                if conn["to"] == json!(["amp-1", "cv"]) {
+                    conn["from"] = json!([id, "out"]);
+                }
+            }
+            conns.push(json!({"from":["env-1","out"],"to":["flt-1","cutoff_cv"]}));
+            with_note_shape(&captured_dsp_source(&source), None, Some(960), None)
+        });
         Self {
             base,
             node_id,
@@ -552,6 +572,7 @@ impl VariantFixtures {
             osc_fm,
             osc_cross_mod,
             filter_cutoff_cv,
+            amp_bipolar_cv,
         }
     }
 
@@ -603,6 +624,12 @@ impl VariantFixtures {
             ("beat_detector", "/filter_freq" | "/hold_time") => CounterfactualCase {
                 snapshot: self.beat_detector_shaped.clone().unwrap(),
                 frames: 8192,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("amplifier", "/cv_bipolar") => CounterfactualCase {
+                snapshot: self.amp_bipolar_cv.clone().unwrap(),
+                frames: 4096,
                 referents: None,
                 extra_tokens: Vec::new(),
             },
@@ -1049,7 +1076,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        18
+        15
     );
 
     let mut played_count = 0_usize;
@@ -1554,7 +1581,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (394, 33, 113, 7, 1, 10)
+        (397, 33, 110, 7, 1, 10)
     );
     assert_eq!(
         played_count

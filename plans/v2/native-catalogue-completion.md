@@ -567,11 +567,12 @@ It does not hold:
   `frames_of_scaled` saturates runtime overflow, in-flight segments latch their
   curve across live migration, and `synth_v1_import` reports non-zero V1 curves
   via `EnvelopePlaybackDifference::CurveShaping` / `v1_envelope_curve_shaping`).
-- **Target policy chosen by the maintainer 2026-12-08 (Stage 5 — Amplifier
-  `level` smoothing / `P05-R001`):** target `Smoothing::Quantum` (`64` frames),
-  subject to the Stage 5 A/B measurement required by `P05-R001`. Under
-  falsifier 4, V1's block-size-dependent per-block ramp is an informative
-  oracle that records the difference rather than an acceptance criterion.
+- **Target policy chosen by the maintainer 2026-12-08 and verified in Stage 5
+  (Amplifier `level` smoothing / `P05-R001` — closed):** target
+  `Smoothing::Quantum` (`64` frames), subject to the Stage 5 A/B measurement
+  required by `P05-R001`. Under falsifier 4, V1's block-size-dependent
+  per-block ramp is an informative oracle that records the difference rather
+  than an acceptance criterion.
   **Pre-declared falsifier (fixed ahead of Stage 5 measurement):** render
   `1024` samples at 44.1 kHz of carrier `sin(2 * pi * 1000 * n / 44100)`
   (phase 0 at `n = 0`) with an amplifier `level` step from `0.0` to `1.0`
@@ -587,6 +588,27 @@ It does not hold:
   `n = 255..325` exceeds `1.5x` the steady-state carrier peak delta
   `2 * pi * 1000 / 44100`, or (c) the rendered samples differ across host
   block sizes `37`, `64`, `256`, and `512`.
+  **Stage 5 measured A/B result (closing `P05-R001`):**
+  `tests/output_stages.rs::p05_r001_voice_amplifier_level_quantum_smoothing_passes_predeclared_falsifier`
+  and the same-node in-crate A/B control
+  `parameter_slot::p05_r001_same_voice_amplifier_node_ab_measurement`
+  (`smooth_over(slot, 0)` vs declared `Smoothing::Quantum` on identical
+  `VoiceAmplifier`) measure `Smoothing::None` failing at `-31.43 dB` and
+  `6.604x`, and `Smoothing::Quantum` passing at `-60.59 dB`, `0.866x`, and
+  bit-for-bit equality across `37`, `64`, `256`, and `512`-frame host blocks.
+- **Stage 5 `stereo_output.dither` contract (verified in Stage 5):**
+  `VoiceOutput.dither` applies per-voice deterministic 24-bit first-order
+  error-feedback noise-shaped quantization (`H(z) = 1 - z^-1`, computed in
+  `f64`, without additive RNG noise), matching V1 `StereoOutput`'s algorithm
+  and per-voice topology; downstream velocity scaling, balance, voice sum, and
+  inserts remain float32. Per-channel error state (`VoiceOutputState`) resets on
+  mute, non-finite input, or `ControlIndex::RESET`. **Falsifier
+  (`tests/output_stages.rs::voice_output_24bit_noise_shaped_dither_quantizes_shapes_noise_and_resets`):**
+  on a `1e-4` 997 Hz sine at 44.1 kHz, every output sample must land on the
+  `2^-23` grid, high-frequency error energy (`12–20 kHz`) must exceed
+  low-frequency error energy (`0.2–2 kHz`) by `> 12 dB`, samples must be
+  bit-identical across `37`, `64`, `256`, and `512`-frame host blocks, and
+  mute/non-finite/`ControlIndex::RESET` must clear error state without latching.
 - **Decided by the maintainer 2026-12-08 (Stage 9 — Granular oscillator
   `pan_spread`):** add constant-power stereo `out_l` and `out_r` outputs and
   set mono `out = (out_l + out_r) * 0.5` (matching `SOUND-INV-037`'s stereo

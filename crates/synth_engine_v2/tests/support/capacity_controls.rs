@@ -64,11 +64,12 @@ fn empty_adoption(profile: HostProfile, make_setup: &impl Fn() -> Setup) {
     rig.prime();
     assert_only(single_quantum(&mut rig, 0), None);
     let charges = single_quantum(&mut rig, 64);
-    // Sixteen scoped restoration groups, plus the adoption's mass-release
-    // operation. Empty input does not eliminate mandatory transport work.
+    // Seventeen scoped restoration groups (16 prior + VOICE_AMPLIFIER_LEVEL in
+    // ADR-0104 Stage 5), plus the adoption's mass-release operation. Empty input
+    // does not eliminate mandatory transport work.
     assert_eq!(
         charges[ProducerClass::Session.index()],
-        Some(EventCount::measured(17))
+        Some(EventCount::measured(18))
     );
     let mut without_session = charges;
     without_session[ProducerClass::Session.index()] = Some(EventCount::NONE);

@@ -1239,6 +1239,8 @@ fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
         (NodeDefinition::Oscillator(_), "out_l") => Some(PortId::new(1)),
         (NodeDefinition::Oscillator(_), "out_r") => Some(PortId::new(2)),
         (NodeDefinition::Oscillator(_), "phase") => Some(PortId::new(3)),
+        (NodeDefinition::Amplifier(_), "out_l") => Some(PortId::new(1)),
+        (NodeDefinition::Amplifier(_), "out_r") => Some(PortId::new(2)),
         (NodeDefinition::SidOscillator(_), "msb") => Some(PortId::new(1)),
         (
             NodeDefinition::Euclidean(_)
@@ -1421,17 +1423,11 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
                 shaping,
             }
         }
-        NodeDefinition::Amplifier(amp) => {
-            if amp.level.as_gain().as_f32() != 1.0 {
-                return Err(unsupported(node.id, "level smoothing"));
-            }
-            if amp.cv_bipolar {
-                return Err(unsupported(node.id, "cv_bipolar"));
-            }
-            IrNodeKind::VoiceAmplifier {
-                pan: pan(amp.pan.as_f32())?,
-            }
-        }
+        NodeDefinition::Amplifier(amp) => IrNodeKind::VoiceAmplifier {
+            level: amplitude(amp.level.as_gain().as_f32())?,
+            pan: pan(amp.pan.as_f32())?,
+            cv_bipolar: amp.cv_bipolar,
+        },
         _ => return native_kinds::kind(node),
     }))
 }

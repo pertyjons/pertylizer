@@ -318,7 +318,8 @@ fn executable_share_floors(profile: HostProfile) {
     // frozen None observations and retained entitlements are checked separately;
     // inventing an N/N-1 emission control would misrepresent their availability.
     for (class, n, field) in [
-        (ProducerClass::Session, 29, ResourceField::SessionEventShare),
+        // 29 prior + 1 for VOICE_AMPLIFIER_LEVEL (ADR-0104 Stage 5).
+        (ProducerClass::Session, 30, ResourceField::SessionEventShare),
         (
             ProducerClass::Compiled,
             2,

@@ -458,15 +458,21 @@ pub fn script(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_
 /// is computed here rather than per quantum, which is the whole point of the split.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PreparedNode {
-    /// V1's mono amplifier output at unity level.
-    VoiceAmplifier { left: f32, right: f32 },
-    /// V1's terminating stereo output, prepared off thread.
+    /// Native voice amplifier with quantum-smoothed level, pan, and bipolar/unipolar CV.
+    VoiceAmplifier {
+        level: Amplitude,
+        left: f32,
+        right: f32,
+        cv_bipolar: bool,
+    },
+    /// Terminating stereo voice output, prepared off thread.
     VoiceOutput {
         left: f32,
         right: f32,
         threshold: f32,
         muted: bool,
         limiting: crate::output::OutputLimiting,
+        dither: bool,
     },
 
     /// An explicit quantum feedback boundary.
@@ -1386,6 +1392,8 @@ pub enum NodeState {
     MultimodeFilter(crate::voice::MultimodeFilterState),
     /// EnvelopeFollower signal history.
     EnvelopeFollower(crate::voice::EnvelopeFollowerState),
+    /// VoiceOutput 24-bit noise-shaped dither error-feedback state.
+    VoiceOutput(crate::output::VoiceOutputState),
     /// Convolution filter and partition cursors.
     Convolver(crate::convolution::State),
     /// Independent stereo spectral stream positions.
@@ -1811,9 +1819,8 @@ impl NodeState {
                     held: false,
                 }
             }
-            PreparedNode::FeedbackDelay
-            | PreparedNode::VoiceAmplifier { .. }
-            | PreparedNode::VoiceOutput { .. } => Self::Stateless,
+            PreparedNode::FeedbackDelay | PreparedNode::VoiceAmplifier { .. } => Self::Stateless,
+            PreparedNode::VoiceOutput { .. } => Self::VoiceOutput(Default::default()),
             PreparedNode::Silence
             | PreparedNode::Amplifier
             | PreparedNode::Constant { .. }
@@ -2048,6 +2055,7 @@ impl NodeState {
             | Self::Convolver(_)
             | Self::Spectral(_)
             | Self::TiltEq(_)
+            | Self::VoiceOutput(_)
             | Self::Distortion { .. }
             | Self::Delay { .. }
             | Self::Latency { .. }
@@ -2332,6 +2340,10 @@ pub(crate) fn authored_value(
             SAMPLER_VELOCITY_SENSITIVITY => Some(ParameterValue::from_level(*velocity_sensitivity)),
             _ => None,
         },
+        PreparedNode::VoiceAmplifier { level, .. } => match control {
+            VOICE_AMPLIFIER_LEVEL => Some(ParameterValue::from_amplitude(*level)),
+            _ => None,
+        },
         PreparedNode::Silence
         | PreparedNode::Constant { .. }
         | PreparedNode::Impulse { .. }
@@ -2339,7 +2351,6 @@ pub(crate) fn authored_value(
         | PreparedNode::Amplifier
         | PreparedNode::Copy
         | PreparedNode::FeedbackDelay
-        | PreparedNode::VoiceAmplifier { .. }
         | PreparedNode::VoiceOutput { .. }
         | PreparedNode::Compressor { .. }
         | PreparedNode::Script { .. } => None,
@@ -2456,6 +2467,8 @@ pub const BALANCE_PAN: ControlIndex = ControlIndex::new(1);
 pub const BALANCE_MUTE: ControlIndex = ControlIndex::new(2);
 /// A trim's level, quantum-rate, read per frame from its ramp (`SOUND-INV-032`).
 pub const TRIM_LEVEL: ControlIndex = ControlIndex::new(0);
+/// A voice amplifier's level, quantum-rate with `Smoothing::Quantum` (`P05-R001`).
+pub const VOICE_AMPLIFIER_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A send's level, quantum-rate, read per frame from its ramp (`SOUND-INV-034`).
 pub const SEND_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A send's mute, sample-positioned: held from the frame it lands on.
@@ -6343,36 +6356,84 @@ pub fn feedback_read(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
     }
 }
 
-/// The mono output V1 computes from its two panned amplifier outputs.
+/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
+/// unipolar or bipolar CV.
 pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::VoiceAmplifier { left, right } = prepared else {
+    let PreparedNode::VoiceAmplifier {
+        level,
+        left,
+        right,
+        cv_bipolar,
+    } = prepared
+    else {
         return;
     };
+    let levels = ramp_of(io.ramps, 0);
+    let authored_level = level.as_f32();
     let source = io.inputs[0];
     for frame in 0..io.out.len() {
         let cv = match io.inputs[1] {
             InputBuffer::Unpatched => 1.0,
-            InputBuffer::Patched(values) => values.get(frame).copied().unwrap_or(0.0).max(0.0),
+            InputBuffer::Patched(values) => {
+                let raw = values.get(frame).copied().unwrap_or(0.0);
+                if !raw.is_finite() {
+                    0.0
+                } else if *cv_bipolar {
+                    raw
+                } else {
+                    raw.max(0.0)
+                }
+            }
             InputBuffer::InPlace => 0.0,
         };
-        let input = stage_input(source, io.out, frame);
-        let l = input * cv * left;
-        let r = input * cv * right;
+        let level_now = control_at(levels, frame, authored_level);
+        let raw_input = stage_input(source, io.out, frame);
+        let input = if raw_input.is_finite() {
+            raw_input
+        } else {
+            0.0
+        };
+        let raw_gain = level_now * cv;
+        let gain = if raw_gain.is_finite() { raw_gain } else { 0.0 };
+        let raw_scaled = input * gain;
+        let scaled = if raw_scaled.is_finite() {
+            raw_scaled
+        } else {
+            0.0
+        };
+        let l = scaled * left;
+        let r = scaled * right;
         if let Some(sample) = io.out.get_mut(frame) {
             *sample = (l + r) * 0.5;
+        }
+        if let Some(out_l) = io.auxiliary[0]
+            .as_deref_mut()
+            .and_then(|buf| buf.get_mut(frame))
+        {
+            *out_l = l;
+        }
+        if let Some(out_r) = io.auxiliary[1]
+            .as_deref_mut()
+            .and_then(|buf| buf.get_mut(frame))
+        {
+            *out_r = r;
         }
     }
 }
 
-/// Stereo terminating gain, pan and the explicitly selected V1 limiting law.
-pub fn voice_output(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::VoiceOutput {
-        left,
-        right,
-        threshold,
-        muted,
-        limiting,
-    } = prepared
+/// Stereo terminating gain, pan, limiting, and optional 24-bit noise-shaped dither.
+pub fn voice_output(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::VoiceOutput {
+            left,
+            right,
+            threshold,
+            muted,
+            limiting,
+            dither,
+        },
+        NodeState::VoiceOutput(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -6382,14 +6443,30 @@ pub fn voice_output(prepared: &PreparedNode, _state: &mut NodeState, io: &mut No
         (side, InputBuffer::Unpatched) | (InputBuffer::Unpatched, side) => Some([side, side]),
         (l, r) => Some([l, r]),
     };
+    let mut due = 0_usize;
     for index in 0..io.out.len() {
+        let frame = index / 2;
+        let channel = index % 2;
+        if channel == 0 {
+            while let Some(control) = io.controls.get(due) {
+                if control.offset.as_usize() != frame {
+                    break;
+                }
+                due += 1;
+                if let Some(scalar) = control.scalar()
+                    && scalar.control == ControlIndex::RESET
+                {
+                    memory.reset();
+                }
+            }
+        }
         let input = match split {
-            Some(sides) => stage_input(sides[index % 2], io.out, index / 2),
+            Some(sides) => stage_input(sides[channel], io.out, frame),
             None => stage_input(io.inputs[0], io.out, index),
         };
-        let gain = if index % 2 == 0 { *left } else { *right };
+        let gain = if channel == 0 { *left } else { *right };
         let value = if *muted { 0.0 } else { input * gain };
-        let result = match limiting {
+        let limited = match limiting {
             crate::output::OutputLimiting::Unbounded => value,
             crate::output::OutputLimiting::HardClamp => value.clamp(-1.0, 1.0),
             crate::output::OutputLimiting::SoftKnee => {
@@ -6402,6 +6479,14 @@ pub fn voice_output(prepared: &PreparedNode, _state: &mut NodeState, io: &mut No
                     value
                 }
             }
+        };
+        let result = if *muted {
+            memory.reset();
+            0.0
+        } else if *dither {
+            memory.quantize_24bit(channel, limited)
+        } else {
+            limited
         };
         if let Some(sample) = io.out.get_mut(index) {
             *sample = result;

@@ -10,10 +10,10 @@
 //!
 //! `SOUND-INV-024`'s segment lives here too, since `P05-S007b`: a resolved value is the
 //! segment's **target**, the slot advances toward it by one add per frame into a buffer the
-//! kernel reads per frame, and the segment's last frame reads exactly the target. Every
-//! declared policy is `Smoothing::None` today, so every write is still a step; the
-//! mechanism is exercised through a crate-private, test-only policy seam until a
-//! declaration smooths. The modulation sum has its producer since `P07-S001`: the
+//! kernel reads per frame, and the segment's last frame reads exactly the target.
+//! `VoiceAmplifier`'s `level` declares `Smoothing::Quantum` (`P05-R001`, closed in
+//! ADR-0104 Stage 5); other quantum-rate controls declare `Smoothing::None`. The
+//! modulation sum has its producer since `P07-S001`: the
 //! renderer's pre-pass accumulates each edge's `depth × source` into the row through
 //! [`SlotState::accumulate`] and composes the sum through [`SlotState::modulate`] once the
 //! row's last edge has landed (`SOUND-INV-027`).
@@ -195,10 +195,8 @@ impl SlotState {
         }
     }
 
-    /// Override the declared policy with a segment length in frames.
-    ///
-    /// Test-only, until a declaration smooths: every declared policy is `None`, and this is
-    /// what lets the segment's own facts be tested rather than claimed.
+    /// Override the declared policy with a segment length in frames (test-only seam for
+    /// exercising arbitrary smoothing lengths and direct same-node A/B comparisons).
     #[cfg(test)]
     pub(crate) fn smooth_over(&mut self, frames: u32) {
         self.frames = frames;

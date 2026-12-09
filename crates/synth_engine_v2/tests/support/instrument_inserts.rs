@@ -136,7 +136,11 @@ pub fn ir_with_layout(live: Option<NoteProducerDeclaration>, layout: ChannelLayo
         )
         .node(
             AMPLIFIER,
-            IrNodeKind::VoiceAmplifier { pan: centre() },
+            IrNodeKind::VoiceAmplifier {
+                level: Amplitude::UNITY,
+                pan: centre(),
+                cv_bipolar: false,
+            },
             ExecutionScope::Voice,
         )
         .node(
@@ -146,6 +150,7 @@ pub fn ir_with_layout(live: Option<NoteProducerDeclaration>, layout: ChannelLayo
                 pan: centre(),
                 muted: false,
                 limiting: OutputLimiting::SoftKnee,
+                dither: false,
             },
             ExecutionScope::Voice,
         )

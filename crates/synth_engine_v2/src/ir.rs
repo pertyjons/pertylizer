@@ -347,13 +347,18 @@ pub enum IrNodeKind {
     /// in this crate — an unpatched input is silence — and the alternative would be to
     /// invent a level nobody asked for.
     Amplifier,
-    /// V1's unity-level amplifier mono output, including pan and nonnegative CV.
-    /// Unpatched CV is unity. Saved level smoothing is not implemented by this kind.
+    /// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
+    /// unipolar or bipolar CV (`cv_bipolar`). Unpatched CV is unity.
     VoiceAmplifier {
+        /// Authored linear gain (`>= 0.0`), declared with `Smoothing::Quantum`.
+        level: Amplitude,
         /// Constant-power pan, averaged back to the mono output V1 exposes.
         pan: crate::controller::BipolarValue,
+        /// When `true`, negative CV passes through (ring modulation); when `false`,
+        /// CV is clamped to `>= 0.0`.
+        cv_bipolar: bool,
     },
-    /// V1's terminating stereo stage, before velocity and voice summation.
+    /// Terminating stereo output stage, before velocity and voice summation.
     VoiceOutput {
         /// Saved master level in zero through one.
         master: NormalizedValue,
@@ -363,6 +368,9 @@ pub enum IrNodeKind {
         muted: bool,
         /// Explicit output limiting policy.
         limiting: crate::output::OutputLimiting,
+        /// Enable per-voice 24-bit first-order error-feedback noise-shaped quantization
+        /// after limiting (`H(z) = 1 - z^-1`, deterministic without additive RNG noise).
+        dither: bool,
     },
     /// Stereo pass-through with one declared audio observation tap.
     StereoMonitor,
@@ -1195,6 +1203,9 @@ pub mod parameters {
     /// A trim's level, a linear amplitude under the decibel law (`SOUND-INV-032`).
     /// Quantum-rate.
     pub const TRIM_LEVEL: ParameterId = ParameterId::new(0);
+    /// A voice amplifier's level, a linear amplitude under the decibel law with
+    /// `Smoothing::Quantum` (`P05-R001`). Quantum-rate.
+    pub const VOICE_AMPLIFIER_LEVEL: ParameterId = ParameterId::new(0);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);

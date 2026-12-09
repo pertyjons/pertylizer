@@ -1197,13 +1197,16 @@ fn discovery_and_validation_describe_the_same_ports() {
             },
             NodeKindId::Monitor => IrNodeKind::Monitor,
             NodeKindId::VoiceAmplifier => IrNodeKind::VoiceAmplifier {
+                level: synth_engine_v2::quantities::Amplitude::UNITY,
                 pan: synth_engine_v2::controller::BipolarValue::ZERO,
+                cv_bipolar: false,
             },
             NodeKindId::VoiceOutput => IrNodeKind::VoiceOutput {
                 master: synth_engine_v2::quantities::NormalizedValue::FULL,
                 pan: synth_engine_v2::controller::BipolarValue::ZERO,
                 muted: false,
                 limiting: synth_engine_v2::output::OutputLimiting::SoftKnee,
+                dither: false,
             },
             NodeKindId::StereoVelocityScaler => IrNodeKind::StereoVelocityScaler {
                 sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,

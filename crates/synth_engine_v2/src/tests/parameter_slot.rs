@@ -904,3 +904,169 @@ fn a_controller_replacement_keeps_both_modulation_and_expression_in_force() {
     assert_eq!(slot.current().as_f32(), 1320.0);
     assert_eq!(slot.control(None).as_f32(), 1760.0);
 }
+
+#[test]
+fn p05_r001_same_voice_amplifier_node_ab_measurement() {
+    // Same-node A/B control for P05-R001: identical `Sine(1000 Hz, sqrt(2)) ->
+    // VoiceAmplifier(level=0.0, pan=0.0) -> Output` graph at 44.1 kHz, comparing
+    // `smooth_over(slot, 0)` (unsmoothed arm A) against the declared
+    // `Smoothing::Quantum` policy (arm B) across host block sizes 37, 64, 256, 512.
+    use crate::controller::BipolarValue;
+    use crate::time::FrameCount;
+
+    const FS: f64 = 44_100.0;
+    const F0: f64 = 1_000.0;
+    const N: usize = 1024;
+    const STEP_AT: u64 = 256;
+
+    let ir = GraphIr::builder()
+        .node(
+            OSCILLATOR,
+            IrNodeKind::Sine {
+                frequency: Hertz::new(F0 as f32).expect("hz"),
+                amplitude: Amplitude::new(std::f32::consts::SQRT_2).expect("amp"),
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            AMPLIFIER,
+            IrNodeKind::VoiceAmplifier {
+                level: Amplitude::new(0.0).expect("zero"),
+                pan: BipolarValue::ZERO,
+                cv_bipolar: false,
+            },
+            ExecutionScope::Global,
+        )
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (OSCILLATOR, PortId::FIRST),
+            (AMPLIFIER, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (AMPLIFIER, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .build()
+        .expect("graph");
+
+    let render_case = |block_size: usize, smooth_override: Option<u32>| -> Vec<f32> {
+        let host = HostProfile::harness(
+            SampleRate::new(FS as f32).expect("rate"),
+            FrameCount::new(block_size as u64),
+            ChannelLayout::Mono,
+        )
+        .expect("profile");
+        let plan = compile(&ir, &RenderConfig::new(host))
+            .into_plan()
+            .expect("plan");
+        let slot = plan
+            .resolve_parameter(AMPLIFIER, parameters::VOICE_AMPLIFIER_LEVEL)
+            .expect("voice amplifier level slot");
+        let priming = plan.offline_trim().as_usize().expect("trim fits usize");
+        let (mut control, mut renderer) =
+            StreamControl::open(plan.clone(), ORIGIN).expect("stream opens");
+        if let Some(frames) = smooth_override {
+            renderer.smooth_over(slot, frames);
+        }
+        let events = [PlanEvent::new(
+            PlanPosition::new(STEP_AT),
+            CompiledPayload::SetParameter {
+                slot,
+                value: ParameterValue::ONE,
+            },
+        )];
+        let stream = AdmittedCompiledStream::admit(&plan, &events).expect("stream fits");
+        let mut scheduler =
+            CompiledEventScheduler::prepare(&mut control, &stream).expect("stream prepares");
+        let mut arbiter = PublicationArbiter::prepare(&host).expect("arbiter");
+        let total = priming + N;
+        let mut out = Vec::with_capacity(total);
+        let mut done = 0;
+        while done < total {
+            let this = block_size.min(total - done);
+            let mut buf = vec![0.0_f32; this];
+            let block = AudioBlockMut::new(&mut buf, this, ChannelLayout::Mono).expect("block");
+            scheduler
+                .render(&mut renderer, &mut arbiter, block)
+                .expect("renders");
+            out.extend_from_slice(&buf);
+            done += this;
+        }
+        out[priming..priming + N].to_vec()
+    };
+
+    let hf_ratio_db = |samples: &[f32]| -> f64 {
+        let mut hf_energy = 0.0_f64;
+        let mut carrier_energy = 0.0_f64;
+        for k in 0..=(N / 2) {
+            let freq = (k as f64) * FS / (N as f64);
+            let want_hf = freq > 4_000.0;
+            let want_carrier = (700.0..=1_300.0).contains(&freq);
+            if !want_hf && !want_carrier {
+                continue;
+            }
+            let mut re = 0.0_f64;
+            let mut im = 0.0_f64;
+            for (n, &x) in samples.iter().enumerate() {
+                let w = 0.5 * (1.0 - (std::f64::consts::TAU * n as f64 / N as f64).cos());
+                let angle = std::f64::consts::TAU * (k as f64) * (n as f64) / (N as f64);
+                let wx = f64::from(x) * w;
+                re += wx * angle.cos();
+                im -= wx * angle.sin();
+            }
+            let mag2 = re * re + im * im;
+            if want_hf {
+                hf_energy += mag2;
+            }
+            if want_carrier {
+                carrier_energy += mag2;
+            }
+        }
+        10.0 * (hf_energy / carrier_energy).log10()
+    };
+
+    let peak_delta_ratio = |samples: &[f32]| -> f64 {
+        let steady_peak_delta = std::f64::consts::TAU * F0 / FS;
+        let max_delta = (255..=325)
+            .map(|n| (f64::from(samples[n]) - f64::from(samples[n - 1])).abs())
+            .fold(0.0_f64, f64::max);
+        max_delta / steady_peak_delta
+    };
+
+    let unsmoothed = render_case(64, Some(0));
+    let smoothed_64 = render_case(64, None);
+
+    let unsmoothed_db = hf_ratio_db(&unsmoothed);
+    let unsmoothed_delta = peak_delta_ratio(&unsmoothed);
+    let smoothed_db = hf_ratio_db(&smoothed_64);
+    let smoothed_delta = peak_delta_ratio(&smoothed_64);
+
+    assert!(
+        unsmoothed_db > -50.0,
+        "same-node Smoothing::None arm must fail -50 dB, got {unsmoothed_db:.2} dB"
+    );
+    assert!(
+        unsmoothed_delta > 1.5,
+        "same-node Smoothing::None arm must fail 1.5x delta, got {unsmoothed_delta:.3}x"
+    );
+    assert!(
+        smoothed_db < -50.0,
+        "same-node Smoothing::Quantum arm failed -50 dB: {smoothed_db:.2} dB"
+    );
+    assert!(
+        smoothed_delta <= 1.5,
+        "same-node Smoothing::Quantum arm failed 1.5x delta: {smoothed_delta:.3}x"
+    );
+    for block_size in [37_usize, 256, 512] {
+        let other = render_case(block_size, None);
+        assert!(
+            smoothed_64
+                .iter()
+                .zip(other.iter())
+                .all(|(a, b)| a.to_bits() == b.to_bits()),
+            "same-node Smoothing::Quantum drifted at host block size {block_size}"
+        );
+    }
+}

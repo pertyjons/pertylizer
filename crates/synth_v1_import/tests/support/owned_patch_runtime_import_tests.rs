@@ -945,22 +945,7 @@ fn native_replacement_refuses_another_sessions_path_and_abort_preserves_old_bind
 #[test]
 fn native_replacement_keeps_valid_unsupported_native_file_clean_editable_and_silent() {
     let (mut candidate, assets) = fixture();
-    let node = candidate.instruments[0]
-        .patch
-        .graph
-        .nodes
-        .iter_mut()
-        .find(|node| {
-            matches!(
-                node.definition,
-                synth_project_v2::graph::NodeDefinition::Amplifier(_)
-            )
-        })
-        .unwrap();
-    let synth_project_v2::graph::NodeDefinition::Amplifier(amplifier) = &mut node.definition else {
-        panic!("amplifier fixture")
-    };
-    amplifier.level = serde_json::from_str("0.5").unwrap();
+    candidate.instruments[0].performance.oversampling = serde_json::from_str("\"two\"").unwrap();
     let backend = FileBackend::with_native(native_path("native.ptz.zip"), candidate, assets);
     let mut root = ProjectFileRoot::new(
         backend,

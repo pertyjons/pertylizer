@@ -286,21 +286,19 @@ fn managed_owner_uses_real_native_ack_and_failed_compile_keeps_previous_pcm_and_
         let node = graph
             .nodes
             .iter()
-            .find(|node| matches!(node.definition, NodeDefinition::Amplifier(_)))
+            .find(|node| matches!(node.definition, NodeDefinition::Sampler(_)))
             .unwrap()
             .id;
         let edit = owner
             .edit(
                 current.snapshot().revision().expected(),
-                AtomicEdit::single(ProjectOperation::SetParameterBase {
-                    graph: graph.id,
+                AtomicEdit::single(ProjectOperation::SetParameterField {
                     node,
-                    value: ParameterBaseValue::AmplifierLevel(
-                        synth_project_v2::values::LinearGain::try_from(
-                            synth_core_v2::Gain::new(0.5).unwrap(),
-                        )
-                        .unwrap(),
-                    ),
+                    change: synth_project_v2::authoring::parameter_fields::FieldChange::new(
+                        "/direction",
+                        "\"PingPong\"",
+                    )
+                    .unwrap(),
                 }),
             )
             .unwrap();
@@ -327,7 +325,7 @@ fn managed_owner_uses_real_native_ack_and_failed_compile_keeps_previous_pcm_and_
                 .unwrap()
                 .diagnostics()[0]
                 .message
-                .contains("level smoothing")
+                .contains("PingPong")
         );
         assert_eq!(storage.snapshot().diagnostic_loans.get(), 2);
         assert!(!storage.snapshot().pending);

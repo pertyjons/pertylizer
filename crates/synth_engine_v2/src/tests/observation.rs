@@ -546,7 +546,9 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
         (
             2,
             IrNodeKind::VoiceAmplifier {
+                level: Amplitude::UNITY,
                 pan: BipolarValue::ZERO,
+                cv_bipolar: false,
             },
             ExecutionScope::Global,
         ),
@@ -557,6 +559,7 @@ fn channel_return_and_master_taps_are_stereo_lossy_and_audio_invariant() {
                 pan: BipolarValue::ZERO,
                 muted: false,
                 limiting: crate::output::OutputLimiting::SoftKnee,
+                dither: false,
             },
             ExecutionScope::Global,
         ),

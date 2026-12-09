@@ -734,18 +734,9 @@ fn authored_output_and_cables_are_executed_and_nonqualified_fields_refuse_by_own
     );
     assert!(render(&unplugged, 256).iter().all(|sample| *sample == 0.0));
     let mut candidate = original.document().candidate();
-    let amp = candidate.instruments[0]
-        .patch
-        .graph
-        .nodes
-        .iter_mut()
-        .find(|node| matches!(node.definition, NodeDefinition::Amplifier(_)))
-        .unwrap();
-    let owner = amp.id;
-    let NodeDefinition::Amplifier(amp) = &mut amp.definition else {
-        unreachable!()
-    };
-    amp.level = serde_json::from_value(json!(0.5)).unwrap();
+    let owner = candidate.instruments[0].id;
+    candidate.instruments[0].performance.oversampling =
+        serde_json::from_value(json!("two")).unwrap();
     let unsupported = capture(candidate, original.assets().clone());
     let error = owned_patch::compile(
         &unsupported,
@@ -756,7 +747,7 @@ fn authored_output_and_cables_are_executed_and_nonqualified_fields_refuse_by_own
     )
     .unwrap_err();
     assert!(
-        matches!(error, owned_patch::Fault::Unsupported { owner: found, .. } if found == synth_project_v2::identity_table::EntityIdentity::of(owner))
+        matches!(error, owned_patch::Fault::Unsupported { owner: found, field: "oversampling" } if found == synth_project_v2::identity_table::EntityIdentity::of(owner))
     );
     let mut small = limits();
     small.graph_edges = EdgeCount::measured(1);

@@ -377,24 +377,8 @@ fn managed_replacement_abort_keeps_old_audio_and_retains_never_rendered_successo
 
 fn failed_successor() -> RecordingOwner<ManagedNativeProgram, NativeBackend> {
     let (mut data, assets) = fixture();
-    let amplifier = data.instruments[0]
-        .patch
-        .graph
-        .nodes
-        .iter_mut()
-        .find(|node| {
-            matches!(
-                node.definition,
-                synth_project_v2::graph::NodeDefinition::Amplifier(_)
-            )
-        })
-        .unwrap();
-    let synth_project_v2::graph::NodeDefinition::Amplifier(amplifier) = &mut amplifier.definition
-    else {
-        unreachable!()
-    };
     // Valid authored data, intentionally unsupported by the actual dev compiler.
-    amplifier.level = serde_json::from_str("0.5").unwrap();
+    data.instruments[0].performance.oversampling = serde_json::from_str("\"two\"").unwrap();
     let mut successor = owner(
         service_from_candidate(data, assets),
         ledger(u64::MAX),

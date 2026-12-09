@@ -110,11 +110,9 @@ pub enum ParameterUnit {
 /// ADR-0006 decides the ramp's shape and leaves its duration to the declaration. The policy
 /// is `None` for a gate and for every `ControlRate::Sample` destination, whose timing
 /// `SOUND-INV-016` owns; `a_sample_positioned_control_declares_no_smoothing` holds every
-/// declaration to that. No declared parameter smooths yet: whether an oscillator's amplitude
-/// de-zippers over a quantum as V1's level does is a delivered-behaviour decision the
-/// `SOUND-INV-024` conformance row records as open (`P05-R001`), and the filter's corner and
-/// quality and the envelope's times and sustain, quantum-rate since `P07-S002a`, are likewise
-/// unsmoothed.
+/// declaration to that. `VoiceAmplifier`'s `level` declares `Smoothing::Quantum`
+/// (`P05-R001`, closed in ADR-0104 Stage 5); oscillator amplitudes, mix channel faders,
+/// filter corner/quality, and envelope times/sustain remain `Smoothing::None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Smoothing {
     /// A step: the new value is read on its first frame.
@@ -7431,19 +7429,51 @@ fn prepare_stereovelocityscaler(
     Ok(PreparedNode::VelocityScaler { sensitivity })
 }
 
-/// The mono port of V1's amplifier at unity level.
+/// Native voice amplifier with quantum-smoothed level (`P05-R001`), pan, and
+/// unipolar or bipolar CV.
 pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::VoiceAmplifier,
     name: "voice_amplifier",
     kernel: kernels::VOICE_AMPLIFIER,
-    ports: AMPLIFIER.ports,
-    controls: &[],
+    ports: &[
+        AUDIO_IN,
+        PortSpec::new(
+            AMPLIFIER_CONTROL,
+            PortDirection::Input,
+            SignalDomain::Control,
+            ChannelLayout::Mono,
+        ),
+        AUDIO_OUT,
+        PortSpec::new(
+            crate::ir::PortId::new(1),
+            PortDirection::Output,
+            SignalDomain::Audio,
+            ChannelLayout::Mono,
+        ),
+        PortSpec::new(
+            crate::ir::PortId::new(2),
+            PortDirection::Output,
+            SignalDomain::Audio,
+            ChannelLayout::Mono,
+        ),
+    ],
+    controls: &[ControlSpec {
+        controller: false,
+        parameter: parameters::VOICE_AMPLIFIER_LEVEL,
+        name: "level",
+        default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+        law: ModulationLaw::DecibelAdditive,
+        smoothing: Smoothing::Quantum,
+        control: kernels::VOICE_AMPLIFIER_LEVEL,
+        rate: ControlRate::Quantum,
+        magnitude: None,
+    }],
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_voiceamplifier,
     timing: stateless_timing,
-    prepared_bytes: size_of::<[f32; 2]>() as u64,
+    prepared_bytes: size_of::<(crate::quantities::Amplitude, [f32; 2], bool)>() as u64,
     state_bytes: 0,
 };
 
@@ -7452,17 +7482,27 @@ fn prepare_voiceamplifier(
     kind: IrNodeKind,
     _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
-    let IrNodeKind::VoiceAmplifier { pan } = kind else {
+    let IrNodeKind::VoiceAmplifier {
+        level,
+        pan,
+        cv_bipolar,
+    } = kind
+    else {
         return Err(declared_for_another_kind(node));
     };
     let angle = (pan.as_f32() + 1.0) * std::f32::consts::FRAC_PI_4;
     Ok(PreparedNode::VoiceAmplifier {
+        level,
         left: angle.cos(),
         right: angle.sin(),
+        cv_bipolar,
     })
 }
 
-/// V1's voice terminal has no detector history or lookahead.
+/// Terminating stereo voice output with master gain, pan, limiting, and optional
+/// per-voice 24-bit first-order error-feedback noise-shaped quantization (`H(z) = 1 - z^-1`,
+/// deterministic without additive RNG noise). Declares zero latency, history slab, and tail
+/// (`stateless_timing`) while holding 8 bytes of per-channel `VoiceOutputState`.
 pub(crate) static VOICE_OUTPUT: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::VoiceOutput,
     name: "voice_output",
@@ -7489,8 +7529,8 @@ pub(crate) static VOICE_OUTPUT: NodeDeclaration = NodeDeclaration {
     taps: MONITOR.taps,
     prepare: prepare_voiceoutput,
     timing: stateless_timing,
-    prepared_bytes: size_of::<([f32; 3], bool, crate::output::OutputLimiting)>() as u64,
-    state_bytes: 0,
+    prepared_bytes: size_of::<([f32; 3], bool, crate::output::OutputLimiting, bool)>() as u64,
+    state_bytes: size_of::<crate::output::VoiceOutputState>() as u64,
 };
 
 fn prepare_voiceoutput(
@@ -7503,6 +7543,7 @@ fn prepare_voiceoutput(
         pan,
         muted,
         limiting,
+        dither,
     } = kind
     else {
         return Err(declared_for_another_kind(node));
@@ -7514,6 +7555,7 @@ fn prepare_voiceoutput(
         threshold: crate::dsp_math::db_to_linear_f32(-0.3),
         muted,
         limiting,
+        dither,
     })
 }
 
@@ -8373,13 +8415,16 @@ mod tests {
             IrNodeKind::Amplifier,
             IrNodeKind::Monitor,
             IrNodeKind::VoiceAmplifier {
+                level: crate::quantities::Amplitude::UNITY,
                 pan: crate::controller::BipolarValue::ZERO,
+                cv_bipolar: false,
             },
             IrNodeKind::VoiceOutput {
                 master: crate::quantities::NormalizedValue::FULL,
                 pan: crate::controller::BipolarValue::ZERO,
                 muted: false,
                 limiting: crate::output::OutputLimiting::SoftKnee,
+                dither: false,
             },
             IrNodeKind::StereoVelocityScaler {
                 sensitivity: crate::quantities::NormalizedValue::FULL,
@@ -9484,9 +9529,9 @@ mod tests {
                 | IrNodeKind::VoiceAmplifier { .. }
                 | IrNodeKind::VectorMixer { .. }
                 | IrNodeKind::Waveshaper { .. }
-                | IrNodeKind::MidSide { .. }
-                | IrNodeKind::VoiceOutput { .. } => (true, false),
-                IrNodeKind::Filter { .. }
+                | IrNodeKind::MidSide { .. } => (true, false),
+                IrNodeKind::VoiceOutput { .. }
+                | IrNodeKind::Filter { .. }
                 | IrNodeKind::VelocityScaler { .. }
                 | IrNodeKind::StereoVelocityScaler { .. }
                 | IrNodeKind::Channel { .. }

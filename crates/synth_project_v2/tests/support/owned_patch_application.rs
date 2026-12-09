@@ -275,12 +275,31 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
     let plan = host.program.plan().id();
     let sequence = service.read().runtime().audible_sequence();
     let epoch = host.control.epoch();
-    edit(
-        &mut service,
-        ParameterBaseValue::AmplifierLevel(
-            synth_project_v2::values::LinearGain::try_from(synth_core_v2::Gain::new(0.5).unwrap())
+    let sampler_node = original.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Sampler(_)))
+        .unwrap()
+        .id;
+    let expected_rev = original.revision().expected();
+    let committed_edit = service
+        .execute(
+            expected_rev,
+            AtomicEdit::single(ProjectOperation::SetParameterField {
+                node: sampler_node,
+                change: synth_project_v2::authoring::parameter_fields::FieldChange::new(
+                    "/direction",
+                    "\"PingPong\"",
+                )
                 .unwrap(),
-        ),
+            }),
+        )
+        .unwrap();
+    assert_eq!(
+        committed_edit.operation().effect(),
+        OperationEffect::Complete
     );
     let committed = service.read().snapshot().clone();
     assert_ne!(committed.revision(), original.revision());
@@ -296,7 +315,7 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
         failure
             .as_slice()
             .iter()
-            .any(|d| d.message.contains("level smoothing"))
+            .any(|d| d.message.contains("PingPong"))
     );
     assert!(matches!(
         service.finish_compilation(ticket, Err(failure)).unwrap(),
