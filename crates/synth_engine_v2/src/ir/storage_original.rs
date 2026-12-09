@@ -124,7 +124,11 @@ impl GraphIrBuilder {
     ) -> Self {
         self.modulations.push(IrModulation {
             id: ModulationId::new(self.next_modulation),
-            source,
+            source: IrModulationSource::Signal {
+                node: source.0,
+                port: source.1,
+                timing: ModulationTiming::CurrentQuantum,
+            },
             target,
             depth,
         });
@@ -290,7 +294,7 @@ impl GraphIrBuilder {
             }
         }
         for modulation in &self.modulations {
-            let (source_id, _) = modulation.source();
+            let source_id = modulation.source_node();
             let (target_id, _) = modulation.target();
             let source = kinds
                 .get(&source_id)
@@ -364,7 +368,8 @@ impl GraphIrBuilder {
             .modulations
             .iter()
             .rev()
-            .map(|edge| (edge.source().0, edge.id()))
+            .filter(|edge| edge.runs_in_prepass())
+            .map(|edge| (edge.source_node(), edge.id()))
             .collect();
         let mut prepass_nodes = std::collections::BTreeMap::new();
         while let Some((node, modulation)) = pending.pop() {

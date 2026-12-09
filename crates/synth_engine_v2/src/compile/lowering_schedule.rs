@@ -152,6 +152,17 @@ impl LoweringScheduleShape {
                 modulation_ops,
                 mul(matches, instances(target.scope(), voices))?,
             )?;
+            if let crate::ir::IrModulationSource::Signal {
+                node: source_node,
+                timing: crate::ir::ModulationTiming::PreviousQuantum,
+                ..
+            } = modulation.source_kind()
+            {
+                let source = ir
+                    .node(source_node)
+                    .ok_or_else(|| STORAGE.capacity("schedule modulation source"))?;
+                modulation_ops = add(modulation_ops, instances(source.scope(), voices))?;
+            }
         }
         let operations = add(add(steps, modulation_ops)?, add(feedback, outputs)?)?;
         Ok(Self::new(

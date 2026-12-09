@@ -215,10 +215,10 @@ impl PreparedRenderer {
             node_states,
             script_values: parameter_slots
                 .iter()
-                .take(if plan.prepared_scripts().is_empty() {
-                    0
-                } else {
+                .take(if plan.needs_parameter_layers() {
                     parameter_slots.len()
+                } else {
+                    0
                 })
                 .map(|slot| crate::script::ParameterLayers {
                     base: slot.base(),
@@ -232,6 +232,7 @@ impl PreparedRenderer {
             history,
             ramp_starts,
             modulated,
+            delayed_modulations: vec![0.0; plan.delayed_modulation_voices().len()],
             prepass_resets,
             prepass_marks,
             record_instance,

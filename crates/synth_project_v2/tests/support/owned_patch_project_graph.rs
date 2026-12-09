@@ -382,6 +382,16 @@ impl ProjectGraphQuote {
                 g.modulations.get(),
                 "project IR modulations",
             )?);
+            shape.scripts = IrStorageEntries::new(sum(
+                shape.scripts.get(),
+                g.scripts.get(),
+                "project IR scripts",
+            )?);
+            shape.declared_programs = IrStorageEntries::new(sum(
+                shape.declared_programs.get(),
+                g.declared_programs.get(),
+                "project IR declared programs",
+            )?);
             let b = BindingTableQuote::for_binding(input.snapshot, &binding, limits, policy)?;
             authored = sum(authored, b.authored.get(), "project authored bindings")?;
             derived = sum(derived, b.derived.get(), "project derived bindings")?;
@@ -501,23 +511,26 @@ impl ProjectGraphQuote {
             let _address = u32::try_from(value).map_err(|_| Fault::Overflow(field))?;
         }
         let ir = IrStorageQuote::for_shape(shape)?;
-        let core = NativeCompilationStorageQuote::for_shape(
-            NativeCompilationStorageShape::new(
-                shape,
-                // Core renders a note-free graph once without creating an identity.
-                VoiceCount::measured(voices.max(1)),
-                PreparationEntries::new(1),
-                PreparationEntries::new(0),
-                NativeSamplerStorageShape::new(
-                    PreparationEntries::new(shape.maps.get()),
-                    SamplerZoneCount::measured(
-                        u32::try_from(max_zones)
-                            .map_err(|_| Fault::Overflow("project Core zone count"))?,
-                    ),
+        let core_shape = NativeCompilationStorageShape::new(
+            shape,
+            // Core renders a note-free graph once without creating an identity.
+            VoiceCount::measured(voices.max(1)),
+            PreparationEntries::new(1),
+            PreparationEntries::new(0),
+            NativeSamplerStorageShape::new(
+                PreparationEntries::new(shape.maps.get()),
+                SamplerZoneCount::measured(
+                    u32::try_from(max_zones)
+                        .map_err(|_| Fault::Overflow("project Core zone count"))?,
                 ),
-            )
-            .with_voice_group_grants(PreparationEntries::new(count)),
-        )?;
+            ),
+        )
+        .with_voice_group_grants(PreparationEntries::new(count));
+        let core = if shape.scripts.get() > 0 {
+            NativeCompilationStorageQuote::for_script_shape(core_shape)?
+        } else {
+            NativeCompilationStorageQuote::for_shape(core_shape)?
+        };
         let mut retained = RuntimeBytes::new(ir.retained_backing_bound().get());
         for term in [
             amount::<ProjectGraphIr>(1, "project IR owner header")?,
@@ -855,6 +868,14 @@ pub(crate) fn prepare(
             if remap.insert(node.id(), id)?.is_some() {
                 return Err(Fault::ProjectGraph("duplicate part node address"));
             }
+            if matches!(
+                node.kind(),
+                IrNodeKind::Script { .. }
+                    | IrNodeKind::AudioScript { .. }
+                    | IrNodeKind::NoteScript { .. }
+            ) {
+                continue;
+            }
             let scope = match node.scope() {
                 ExecutionScope::Voice => scope,
                 ExecutionScope::Channel(_) => ExecutionScope::Channel(channel),
@@ -875,6 +896,12 @@ pub(crate) fn prepare(
                 _ => return Err(Fault::ProjectGraph("conflicting project node identities")),
             };
         }
+        for program in part.ir.scripts() {
+            let relocated = program
+                .remap_nodes(|old| remap.get(&old).copied())
+                .ok_or(Fault::ProjectGraph("project script relocation"))?;
+            builder = builder.script(relocated, scope);
+        }
         let address = |node| {
             remap
                 .get(&node)
@@ -891,6 +918,14 @@ pub(crate) fn prepare(
                 .ir
                 .node(edge.to().0)
                 .ok_or(Fault::ProjectGraph("part edge target"))?;
+            if matches!(
+                to.kind(),
+                IrNodeKind::Script { .. }
+                    | IrNodeKind::AudioScript { .. }
+                    | IrNodeKind::NoteScript { .. }
+            ) {
+                continue;
+            }
             if from.scope() != ExecutionScope::Global && to.scope() == ExecutionScope::Global {
                 if output.replace(address(from.id())?).is_some() {
                     return Err(Fault::ProjectGraph("multiple instrument outputs"));
@@ -918,11 +953,25 @@ pub(crate) fn prepare(
         )?;
         for route in &part.modulations {
             let ir = route.ir();
-            builder = builder.modulate(
-                (address(ir.source().0)?, ir.source().1),
-                (address(ir.target().0)?, ir.target().1),
-                ir.depth(),
-            );
+            builder = match ir.source_kind() {
+                synth_engine_v2::ir::IrModulationSource::Signal { node, port, timing } => builder
+                    .modulate_with_timing(
+                        (address(node)?, port),
+                        (address(ir.target().0)?, ir.target().1),
+                        ir.depth(),
+                        timing,
+                    ),
+                synth_engine_v2::ir::IrModulationSource::Parameter {
+                    node,
+                    parameter,
+                    read,
+                } => builder.modulate_from_parameter(
+                    (address(node)?, parameter),
+                    read,
+                    (address(ir.target().0)?, ir.target().1),
+                    ir.depth(),
+                ),
+            };
             source_storage::push(
                 &mut modulations,
                 route.identity(),
@@ -1050,7 +1099,11 @@ pub(crate) fn prepare(
             })
             .build(),
     )?;
-    quote.core.check_graph(&ir)?;
+    if quote.core.shape().ir().scripts.get() > 0 {
+        quote.core.check_graph_allowing_scripts(&ir)?;
+    } else {
+        quote.core.check_graph(&ir)?;
+    }
     #[cfg(test)]
     {
         let actual = synth_engine_v2::compile::storage::CompilationStorageQuote::for_graph(&ir)?;

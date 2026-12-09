@@ -40,7 +40,9 @@ impl LiveInputStream {
             ParameterUnit::DelayTime => (0.001..=2.0).contains(&value_raw),
             ParameterUnit::Gate => false,
             ParameterUnit::QualityFactor => value_raw > 0.0,
-            ParameterUnit::Hertz | ParameterUnit::LinearAmplitude => true,
+            ParameterUnit::Hertz | ParameterUnit::LinearAmplitude | ParameterUnit::LinearGain => {
+                true
+            }
         };
         if !valid {
             return Err(LiveInputError::Configuration);

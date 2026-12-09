@@ -649,6 +649,8 @@ pub(crate) struct OscillatorFrameInputs {
     pub(crate) sync: f32,
     /// Whether the hard-sync input port is patched.
     pub(crate) sync_connected: bool,
+    /// Resolved quantum-rate linear output gain, or `None` to use `prepared.settings.level`.
+    pub(crate) level: Option<f32>,
 }
 
 impl OscillatorState {
@@ -758,7 +760,12 @@ impl OscillatorState {
 
         // Unison voice 0 phase (`-unison_detune / 2` when `unison_voices > 1`).
         let raw_phase = self.phases[0].as_f32();
-        let level = settings.level.as_f32();
+        let raw_level = inputs.level.unwrap_or(prepared.settings.level.as_f32());
+        let level = if raw_level.is_finite() {
+            raw_level
+        } else {
+            0.0
+        };
 
         if n == 1 {
             let (sample, next_phase) =

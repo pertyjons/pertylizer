@@ -1,14 +1,22 @@
 //! Full matrix owner/role identity beside actual immutable Core modulation records.
 use super::*;
 use synth_engine_v2::ir::{IrModulation, ModulationDepth, ModulationUnit, ParameterId, parameters};
-use synth_project_v2::mod_matrix::{ModMatrixPosition, ModulationSource};
+use synth_engine_v2::script::ParameterRead;
+use synth_project_v2::choices::MacroSource;
+use synth_project_v2::mod_matrix::{ModMatrixPosition, ModulationParameterLayer, ModulationSource};
+use synth_project_v2::parameter_reference::ParameterSelector;
+use synth_project_v2::scripts::{ScriptDefinition, ScriptDomain};
 
-/// Modulation depth scales (in semitones at unity control amount) for the native
+/// Modulation depth scales (at unity control amount) for the native
 /// owned-patch modulation matrix targets.
 pub const CUTOFF_MOD_SEMITONES: f32 = 48.0;
 pub(crate) const PITCH_MOD_SEMITONES: f32 = 1.0;
 pub(crate) const DETUNE_MOD_SEMITONES: f32 = 1.0;
 pub(crate) const FREQUENCY_MOD_SEMITONES: f32 = 12.0;
+pub(crate) const LFO_RATE_MOD_SEMITONES: f32 = 48.0;
+pub(crate) const AMP_LEVEL_MOD_DECIBELS: f32 = 24.0;
+pub(crate) const SAMPLER_LEVEL_MOD_DECIBELS: f32 = 24.0;
+pub(crate) const SAMPLER_PITCH_MOD_SEMITONES: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[must_use]
@@ -44,25 +52,231 @@ impl LoweredModulation {
         self.ir
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum RouteSource {
+    Signal {
+        node: NodeId,
+        port: PortId,
+    },
+    Macro(MacroSource),
+    Parameter {
+        node: NodeId,
+        parameter: ParameterId,
+        read: ParameterRead,
+    },
+    HostedScript {
+        script_node: NodeId,
+    },
+}
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Route {
     pub identity: NativeModulationIdentity,
     pub matrix: NodeId,
-    pub source: NodeId,
+    pub source: RouteSource,
     pub target: NodeId,
     pub parameter: ParameterId,
     pub depth: ModulationDepth,
 }
-fn native_key(
-    owner: NodeId,
-    value: &synth_project_v2::parameter_reference::ParameterSelector,
-) -> Result<&str> {
-    match value {
-        synth_project_v2::parameter_reference::ParameterSelector::Native(key) => Ok(key.as_str()),
-        synth_project_v2::parameter_reference::ParameterSelector::Script(_) => {
-            Err(unsupported(owner, "modulation parameter selector"))
+impl Route {
+    #[allow(dead_code)]
+    pub(super) const fn signal_source_node(self) -> Option<NodeId> {
+        match self.source {
+            RouteSource::Signal { node, .. } => Some(node),
+            RouteSource::HostedScript { script_node } => Some(script_node),
+            RouteSource::Macro(_) | RouteSource::Parameter { .. } => None,
         }
     }
+}
+pub(super) fn is_control_modulation_source(def: &NodeDefinition) -> bool {
+    matches!(
+        def,
+        NodeDefinition::Lfo(_)
+            | NodeDefinition::Envelope(_)
+            | NodeDefinition::KineticModulator(_)
+            | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::DriftGenerator(_)
+            | NodeDefinition::ChaoticOsc(_)
+            | NodeDefinition::Euclidean(_)
+            | NodeDefinition::RandomGates(_)
+            | NodeDefinition::TuringMachine(_)
+            | NodeDefinition::BeatDetector(_)
+            | NodeDefinition::PitchTracker(_)
+    ) || matches!(def, NodeDefinition::Script(script) if script.domain() == ScriptDomain::Control)
+}
+pub(super) fn map_parameter_layer(layer: ModulationParameterLayer) -> ParameterRead {
+    match layer {
+        ModulationParameterLayer::Base => ParameterRead::Base,
+        ModulationParameterLayer::Automated => ParameterRead::Automated,
+        ModulationParameterLayer::PreviousResolved => ParameterRead::PreviousResolved,
+    }
+}
+fn native_key(owner: NodeId, value: &ParameterSelector) -> Result<&str> {
+    match value {
+        ParameterSelector::Native(key) => Ok(key.as_str()),
+        ParameterSelector::Script(_) => Err(unsupported(owner, "modulation parameter selector")),
+    }
+}
+fn find_hosted_script(graph: &GraphDefinition, node: NodeId) -> Option<&ScriptDefinition> {
+    for candidate in &graph.nodes {
+        if let NodeDefinition::ModMatrix(matrix) = &candidate.definition {
+            for slot in matrix.slots() {
+                if let Some(script) = &slot.script
+                    && script.id() == node
+                {
+                    return Some(script.definition());
+                }
+            }
+        }
+    }
+    None
+}
+fn script_parameter_target(
+    owner: NodeId,
+    script: &ScriptDefinition,
+    selector: &ParameterSelector,
+) -> Result<(ParameterId, ModulationUnit, f32)> {
+    let ParameterSelector::Script(id) = selector else {
+        return Err(unsupported(owner, "modulation parameter selector"));
+    };
+    if !script
+        .parameters()
+        .entries()
+        .iter()
+        .any(|entry| entry.id == *id)
+    {
+        return Err(unsupported(owner, "modulation target law"));
+    }
+    Ok((ParameterId::new(id.as_u16()), ModulationUnit::Physical, 1.0))
+}
+pub(super) fn resolve_parameter_target(
+    graph: &GraphDefinition,
+    target_node: NodeId,
+    selector: &ParameterSelector,
+    owner: NodeId,
+) -> Result<(ParameterId, ModulationUnit, f32)> {
+    if let Some(node) = graph.nodes.iter().find(|n| n.id == target_node) {
+        if let NodeDefinition::Script(script) = &node.definition {
+            return script_parameter_target(owner, script, selector);
+        }
+        let key = native_key(owner, selector)?;
+        return match (&node.definition, key) {
+            (NodeDefinition::Filter(_), "cutoff") => (
+                parameters::FILTER_CUTOFF,
+                ModulationUnit::Semitones,
+                CUTOFF_MOD_SEMITONES,
+            ),
+            (NodeDefinition::Filter(_), "resonance") => (
+                parameters::FILTER_RESONANCE,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Oscillator(_), "pitch") => (
+                parameters::SAMPLER_PITCH,
+                ModulationUnit::Semitones,
+                PITCH_MOD_SEMITONES,
+            ),
+            (NodeDefinition::Oscillator(_), "detune") => (
+                parameters::SAMPLER_PITCH,
+                ModulationUnit::Semitones,
+                DETUNE_MOD_SEMITONES,
+            ),
+            (NodeDefinition::Oscillator(_), "frequency") => (
+                parameters::SAMPLER_PITCH,
+                ModulationUnit::Semitones,
+                FREQUENCY_MOD_SEMITONES,
+            ),
+            (NodeDefinition::Oscillator(_), "level") => {
+                (parameters::OSCILLATOR_LEVEL, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Amplifier(_), "level") => (
+                parameters::VOICE_AMPLIFIER_LEVEL,
+                ModulationUnit::Decibels,
+                AMP_LEVEL_MOD_DECIBELS,
+            ),
+            (NodeDefinition::Amplifier(_), "pan") => (
+                parameters::VOICE_AMPLIFIER_PAN,
+                ModulationUnit::Bipolar,
+                1.0,
+            ),
+            (NodeDefinition::Lfo(_), "rate") => (
+                parameters::LFO_RATE,
+                ModulationUnit::Semitones,
+                LFO_RATE_MOD_SEMITONES,
+            ),
+            (NodeDefinition::Lfo(_), "depth") => {
+                (parameters::LFO_DEPTH, ModulationUnit::Normalized, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "attack") => {
+                (parameters::ENVELOPE_ATTACK, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "decay") => {
+                (parameters::ENVELOPE_DECAY, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "sustain") => (
+                parameters::ENVELOPE_SUSTAIN,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Envelope(_), "release") => {
+                (parameters::ENVELOPE_RELEASE, ModulationUnit::Physical, 1.0)
+            }
+            (NodeDefinition::Envelope(_), "velocity_sensitivity") => (
+                parameters::ENVELOPE_VELOCITY_SENSITIVITY,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            (NodeDefinition::Sampler(_), "pitch") => (
+                parameters::SAMPLER_PITCH,
+                ModulationUnit::Semitones,
+                SAMPLER_PITCH_MOD_SEMITONES,
+            ),
+            (NodeDefinition::Sampler(_), "level") => (
+                parameters::SAMPLER_LEVEL,
+                ModulationUnit::Decibels,
+                SAMPLER_LEVEL_MOD_DECIBELS,
+            ),
+            (NodeDefinition::Sampler(_), "velocity_sensitivity") => (
+                parameters::SAMPLER_VELOCITY_SENSITIVITY,
+                ModulationUnit::Normalized,
+                1.0,
+            ),
+            _ => return Err(unsupported(owner, "modulation target law")),
+        }
+        .pipe(Ok);
+    }
+    if let Some(script) = find_hosted_script(graph, target_node) {
+        return script_parameter_target(owner, script, selector);
+    }
+    Err(unsupported(owner, "modulation target binding"))
+}
+trait Pipe: Sized {
+    fn pipe<U>(self, f: impl FnOnce(Self) -> U) -> U {
+        f(self)
+    }
+}
+impl<T> Pipe for T {}
+
+fn is_active_hosted_script(
+    graph: &GraphDefinition,
+    audible: &NativeSet<NodeId>,
+    script_id: NodeId,
+) -> bool {
+    for candidate in &graph.nodes {
+        let NodeDefinition::ModMatrix(matrix) = &candidate.definition else {
+            continue;
+        };
+        for slot in matrix.slots() {
+            if slot.enabled
+                && let Some(dest) = &slot.destination
+                && let Some(script) = &slot.script
+                && script.id() == script_id
+                && audible.contains(&dest.node)
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 pub(super) fn routes(
     graph: &GraphDefinition,
@@ -72,9 +286,75 @@ pub(super) fn routes(
     extra_edges: EdgeCount,
 ) -> Result<Vec<Route>> {
     let quote = RouteStorageQuote::for_graph(graph, active.storage_entries())?;
-    let audible = active.try_copy()?;
+    let mut audible = active.try_copy()?;
     let mut routes = source_storage::reserve(quote.entries, "modulation routes")?;
     let mut scratch = source_storage::reserve(quote.entries, "modulation sort scratch")?;
+    // Fixed-point expansion (in-place on `audible`, zero extra allocation): pull in
+    // sources of active Mod Matrix routes, Script binding targets, and upstream cables
+    // feeding any newly-activated modulator (e.g. LFO -> LFO.rate or Envelope -> LFO.rate_cv).
+    loop {
+        let before = audible.len();
+        for matrix in &graph.nodes {
+            let NodeDefinition::ModMatrix(definition) = &matrix.definition else {
+                continue;
+            };
+            for slot in definition.slots() {
+                if !slot.enabled {
+                    continue;
+                }
+                let Some(destination) = &slot.destination else {
+                    continue;
+                };
+                if !audible.contains(&destination.node)
+                    && !is_active_hosted_script(graph, &audible, destination.node)
+                {
+                    continue;
+                }
+                if let Some(hosted) = &slot.script {
+                    for target in hosted.definition().bindings().referenced_nodes() {
+                        if graph.nodes.iter().any(|n| n.id == target) {
+                            audible.insert(target)?;
+                        }
+                    }
+                    continue;
+                }
+                match &slot.source {
+                    Some(ModulationSource::Signal { node, .. }) => {
+                        if let Some(src) = graph.nodes.iter().find(|n| n.id == *node)
+                            && is_control_modulation_source(&src.definition)
+                        {
+                            audible.insert(src.id)?;
+                        }
+                    }
+                    Some(ModulationSource::Parameter { address, .. }) => {
+                        if graph.nodes.iter().any(|n| n.id == address.node) {
+                            audible.insert(address.node)?;
+                        }
+                    }
+                    Some(ModulationSource::Macro(_)) | None => {}
+                }
+            }
+        }
+        for node in &graph.nodes {
+            if let NodeDefinition::Script(script) = &node.definition
+                && audible.contains(&node.id)
+            {
+                for target in script.bindings().referenced_nodes() {
+                    if graph.nodes.iter().any(|n| n.id == target) {
+                        audible.insert(target)?;
+                    }
+                }
+            }
+        }
+        for edge in &graph.edges {
+            if audible.contains(&edge.to.node) {
+                audible.insert(edge.from.node)?;
+            }
+        }
+        if audible.len() == before {
+            break;
+        }
+    }
     for matrix in &graph.nodes {
         let NodeDefinition::ModMatrix(definition) = &matrix.definition else {
             continue;
@@ -83,60 +363,73 @@ pub(super) fn routes(
             if !slot.enabled || slot.destination.is_none() {
                 continue;
             }
-            if slot.script.is_some() {
-                return Err(unsupported(matrix.id, "modulation script"));
-            }
-            let (Some(source), Some(destination)) = (&slot.source, &slot.destination) else {
+            let Some(destination) = &slot.destination else {
                 continue;
             };
-            if !audible.contains(&destination.node) {
+            let dest_active = audible.contains(&destination.node)
+                || is_active_hosted_script(graph, &audible, destination.node);
+            if !dest_active {
+                if slot.script.is_none() && slot.source.is_none() {
+                    continue;
+                }
                 return Err(unsupported(
                     matrix.id,
                     "modulation target outside audible component",
                 ));
             }
-            let ModulationSource::Signal { node, port } = source else {
-                return Err(unsupported(matrix.id, "modulation source kind"));
-            };
-            if port.as_str() != "out" {
-                return Err(unsupported(matrix.id, "modulation source port"));
-            }
-            let source = graph
-                .nodes
-                .iter()
-                .find(|n| n.id == *node)
-                .ok_or_else(|| unsupported(matrix.id, "modulation source binding"))?;
-            if !matches!(source.definition, NodeDefinition::Lfo(_)) {
-                return Err(unsupported(matrix.id, "modulation source kind"));
-            }
-            if graph
-                .edges
-                .iter()
-                .any(|edge| edge.from.node == source.id || edge.to.node == source.id)
-            {
-                return Err(unsupported(source.id, "direct LFO cable"));
-            }
-            let target = graph
-                .nodes
-                .iter()
-                .find(|n| n.id == destination.node)
-                .ok_or_else(|| unsupported(matrix.id, "modulation target binding"))?;
-            let key = native_key(matrix.id, &destination.parameter)
-                .map_err(|_| unsupported(matrix.id, "modulation parameter selector"))?;
-            let (parameter, scale) = match (&target.definition, key) {
-                (NodeDefinition::Filter(_), "cutoff") => {
-                    (parameters::FILTER_CUTOFF, CUTOFF_MOD_SEMITONES)
-                }
-                (NodeDefinition::Oscillator(_), "pitch") => {
-                    (parameters::SAMPLER_PITCH, PITCH_MOD_SEMITONES)
-                }
-                (NodeDefinition::Oscillator(_), "detune") => {
-                    (parameters::SAMPLER_PITCH, DETUNE_MOD_SEMITONES)
-                }
-                (NodeDefinition::Oscillator(_), "frequency") => {
-                    (parameters::SAMPLER_PITCH, FREQUENCY_MOD_SEMITONES)
-                }
-                _ => return Err(unsupported(matrix.id, "modulation target law")),
+            let (parameter, unit, scale) = resolve_parameter_target(
+                graph,
+                destination.node,
+                &destination.parameter,
+                matrix.id,
+            )?;
+            let (source, depth_amount) = if let Some(hosted) = &slot.script {
+                (
+                    RouteSource::HostedScript {
+                        script_node: hosted.id(),
+                    },
+                    scale,
+                )
+            } else {
+                let Some(src) = &slot.source else {
+                    continue;
+                };
+                let resolved_source = match src {
+                    ModulationSource::Signal { node, port } => {
+                        let source_node =
+                            graph.nodes.iter().find(|n| n.id == *node).ok_or_else(|| {
+                                unsupported(matrix.id, "modulation source binding")
+                            })?;
+                        if !is_control_modulation_source(&source_node.definition) {
+                            return Err(unsupported(matrix.id, "modulation source kind"));
+                        }
+                        let outlet = super::scripts::modulation_outlet(
+                            &source_node.definition,
+                            port.as_str(),
+                        )
+                        .ok_or_else(|| unsupported(matrix.id, "modulation source port"))?;
+                        RouteSource::Signal {
+                            node: source_node.id,
+                            port: outlet,
+                        }
+                    }
+                    ModulationSource::Macro(macro_source) => RouteSource::Macro(*macro_source),
+                    ModulationSource::Parameter { address, layer } => {
+                        let (src_param, _, _) = resolve_parameter_target(
+                            graph,
+                            address.node,
+                            &address.parameter,
+                            matrix.id,
+                        )
+                        .map_err(|_| unsupported(matrix.id, "modulation source parameter"))?;
+                        RouteSource::Parameter {
+                            node: address.node,
+                            parameter: src_param,
+                            read: map_parameter_layer(*layer),
+                        }
+                    }
+                };
+                (resolved_source, slot.amount.as_bipolar().as_f32() * scale)
             };
             source_storage::push(
                 &mut routes,
@@ -146,18 +439,17 @@ pub(super) fn routes(
                         slot.position,
                     ),
                     matrix: matrix.id,
-                    source: source.id,
-                    target: target.id,
+                    source,
+                    target: destination.node,
                     parameter,
-                    depth: checked(ModulationDepth::new(
-                        ModulationUnit::Semitones,
-                        slot.amount.as_bipolar().as_f32() * scale,
-                    ))?,
+                    depth: checked(ModulationDepth::new(unit, depth_amount))?,
                 },
                 "modulation routes",
             )?;
-            active.insert(source.id)?;
         }
+    }
+    for id in audible.iter() {
+        active.insert(*id)?;
     }
     for route in &routes {
         source_storage::push(&mut scratch, *route, "modulation sort scratch")?;

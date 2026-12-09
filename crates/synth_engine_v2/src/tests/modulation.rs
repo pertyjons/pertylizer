@@ -46,6 +46,7 @@ const CONSTANT: NodeId = NodeId::new(20);
 fn prepared(waveform: LfoWaveform, polarity: LfoPolarity, offset: f32) -> PreparedNode {
     PreparedNode::Lfo {
         assignment_scope: None,
+        retrigger_enabled: false,
         seconds_per_frame: 1.0 / f64::from(RATE),
         synced_cycles_per_frame: None,
         waveform,
@@ -915,6 +916,7 @@ fn seeded_sample_and_hold_holds_per_cycle_advances_on_wrap_and_resets_determinis
 
     let make = |seed: u32| PreparedNode::Lfo {
         assignment_scope: None,
+        retrigger_enabled: false,
         seconds_per_frame: 1.0 / f64::from(RATE),
         synced_cycles_per_frame: None,
         waveform: LfoWaveform::SampleAndHold,
@@ -960,6 +962,7 @@ fn seeded_smooth_random_is_c1_continuous_forward_and_backward_and_resets_determi
 
     let prepared = PreparedNode::Lfo {
         assignment_scope: None,
+        retrigger_enabled: false,
         seconds_per_frame: 1.0 / f64::from(RATE),
         synced_cycles_per_frame: None,
         waveform: LfoWaveform::SmoothRandom,
@@ -1018,6 +1021,7 @@ fn tempo_sync_locks_to_transport_when_playing_and_transitions_smoothly_to_held()
     let sync_step = (120.0_f64 / 60.0) / 1.0 / f64::from(RATE);
     let prepared = PreparedNode::Lfo {
         assignment_scope: None,
+        retrigger_enabled: false,
         seconds_per_frame: 1.0 / f64::from(RATE),
         synced_cycles_per_frame: Some(sync_step),
         waveform: LfoWaveform::Sawtooth,
@@ -1111,6 +1115,7 @@ fn voice_instance_decorrelation_gives_distinct_deterministic_random_lfo_streams(
 
     let prepared = PreparedNode::Lfo {
         assignment_scope: None,
+        retrigger_enabled: false,
         seconds_per_frame: 1.0 / f64::from(RATE),
         synced_cycles_per_frame: None,
         waveform: LfoWaveform::SampleAndHold,

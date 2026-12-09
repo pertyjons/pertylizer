@@ -303,7 +303,11 @@ impl ParameterUnit {
             // every composed value so no write reaches a loop at unity or a zero delay.
             Self::DelayFeedback => value.clamp(0.0, 0.95),
             Self::DelayTime => value.clamp(0.001, 2.0),
-            Self::Hertz | Self::LinearAmplitude | Self::Gate | Self::QualityFactor => value,
+            Self::Hertz
+            | Self::LinearAmplitude
+            | Self::LinearGain
+            | Self::Gate
+            | Self::QualityFactor => value,
         }
     }
 }

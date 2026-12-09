@@ -1834,10 +1834,33 @@ impl PreparedRenderer {
     /// row's last edge, the sum composed under the row's law and the segment advanced. The
     /// law runs in the slot; nothing here composes.
     fn compose_modulation(&mut self, step: crate::plan::ModulationStep) {
-        let Some(region) = self.plan.region(step.source()) else {
-            return;
+        let value = match step.source_ref() {
+            crate::plan::ModulationSourceRef::Buffer(buffer) => {
+                let Some(region) = self.plan.region(buffer) else {
+                    return;
+                };
+                self.buffers.get(region.offset()).copied().unwrap_or(0.0)
+            }
+            crate::plan::ModulationSourceRef::Delayed(slot) => self
+                .delayed_modulations
+                .get(slot.index())
+                .copied()
+                .unwrap_or(0.0),
+            crate::plan::ModulationSourceRef::Parameter { row, read } => match read {
+                crate::script::ParameterRead::Base => self
+                    .parameter_slots
+                    .get(row.index())
+                    .map_or(0.0, |slot| slot.base().as_f32()),
+                crate::script::ParameterRead::Automated => self
+                    .parameter_slots
+                    .get(row.index())
+                    .map_or(0.0, |slot| slot.automated().as_f32()),
+                crate::script::ParameterRead::PreviousResolved => self
+                    .script_values
+                    .get(row.index())
+                    .map_or(0.0, |values| values.previous.as_f32()),
+            },
         };
-        let value = self.buffers.get(region.offset()).copied().unwrap_or(0.0);
         let Some(slot) = self.parameter_slots.get_mut(step.row()) else {
             return;
         };
@@ -1903,6 +1926,16 @@ impl PreparedRenderer {
                     }
                     if let Some(due) = self.prepass_marks.get_mut(instance) {
                         due.reset = true;
+                    }
+                    let voice_tag = crate::plan::VoiceInstanceIndex::measured(instance);
+                    for (slot_idx, owner) in
+                        self.plan.delayed_modulation_voices().iter().enumerate()
+                    {
+                        if *owner == Some(voice_tag)
+                            && let Some(cell) = self.delayed_modulations.get_mut(slot_idx)
+                        {
+                            *cell = 0.0;
+                        }
                     }
                 }
             }
@@ -2030,6 +2063,17 @@ impl PreparedRenderer {
                         continue;
                     };
                     history.copy_from_slice(input);
+                }
+                PlanOp::CaptureModulation { slot, source } => {
+                    let (Some(target), Some(region)) = (
+                        self.delayed_modulations.get_mut(slot.index()),
+                        self.plan.region(*source),
+                    ) else {
+                        continue;
+                    };
+                    let last = region.offset().saturating_add(quantum.saturating_sub(1));
+                    let raw = self.buffers.get(last).copied().unwrap_or(0.0);
+                    *target = if raw.is_finite() { raw } else { 0.0 };
                 }
                 PlanOp::Modulate(step) => {
                     let step = *step;

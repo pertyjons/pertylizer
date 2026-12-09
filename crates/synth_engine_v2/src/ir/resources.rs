@@ -217,7 +217,7 @@ impl Resources {
             .chain(
                 ir.modulations
                     .iter()
-                    .map(|edge| (edge.source().0, edge.target().0)),
+                    .map(|edge| (edge.source_node(), edge.target().0)),
             )
         {
             let (Some(a), Some(b)) = (out.position(from), out.position(to)) else {
@@ -234,6 +234,43 @@ impl Resources {
                 let (low, high) = if a < b { (a, b) } else { (b, a) };
                 if let Some(slot) = parent.get_mut(high) {
                     *slot = low;
+                }
+            }
+        }
+        // Script source bindings connect same-scope sources (such as Voice `NoteSource` or
+        // `AuxEnvelope` read only by a hosted/standalone Script) into the script's note island.
+        for (target_pos, node) in ir.nodes.iter().enumerate() {
+            let (IrNodeKind::Script { program }
+            | IrNodeKind::AudioScript { program }
+            | IrNodeKind::NoteScript { program }) = node.kind()
+            else {
+                continue;
+            };
+            let Some(script) = ir.scripts.get(program.index()) else {
+                continue;
+            };
+            for source in script.external_sources() {
+                let from = match source {
+                    crate::script::ScriptSource::Signal { node, .. }
+                    | crate::script::ScriptSource::AudioSignal { node, .. }
+                    | crate::script::ScriptSource::Parameter { node, .. } => node,
+                    crate::script::ScriptSource::Constant(_) => continue,
+                };
+                let Some(src_pos) = out.position(from) else {
+                    continue;
+                };
+                let Some(source) = ir.nodes.get(src_pos) else {
+                    continue;
+                };
+                if source.scope() != node.scope() {
+                    continue;
+                }
+                let (a, b) = (root(&mut parent, src_pos), root(&mut parent, target_pos));
+                if a != b {
+                    let (low, high) = if a < b { (a, b) } else { (b, a) };
+                    if let Some(slot) = parent.get_mut(high) {
+                        *slot = low;
+                    }
                 }
             }
         }
@@ -421,7 +458,9 @@ impl Resources {
             }
         }
         for edge in &ir.modulations {
-            storage::push(&mut fanouts, edge.source(), "resource fanout ports")?;
+            if let Some(signal) = edge.source_signal() {
+                storage::push(&mut fanouts, signal, "resource fanout ports")?;
+            }
             storage::push(&mut targets, edge.target(), "resource modulation targets")?;
         }
         fanouts.sort_unstable();

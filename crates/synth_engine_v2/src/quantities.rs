@@ -898,6 +898,12 @@ impl ParameterValue {
         Self(amplitude.0)
     }
 
+    /// A signed linear gain as the value a control write carries. Infallible: a [`Gain`]
+    /// is finite by construction.
+    pub const fn from_gain(gain: Gain) -> Self {
+        Self(gain.as_f32())
+    }
+
     /// A level as the value a control write carries. Infallible: `[0, 1]` is inside the
     /// finite floats.
     pub const fn from_level(level: NormalizedValue) -> Self {

@@ -709,6 +709,17 @@ pub enum CompileError {
         parameter: crate::ir::ParameterId,
     },
 
+    /// A parameter-source modulation edge reads a parameter whose law admits no readable slot.
+    #[error("{modulation} reads {node} {parameter}, which has no readable parameter slot")]
+    ModulationSourceNotReadable {
+        /// The offending edge.
+        modulation: crate::ir::ModulationId,
+        /// The source node.
+        node: crate::ir::NodeId,
+        /// The parameter it names.
+        parameter: crate::ir::ParameterId,
+    },
+
     /// A modulation edge states its depth in a unit its target's law does not compose in.
     ///
     /// ADR-0007 clause 5: validation refuses an edge whose units do not match the target's

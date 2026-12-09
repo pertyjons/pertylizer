@@ -663,6 +663,47 @@ It does not hold:
   lowering (`pertylizer/src/lowering/`) therefore continues to refuse non-zero
   `glide_time` on all oscillator kinds and `global.glide_time`.
   `wavetable_oscillator /glide_time` unlocks with the node kind in Stage 9.
+- **Decided by the maintainer 2026-12-09 and verified in Stage 8 (Modulation,
+  direct LFO cables, and hosted + standalone Scripts):**
+  1. **1Q delayed modulation (`ModulationTiming::PreviousQuantum`):** main-walk
+     and cyclic Mod Matrix signal sources (`Envelope`, `AuxEnvelope`,
+     `KineticModulator`, `EnvelopeFollower`, `BeatDetector`, `PitchTracker`,
+     `Euclidean`, `RandomGates`, `TuringMachine`, cabled LFOs, and main-walk
+     Scripts) capture frame 63 via `PlanOp::CaptureModulation` at the end of
+     quantum `q - 1` and compose in quantum `q`'s pre-pass (zeroed per voice on
+     steal `EventPayload::Reset`), while cable-free `Lfo`, `Controller`,
+     `NoteSource`, `DriftGenerator`, pre-pass `Script`, and `Parameter` layer
+     sources keep `0Q` `ModulationTiming::CurrentQuantum`.
+  2. **Destination laws and depth scales (at `amount = +/-1.0`):**
+     `VoiceAmplifier.level` keeps `DecibelAdditive` (`+/-24 dB`) and `Lfo.rate`
+     keeps `SemitoneAdditive` (`+/-48 st`, preserving ADR-0007 / SOUND-INV-023);
+     `Oscillator.level` adds `ParameterUnit::LinearGain` under
+     `PhysicalLinearAdditive` (`+/-1.0` linear gain, signed, modulating cleanly
+     from `0.0` and into phase inversion); `VoiceAmplifier.pan` adds
+     `VOICE_AMPLIFIER_PAN` under `BipolarAdditive` (`+/-1.0`); `Filter.cutoff`
+     (`+/-48 st`), `Filter.resonance` (`+/-1.0`), `Oscillator.{pitch,detune,
+     frequency}` (`+/-1, +/-1, +/-12 st`), `Lfo.depth` (`+/-1.0`), `Envelope.*`,
+     `Sampler.*`, and `Script` knobs (`ParameterSelector::Script`) all modulate
+     via the Mod Matrix.
+  3. **Hosted and standalone Scripts, multi-envelope voices, and fan-in:**
+     hosted `ModMatrixSlot::script` (`ControlScriptNode`) replaces
+     `source * amount` at unity scale (`1.0`, ignoring `slot.amount`), and
+     standalone `NodeDefinition::Script` (`Control`, `AudioMono`, `AudioStereo`)
+     lowers via canonical `ScriptIdentity` + `ScriptBinding` (refusing missing
+     `seed` and `NormalizedDescriptor` parameter reads). For multi-envelope
+     voices, the lowest-`NodeId` active `Envelope` wired to an active
+     `Amplifier.cv` (or lowest-`NodeId` fallback) owns voice lifetime while
+     secondary envelopes lower to `IrNodeKind::AuxEnvelope` (driven by
+     `NoteMagnitude::Trigger` and `Velocity` without registering a second
+     `NoteTarget`), and multi-cable patch inputs (including Script inputs) lower
+     through stateless `IrNodeKind::MonoSum` and `IrNodeKind::ControlSum`. `Lfo` adds `retrigger` (`PortId(0)`) and
+     `rate_cv` (`PortId(1)`) inputs, and `KineticModulator` exposes `vel`
+     (`PortId(1)`) and `acc` (`PortId(2)`). Built-in preset coverage rose from
+     1 to 11/68 (`Spacey Bass`, `Acid Bass`, `Auto-Wah Bass`, `Waveshaper Lead`,
+     `Screamer Lead`, `Unison Sync Lead`, `Velocity Pad`, `Kinetic Pluck`,
+     `Euclidean Texture`, `Granular Storm` unlocked; `Kinetic Pad` moved to
+     `mixer`) and built-in template coverage rose from 5 to 8/12 (`Basic Synth
+     Voice`, `Dual Envelope`, `Subtractive 101` unlocked).
 - **Decided by the maintainer 2026-12-08 (Stage 9 — Granular oscillator
   `pan_spread`):** add constant-power stereo `out_l` and `out_r` outputs and
   set mono `out = (out_l + out_r) * 0.5` (matching `SOUND-INV-037`'s stereo

@@ -82,6 +82,8 @@ pub enum ParameterUnit {
     Hertz,
     /// A linear amplitude; any finite value, negative inverts.
     LinearAmplitude,
+    /// A signed linear gain under `PhysicalLinearAdditive` (can be zero or negative).
+    LinearGain,
     /// A level in `[0, 1]`.
     NormalizedValue,
     /// A gate: zero or below is released, above zero is held.
@@ -278,6 +280,8 @@ pub enum ParameterDefault {
     Hertz(crate::quantities::Hertz),
     /// A linear amplitude.
     LinearAmplitude(crate::quantities::Amplitude),
+    /// A signed linear gain.
+    LinearGain(crate::quantities::Gain),
     /// A level in `[0, 1]`.
     NormalizedValue(crate::quantities::NormalizedValue),
     /// A gate value: zero or below released, above zero held.
@@ -301,6 +305,7 @@ impl ParameterDefault {
             Self::BipolarValue(_) => ParameterUnit::BipolarValue,
             Self::Hertz(_) => ParameterUnit::Hertz,
             Self::LinearAmplitude(_) => ParameterUnit::LinearAmplitude,
+            Self::LinearGain(_) => ParameterUnit::LinearGain,
             Self::NormalizedValue(_) => ParameterUnit::NormalizedValue,
             Self::Gate(_) => ParameterUnit::Gate,
             Self::QualityFactor(_) => ParameterUnit::QualityFactor,
@@ -318,6 +323,7 @@ impl ParameterDefault {
             Self::BipolarValue(value) => value.as_f32(),
             Self::Hertz(value) => value.as_f32(),
             Self::LinearAmplitude(value) => value.as_f32(),
+            Self::LinearGain(value) => value.as_f32(),
             Self::NormalizedValue(value) => value.as_f32(),
             Self::Gate(value) => value.as_f32(),
             Self::QualityFactor(value) => value.as_f32(),
@@ -337,6 +343,7 @@ impl ParameterDefault {
             Self::LinearAmplitude(value) => {
                 crate::quantities::ParameterValue::from_amplitude(value)
             }
+            Self::LinearGain(value) => crate::quantities::ParameterValue::from_gain(value),
             Self::NormalizedValue(value) => crate::quantities::ParameterValue::from_level(value),
             Self::Gate(value) => value,
             Self::QualityFactor(value) => crate::quantities::ParameterValue::from_resonance(value),
@@ -672,6 +679,7 @@ fn prepare_lfo(
             .ir
             .scope_of(node)
             .filter(|scope| restart_on_assignment && scope.is_voice()),
+        retrigger_enabled: restart_on_assignment,
         seconds_per_frame: spf,
         synced_cycles_per_frame,
         waveform,
@@ -750,23 +758,14 @@ fn prepare_filter(
     low_pass(node, cutoff, resonance, rate)
 }
 
-fn prepare_envelope(
+fn validate_envelope_durations(
     node: NodeId,
-    kind: IrNodeKind,
-    ctx: &mut PrepareContext<'_>,
-) -> Result<PreparedNode, CompileError> {
-    let rate = ctx.rate;
-    let IrNodeKind::Envelope {
-        attack,
-        decay,
-        sustain,
-        release,
-        velocity_sensitivity,
-        shaping,
-    } = kind
-    else {
-        return Err(declared_for_another_kind(node));
-    };
+    attack: Seconds,
+    decay: Seconds,
+    release: Seconds,
+    shaping: crate::voice::EnvelopeShaping,
+    rate: SampleRate,
+) -> Result<(), CompileError> {
     // `EnvelopeTimeScale::new` already enforces finite `> 0.0` at construction.
     // Each authored segment (after `time_scale`, ADR-0105) has to be a frame count the
     // counter holds, which is where a plan is refused rather than given a segment that
@@ -784,7 +783,57 @@ fn prepare_envelope(
             });
         }
     }
+    Ok(())
+}
+
+fn prepare_envelope(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let rate = ctx.rate;
+    let IrNodeKind::Envelope {
+        attack,
+        decay,
+        sustain,
+        release,
+        velocity_sensitivity,
+        shaping,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    validate_envelope_durations(node, attack, decay, release, shaping, rate)?;
     Ok(PreparedNode::Envelope {
+        attack,
+        decay,
+        release,
+        sustain,
+        velocity_sensitivity,
+        shaping,
+        rate: f64::from(rate.as_f32()),
+    })
+}
+
+fn prepare_auxenvelope(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let rate = ctx.rate;
+    let IrNodeKind::AuxEnvelope {
+        attack,
+        decay,
+        sustain,
+        release,
+        velocity_sensitivity,
+        shaping,
+    } = kind
+    else {
+        return Err(declared_for_another_kind(node));
+    };
+    validate_envelope_durations(node, attack, decay, release, shaping, rate)?;
+    Ok(PreparedNode::AuxEnvelope {
         attack,
         decay,
         release,
@@ -826,6 +875,28 @@ fn prepare_mix(
     _: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Mix = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Mix)
+}
+
+fn prepare_monosum(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::MonoSum = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Mix)
+}
+
+fn prepare_controlsum(
+    node: NodeId,
+    kind: IrNodeKind,
+    _: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::ControlSum = kind else {
         return Err(declared_for_another_kind(node));
     };
     Ok(PreparedNode::Mix)
@@ -1645,6 +1716,12 @@ pub enum NodeKindId {
     Lfo,
     /// Explicit stereo-to-mono half-sum. Appended to preserve existing kind identities.
     StereoToMono,
+    /// Secondary non-playable voice envelope driven by trigger/velocity magnitudes.
+    AuxEnvelope,
+    /// Explicit mono audio fan-in sum.
+    MonoSum,
+    /// Explicit mono control fan-in sum.
+    ControlSum,
 }
 
 /// The stable identity of a node's kind, or `None` for the output node, which has none.
@@ -1868,6 +1945,12 @@ const SECOND_CONTROL_OUT: PortSpec = PortSpec::new(
     SignalDomain::Control,
     ChannelLayout::Mono,
 );
+const THIRD_CONTROL_OUT: PortSpec = PortSpec::new(
+    crate::ir::PortId::new(2),
+    PortDirection::Output,
+    SignalDomain::Control,
+    ChannelLayout::Mono,
+);
 const FOURTH_CV_IN: PortSpec = PortSpec::new(
     crate::ir::PortId::new(3),
     PortDirection::Input,
@@ -1964,12 +2047,25 @@ const CONTROL_OUT: PortSpec = PortSpec::new(
 /// multiplies its audio by. The byte attributions name the kernel's layouts: three segment
 /// lengths and a sustain level prepared; a segment, three levels, a remaining count, the
 /// gate and the velocity kept between quanta.
-pub(crate) static ENVELOPE: NodeDeclaration = NodeDeclaration {
-    id: NodeKindId::Envelope,
-    name: "envelope",
-    kernel: kernels::ENVELOPE,
-    ports: &[CONTROL_OUT],
-    controls: &[
+pub(crate) static ENVELOPE: NodeDeclaration = envelope_declaration(
+    NodeKindId::Envelope,
+    "envelope",
+    Some(kernels::ENVELOPE_GATE),
+    &ENVELOPE_PRIMARY_CONTROLS,
+    prepare_envelope,
+);
+static AUX_ENVELOPE: NodeDeclaration = envelope_declaration(
+    NodeKindId::AuxEnvelope,
+    "aux_envelope",
+    None,
+    &ENVELOPE_AUX_CONTROLS,
+    prepare_auxenvelope,
+);
+const ENVELOPE_PRIMARY_CONTROLS: [ControlSpec<'static>; 7] = envelope_controls(None);
+const ENVELOPE_AUX_CONTROLS: [ControlSpec<'static>; 7] =
+    envelope_controls(Some(NoteMagnitude::Trigger));
+const fn envelope_controls(gate_magnitude: Option<NoteMagnitude>) -> [ControlSpec<'static>; 7] {
+    [
         ControlSpec {
             controller: false,
             parameter: parameters::ENVELOPE_GATE,
@@ -1979,7 +2075,7 @@ pub(crate) static ENVELOPE: NodeDeclaration = NodeDeclaration {
             smoothing: Smoothing::None,
             control: kernels::ENVELOPE_GATE,
             rate: ControlRate::Sample,
-            magnitude: None,
+            magnitude: gate_magnitude,
         },
         ControlSpec {
             controller: false,
@@ -2053,34 +2149,49 @@ pub(crate) static ENVELOPE: NodeDeclaration = NodeDeclaration {
             rate: ControlRate::Quantum,
             magnitude: None,
         },
-    ],
-    in_place_safe: false,
-    note_control: Some(kernels::ENVELOPE_GATE),
-    taps: &[],
-    prepare: prepare_envelope,
-    timing: undeclared_timing,
-    prepared_bytes: size_of::<(
-        Seconds,
-        Seconds,
-        Seconds,
-        NormalizedValue,
-        NormalizedValue,
-        crate::voice::EnvelopeShaping,
-        f64,
-    )>() as u64,
-    state_bytes: size_of::<(
-        kernels::Segment,
-        f32,
-        f32,
-        f32,
-        f32,
-        f32,
-        u32,
-        u32,
-        bool,
-        crate::quantities::Velocity,
-    )>() as u64,
-};
+    ]
+}
+const fn envelope_declaration(
+    id: NodeKindId,
+    name: &'static str,
+    note_control: Option<ControlIndex>,
+    controls: &'static [ControlSpec<'static>],
+    prepare: PrepareFn,
+) -> NodeDeclaration {
+    NodeDeclaration {
+        id,
+        name,
+        kernel: kernels::ENVELOPE,
+        ports: &[CONTROL_OUT],
+        controls,
+        in_place_safe: false,
+        note_control,
+        taps: &[],
+        prepare,
+        timing: undeclared_timing,
+        prepared_bytes: size_of::<(
+            Seconds,
+            Seconds,
+            Seconds,
+            NormalizedValue,
+            NormalizedValue,
+            crate::voice::EnvelopeShaping,
+            f64,
+        )>() as u64,
+        state_bytes: size_of::<(
+            kernels::Segment,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            u32,
+            u32,
+            bool,
+            crate::quantities::Velocity,
+        )>() as u64,
+    }
+}
 
 /// The sine, declared once — `P05-S003`. The sawtooth's shape with the sine's kernel.
 pub(crate) static SINE: NodeDeclaration = NodeDeclaration {
@@ -2360,7 +2471,7 @@ pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::Lfo,
     name: "lfo",
     kernel: kernels::LFO,
-    ports: &[CONTROL_OUT],
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, CONTROL_OUT],
     controls: &[
         ControlSpec {
             controller: false,
@@ -2396,6 +2507,7 @@ pub(crate) static LFO: NodeDeclaration = NodeDeclaration {
         crate::ir::LfoWaveform,
         crate::ir::LfoPolarity,
         Option<crate::ir::ExecutionScope>,
+        bool,
         f64,
         crate::quantities::Hertz,
         NormalizedValue,
@@ -2699,10 +2811,12 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 99] = [
+static DECLARED: [&NodeDeclaration; 102] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
+    &MONO_SUM,
+    &CONTROL_SUM,
     &SILENCE,
     &CONSTANT,
     &IMPULSE,
@@ -2712,6 +2826,7 @@ static DECLARED: [&NodeDeclaration; 99] = [
     &AMPLIFIER,
     &FILTER,
     &ENVELOPE,
+    &AUX_ENVELOPE,
     &MONITOR,
     &STEREO_MONITOR,
     &STEREO_TO_MONO,
@@ -2864,6 +2979,16 @@ const SUMMED_STEREO_AUDIO_IN: PortSpec = PortSpec::summing(
     SignalDomain::Audio,
     ChannelLayout::Stereo,
 );
+const SUMMED_MONO_AUDIO_IN: PortSpec = PortSpec::summing(
+    crate::ir::PortId::FIRST,
+    SignalDomain::Audio,
+    ChannelLayout::Mono,
+);
+const SUMMED_CONTROL_IN: PortSpec = PortSpec::summing(
+    crate::ir::PortId::FIRST,
+    SignalDomain::Control,
+    ChannelLayout::Mono,
+);
 
 /// The mix channel, declared once — `P08-S001`, `SOUND-INV-031`.
 ///
@@ -2945,6 +3070,36 @@ pub(crate) static MIX: NodeDeclaration = NodeDeclaration {
     note_control: None,
     taps: &[],
     prepare: prepare_mix,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+static MONO_SUM: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::MonoSum,
+    name: "mono_sum",
+    kernel: kernels::MIX,
+    ports: &[SUMMED_MONO_AUDIO_IN, AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_monosum,
+    timing: stateless_timing,
+    prepared_bytes: 0,
+    state_bytes: 0,
+};
+
+static CONTROL_SUM: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::ControlSum,
+    name: "control_sum",
+    kernel: kernels::MIX,
+    ports: &[SUMMED_CONTROL_IN, CONTROL_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_controlsum,
     timing: stateless_timing,
     prepared_bytes: 0,
     state_bytes: 0,
@@ -4620,7 +4775,13 @@ static KINETIC_MODULATOR: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::KineticModulator,
     name: "kinetic_modulator",
     kernel: kernels::KINETIC_MODULATOR,
-    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, CONTROL_OUT],
+    ports: &[
+        VOICE_CV_IN,
+        AMPLIFIER_CONTROL_IN,
+        CONTROL_OUT,
+        SECOND_CONTROL_OUT,
+        THIRD_CONTROL_OUT,
+    ],
     controls: &[VOICE_TRIGGER],
     in_place_safe: false,
     note_control: None,
@@ -5734,7 +5895,21 @@ static OSCILLATOR: NodeDeclaration = NodeDeclaration {
         THIRD_AUDIO_OUT,
         FOURTH_AUDIO_OUT,
     ],
-    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    controls: &[
+        VOICE_TRIGGER,
+        VOICE_PITCH,
+        ControlSpec {
+            controller: false,
+            parameter: parameters::OSCILLATOR_LEVEL,
+            name: "level",
+            default: ParameterDefault::LinearGain(crate::quantities::Gain::UNITY),
+            law: ModulationLaw::PhysicalLinearAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::OSCILLATOR_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
     in_place_safe: false,
     note_control: None,
     taps: &[],
@@ -6642,6 +6817,7 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
     match kind {
         IrNodeKind::Saw { .. } => Some(&SAW),
         IrNodeKind::Envelope { .. } => Some(&ENVELOPE),
+        IrNodeKind::AuxEnvelope { .. } => Some(&AUX_ENVELOPE),
         IrNodeKind::Sine { .. } => Some(&SINE),
         IrNodeKind::Silence => Some(&SILENCE),
         IrNodeKind::Constant { .. } => Some(&CONSTANT),
@@ -6657,6 +6833,8 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::VelocityScaler { .. } => Some(&VELOCITY_SCALER),
         IrNodeKind::Channel { .. } => Some(&CHANNEL),
         IrNodeKind::Mix => Some(&MIX),
+        IrNodeKind::MonoSum => Some(&MONO_SUM),
+        IrNodeKind::ControlSum => Some(&CONTROL_SUM),
         IrNodeKind::Balance { .. } => Some(&BALANCE),
         IrNodeKind::Trim { .. } => Some(&TRIM),
         IrNodeKind::Send { .. } => Some(&SEND),
@@ -6780,6 +6958,7 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::Sine { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Saw { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Envelope { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AuxEnvelope { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Amplifier => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::VoiceAmplifier { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Monitor => declared.map(NodeDeclaration::descriptor),
@@ -6791,6 +6970,8 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::StereoVelocityScaler { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Channel { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Mix => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::MonoSum => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::ControlSum => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Balance { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Trim { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor),
@@ -7124,6 +7305,8 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Mix => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::MonoSum => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::ControlSum => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Balance { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Trim { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -7199,6 +7382,7 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         // The output node has no kernel, so it carries no prepared data of its own.
         IrNodeKind::Output => 0,
         IrNodeKind::Envelope { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AuxEnvelope { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
             return declared.map_or(0, |d| d.prepared_bytes);
         }
@@ -7287,6 +7471,8 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::StereoVelocityScaler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Channel { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Mix => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::MonoSum => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::ControlSum => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Balance { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Trim { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Send { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -7359,6 +7545,7 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::Sampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::NoteSampler { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Envelope { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AuxEnvelope { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Controller { .. } | IrNodeKind::NoteSource { .. } => {
             return declared.map_or(0, |d| d.state_bytes);
         }
@@ -7583,23 +7770,41 @@ pub(crate) static VOICE_AMPLIFIER: NodeDeclaration = NodeDeclaration {
             ChannelLayout::Mono,
         ),
     ],
-    controls: &[ControlSpec {
-        controller: false,
-        parameter: parameters::VOICE_AMPLIFIER_LEVEL,
-        name: "level",
-        default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
-        law: ModulationLaw::DecibelAdditive,
-        smoothing: Smoothing::Quantum,
-        control: kernels::VOICE_AMPLIFIER_LEVEL,
-        rate: ControlRate::Quantum,
-        magnitude: None,
-    }],
+    controls: &[
+        ControlSpec {
+            controller: false,
+            parameter: parameters::VOICE_AMPLIFIER_LEVEL,
+            name: "level",
+            default: ParameterDefault::LinearAmplitude(crate::quantities::Amplitude::UNITY),
+            law: ModulationLaw::DecibelAdditive,
+            smoothing: Smoothing::Quantum,
+            control: kernels::VOICE_AMPLIFIER_LEVEL,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+        ControlSpec {
+            controller: false,
+            parameter: parameters::VOICE_AMPLIFIER_PAN,
+            name: "pan",
+            default: ParameterDefault::BipolarValue(crate::controller::BipolarValue::ZERO),
+            law: ModulationLaw::BipolarAdditive,
+            smoothing: Smoothing::None,
+            control: kernels::VOICE_AMPLIFIER_PAN,
+            rate: ControlRate::Quantum,
+            magnitude: None,
+        },
+    ],
     in_place_safe: true,
     note_control: None,
     taps: &[],
     prepare: prepare_voiceamplifier,
     timing: stateless_timing,
-    prepared_bytes: size_of::<(crate::quantities::Amplitude, [f32; 2], bool)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::quantities::Amplitude,
+        crate::controller::BipolarValue,
+        [f32; 2],
+        bool,
+    )>() as u64,
     state_bytes: 0,
 };
 
@@ -7616,11 +7821,12 @@ fn prepare_voiceamplifier(
     else {
         return Err(declared_for_another_kind(node));
     };
-    let angle = (pan.as_f32() + 1.0) * std::f32::consts::FRAC_PI_4;
+    let (left, right) = crate::dsp_math::pan_gains(pan.as_f32());
     Ok(PreparedNode::VoiceAmplifier {
         level,
-        left: angle.cos(),
-        right: angle.sin(),
+        pan,
+        left,
+        right,
         cv_bipolar,
     })
 }
@@ -7759,6 +7965,7 @@ mod tests {
                 IrNodeKind::FeedbackDelay
                 | IrNodeKind::Filter { .. }
                 | IrNodeKind::Envelope { .. }
+                | IrNodeKind::AuxEnvelope { .. }
                 | IrNodeKind::Sampler { .. }
                 | IrNodeKind::NoteSampler { .. }
                 | IrNodeKind::Script { .. }
@@ -7967,6 +8174,8 @@ mod tests {
                 muted: false,
             },
             IrNodeKind::Mix,
+            IrNodeKind::MonoSum,
+            IrNodeKind::ControlSum,
             IrNodeKind::Balance {
                 level: Amplitude::UNITY,
                 pan: crate::controller::BipolarValue::ZERO,
@@ -8558,6 +8767,14 @@ mod tests {
             IrNodeKind::StereoMonitor,
             IrNodeKind::StereoToMono,
             IrNodeKind::Envelope {
+                attack: crate::quantities::Seconds::ZERO,
+                decay: crate::quantities::Seconds::ZERO,
+                sustain: crate::quantities::NormalizedValue::FULL,
+                release: crate::quantities::Seconds::ZERO,
+                velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
+            },
+            IrNodeKind::AuxEnvelope {
                 attack: crate::quantities::Seconds::ZERO,
                 decay: crate::quantities::Seconds::ZERO,
                 sustain: crate::quantities::NormalizedValue::FULL,
@@ -9402,6 +9619,8 @@ mod tests {
                     )
                     | (IrNodeKind::Channel { .. }, PreparedNode::Channel { .. })
                     | (IrNodeKind::Mix, PreparedNode::Mix)
+                    | (IrNodeKind::MonoSum, PreparedNode::Mix)
+                    | (IrNodeKind::ControlSum, PreparedNode::Mix)
                     | (IrNodeKind::Balance { .. }, PreparedNode::Balance { .. })
                     | (IrNodeKind::Trim { .. }, PreparedNode::Trim { .. })
                     | (IrNodeKind::Send { .. }, PreparedNode::Send { .. })
@@ -9617,6 +9836,10 @@ mod tests {
                     )
                     | (IrNodeKind::Filter { .. }, PreparedNode::Filter { .. })
                     | (IrNodeKind::Envelope { .. }, PreparedNode::Envelope { .. })
+                    | (
+                        IrNodeKind::AuxEnvelope { .. },
+                        PreparedNode::AuxEnvelope { .. }
+                    )
                     | (IrNodeKind::Sampler { .. }, PreparedNode::Sampler { .. })
                     | (
                         IrNodeKind::NoteSampler { .. },
@@ -9643,9 +9866,10 @@ mod tests {
             // What each kind prepares and keeps, so a zero written where a layout belongs
             // — or a layout where nothing is kept — is caught by kind.
             let (prepares, keeps) = match kind {
-                IrNodeKind::Saw { .. } | IrNodeKind::Sine { .. } | IrNodeKind::Envelope { .. } => {
-                    (true, true)
-                }
+                IrNodeKind::Saw { .. }
+                | IrNodeKind::Sine { .. }
+                | IrNodeKind::Envelope { .. }
+                | IrNodeKind::AuxEnvelope { .. } => (true, true),
                 IrNodeKind::Controller { .. }
                 | IrNodeKind::Constant { .. }
                 | IrNodeKind::Impulse { .. }
@@ -9730,6 +9954,8 @@ mod tests {
                 | IrNodeKind::Silence
                 | IrNodeKind::Amplifier
                 | IrNodeKind::Mix
+                | IrNodeKind::MonoSum
+                | IrNodeKind::ControlSum
                 | IrNodeKind::SoftClip
                 | IrNodeKind::HardClamp
                 | IrNodeKind::FeedbackDelay
@@ -9762,6 +9988,8 @@ mod tests {
                         | IrNodeKind::VelocityScaler { .. }
                         | IrNodeKind::Channel { .. }
                         | IrNodeKind::Mix
+                        | IrNodeKind::MonoSum
+                        | IrNodeKind::ControlSum
                         | IrNodeKind::Balance { .. }
                         | IrNodeKind::Trim { .. }
                         | IrNodeKind::Send { .. }
@@ -9893,6 +10121,7 @@ mod tests {
                     ParameterUnit::ScriptScalar(_) => ModulationLaw::PhysicalLinearAdditive,
                     ParameterUnit::Hertz => ModulationLaw::SemitoneAdditive,
                     ParameterUnit::LinearAmplitude => ModulationLaw::DecibelAdditive,
+                    ParameterUnit::LinearGain => ModulationLaw::PhysicalLinearAdditive,
                     ParameterUnit::NormalizedValue => ModulationLaw::NormalizedAdditive,
                     ParameterUnit::BipolarValue => ModulationLaw::BipolarAdditive,
                     ParameterUnit::Gate => ModulationLaw::ThresholdedBoolean,

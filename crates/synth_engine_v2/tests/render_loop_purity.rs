@@ -852,6 +852,7 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         // the record's variants are matched there. Neither allocates, locks nor panics.
         "from_frequency",
         "from_amplitude",
+        "from_gain",
         // `Option::or` and `slice::last`: a select between two options and a bounds-checked
         // accessor returning `Option`. `SOUND-INV-024`'s per-frame read holds the segment's
         // last value for a frame past its buffer — a length only a test harness asks for —
@@ -1192,6 +1193,11 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "envelope",
         "payload",
         "source",
+        // `ModulationStep::source_ref` and `CompiledPlan::delayed_modulation_voices`:
+        // `const fn` / slice field accessors on `CompiledPlan` for Stage 8 delayed and
+        // parameter-source modulations; neither allocates, locks, nor panics.
+        "source_ref",
+        "delayed_modulation_voices",
         "is_ingress",
         "is_negative",
         "difference",

@@ -77,10 +77,46 @@ impl NativeCompilationStorageQuote {
                 "generated program shape",
             ));
         }
+        Self::for_shape_inner(shape, false)
+    }
+    /// Price a native compilation shape that may include compiled YAMS [`crate::script::ScriptProgram`]
+    /// nodes (`shape.ir.scripts > 0`), while still refusing declared runtime/internal programs.
+    ///
+    /// When `shape.ir.scripts == 0`, this is identical to [`Self::for_shape`].
+    pub fn for_script_shape(
+        shape: NativeCompilationStorageShape,
+    ) -> Result<Self, CompilationStorageError> {
+        if shape.ir.declared_programs.get() > shape.ir.scripts.get() {
+            return Err(CompilationStorageError::UnsupportedNative(
+                "generated program shape",
+            ));
+        }
+        Self::for_shape_inner(shape, shape.ir.scripts.get() > 0)
+    }
+    fn for_shape_inner(
+        shape: NativeCompilationStorageShape,
+        allow_scripts: bool,
+    ) -> Result<Self, CompilationStorageError> {
         if shape.voices.get() == 0 {
             return Err(STORAGE.capacity("native runtime voice bound").into());
         }
-        let c = ceilings(shape)?;
+        let scripts = if allow_scripts {
+            shape.ir.scripts.get()
+        } else {
+            0
+        };
+        let (static_controls, static_ports, static_taps, static_magnitudes) = registry_maxima();
+        let controls = if scripts > 0 {
+            static_controls.max(synth_script_v2::SCRIPT_MAX_PARAMS)
+        } else {
+            static_controls
+        };
+        let ports = if scripts > 0 {
+            static_ports.max(synth_script_v2::MAX_SOURCES)
+        } else {
+            static_ports
+        };
+        let c = ceilings_with_maxima(shape, controls, ports, static_taps, static_magnitudes)?;
         let e = PreparationEntries::new;
         let latency_shape = crate::latency::LatencyStorageShape {
             nodes: e(shape.ir.nodes.get()),
@@ -93,10 +129,9 @@ impl NativeCompilationStorageQuote {
                 edges: crate::validate::ValidationEntries::new(shape.ir.edges.get()),
                 modulations: crate::validate::ValidationEntries::new(shape.ir.modulations.get()),
                 producers: crate::validate::ValidationEntries::new(shape.producers.get()),
-                scripts: crate::validate::ValidationEntries::new(0),
+                scripts: crate::validate::ValidationEntries::new(scripts),
             },
         )?;
-        let (_, ports, _, _) = registry_maxima();
         let instances = usize::try_from(shape.voices.get()).map_err(|_| layout())?;
         let advisory = ResourceField::ALL
             .iter()
@@ -129,6 +164,11 @@ impl NativeCompilationStorageQuote {
             )?,
         };
         let (mut construction, mut retained) = components.backing()?;
+        if scripts > 0 {
+            let script_bytes = script_bounds(scripts)?;
+            construction = STORAGE.add(construction, script_bytes)?;
+            retained = STORAGE.add(retained, script_bytes)?;
+        }
         let (build, held) = sampler_bounds(shape.samplers)?;
         construction = STORAGE.add(construction, build)?;
         retained = STORAGE.add(retained, held)?;
@@ -159,6 +199,39 @@ impl NativeCompilationStorageQuote {
                 "generated or runtime/internal programs",
             ));
         }
+        self.check_capacities(ir)
+    }
+    /// Check an actual built graph that may contain compiled YAMS Scripts priced by
+    /// [`Self::for_script_shape`], enforcing both capacity limits and the actual
+    /// [`CompilationStorageQuote`] backing bounds.
+    pub fn check_graph_allowing_scripts(self, ir: &GraphIr) -> Result<(), CompilationStorageError> {
+        let d = ir.declarations();
+        if !d.runtime_parameters.is_empty() || !d.internal_producers.is_empty() {
+            return Err(CompilationStorageError::UnsupportedNative(
+                "generated or runtime/internal programs",
+            ));
+        }
+        if ir.scripts().len() > self.shape.ir.scripts.get()
+            || d.programs.len() > self.shape.ir.scripts.get()
+        {
+            return Err(STORAGE.capacity("native Core scripts").into());
+        }
+        self.check_capacities(ir)?;
+        let actual = CompilationStorageQuote::for_graph(ir)?;
+        if actual.construction_backing_bound().get() > self.construction.get() {
+            return Err(STORAGE
+                .capacity("native Core script construction backing")
+                .into());
+        }
+        if actual.retained_backing_bound().get() > self.retained.get() {
+            return Err(STORAGE
+                .capacity("native Core script retained backing")
+                .into());
+        }
+        Ok(())
+    }
+    fn check_capacities(self, ir: &GraphIr) -> Result<(), CompilationStorageError> {
+        let d = ir.declarations();
         let s = self.shape;
         for (actual, quoted, role) in [
             (
@@ -249,12 +322,17 @@ fn registry_maxima() -> (usize, usize, usize, usize) {
     }
     (controls, ports, taps, magnitudes)
 }
-fn ceilings(s: NativeCompilationStorageShape) -> Result<Ceilings, PreparationStorageError> {
+fn ceilings_with_maxima(
+    s: NativeCompilationStorageShape,
+    controls: usize,
+    ports: usize,
+    taps: usize,
+    magnitudes: usize,
+) -> Result<Ceilings, PreparationStorageError> {
     let n = s.ir.nodes.get();
     let edges = s.ir.edges.get();
     let mods = s.ir.modulations.get();
     let voices = usize::try_from(s.voices.get()).map_err(|_| layout())?;
-    let (controls, ports, taps, magnitudes) = registry_maxima();
     let ports = ports.max(1);
     let base = mul(n, voices)?;
     let cables = mul(mul(edges, ports)?, voices)?;
@@ -315,6 +393,22 @@ fn ceilings(s: NativeCompilationStorageShape) -> Result<Ceilings, PreparationSto
         arena: ArenaStorageQuote::for_buffers(e(widths))?,
         steps: e(steps),
     })
+}
+fn script_bounds(scripts: usize) -> Result<PreparedBytes, PreparationStorageError> {
+    let per_script_inputs = synth_script_v2::MAX_SOURCES + synth_script_v2::SCRIPT_MAX_PARAMS;
+    let per_script_constants =
+        synth_script_v2::MAX_INSTRUCTIONS + synth_script_v2::SCRIPT_MAX_PARAMS;
+    let per_script = STORAGE.add(
+        STORAGE.add(
+            STORAGE.bytes::<crate::script::PreparedInput>(per_script_inputs)?,
+            STORAGE.bytes::<synth_script_v2::Op>(synth_script_v2::MAX_INSTRUCTIONS)?,
+        )?,
+        STORAGE.bytes::<f32>(per_script_constants)?,
+    )?;
+    STORAGE.add(
+        STORAGE.bytes::<crate::script::PreparedScript>(scripts)?,
+        repeat(per_script, scripts)?,
+    )
 }
 fn repeat(bytes: PreparedBytes, count: usize) -> Result<PreparedBytes, PreparationStorageError> {
     bytes

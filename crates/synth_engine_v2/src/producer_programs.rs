@@ -57,10 +57,14 @@ impl ProducerPrograms {
                 .prepared_nodes()
                 .iter()
                 .any(|node| matches!(node, PreparedNode::Controller { .. }))
-            || plan
-                .ops()
-                .iter()
-                .any(|op| matches!(op, PlanOp::Modulate(_) | PlanOp::FeedbackWrite { .. }))
+            || plan.ops().iter().any(|op| {
+                matches!(
+                    op,
+                    PlanOp::Modulate(_)
+                        | PlanOp::FeedbackWrite { .. }
+                        | PlanOp::CaptureModulation { .. }
+                )
+            })
         {
             return Err(refuse(
                 "first consumers refuse modulation, feedback and scripts",

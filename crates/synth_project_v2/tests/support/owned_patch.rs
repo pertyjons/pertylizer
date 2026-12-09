@@ -413,18 +413,24 @@ impl BindingTableQuote {
         policy: MixPolicy,
     ) -> Result<Self> {
         let _validated_edges = effects::source_budget(snapshot, binding.instance, limits)?;
+        let stage8 = scripts::counts(&binding.instance.patch.graph)?;
         let authored = binding
             .instance
             .patch
             .graph
             .nodes
             .len()
-            .checked_add(binding.instance.channel.inserts.nodes.len())
+            .checked_add(stage8.hosted_scripts)
+            .and_then(|n| n.checked_add(binding.instance.channel.inserts.nodes.len()))
             .and_then(|n| n.checked_add(snapshot.document().data().master.effects.nodes.len()))
+            .ok_or(Fault::BindingLayout)?;
+        let derived = performance_stages(policy)
+            .len()
+            .checked_add(stage8.macro_nodes)
             .ok_or(Fault::BindingLayout)?;
         let quote = Self {
             authored: BindingEntries::new(authored),
-            derived: BindingEntries::new(performance_stages(policy).len()),
+            derived: BindingEntries::new(derived),
         };
         let _validated_bytes = quote.heap_bytes()?;
         Ok(quote)
@@ -1398,6 +1404,8 @@ fn selector_preflight(
 }
 #[path = "owned_patch_native_kinds.rs"]
 mod native_kinds;
+#[path = "owned_patch_scripts.rs"]
+mod scripts;
 
 fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNodeKind>> {
     simple_kind_with_transport(node, None)
@@ -1408,7 +1416,7 @@ fn simple_kind_with_transport(
     transport: Option<&synth_project_v2::transport::Transport>,
 ) -> Result<Option<IrNodeKind>> {
     Ok(Some(match &node.definition {
-        NodeDefinition::Sampler(_) => return Ok(None),
+        NodeDefinition::Sampler(_) | NodeDefinition::Script(_) => return Ok(None),
         NodeDefinition::Envelope(env) => {
             let shaping = synth_engine_v2::voice::EnvelopeShaping {
                 time_scale: checked(synth_engine_v2::voice::EnvelopeTimeScale::new(
@@ -1435,6 +1443,11 @@ fn simple_kind_with_transport(
         _ => return native_kinds::kind(node, transport),
     }))
 }
+#[allow(dead_code)]
+pub(crate) fn is_control_modulation_source_for_probe(def: &NodeDefinition) -> bool {
+    modulation::is_control_modulation_source(def)
+}
+
 #[cfg(test)]
 #[allow(dead_code)]
 pub(super) fn refuses_unavailable_parameter_routes(
@@ -1568,6 +1581,29 @@ fn lower_graph_ir(
     }
     // Canonical ProjectSnapshot validation guarantees globally unique node IDs.
     nodes.sort_unstable_by_key(|node| node.id);
+    // Primary Envelope (voice lifetime / note target) selection rule: prefer the lowest-NodeId
+    // active Envelope wired to an active Amplifier's `cv` input; fall back to the lowest-NodeId
+    // active Envelope when none feeds an Amplifier's `cv` input.
+    let primary_envelope = nodes
+        .iter()
+        .find(|node| {
+            matches!(node.definition, NodeDefinition::Envelope(_))
+                && graph.edges.iter().any(|edge| {
+                    edge.from.node == node.id
+                        && edge.to.port.as_str() == "cv"
+                        && active.contains(&edge.to.node)
+                        && graph.nodes.iter().any(|dst| {
+                            dst.id == edge.to.node
+                                && matches!(dst.definition, NodeDefinition::Amplifier(_))
+                        })
+                })
+        })
+        .or_else(|| {
+            nodes
+                .iter()
+                .find(|node| matches!(node.definition, NodeDefinition::Envelope(_)))
+        })
+        .map(|node| node.id);
     let mut simple =
         NativeBindings::prepare(BindingEntries::new(nodes.len()), "simple node kinds")?;
     let mut gate = None;
@@ -1586,9 +1622,38 @@ fn lower_graph_ir(
                 Ok::<_, Fault>(k)
             })
             .transpose()?;
-        if matches!(kind, Some(IrNodeKind::Envelope { .. })) && gate.replace(node.id).is_some() {
-            return Err(unsupported(graph.id, "multiple playable targets"));
-        }
+        let kind = match kind {
+            Some(IrNodeKind::Envelope {
+                attack,
+                decay,
+                sustain,
+                release,
+                velocity_sensitivity,
+                shaping,
+            }) => {
+                if primary_envelope == Some(node.id) {
+                    gate = Some(node.id);
+                    Some(IrNodeKind::Envelope {
+                        attack,
+                        decay,
+                        sustain,
+                        release,
+                        velocity_sensitivity,
+                        shaping,
+                    })
+                } else {
+                    Some(IrNodeKind::AuxEnvelope {
+                        attack,
+                        decay,
+                        sustain,
+                        release,
+                        velocity_sensitivity,
+                        shaping,
+                    })
+                }
+            }
+            other => other,
+        };
         if simple.insert(node.id, kind)?.is_some() {
             return Err(unsupported(node.id, "duplicate executable identity"));
         }
@@ -1614,14 +1679,27 @@ fn lower_graph_ir(
     let ns = namespace(snapshot);
     let mut builder = GraphIr::builder_with_storage(graph_quote.ir_quote().shape())?;
     let mut authored = NativeBindings::prepare(binding_quote.authored, "authored node bindings")?;
+    let mut derived = NativeBindings::prepare(binding_quote.derived, "derived node bindings")?;
     let mut next = 1_u32;
     let mut bank = SamplerResourceBank::new(snapshot, limits.pcm);
     let mut map_index = 0_u32;
+    let mut pending_scripts: Vec<(
+        NodeId,
+        CoreNode,
+        &synth_project_v2::scripts::ScriptDefinition,
+    )> = Vec::new();
     for node in &nodes {
         let id = CoreNode::new(next);
         next = next
             .checked_add(1)
             .ok_or(Fault::Overflow("execution node address"))?;
+        if authored.insert(node.id, id)?.is_some() {
+            return Err(unsupported(node.id, "duplicate executable identity"));
+        }
+        if let NodeDefinition::Script(script_def) = &node.definition {
+            pending_scripts.push((node.id, id, script_def));
+            continue;
+        }
         let mut kind = match &node.definition {
             NodeDefinition::Sampler(sampler) => {
                 let content =
@@ -1671,12 +1749,77 @@ fn lower_graph_ir(
         }
         let logical = checked(LogicalNodeIdentity::new(ns, node.id.as_u64()))?;
         builder = builder.logical_node(id, logical, kind, ExecutionScope::Voice);
-        if authored.insert(node.id, id)?.is_some() {
-            return Err(unsupported(node.id, "duplicate executable identity"));
-        }
     }
     for sample in bank.samples() {
         builder = builder.sample(sample.clone());
+    }
+    // Allocate CoreNode addresses for active hosted Mod Matrix Scripts in deterministic route order.
+    for route in &routes {
+        let modulation::RouteSource::HostedScript { script_node } = route.source else {
+            continue;
+        };
+        if authored.contains_key(&script_node) {
+            continue;
+        }
+        let script_def = graph
+            .nodes
+            .iter()
+            .find_map(|candidate| match &candidate.definition {
+                NodeDefinition::ModMatrix(matrix) => matrix.slots().iter().find_map(|slot| {
+                    slot.script
+                        .as_ref()
+                        .filter(|child| child.id() == script_node)
+                        .map(|child| child.definition())
+                }),
+                _ => None,
+            })
+            .ok_or_else(|| unsupported(route.matrix, "modulation script binding"))?;
+        let id = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("execution node address"))?;
+        if authored.insert(script_node, id)?.is_some() {
+            return Err(unsupported(script_node, "duplicate executable identity"));
+        }
+        pending_scripts.push((script_node, id, script_def));
+    }
+    // Prepare active script sources early so we know every MacroSource they reference.
+    let sample_rate = host.capabilities().sample_rate();
+    let mut prepared_scripts = Vec::new();
+    let mut needed_macros = [false; 6];
+    for route in &routes {
+        if let modulation::RouteSource::Macro(macro_source) = route.source {
+            needed_macros[scripts::macro_index(macro_source)] = true;
+        }
+    }
+    for (script_id, core_id, def) in pending_scripts {
+        let prepared = scripts::prepare_source(script_id, def, sample_rate)?;
+        for input in prepared.inputs() {
+            if let synth_script_v2::compile::SourceInput::Macro(m) = input {
+                needed_macros[scripts::macro_index(scripts::map_script_macro(*m))] = true;
+            }
+        }
+        prepared_scripts.push((script_id, core_id, def, prepared));
+    }
+    // Synthesize deduplicated derived NoteSource / Controller nodes in canonical order.
+    let instance_owner = checked(LogicalInstrumentIdentity::new(ns, instance.id.as_u64()))?;
+    let mut macro_nodes: [Option<CoreNode>; 6] = [None; 6];
+    for macro_source in scripts::ALL_MACROS {
+        let idx = scripts::macro_index(macro_source);
+        if !needed_macros[idx] {
+            continue;
+        }
+        let (role, kind, scope) = scripts::macro_role_kind_scope(instance_owner, macro_source);
+        let id = CoreNode::new(next);
+        next = next
+            .checked_add(1)
+            .ok_or(Fault::Overflow("derived macro node address"))?;
+        let identity = checked(DerivedNodeIdentity::new(role))?;
+        builder = builder.derived_node(id, identity, kind, scope);
+        if derived.insert(identity, id)?.is_some() {
+            return Err(unsupported(instance.id, "duplicate derived identity"));
+        }
+        macro_nodes[idx] = Some(id);
     }
     let core = |id: NodeId| {
         authored
@@ -1684,6 +1827,8 @@ fn lower_graph_ir(
             .copied()
             .ok_or_else(|| unsupported(id, "execution address"))
     };
+    let mut fan_in_sums: Vec<((CoreNode, PortId, SignalDomain), CoreNode)> = Vec::new();
+    let mut script_input_sums: Vec<((NodeId, &str), CoreNode)> = Vec::new();
     for edge in graph
         .edges
         .iter()
@@ -1701,17 +1846,13 @@ fn lower_graph_ir(
             .iter()
             .find(|node| node.id == edge.to.node)
             .ok_or_else(|| unsupported(edge.id, "target"))?;
-        if matches!(source.definition, NodeDefinition::Lfo(_))
-            || matches!(target.definition, NodeDefinition::Lfo(_))
-        {
-            return Err(unsupported(edge.id, "direct LFO cable"));
-        }
         if matches!(source.definition, NodeDefinition::StereoOutput(_)) {
             return Err(unsupported(edge.id, "terminating output source"));
         }
         let domain = if matches!(
             source.definition,
-            NodeDefinition::Envelope(_)
+            NodeDefinition::Lfo(_)
+                | NodeDefinition::Envelope(_)
                 | NodeDefinition::EnvelopeFollower(_)
                 | NodeDefinition::Euclidean(_)
                 | NodeDefinition::RandomGates(_)
@@ -1721,11 +1862,56 @@ fn lower_graph_ir(
                 | NodeDefinition::ChaoticOsc(_)
                 | NodeDefinition::KineticModulator(_)
                 | NodeDefinition::DriftGenerator(_)
+        ) || matches!(
+            &source.definition,
+            NodeDefinition::Script(script)
+                if script.domain() == synth_project_v2::scripts::ScriptDomain::Control
         ) {
             SignalDomain::Control
         } else {
             SignalDomain::Audio
         };
+        if let NodeDefinition::Script(script_def) = &target.definition {
+            if !scripts::validate_script_input_port(script_def, edge.to.port.as_str(), domain) {
+                return Err(unsupported(edge.id, "target port/domain"));
+            }
+            let fan_in = graph
+                .edges
+                .iter()
+                .filter(|candidate| {
+                    active.contains(&candidate.from.node) && candidate.to == edge.to
+                })
+                .count()
+                > 1;
+            if fan_in {
+                let key = (edge.to.node, edge.to.port.as_str());
+                let sum_id = if let Some(&(_, existing)) =
+                    script_input_sums.iter().find(|&&(k, _)| k == key)
+                {
+                    existing
+                } else {
+                    let sum_id = CoreNode::new(next);
+                    next = next
+                        .checked_add(1)
+                        .ok_or(Fault::Overflow("fan-in sum node address"))?;
+                    let sum_kind = match domain {
+                        SignalDomain::Audio => IrNodeKind::MonoSum,
+                        SignalDomain::Control => IrNodeKind::ControlSum,
+                        _ => return Err(unsupported(edge.id, "fan-in signal domain")),
+                    };
+                    builder = builder.node(sum_id, sum_kind, ExecutionScope::Voice);
+                    script_input_sums.push((key, sum_id));
+                    sum_id
+                };
+                builder = builder.connect(
+                    (core(edge.from.node)?, outlet),
+                    (sum_id, PortId::FIRST),
+                    domain,
+                );
+            }
+            // Standalone Script single input cables (or fan-in sums) are bound inside `builder.script`.
+            continue;
+        }
         let port = match (&target.definition, edge.to.port.as_str(), domain) {
             (NodeDefinition::Amplifier(_), "cv", SignalDomain::Control) => {
                 synth_engine_v2::node::AMPLIFIER_CONTROL
@@ -1838,23 +2024,185 @@ fn lower_graph_ir(
             (NodeDefinition::Oscillator(_), "cross_mod", SignalDomain::Control) => PortId::new(3),
             (NodeDefinition::Oscillator(_), "sync", SignalDomain::Audio) => PortId::new(4),
             (NodeDefinition::DriftGenerator(_), "rate_cv", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::Lfo(_), "retrigger", SignalDomain::Control) => PortId::new(0),
+            (NodeDefinition::Lfo(_), "rate_cv", SignalDomain::Control) => PortId::new(1),
             _ => {
                 oscillator_audio_modulation_port(&target.definition, edge.to.port.as_str(), domain)
                     .ok_or_else(|| unsupported(edge.id, "target port/domain"))?
             }
         };
-        builder = builder.connect(
-            (core(edge.from.node)?, outlet),
-            (core(edge.to.node)?, port),
-            domain,
-        );
+        let target_core = core(edge.to.node)?;
+        let fan_in = graph
+            .edges
+            .iter()
+            .filter(|candidate| active.contains(&candidate.from.node) && candidate.to == edge.to)
+            .count()
+            > 1;
+        if fan_in {
+            let key = (target_core, port, domain);
+            let sum_id = if let Some(&(_, existing)) = fan_in_sums.iter().find(|&&(k, _)| k == key)
+            {
+                existing
+            } else {
+                let sum_id = CoreNode::new(next);
+                next = next
+                    .checked_add(1)
+                    .ok_or(Fault::Overflow("fan-in sum node address"))?;
+                let sum_kind = match domain {
+                    SignalDomain::Audio => IrNodeKind::MonoSum,
+                    SignalDomain::Control => IrNodeKind::ControlSum,
+                    _ => return Err(unsupported(edge.id, "fan-in signal domain")),
+                };
+                builder = builder
+                    .node(sum_id, sum_kind, ExecutionScope::Voice)
+                    .connect((sum_id, PortId::FIRST), (target_core, port), domain);
+                fan_in_sums.push((key, sum_id));
+                sum_id
+            };
+            builder = builder.connect(
+                (core(edge.from.node)?, outlet),
+                (sum_id, PortId::FIRST),
+                domain,
+            );
+        } else {
+            builder = builder.connect((core(edge.from.node)?, outlet), (target_core, port), domain);
+        }
     }
-    for route in &routes {
-        builder = builder.modulate(
-            (core(route.source)?, PortId::FIRST),
-            (core(route.target)?, route.parameter),
-            route.depth,
-        );
+    // Compile and install every active standalone and hosted Script after fan-in sum synthesis.
+    let mut script_prepass_safe: Vec<(NodeId, bool)> = Vec::new();
+    for (script_id, core_id, def, prepared) in prepared_scripts {
+        let (program, prepass_safe) = scripts::compile_script(
+            snapshot,
+            graph,
+            &active,
+            script_id,
+            core_id,
+            def,
+            prepared,
+            &authored,
+            &macro_nodes,
+            &script_input_sums,
+        )?;
+        script_prepass_safe.push((script_id, prepass_safe));
+        builder = builder.script(program, ExecutionScope::Voice);
+    }
+    // Track already-emitted `CurrentQuantum` routes on the stack (zero heap allocation)
+    // so cyclic modulator routes automatically fall back to `PreviousQuantum`.
+    const MAX_TRACKED_ROUTES: usize = 256;
+    if routes.len() > MAX_TRACKED_ROUTES {
+        return Err(Fault::Overflow("modulation cycle tracking routes"));
+    }
+    let mut current_quantum = [false; MAX_TRACKED_ROUTES];
+    let creates_current_cycle = |routes: &[modulation::Route],
+                                 is_current: &[bool],
+                                 src: NodeId,
+                                 dst: NodeId|
+     -> Result<bool> {
+        if src == dst {
+            return Ok(true);
+        }
+        let mut frontier = [dst; MAX_TRACKED_ROUTES];
+        let mut len = 1_usize;
+        let mut cursor = 0_usize;
+        while cursor < len {
+            let cur = frontier[cursor];
+            cursor += 1;
+            for (prev, &emitted) in routes.iter().zip(is_current.iter()) {
+                if !emitted {
+                    continue;
+                }
+                let Some(from) = prev.signal_source_node() else {
+                    continue;
+                };
+                if from == cur {
+                    let to = prev.target;
+                    if to == src {
+                        return Ok(true);
+                    }
+                    if !frontier[..len].contains(&to) {
+                        if len >= frontier.len() {
+                            return Err(Fault::Overflow("modulation cycle search frontier"));
+                        }
+                        frontier[len] = to;
+                        len += 1;
+                    }
+                }
+            }
+        }
+        Ok(false)
+    };
+    for (route_index, route) in routes.iter().enumerate() {
+        match route.source {
+            modulation::RouteSource::Signal { node, port } => {
+                let prepass_source = scripts::is_prepass_signal_node(graph, node)
+                    || script_prepass_safe
+                        .iter()
+                        .any(|&(id, safe)| id == node && safe);
+                let timing = if prepass_source
+                    && !creates_current_cycle(
+                        &routes[..route_index],
+                        &current_quantum[..route_index],
+                        node,
+                        route.target,
+                    )? {
+                    current_quantum[route_index] = true;
+                    synth_engine_v2::ir::ModulationTiming::CurrentQuantum
+                } else {
+                    synth_engine_v2::ir::ModulationTiming::PreviousQuantum
+                };
+                builder = builder.modulate_with_timing(
+                    (core(node)?, port),
+                    (core(route.target)?, route.parameter),
+                    route.depth,
+                    timing,
+                );
+            }
+            modulation::RouteSource::Macro(macro_source) => {
+                let macro_core = macro_nodes[scripts::macro_index(macro_source)]
+                    .ok_or_else(|| unsupported(route.matrix, "modulation macro binding"))?;
+                builder = builder.modulate_with_timing(
+                    (macro_core, PortId::FIRST),
+                    (core(route.target)?, route.parameter),
+                    route.depth,
+                    synth_engine_v2::ir::ModulationTiming::CurrentQuantum,
+                );
+            }
+            modulation::RouteSource::Parameter {
+                node,
+                parameter,
+                read,
+            } => {
+                builder = builder.modulate_from_parameter(
+                    (core(node)?, parameter),
+                    read,
+                    (core(route.target)?, route.parameter),
+                    route.depth,
+                );
+            }
+            modulation::RouteSource::HostedScript { script_node } => {
+                let prepass_source = script_prepass_safe
+                    .iter()
+                    .any(|&(id, safe)| id == script_node && safe);
+                let timing = if prepass_source
+                    && !creates_current_cycle(
+                        &routes[..route_index],
+                        &current_quantum[..route_index],
+                        script_node,
+                        route.target,
+                    )? {
+                    current_quantum[route_index] = true;
+                    synth_engine_v2::ir::ModulationTiming::CurrentQuantum
+                } else {
+                    synth_engine_v2::ir::ModulationTiming::PreviousQuantum
+                };
+                builder = builder.modulate_with_timing(
+                    (core(script_node)?, PortId::FIRST),
+                    (core(route.target)?, route.parameter),
+                    route.depth,
+                    timing,
+                );
+            }
+        }
     }
     let endpoint = graph
         .output
@@ -1867,6 +2215,14 @@ fn lower_graph_ir(
             .find(|node| node.id == endpoint.node)
             .map(|node| &node.definition),
         Some(NodeDefinition::Envelope(_))
+    ) || matches!(
+        graph
+            .nodes
+            .iter()
+            .find(|node| node.id == endpoint.node)
+            .map(|node| &node.definition),
+        Some(NodeDefinition::Script(script))
+            if script.domain() == synth_project_v2::scripts::ScriptDomain::Control
     ) {
         return Err(unsupported(graph.id, "control output is not audio"));
     }
@@ -1878,9 +2234,7 @@ fn lower_graph_ir(
         .and_then(|n| authored_outlet(&n.definition, endpoint.port.as_str()))
         .ok_or_else(|| unsupported(graph.id, "output port"))?;
     let gate_address = core(gate)?;
-    let mut derived = NativeBindings::prepare(binding_quote.derived, "derived node bindings")?;
     let patch_owner = checked(LogicalPatchIdentity::new(ns, instance.patch.id.as_u64()))?;
-    let instance_owner = checked(LogicalInstrumentIdentity::new(ns, instance.id.as_u64()))?;
     let track_owner = checked(LogicalTrackIdentity::new(ns, binding.track.id.as_u64()))?;
     let channel_owner = checked(LogicalChannelIdentity::new(
         ns,

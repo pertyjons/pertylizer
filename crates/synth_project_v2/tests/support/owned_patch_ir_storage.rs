@@ -26,6 +26,7 @@ impl NativeGraphArrayStorageQuote {
         let data = snapshot.document().data();
         let instance = binding.instance;
         let graph = &instance.patch.graph;
+        let stage8 = scripts::counts(graph)?;
         let stages = performance_stages(policy).len();
         let effect_nodes = instance
             .channel
@@ -37,13 +38,18 @@ impl NativeGraphArrayStorageQuote {
         let nodes = graph
             .nodes
             .len()
-            .checked_add(effect_nodes)
+            .checked_add(stage8.hosted_scripts)
+            .and_then(|n| n.checked_add(stage8.macro_nodes))
+            .and_then(|n| n.checked_add(stage8.fan_in_nodes))
+            .and_then(|n| n.checked_add(effect_nodes))
             .and_then(|n| n.checked_add(stages))
             .ok_or(source_storage::SourceStorageError::Layout("IR nodes"))?;
         let edges = graph
             .edges
             .len()
-            .checked_add(effect_nodes)
+            .checked_add(stage8.script_edges)
+            .and_then(|n| n.checked_add(stage8.fan_in_nodes))
+            .and_then(|n| n.checked_add(effect_nodes))
             .and_then(|n| n.checked_add(stages))
             .ok_or(source_storage::SourceStorageError::Layout("IR edges"))?;
         let auxiliary = GraphAuxiliaryStorageQuote::for_binding(snapshot, binding)?;
@@ -74,7 +80,7 @@ impl NativeGraphArrayStorageQuote {
             samples: entries(samples),
             maps: entries(maps),
             modulations: entries(modulations.get()),
-            scripts: entries(0),
+            scripts: entries(stage8.total_scripts()),
             declared_programs: entries(0),
         })?;
         let refs = SourceStorageEntries::new(graph.nodes.len());
@@ -107,10 +113,15 @@ impl NativeGraphArrayStorageQuote {
                     graph
                         .nodes
                         .len()
-                        .checked_add(effect_nodes)
+                        .checked_add(stage8.hosted_scripts)
+                        .and_then(|n| n.checked_add(effect_nodes))
                         .ok_or(Fault::BindingLayout)?,
                 ),
-                derived: BindingEntries::new(stages),
+                derived: BindingEntries::new(
+                    stages
+                        .checked_add(stage8.macro_nodes)
+                        .ok_or(Fault::BindingLayout)?,
+                ),
             }
             .heap_bytes()?,
         ] {

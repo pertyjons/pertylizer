@@ -675,8 +675,49 @@ fn studio_connection_fixture_renders_after_connecting_the_free_filter_input() {
             );
         } else {
             assert_eq!(case["outcome"], "rendered");
-            let rendered = render(&compile(snapshot, MixPolicy::FloatHeadroom), 8192);
-            assert!(rendered.iter().any(|v| v.abs() > 0.01));
+            let compiled = compile(snapshot, MixPolicy::FloatHeadroom);
+            let rendered = render(&compiled, 8192);
+            if case["source_type"] == "oscillator" {
+                assert!(rendered.iter().any(|v| v.abs() > 0.01));
+            } else {
+                // Case 2 replaces node 42 (the oscillator) with an LFO wired to `filter.cutoff_cv`,
+                // leaving `filter.in` unpatched. Verify the LFO lowered and patched `cutoff_cv`.
+                let from_id: synth_project_v2::identity::NodeId =
+                    serde_json::from_value(case["from"]["node"].clone()).unwrap();
+                let to_id: synth_project_v2::identity::NodeId =
+                    serde_json::from_value(case["to"]["node"].clone()).unwrap();
+                let from_core = *compiled.authored().get(&from_id).expect("lfo node lowered");
+                let to_core = *compiled
+                    .authored()
+                    .get(&to_id)
+                    .expect("filter node lowered");
+                assert!(compiled.lowered_nodes().iter().any(|node| {
+                    node.id() == from_core
+                        && matches!(node.kind(), synth_engine_v2::ir::IrNodeKind::Lfo { .. })
+                }));
+                assert!(compiled.lowered_nodes().iter().any(|node| {
+                    node.id() == to_core
+                        && matches!(
+                            node.kind(),
+                            synth_engine_v2::ir::IrNodeKind::MultimodeFilter { .. }
+                                | synth_engine_v2::ir::IrNodeKind::Filter { .. }
+                        )
+                }));
+                assert!(compiled.plan().ops().iter().any(|op| {
+                    matches!(
+                        op,
+                        synth_engine_v2::plan::PlanOp::Node(step)
+                            if matches!(
+                                compiled.plan().prepared_nodes().get(step.prepared().index()),
+                                Some(
+                                    synth_engine_v2::node::kernels::PreparedNode::MultimodeFilter(_)
+                                        | synth_engine_v2::node::kernels::PreparedNode::Filter { .. }
+                                )
+                            ) && step.inputs().get(1).copied().flatten().is_some()
+                    )
+                }));
+                assert!(rendered.iter().all(|v| v.is_finite()));
+            }
         }
     }
 }

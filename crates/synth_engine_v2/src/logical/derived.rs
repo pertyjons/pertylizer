@@ -72,6 +72,16 @@ pub enum DerivedNodeRole {
     InstrumentVelocity {
         owner: LogicalInstrumentIdentity,
     },
+    /// Derived voice-scope note-expression source owned by this instance (`ADR-0104` Stage 8).
+    InstrumentNoteSource {
+        owner: LogicalInstrumentIdentity,
+        source: crate::controller::NoteSource,
+    },
+    /// Derived channel-scope controller source owned by this instance (`ADR-0104` Stage 8).
+    InstrumentController {
+        owner: LogicalInstrumentIdentity,
+        kind: crate::controller::ControllerKind,
+    },
     TrackPerformanceMix {
         owner: LogicalTrackIdentity,
     },
@@ -119,6 +129,8 @@ impl DerivedNodeRole {
             Self::PatchOutputTrim { owner } => owner.namespace(),
             Self::InstanceTrim { owner }
             | Self::InstrumentVelocity { owner }
+            | Self::InstrumentNoteSource { owner, .. }
+            | Self::InstrumentController { owner, .. }
             | Self::SharedInstanceTrackMix { owner } => owner.namespace(),
             Self::TrackPerformanceMix { owner } | Self::TrackSend { owner, .. } => {
                 owner.namespace()

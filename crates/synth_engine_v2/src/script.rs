@@ -257,7 +257,7 @@ impl ScriptDefault {
 }
 
 /// The scalar layer explicitly selected by an external parameter read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ParameterRead {
     Base,
     Automated,
@@ -836,6 +836,37 @@ impl ScriptProgram {
     }
     pub const fn work(&self) -> crate::ir::IrProgram {
         self.work
+    }
+    pub(crate) fn external_sources(&self) -> impl Iterator<Item = ScriptSource> + '_ {
+        self.inputs.iter().filter_map(|input| match *input {
+            ProgramInput::External(source) => Some(source),
+            _ => None,
+        })
+    }
+    /// Relocate this program's IR node address and all external source node addresses.
+    ///
+    /// Canonical identity, parameter reservations, seed, and compiled bytecode stay intact.
+    #[must_use]
+    pub fn remap_nodes(&self, mut map: impl FnMut(NodeId) -> Option<NodeId>) -> Option<Self> {
+        let mut copy = self.clone();
+        let new_self = map(copy.identity.node())?;
+        copy.identity = copy.identity.with_ir_node(new_self);
+        copy.work = copy
+            .work
+            .with_id(crate::ir::ProgramId::new(new_self.as_raw()));
+        for input in &mut copy.inputs {
+            if let ProgramInput::External(source) = input {
+                match source {
+                    ScriptSource::Signal { node, .. }
+                    | ScriptSource::AudioSignal { node, .. }
+                    | ScriptSource::Parameter { node, .. } => {
+                        *node = map(*node)?;
+                    }
+                    ScriptSource::Constant(_) => {}
+                }
+            }
+        }
+        Some(copy)
     }
 }
 

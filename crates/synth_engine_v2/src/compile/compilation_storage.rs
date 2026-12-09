@@ -157,6 +157,15 @@ impl Ceilings {
                     .count()
             });
             modulation_ops = add(modulation_ops, mul(controls, instances(target.scope()))?)?;
+            if let crate::ir::IrModulationSource::Signal {
+                node: source_node,
+                timing: crate::ir::ModulationTiming::PreviousQuantum,
+                ..
+            } = modulation.source_kind()
+                && let Some(source) = ir.node(source_node)
+            {
+                modulation_ops = add(modulation_ops, instances(source.scope()))?;
+            }
         }
         let sums = ir.voice_sum_port_count();
         let boundary = if voices > 1 || ir.declarations().stealing.steals() {

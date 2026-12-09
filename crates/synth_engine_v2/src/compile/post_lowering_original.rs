@@ -67,6 +67,7 @@ impl Lowered {
             self.instance_groups,
             self.sum_groups,
             self.prepass,
+            self.delayed_modulation_voices,
         )
     }
 }

@@ -103,13 +103,16 @@ fn accesses(op: &PlanOp) -> (Vec<usize>, Option<usize>) {
                 .collect(),
             Some(step.out().index()),
         ),
-        PlanOp::Output { source } | PlanOp::FeedbackWrite { source, .. } => {
-            (vec![source.index()], None)
-        }
+        PlanOp::Output { source }
+        | PlanOp::FeedbackWrite { source, .. }
+        | PlanOp::CaptureModulation { source, .. } => (vec![source.index()], None),
         // A modulation step reads its source's first frame and writes no buffer: the value
         // it produces lands in a parameter slot, which is not arena storage
         // (`SOUND-INV-027`). Reading here is what keeps the source live until the step.
-        PlanOp::Modulate(step) => (vec![step.source().index()], None),
+        PlanOp::Modulate(step) => match step.source() {
+            Some(source) => (vec![source.index()], None),
+            None => (Vec::new(), None),
+        },
     }
 }
 
@@ -123,7 +126,10 @@ fn accesses(op: &PlanOp) -> (Vec<usize>, Option<usize>) {
 const fn in_place_safe(op: &PlanOp) -> bool {
     match op {
         PlanOp::Node(step) => step.in_place_safe(),
-        PlanOp::Output { .. } | PlanOp::Modulate(_) | PlanOp::FeedbackWrite { .. } => false,
+        PlanOp::Output { .. }
+        | PlanOp::Modulate(_)
+        | PlanOp::FeedbackWrite { .. }
+        | PlanOp::CaptureModulation { .. } => false,
     }
 }
 
@@ -406,10 +412,14 @@ pub(crate) fn rewrite(ops: &mut [PlanOp], mapping: &[BufferSlot], regions: &[Buf
                 step.remap_auxiliary(step.auxiliary().map(|slot| slot.map(physical)));
                 step.remap(physical(step.out()), inputs, regions);
             }
-            PlanOp::Output { source } | PlanOp::FeedbackWrite { source, .. } => {
-                *source = physical(*source)
+            PlanOp::Output { source }
+            | PlanOp::FeedbackWrite { source, .. }
+            | PlanOp::CaptureModulation { source, .. } => *source = physical(*source),
+            PlanOp::Modulate(step) => {
+                if let Some(source) = step.source() {
+                    step.remap(physical(source));
+                }
             }
-            PlanOp::Modulate(step) => step.remap(physical(step.source())),
         }
     }
 }

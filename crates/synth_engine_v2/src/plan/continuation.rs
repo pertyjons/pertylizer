@@ -119,6 +119,7 @@ impl CompiledPlan {
             instance_groups: _,
             sum_groups: _,
             prepass: _,
+            delayed_modulation_voices: _,
         } = self;
         if !(self.regions == other.regions
             && self.node_timings == other.node_timings
@@ -139,7 +140,8 @@ impl CompiledPlan {
             && self.stealing == other.stealing
             && self.instance_groups == other.instance_groups
             && self.sum_groups == other.sum_groups
-            && self.prepass == other.prepass)
+            && self.prepass == other.prepass
+            && self.delayed_modulation_voices == other.delayed_modulation_voices)
             || !self.prepared_scripts.is_empty()
             || !other.prepared_scripts.is_empty()
             || !self.prepared_sampler_maps.is_empty()
@@ -534,6 +536,7 @@ const fn eligible(node: &PreparedNode) -> bool {
             | PreparedNode::Saw { .. }
             | PreparedNode::Gain { .. }
             | PreparedNode::Envelope { .. }
+            | PreparedNode::AuxEnvelope { .. }
             | PreparedNode::VelocityScaler { .. }
             | PreparedNode::Channel { .. }
             | PreparedNode::Mix

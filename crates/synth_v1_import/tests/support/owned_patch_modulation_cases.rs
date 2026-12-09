@@ -82,11 +82,11 @@ fn saved_lfo_matrix_roles_compile_without_proxy_and_actual_route_fields_reach_au
     let route = program.modulations()[0];
     assert_eq!(route.identity(), identity);
     assert_eq!(
-        route.ir().source(),
-        (
+        route.ir().source_signal(),
+        Some((
             program.authored()[&lfo.id],
             synth_engine_v2::ir::PortId::FIRST
-        )
+        ))
     );
     assert_eq!(
         route.ir().target(),
@@ -240,7 +240,7 @@ fn saved_matrix_pitch_keys_keep_the_actual_v1_scales() {
             program
                 .lowered_nodes()
                 .iter()
-                .find(|node| node.id() == program.modulations()[0].ir().source().0)
+                .find(|node| node.id() == program.modulations()[0].ir().source_node())
                 .unwrap()
                 .kind(),
             IrNodeKind::Lfo { .. }
@@ -251,42 +251,46 @@ fn saved_matrix_pitch_keys_keep_the_actual_v1_scales() {
     }
 }
 #[test]
-fn saved_modulation_unqualified_fields_and_zero_amount_routes_refuse_whole_program() {
-    for (index, key, value, field) in [
-        (
-            6,
-            "slot_1_source",
-            json!("velocity"),
-            "modulation source kind",
-        ),
-        (
-            6,
-            "slot_1_source",
-            json!("env-1.out"),
-            "modulation source kind",
-        ),
-        (
-            6,
-            "slot_1_dest",
-            json!("flt-1.resonance"),
-            "modulation target law",
-        ),
-        (
-            6,
-            "slot_1_dest",
-            json!("osc-1.level"),
-            "modulation target law",
-        ),
+fn saved_modulation_unqualified_fields_and_stage8_routes_behave_as_specified() {
+    // Stage 8: `velocity`, `env-1.out`, `flt-1.resonance`, and `osc-1.level` now compile
+    // and audibly affect rendered audio (while audio-only source `osc-1.out` still refuses).
+    let base_audio = audio(&source());
+    for (key, value) in [
+        ("slot_1_source", json!("velocity")),
+        ("slot_1_source", json!("env-1.out")),
+        ("slot_1_dest", json!("flt-1.resonance")),
+        ("slot_1_dest", json!("osc-1.level")),
+        ("slot_1_dest", json!("amp-1.level")),
+        ("slot_1_dest", json!("amp-1.pan")),
     ] {
-        let mut source = source();
-        source.modules[index]["parameters"][key] = value;
-        source.modules[6]["parameters"]["slot_1_amount"] = json!(0.0);
-        let snapshot = captured_dsp_source(&source);
+        let mut s = source();
+        s.modules[6]["parameters"][key] = value;
+        s.modules[6]["parameters"]["slot_1_amount"] = json!(0.5);
+        let rendered = audio(&s);
+        assert!(rendered.iter().all(|v| v.is_finite()), "{key}");
+        assert!(rendered.iter().any(|v| v.abs() > 0.01), "{key}");
+        different(&rendered, &base_audio);
+    }
+    // Audio-only source (`osc-1.out`) is still refused even at zero amount.
+    {
+        let mut s = source();
+        s.modules[6]["parameters"]["slot_1_source"] = json!("osc-1.out");
+        s.modules[6]["parameters"]["slot_1_amount"] = json!(0.0);
+        let snapshot = captured_dsp_source(&s);
         let before = serde_json::to_value(snapshot.document().data()).unwrap();
-        assert!(
-            matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field:actual,..}) if actual==field),
-            "{key}"
-        );
+        assert!(matches!(
+            owned_patch::compile(
+                &snapshot,
+                &requests(&snapshot),
+                profile(),
+                limits(),
+                MixPolicy::FloatHeadroom,
+            ),
+            Err(owned_patch::Fault::Unsupported {
+                field: "modulation source kind",
+                ..
+            })
+        ));
         assert_eq!(
             serde_json::to_value(snapshot.document().data()).unwrap(),
             before
@@ -411,23 +415,843 @@ fn actual_project_matrix_input_refusals_keep_original_owner_unpublished() {
     }
 }
 #[test]
-fn reached_lfo_cables_refuse_even_when_the_other_endpoint_would_be_filtered() {
-    let mut source = source();
-    source.connections[0]["from"] = json!(["lfo-1", "out"]);
-    let snapshot = captured_dsp_source(&source);
+fn direct_lfo_cables_compile_and_modulate_alongside_mod_matrix() {
+    // Stage 8: direct LFO cable to filter `cutoff_cv` compiles and audibly modulates the
+    // filter, both standalone and simultaneously alongside a Mod Matrix route.
+    let mut s = source();
+    // Add direct cable `lfo-1.out -> flt-1.cutoff_cv` alongside existing Mod Matrix route.
+    s.connections.as_array_mut().unwrap().push(json!({
+        "from": ["lfo-1", "out"],
+        "to": ["flt-1", "cutoff_cv"]
+    }));
+    let with_cable = audio(&s);
+    assert!(with_cable.iter().all(|v| v.is_finite()));
+    different(&with_cable, &audio(&source()));
+
+    // Direct cable into LFO `rate_cv` from `env-1.out` also compiles and shifts LFO speed.
+    let mut with_rate_cv = source();
+    with_rate_cv
+        .connections
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "from": ["env-1", "out"],
+            "to": ["lfo-1", "rate_cv"]
+        }));
+    let rate_cv_audio = audio(&with_rate_cv);
+    assert!(rate_cv_audio.iter().all(|v| v.is_finite()));
+    different(&rate_cv_audio, &audio(&source()));
+}
+
+#[test]
+fn stage8_all_macros_parameter_sources_and_lfo_envelope_destinations_compile() {
+    use synth_project_v2::{
+        choices::MacroSource,
+        graph::NodeDefinition,
+        mod_matrix::{
+            ModMatrixDefinition, ModMatrixSlot, ModulationParameter, ModulationParameterLayer,
+            ModulationSource,
+        },
+        parameter_reference::ParameterSelector,
+        values::{BipolarAmount, ParameterKey},
+    };
+
+    let original = captured_dsp_source(&source());
+    let base_audio = render(&compile(&original, MixPolicy::FloatHeadroom), 8192);
+
+    // Every MacroSource variant compiles cleanly as a Mod Matrix source.
+    for macro_source in MacroSource::ALL {
+        let mut data = original.document().candidate();
+        let matrix = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+            .unwrap();
+        let NodeDefinition::ModMatrix(def) = &matrix.definition else {
+            unreachable!()
+        };
+        let mut slots = def.slots().to_vec();
+        slots[0].source = Some(ModulationSource::Macro(macro_source));
+        slots[0].amount = BipolarAmount::try_from(0.5).unwrap();
+        matrix.definition = NodeDefinition::ModMatrix(Box::new(
+            ModMatrixDefinition::new(def.grid_size(), slots).unwrap(),
+        ));
+        let snap = capture(data, original.assets().clone());
+        let out = render(&compile(&snap, MixPolicy::FloatHeadroom), 8192);
+        assert!(out.iter().all(|v| v.is_finite()), "{macro_source:?}");
+        if matches!(
+            macro_source,
+            MacroSource::Velocity | MacroSource::NoteNumber
+        ) {
+            different(&out, &base_audio);
+        }
+    }
+
+    // `ModulationSource::Parameter` (Base / Automated / PreviousResolved) compiles and affects audio.
+    let flt_id = original.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Filter(_)))
+        .unwrap()
+        .id;
+    let lfo_id = original.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Lfo(_)))
+        .unwrap()
+        .id;
+    let env_id = original.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Envelope(_)))
+        .unwrap()
+        .id;
+
+    for layer in [
+        ModulationParameterLayer::Base,
+        ModulationParameterLayer::Automated,
+        ModulationParameterLayer::PreviousResolved,
+    ] {
+        let mut data = original.document().candidate();
+        let matrix = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+            .unwrap();
+        let NodeDefinition::ModMatrix(def) = &matrix.definition else {
+            unreachable!()
+        };
+        let mut slots = def.slots().to_vec();
+        slots[0].source = Some(ModulationSource::Parameter {
+            address: ModulationParameter {
+                node: lfo_id,
+                parameter: ParameterSelector::Native(
+                    ParameterKey::try_from("depth".to_owned()).unwrap(),
+                ),
+            },
+            layer,
+        });
+        slots[0].amount = BipolarAmount::try_from(0.5).unwrap();
+        matrix.definition = NodeDefinition::ModMatrix(Box::new(
+            ModMatrixDefinition::new(def.grid_size(), slots).unwrap(),
+        ));
+        let snap = capture(data, original.assets().clone());
+        let out = render(&compile(&snap, MixPolicy::FloatHeadroom), 8192);
+        assert!(out.iter().all(|v| v.is_finite()), "{layer:?}");
+        different(&out, &base_audio);
+    }
+
+    // LFO (`rate`, `depth`) and Envelope (`attack`, `sustain`) destinations compile and affect audio.
+    for (target_node, param_name) in [
+        (lfo_id, "rate"),
+        (lfo_id, "depth"),
+        (env_id, "attack"),
+        (env_id, "sustain"),
+    ] {
+        let mut data = original.document().candidate();
+        let matrix = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+            .unwrap();
+        let NodeDefinition::ModMatrix(def) = &matrix.definition else {
+            unreachable!()
+        };
+        let mut slots = def.slots().to_vec();
+        let second = ModMatrixSlot {
+            position: slots[1].position,
+            enabled: true,
+            source: slots[0].source.clone(),
+            destination: Some(ModulationParameter {
+                node: target_node,
+                parameter: ParameterSelector::Native(
+                    ParameterKey::try_from(param_name.to_owned()).unwrap(),
+                ),
+            }),
+            amount: BipolarAmount::try_from(0.5).unwrap(),
+            script: None,
+        };
+        slots[1] = second;
+        // Keep filter cutoff active on slot 0 so LFO changes propagate to audio.
+        slots[0].destination = Some(ModulationParameter {
+            node: flt_id,
+            parameter: ParameterSelector::Native(
+                ParameterKey::try_from("cutoff".to_owned()).unwrap(),
+            ),
+        });
+        matrix.definition = NodeDefinition::ModMatrix(Box::new(
+            ModMatrixDefinition::new(def.grid_size(), slots).unwrap(),
+        ));
+        let snap = capture(data, original.assets().clone());
+        let out = render(&compile(&snap, MixPolicy::FloatHeadroom), 8192);
+        assert!(out.iter().all(|v| v.is_finite()), "{param_name}");
+        different(&out, &base_audio);
+    }
+}
+
+#[test]
+fn stage8_hosted_mod_matrix_script_replaces_route_at_unity_with_knobs_and_bindings() {
+    use synth_project_v2::{
+        authoring::AllocationAuthority,
+        graph::NodeDefinition,
+        identity::{NodeId, ScriptStateId},
+        mod_matrix::{ControlScriptNode, ModMatrixDefinition},
+        script_bindings::{
+            ScriptBinding, ScriptBindingTable, ScriptBindingTarget, ScriptModuleInstance,
+            ScriptModuleSelector,
+        },
+        script_parameters::{ScriptKnobValue, ScriptParameterState, ScriptStoredValue},
+        scripts::{
+            ScriptDefinition, ScriptDomain, ScriptParameterHistory, ScriptParameterId,
+            ScriptParameterReservation, ScriptSourceText,
+        },
+        values::{BipolarAmount, ParameterKey, PortKey},
+    };
+
+    let original = captured_dsp_source(&source());
+    let lfo_id = original.document().data().instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| matches!(n.definition, NodeDefinition::Lfo(_)))
+        .unwrap()
+        .id;
+
+    let build_hosted = |gain_value: f32, include_seed: bool| {
+        let mut data = original.document().candidate();
+        if !include_seed {
+            data.seed = None;
+        }
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+        let script_node_id = batch.allocate::<NodeId>().unwrap();
+        let state_id = batch.allocate::<ScriptStateId>().unwrap();
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+        let param_id = ScriptParameterId::new(0);
+        let history = ScriptParameterHistory::new(
+            Some(ScriptParameterId::new(1)),
+            vec![ScriptParameterReservation {
+                name: ParameterKey::try_from("gain".to_owned()).unwrap(),
+                id: param_id,
+            }],
+        )
+        .unwrap();
+        let param_state = ScriptParameterState::new(
+            history,
+            vec![ScriptStoredValue {
+                id: param_id,
+                value: ScriptKnobValue::try_from(gain_value).unwrap(),
+            }],
+        )
+        .unwrap();
+        let bindings = ScriptBindingTable::new(vec![ScriptBinding {
+            selector: ScriptModuleSelector::new(
+                ParameterKey::try_from("lfo".to_owned()).unwrap(),
+                ScriptModuleInstance::new(1),
+                ParameterKey::try_from("out".to_owned()).unwrap(),
+            )
+            .unwrap(),
+            target: ScriptBindingTarget::Signal {
+                node: lfo_id,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+        }])
+        .unwrap();
+        let script_def = ScriptDefinition::new(
+            ScriptDomain::Control,
+            ScriptSourceText::from(
+                "src lfo_sig = lfo-1.out\nparam gain = 0.5 [0, 1]\nout = (lfo_sig * velocity) * gain"
+                    .to_owned(),
+            ),
+            state_id,
+            param_state,
+            bindings,
+        );
+        let hosted =
+            ControlScriptNode::new(script_node_id, "Hosted mod script".to_owned(), script_def)
+                .unwrap();
+        let matrix = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+            .unwrap();
+        let NodeDefinition::ModMatrix(def) = &matrix.definition else {
+            unreachable!()
+        };
+        let mut slots = def.slots().to_vec();
+        // Hosted script replaces `source * amount` at unity scale even when `slot.amount == 0.0`.
+        slots[0].amount = BipolarAmount::try_from(0.0).unwrap();
+        slots[0].script = Some(hosted);
+        matrix.definition = NodeDefinition::ModMatrix(Box::new(
+            ModMatrixDefinition::new(def.grid_size(), slots).unwrap(),
+        ));
+        capture(data, original.assets().clone())
+    };
+
+    let low_gain = render(
+        &compile(&build_hosted(0.1, true), MixPolicy::FloatHeadroom),
+        8192,
+    );
+    let high_gain = render(
+        &compile(&build_hosted(0.9, true), MixPolicy::FloatHeadroom),
+        8192,
+    );
+    assert!(low_gain.iter().all(|v| v.is_finite()));
+    assert!(high_gain.iter().all(|v| v.is_finite()));
+    different(&low_gain, &high_gain);
+
+    // Missing project seed is refused cleanly.
+    let seedless = build_hosted(0.5, false);
     assert!(matches!(
         owned_patch::compile(
-            &snapshot,
-            &requests(&snapshot),
+            &seedless,
+            &requests(&seedless),
             profile(),
             limits(),
-            MixPolicy::FloatHeadroom
+            MixPolicy::FloatHeadroom,
         ),
         Err(owned_patch::Fault::Unsupported {
-            field: "direct LFO cable",
+            field: "missing project seed",
             ..
         })
     ));
+}
+
+#[test]
+fn stage8_standalone_control_and_audio_scripts_compile_and_process_signals() {
+    use synth_project_v2::{
+        authoring::AllocationAuthority,
+        graph::{GraphEdge, GraphEndpoint, GraphNode, NodeDefinition},
+        identity::{EdgeId, NodeId, ScriptStateId},
+        script_bindings::ScriptBindingTable,
+        script_parameters::ScriptParameterState,
+        scripts::{ScriptDefinition, ScriptDomain, ScriptParameterHistory, ScriptSourceText},
+        values::PortKey,
+    };
+
+    let original = captured_dsp_source(&source());
+    let base_audio = render(&compile(&original, MixPolicy::FloatHeadroom), 8192);
+
+    // 1. Standalone Control Script: lfo-1.out -> script.in1 -> flt-1.cutoff_cv
+    {
+        let mut data = original.document().candidate();
+        let graph = &mut data.instruments[0].patch.graph;
+        let lfo_id = graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Lfo(_)))
+            .unwrap()
+            .id;
+        let flt_id = graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Filter(_)))
+            .unwrap()
+            .id;
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+        let script_id = batch.allocate::<NodeId>().unwrap();
+        let state_id = batch.allocate::<ScriptStateId>().unwrap();
+        let edge_in = batch.allocate::<EdgeId>().unwrap();
+        let edge_out = batch.allocate::<EdgeId>().unwrap();
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+        let script_def = ScriptDefinition::new(
+            ScriptDomain::Control,
+            ScriptSourceText::from("out = in1 * 0.75 + 0.25".to_owned()),
+            state_id,
+            ScriptParameterState::empty(),
+            ScriptBindingTable::empty(),
+        );
+        let graph = &mut data.instruments[0].patch.graph;
+        graph.nodes.push(GraphNode {
+            id: script_id,
+            description: "Control script".into(),
+            definition: NodeDefinition::Script(script_def),
+        });
+        graph.edges.push(GraphEdge {
+            id: edge_in,
+            from: GraphEndpoint {
+                node: lfo_id,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+            to: GraphEndpoint {
+                node: script_id,
+                port: PortKey::try_from("in1".to_owned()).unwrap(),
+            },
+        });
+        graph.edges.push(GraphEdge {
+            id: edge_out,
+            from: GraphEndpoint {
+                node: script_id,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+            to: GraphEndpoint {
+                node: flt_id,
+                port: PortKey::try_from("cutoff_cv".to_owned()).unwrap(),
+            },
+        });
+        let snap = capture(data, original.assets().clone());
+        let out = render(&compile(&snap, MixPolicy::FloatHeadroom), 8192);
+        assert!(out.iter().all(|v| v.is_finite()));
+        different(&out, &base_audio);
+    }
+
+    // 2. Standalone AudioMono Script: osc-1.out -> script.in -> flt-1.in (inverts + scales audio)
+    {
+        let mut data = original.document().candidate();
+        let graph = &mut data.instruments[0].patch.graph;
+        let osc_id = graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Oscillator(_)))
+            .unwrap()
+            .id;
+        let flt_id = graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Filter(_)))
+            .unwrap()
+            .id;
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+        let script_id = batch.allocate::<NodeId>().unwrap();
+        let state_id = batch.allocate::<ScriptStateId>().unwrap();
+        let edge_in = batch.allocate::<EdgeId>().unwrap();
+        let edge_out = batch.allocate::<EdgeId>().unwrap();
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+        let script_def = ScriptDefinition::new(
+            ScriptDomain::AudioMono,
+            ScriptSourceText::from("out = in * -0.5".to_owned()),
+            state_id,
+            ScriptParameterState::empty(),
+            ScriptBindingTable::empty(),
+        );
+        let graph = &mut data.instruments[0].patch.graph;
+        graph
+            .edges
+            .retain(|e| !(e.from.node == osc_id && e.to.node == flt_id));
+        graph.nodes.push(GraphNode {
+            id: script_id,
+            description: "Audio mono script".into(),
+            definition: NodeDefinition::Script(script_def),
+        });
+        graph.edges.push(GraphEdge {
+            id: edge_in,
+            from: GraphEndpoint {
+                node: osc_id,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+            to: GraphEndpoint {
+                node: script_id,
+                port: PortKey::try_from("in".to_owned()).unwrap(),
+            },
+        });
+        graph.edges.push(GraphEdge {
+            id: edge_out,
+            from: GraphEndpoint {
+                node: script_id,
+                port: PortKey::try_from("out".to_owned()).unwrap(),
+            },
+            to: GraphEndpoint {
+                node: flt_id,
+                port: PortKey::try_from("in".to_owned()).unwrap(),
+            },
+        });
+        let snap = capture(data, original.assets().clone());
+        let out = render(&compile(&snap, MixPolicy::FloatHeadroom), 8192);
+        assert!(out.iter().all(|v| v.is_finite()));
+        assert!(out.iter().any(|v| v.abs() > 0.01));
+        different(&out, &base_audio);
+    }
+
+    // 3. Standalone AudioStereo Script: amp-1 out_l/out_r -> script.in_l/in_r -> graph output
+    {
+        let mut data = original.document().candidate();
+        let graph = &mut data.instruments[0].patch.graph;
+        let amp_id = graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Amplifier(_)))
+            .unwrap()
+            .id;
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+        let script_id = batch.allocate::<NodeId>().unwrap();
+        let state_id = batch.allocate::<ScriptStateId>().unwrap();
+        let edge_l = batch.allocate::<EdgeId>().unwrap();
+        let edge_r = batch.allocate::<EdgeId>().unwrap();
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+        let script_def = ScriptDefinition::new(
+            ScriptDomain::AudioStereo,
+            ScriptSourceText::from("out.left = in_l * 0.25\nout.right = in_r * 0.9".to_owned()),
+            state_id,
+            ScriptParameterState::empty(),
+            ScriptBindingTable::empty(),
+        );
+        let graph = &mut data.instruments[0].patch.graph;
+        graph.nodes.push(GraphNode {
+            id: script_id,
+            description: "Audio stereo script".into(),
+            definition: NodeDefinition::Script(script_def),
+        });
+        graph.edges.push(GraphEdge {
+            id: edge_l,
+            from: GraphEndpoint {
+                node: amp_id,
+                port: PortKey::try_from("out_l".to_owned()).unwrap(),
+            },
+            to: GraphEndpoint {
+                node: script_id,
+                port: PortKey::try_from("in_l".to_owned()).unwrap(),
+            },
+        });
+        graph.edges.push(GraphEdge {
+            id: edge_r,
+            from: GraphEndpoint {
+                node: amp_id,
+                port: PortKey::try_from("out_r".to_owned()).unwrap(),
+            },
+            to: GraphEndpoint {
+                node: script_id,
+                port: PortKey::try_from("in_r".to_owned()).unwrap(),
+            },
+        });
+        graph.output = Some(GraphEndpoint {
+            node: script_id,
+            port: PortKey::try_from("out".to_owned()).unwrap(),
+        });
+        let snap = capture(data, original.assets().clone());
+        let out = render(&compile(&snap, MixPolicy::FloatHeadroom), 8192);
+        assert!(out.iter().all(|v| v.is_finite()));
+        // Right channel (0.9x) must be louder than left channel (0.25x).
+        let peak_l = out
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| f[0].abs())
+            .fold(0.0_f32, f32::max);
+        let peak_r = out
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|f| f[1].abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            peak_r > peak_l * 2.5 && peak_l > 0.005,
+            "L={peak_l}, R={peak_r}"
+        );
+    }
+}
+
+#[test]
+fn stage8_multi_instrument_project_graph_relocates_scripts_and_sums_script_fan_in() {
+    use synth_engine_v2::ir::IrNodeKind;
+    use synth_project_v2::{
+        authoring::AllocationAuthority,
+        document::Track,
+        graph::{GraphEdge, GraphEndpoint, GraphNode, NodeDefinition},
+        identity::{
+            ChannelId, EdgeId, GraphId, InstrumentId, NodeId, NoteId, PatchId, PatternId,
+            PlacementId, ScriptStateId, TrackId,
+        },
+        mod_matrix::{ControlScriptNode, ModMatrixDefinition, ModMatrixSlot},
+        script_bindings::{
+            ScriptBinding, ScriptBindingTable, ScriptBindingTarget, ScriptModuleInstance,
+            ScriptModuleSelector,
+        },
+        script_parameters::ScriptParameterState,
+        scripts::{ScriptDefinition, ScriptDomain, ScriptSourceText},
+        timeline::Placement,
+        values::{BipolarAmount, LinearGain, ParameterKey, PortKey, Transpose},
+    };
+
+    // Start from the modulated bass source and add a second instrument:
+    // Instrument 0 uses a hosted ModMatrix script reading external `lfo-1.out`.
+    // Instrument 1 uses a standalone AudioMono script fed by TWO oscillators fanned-in to `in`.
+    let base = captured_dsp_source(&source());
+    let build_project = |include_second_osc: bool| {
+        let mut data = base.document().candidate();
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+
+        // 1. Add a hosted ModMatrix script on instrument 0 reading external `lfo-1.out`.
+        let hosted_id = batch.allocate::<NodeId>().unwrap();
+        let hosted_state = batch.allocate::<ScriptStateId>().unwrap();
+        let lfo0_id = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find(|n| matches!(n.definition, NodeDefinition::Lfo(_)))
+            .unwrap()
+            .id;
+        let selector = ScriptModuleSelector::new(
+            ParameterKey::try_from("lfo".to_owned()).unwrap(),
+            ScriptModuleInstance::new(1),
+            ParameterKey::try_from("out".to_owned()).unwrap(),
+        )
+        .unwrap();
+        let hosted = ControlScriptNode::new(
+            hosted_id,
+            "Hosted mod script".to_owned(),
+            ScriptDefinition::new(
+                ScriptDomain::Control,
+                ScriptSourceText::from("src lfo_sig = lfo-1.out\nout = lfo_sig * 0.75".to_owned()),
+                hosted_state,
+                ScriptParameterState::empty(),
+                ScriptBindingTable::new(vec![ScriptBinding {
+                    selector,
+                    target: ScriptBindingTarget::Signal {
+                        node: lfo0_id,
+                        port: PortKey::try_from("out".to_owned()).unwrap(),
+                    },
+                }])
+                .unwrap(),
+            ),
+        )
+        .unwrap();
+        let mmx0 = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter_mut()
+            .find(|n| matches!(n.definition, NodeDefinition::ModMatrix(_)))
+            .unwrap();
+        let NodeDefinition::ModMatrix(def0) = &mmx0.definition else {
+            unreachable!()
+        };
+        let mut slots0: Vec<ModMatrixSlot> = def0.slots().to_vec();
+        slots0[0].amount = BipolarAmount::try_from(0.0).unwrap();
+        slots0[0].script = Some(hosted);
+        mmx0.definition = NodeDefinition::ModMatrix(Box::new(
+            ModMatrixDefinition::new(def0.grid_size(), slots0).unwrap(),
+        ));
+
+        // 2. Add a second instrument with freshly allocated IDs and a standalone AudioMono
+        // script fed by two oscillators fanned-in into `script.in`.
+        let inst1_id = batch.allocate::<InstrumentId>().unwrap();
+        let patch1_id = batch.allocate::<PatchId>().unwrap();
+        let channel1_id = batch.allocate::<ChannelId>().unwrap();
+        let inserts1_id = batch.allocate::<GraphId>().unwrap();
+        let graph1_id = batch.allocate::<GraphId>().unwrap();
+        let osc1a_id = batch.allocate::<NodeId>().unwrap();
+        let osc1b_id = batch.allocate::<NodeId>().unwrap();
+        let env1_id = batch.allocate::<NodeId>().unwrap();
+        let amp1_id = batch.allocate::<NodeId>().unwrap();
+        let script1_id = batch.allocate::<NodeId>().unwrap();
+        let script1_state = batch.allocate::<ScriptStateId>().unwrap();
+        let e1 = batch.allocate::<EdgeId>().unwrap();
+        let e2 = batch.allocate::<EdgeId>().unwrap();
+        let e3 = batch.allocate::<EdgeId>().unwrap();
+        let e4 = batch.allocate::<EdgeId>().unwrap();
+        let track1_id = batch.allocate::<TrackId>().unwrap();
+        let pattern1_id = batch.allocate::<PatternId>().unwrap();
+        let placement1_id = batch.allocate::<PlacementId>().unwrap();
+        let note1_id = batch.allocate::<NoteId>().unwrap();
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+
+        let mut osc_a = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find_map(|n| match &n.definition {
+                NodeDefinition::Oscillator(o) => Some(o.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let mut osc_b = osc_a.clone();
+        // Second oscillator at +1 octave so summing both into `script.in` is clearly audible.
+        osc_a.level = LinearGain::try_from(synth_core_v2::Gain::new(0.4).unwrap()).unwrap();
+        osc_b.level = osc_a.level;
+        osc_b.octave = Transpose::try_from(synth_core_v2::Semitones::new(12.0).unwrap()).unwrap();
+        let env_def = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find_map(|n| match &n.definition {
+                NodeDefinition::Envelope(e) => Some(e.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let amp_def = data.instruments[0]
+            .patch
+            .graph
+            .nodes
+            .iter()
+            .find_map(|n| match &n.definition {
+                NodeDefinition::Amplifier(a) => Some(a.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let script_def = ScriptDefinition::new(
+            ScriptDomain::AudioMono,
+            ScriptSourceText::from("out = in * 0.6".to_owned()),
+            script1_state,
+            ScriptParameterState::empty(),
+            ScriptBindingTable::empty(),
+        );
+
+        let mut nodes1 = vec![
+            GraphNode {
+                id: osc1a_id,
+                description: "Osc A".into(),
+                definition: NodeDefinition::Oscillator(osc_a),
+            },
+            GraphNode {
+                id: env1_id,
+                description: "Env".into(),
+                definition: NodeDefinition::Envelope(env_def),
+            },
+            GraphNode {
+                id: script1_id,
+                description: "Audio sum script".into(),
+                definition: NodeDefinition::Script(script_def),
+            },
+            GraphNode {
+                id: amp1_id,
+                description: "Amp".into(),
+                definition: NodeDefinition::Amplifier(amp_def),
+            },
+        ];
+        let mut edges1 = vec![
+            GraphEdge {
+                id: e1,
+                from: GraphEndpoint {
+                    node: osc1a_id,
+                    port: PortKey::try_from("out".to_owned()).unwrap(),
+                },
+                to: GraphEndpoint {
+                    node: script1_id,
+                    port: PortKey::try_from("in".to_owned()).unwrap(),
+                },
+            },
+            GraphEdge {
+                id: e3,
+                from: GraphEndpoint {
+                    node: script1_id,
+                    port: PortKey::try_from("out".to_owned()).unwrap(),
+                },
+                to: GraphEndpoint {
+                    node: amp1_id,
+                    port: PortKey::try_from("in".to_owned()).unwrap(),
+                },
+            },
+            GraphEdge {
+                id: e4,
+                from: GraphEndpoint {
+                    node: env1_id,
+                    port: PortKey::try_from("out".to_owned()).unwrap(),
+                },
+                to: GraphEndpoint {
+                    node: amp1_id,
+                    port: PortKey::try_from("cv".to_owned()).unwrap(),
+                },
+            },
+        ];
+        if include_second_osc {
+            nodes1.push(GraphNode {
+                id: osc1b_id,
+                description: "Osc B".into(),
+                definition: NodeDefinition::Oscillator(osc_b),
+            });
+            edges1.push(GraphEdge {
+                id: e2,
+                from: GraphEndpoint {
+                    node: osc1b_id,
+                    port: PortKey::try_from("out".to_owned()).unwrap(),
+                },
+                to: GraphEndpoint {
+                    node: script1_id,
+                    port: PortKey::try_from("in".to_owned()).unwrap(),
+                },
+            });
+        }
+
+        let mut inst1 = data.instruments[0].clone();
+        inst1.id = inst1_id;
+        inst1.name = "Script Fan-In Instrument".into();
+        inst1.patch.id = patch1_id;
+        inst1.channel.id = channel1_id;
+        inst1.channel.inserts.id = inserts1_id;
+        inst1.patch.graph.id = graph1_id;
+        inst1.patch.graph.nodes = nodes1;
+        inst1.patch.graph.edges = edges1;
+        inst1.patch.graph.output = Some(GraphEndpoint {
+            node: amp1_id,
+            port: PortKey::try_from("out".to_owned()).unwrap(),
+        });
+        data.instruments.push(inst1);
+
+        let mut pat1 = data.patterns[0].clone();
+        pat1.id = pattern1_id;
+        pat1.notes.truncate(1);
+        pat1.notes[0].id = note1_id;
+        pat1.note_order = vec![note1_id];
+        data.patterns.push(pat1);
+
+        let Track::Instrument(mut track1) = data.tracks[0].clone() else {
+            unreachable!()
+        };
+        track1.id = track1_id;
+        track1.instrument = Some(inst1_id);
+        data.tracks.push(Track::Instrument(track1));
+
+        let mut placement1 = data.placements[0].clone();
+        let Placement::Pattern(ref mut pat_placement) = placement1 else {
+            unreachable!()
+        };
+        pat_placement.id = placement1_id;
+        pat_placement.track = track1_id;
+        pat_placement.pattern = pattern1_id;
+        data.placements.push(placement1);
+
+        capture(data, base.assets().clone())
+    };
+
+    let one_osc = compile(&build_project(false), MixPolicy::FloatHeadroom);
+    let two_osc = compile(&build_project(true), MixPolicy::FloatHeadroom);
+    // Both instruments compiled into the multi-instrument project graph with both Scripts.
+    let script_count = |p: &owned_patch::NativeProgram| {
+        p.lowered_nodes()
+            .iter()
+            .filter(|n| {
+                matches!(
+                    n.kind(),
+                    IrNodeKind::Script { .. } | IrNodeKind::AudioScript { .. }
+                )
+            })
+            .count()
+    };
+    assert_eq!(script_count(&one_osc), 2);
+    assert_eq!(script_count(&two_osc), 2);
+    let out_one = render(&one_osc, 8192);
+    let out_two = render(&two_osc, 8192);
+    assert!(out_one.iter().all(|v| v.is_finite()));
+    assert!(out_two.iter().all(|v| v.is_finite()));
+    assert!(out_two.iter().any(|v| v.abs() > 0.05));
+    // Adding the 2nd oscillator into `script.in` must NOT be silently dropped.
+    different(&out_one, &out_two);
 }
 
 #[test]
@@ -444,7 +1268,7 @@ fn two_saved_matrix_owners_share_source_without_aliasing_identical_slot_roles() 
     assert_eq!(a.identity().position(), b.identity().position());
     assert_ne!(a.identity().owner(), b.identity().owner());
     assert_ne!(a.ir().id(), b.ir().id());
-    assert_eq!(a.ir().source(), b.ir().source());
+    assert_eq!(a.ir().source_signal(), b.ir().source_signal());
     for route in program.modulations() {
         assert_eq!(
             route.identity().owner().namespace(),

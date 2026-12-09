@@ -219,6 +219,7 @@ impl PreparedRenderer {
             ramp_starts: _,
             history: _,
             modulated: _,
+            delayed_modulations: _,
             prepass_resets: _,
             prepass_marks: _,
             record_instance: _,
@@ -248,6 +249,10 @@ impl PreparedRenderer {
         core::mem::swap(&mut self.ramp_starts, &mut prepared.ramp_starts);
         core::mem::swap(&mut self.history, &mut prepared.history);
         core::mem::swap(&mut self.modulated, &mut prepared.modulated);
+        core::mem::swap(
+            &mut self.delayed_modulations,
+            &mut prepared.delayed_modulations,
+        );
         core::mem::swap(&mut self.prepass_resets, &mut prepared.prepass_resets);
         core::mem::swap(&mut self.prepass_marks, &mut prepared.prepass_marks);
         core::mem::swap(&mut self.record_instance, &mut prepared.record_instance);

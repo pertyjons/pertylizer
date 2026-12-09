@@ -315,6 +315,24 @@ pub enum ControlRate {
     Sample,
 }
 
+/// One delayed modulation capture slot, holding frame 63 from the previous quantum
+/// (`SOUND-INV-027`, ADR-0104 Stage 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
+pub struct DelayedModulationSlot(usize);
+
+impl DelayedModulationSlot {
+    /// A delayed modulation slot.
+    pub const fn new(index: usize) -> Self {
+        Self(index)
+    }
+
+    /// The index into the renderer's `delayed_modulations` table.
+    pub const fn index(self) -> usize {
+        self.0
+    }
+}
+
 /// One node instance, by index.
 ///
 /// It indexes **both** tables: the plan's prepared data and the renderer's mutable
@@ -696,6 +714,14 @@ pub enum PlanOp {
         /// Stereo source kept live until this operation.
         source: BufferSlot,
     },
+    /// Capture the last frame (`frame 63`) of a main-walk control output for the next
+    /// quantum's pre-pass (`SOUND-INV-027`, ADR-0104 Stage 8).
+    CaptureModulation {
+        /// Slot in the renderer's `delayed_modulations` table.
+        slot: DelayedModulationSlot,
+        /// Mono control source kept live until this operation.
+        source: BufferSlot,
+    },
     /// Run one prepared node kernel.
     Node(NodeStep),
     /// Read one modulation source and compose it into one parameter row
@@ -716,37 +742,98 @@ pub enum PlanOp {
     },
 }
 
+/// Where a [`ModulationStep`] reads its scalar value in the pre-pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModulationSourceRef {
+    /// Frame 0 of a pre-pass buffer written this quantum (`CurrentQuantum`).
+    Buffer(BufferSlot),
+    /// Previous quantum's captured last frame (`frame 63`), held in `delayed_modulations`.
+    Delayed(DelayedModulationSlot),
+    /// One parameter row's scalar layer (`Base`, `Automated`, `PreviousResolved`).
+    Parameter {
+        /// Parameter row in `parameter_slots` / `script_values`.
+        row: ParameterRow,
+        /// Which parameter layer to read.
+        read: crate::script::ParameterRead,
+    },
+}
+
 /// One modulation edge landing on one parameter row, as the renderer applies it
 /// (`SOUND-INV-027`).
 ///
-/// The source is a buffer the plan's pre-pass has already written this quantum, read at its
-/// first frame; the depth is in the target law's units; and `last` marks the final edge
-/// into the row, after which the row's accumulated sum is composed under its law and — for
-/// a quantum-rate control — its segment advanced. Rows rather than slots, because a
-/// voice-scope target has one row per instance and each instance reads its own source.
+/// The source is either a pre-pass buffer (frame 0), a delayed control scalar captured at the
+/// end of the previous quantum (frame 63), or a parameter row's layer; the depth is in the
+/// target law's units; and `last` marks the final edge into the row, after which the row's
+/// accumulated sum is composed under its law and — for a quantum-rate control — its segment
+/// advanced. Rows rather than slots, because a voice-scope target has one row per instance and
+/// each instance reads its own source.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[must_use]
 pub struct ModulationStep {
-    source: BufferSlot,
+    source: ModulationSourceRef,
     row: usize,
     depth: f32,
     last: bool,
 }
 
 impl ModulationStep {
-    /// A step. Admission builds these.
+    /// A pre-pass buffer step. Admission builds these.
     pub(crate) const fn new(source: BufferSlot, row: usize, depth: f32, last: bool) -> Self {
         Self {
-            source,
+            source: ModulationSourceRef::Buffer(source),
             row,
             depth,
             last,
         }
     }
 
-    /// The buffer whose first frame is the source's value this quantum.
-    pub const fn source(&self) -> BufferSlot {
+    /// A `PreviousQuantum` delayed-capture step.
+    pub(crate) const fn new_delayed(
+        slot: DelayedModulationSlot,
+        row: usize,
+        depth: f32,
+        last: bool,
+    ) -> Self {
+        Self {
+            source: ModulationSourceRef::Delayed(slot),
+            row,
+            depth,
+            last,
+        }
+    }
+
+    /// A parameter-layer modulation step.
+    pub(crate) const fn new_parameter(
+        row_source: ParameterRow,
+        read: crate::script::ParameterRead,
+        row: usize,
+        depth: f32,
+        last: bool,
+    ) -> Self {
+        Self {
+            source: ModulationSourceRef::Parameter {
+                row: row_source,
+                read,
+            },
+            row,
+            depth,
+            last,
+        }
+    }
+
+    /// The typed source reference read in the pre-pass.
+    #[must_use]
+    pub const fn source_ref(&self) -> ModulationSourceRef {
         self.source
+    }
+
+    /// The pre-pass buffer whose first frame is read, if this step reads a current-quantum
+    /// buffer.
+    pub const fn source(&self) -> Option<BufferSlot> {
+        match self.source {
+            ModulationSourceRef::Buffer(slot) => Some(slot),
+            ModulationSourceRef::Delayed(_) | ModulationSourceRef::Parameter { .. } => None,
+        }
     }
 
     /// The parameter row the contribution lands on.
@@ -764,9 +851,11 @@ impl ModulationStep {
         self.last
     }
 
-    /// Rebind the source to its physical slot, once the arena has assigned it.
+    /// Rebind a buffer source to its physical slot, once the arena has assigned it.
     pub(crate) const fn remap(&mut self, source: BufferSlot) {
-        self.source = source;
+        if matches!(self.source, ModulationSourceRef::Buffer(_)) {
+            self.source = ModulationSourceRef::Buffer(source);
+        }
     }
 }
 
@@ -1385,6 +1474,10 @@ pub struct CompiledPlan {
     /// every [`PlanOp::Modulate`], run before the quantum's positioned writes are placed so
     /// that a write composes with this quantum's modulation (`SOUND-INV-027`).
     prepass: usize,
+    /// Per-slot voice instance owner for `PreviousQuantum` delayed modulation captures
+    /// (`Some(instance)` for voice-scope sources so steal resets clear only that voice,
+    /// `None` for global/channel sources). Empty when no `PreviousQuantum` modulations exist.
+    delayed_modulation_voices: Vec<Option<VoiceInstanceIndex>>,
 }
 
 impl CompiledPlan {
@@ -1726,6 +1819,7 @@ impl CompiledPlan {
         instance_groups: Vec<NodeSlot>,
         sum_groups: Vec<NodeSlot>,
         prepass: usize,
+        delayed_modulation_voices: Vec<Option<VoiceInstanceIndex>>,
     ) -> Self {
         Self {
             id,
@@ -1767,7 +1861,34 @@ impl CompiledPlan {
             instance_groups,
             sum_groups,
             prepass,
+            delayed_modulation_voices,
         }
+    }
+
+    /// Voice ownership per `PreviousQuantum` delayed modulation slot (`None` for shared
+    /// non-voice sources). Empty when no `PreviousQuantum` modulations are compiled.
+    pub(crate) fn delayed_modulation_voices(&self) -> &[Option<VoiceInstanceIndex>] {
+        &self.delayed_modulation_voices
+    }
+
+    /// Whether the renderer must retain `script_values` parameter-layer snapshots (true when
+    /// any Script is compiled or any modulation reads `ParameterRead::PreviousResolved`).
+    #[must_use]
+    pub(crate) fn needs_parameter_layers(&self) -> bool {
+        !self.prepared_scripts.is_empty()
+            || self.ops.iter().any(|op| {
+                matches!(
+                    op,
+                    PlanOp::Modulate(step)
+                        if matches!(
+                            step.source_ref(),
+                            ModulationSourceRef::Parameter {
+                                read: crate::script::ParameterRead::PreviousResolved,
+                                ..
+                            }
+                        )
+                )
+            })
     }
 
     /// How many leading operations the pre-pass holds (`SOUND-INV-027`): the modulation
@@ -2202,6 +2323,7 @@ impl CompiledPlan {
                         | crate::node::kernels::PreparedNode::SidOscillator { .. }
                         | crate::node::kernels::PreparedNode::Oscillator(_)
                         | crate::node::kernels::PreparedNode::EnvelopeFollower { .. }
+                        | crate::node::kernels::PreparedNode::AuxEnvelope { .. }
                 ) {
                     return (parameter.control == crate::node::kernels::SAMPLER_TRIGGER)
                         .then_some(crate::quantities::ParameterValue::ONE);

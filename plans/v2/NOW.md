@@ -76,17 +76,35 @@ glide on `GraphIrBuilder::tuning_with_glide`, per-oscillator `glide_time > 0`
 overriding instrument glide `glide_override.unwrap_or(default_glide)`, first
 note after construction or `ControlIndex::RESET` snapping cleanly, zero-glide
 bit-identical fast path, and bit-for-bit partition invariance across
-`37/64/256/512`-frame host blocks; register totals now 407 Played, 33
+`37/64/256/512`-frame host blocks), and Stage 8 (Modulation, direct LFO
+cables, and hosted + standalone Scripts: `ModulationTiming::PreviousQuantum`
+1Q capture + `IrModulationSource::Parameter` layers + `IrNodeKind::AuxEnvelope`
++ `IrNodeKind::MonoSum`/`ControlSum` fan-in + `Lfo` `retrigger`/`rate_cv`
+inputs + `KineticModulator` `vel`/`acc` outputs + `VoiceAmplifier.pan`
+(`BipolarAdditive`) + `Oscillator.level` (`LinearGain` /
+`PhysicalLinearAdditive`); all 6 `MacroSource`s via derived `NoteSource` /
+`Controller` nodes, all executable control signal sources, physical parameter
+layer sources, all registered Mod Matrix destinations including `Script` knobs,
+hosted `ModMatrixSlot::script` at unity scale, and standalone
+`NodeDefinition::Script` (`Control`, `AudioMono`, `AudioStereo`) with
+multi-instrument `ScriptProgram::remap_nodes`; built-in preset coverage rose
+from 1 to 11/68 including `Spacey Bass`, `Acid Bass`, `Auto-Wah Bass`,
+`Waveshaper Lead`, `Screamer Lead`, `Unison Sync Lead`, `Velocity Pad`,
+`Kinetic Pluck`, `Euclidean Texture`, and `Granular Storm`, and built-in
+template coverage rose from 5 to 8/12 including `Basic Synth Voice`, `Dual
+Envelope`, and `Subtractive 101`; register totals remain 407 Played, 33
 Reference, 100 Refused, 7 DeclaredInert, 1 Presentation, 10 Observation, with 3
 executable fields retaining `probe_refusals`). On 2026-12-08 and 2026-12-09 the
 maintainer also recorded direction decisions in
 [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
 for Stage 4 (codified in ADR-0105), Stage 5 (now closed with `P05-R001`),
 Stage 6 (native V2 `lfo.retrigger` = voice assignment retrigger, now closed),
-and Stage 9 (constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
-`granular_osc`, noting the deliberate `-3.01 dB` center shift on `out`). Next
-actions: Stage 8 (Modulation: every registered Mod Matrix source/destination,
-direct LFO cables, and hosted Scripts) onward in
+Stage 8 (1Q delayed modulation, destination laws, hosted + standalone Scripts,
+now closed), and Stage 9 (constant-power stereo `out_l`/`out_r` plus
+arithmetic-mean `out` on `granular_osc`, noting the deliberate `-3.01 dB`
+center shift on `out`). Next actions: Stage 9 (Missing modules and unfinished
+module features: Noise, MSEG, Wavetable oscillator, Mixer, Audio input, and
+granular `freeze`/`pan_spread`) onward in
 [native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration

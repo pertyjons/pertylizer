@@ -98,7 +98,11 @@ fn rebuilt(ir: &GraphIr, enabled: [bool; 3]) -> GraphIr {
     assert!(ir.samples().is_empty() && ir.maps().is_empty());
     for (index, edge) in ir.modulations().iter().enumerate() {
         if enabled[index] {
-            builder = builder.modulate(edge.source(), edge.target(), edge.depth());
+            builder = builder.modulate(
+                edge.source_signal().expect("signal source"),
+                edge.target(),
+                edge.depth(),
+            );
         }
     }
     if enabled[2] {
@@ -201,7 +205,7 @@ fn matrix_grid_and_yams_share_one_sum_law_and_override_order() {
     let scopes: Vec<_> = ir
         .modulations()
         .iter()
-        .map(|edge| ir.node(edge.source().0).expect("source").scope())
+        .map(|edge| ir.node(edge.source_node()).expect("source").scope())
         .collect();
     assert!(scopes.contains(&ExecutionScope::Voice) && scopes.contains(&ExecutionScope::Global));
     assert_eq!(

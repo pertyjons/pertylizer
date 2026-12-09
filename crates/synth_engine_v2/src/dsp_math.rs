@@ -110,3 +110,26 @@ pub(crate) fn midi_note_to_frequency_12tet(note: MidiNote) -> Hertz {
     let hz = 440.0 * 2.0_f32.powf((f32::from(note.as_u8()) - 69.0) / 12.0);
     Hertz::new(hz).unwrap_or(Hertz::A4)
 }
+
+/// Exponential rate multiplier for LFO `rate_cv` (`2^(cv * 2)`, matching ±2 octaves per
+/// unit CV in `apply_fm`, with non-finite input neutralized to `1.0`).
+#[inline]
+pub(crate) fn lfo_rate_cv_scale(cv: f32) -> f64 {
+    if cv.is_finite() {
+        (f64::from(cv.clamp(-1.0, 1.0)) * 2.0).exp2()
+    } else {
+        1.0
+    }
+}
+
+/// Constant-power stereo pan gains `(left, right)` for a bipolar pan in `[-1, 1]`.
+#[inline]
+pub(crate) fn pan_gains(pan: f32) -> (f32, f32) {
+    let clamped = if pan.is_finite() {
+        pan.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
+    let angle = (clamped + 1.0) * std::f32::consts::FRAC_PI_4;
+    (angle.cos(), angle.sin())
+}

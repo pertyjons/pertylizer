@@ -461,6 +461,7 @@ pub enum PreparedNode {
     /// Native voice amplifier with quantum-smoothed level, pan, and bipolar/unipolar CV.
     VoiceAmplifier {
         level: Amplitude,
+        pan: crate::controller::BipolarValue,
         left: f32,
         right: f32,
         cv_bipolar: bool,
@@ -559,6 +560,17 @@ pub enum PreparedNode {
         /// Authored curve shaping and time-scale controls (ADR-0105).
         shaping: crate::voice::EnvelopeShaping,
         /// The stream's rate, as the frame conversion multiplies by it.
+        rate: f64,
+    },
+    /// Secondary voice envelope driven by `NoteMagnitude::Trigger` and `Velocity` rather than
+    /// owning a separate `NoteTarget` (`ADR-0104` Stage 8).
+    AuxEnvelope {
+        attack: Seconds,
+        decay: Seconds,
+        release: Seconds,
+        sustain: NormalizedValue,
+        velocity_sensitivity: NormalizedValue,
+        shaping: crate::voice::EnvelopeShaping,
         rate: f64,
     },
     /// A sampler's common controls and plan-owned ordered map.
@@ -1203,6 +1215,8 @@ pub enum PreparedNode {
     Lfo {
         /// Restart the voice oscillator at each assignment sample.
         assignment_scope: Option<crate::ir::ExecutionScope>,
+        /// Whether rising edges on the external `retrigger` gate input restart the cycle.
+        retrigger_enabled: bool,
         /// One frame as a fraction of a second, as a sine's is.
         seconds_per_frame: f64,
         /// Precomputed cycles per frame when `tempo_sync` is active.
@@ -1242,6 +1256,8 @@ pub struct LfoState {
     pub(crate) last_sync_cycle: Option<f64>,
     /// Whether at least one frame has been rendered since init or `ControlIndex::RESET`.
     pub(crate) started: bool,
+    /// Previous sample read on the external `retrigger` gate input for rising-edge detection.
+    pub(crate) prev_retrigger: f32,
 }
 
 impl LfoState {
@@ -1260,6 +1276,7 @@ impl LfoState {
             smooth_target,
             last_sync_cycle: None,
             started: false,
+            prev_retrigger: 0.0,
         }
     }
 
@@ -1754,7 +1771,7 @@ impl NodeState {
                 resonance: resonance.as_f32(),
                 integrator: *integrator,
             },
-            PreparedNode::Envelope { .. } => Self::Envelope {
+            PreparedNode::Envelope { .. } | PreparedNode::AuxEnvelope { .. } => Self::Envelope {
                 segment: Segment::Idle,
                 level: 0.0,
                 start: 0.0,
@@ -2292,6 +2309,14 @@ pub(crate) fn authored_value(
             sustain,
             velocity_sensitivity,
             ..
+        }
+        | PreparedNode::AuxEnvelope {
+            attack,
+            decay,
+            release,
+            sustain,
+            velocity_sensitivity,
+            ..
         } => match control {
             ENVELOPE_VELOCITY_SENSITIVITY => {
                 Some(ParameterValue::from_level(*velocity_sensitivity))
@@ -2409,7 +2434,6 @@ pub(crate) fn authored_value(
             _ => None,
         },
         PreparedNode::SidOscillator { .. }
-        | PreparedNode::Oscillator(_)
         | PreparedNode::VoiceSynth { .. }
         | PreparedNode::Fof { .. }
         | PreparedNode::VocalTract { .. }
@@ -2483,8 +2507,14 @@ pub(crate) fn authored_value(
             SAMPLER_VELOCITY_SENSITIVITY => Some(ParameterValue::from_level(*velocity_sensitivity)),
             _ => None,
         },
-        PreparedNode::VoiceAmplifier { level, .. } => match control {
+        PreparedNode::Oscillator(prepared) => match control {
+            SAMPLER_PITCH => Some(ParameterValue::from_frequency(Hertz::A4)),
+            OSCILLATOR_LEVEL => Some(ParameterValue::from_gain(prepared.settings.level)),
+            _ => None,
+        },
+        PreparedNode::VoiceAmplifier { level, pan, .. } => match control {
             VOICE_AMPLIFIER_LEVEL => Some(ParameterValue::from_amplitude(*level)),
+            VOICE_AMPLIFIER_PAN => Some(ParameterValue::from_bipolar(*pan)),
             _ => None,
         },
         PreparedNode::Silence
@@ -2612,6 +2642,10 @@ pub const BALANCE_MUTE: ControlIndex = ControlIndex::new(2);
 pub const TRIM_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A voice amplifier's level, quantum-rate with `Smoothing::Quantum` (`P05-R001`).
 pub const VOICE_AMPLIFIER_LEVEL: ControlIndex = ControlIndex::new(0);
+/// A voice amplifier's pan, quantum-rate bipolar `[-1, 1]`.
+pub const VOICE_AMPLIFIER_PAN: ControlIndex = ControlIndex::new(1);
+/// An oscillator's linear output level, quantum-rate under `PhysicalLinearAdditive`.
+pub const OSCILLATOR_LEVEL: ControlIndex = ControlIndex::new(2);
 /// A send's level, quantum-rate, read per frame from its ramp (`SOUND-INV-034`).
 pub const SEND_LEVEL: ControlIndex = ControlIndex::new(0);
 /// A send's mute, sample-positioned: held from the frame it lands on.
@@ -3031,6 +3065,7 @@ pub fn sine(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>)
 pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Lfo {
         assignment_scope,
+        retrigger_enabled,
         seconds_per_frame,
         synced_cycles_per_frame,
         waveform,
@@ -3048,6 +3083,8 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
     let assignments = io.assignments.for_scope(*assignment_scope);
     let rate = ramp_of(io.ramps, 0);
     let depth = ramp_of(io.ramps, 1);
+    let retrigger_patched = !matches!(io.inputs[0], InputBuffer::Unpatched);
+    let rate_cv_patched = !matches!(io.inputs[1], InputBuffer::Unpatched);
     let mut due = 0_usize;
     let beat_lock = synced_cycles_per_frame.is_some() && assignment_scope.is_none();
     for (frame, sample) in io.out.iter_mut().enumerate() {
@@ -3061,9 +3098,20 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             };
             if matches!(control.control, ControlIndex::RESET) {
                 *memory = LfoState::for_seed(memory.initial_seed);
+                if retrigger_patched {
+                    memory.prev_retrigger = voice_cv(io.inputs[0], &[], frame);
+                }
             }
         }
-        if assignments.contains(frame) {
+        let mut gate_rising = false;
+        if retrigger_patched {
+            let gate = voice_cv(io.inputs[0], &[], frame);
+            if *retrigger_enabled && gate > 0.5 && memory.prev_retrigger <= 0.5 {
+                gate_rising = true;
+            }
+            memory.prev_retrigger = gate;
+        }
+        if assignments.contains(frame) || gate_rising {
             if memory.started {
                 let current_position = lfo_wrap_unit(memory.phase + *phase_offset);
                 memory.retrigger_random(current_position);
@@ -3081,8 +3129,14 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
             None
         };
 
+        let rate_scale = if rate_cv_patched {
+            dsp_math::lfo_rate_cv_scale(voice_cv(io.inputs[1], &[], frame))
+        } else {
+            1.0
+        };
+
         let (position, advance_step) = match (synced_cycles_per_frame, timeline_pos) {
-            (Some(sync_step), Some(pos)) => {
+            (Some(sync_step), Some(pos)) if !rate_cv_patched => {
                 let raw_beats_phase = lfo_u64_to_f64(pos.as_u64()) * *sync_step;
                 let raw_cycle = raw_beats_phase + *phase_offset;
                 if raw_cycle.is_finite() {
@@ -3101,16 +3155,26 @@ pub fn lfo(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) 
                     (lfo_wrap_unit(memory.phase + *phase_offset), None)
                 }
             }
-            (Some(sync_step), None) => {
+            (Some(sync_step), _) => {
                 memory.last_sync_cycle = None;
-                (
-                    lfo_wrap_unit(memory.phase + *phase_offset),
-                    Some(*sync_step),
-                )
+                let step = if rate_cv_patched {
+                    *sync_step * rate_scale
+                } else {
+                    *sync_step
+                };
+                (lfo_wrap_unit(memory.phase + *phase_offset), Some(step))
             }
             (None, _) => {
                 let raw_hz = f64::from(rate.get(frame).or(rate.last()).copied().unwrap_or(0.0));
-                let hertz = if raw_hz.is_finite() { raw_hz } else { 0.0 };
+                let hertz = if raw_hz.is_finite() {
+                    if rate_cv_patched {
+                        raw_hz * rate_scale
+                    } else {
+                        raw_hz
+                    }
+                } else {
+                    0.0
+                };
                 (
                     lfo_wrap_unit(memory.phase + *phase_offset),
                     Some(hertz * *seconds_per_frame),
@@ -3447,7 +3511,7 @@ const fn ramp(from: f32, to: f32, frames: SegmentFrames) -> (f32, SegmentFrames)
 /// written and after frame `k - 1` was, which is what makes the note start on the sample
 /// it named rather than on the quantum boundary that follows it.
 pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let PreparedNode::Envelope {
+    let (PreparedNode::Envelope {
         attack,
         decay,
         release,
@@ -3455,7 +3519,16 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         shaping,
         rate,
         ..
-    } = prepared
+    }
+    | PreparedNode::AuxEnvelope {
+        attack,
+        decay,
+        release,
+        sustain,
+        shaping,
+        rate,
+        ..
+    }) = prepared
     else {
         return;
     };
@@ -6610,6 +6683,7 @@ pub fn feedback_read(_: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
 pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::VoiceAmplifier {
         level,
+        pan,
         left,
         right,
         cv_bipolar,
@@ -6618,7 +6692,9 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         return;
     };
     let levels = ramp_of(io.ramps, 0);
+    let pans = ramp_of(io.ramps, 1);
     let authored_level = level.as_f32();
+    let authored_pan = pan.as_f32();
     let source = io.inputs[0];
     for frame in 0..io.out.len() {
         let cv = match io.inputs[1] {
@@ -6636,6 +6712,12 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
             InputBuffer::InPlace => 0.0,
         };
         let level_now = control_at(levels, frame, authored_level);
+        let pan_now = control_at(pans, frame, authored_pan);
+        let (gain_l, gain_r) = if pan_now.to_bits() == authored_pan.to_bits() {
+            (*left, *right)
+        } else {
+            dsp_math::pan_gains(pan_now)
+        };
         let raw_input = stage_input(source, io.out, frame);
         let input = if raw_input.is_finite() {
             raw_input
@@ -6650,8 +6732,8 @@ pub fn voice_amplifier(prepared: &PreparedNode, _state: &mut NodeState, io: &mut
         } else {
             0.0
         };
-        let l = scaled * left;
-        let r = scaled * right;
+        let l = scaled * gain_l;
+        let r = scaled * gain_r;
         if let Some(sample) = io.out.get_mut(frame) {
             *sample = (l + r) * 0.5;
         }
@@ -7428,16 +7510,32 @@ pub fn kinetic_modulator(prepared: &PreparedNode, state: &mut NodeState, io: &mu
                 memory.backwards = false;
             }
         }
-        let pos = crate::dsp::easing_position(
-            settings.curve,
-            memory.phase.clamp(0.0, 1.0),
-            settings.overshoot.as_f32(),
-        );
+        let phase_clamped = memory.phase.clamp(0.0, 1.0);
+        let pos =
+            crate::dsp::easing_position(settings.curve, phase_clamped, settings.overshoot.as_f32());
         io.out[i] = if settings.bipolar {
             2.0 * pos - 1.0
         } else {
             pos
         };
+        if let Some(aux_vel) = &mut io.auxiliary[0]
+            && let Some(slot) = aux_vel.get_mut(i)
+        {
+            *slot = crate::dsp::easing_velocity(
+                settings.curve,
+                phase_clamped,
+                settings.overshoot.as_f32(),
+            );
+        }
+        if let Some(aux_acc) = &mut io.auxiliary[1]
+            && let Some(slot) = aux_acc.get_mut(i)
+        {
+            *slot = crate::dsp::easing_acceleration(
+                settings.curve,
+                phase_clamped,
+                settings.overshoot.as_f32(),
+            );
+        }
     }
 }
 
@@ -8612,6 +8710,8 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
     let pwm_connected = !matches!(io.inputs[2], InputBuffer::Unpatched)
         || !matches!(io.inputs[7], InputBuffer::Unpatched);
     let sync_connected = !matches!(io.inputs[4], InputBuffer::Unpatched);
+    let levels = ramp_of(io.ramps, 0);
+    let authored_level = prepared.settings.level.as_f32();
     let mut next = 0;
     for i in 0..io.out.len() {
         while let Some(event) = voice_control(io.controls, &mut next, i) {
@@ -8631,6 +8731,7 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         let pwm = voice_cv(io.inputs[2], io.out, i) + voice_cv(io.inputs[7], io.out, i);
         let cross_mod = voice_cv(io.inputs[3], io.out, i) + voice_cv(io.inputs[8], io.out, i);
         let sync = voice_cv(io.inputs[4], io.out, i);
+        let level = control_at(levels, i, authored_level);
         let [mono, left, right, raw_phase] = s.frame(
             prepared,
             crate::voice::oscillator::OscillatorFrameInputs {
@@ -8641,6 +8742,7 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
                 cross_mod,
                 sync,
                 sync_connected,
+                level: Some(level),
             },
         );
         io.out[i] = mono;

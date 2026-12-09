@@ -369,3 +369,179 @@ fn bounce_out(t: f32) -> f32 {
         n1 * t * t + 0.984_375
     }
 }
+
+/// Compute normalized Penner easing velocity (first derivative, clamped to `[-1, 1]`).
+#[must_use]
+pub(crate) fn easing_velocity(curve: EasingCurve, t: f32, overshoot: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let raw = match curve {
+        EasingCurve::Linear => 1.0,
+        EasingCurve::QuadOut => 2.0 * (1.0 - t),
+        EasingCurve::CubicOut => {
+            let u = 1.0 - t;
+            3.0 * u * u
+        }
+        EasingCurve::QuartOut => {
+            let u = 1.0 - t;
+            4.0 * u * u * u
+        }
+        EasingCurve::QuintOut => {
+            let u = 1.0 - t;
+            5.0 * u * u * u * u
+        }
+        EasingCurve::ExpoOut => 10.0 * std::f32::consts::LN_2 * 2.0_f32.powf(-10.0 * t),
+        EasingCurve::CircOut => {
+            if t <= 0.0 {
+                // Right-hand limit as t -> 0+ is +infinity; normalized and clamped to 1.0 below.
+                return 1.0;
+            }
+            let u = t - 1.0;
+            let denom = (1.0 - u * u).sqrt();
+            if denom > 1e-6 { -u / denom } else { 10.0 }
+        }
+        EasingCurve::BackOut => {
+            let c1 = overshoot * 3.0;
+            let c3 = c1 + 1.0;
+            let u = t - 1.0;
+            3.0 * c3 * u * u + 2.0 * c1 * u
+        }
+        EasingCurve::ElasticOut => {
+            if t <= 0.0 || t >= 1.0 {
+                0.0
+            } else {
+                let amplitude = 1.0 + overshoot * 0.5;
+                let period = 0.3;
+                let s = period / 4.0;
+                let omega = std::f32::consts::TAU / period;
+                let exp_part = 2.0_f32.powf(-10.0 * t);
+                let sin_arg = (t - s) * omega;
+                amplitude
+                    * exp_part
+                    * (-10.0 * std::f32::consts::LN_2 * sin_arg.sin() + omega * sin_arg.cos())
+            }
+        }
+        EasingCurve::BounceOut => {
+            let n1: f32 = 7.5625;
+            let d1: f32 = 2.75;
+            let local = if t < 1.0 / d1 {
+                t
+            } else if t < 2.0 / d1 {
+                t - 1.5 / d1
+            } else if t < 2.5 / d1 {
+                t - 2.25 / d1
+            } else {
+                t - 2.625 / d1
+            };
+            2.0 * n1 * local
+        }
+    };
+    let max_vel = match curve {
+        EasingCurve::Linear => 1.0,
+        EasingCurve::QuadOut => 2.0,
+        EasingCurve::CubicOut => 3.0,
+        EasingCurve::QuartOut => 4.0,
+        EasingCurve::QuintOut => 5.0,
+        EasingCurve::ExpoOut => 10.0 * std::f32::consts::LN_2,
+        EasingCurve::CircOut => 10.0,
+        EasingCurve::BackOut => {
+            let c1 = overshoot * 3.0;
+            let c3 = c1 + 1.0;
+            (3.0 * c3 - 2.0 * c1).max(3.0 * c3)
+        }
+        EasingCurve::ElasticOut => {
+            let amplitude = 1.0 + overshoot * 0.5;
+            let omega = std::f32::consts::TAU / 0.3;
+            let ln2 = std::f32::consts::LN_2;
+            amplitude * (100.0 * ln2 * ln2 + omega * omega).sqrt()
+        }
+        EasingCurve::BounceOut => 2.0 * 7.5625 / 2.75,
+    };
+    if max_vel > 0.0 && raw.is_finite() {
+        (raw / max_vel).clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Compute normalized Penner easing acceleration (second derivative, clamped to `[-1, 1]`).
+#[must_use]
+pub(crate) fn easing_acceleration(curve: EasingCurve, t: f32, overshoot: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let ln2 = std::f32::consts::LN_2;
+    let raw = match curve {
+        EasingCurve::Linear => 0.0,
+        EasingCurve::QuadOut => -2.0,
+        EasingCurve::CubicOut => -6.0 * (1.0 - t),
+        EasingCurve::QuartOut => {
+            let u = 1.0 - t;
+            -12.0 * u * u
+        }
+        EasingCurve::QuintOut => {
+            let u = 1.0 - t;
+            -20.0 * u * u * u
+        }
+        EasingCurve::ExpoOut => -100.0 * ln2 * ln2 * 2.0_f32.powf(-10.0 * t),
+        EasingCurve::CircOut => {
+            let u = t - 1.0;
+            let denom = 1.0 - u * u;
+            if denom > 1e-6 {
+                -1.0 / (denom * denom.sqrt())
+            } else {
+                0.0
+            }
+        }
+        EasingCurve::BackOut => {
+            let c1 = overshoot * 3.0;
+            let c3 = c1 + 1.0;
+            6.0 * c3 * (t - 1.0) + 2.0 * c1
+        }
+        EasingCurve::ElasticOut => {
+            if t <= 0.0 || t >= 1.0 {
+                0.0
+            } else {
+                let amplitude = 1.0 + overshoot * 0.5;
+                let period = 0.3;
+                let s = period / 4.0;
+                let omega = std::f32::consts::TAU / period;
+                let exp_part = 2.0_f32.powf(-10.0 * t);
+                let sin_arg = (t - s) * omega;
+                amplitude
+                    * exp_part
+                    * ((100.0 * ln2 * ln2 - omega * omega) * sin_arg.sin()
+                        - 20.0 * ln2 * omega * sin_arg.cos())
+            }
+        }
+        EasingCurve::BounceOut => {
+            if t < 1.0 {
+                2.0 * 7.5625
+            } else {
+                0.0
+            }
+        }
+    };
+    let max_acc = match curve {
+        EasingCurve::Linear => 1.0,
+        EasingCurve::QuadOut => 2.0,
+        EasingCurve::CubicOut => 6.0,
+        EasingCurve::QuartOut => 12.0,
+        EasingCurve::QuintOut => 20.0,
+        EasingCurve::ExpoOut => 100.0 * ln2 * ln2,
+        EasingCurve::CircOut => 100.0,
+        EasingCurve::BackOut => {
+            let c1 = overshoot * 3.0;
+            let c3 = c1 + 1.0;
+            (6.0 * c3 - 2.0 * c1).abs().max((2.0 * c1).abs()).max(1.0)
+        }
+        EasingCurve::ElasticOut => {
+            let amplitude = 1.0 + overshoot * 0.5;
+            let omega = std::f32::consts::TAU / 0.3;
+            amplitude * (100.0 * ln2 * ln2 + omega * omega)
+        }
+        EasingCurve::BounceOut => 2.0 * 7.5625,
+    };
+    if max_acc > 0.0 && raw.is_finite() {
+        (raw / max_acc).clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}

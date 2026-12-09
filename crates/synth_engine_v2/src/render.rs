@@ -899,6 +899,9 @@ pub struct PreparedRenderer {
     /// segment in the pre-pass, once its last edge has been composed, rather than ahead of
     /// it; an unmarked row advances before the pre-pass as before.
     modulated: Vec<bool>,
+    /// Captured last-frame scalars for `PreviousQuantum` modulation sources, read in the next
+    /// quantum's pre-pass and zeroed per voice on steal reset (`SOUND-INV-027`, ADR-0104 Stage 8).
+    delayed_modulations: Vec<f32>,
     /// The pre-pass's reset marks, one per voice instance: the quantum's steal reset for
     /// that instance, handed to each modulator step of the instance as its one positioned
     /// control where `prepass_marks` says one is (ADR-0058 clause 4, `SOUND-INV-027`).
@@ -1227,6 +1230,11 @@ impl PreparedRenderer {
             history,
             ramp_starts,
             modulated,
+            delayed_modulations: storage.filled(
+                shape.delayed_modulations.get(),
+                0.0,
+                "renderer delayed modulations",
+            )?,
             prepass_resets,
             prepass_marks,
             record_instance,

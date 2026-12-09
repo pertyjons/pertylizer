@@ -499,11 +499,11 @@ pub(super) fn run_package(
                 assert_eq!(program.modulations().len(), 1);
                 let route = &program.modulations()[0];
                 assert_eq!(
-                    route.ir().source(),
-                    (
+                    route.ir().source_signal(),
+                    Some((
                         program.authored()[&mapped],
                         synth_engine_v2::ir::PortId::FIRST
-                    )
+                    ))
                 );
                 assert_eq!(
                     route.ir().target(),

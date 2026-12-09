@@ -116,7 +116,27 @@ impl GraphIr {
             join(edge.from().0, edge.to().0);
         }
         for modulation in &self.modulations {
-            join(modulation.source().0, modulation.target().0);
+            join(modulation.source_node(), modulation.target().0);
+        }
+        for node in &self.nodes {
+            let (IrNodeKind::Script { program }
+            | IrNodeKind::AudioScript { program }
+            | IrNodeKind::NoteScript { program }) = node.kind()
+            else {
+                continue;
+            };
+            let Some(script) = self.scripts.get(program.index()) else {
+                continue;
+            };
+            for source in script.external_sources() {
+                let from = match source {
+                    crate::script::ScriptSource::Signal { node, .. }
+                    | crate::script::ScriptSource::AudioSignal { node, .. }
+                    | crate::script::ScriptSource::Parameter { node, .. } => node,
+                    crate::script::ScriptSource::Constant(_) => continue,
+                };
+                join(from, node.id());
+            }
         }
         self.nodes
             .iter()
@@ -189,7 +209,11 @@ impl GraphIr {
             .edges
             .iter()
             .map(crate::ir::IrEdge::from)
-            .chain(self.modulations.iter().map(IrModulation::source))
+            .chain(
+                self.modulations
+                    .iter()
+                    .filter_map(IrModulation::source_signal),
+            )
             .collect();
         sources.sort_unstable();
 

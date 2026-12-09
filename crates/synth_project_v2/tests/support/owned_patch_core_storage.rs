@@ -52,8 +52,9 @@ impl NativeCoreStorageQuote {
                 }
             }
         }
+        let ir_shape = graph.ir_quote().shape();
         let shape = NativeCompilationStorageShape::new(
-            graph.ir_quote().shape(),
+            ir_shape,
             voices,
             PreparationEntries::new(producers.ranges().len()),
             // VoiceOwnership::declarations currently emits no authored-source declarations.
@@ -67,9 +68,12 @@ impl NativeCoreStorageQuote {
         );
         #[cfg(test)]
         let shape = hooks::shape(shape);
-        Ok(Self {
-            core: NativeCompilationStorageQuote::for_shape(shape)?,
-        })
+        let core = if ir_shape.scripts.get() > 0 {
+            NativeCompilationStorageQuote::for_script_shape(shape)?
+        } else {
+            NativeCompilationStorageQuote::for_shape(shape)?
+        };
+        Ok(Self { core })
     }
     pub const fn construction_backing_bound(self) -> PreparedBytes {
         self.core.construction_backing_bound()
@@ -81,7 +85,11 @@ impl NativeCoreStorageQuote {
         self.core.shape()
     }
     pub(super) fn check_graph(self, ir: &GraphIr) -> Result<()> {
-        self.core.check_graph(ir)?;
+        if self.core.shape().ir().scripts.get() > 0 {
+            self.core.check_graph_allowing_scripts(ir)?;
+        } else {
+            self.core.check_graph(ir)?;
+        }
         #[cfg(test)]
         {
             // Independent borrowed-IR composition checks every native graph the test

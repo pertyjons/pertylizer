@@ -461,6 +461,8 @@ catalog! {
         muted: false,
     } => IrNodeKind::Channel { .. },
     IrNodeKind::Mix => IrNodeKind::Mix,
+    IrNodeKind::MonoSum => IrNodeKind::MonoSum,
+    IrNodeKind::ControlSum => IrNodeKind::ControlSum,
     IrNodeKind::Balance {
         level: level(1.0),
         pan: synth_engine_v2::controller::BipolarValue::ZERO,
@@ -750,6 +752,14 @@ catalog! {
         velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
         shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
     } => IrNodeKind::Envelope { .. },
+    IrNodeKind::AuxEnvelope {
+        attack: Seconds::new(0.01).expect("finite"),
+        decay: Seconds::new(0.1).expect("finite"),
+        sustain: NormalizedValue::new(0.7).expect("in range"),
+        release: Seconds::new(0.2).expect("finite"),
+        velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+        shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+    } => IrNodeKind::AuxEnvelope { .. },
     IrNodeKind::Filter {
         cutoff: CutoffFrequency::new(1_000.0).expect("positive"),
         resonance: Resonance::BUTTERWORTH,

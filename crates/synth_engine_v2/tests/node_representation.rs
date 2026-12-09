@@ -239,7 +239,10 @@ fn a_gain_reading_its_own_slot_scales_rather_than_silences() {
             .copied()
             .flatten()
             .is_some_and(|input| input == step.out()),
-        PlanOp::Output { .. } | PlanOp::Modulate(_) | PlanOp::FeedbackWrite { .. } => false,
+        PlanOp::Output { .. }
+        | PlanOp::Modulate(_)
+        | PlanOp::FeedbackWrite { .. }
+        | PlanOp::CaptureModulation { .. } => false,
     });
     assert!(
         merged,
@@ -325,7 +328,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 91] = [
+    const DECLARED: [(&str, &str); 94] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -334,6 +337,8 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("VelocityScaler { .. }", "VELOCITY_SCALER"),
         ("Channel { .. }", "CHANNEL"),
         ("Mix", "MIX"),
+        ("MonoSum", "MONO_SUM"),
+        ("ControlSum", "CONTROL_SUM"),
         ("Balance { .. }", "BALANCE"),
         ("Trim { .. }", "TRIM"),
         ("Send { .. }", "SEND"),
@@ -404,6 +409,7 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("Sampler { .. }", "SAMPLER"),
         ("NoteSampler { .. }", "NOTE_SAMPLER"),
         ("Envelope { .. }", "ENVELOPE"),
+        ("AuxEnvelope { .. }", "AUX_ENVELOPE"),
         ("Sine { .. }", "SINE"),
         ("Silence", "SILENCE"),
         ("Constant { .. }", "CONSTANT"),
@@ -604,6 +610,8 @@ fn discovery_and_validation_describe_the_same_ports() {
                 muted: false,
             },
             NodeKindId::Mix => IrNodeKind::Mix,
+            NodeKindId::MonoSum => IrNodeKind::MonoSum,
+            NodeKindId::ControlSum => IrNodeKind::ControlSum,
             NodeKindId::Balance => IrNodeKind::Balance {
                 level: Amplitude::UNITY,
                 pan: synth_engine_v2::controller::BipolarValue::ZERO,
@@ -1225,6 +1233,14 @@ fn discovery_and_validation_describe_the_same_ports() {
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
                 shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
+            NodeKindId::AuxEnvelope => IrNodeKind::AuxEnvelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: synth_engine_v2::quantities::NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+            },
             NodeKindId::Lfo => IrNodeKind::Lfo {
                 restart_on_assignment: false,
                 waveform: synth_engine_v2::ir::LfoWaveform::Sine,
@@ -1241,7 +1257,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        99,
+        102,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

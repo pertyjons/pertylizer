@@ -1385,14 +1385,39 @@ storage assigned to compiled signal lifetimes.
     rule, and under `SameNote` a same-key retrigger starts a new occurrence
     where V1 keeps phase on same-key reuse and mono retrigger). The native
     development host qualifies polyphonic idle reuse and, for exclusively owned
-    instruments, oldest-voice fades; under ADR-0104 Stage 6 (maintainer
-    decision 2026-12-09), it lowers `lfo.retrigger` directly onto
-    `restart_on_assignment` (`false` = free-running, `true` = restart on voice
-    assignment), while direct LFO cables (including the external `retrigger`
-    gate port) remain refused until Stage 8.
+    instruments, oldest-voice fades; under ADR-0104 Stage 6 and Stage 8
+    (maintainer decisions 2026-12-09), it lowers `lfo.retrigger` onto both
+    `restart_on_assignment` and the external `retrigger` gate input (`PortId(0)`),
+    and supports direct LFO cables (`retrigger`, `rate_cv` on `PortId(1)`, and
+    `out` on `PortId(0)`).
     A global Mod Grid LFO has no voice assignment and keeps its clock.
 
-    **The LFO is the first source.** A control-domain output and no input; a rate in hertz
+    **Stage 8 extensions (`ModulationTiming::PreviousQuantum`, parameter-layer
+    sources, `AuxEnvelope`, and fan-in sums).** A modulation edge carries
+    `IrModulationSource`: either `Signal { node, port, timing }`
+    (`ModulationTiming::CurrentQuantum` for 0Q pre-pass sources, or
+    `ModulationTiming::PreviousQuantum` for 1Q = 64-frame delayed sources
+    evaluated in the main walk and captured via `PlanOp::CaptureModulation` at
+    frame 63, zeroed per voice on `EventPayload::Reset`), or `Parameter { node,
+    parameter, read }` reading `ParameterRead::{Base, Automated, PreviousResolved}`
+    from the source parameter's layer state (allowing self-modulation without
+    cycles). `IrNodeKind::AuxEnvelope` provides secondary voice envelopes driven
+    by `NoteMagnitude::Trigger` and `Velocity` without adding a second
+    `NoteTarget`; when a native voice patch contains multiple active envelopes,
+    the lowest-`NodeId` active `Envelope` wired to an active `Amplifier.cv`
+    input becomes the primary voice-lifetime `Envelope` (falling back to the
+    lowest-`NodeId` active `Envelope` if none drives `Amplifier.cv`), and all
+    remaining active envelopes lower as `AuxEnvelope`. `IrNodeKind::MonoSum` and
+    `IrNodeKind::ControlSum` provide stateless mono audio and control fan-in
+    summing (`FanIn::Summed`) in any scope. `VoiceAmplifier` exposes
+    `VOICE_AMPLIFIER_PAN` (`BipolarAdditive`) and `Oscillator` exposes
+    `OSCILLATOR_LEVEL` (`ParameterUnit::LinearGain`,
+    `PhysicalLinearAdditive`).
+
+    **The LFO is the first source.** A control-domain output (`out`) plus optional
+    control-domain inputs (`retrigger` on `PortId(0)`, rising-edge reset when
+    `retrigger_enabled` is true, and `rate_cv` on `PortId(1)`, scaling rate by
+    `2^(clamp(cv, -1, 1) * 2)` with a bit-identical fast path when unpatched); a rate in hertz
     under the semitone law (zero holds stationary at `phase_offset`) and a depth under the
     normalized law, both quantum-rate controls, so an LFO is itself a target; V1's sine,
     triangle, sawtooth and square shapes, bipolar or folded to `[0, 1]`, from an authored

@@ -215,9 +215,10 @@ pub(super) fn source_node_refusal(
                 .nodes
                 .iter()
                 .find(|candidate| candidate.id == *node)
-                .is_some_and(|source| !matches!(source.definition, NodeDefinition::Lfo(_))),
-            Some(_) => true,
-            None => false,
+                .is_some_and(|source| {
+                    !owned_patch::is_control_modulation_source_for_probe(&source.definition)
+                }),
+            _ => false,
         }
     })
 }
@@ -247,7 +248,6 @@ fn source_graph_refusal(instance: &InstrumentInstance, owner: EntityIdentity, fi
             .output
             .as_ref()
             .is_some_and(|output| output.port.as_str() != "out"),
-        "multiple playable targets" => envelopes > 1,
         "missing authored playable target" => envelopes == 0 && samplers == 0,
         _ => false,
     }

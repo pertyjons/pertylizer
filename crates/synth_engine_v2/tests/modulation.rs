@@ -424,7 +424,9 @@ fn a_voice_scope_source_is_instantiated_per_voice_and_an_outer_one_is_shared() {
                 .count(),
             pre.iter()
                 .filter_map(|op| match op {
-                    PlanOp::Modulate(step) => Some(step.source().index()),
+                    PlanOp::Modulate(step) => {
+                        step.source().map(synth_engine_v2::plan::BufferSlot::index)
+                    }
                     _ => None,
                 })
                 .collect(),
@@ -978,6 +980,7 @@ fn a_source_modulating_another_sources_rate_is_composed_before_that_source_runs(
             PlanOp::Node(_) => "node",
             PlanOp::Modulate(_) => "modulate",
             PlanOp::FeedbackWrite { .. } => "feedback_write",
+            PlanOp::CaptureModulation { .. } => "capture_modulation",
             PlanOp::Output { .. } => "output",
         })
         .collect();
@@ -1063,8 +1066,13 @@ fn the_lfo_is_discoverable_with_its_two_quantum_rate_controls() {
             .all(|parameter| parameter.rate == synth_engine_v2::plan::ControlRate::Quantum)
     );
     assert!(!entry.playable);
-    assert_eq!(entry.ports.len(), 1);
-    assert_eq!(entry.ports[0].domain, SignalDomain::Control);
+    assert_eq!(entry.ports.len(), 3);
+    assert!(
+        entry
+            .ports
+            .iter()
+            .all(|port| port.domain == SignalDomain::Control)
+    );
 }
 
 // --- `P07-S002a`: the filter's and the envelope's controls ---------------------------------
@@ -1574,4 +1582,1180 @@ fn stage6_seeded_random_lfo_and_tempo_sync_are_partition_invariant_and_seed_sens
             "tempo_sync drifted at block_size {block_size}"
         );
     }
+}
+
+#[test]
+fn stage8_lfo_retrigger_and_rate_cv_inputs() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::SampleRate;
+
+    let render_lfo_signal = |lfo_kind: IrNodeKind,
+                             gate_node: Option<IrNodeKind>,
+                             rate_cv_node: Option<IrNodeKind>,
+                             frames: u64|
+     -> Vec<f32> {
+        let mut builder = GraphIr::builder()
+            .node(
+                CONSTANT,
+                IrNodeKind::Constant {
+                    level: Amplitude::UNITY,
+                },
+                ExecutionScope::Global,
+            )
+            .node(LFO, lfo_kind, ExecutionScope::Global)
+            .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Global)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (CONSTANT, PortId::FIRST),
+                (AMPLIFIER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (LFO, PortId::FIRST),
+                (AMPLIFIER, AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (AMPLIFIER, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        if let Some(gate) = gate_node {
+            const GATE: NodeId = NodeId::new(100);
+            builder = builder.node(GATE, gate, ExecutionScope::Global).connect(
+                (GATE, PortId::FIRST),
+                (LFO, PortId::new(0)),
+                SignalDomain::Control,
+            );
+        }
+        if let Some(cv) = rate_cv_node {
+            const CV: NodeId = NodeId::new(101);
+            builder = builder.node(CV, cv, ExecutionScope::Global).connect(
+                (CV, PortId::FIRST),
+                (LFO, PortId::new(1)),
+                SignalDomain::Control,
+            );
+        }
+        let ir = builder.build().expect("valid graph");
+        let prof = HostProfile::harness(
+            SampleRate::new(48_000.0).expect("rate"),
+            FrameCount::new(64),
+            ChannelLayout::Mono,
+        )
+        .expect("profile");
+        let plan = compile(&ir, &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        render_offline(plan, FrameCount::new(frames), PlanPosition::ZERO, &[]).expect("render")
+    };
+
+    // 1. Retrigger rising edge restarts saw LFO phase when `restart_on_assignment` is enabled.
+    let retrigger_lfo = |enabled: bool| IrNodeKind::Lfo {
+        restart_on_assignment: enabled,
+        waveform: LfoWaveform::Sawtooth,
+        rate: hz(10.0),
+        depth: NormalizedValue::FULL,
+        phase_offset: PhaseOffset::ZERO,
+        polarity: LfoPolarity::Unipolar,
+        tempo_sync: None,
+        seed: None,
+    };
+    let gate_lfo = IrNodeKind::Lfo {
+        restart_on_assignment: false,
+        waveform: LfoWaveform::Square,
+        rate: hz(120.0),
+        depth: NormalizedValue::FULL,
+        phase_offset: PhaseOffset::new(0.25).expect("offset"),
+        polarity: LfoPolarity::Unipolar,
+        tempo_sync: None,
+        seed: None,
+    };
+    let free = render_lfo_signal(retrigger_lfo(false), Some(gate_lfo), None, 2048);
+    let free_unpatched = render_lfo_signal(retrigger_lfo(false), None, None, 2048);
+    assert_eq!(
+        bits(&free),
+        bits(&free_unpatched),
+        "retrigger input must be ignored when retrigger_enabled is false"
+    );
+    let retrig = render_lfo_signal(retrigger_lfo(true), Some(gate_lfo), None, 2048);
+    assert_ne!(
+        bits(&retrig),
+        bits(&free),
+        "retrigger rising edge must reset LFO phase when retrigger_enabled is true"
+    );
+    // Repeated retriggers at 120 Hz keep a 10 Hz sawtooth far below its free peak.
+    let retrig_peak = retrig.iter().copied().fold(0.0_f32, f32::max);
+    let free_peak = free.iter().copied().fold(0.0_f32, f32::max);
+    assert!(
+        retrig_peak < free_peak * 0.5,
+        "retriggered saw peak {retrig_peak} should stay well below free peak {free_peak}"
+    );
+
+    // 2. Rate CV scales LFO speed by 2^(clamp(cv, -1, 1) * 2).
+    let base_lfo = lfo(LfoWaveform::Sawtooth, 20.0);
+    let nominal = render_lfo_signal(base_lfo, None, None, 512);
+    let fast_cv = IrNodeKind::Lfo {
+        restart_on_assignment: false,
+        waveform: LfoWaveform::Square,
+        rate: hz(0.01),
+        depth: NormalizedValue::FULL,
+        phase_offset: PhaseOffset::ZERO,
+        polarity: LfoPolarity::Unipolar,
+        tempo_sync: None,
+        seed: None,
+    };
+    let faster = render_lfo_signal(base_lfo, None, Some(fast_cv), 512);
+    assert_ne!(
+        bits(&nominal),
+        bits(&faster),
+        "positive rate_cv must accelerate LFO phase"
+    );
+    // At frame 100 (before wrap at 4x rate = 80 Hz -> 600 samples/period), slope is 4x nominal.
+    let delta_nom = nominal[100] - nominal[0];
+    let delta_fast = faster[100] - faster[0];
+    let ratio = delta_fast / delta_nom;
+    assert!(
+        (ratio - 4.0).abs() < 1e-3,
+        "rate_cv = +1.0 must produce 4x phase advance, got ratio {ratio}"
+    );
+}
+
+#[test]
+fn stage8_kinetic_modulator_vel_and_acc_auxiliary_outputs() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{MidiNote, SampleRate, Velocity};
+    use synth_engine_v2::voice::{EasingCurve, KineticLoopMode, KineticModulatorSettings};
+
+    let render_port = |port: PortId| -> Vec<f32> {
+        const KIN: NodeId = NodeId::new(110);
+        let ir = GraphIr::builder()
+            .node(
+                ENVELOPE,
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.1).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                KIN,
+                IrNodeKind::KineticModulator {
+                    settings: KineticModulatorSettings {
+                        curve: EasingCurve::QuadOut,
+                        duration: Seconds::new(0.05).expect("sec"),
+                        overshoot: NormalizedValue::ZERO,
+                        loop_mode: KineticLoopMode::OneShot,
+                        bipolar: false,
+                        retrigger: true,
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                CONSTANT,
+                IrNodeKind::Constant {
+                    level: Amplitude::UNITY,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Voice)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (ENVELOPE, PortId::FIRST),
+                (KIN, PortId::FIRST),
+                SignalDomain::Control,
+            )
+            .connect(
+                (CONSTANT, PortId::FIRST),
+                (AMPLIFIER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (KIN, port),
+                (AMPLIFIER, AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (AMPLIFIER, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .declaring(common::compiled_notes(1))
+            .build()
+            .expect("valid graph");
+        let prof = HostProfile::harness(
+            SampleRate::new(48_000.0).expect("rate"),
+            FrameCount::new(64),
+            ChannelLayout::Mono,
+        )
+        .expect("profile");
+        let plan = compile(&ir, &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        let slot = plan.resolve_note(ENVELOPE).expect("gate");
+        let events = [OfflineEvent::new(
+            SampleTime::ZERO,
+            CompiledPayload::NoteOn {
+                slot,
+                key: MidiNote::new(60).expect("key"),
+                velocity: Velocity::FULL,
+            },
+        )];
+        render_offline(plan, FrameCount::new(1024), PlanPosition::ZERO, &events).expect("render")
+    };
+
+    let pos = render_port(PortId::new(0));
+    let vel = render_port(PortId::new(1));
+    let acc = render_port(PortId::new(2));
+    assert!(pos.iter().all(|s| s.is_finite()));
+    assert!(
+        vel.iter()
+            .all(|s| s.is_finite() && (-1.0..=1.0).contains(s))
+    );
+    assert!(
+        acc.iter()
+            .all(|s| s.is_finite() && (-1.0..=1.0).contains(s))
+    );
+    // QuadOut: pos increases toward 1, vel is positive and decreasing, acc is negative.
+    assert!(pos[500] > pos[10]);
+    assert!(vel[10] > 0.1 && vel[500] < vel[10]);
+    assert!(acc[10] < -0.1);
+}
+
+#[test]
+fn stage8_voice_amplifier_pan_and_oscillator_level_modulation() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::controller::BipolarValue;
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{
+        Gain, MidiNote, PitchCents, SampleRate, Semitones, Velocity,
+    };
+    use synth_engine_v2::voice::{
+        OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings, OscillatorUnisonCount,
+        OscillatorWaveform, VoiceNoiseSeed,
+    };
+
+    let prof = HostProfile::harness(
+        SampleRate::new(48_000.0).expect("rate"),
+        FrameCount::new(64),
+        ChannelLayout::Stereo,
+    )
+    .expect("profile");
+
+    // 1. VoiceAmplifier pan modulation via BipolarAdditive shifts stereo L/R balance.
+    let render_pan = |pan_mod: Option<f32>| -> Vec<f32> {
+        const STEREO_OUT: NodeId = NodeId::new(115);
+        let mut builder = GraphIr::builder()
+            .node(
+                CONSTANT,
+                IrNodeKind::Constant {
+                    level: Amplitude::new(0.5).expect("amp"),
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                AMPLIFIER,
+                IrNodeKind::VoiceAmplifier {
+                    level: Amplitude::UNITY,
+                    pan: BipolarValue::ZERO,
+                    cv_bipolar: false,
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                STEREO_OUT,
+                IrNodeKind::VoiceOutput {
+                    master: NormalizedValue::FULL,
+                    pan: BipolarValue::ZERO,
+                    muted: false,
+                    limiting: synth_engine_v2::output::OutputLimiting::Unbounded,
+                    dither: false,
+                },
+                ExecutionScope::Global,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (CONSTANT, PortId::FIRST),
+                (AMPLIFIER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (AMPLIFIER, PortId::new(1)),
+                (STEREO_OUT, PortId::new(1)),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (AMPLIFIER, PortId::new(2)),
+                (STEREO_OUT, PortId::new(2)),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (STEREO_OUT, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        if let Some(amount) = pan_mod {
+            builder = builder
+                .node(
+                    LFO,
+                    IrNodeKind::Lfo {
+                        restart_on_assignment: false,
+                        waveform: LfoWaveform::Square,
+                        rate: hz(0.01),
+                        depth: NormalizedValue::FULL,
+                        phase_offset: PhaseOffset::ZERO,
+                        polarity: LfoPolarity::Unipolar,
+                        tempo_sync: None,
+                        seed: None,
+                    },
+                    ExecutionScope::Global,
+                )
+                .modulate(
+                    (LFO, PortId::FIRST),
+                    (AMPLIFIER, parameters::VOICE_AMPLIFIER_PAN),
+                    depth(ModulationUnit::Bipolar, amount),
+                );
+        }
+        let ir = builder.build().expect("valid");
+        let plan = compile(&ir, &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        render_offline(plan, FrameCount::new(128), PlanPosition::ZERO, &[]).expect("render")
+    };
+    let centered = render_pan(None);
+    let panned_right = render_pan(Some(1.0));
+    let panned_left = render_pan(Some(-1.0));
+    // Centered: L == R; hard right: L ~ 0, R ~ 0.5 * cos(pi/4); hard left: L ~ 0.5 * cos(pi/4), R ~ 0.
+    assert!((centered[0] - centered[1]).abs() < 1e-6);
+    assert!(panned_right[0].abs() < 1e-4 && panned_right[1] > 0.3);
+    assert!(panned_left[0] > 0.3 && panned_left[1].abs() < 1e-4);
+
+    // 2. Oscillator level modulation via PhysicalLinearAdditive works from 0.0 and negative gain.
+    let render_osc = |base_level: f32, mod_amount: Option<f32>| -> Vec<f32> {
+        let mut builder = GraphIr::builder()
+            .node(
+                ENVELOPE,
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.1).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                SOURCE,
+                IrNodeKind::Oscillator {
+                    settings: OscillatorSettings {
+                        waveform: OscillatorWaveform::Sine,
+                        frequency: hz(440.0),
+                        detune: PitchCents::ZERO,
+                        octave: Semitones::ZERO,
+                        pulse_width: NormalizedValue::new(0.5).expect("pw"),
+                        level: Gain::new(base_level).expect("gain"),
+                        phase: NormalizedValue::ZERO,
+                        fm_mode: OscillatorFmMode::Exponential,
+                        fm_amount: BipolarValue::ZERO,
+                        unison_voices: OscillatorUnisonCount::ONE,
+                        unison_detune: PitchCents::ZERO,
+                        unison_spread: NormalizedValue::ZERO,
+                        unison_phase_random: NormalizedValue::ZERO,
+                        cross_mod_amount: NormalizedValue::ZERO,
+                        anti_alias: OscillatorAntiAlias::PolyBlep,
+                        glide_time: Seconds::ZERO,
+                        seed: VoiceNoiseSeed::from_identity(1),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        if let Some(amount) = mod_amount {
+            builder = builder
+                .node(
+                    LFO,
+                    IrNodeKind::Lfo {
+                        restart_on_assignment: false,
+                        waveform: LfoWaveform::Square,
+                        rate: hz(0.01),
+                        depth: NormalizedValue::FULL,
+                        phase_offset: PhaseOffset::ZERO,
+                        polarity: LfoPolarity::Unipolar,
+                        tempo_sync: None,
+                        seed: None,
+                    },
+                    ExecutionScope::Global,
+                )
+                .modulate(
+                    (LFO, PortId::FIRST),
+                    (SOURCE, parameters::OSCILLATOR_LEVEL),
+                    depth(ModulationUnit::Physical, amount),
+                );
+        }
+        let ir = builder
+            .tuning(
+                ExecutionScope::Voice,
+                synth_engine_v2::tuning::PreparedTuning::equal_temperament().expect("12tet"),
+            )
+            .declaring(common::compiled_notes(1))
+            .build()
+            .expect("valid");
+        let plan = compile(&ir, &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        let slot = plan.resolve_note(ENVELOPE).expect("gate");
+        let events = [OfflineEvent::new(
+            SampleTime::ZERO,
+            CompiledPayload::NoteOn {
+                slot,
+                key: MidiNote::new(69).expect("A4"),
+                velocity: Velocity::FULL,
+            },
+        )];
+        render_offline(plan, FrameCount::new(256), PlanPosition::ZERO, &events).expect("render")
+    };
+    let silent = render_osc(0.0, None);
+    let lifted = render_osc(0.0, Some(0.5));
+    let inverted = render_osc(0.0, Some(-0.5));
+    assert!(silent.iter().all(|&s| s == 0.0));
+    let peak = lifted.iter().map(|s| s.abs()).fold(0.0_f32, f32::max);
+    assert!((peak - 0.5).abs() < 0.02, "expected ~0.5 peak, got {peak}");
+    // Polarity inversion: lifted + inverted cancels to ~0.
+    let cancel_err = lifted
+        .iter()
+        .zip(inverted.iter())
+        .map(|(a, b)| (a + b).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(cancel_err < 1e-6, "negative linear gain must invert phase");
+}
+
+#[test]
+fn stage8_aux_envelope_tracks_notes_and_previous_quantum_modulation() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::ir::ModulationTiming;
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{CutoffFrequency, MidiNote, Resonance, SampleRate, Velocity};
+
+    const AUX_ENV: NodeId = NodeId::new(31);
+    let build_ir = |modulate_cutoff: bool| {
+        let mut builder = GraphIr::builder()
+            .node(
+                ENVELOPE,
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.05).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                AUX_ENV,
+                IrNodeKind::AuxEnvelope {
+                    attack: Seconds::new(0.01).expect("sec"),
+                    decay: Seconds::new(0.02).expect("sec"),
+                    sustain: NormalizedValue::new(0.2).expect("sustain"),
+                    release: Seconds::new(0.01).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                SOURCE,
+                IrNodeKind::Saw {
+                    frequency: hz(110.0),
+                    amplitude: Amplitude::new(0.5).expect("amp"),
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                FILTER,
+                IrNodeKind::Filter {
+                    cutoff: CutoffFrequency::new(400.0).expect("cutoff"),
+                    resonance: Resonance::BUTTERWORTH,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Voice)
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (FILTER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (FILTER, PortId::FIRST),
+                (AMPLIFIER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (ENVELOPE, PortId::FIRST),
+                (AMPLIFIER, AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (AMPLIFIER, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            );
+        if modulate_cutoff {
+            builder = builder.modulate_with_timing(
+                (AUX_ENV, PortId::FIRST),
+                (FILTER, parameters::FILTER_CUTOFF),
+                semitones(36.0),
+                ModulationTiming::PreviousQuantum,
+            );
+        }
+        builder
+            .tuning(
+                ExecutionScope::Voice,
+                synth_engine_v2::tuning::PreparedTuning::equal_temperament().expect("12tet"),
+            )
+            .declaring(common::compiled_notes(1))
+            .build()
+            .expect("valid graph")
+    };
+
+    let render = |modulate_cutoff: bool, block_size: u64, vel: f32| -> Vec<f32> {
+        let ir = build_ir(modulate_cutoff);
+        let prof = HostProfile::harness(
+            SampleRate::new(48_000.0).expect("rate"),
+            FrameCount::new(block_size),
+            ChannelLayout::Mono,
+        )
+        .expect("profile");
+        let plan = compile(&ir, &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        assert_eq!(
+            plan.note_targets().len(),
+            1,
+            "AuxEnvelope must not register a second NoteTarget"
+        );
+        let slot = plan.resolve_note(ENVELOPE).expect("primary gate");
+        assert!(
+            plan.resolve_note(AUX_ENV).is_none(),
+            "AuxEnvelope is not a standalone playable note target"
+        );
+        let key = MidiNote::new(60).expect("key");
+        let events = [
+            OfflineEvent::new(
+                SampleTime::ZERO,
+                CompiledPayload::NoteOn {
+                    slot,
+                    key,
+                    velocity: Velocity::new(vel).expect("vel"),
+                },
+            ),
+            OfflineEvent::new(
+                SampleTime::new(1024),
+                CompiledPayload::NoteOff { slot, key },
+            ),
+        ];
+        render_offline(plan, FrameCount::new(2048), PlanPosition::ZERO, &events).expect("render")
+    };
+
+    let unmod = render(false, 64, 1.0);
+    let mod_loud = render(true, 64, 1.0);
+    let mod_soft = render(true, 64, 0.25);
+    assert_ne!(
+        bits(&unmod),
+        bits(&mod_loud),
+        "AuxEnvelope PreviousQuantum modulation must open the filter"
+    );
+    assert_ne!(
+        bits(&mod_loud),
+        bits(&mod_soft),
+        "AuxEnvelope must receive note velocity"
+    );
+    for block_size in [37_u64, 256, 512] {
+        assert_eq!(
+            bits(&render(true, block_size, 1.0)),
+            bits(&mod_loud),
+            "PreviousQuantum AuxEnvelope modulation drifted at block_size {block_size}"
+        );
+    }
+}
+
+#[test]
+fn stage8_previous_quantum_breaks_envelope_follower_cycle_and_resets_on_steal() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::ir::{ModulationTiming, PlanDeclarations, StealingPolicy};
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{
+        CutoffFrequency, MidiNote, Milliseconds, Resonance, SampleRate, Velocity, VoiceCount,
+    };
+    use synth_engine_v2::voice::EnvelopeFollowerSettings;
+
+    const EFL: NodeId = NodeId::new(120);
+    let build_cyclic = |timing: ModulationTiming, max_voices: u32, steal: StealingPolicy| {
+        GraphIr::builder()
+            .node(
+                ENVELOPE,
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.2).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                SOURCE,
+                IrNodeKind::Saw {
+                    frequency: hz(110.0),
+                    amplitude: Amplitude::new(0.5).expect("amp"),
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                FILTER,
+                IrNodeKind::Filter {
+                    cutoff: CutoffFrequency::new(300.0).expect("cutoff"),
+                    resonance: Resonance::BUTTERWORTH,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(AMPLIFIER, IrNodeKind::Amplifier, ExecutionScope::Voice)
+            .node(
+                EFL,
+                IrNodeKind::EnvelopeFollower {
+                    settings: EnvelopeFollowerSettings {
+                        attack: Milliseconds::new(2.0).expect("ms"),
+                        release: Milliseconds::new(40.0).expect("ms"),
+                        sensitivity: NormalizedValue::new(0.8).expect("sens"),
+                    },
+                },
+                ExecutionScope::Voice,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (FILTER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (FILTER, PortId::FIRST),
+                (AMPLIFIER, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (ENVELOPE, PortId::FIRST),
+                (AMPLIFIER, AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (AMPLIFIER, PortId::FIRST),
+                (EFL, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (AMPLIFIER, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .modulate_with_timing(
+                (EFL, PortId::FIRST),
+                (FILTER, parameters::FILTER_CUTOFF),
+                semitones(48.0),
+                timing,
+            )
+            .tuning(
+                ExecutionScope::Voice,
+                synth_engine_v2::tuning::PreparedTuning::equal_temperament().expect("12tet"),
+            )
+            .declaring(PlanDeclarations {
+                voices_per_instrument: VoiceCount::measured(max_voices),
+                stealing: steal,
+                ..common::compiled_notes(max_voices)
+            })
+            .build()
+            .expect("valid IR")
+    };
+
+    let prof = |block: u64| {
+        HostProfile::harness(
+            SampleRate::new(48_000.0).expect("rate"),
+            FrameCount::new(block),
+            ChannelLayout::Mono,
+        )
+        .expect("profile")
+    };
+
+    // CurrentQuantum must refuse the cyclic main-walk EnvelopeFollower source.
+    assert!(
+        compile(
+            &build_cyclic(ModulationTiming::CurrentQuantum, 1, StealingPolicy::None),
+            &RenderConfig::new(prof(64)),
+        )
+        .into_plan()
+        .is_err()
+    );
+
+    // PreviousQuantum compiles cleanly and is partition-invariant.
+    let render_cyclic = |block: u64| {
+        let ir = build_cyclic(ModulationTiming::PreviousQuantum, 1, StealingPolicy::None);
+        let plan = compile(&ir, &RenderConfig::new(prof(block)))
+            .into_plan()
+            .expect("PreviousQuantum cyclic graph compiles");
+        let slot = plan.resolve_note(ENVELOPE).expect("gate");
+        let events = [OfflineEvent::new(
+            SampleTime::ZERO,
+            CompiledPayload::NoteOn {
+                slot,
+                key: MidiNote::new(48).expect("key"),
+                velocity: Velocity::FULL,
+            },
+        )];
+        render_offline(plan, FrameCount::new(2048), PlanPosition::ZERO, &events).expect("render")
+    };
+    let ref_out = render_cyclic(64);
+    assert!(ref_out.iter().all(|s| s.is_finite()));
+    for block in [37_u64, 256, 512] {
+        assert_eq!(
+            bits(&render_cyclic(block)),
+            bits(&ref_out),
+            "PreviousQuantum cyclic EnvelopeFollower drifted at block {block}"
+        );
+    }
+
+    // Voice steal reset zeroes the stolen voice's delayed modulation slot cleanly.
+    // With zero fade and identical note-on parameters, the first quantum after steal
+    // `[512..576)` must match a fresh voice's first quantum `[0..64)` bit-for-bit;
+    // deleting the delayed-slot zeroing loop in `render/hot.rs` would leak the prior
+    // note's high EnvelopeFollower value into quantum `[512..576)` and fail this check.
+    let steal_ir = build_cyclic(
+        ModulationTiming::PreviousQuantum,
+        1,
+        StealingPolicy::Oldest {
+            fade: FrameCount::ZERO,
+        },
+    );
+    let steal_plan = compile(&steal_ir, &RenderConfig::new(prof(64)))
+        .into_plan()
+        .expect("steal plan");
+    let steal_slot = steal_plan.resolve_note(ENVELOPE).expect("gate");
+    let steal_events = [
+        OfflineEvent::new(
+            SampleTime::ZERO,
+            CompiledPayload::NoteOn {
+                slot: steal_slot,
+                key: MidiNote::new(48).expect("key"),
+                velocity: Velocity::FULL,
+            },
+        ),
+        OfflineEvent::new(
+            SampleTime::new(512),
+            CompiledPayload::NoteOn {
+                slot: steal_slot,
+                key: MidiNote::new(48).expect("key"),
+                velocity: Velocity::FULL,
+            },
+        ),
+    ];
+    let steal_out = render_offline(
+        steal_plan,
+        FrameCount::new(1024),
+        PlanPosition::ZERO,
+        &steal_events,
+    )
+    .expect("steal render");
+    let fresh_plan = compile(&steal_ir, &RenderConfig::new(prof(64)))
+        .into_plan()
+        .expect("fresh plan");
+    let fresh_slot = fresh_plan.resolve_note(ENVELOPE).expect("gate");
+    let fresh_out = render_offline(
+        fresh_plan,
+        FrameCount::new(64),
+        PlanPosition::ZERO,
+        &[OfflineEvent::new(
+            SampleTime::ZERO,
+            CompiledPayload::NoteOn {
+                slot: fresh_slot,
+                key: MidiNote::new(48).expect("key"),
+                velocity: Velocity::FULL,
+            },
+        )],
+    )
+    .expect("fresh render");
+    assert!(steal_out.iter().all(|s| s.is_finite()));
+    assert_eq!(
+        bits(&steal_out[512..576]),
+        bits(&fresh_out[0..64]),
+        "stolen voice quantum 0 must match a fresh voice bit-for-bit after delayed slot reset"
+    );
+    // Confirm the delayed slot actually became non-zero before steal (falsifier sanity).
+    assert_ne!(
+        bits(&steal_out[448..512]),
+        bits(&fresh_out[0..64]),
+        "prior voice must have built up delayed EnvelopeFollower modulation before steal"
+    );
+}
+
+#[test]
+fn stage8_previous_quantum_per_voice_isolation_and_single_voice_reset() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::ir::{ModulationTiming, PlanDeclarations, StealingPolicy};
+    use synth_engine_v2::node::AMPLIFIER_CONTROL;
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{
+        CutoffFrequency, MidiNote, Resonance, SampleRate, Seconds, Velocity, VoiceCount,
+    };
+    use synth_engine_v2::voice::EnvelopeShaping;
+
+    const AUX_ENV: NodeId = NodeId::new(1);
+    const ENV: NodeId = NodeId::new(2);
+    const OSC: NodeId = NodeId::new(3);
+    const FLT: NodeId = NodeId::new(4);
+    const AMP: NodeId = NodeId::new(5);
+    const OUT: NodeId = NodeId::new(6);
+
+    let prof = HostProfile::harness(
+        SampleRate::new(48_000.0).expect("rate"),
+        FrameCount::new(64),
+        ChannelLayout::Mono,
+    )
+    .expect("profile");
+
+    let build = |voices: u32| {
+        GraphIr::builder()
+            .node(
+                ENV,
+                IrNodeKind::Envelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.2).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                AUX_ENV,
+                IrNodeKind::AuxEnvelope {
+                    attack: Seconds::ZERO,
+                    decay: Seconds::ZERO,
+                    sustain: NormalizedValue::FULL,
+                    release: Seconds::new(0.2).expect("sec"),
+                    velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: EnvelopeShaping::LINEAR,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                OSC,
+                IrNodeKind::Saw {
+                    frequency: hz(220.0),
+                    amplitude: Amplitude::new(0.5).expect("amp"),
+                },
+                ExecutionScope::Voice,
+            )
+            .node(
+                FLT,
+                IrNodeKind::Filter {
+                    cutoff: CutoffFrequency::new(150.0).expect("hz"),
+                    resonance: Resonance::BUTTERWORTH,
+                },
+                ExecutionScope::Voice,
+            )
+            .node(AMP, IrNodeKind::Amplifier, ExecutionScope::Voice)
+            .node(OUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (OSC, PortId::FIRST),
+                (FLT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (FLT, PortId::FIRST),
+                (AMP, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (AUX_ENV, PortId::FIRST),
+                (AMP, AMPLIFIER_CONTROL),
+                SignalDomain::Control,
+            )
+            .connect(
+                (AMP, PortId::FIRST),
+                (OUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            // Primary Envelope (velocity-sensitive) modulates Filter.cutoff via 1Q delay.
+            .modulate_with_timing(
+                (ENV, PortId::FIRST),
+                (FLT, parameters::FILTER_CUTOFF),
+                semitones(48.0),
+                ModulationTiming::PreviousQuantum,
+            )
+            .tuning(
+                ExecutionScope::Voice,
+                synth_engine_v2::tuning::PreparedTuning::equal_temperament().expect("12tet"),
+            )
+            .declaring(PlanDeclarations {
+                voices_per_instrument: VoiceCount::measured(voices),
+                stealing: StealingPolicy::Oldest {
+                    fade: FrameCount::ZERO,
+                },
+                ..common::compiled_notes(voices)
+            })
+            .build()
+            .expect("valid 2-voice IR")
+    };
+
+    let render_notes = |voices: u32, frames: u64, notes: &[(u64, u8, f32)]| {
+        let plan = compile(&build(voices), &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        let slot = plan.resolve_note(ENV).expect("gate");
+        let events: Vec<_> = notes
+            .iter()
+            .map(|&(t, key, vel)| {
+                OfflineEvent::new(
+                    SampleTime::new(t),
+                    CompiledPayload::NoteOn {
+                        slot,
+                        key: MidiNote::new(key).expect("key"),
+                        velocity: Velocity::new(vel).expect("vel"),
+                    },
+                )
+            })
+            .collect();
+        render_offline(plan, FrameCount::new(frames), PlanPosition::ZERO, &events).expect("render")
+    };
+
+    // Swapping voice 0 and voice 1 velocities produces bit-identical summed output,
+    // proving symmetric per-voice delayed slot indexing.
+    let v0_loud_v1_soft = render_notes(2, 256, &[(0, 48, 1.0), (0, 48, 0.1)]);
+    let v0_soft_v1_loud = render_notes(2, 256, &[(0, 48, 0.1), (0, 48, 1.0)]);
+    let both_soft = render_notes(2, 256, &[(0, 48, 0.1), (0, 48, 0.1)]);
+    assert_eq!(bits(&v0_loud_v1_soft), bits(&v0_soft_v1_loud));
+    assert_ne!(
+        bits(&v0_loud_v1_soft[64..256]),
+        bits(&both_soft[64..256]),
+        "loud voice's delayed modulation must visibly open its filter after quantum 0"
+    );
+
+    // Stealing voice 0 at t=128 resets ONLY voice 0's delayed slot while voice 1 (loud)
+    // keeps its high delayed filter cutoff: compare against the sum of an independent
+    // continuing loud single voice + a fresh soft single voice starting at t=128.
+    let stolen = render_notes(2, 256, &[(0, 48, 1.0), (0, 60, 1.0), (128, 48, 0.1)]);
+    let solo_v1_continuing = render_notes(1, 256, &[(0, 60, 1.0)]);
+    let solo_v0_fresh = render_notes(1, 128, &[(0, 48, 0.1)]);
+    for i in 0..64 {
+        let expected = solo_v1_continuing[128 + i] + solo_v0_fresh[i];
+        let actual = stolen[128 + i];
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "frame {}: stolen={actual} expected={expected} (voice 0 steal leaked or cleared voice 1)",
+            128 + i
+        );
+    }
+}
+
+#[test]
+fn stage8_parameter_source_modulation_layers_and_validation() {
+    use synth_engine_v2::compile::{RenderConfig, compile};
+    use synth_engine_v2::profile::HostProfile;
+    use synth_engine_v2::quantities::{CutoffFrequency, Resonance, SampleRate};
+    use synth_engine_v2::script::ParameterRead;
+
+    let prof = HostProfile::harness(
+        SampleRate::new(48_000.0).expect("rate"),
+        FrameCount::new(64),
+        ChannelLayout::Mono,
+    )
+    .expect("profile");
+
+    // Source parameter: LFO_DEPTH (default 0.5), modulated by SECOND_LFO (+0.4) and optionally overridden.
+    // Target: SINE_FREQUENCY modulated by Parameter(LFO, LFO_DEPTH, layer).
+    let render_layer = |read: ParameterRead, override_depth: Option<f32>| -> Vec<f32> {
+        let ir = GraphIr::builder()
+            .node(SOURCE, sine(), ExecutionScope::Global)
+            .node(
+                LFO,
+                IrNodeKind::Lfo {
+                    restart_on_assignment: false,
+                    waveform: LfoWaveform::Sine,
+                    rate: hz(2.0),
+                    depth: NormalizedValue::new(0.5).expect("depth"),
+                    phase_offset: PhaseOffset::ZERO,
+                    polarity: LfoPolarity::Bipolar,
+                    tempo_sync: None,
+                    seed: None,
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                SECOND_LFO,
+                IrNodeKind::Lfo {
+                    restart_on_assignment: false,
+                    waveform: LfoWaveform::Square,
+                    rate: hz(0.01),
+                    depth: NormalizedValue::FULL,
+                    phase_offset: PhaseOffset::ZERO,
+                    polarity: LfoPolarity::Unipolar,
+                    tempo_sync: None,
+                    seed: None,
+                },
+                ExecutionScope::Global,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .modulate(
+                (SECOND_LFO, PortId::FIRST),
+                (LFO, parameters::LFO_DEPTH),
+                depth(ModulationUnit::Normalized, 0.4),
+            )
+            .modulate_from_parameter(
+                (LFO, parameters::LFO_DEPTH),
+                read,
+                (SOURCE, parameters::SINE_FREQUENCY),
+                semitones(12.0),
+            )
+            .build()
+            .expect("valid");
+        let plan = compile(&ir, &RenderConfig::new(prof))
+            .into_plan()
+            .expect("plan");
+        let mut events = Vec::new();
+        if let Some(val) = override_depth {
+            let slot = plan
+                .resolve_parameter(LFO, parameters::LFO_DEPTH)
+                .expect("lfo depth slot");
+            events.push(OfflineEvent::new(
+                SampleTime::ZERO,
+                CompiledPayload::SetParameter {
+                    slot,
+                    value: ParameterValue::new(val).expect("val"),
+                },
+            ));
+        }
+        render_offline(plan, FrameCount::new(512), PlanPosition::ZERO, &events).expect("render")
+    };
+
+    let base_no_override = render_layer(ParameterRead::Base, None);
+    let base_with_override = render_layer(ParameterRead::Base, Some(0.9));
+    let auto_with_override = render_layer(ParameterRead::Automated, Some(0.9));
+    let prev_resolved = render_layer(ParameterRead::PreviousResolved, None);
+    // Base reads authored base (0.5) even when an automated override is present.
+    assert_eq!(bits(&base_no_override), bits(&base_with_override));
+    // Automated sees the SetParameter override (0.9) and differs from Base (0.5).
+    assert_ne!(bits(&base_with_override), bits(&auto_with_override));
+    // PreviousResolved sees the modulated LFO depth (0.5 + 0.4 = 0.9) from quantum 1 onward.
+    assert_ne!(bits(&base_no_override), bits(&prev_resolved));
+
+    // Self-modulation via PreviousResolved compiles without cycle error.
+    let self_mod_ir = GraphIr::builder()
+        .node(SOURCE, sine(), ExecutionScope::Global)
+        .node(
+            FILTER,
+            IrNodeKind::Filter {
+                cutoff: CutoffFrequency::new(1000.0).expect("cutoff"),
+                resonance: Resonance::new(0.5).expect("res"),
+            },
+            ExecutionScope::Global,
+        )
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SOURCE, PortId::FIRST),
+            (FILTER, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .connect(
+            (FILTER, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .modulate_from_parameter(
+            (FILTER, parameters::FILTER_RESONANCE),
+            ParameterRead::PreviousResolved,
+            (FILTER, parameters::FILTER_RESONANCE),
+            depth(ModulationUnit::Physical, 0.25),
+        )
+        .build()
+        .expect("self-mod valid");
+    assert!(
+        compile(&self_mod_ir, &RenderConfig::new(prof))
+            .into_plan()
+            .is_ok()
+    );
+
+    // Validation refuses unknown source parameter and Voice -> Global scope crossing.
+    let unknown_param_ir = GraphIr::builder()
+        .node(SOURCE, sine(), ExecutionScope::Global)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SOURCE, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .modulate_from_parameter(
+            (SOURCE, synth_engine_v2::ir::ParameterId::new(99)),
+            ParameterRead::Base,
+            (SOURCE, parameters::SINE_FREQUENCY),
+            semitones(12.0),
+        )
+        .build()
+        .expect("ir");
+    assert!(
+        compile(&unknown_param_ir, &RenderConfig::new(prof))
+            .into_plan()
+            .is_err()
+    );
+
+    let cross_scope_ir = GraphIr::builder()
+        .node(
+            ENVELOPE,
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+            },
+            ExecutionScope::Voice,
+        )
+        .node(SOURCE, sine(), ExecutionScope::Global)
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SOURCE, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .modulate_from_parameter(
+            (ENVELOPE, parameters::ENVELOPE_SUSTAIN),
+            ParameterRead::Base,
+            (SOURCE, parameters::SINE_FREQUENCY),
+            semitones(12.0),
+        )
+        .build()
+        .expect("ir");
+    assert!(
+        compile(&cross_scope_ir, &RenderConfig::new(prof))
+            .into_plan()
+            .is_err()
+    );
 }

@@ -318,6 +318,22 @@ pub enum IrNodeKind {
         /// Segment curvature and duration multiplier (ADR-0105; `LINEAR` matches ADR-0042).
         shaping: crate::voice::EnvelopeShaping,
     },
+    /// Secondary four-segment envelope driven by a voice scope's trigger and velocity note
+    /// magnitudes without claiming a separate playable `NoteTarget` (`ADR-0104` Stage 8).
+    AuxEnvelope {
+        /// How long silence takes to reach full level.
+        attack: Seconds,
+        /// How long full level takes to reach the sustain level.
+        decay: Seconds,
+        /// The level a held gate settles at.
+        sustain: NormalizedValue,
+        /// How long the level takes to reach silence once the gate falls.
+        release: Seconds,
+        /// How much the note's velocity scales the emitted level (ADR-0059).
+        velocity_sensitivity: NormalizedValue,
+        /// Segment curvature and duration multiplier (ADR-0105; `LINEAR` matches ADR-0042).
+        shaping: crate::voice::EnvelopeShaping,
+    },
     /// A two-pole low-pass over one mono input.
     ///
     /// The first kind whose prepared data is *derived* rather than copied: its
@@ -417,6 +433,10 @@ pub enum IrNodeKind {
     /// step passes the summed region through unchanged, so the arena may hand it that region
     /// and the pass costs nothing.
     Mix,
+    /// An explicit mono audio fan-in sum for patch inputs fed by multiple cables.
+    MonoSum,
+    /// An explicit mono control fan-in sum for patch CV inputs fed by multiple cables.
+    ControlSum,
     /// A balance stage (`P08-S002`, `SOUND-INV-032`): V1's per-voice **track** control as
     /// one stage after the voice sum — one stereo signal scaled by a level and placed by a
     /// balance pan whose centre is **unity**, `sqrt(1 − pan)` on the left and `sqrt(1 + pan)`
@@ -1131,8 +1151,46 @@ impl ModulationDepth {
     }
 }
 
-/// One modulation edge: a control-domain output feeding a declared parameter's modulation
-/// layer, at a depth (`SOUND-INV-027`).
+/// When a signal modulation edge's source is sampled relative to its target (`SOUND-INV-027`,
+/// ADR-0104 Stage 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ModulationTiming {
+    /// The source runs in the modulation pre-pass before timed controls are placed (`0Q`).
+    #[default]
+    CurrentQuantum,
+    /// The source runs in the main walk; its last frame (`frame 63`) is captured at the end of
+    /// each quantum and composed in the next quantum's pre-pass (`1Q` = 64 frames).
+    PreviousQuantum,
+}
+
+/// What a modulation edge reads each quantum (`SOUND-INV-027`, ADR-0104 Stage 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IrModulationSource {
+    /// A control-domain output port on `node`, read under `timing`.
+    Signal {
+        node: NodeId,
+        port: PortId,
+        timing: ModulationTiming,
+    },
+    /// A declared parameter's scalar layer on `node`, read in the pre-pass.
+    Parameter {
+        node: NodeId,
+        parameter: ParameterId,
+        read: crate::script::ParameterRead,
+    },
+}
+
+impl IrModulationSource {
+    /// The source node identity.
+    pub const fn node(self) -> NodeId {
+        match self {
+            Self::Signal { node, .. } | Self::Parameter { node, .. } => node,
+        }
+    }
+}
+
+/// One modulation edge: a control-domain output or parameter layer feeding a declared
+/// parameter's modulation layer, at a depth (`SOUND-INV-027`).
 ///
 /// Distinct from an [`IrEdge`]: that one connects two ports and carries a signal a kernel
 /// reads; this one names a parameter, and what it carries is composed into the parameter's
@@ -1142,7 +1200,7 @@ impl ModulationDepth {
 #[must_use]
 pub struct IrModulation {
     id: ModulationId,
-    source: (NodeId, PortId),
+    source: IrModulationSource,
     target: (NodeId, ParameterId),
     depth: ModulationDepth,
 }
@@ -1153,9 +1211,37 @@ impl IrModulation {
         self.id
     }
 
-    /// The node and output port read each quantum.
-    pub const fn source(&self) -> (NodeId, PortId) {
+    /// The source node and output port for signal modulations, or `None` for parameter-layer
+    /// modulations.
+    #[must_use]
+    pub const fn source_signal(&self) -> Option<(NodeId, PortId)> {
+        match self.source {
+            IrModulationSource::Signal { node, port, .. } => Some((node, port)),
+            IrModulationSource::Parameter { .. } => None,
+        }
+    }
+
+    /// The source node identity for either signal or parameter-layer modulations.
+    pub const fn source_node(&self) -> NodeId {
+        self.source.node()
+    }
+
+    /// The full typed modulation source (signal with timing, or parameter layer read).
+    #[must_use]
+    pub const fn source_kind(&self) -> IrModulationSource {
         self.source
+    }
+
+    /// Whether this edge pulls its source into the pre-pass (`CurrentQuantum` signal only).
+    #[must_use]
+    pub const fn runs_in_prepass(&self) -> bool {
+        matches!(
+            self.source,
+            IrModulationSource::Signal {
+                timing: ModulationTiming::CurrentQuantum,
+                ..
+            }
+        )
     }
 
     /// The node and parameter modulated.
@@ -1273,6 +1359,10 @@ pub mod parameters {
     /// A voice amplifier's level, a linear amplitude under the decibel law with
     /// `Smoothing::Quantum` (`P05-R001`). Quantum-rate.
     pub const VOICE_AMPLIFIER_LEVEL: ParameterId = ParameterId::new(0);
+    /// A voice amplifier's stereo pan, bipolar in `[-1, 1]`. Quantum-rate.
+    pub const VOICE_AMPLIFIER_PAN: ParameterId = ParameterId::new(1);
+    /// An oscillator's signed linear output gain under `PhysicalLinearAdditive`. Quantum-rate.
+    pub const OSCILLATOR_LEVEL: ParameterId = ParameterId::new(2);
     /// A send's level, a linear amplitude under the decibel law (`SOUND-INV-034`).
     /// Quantum-rate.
     pub const SEND_LEVEL: ParameterId = ParameterId::new(0);
@@ -1457,6 +1547,10 @@ impl IrProgram {
     /// This program's identity.
     pub const fn id(&self) -> ProgramId {
         self.id
+    }
+    pub(crate) const fn with_id(mut self, id: ProgramId) -> Self {
+        self.id = id;
+        self
     }
 
     /// Instructions in the program.
@@ -2971,8 +3065,49 @@ impl GraphIrBuilder {
     /// (`SOUND-INV-027`). Its [`ModulationId`] is its position in the order the edges were
     /// connected, as an edge's is.
     pub fn modulate(
+        self,
+        source: (NodeId, PortId),
+        target: (NodeId, ParameterId),
+        depth: ModulationDepth,
+    ) -> Self {
+        self.modulate_with_timing(source, target, depth, ModulationTiming::CurrentQuantum)
+    }
+
+    /// Feed one node's control-domain output into another node's parameter under an explicit
+    /// timing rule (`CurrentQuantum` pre-pass vs `PreviousQuantum` 1Q capture).
+    pub fn modulate_with_timing(
         mut self,
         source: (NodeId, PortId),
+        target: (NodeId, ParameterId),
+        depth: ModulationDepth,
+        timing: ModulationTiming,
+    ) -> Self {
+        storage::record(
+            &mut self.modulations,
+            IrModulation {
+                id: ModulationId::new(self.next_modulation),
+                source: IrModulationSource::Signal {
+                    node: source.0,
+                    port: source.1,
+                    timing,
+                },
+                target,
+                depth,
+            },
+            "builder modulations",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
+        self.next_modulation = self.next_modulation.saturating_add(1);
+        self
+    }
+
+    /// Feed a declared parameter's scalar layer (`Base`, `Automated`, `PreviousResolved`)
+    /// into another node's parameter at a depth (`SOUND-INV-027`, ADR-0104 Stage 8).
+    pub fn modulate_from_parameter(
+        mut self,
+        source: (NodeId, ParameterId),
+        read: crate::script::ParameterRead,
         target: (NodeId, ParameterId),
         depth: ModulationDepth,
     ) -> Self {
@@ -2980,7 +3115,11 @@ impl GraphIrBuilder {
             &mut self.modulations,
             IrModulation {
                 id: ModulationId::new(self.next_modulation),
-                source,
+                source: IrModulationSource::Parameter {
+                    node: source.0,
+                    parameter: source.1,
+                    read,
+                },
                 target,
                 depth,
             },
@@ -3187,7 +3326,7 @@ impl GraphIrBuilder {
             }
         }
         for modulation in &self.modulations {
-            let (source_id, _) = modulation.source();
+            let source_id = modulation.source_kind().node();
             let (target_id, _) = modulation.target();
             let source = workspace
                 .kind(source_id)
@@ -3201,7 +3340,9 @@ impl GraphIrBuilder {
                     node: target_id,
                 });
             }
-            if !source.is_source() {
+            if matches!(modulation.source_kind(), IrModulationSource::Signal { .. })
+                && !source.is_source()
+            {
                 return Err(IrError::ModulationNotFromASource {
                     modulation: modulation.id(),
                     node: source_id,

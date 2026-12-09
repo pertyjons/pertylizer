@@ -190,6 +190,14 @@ fn typed_selector_borrowing_and_first_route_refusals_match_frozen_parent() {
             10 => {}
             _ => unreachable!(),
         });
+        if case == 5 {
+            // Stage 8 supports `ModulationSource::Parameter` (frozen parent refused it).
+            let mut active = make_active(&graph, 0);
+            let out = routes(&graph, &mut active, ns, &limits(), EdgeCount::NONE).unwrap();
+            assert_eq!(out.len(), 1);
+            assert!(matches!(out[0].source, RouteSource::Parameter { .. }));
+            continue;
+        }
         compare(&graph, ns, limits());
         let mut cap = limits();
         cap.graph_edges = EdgeCount::NONE;
@@ -229,7 +237,10 @@ fn stable_route_merge_preserves_equal_keys_without_allocating_and_rejects_short_
                     base.identity.owner(),
                     u8::try_from((count - i) % 4).unwrap().try_into().unwrap(),
                 );
-                route.source = NodeId::try_from(u64::try_from(i + 1).unwrap()).unwrap();
+                route.source = RouteSource::Signal {
+                    node: NodeId::try_from(u64::try_from(i + 1).unwrap()).unwrap(),
+                    port: PortId::FIRST,
+                };
                 route
             })
             .collect();

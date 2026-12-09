@@ -46,6 +46,8 @@ impl CompiledPlan {
             || self.prepared_tunings != other.prepared_tunings
             || self.stealing != other.stealing
             || self.prepass != other.prepass
+            || !self.delayed_modulation_voices.is_empty()
+            || !other.delayed_modulation_voices.is_empty()
             || self.path_latencies.output() != other.path_latencies.output()
             || self.path_latencies.compensation_records().get() != 0
             || other.path_latencies.compensation_records().get() != 0

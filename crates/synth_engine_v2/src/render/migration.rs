@@ -98,6 +98,7 @@ const fn eligible(prepared: &PreparedNode) -> bool {
             | PreparedNode::Saw { .. }
             | PreparedNode::Gain { .. }
             | PreparedNode::Envelope { .. }
+            | PreparedNode::AuxEnvelope { .. }
             | PreparedNode::VelocityScaler { .. }
             | PreparedNode::Channel { .. }
             | PreparedNode::Mix
@@ -131,7 +132,9 @@ fn note_driven(plan: &CompiledPlan, node: NodeSlot) -> bool {
 pub(crate) fn check_plan(plan: &CompiledPlan) -> Result<(), GlobalMigrationError> {
     for op in plan.ops() {
         match op {
-            PlanOp::Modulate(_) | PlanOp::FeedbackWrite { .. } => {
+            PlanOp::Modulate(_)
+            | PlanOp::FeedbackWrite { .. }
+            | PlanOp::CaptureModulation { .. } => {
                 return Err(GlobalMigrationError::Routing);
             }
             PlanOp::Node(step) => {

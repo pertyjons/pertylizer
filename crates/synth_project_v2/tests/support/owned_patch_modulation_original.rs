@@ -89,7 +89,10 @@ pub(in super::super) fn routes_original(
                     slot.position,
                 ),
                 matrix: matrix.id,
-                source: source.id,
+                source: RouteSource::Signal {
+                    node: source.id,
+                    port: PortId::FIRST,
+                },
                 target: target.id,
                 parameter,
                 depth: checked(ModulationDepth::new(

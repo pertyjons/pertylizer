@@ -1015,8 +1015,8 @@ fn the_corpus_insert_chain_lowers_and_renders_under_the_default_share_too() {
         .expect("the session row");
     assert_eq!(
         session.requested(),
-        // 29 at EVD-0021 + 1 for VOICE_AMPLIFIER_LEVEL (ADR-0104 Stage 5).
-        synth_engine_v2::report::ResourceAmount::Events(EventCount::measured(30))
+        // 29 at EVD-0021 + VOICE_AMPLIFIER_LEVEL (Stage 5) + VOICE_AMPLIFIER_PAN (Stage 8).
+        synth_engine_v2::report::ResourceAmount::Events(EventCount::measured(31))
     );
     assert_eq!(
         session.available(),

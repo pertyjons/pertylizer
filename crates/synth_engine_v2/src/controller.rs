@@ -6,7 +6,7 @@ use crate::quantities::{NormalizedValue, ParameterValue, QuantityError};
 pub use synth_core_v2::{BipolarValue, MidiCcNumber};
 
 /// A controller source's semantic role; adapter-side MIDI routing belongs to Phase 9.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ControllerKind {
     /// MIDI CC 1.
     ModWheel,
@@ -19,7 +19,7 @@ pub enum ControllerKind {
 }
 
 /// A note's control-rate source, independent of its sample-positioned magnitudes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum NoteSource {
     /// The struck velocity.
     Velocity,

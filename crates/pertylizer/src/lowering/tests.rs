@@ -6045,13 +6045,14 @@ fn edges(
     ir.modulations()
         .iter()
         .map(|m| {
+            let (src_node, src_port) = m.source_signal().expect("signal modulation");
             assert_eq!(
-                m.source().1,
+                src_port,
                 synth_engine_v2::ir::PortId::FIRST,
                 "every lowered source is the LFO's one output"
             );
             (
-                m.source().0,
+                src_node,
                 m.target().0,
                 m.target().1,
                 m.depth().unit(),
@@ -7315,7 +7316,7 @@ fn each_mod_matrix_macro_lowers_once_at_v1s_target_scale_and_in_its_scope() {
         assert!(
             ir.modulations()
                 .iter()
-                .all(|edge| edge.source().0 == sources[0].id())
+                .all(|edge| edge.source_node() == sources[0].id())
         );
         assert_eq!(
             ir.modulations()[0].depth().amount(),

@@ -29,6 +29,7 @@ pub(super) struct Shape {
     pub(super) record_ends: PreparationEntries,
     pub(super) parameters: PreparationEntries,
     pub(super) script_values: PreparationEntries,
+    pub(super) delayed_modulations: PreparationEntries,
     pub(super) ramps: PreparationEntries,
     pub(super) voices: PreparationEntries,
     pub(super) carry_samples: PreparationEntries,
@@ -91,11 +92,12 @@ impl Shape {
             records: PreparationEntries::new(records),
             record_ends: PreparationEntries::new(add(records, 1)?),
             parameters: PreparationEntries::new(parameters),
-            script_values: PreparationEntries::new(if plan.prepared_scripts().is_empty() {
-                0
-            } else {
+            script_values: PreparationEntries::new(if plan.needs_parameter_layers() {
                 parameters
+            } else {
+                0
             }),
+            delayed_modulations: PreparationEntries::new(plan.delayed_modulation_voices().len()),
             ramps: PreparationEntries::new(mul(ramps, quantum)?),
             voices: PreparationEntries::new(count(plan.voice_instances().get())?),
             carry_samples: PreparationEntries::new(mul(
@@ -123,6 +125,7 @@ impl Shape {
             STORAGE.bytes::<f32>(self.ramps.get())?,
             STORAGE.bytes::<Box<[f32]>>(self.records.get())?,
             STORAGE.bytes::<bool>(self.parameters.get())?,
+            STORAGE.bytes::<f32>(self.delayed_modulations.get())?,
             STORAGE.bytes::<TimedControl>(self.voices.get())?,
             STORAGE.bytes::<PrepassMarks>(self.voices.get())?,
             STORAGE.bytes::<u16>(self.records.get())?,
@@ -212,6 +215,7 @@ impl PreparedRenderer {
             ramp_buffers: f32,
             history: Box<[f32]>,
             modulated: bool,
+            delayed_modulations: f32,
             prepass_resets: TimedControl,
             prepass_marks: PrepassMarks,
             record_instance: u16,

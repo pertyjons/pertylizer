@@ -586,7 +586,7 @@
       "graph": "26",
       "source_type": "lfo",
       "target_type": "filter",
-      "outcome": "unsupported",
+      "outcome": "rendered",
       "source_definition": {
         "lfo": {
           "waveform": "Sine",
@@ -597,8 +597,7 @@
           "sync_division": 1.0,
           "retrigger": false
         }
-      },
-      "compiler_reason": "direct LFO cable"
+      }
     },
     {
       "from": {

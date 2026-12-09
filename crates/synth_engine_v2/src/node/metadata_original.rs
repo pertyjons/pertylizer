@@ -45,6 +45,7 @@ pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor
         IrNodeKind::Sine { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Saw { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Envelope { .. } => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::AuxEnvelope { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Amplifier => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::VoiceAmplifier { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Monitor => declared.map(NodeDeclaration::descriptor_original),
@@ -58,6 +59,8 @@ pub(crate) fn descriptor_original(kind: IrNodeKind) -> Option<OriginalDescriptor
         }
         IrNodeKind::Channel { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Mix => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::MonoSum => declared.map(NodeDeclaration::descriptor_original),
+        IrNodeKind::ControlSum => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Balance { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Trim { .. } => declared.map(NodeDeclaration::descriptor_original),
         IrNodeKind::Send { .. } => declared.map(NodeDeclaration::descriptor_original),

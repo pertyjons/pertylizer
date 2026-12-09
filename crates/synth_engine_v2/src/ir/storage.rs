@@ -324,9 +324,12 @@ impl Workspace {
             push(&mut self.visited, None, "modulation visited")?;
         }
         for modulation in modulations.iter().rev() {
+            if !modulation.runs_in_prepass() {
+                continue;
+            }
             push(
                 &mut self.pending,
-                (modulation.source().0, modulation.id()),
+                (modulation.source_node(), modulation.id()),
                 "modulation pending",
             )?;
         }

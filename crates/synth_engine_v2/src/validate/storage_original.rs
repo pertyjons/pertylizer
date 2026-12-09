@@ -46,7 +46,7 @@ impl<'a> Index<'a> {
         }
         let mut outgoing_modulations = vec![Vec::new(); ir.nodes().len()];
         for (index, modulation) in ir.modulations().iter().enumerate() {
-            if let Some(slot) = position.get(&modulation.source().0)
+            if let Some(slot) = position.get(&modulation.source_node())
                 && let Some(list) = outgoing_modulations.get_mut(*slot)
             {
                 list.push(index);
@@ -336,55 +336,93 @@ fn modulations(ir: &GraphIr, index: &Index<'_>) -> Result<(), CompileError> {
         }
     }
     for modulation in ir.modulations() {
-        let (source_node, source_port) = modulation.source();
         let (target_node, parameter) = modulation.target();
-        let Some(source) = index.port(source_node, source_port, PortDirection::Output) else {
-            return Err(CompileError::ModulationUnknownPort {
-                modulation: modulation.id(),
+        let source_node = match modulation.source_kind() {
+            crate::ir::IrModulationSource::Signal {
                 node: source_node,
                 port: source_port,
-            });
+                timing,
+            } => {
+                let Some(source) = index.port(source_node, source_port, PortDirection::Output)
+                else {
+                    return Err(CompileError::ModulationUnknownPort {
+                        modulation: modulation.id(),
+                        node: source_node,
+                        port: source_port,
+                    });
+                };
+                if source.domain() != SignalDomain::Control {
+                    return Err(CompileError::ModulationSourceNotControl {
+                        modulation: modulation.id(),
+                        node: source_node,
+                        port: source_port,
+                        domain: source.domain(),
+                    });
+                }
+                if timing == crate::ir::ModulationTiming::CurrentQuantum {
+                    let ahead = ir
+                        .node(source_node)
+                        .and_then(|node| ir.descriptor(node.kind()));
+                    let runs_ahead = ahead.as_ref().is_some_and(|descriptor| {
+                        descriptor.ports.iter().all(|port| {
+                            port.direction() == PortDirection::Output
+                                || port.domain() == SignalDomain::Control
+                        }) && descriptor
+                            .controls
+                            .iter()
+                            .all(|spec| spec.rate == crate::plan::ControlRate::Quantum)
+                    });
+                    if !runs_ahead {
+                        return Err(CompileError::ModulationSourceNotAhead {
+                            modulation: modulation.id(),
+                            node: source_node,
+                        });
+                    }
+                    if ir.scope_of(source_node) == Some(ExecutionScope::Voice)
+                        && ir.edges().iter().any(|edge| {
+                            edge.from().0 == source_node
+                                && ir.scope_of(edge.to().0) != Some(ExecutionScope::Voice)
+                        })
+                    {
+                        return Err(CompileError::ModulationSourceReadOutsideScope {
+                            modulation: modulation.id(),
+                            node: source_node,
+                        });
+                    }
+                }
+                source_node
+            }
+            crate::ir::IrModulationSource::Parameter {
+                node: source_node,
+                parameter: source_param,
+                ..
+            } => {
+                let Some(source_spec) = ir
+                    .node(source_node)
+                    .and_then(|node| ir.descriptor(node.kind()))
+                    .and_then(|descriptor| {
+                        descriptor
+                            .controls
+                            .iter()
+                            .find(|spec| spec.parameter == source_param)
+                    })
+                else {
+                    return Err(CompileError::ModulationUnknownParameter {
+                        modulation: modulation.id(),
+                        node: source_node,
+                        parameter: source_param,
+                    });
+                };
+                if !source_spec.law.admits_writes() {
+                    return Err(CompileError::ModulationSourceNotReadable {
+                        modulation: modulation.id(),
+                        node: source_node,
+                        parameter: source_param,
+                    });
+                }
+                source_node
+            }
         };
-        if source.domain() != SignalDomain::Control {
-            return Err(CompileError::ModulationSourceNotControl {
-                modulation: modulation.id(),
-                node: source_node,
-                port: source_port,
-                domain: source.domain(),
-            });
-        }
-        // The source is evaluated ahead of the quantum's positioned writes, so it may
-        // neither consume a buffer the main walk writes nor a control those writes place.
-        let ahead = ir
-            .node(source_node)
-            .and_then(|node| ir.descriptor(node.kind()));
-        let runs_ahead = ahead.as_ref().is_some_and(|descriptor| {
-            descriptor.ports.iter().all(|port| {
-                port.direction() == PortDirection::Output || port.domain() == SignalDomain::Control
-            }) && descriptor
-                .controls
-                .iter()
-                .all(|spec| spec.rate == crate::plan::ControlRate::Quantum)
-        });
-        if !runs_ahead {
-            return Err(CompileError::ModulationSourceNotAhead {
-                modulation: modulation.id(),
-                node: source_node,
-            });
-        }
-        // A voice-scope source read outside its scope by a cable would be summed there, and
-        // the sum's steps would land in the pre-pass beyond a steal's fade. Refused by name.
-        if ir.scope_of(source_node) == Some(ExecutionScope::Voice)
-            && ir.edges().iter().any(|edge| {
-                edge.from().0 == source_node
-                    && ir.scope_of(edge.to().0) != Some(ExecutionScope::Voice)
-            })
-        {
-            return Err(CompileError::ModulationSourceReadOutsideScope {
-                modulation: modulation.id(),
-                node: source_node,
-            });
-        }
         let Some(spec) = ir
             .node(target_node)
             .and_then(|node| ir.descriptor(node.kind()))
@@ -687,7 +725,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
     #[derive(Clone, Copy)]
     enum Dependency {
         Cable(EdgeId),
-        Modulation(crate::ir::ModulationId),
+        Modulation(crate::ir::ModulationId, bool),
     }
 
     let ir = index.ir;
@@ -738,13 +776,16 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                     .map(|modulation| {
                         (
                             modulation.target().0,
-                            Dependency::Modulation(modulation.id()),
+                            Dependency::Modulation(modulation.id(), modulation.runs_in_prepass()),
                         )
                     })
             };
             match next {
                 Some((successor, dependency)) => {
                     stack.push((slot, cursor + 1));
+                    if matches!(dependency, Dependency::Modulation(_, false)) {
+                        continue;
+                    }
                     let Some(successor_slot) = index.position.get(&successor).copied() else {
                         continue;
                     };
@@ -779,7 +820,7 @@ fn topological_order(index: &Index<'_>) -> Result<Vec<NodeId>, CompileError> {
                                     node: successor,
                                     nodes,
                                 },
-                                Dependency::Modulation(modulation) => {
+                                Dependency::Modulation(modulation, _) => {
                                     CompileError::ModulationCycle {
                                         modulation,
                                         node: successor,

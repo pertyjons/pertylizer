@@ -200,21 +200,24 @@ fn the_selected_session_share_admits_every_project_the_survey_measured_below_it(
             corpus.instruments.clone(),
             corpus.song.clone(),
             corpus.global.clone(),
-            30, // EVD-0021 baseline 29 + 1 VOICE_AMPLIFIER_LEVEL (1 instrument, ADR-0104 Stage 5)
+            // EVD-0021 baseline 29 + VOICE_AMPLIFIER_LEVEL (Stage 5) + VOICE_AMPLIFIER_PAN (Stage 8)
+            31,
         ),
         (
             "one send, one return",
             one,
             one_song,
             one_global,
-            34, // EVD-0021 baseline 33 + 1 VOICE_AMPLIFIER_LEVEL (1 instrument, ADR-0104 Stage 5)
+            // EVD-0021 baseline 33 + VOICE_AMPLIFIER_LEVEL (Stage 5) + VOICE_AMPLIFIER_PAN (Stage 8)
+            35,
         ),
         (
             "two sends, two returns",
             two,
             two_song,
             two_global,
-            66, // EVD-0021 baseline 64 + 2 VOICE_AMPLIFIER_LEVEL (2 instruments, ADR-0104 Stage 5)
+            // EVD-0021 baseline 64 + 2*(VOICE_AMPLIFIER_LEVEL + VOICE_AMPLIFIER_PAN) (Stages 5 & 8)
+            68,
         ),
     ] {
         let rendered = smoke_render_project(

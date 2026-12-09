@@ -190,11 +190,11 @@ fn assert_reference_graph(raw: &ProjectGraphIr, snapshot: &ProjectSnapshot, poli
                 .find(|candidate| candidate.identity() == route.identity())
                 .unwrap();
             assert_eq!(
-                actual.ir().source(),
-                (
-                    counterpart(route.ir().source().0).id(),
-                    route.ir().source().1
-                )
+                actual.ir().source_signal(),
+                route
+                    .ir()
+                    .source_signal()
+                    .map(|(node, port)| (counterpart(node).id(), port))
             );
             assert_eq!(
                 actual.ir().target(),

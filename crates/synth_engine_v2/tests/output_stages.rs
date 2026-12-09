@@ -233,6 +233,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
     // 2. Non-finite CV samples are safely sanitized to 0.0 without NaN propagation.
     let prepared = PreparedNode::VoiceAmplifier {
         level: Amplitude::UNITY,
+        pan: synth_engine_v2::controller::BipolarValue::ZERO,
         left: 1.0,
         right: 1.0,
         cv_bipolar: true,
@@ -268,6 +269,7 @@ fn voice_amplifier_authored_level_and_bipolar_cv_work_and_guard_non_finite() {
     //    when multiplied by zero input or zero pan gain (`0.0 * inf = NaN`).
     let overflow_prepared = PreparedNode::VoiceAmplifier {
         level: Amplitude::UNITY,
+        pan: synth_engine_v2::controller::BipolarValue::ZERO,
         left: 1.0,
         right: 0.0,
         cv_bipolar: true,

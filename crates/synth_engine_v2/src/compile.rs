@@ -1646,6 +1646,8 @@ struct Lowered {
     sum_groups: Vec<NodeSlot>,
     /// How many leading operations are the modulation pre-pass (`SOUND-INV-027`).
     prepass: usize,
+    /// Per-slot voice ownership for `PreviousQuantum` delayed modulation captures.
+    delayed_modulation_voices: Vec<Option<crate::plan::VoiceInstanceIndex>>,
 }
 
 impl Lowered {
@@ -1735,6 +1737,7 @@ impl Lowered {
             self.instance_groups,
             self.sum_groups,
             self.prepass,
+            self.delayed_modulation_voices,
         ))
     }
 }
@@ -2167,21 +2170,90 @@ fn lower(
             for instance in 0..instances {
                 let row = parameter_targets.len().saturating_add(instance);
                 for (position, modulation) in landing.rows().iter().enumerate() {
-                    let (source, outlet) = modulation.source();
-                    let buffer = match voice_slots.get(&source)? {
-                        Some(per_instance) => per_instance.get(instance).copied(),
-                        None => slots.get(&source).copied(),
-                    }
-                    .and_then(|base| ir.routed_output(source, outlet, base));
-                    let Some(buffer) = buffer else {
-                        continue;
+                    let is_last = position + 1 == landing.rows().len();
+                    let step = match modulation.source_kind() {
+                        crate::ir::IrModulationSource::Signal {
+                            node: source,
+                            port: outlet,
+                            timing: crate::ir::ModulationTiming::CurrentQuantum,
+                        } => {
+                            let buffer = match voice_slots.get(&source)? {
+                                Some(per_instance) => per_instance.get(instance).copied(),
+                                None => slots.get(&source).copied(),
+                            }
+                            .and_then(|base| ir.routed_output(source, outlet, base));
+                            let Some(buffer) = buffer else {
+                                continue;
+                            };
+                            crate::plan::ModulationStep::new(
+                                buffer,
+                                row,
+                                modulation.depth().amount(),
+                                is_last,
+                            )
+                        }
+                        crate::ir::IrModulationSource::Signal {
+                            node: source,
+                            timing: crate::ir::ModulationTiming::PreviousQuantum,
+                            ..
+                        } => {
+                            let Some(base_slot) = delayed_base_slot(ir, modulation.id(), voices)
+                            else {
+                                fault = fault.or(Some(CompileError::DestinationWithoutSlot {
+                                    node: source,
+                                }));
+                                continue;
+                            };
+                            let src_instance = if ir
+                                .scope_of(source)
+                                .is_some_and(crate::ir::ExecutionScope::is_voice)
+                            {
+                                instance
+                            } else {
+                                0
+                            };
+                            crate::plan::ModulationStep::new_delayed(
+                                crate::plan::DelayedModulationSlot::new(
+                                    base_slot.saturating_add(src_instance),
+                                ),
+                                row,
+                                modulation.depth().amount(),
+                                is_last,
+                            )
+                        }
+                        crate::ir::IrModulationSource::Parameter {
+                            node: src_node,
+                            parameter: src_param,
+                            read,
+                        } => {
+                            let Some(src_base) =
+                                parameter_row_base(ir, &order, voices, src_node, src_param)
+                            else {
+                                fault = fault.or(Some(CompileError::DestinationWithoutSlot {
+                                    node: src_node,
+                                }));
+                                continue;
+                            };
+                            let src_instance = if ir
+                                .scope_of(src_node)
+                                .is_some_and(crate::ir::ExecutionScope::is_voice)
+                            {
+                                instance
+                            } else {
+                                0
+                            };
+                            crate::plan::ModulationStep::new_parameter(
+                                crate::plan::ParameterRow::new(
+                                    plan_id,
+                                    src_base.saturating_add(src_instance),
+                                ),
+                                read,
+                                row,
+                                modulation.depth().amount(),
+                                is_last,
+                            )
+                        }
                     };
-                    let step = crate::plan::ModulationStep::new(
-                        buffer,
-                        row,
-                        modulation.depth().amount(),
-                        position + 1 == landing.rows().len(),
-                    );
                     if is_source {
                         own_modulations.insert(&mut state, step)?;
                     } else {
@@ -2403,7 +2475,6 @@ fn lower(
 
     drop(landing);
     drop((
-        voice_slots,
         aligned,
         compensation_sources,
         bound,
@@ -2478,6 +2549,51 @@ fn lower(
         state.push_op(PlanOp::FeedbackWrite { node, source })?;
     }
 
+    let delayed_count = delayed_capture_count(ir, voices);
+    let mut delayed_modulation_voices = if delayed_count == 0 {
+        Vec::new()
+    } else {
+        storage::StorageContext::new(storage::PreparationStage::LoweringSchedule)
+            .reserve(delayed_count, "delayed modulation voices")?
+    };
+    let mut next_delayed_slot = 0_usize;
+    for modulation in ir.modulations() {
+        let crate::ir::IrModulationSource::Signal {
+            node: source,
+            port: outlet,
+            timing: crate::ir::ModulationTiming::PreviousQuantum,
+        } = modulation.source_kind()
+        else {
+            continue;
+        };
+        let is_voice = ir
+            .scope_of(source)
+            .is_some_and(crate::ir::ExecutionScope::is_voice);
+        let src_instances = if is_voice { voices } else { 1 };
+        for src_inst in 0..src_instances {
+            let buffer = match voice_slots.get(&source)? {
+                Some(per_instance) => per_instance.get(src_inst).copied(),
+                None => slots.get(&source).copied(),
+            }
+            .and_then(|base| ir.routed_output(source, outlet, base));
+            let Some(buffer) = buffer else {
+                fault = fault.or(Some(CompileError::DestinationWithoutSlot { node: source }));
+                continue;
+            };
+            state.push_op(PlanOp::CaptureModulation {
+                slot: crate::plan::DelayedModulationSlot::new(next_delayed_slot),
+                source: buffer,
+            })?;
+            storage::StorageContext::new(storage::PreparationStage::LoweringSchedule).push(
+                &mut delayed_modulation_voices,
+                is_voice.then(|| crate::plan::VoiceInstanceIndex::measured(src_inst)),
+                "delayed modulation voices",
+            )?;
+            next_delayed_slot = next_delayed_slot.saturating_add(1);
+        }
+    }
+    drop(voice_slots);
+
     // ADR-0005: lowering emits one buffer per value; the arena decides which of them
     // share storage, once, here. The render loop reads slot indices and learns nothing
     // about it.
@@ -2530,7 +2646,88 @@ fn lower(
             prepared_sampler_maps.into_boxed_slice()
         },
         prepass,
+        delayed_modulation_voices,
     })
+}
+
+fn delayed_capture_count(ir: &GraphIr, voices: usize) -> usize {
+    let mut total = 0_usize;
+    for modulation in ir.modulations() {
+        if let crate::ir::IrModulationSource::Signal {
+            node,
+            timing: crate::ir::ModulationTiming::PreviousQuantum,
+            ..
+        } = modulation.source_kind()
+        {
+            let count = if ir
+                .scope_of(node)
+                .is_some_and(crate::ir::ExecutionScope::is_voice)
+            {
+                voices
+            } else {
+                1
+            };
+            total = total.saturating_add(count);
+        }
+    }
+    total
+}
+
+fn delayed_base_slot(
+    ir: &GraphIr,
+    target_id: crate::ir::ModulationId,
+    voices: usize,
+) -> Option<usize> {
+    let mut slot = 0_usize;
+    for modulation in ir.modulations() {
+        if let crate::ir::IrModulationSource::Signal {
+            node,
+            timing: crate::ir::ModulationTiming::PreviousQuantum,
+            ..
+        } = modulation.source_kind()
+        {
+            if modulation.id() == target_id {
+                return Some(slot);
+            }
+            let count = if ir
+                .scope_of(node)
+                .is_some_and(crate::ir::ExecutionScope::is_voice)
+            {
+                voices
+            } else {
+                1
+            };
+            slot = slot.saturating_add(count);
+        }
+    }
+    None
+}
+
+fn parameter_row_base(
+    ir: &GraphIr,
+    order: &[NodeId],
+    voices: usize,
+    target_node: NodeId,
+    target_param: crate::ir::ParameterId,
+) -> Option<usize> {
+    let mut base = 0_usize;
+    for &id in order {
+        let node = ir.node(id)?;
+        let Some(descriptor) = ir.descriptor(node.kind()) else {
+            continue;
+        };
+        let instances = if node.scope().is_voice() { voices } else { 1 };
+        for spec in &descriptor.controls {
+            if !spec.law.admits_writes() {
+                continue;
+            }
+            if id == target_node && spec.parameter == target_param {
+                return Some(base);
+            }
+            base = base.saturating_add(instances);
+        }
+    }
+    None
 }
 
 /// Schedule the plan's output: the widening it needs, then one write per channel.

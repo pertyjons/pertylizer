@@ -168,7 +168,14 @@ pub(super) fn lower_graph_original_aux(
     }
     for route in &routes {
         builder = builder.modulate(
-            (core(route.source)?, PortId::FIRST),
+            (
+                core(
+                    route
+                        .signal_source_node()
+                        .ok_or_else(|| unsupported(route.matrix, "modulation source kind"))?,
+                )?,
+                PortId::FIRST,
+            ),
             (core(route.target)?, route.parameter),
             route.depth,
         );
