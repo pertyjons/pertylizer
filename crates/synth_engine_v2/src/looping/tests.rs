@@ -205,6 +205,7 @@ fn gated_constant_declaring(declarations: crate::ir::PlanDeclarations) -> GraphI
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

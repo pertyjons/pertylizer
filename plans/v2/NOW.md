@@ -45,18 +45,22 @@ outputs; `glide_time` stays refused until Stage 7), and Stage 3 (native V2
 `MultimodeFilter`: all 7 modes Lowpass/Highpass/Bandpass/Notch/Peak/LowShelf/
 HighShelf, all 5 models Standard/Fluid/Screamer/Acid/Karlsen, key tracking,
 drive, morph, resonance up to `1.0`, quantum-rate Mod Matrix cutoff/resonance,
-and direct `cutoff_cv`/`res_cv` with `envelope_amount` and `cutoff_mod`;
-register totals now 390 Played, 33 Reference, 117 Refused, 7 DeclaredInert, 1
-Presentation, 10 Observation). On 2026-12-08 the maintainer also recorded
-direction decisions in
+and direct `cutoff_cv`/`res_cv` with `envelope_amount` and `cutoff_mod`), and
+Stage 4 (native V2 `Envelope` shaping under
+[ADR-0105](decisions/ADR-0105-envelope-curves-and-time-scale.md), amending
+ADR-0042: power-curve progress shaping on `attack_curve`, `decay_curve`, and
+`release_curve` with bit-for-bit linear fast path at `0.0`, plus `time_scale`
+on resolved attack/decay/release durations; register totals now 394 Played, 33
+Reference, 113 Refused, 7 DeclaredInert, 1 Presentation, 10 Observation). On
+2026-12-08 the maintainer also recorded direction decisions in
 [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
-for Stage 4 (envelope power-curve progress law and `time_scale` on resolved
-slot time, pending an ADR amending ADR-0042), Stage 5 (`Smoothing::Quantum`
-target policy, subject to the pre-declared `P05-R001` A/B measurement and
-`-50 dB` / `1.5x` / `37,64,256,512` partition-invariance falsifier), and Stage 9
+for Stage 4 (now codified in ADR-0105), Stage 5 (`Smoothing::Quantum` target
+policy, subject to the pre-declared `P05-R001` A/B measurement and `-50 dB` /
+`1.5x` / `37,64,256,512` partition-invariance falsifier), and Stage 9
 (constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
 `granular_osc`, noting the deliberate `-3.01 dB` center shift on `out`). Next
-actions: Stage 4 (Envelope, starting with an ADR amending ADR-0042) onward in
+actions: Stage 5 (Amplifier `level` + `P05-R001` measurement, `cv_bipolar`,
+and `stereo_output.dither`) onward in
 [native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration

@@ -76,6 +76,7 @@ pub(crate) fn rich(reverse: bool, bad: bool) -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Global,
         ));

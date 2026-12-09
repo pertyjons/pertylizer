@@ -566,6 +566,7 @@ fn voice_composed_for(
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: envelope_sensitivity,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

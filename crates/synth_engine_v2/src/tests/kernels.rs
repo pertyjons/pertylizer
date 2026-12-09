@@ -171,6 +171,7 @@ fn adsr(frames: u32, sustain: f32) -> PreparedNode {
         release: secs(SegmentFrames::new(frames)),
         sustain: NormalizedValue::new(sustain).expect("a level within the range"),
         velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+        shaping: crate::voice::EnvelopeShaping::LINEAR,
         rate: RATE,
     }
 }
@@ -415,6 +416,7 @@ fn a_zero_length_attack_is_instantaneous_rather_than_infinite() {
         release: secs(SegmentFrames::new(2)),
         sustain: NormalizedValue::new(0.5).expect("a level within the range"),
         velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+        shaping: crate::voice::EnvelopeShaping::LINEAR,
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -461,6 +463,7 @@ fn a_gate_edge_inside_a_quantum_takes_effect_at_its_own_sample() {
         release: secs(SegmentFrames::NONE),
         sustain: NormalizedValue::new(0.5).expect("a level within the range"),
         velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+        shaping: crate::voice::EnvelopeShaping::LINEAR,
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);
@@ -494,6 +497,7 @@ fn two_edges_in_one_quantum_each_take_effect_at_their_own_sample() {
         release: secs(SegmentFrames::NONE),
         sustain: NormalizedValue::new(0.5).expect("a level within the range"),
         velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+        shaping: crate::voice::EnvelopeShaping::LINEAR,
         rate: RATE,
     };
     let mut state = NodeState::initial(&prepared);

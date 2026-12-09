@@ -60,6 +60,7 @@ fn gated_constant() -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -117,6 +118,7 @@ fn voice() -> GraphIr {
                 sustain: NormalizedValue::new(0.6).expect("within range"),
                 release: Seconds::new(0.020).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -284,6 +286,7 @@ fn an_edge_mid_ramp_starts_from_the_level_that_frame_would_have_had() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(ATTACK as f32 / 48_000.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

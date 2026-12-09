@@ -89,6 +89,7 @@ fn loop_plan(compiled_first: bool, source: IrNodeKind, release: Seconds) -> Comp
                 sustain: NormalizedValue::FULL,
                 release,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -560,13 +560,13 @@ It does not hold:
   one-pole coefficient, opposite sign-comment convention), and matches V1's
   MSEG helper `interpolate_with_curve` in the same file. `time_scale` scales
   the slot's resolved segment time (after base, controller, override,
-  expression, and modulation layers). A formal ADR amending
-  [ADR-0042](decisions/ADR-0042-envelope-segment-shape.md) lands before Stage 4
-  code and fixes whether `time_scale` itself is addressable/modulated, how
-  preparation's `frames_in` refusal (`node.rs`) and runtime `frames_of`
-  rounding/saturation (`kernels.rs`) apply to the `resolved_time * time_scale`
-  product, and how `synth_v1_import` reports V1-to-V2 envelope curve conversion
-  differences.
+  expression, and modulation layers). Codified in
+  [ADR-0105](decisions/ADR-0105-envelope-curves-and-time-scale.md), amending
+  [ADR-0042](decisions/ADR-0042-envelope-segment-shape.md) (`time_scale` is
+  authored on the node, `frames_in_scaled` refuses preparation overflow,
+  `frames_of_scaled` saturates runtime overflow, in-flight segments latch their
+  curve across live migration, and `synth_v1_import` reports non-zero V1 curves
+  via `EnvelopePlaybackDifference::CurveShaping` / `v1_envelope_curve_shaping`).
 - **Target policy chosen by the maintainer 2026-12-08 (Stage 5 — Amplifier
   `level` smoothing / `P05-R001`):** target `Smoothing::Quantum` (`64` frames),
   subject to the Stage 5 A/B measurement required by `P05-R001`. Under

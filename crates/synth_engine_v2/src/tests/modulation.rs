@@ -375,6 +375,7 @@ fn voice_with_policy(builder: crate::ir::GraphIrBuilder, stealing: StealingPolic
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.004).expect("finite"),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -814,6 +815,7 @@ fn an_audio_script_resets_at_the_taken_voices_exact_sample() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

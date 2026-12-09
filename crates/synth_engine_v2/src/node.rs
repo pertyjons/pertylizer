@@ -697,16 +697,19 @@ fn prepare_envelope(
         sustain,
         release,
         velocity_sensitivity,
+        shaping,
     } = kind
     else {
         return Err(declared_for_another_kind(node));
     };
-    // Each authored segment has to be a frame count the counter holds, which is where a
-    // plan is refused rather than given a segment that never advances. The frames
-    // themselves are derived by the kernel where a segment starts, from the duration its
-    // slot holds at that frame (`P07-S002`), by the same arithmetic.
+    // `EnvelopeTimeScale::new` already enforces finite `> 0.0` at construction.
+    // Each authored segment (after `time_scale`, ADR-0105) has to be a frame count the
+    // counter holds, which is where a plan is refused rather than given a segment that
+    // never advances. The frames themselves are derived by the kernel where a segment
+    // starts, from the duration its slot holds at that frame (`P07-S002`), by the same
+    // arithmetic.
     for duration in [attack, decay, release] {
-        if frames_in(duration, rate).is_none() {
+        if frames_in_scaled(duration, shaping.time_scale, rate).is_none() {
             return Err(CompileError::NodeNotPreparable {
                 node,
                 fault: PreparationFault::SegmentTooLong {
@@ -722,6 +725,7 @@ fn prepare_envelope(
         release,
         sustain,
         velocity_sensitivity,
+        shaping,
         rate: f64::from(rate.as_f32()),
     })
 }
@@ -1993,6 +1997,7 @@ pub(crate) static ENVELOPE: NodeDeclaration = NodeDeclaration {
         Seconds,
         NormalizedValue,
         NormalizedValue,
+        crate::voice::EnvelopeShaping,
         f64,
     )>() as u64,
     state_bytes: size_of::<(
@@ -2000,6 +2005,9 @@ pub(crate) static ENVELOPE: NodeDeclaration = NodeDeclaration {
         f32,
         f32,
         f32,
+        f32,
+        f32,
+        u32,
         u32,
         bool,
         crate::quantities::Velocity,
@@ -6846,12 +6854,19 @@ pub(crate) fn prepare(
 /// conversion is where that stops being a quantity and becomes a number this node cannot
 /// use, so it is where the plan is refused rather than silently given a segment that
 /// never advances. `u32::MAX` frames is a little over a day at 48 kHz.
-fn frames_in(duration: Seconds, rate: SampleRate) -> Option<SegmentFrames> {
+fn frames_in_scaled(
+    duration: Seconds,
+    time_scale: crate::voice::EnvelopeTimeScale,
+    rate: SampleRate,
+) -> Option<SegmentFrames> {
     // Rounded, not truncated. A decimal duration is not exactly representable, so ten
     // milliseconds at 48 kHz is 479.999989 frames — and truncating it would make every
-    // ordinary duration one frame short of what was written.
-    let frames = (f64::from(duration.as_f32()) * f64::from(rate.as_f32())).round();
-    if frames.is_finite() && frames <= f64::from(u32::MAX) {
+    // ordinary duration one frame short of what was written. At `time_scale == 1.0`,
+    // `f64::from(duration) * 1.0 * f64::from(rate)` is bit-for-bit identical to unscaled.
+    let frames =
+        (f64::from(duration.as_f32()) * f64::from(time_scale.as_f32()) * f64::from(rate.as_f32()))
+            .round();
+    if frames.is_finite() && frames >= 0.0 && frames <= f64::from(u32::MAX) {
         Some(SegmentFrames::new(frames as u32))
     } else {
         None
@@ -8377,6 +8392,7 @@ mod tests {
                 sustain: crate::quantities::NormalizedValue::FULL,
                 release: crate::quantities::Seconds::ZERO,
                 velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             IrNodeKind::Lfo {
                 restart_on_assignment: false,

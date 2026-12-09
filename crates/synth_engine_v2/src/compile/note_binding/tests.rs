@@ -49,6 +49,7 @@ fn graph_with_fault(second: bool, distinct: bool, missing: bool, bad_envelope: b
                     sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
                     velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
                 },
                 scope,
             )

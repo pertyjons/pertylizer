@@ -172,6 +172,10 @@ mod oscillator_tests;
 mod filter_tests;
 
 #[cfg(test)]
+#[path = "tests/envelope.rs"]
+mod envelope_tests;
+
+#[cfg(test)]
 #[path = "tests/tuning.rs"]
 mod tuning_tests;
 

@@ -146,10 +146,7 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
             field,
             "tempo_sync" | "retrigger" | "sync_division" | "rate" | "waveform"
         ),
-        NodeDefinition::Envelope(_) => matches!(
-            field,
-            "time_scale" | "attack_curve" | "decay_curve" | "release_curve"
-        ),
+        NodeDefinition::Envelope(_) => false,
         NodeDefinition::Amplifier(_) => matches!(field, "level smoothing" | "cv_bipolar"),
         NodeDefinition::StereoOutput(_) => field == "dither",
         NodeDefinition::Delay(_) => matches!(

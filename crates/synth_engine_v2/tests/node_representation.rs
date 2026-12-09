@@ -1220,6 +1220,7 @@ fn discovery_and_validation_describe_the_same_ports() {
                 sustain: synth_engine_v2::quantities::NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             NodeKindId::Lfo => IrNodeKind::Lfo {
                 restart_on_assignment: false,

@@ -638,3 +638,40 @@ fn studio_audio_chain_renders_through_the_authored_filter_preset() {
     let energy = |samples: &[f32]| samples.iter().map(|v| v * v).sum::<f32>();
     assert!(energy(&low) < energy(&standard) * 0.25);
 }
+
+#[test]
+fn saved_native_envelope_curves_and_time_scale_shape_rendered_audio() {
+    let mut base = source();
+    base.modules[1]["parameters"]["attack"] = json!(0.02);
+    base.modules[1]["parameters"]["decay"] = json!(0.02);
+    base.modules[1]["parameters"]["sustain"] = json!(0.4);
+    base.modules[1]["parameters"]["release"] = json!(0.04);
+    let render_env = |src: &DspSource| {
+        let snapshot = captured_dsp_source(src);
+        render(&compile(&snapshot, MixPolicy::FloatHeadroom), 12_288)
+    };
+    let linear = render_env(&base);
+    assert!(linear.iter().any(|v| v.abs() > 0.01));
+
+    for (key, value) in [
+        ("atk_curve", json!(0.8)),
+        ("dec_curve", json!(-0.8)),
+        ("rel_curve", json!(0.8)),
+        ("time_scale", json!(2.0)),
+    ] {
+        let mut shaped = base.clone();
+        shaped.modules[1]["parameters"][key] = value;
+        let out = render_env(&shaped);
+        assert!(
+            out.iter().all(|v| v.is_finite()),
+            "{key} produced non-finite output"
+        );
+        assert!(
+            linear
+                .iter()
+                .zip(out.iter())
+                .any(|(a, b)| (a - b).abs() > 1e-4),
+            "envelope {key} did not alter rendered audio"
+        );
+    }
+}

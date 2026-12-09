@@ -93,6 +93,7 @@ fn voice(tuning: PreparedTuning, declarations: PlanDeclarations) -> CompiledPlan
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -551,6 +552,7 @@ fn sampler_voice() -> CompiledPlan {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -7,7 +7,7 @@
 | Phase | 2 |
 | Created | 2026-08-20 |
 | Last reviewed | 2026-08-20 |
-| Related | EVD-0013, ADR-0040 clauses 3 and 4, P02-T005, P02-T008, CORPUS-0001-C2 |
+| Related | EVD-0013, ADR-0040 clauses 3 and 4, ADR-0105 (amends clause 1), P02-T005, P02-T008, CORPUS-0001-C2 |
 | Supersedes | — |
 | Superseded by | — |
 

@@ -148,6 +148,8 @@ pub enum Fault {
     #[error(transparent)]
     Unit(#[from] synth_engine_v2::quantities::UnitError),
     #[error(transparent)]
+    EnvelopeTimeScale(#[from] synth_engine_v2::voice::EnvelopeTimeScaleError),
+    #[error(transparent)]
     Identity(#[from] synth_engine_v2::logical::LogicalIdentityError),
     #[error(transparent)]
     OwnerIdentity(#[from] synth_engine_v2::logical::LogicalOwnerIdentityError),
@@ -1402,24 +1404,21 @@ fn simple_kind(node: &synth_project_v2::graph::GraphNode) -> Result<Option<IrNod
     Ok(Some(match &node.definition {
         NodeDefinition::Sampler(_) => return Ok(None),
         NodeDefinition::Envelope(env) => {
-            if env.time_scale.as_f32() != 1.0 {
-                return Err(unsupported(node.id, "time_scale"));
-            }
-            for (name, value) in [
-                ("attack_curve", env.attack_curve.as_f32()),
-                ("decay_curve", env.decay_curve.as_f32()),
-                ("release_curve", env.release_curve.as_f32()),
-            ] {
-                if value != 0.0 {
-                    return Err(unsupported(node.id, name));
-                }
-            }
+            let shaping = synth_engine_v2::voice::EnvelopeShaping {
+                time_scale: checked(synth_engine_v2::voice::EnvelopeTimeScale::new(
+                    env.time_scale.as_f32(),
+                ))?,
+                attack_curve: checked(BipolarValue::new(env.attack_curve.as_f32()))?,
+                decay_curve: checked(BipolarValue::new(env.decay_curve.as_f32()))?,
+                release_curve: checked(BipolarValue::new(env.release_curve.as_f32()))?,
+            };
             IrNodeKind::Envelope {
                 attack: checked(Seconds::new(env.attack.as_seconds().as_f32()))?,
                 decay: checked(Seconds::new(env.decay.as_seconds().as_f32()))?,
                 sustain: unit(env.sustain.as_normalized().as_f32())?,
                 release: checked(Seconds::new(env.release.as_seconds().as_f32()))?,
                 velocity_sensitivity: unit(env.velocity_sensitivity.as_normalized().as_f32())?,
+                shaping,
             }
         }
         NodeDefinition::Amplifier(amp) => {

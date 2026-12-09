@@ -121,6 +121,7 @@ fn source_plan(source: SourceFixture) -> CompiledPlan {
                     sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
                     velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
                 },
                 scope,
             )

@@ -54,6 +54,7 @@ pub(crate) fn graph(voices: u32, steals: bool, bad: bool, reverse: bool) -> Grap
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             voice,
         ),

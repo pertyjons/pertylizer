@@ -791,6 +791,7 @@ fn external_quality_factor_updates_require_the_positive_resonance_domain() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

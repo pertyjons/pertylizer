@@ -723,6 +723,7 @@ fn an_instrument_scope_delays_line_survives_a_stolen_voice() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

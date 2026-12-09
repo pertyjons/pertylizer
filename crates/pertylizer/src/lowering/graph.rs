@@ -4977,6 +4977,7 @@ fn lower_module(
                         parameter("vel_sens"),
                         diagnostics,
                     )?,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
                 },
                 ExecutionScope::Voice,
             )

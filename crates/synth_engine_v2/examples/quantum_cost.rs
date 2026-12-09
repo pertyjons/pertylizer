@@ -116,6 +116,7 @@ fn voice() -> GraphIr {
                 sustain: NormalizedValue::new(0.700).expect("in range"),
                 release: Seconds::new(0.200).expect("finite"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

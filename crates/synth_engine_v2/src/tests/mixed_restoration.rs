@@ -181,6 +181,7 @@ fn binding(compiled_first: bool) -> (MixedTargetAdmission, crate::plan::NoteSlot
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("finite release"),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -326,6 +327,7 @@ fn sampler_binding_with_selection(
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

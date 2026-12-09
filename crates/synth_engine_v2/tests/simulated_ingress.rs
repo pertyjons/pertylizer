@@ -94,6 +94,7 @@ fn gated_constant(declarations: PlanDeclarations) -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -350,6 +351,7 @@ fn pitched_with(
                 sustain: synth_engine_v2::quantities::NormalizedValue::FULL,
                 release: synth_engine_v2::quantities::Seconds::ZERO,
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

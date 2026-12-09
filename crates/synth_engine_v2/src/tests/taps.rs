@@ -209,6 +209,7 @@ fn voice(monitored: bool) -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

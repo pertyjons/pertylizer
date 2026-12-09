@@ -454,6 +454,7 @@ fn gated_constant() -> (GraphIr, NodeId) {
                 sustain: NormalizedValue::new(0.5).expect("within range"),
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -374,6 +374,7 @@ fn plan_with(amplitude: f32, profile: HostProfile) -> CompiledPlan {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

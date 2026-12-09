@@ -151,6 +151,7 @@ pub(crate) fn controller_plan() -> CompiledPlan {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             voice,
         ),

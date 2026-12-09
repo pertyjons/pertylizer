@@ -74,6 +74,7 @@ fn gated_constant_declaring(declarations: synth_engine_v2::ir::PlanDeclarations)
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -2373,6 +2374,7 @@ fn empty_producer_then_sounding() -> CompiledPlan {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -2502,6 +2504,7 @@ fn mixed_producers_with_source_scope(
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             scope,
         )
@@ -2781,6 +2784,7 @@ fn mixed_instance_partition_includes_per_voice_widening_steps() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("finite"),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -3178,6 +3182,7 @@ fn playable_without_a_producer() -> CompiledPlan {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -3597,6 +3602,7 @@ fn two_gated_stages(simultaneous: u32) -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -3613,6 +3619,7 @@ fn two_gated_stages(simultaneous: u32) -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::InstrumentInstance,
         )
@@ -3946,6 +3953,7 @@ fn gated_sine(simultaneous: u32) -> GraphIr {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

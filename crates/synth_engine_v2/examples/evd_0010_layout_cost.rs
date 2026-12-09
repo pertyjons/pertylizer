@@ -171,6 +171,7 @@ fn voice_path(cutoff: f32, attack: f32, decay: f32, sustain: f32, release: f32) 
                 sustain: NormalizedValue::new(sustain).expect("within range"),
                 release: Seconds::new(release).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -127,6 +127,14 @@ impl LegacyOpenModuleReport {
     {
         crate::authoring::saved_parameters::sampler::playback_differences(&self.definition)
     }
+    /// Envelope curve execution differences exposed by the conversion receipt
+    /// (ADR-0105). Values remain unchanged; this does not certify runtime admission.
+    pub fn envelope_playback_differences(
+        &self,
+    ) -> impl Iterator<Item = crate::authoring::saved_parameters::envelope::EnvelopePlaybackDifference>
+    {
+        crate::authoring::saved_parameters::envelope::playback_differences(&self.definition)
+    }
     pub fn sampler(&self) -> Option<&LegacyOpenSamplerReport> {
         self.sampler.as_ref()
     }

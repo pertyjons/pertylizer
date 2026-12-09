@@ -22,6 +22,7 @@ use synth_core::{
 use synth_project_v2::{graph::NodeDefinition, identity::NodeId};
 use thiserror::Error;
 
+pub mod envelope;
 pub(crate) mod matrix;
 pub mod sampler;
 

@@ -329,6 +329,7 @@ fn resume_cuts_crossing_notes_and_keeps_later_note_edges_partition_invariant() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).expect("not negative"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

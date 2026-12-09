@@ -130,6 +130,7 @@ pub fn ir_with_layout(live: Option<NoteProducerDeclaration>, layout: ChannelLayo
                 sustain: level(0.0),
                 release: Seconds::new(0.1).expect("finite"),
                 velocity_sensitivity: level(1.0),
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -57,6 +57,7 @@ fn targets(profile: HostProfile, holds: u32, routes: &[Option<u8>]) -> MixedTarg
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             voice,
         )

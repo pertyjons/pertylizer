@@ -923,3 +923,38 @@ fn patch_wire_rejection_preserves_authored_values_with_repair_evidence() {
         }
     }
 }
+
+#[test]
+fn non_zero_v1_envelope_curves_report_adr_0105_playback_difference() {
+    let linear_source =
+        source_document(Some(r#"{"atk_curve":0.0,"dec_curve":0.0,"rel_curve":0.0}"#));
+    let (linear_doc, linear_trace) = prepare(ModuleType::Envelope, linear_source.clone());
+    let linear_report = build_report(linear_source, &linear_doc, linear_trace);
+    assert!(
+        !linear_report.entries().any(|row| matches!(
+            row.action(),
+            ReportAction::Unqualified { capability, .. }
+                if capability.as_str() == "v1_envelope_curve_shaping"
+        )),
+        "linear V1 envelope must not report v1_envelope_curve_shaping"
+    );
+
+    for (key, native_key, value) in [
+        ("atk_curve", "attack_curve", -0.75),
+        ("dec_curve", "decay_curve", 0.5),
+        ("rel_curve", "release_curve", -0.25),
+    ] {
+        let source = source_document(Some(&format!(r#"{{"{key}":{value}}}"#)));
+        let (doc, trace) = prepare(ModuleType::Envelope, source.clone());
+        assert_eq!(native(&doc)["envelope"][native_key], value);
+        let report = build_report(source, &doc, trace);
+        assert!(
+            report.entries().any(|row| matches!(
+                row.action(),
+                ReportAction::Unqualified { capability, .. }
+                    if capability.as_str() == "v1_envelope_curve_shaping"
+            )),
+            "non-zero V1 {key} must report v1_envelope_curve_shaping"
+        );
+    }
+}

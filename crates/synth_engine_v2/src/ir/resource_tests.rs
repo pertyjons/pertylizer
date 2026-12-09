@@ -101,6 +101,7 @@ fn rich_builder(reverse: bool, first_match: bool, different_tuning: bool) -> Gra
         sustain: NormalizedValue::FULL,
         release: Seconds::new(0.0).unwrap(),
         velocity_sensitivity: NormalizedValue::FULL,
+        shaping: crate::voice::EnvelopeShaping::LINEAR,
     };
     let mut nodes = vec![
         (

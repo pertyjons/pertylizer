@@ -859,6 +859,7 @@ fn retired_notes_do_not_leave_a_non_voice_envelope_or_magnitude_destination_held
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).unwrap(),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Global,
         )

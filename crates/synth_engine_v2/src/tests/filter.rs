@@ -636,6 +636,7 @@ fn compiled_multimode_filter_routes_mod_matrix_independently_and_handles_voice_k
                     sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
                     velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
                 },
                 ExecutionScope::Voice,
             )

@@ -53,6 +53,7 @@ pub(super) fn cases(host: &HostProfile) -> Vec<(ResourceField, GraphIr, HostProf
                 sustain: NormalizedValue::FULL,
                 release: synth_engine_v2::quantities::Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

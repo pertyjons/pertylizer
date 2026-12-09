@@ -550,6 +550,8 @@ pub enum PreparedNode {
         sustain: NormalizedValue,
         /// The authored velocity sensitivity, the base its slot starts from (ADR-0059).
         velocity_sensitivity: NormalizedValue,
+        /// Authored curve shaping and time-scale controls (ADR-0105).
+        shaping: crate::voice::EnvelopeShaping,
         /// The stream's rate, as the frame conversion multiplies by it.
         rate: f64,
     },
@@ -1462,6 +1464,8 @@ pub enum NodeState {
         segment: Segment,
         /// The level it is at, in `[0, 1]`.
         level: f32,
+        /// The level the current segment started from (ADR-0105).
+        start: f32,
         /// The level the current segment is heading for.
         target: f32,
         /// How far the level moves per remaining frame, signed.
@@ -1474,6 +1478,14 @@ pub enum NodeState {
         step: f32,
         /// Frames left in the current segment.
         remaining: SegmentFrames,
+        /// Total frames of the current segment when it started (ADR-0105).
+        total: SegmentFrames,
+        /// Curvature latched when the current segment started (ADR-0105).
+        ///
+        /// Latching the active segment's curve in state keeps live plan migration
+        /// (`render/migration.rs`) click-free when a curve parameter is edited mid-segment;
+        /// the new curve takes effect on the next segment transition or gate edge.
+        curve: f32,
         /// Whether the gate is currently held.
         ///
         /// Kept so that Attack begins on a low-to-high **transition** rather than on any
@@ -1607,9 +1619,12 @@ impl NodeState {
             PreparedNode::Envelope { .. } => Self::Envelope {
                 segment: Segment::Idle,
                 level: 0.0,
+                start: 0.0,
                 target: 0.0,
                 step: 0.0,
                 remaining: SegmentFrames::NONE,
+                total: SegmentFrames::NONE,
+                curve: 0.0,
                 held: false,
                 velocity: Velocity::FULL,
             },
@@ -3092,18 +3107,22 @@ pub fn gain(prepared: &PreparedNode, _state: &mut NodeState, io: &mut NodeIo<'_>
     }
 }
 
-/// How many frames `seconds` last at `rate`: rounded, and held to the counter's range.
+/// How many frames `seconds * time_scale` last at `rate`: rounded, and held to the
+/// counter's range (ADR-0105).
 ///
-/// The kernel's twin of preparation's `frames_in`, which **refuses** an authored duration
-/// no counter holds; here the value came through a slot and nothing can refuse, so the
-/// duration saturates to the longest segment the counter names. The product is the same
-/// `f64` arithmetic, so an unmodulated duration converts to exactly the frames preparation
-/// would have counted, and a decimal duration is not truncated one frame short.
-fn frames_of(seconds: f32, rate: f64) -> SegmentFrames {
-    let frames = (f64::from(seconds) * rate).round();
+/// The kernel's twin of preparation's `frames_in_scaled`, which **refuses** an authored
+/// duration no counter holds; here the value came through a slot and nothing can refuse,
+/// so an overflow saturates to the longest segment the counter names and a negative
+/// modulated duration saturates to zero frames. The product is the same `f64` arithmetic,
+/// so an unmodulated duration converts to exactly the frames preparation would have
+/// counted, and at `time_scale == 1.0` matches ADR-0042 bit-for-bit.
+fn frames_of_scaled(seconds: f32, time_scale: f32, rate: f64) -> SegmentFrames {
+    let frames = (f64::from(seconds) * f64::from(time_scale) * rate).round();
     if frames.is_finite() && frames >= 0.0 && frames <= f64::from(u32::MAX) {
         // Proven to fit: finite, non-negative and at most `u32::MAX` by the test above.
         SegmentFrames::new(frames as u32)
+    } else if frames.is_finite() && frames < 0.0 {
+        SegmentFrames::NONE
     } else {
         SegmentFrames::new(u32::MAX)
     }
@@ -3192,6 +3211,7 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         decay,
         release,
         sustain,
+        shaping,
         rate,
         ..
     } = prepared
@@ -3209,13 +3229,23 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
         ramp_of(io.ramps, 3),
         ramp_of(io.ramps, 4),
     );
-    let (attack, decay, release, rate) = (attack.as_f32(), decay.as_f32(), release.as_f32(), *rate);
+    let (attack, decay, release, shaping, rate) = (
+        attack.as_f32(),
+        decay.as_f32(),
+        release.as_f32(),
+        *shaping,
+        *rate,
+    );
+    let time_scale = shaping.time_scale.as_f32();
     let NodeState::Envelope {
         segment,
         level,
+        start,
         target,
         step,
         remaining,
+        total,
+        curve,
         held,
         velocity,
     } = state
@@ -3225,23 +3255,26 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     let mut run = Run {
         stage: *segment,
         level: *level,
+        start: *start,
         target: *target,
         step: *step,
         remaining: *remaining,
+        total: *total,
+        curve: *curve,
         held: *held,
         velocity: *velocity,
     };
 
     let authored_sustain = sustain.as_f32();
     let mut sustain = authored_sustain;
-    let mut decay_frames = frames_of(decay, rate);
+    let mut decay_frames = frames_of_scaled(decay, time_scale, rate);
     // The envelope's own port table admits one channel, so a frame is a sample and an
     // offset indexes `out` directly. Deriving the frame from the channel count anyway
     // would be arithmetic defending against a layout this kind cannot be given.
     let mut due = 0_usize;
     for (frame, sample) in io.out.iter_mut().enumerate() {
         sustain = control_at(sustains, frame, authored_sustain);
-        decay_frames = frames_of(control_at(decays, frame, decay), rate);
+        decay_frames = frames_of_scaled(control_at(decays, frame, decay), time_scale, rate);
         // Before `hand_over` and before the write, which is exactly where the boundary
         // path put a gate when it was an ordinary control: the edge is applied to the
         // level the frame was going to start from. `while` rather than `if` because two
@@ -3259,8 +3292,9 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 ENVELOPE_GATE => run.gate(
                     control.value,
                     sustain,
-                    frames_of(control_at(attacks, frame, attack), rate),
-                    frames_of(control_at(releases, frame, release), rate),
+                    frames_of_scaled(control_at(attacks, frame, attack), time_scale, rate),
+                    frames_of_scaled(control_at(releases, frame, release), time_scale, rate),
+                    shaping,
                 ),
                 // `SOUND-INV-021`'s velocity destination. A level rather than an edge, so
                 // it is stored and not consumed: it stands until the next note-on writes
@@ -3282,9 +3316,12 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                     run = Run {
                         stage: Segment::Idle,
                         level: 0.0,
+                        start: 0.0,
                         target: 0.0,
                         step: 0.0,
                         remaining: SegmentFrames::NONE,
+                        total: SegmentFrames::NONE,
+                        curve: 0.0,
                         held: false,
                         velocity: Velocity::FULL,
                     };
@@ -3292,7 +3329,7 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 _ => {}
             }
         }
-        run.hand_over(sustain, decay_frames);
+        run.hand_over(sustain, decay_frames, shaping);
         let level = match run.stage {
             Segment::Idle => 0.0,
             Segment::Sustain => sustain,
@@ -3300,8 +3337,9 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
                 // The start of the segment on its first frame and one step short of its
                 // target on its last: the target itself belongs to the segment that
                 // follows, which is what makes a chain of segments continuous and each
-                // of them exactly as long as it was authored.
-                let value = run.target + run.remaining.get() as f32 * run.step;
+                // of them exactly as long as it was authored. Under ADR-0105, `curve == 0.0`
+                // takes the exact linear fast path `target + remaining * step`.
+                let value = run.boundary_level(sustain, shaping);
                 run.remaining = run.remaining.spent();
                 value
             }
@@ -3321,21 +3359,24 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
     }
     // Settled before it is stored, so a quantum that ends exactly on a segment boundary
     // leaves the state on the segment that follows rather than on the exhausted one.
-    run.hand_over(sustain, decay_frames);
+    run.hand_over(sustain, decay_frames, shaping);
     // And the level stored is the one the **next** sample will have, not the last one
     // written: the counter has already moved past it. A gate edge arriving at a quantum
     // boundary starts its ramp from this value, and starting from the previous sample
     // instead would put a step in the signal that nothing in the plan asked for.
-    run.level = run.boundary_level(sustain);
+    run.level = run.boundary_level(sustain, shaping);
 
     (
-        *segment, *level, *target, *step, *remaining, *held, *velocity,
+        *segment, *level, *start, *target, *step, *remaining, *total, *curve, *held, *velocity,
     ) = (
         run.stage,
         run.level,
+        run.start,
         run.target,
         run.step,
         run.remaining,
+        run.total,
+        run.curve,
         run.held,
         run.velocity,
     );
@@ -3345,14 +3386,27 @@ pub fn envelope(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 struct Run {
     stage: Segment,
     level: f32,
+    start: f32,
     target: f32,
     step: f32,
     remaining: SegmentFrames,
+    total: SegmentFrames,
+    curve: f32,
     held: bool,
     velocity: Velocity,
 }
 
 impl Run {
+    /// Curvature parameter for the active segment (ADR-0105).
+    const fn curve_for(stage: Segment, shaping: crate::voice::EnvelopeShaping) -> f32 {
+        match stage {
+            Segment::Attack => shaping.attack_curve.as_f32(),
+            Segment::Decay => shaping.decay_curve.as_f32(),
+            Segment::Release => shaping.release_curve.as_f32(),
+            Segment::Idle | Segment::Sustain => 0.0,
+        }
+    }
+
     /// Apply a gate edge at the frame the run has reached.
     ///
     /// The **one** authority on what a gate does. It reads `self.level`, which is the
@@ -3365,6 +3419,7 @@ impl Run {
         sustain: f32,
         attack: SegmentFrames,
         release: SegmentFrames,
+        shaping: crate::voice::EnvelopeShaping,
     ) {
         let raised = value.as_f32() > 0.0;
         if raised == self.held {
@@ -3380,7 +3435,7 @@ impl Run {
         // repeat one sample and ramp from the wrong amplitude. At a quantum boundary the
         // two agree, because the epilogue stores exactly this value — which is why the
         // committed layout baselines, whose every edge is on a boundary, cannot see it.
-        self.level = self.boundary_level(sustain);
+        self.level = self.boundary_level(sustain, shaping);
         let (destination, frames) = if raised {
             (1.0, attack)
         } else {
@@ -3391,18 +3446,27 @@ impl Run {
             (false, true) => Segment::Release,
             (false, false) => Segment::Idle,
         };
+        self.start = self.level;
         self.target = destination;
         (self.step, self.remaining) = ramp(self.level, destination, frames);
+        self.total = self.remaining;
+        self.curve = Self::curve_for(self.stage, shaping);
     }
 
-    /// The level the next sample of this segment will have.
-    fn boundary_level(&self, sustain: f32) -> f32 {
+    /// The level the next sample of this segment will have, using the curve latched
+    /// when the current segment started.
+    fn boundary_level(&self, sustain: f32, shaping: crate::voice::EnvelopeShaping) -> f32 {
         match self.stage {
             Segment::Idle => 0.0,
             Segment::Sustain => sustain,
-            Segment::Attack | Segment::Decay | Segment::Release => {
-                self.target + self.remaining.get() as f32 * self.step
-            }
+            Segment::Attack | Segment::Decay | Segment::Release => shaping.segment_level(
+                self.start,
+                self.target,
+                self.step,
+                self.remaining,
+                self.total,
+                self.curve,
+            ),
         }
     }
 
@@ -3410,7 +3474,12 @@ impl Run {
     ///
     /// Two at most — an instant attack into an instant decay — and the bound is what
     /// keeps this a loop the audio thread can afford.
-    fn hand_over(&mut self, sustain: f32, decay_frames: SegmentFrames) {
+    fn hand_over(
+        &mut self,
+        sustain: f32,
+        decay_frames: SegmentFrames,
+        shaping: crate::voice::EnvelopeShaping,
+    ) {
         for _ in 0..2 {
             if !self.remaining.is_finished() {
                 break;
@@ -3419,14 +3488,23 @@ impl Run {
                 Segment::Attack => {
                     self.level = 1.0;
                     self.stage = Segment::Decay;
+                    self.start = 1.0;
                     self.target = sustain;
                     (self.step, self.remaining) = ramp(1.0, sustain, decay_frames);
+                    self.total = self.remaining;
+                    self.curve = shaping.decay_curve.as_f32();
                 }
                 // Neither of these sets the level: the segment they hand over to writes
                 // it unconditionally, and assigning it here as well would be two
                 // authorities on one value.
-                Segment::Decay => self.stage = Segment::Sustain,
-                Segment::Release => self.stage = Segment::Idle,
+                Segment::Decay => {
+                    self.stage = Segment::Sustain;
+                    self.curve = 0.0;
+                }
+                Segment::Release => {
+                    self.stage = Segment::Idle;
+                    self.curve = 0.0;
+                }
                 Segment::Idle | Segment::Sustain => break,
             }
         }

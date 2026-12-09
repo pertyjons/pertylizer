@@ -1,7 +1,7 @@
 //! Authored controls and fixed-size DSP for native voice nodes.
 
 mod types;
-pub use crate::diagnostics::{OscillatorUnisonError, SidRegisterRange};
+pub use crate::diagnostics::{EnvelopeTimeScaleError, OscillatorUnisonError, SidRegisterRange};
 pub use types::{
     ChaoticSystem, EasingCurve, FilterMode, FilterModel, GrainSource, GrainWindow, KineticLoopMode,
     MAX_OSCILLATOR_UNISON, MathAlgo, MechanicalNoiseType, OscillatorAntiAlias, OscillatorFmMode,
@@ -1165,6 +1165,9 @@ pub struct MultimodeFilterSettings {
 
 pub(crate) mod filter;
 pub use filter::{MultimodeFilterState, PreparedMultimodeFilter};
+
+pub(crate) mod envelope;
+pub use envelope::{EnvelopeShaping, EnvelopeTimeScale};
 
 pub(crate) fn keyboard_position(position: f32, curve: crate::controller::BipolarValue) -> f32 {
     let curve = curve.as_f32().clamp(-0.99, 0.99);

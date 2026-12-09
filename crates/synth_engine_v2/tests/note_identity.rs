@@ -73,6 +73,7 @@ fn two_voices_declaring(declarations: PlanDeclarations) -> GraphIr {
         sustain: NormalizedValue::FULL,
         release,
         velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+        shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
     };
     GraphIr::builder()
         .node(

@@ -676,6 +676,7 @@ fn a_source_with_a_sample_positioned_control_cannot_run_ahead_and_is_refused() {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Global,
         )
@@ -1268,6 +1269,7 @@ fn played_envelope(
                 sustain: NormalizedValue::new(0.5).expect("in range"),
                 release: Seconds::new(0.01).expect("finite"),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -8525,6 +8525,7 @@ fn exact_conformance_plan() -> synth_engine_v2::plan::CompiledPlan {
                 sustain: EngineNormalized::FULL,
                 release: EngineSeconds::ZERO,
                 velocity_sensitivity: EngineNormalized::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

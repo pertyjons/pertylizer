@@ -115,6 +115,7 @@ fn internal() -> GraphIr {
                 sustain: crate::quantities::NormalizedValue::FULL,
                 release: crate::quantities::Seconds::ZERO,
                 velocity_sensitivity: crate::quantities::NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

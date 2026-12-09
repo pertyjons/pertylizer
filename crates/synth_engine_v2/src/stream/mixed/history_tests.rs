@@ -509,6 +509,7 @@ fn mixed_plan_with_spans(
                 sustain: NormalizedValue::FULL,
                 release: Seconds::ZERO,
                 velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
@@ -2587,6 +2588,7 @@ fn destination_open_sampler_trigger_is_part_of_zeroed_history() {
                     sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
                     velocity_sensitivity: NormalizedValue::ZERO,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
                 },
                 ExecutionScope::Voice,
             )

@@ -35,6 +35,11 @@ pub struct OscillatorUnisonError {
     pub value: u32,
 }
 
+/// Invalid envelope time multiplier (must be finite and strictly positive).
+#[derive(Debug, Clone, Copy, PartialEq, Error)]
+#[error("envelope time_scale {0} must be finite and greater than zero")]
+pub struct EnvelopeTimeScaleError(pub f32);
+
 /// Why a plan was not admitted.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum CompileError {

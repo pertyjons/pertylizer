@@ -315,6 +315,8 @@ pub enum IrNodeKind {
         /// How much the note's velocity scales the emitted level — V1's `vel_sens`: the scale
         /// is `1 − s × (1 − v)`, so one is the full velocity and zero ignores it (ADR-0059).
         velocity_sensitivity: NormalizedValue,
+        /// Segment curvature and duration multiplier (ADR-0105; `LINEAR` matches ADR-0042).
+        shaping: crate::voice::EnvelopeShaping,
     },
     /// A two-pole low-pass over one mono input.
     ///

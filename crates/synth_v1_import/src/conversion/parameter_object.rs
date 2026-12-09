@@ -1009,6 +1009,22 @@ impl ParameterTrace {
                 },
             )?;
         }
+        for difference in
+            crate::authoring::saved_parameters::envelope::playback_differences(&self.expected)
+        {
+            let name = match difference {
+                crate::authoring::saved_parameters::envelope::EnvelopePlaybackDifference::CurveShaping => {
+                    "v1_envelope_curve_shaping"
+                }
+            };
+            report.record_interpreted(
+                self.anchor.clone(),
+                ReportAction::Unqualified {
+                    owner: ReportOwner::entity(self.target.node),
+                    capability: CapabilityId::new(name.to_owned())?,
+                },
+            )?;
+        }
         report.record_interpreted(
             self.anchor.clone(),
             ReportAction::Unqualified {

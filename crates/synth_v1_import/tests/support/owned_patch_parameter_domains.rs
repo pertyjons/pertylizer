@@ -1049,7 +1049,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        22
+        18
     );
 
     let mut played_count = 0_usize;
@@ -1554,7 +1554,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (390, 33, 117, 7, 1, 10)
+        (394, 33, 113, 7, 1, 10)
     );
     assert_eq!(
         played_count

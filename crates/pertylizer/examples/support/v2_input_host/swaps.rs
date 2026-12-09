@@ -436,6 +436,7 @@ mod tests {
                     sustain: NormalizedValue::FULL,
                     release: Seconds::ZERO,
                     velocity_sensitivity: NormalizedValue::FULL,
+                    shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
                 },
                 ExecutionScope::Voice,
             )

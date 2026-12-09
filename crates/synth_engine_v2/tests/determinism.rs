@@ -163,6 +163,7 @@ fn seeded_voice(declarations: PlanDeclarations, seed: Option<u64>) -> CompiledPl
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.004).expect("finite"),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

@@ -69,6 +69,7 @@ pub(super) fn notes_plan() -> (CompiledPlan, AdmittedCompiledStream) {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).unwrap(),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: crate::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

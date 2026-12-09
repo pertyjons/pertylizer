@@ -557,9 +557,9 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 390);
+    assert_eq!(counts["played"], 394);
     assert_eq!(counts["reference"], 33);
-    assert_eq!(counts["refused"], 117);
+    assert_eq!(counts["refused"], 113);
     assert_eq!(counts["declared_inert"], 7);
     assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);

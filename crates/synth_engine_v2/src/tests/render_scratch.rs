@@ -169,6 +169,7 @@ fn plan_declaring(simultaneous: u32, voice: bool) -> (GraphIr, crate::plan::Comp
                     sustain: crate::quantities::NormalizedValue::FULL,
                     release: crate::quantities::Seconds::ZERO,
                     velocity_sensitivity: crate::quantities::NormalizedValue::FULL,
+                    shaping: crate::voice::EnvelopeShaping::LINEAR,
                 },
                 ExecutionScope::Voice,
             )

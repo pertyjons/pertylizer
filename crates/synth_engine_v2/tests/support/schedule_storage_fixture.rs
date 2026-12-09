@@ -31,6 +31,7 @@ pub(crate) fn plan(policy: StealingPolicy, capacity: u32) -> CompiledPlan {
                 sustain: NormalizedValue::FULL,
                 release: Seconds::new(0.0).unwrap(),
                 velocity_sensitivity: NormalizedValue::FULL,
+                shaping: super::engine::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )

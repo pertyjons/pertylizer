@@ -286,6 +286,7 @@ fn v2_graph(amplitude: f32) -> GraphIr {
                 sustain: EngineNormalized::new(SUSTAIN).expect("in range"),
                 release: V2Seconds::new(RELEASE_S).expect("finite"),
                 velocity_sensitivity: synth_engine_v2::quantities::NormalizedValue::FULL,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
             },
             ExecutionScope::Voice,
         )
