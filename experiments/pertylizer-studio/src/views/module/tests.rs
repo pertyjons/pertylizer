@@ -1310,6 +1310,69 @@ fn an_envelope_drag_is_one_edit_and_follows_the_pointer() -> Result<(), Error> {
     Ok(())
 }
 
+/// Hollow bend handles on the ADSR graph shape Attack, Decay and Release using
+/// the ADR-0105 power-curve law: dragging Attack down raises `attack_curve`
+/// (convex slow-start rise), and dragging Decay down lowers `decay_curve`
+/// (fast-start fall).
+#[test]
+fn an_envelope_bend_handle_shapes_its_curve() -> Result<(), Error> {
+    let mut cfg = configuration("envelope")?;
+    cfg["attack"] = json!(0.3);
+    cfg["decay"] = json!(0.3);
+    cfg["sustain"] = json!(0.5);
+    cfg["release"] = json!(0.3);
+    cfg["attack_curve"] = json!(0.0);
+    cfg["decay_curve"] = json!(0.0);
+    cfg["release_curve"] = json!(0.0);
+    let (song, node) = document("envelope", &cfg)?;
+    let mut mounted = mount(&song, &node)?;
+    let (_, bounds) = editor(&mounted, "envelope-editor")?;
+    let bends = on_screen(&reported(&mounted, "bends")?, bounds)?;
+    assert_eq!(bends.len(), 3);
+
+    // Drag Attack's bend handle down -> convex rise (positive curve > 0).
+    let before = revision(&song);
+    let down = pert_ui::Point::new(bends[0].x(), bends[0].y() + 18.0)?;
+    pointer(
+        &mut mounted.ui,
+        bends[0],
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut mounted.ui, down, PointerKind::Move)?;
+    pointer(
+        &mut mounted.ui,
+        down,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    assert_eq!(revision(&song), before + 1);
+    let attack_curve = number(&song, &node, "/attack_curve")?;
+    assert!(attack_curve > 0.1, "{attack_curve}");
+
+    // Drag Decay's bend handle down -> fast-start fall (negative curve < 0).
+    let bends = on_screen(&reported(&mounted, "bends")?, bounds)?;
+    let decay_down = pert_ui::Point::new(bends[1].x(), bends[1].y() + 18.0)?;
+    pointer(
+        &mut mounted.ui,
+        bends[1],
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    pointer(&mut mounted.ui, decay_down, PointerKind::Move)?;
+    pointer(
+        &mut mounted.ui,
+        decay_down,
+        PointerKind::Release(PointerButton::Primary),
+    )?;
+    let decay_curve = number(&song, &node, "/decay_curve")?;
+    assert!(decay_curve < -0.1, "{decay_curve}");
+
+    // The Attack bend handle now sits below the linear midpoint on screen.
+    let updated_bends = on_screen(&reported(&mounted, "bends")?, bounds)?;
+    let handles = on_screen(&reported(&mounted, "handles")?, bounds)?;
+    let linear_attack_mid_y = (handles[0].y() + (bounds.y() + bounds.height() - 10.0)) / 2.0;
+    assert!(updated_bends[0].y() > linear_attack_mid_y);
+    Ok(())
+}
+
 /// A node moves the boundary between its segment and the next: later nodes
 /// stay, and the three fields change in one edit. A hollow handle bends.
 #[test]
@@ -2282,6 +2345,7 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
 
     let lfo = r#"{"signal":{"node":"60","port":"out"}}"#;
     let envelope = r#"{"signal":{"node":"44","port":"out"}}"#;
+    let oscillator = r#"{"signal":{"node":"42","port":"out"}}"#;
     let cutoff = r#"{"node":"43","parameter":{"native":"cutoff"}}"#;
     route_write(&song, &node, &[("/slots/0/source", lfo)])?;
     Driver::new(&mut mounted.ui)
@@ -2301,11 +2365,18 @@ fn routes_appear_as_they_are_filled_and_remove_in_one_edit() -> Result<(), Error
         .settle()
         .map_err(|e| e.to_string())?;
     assert_eq!(mounted.route_text(0, "status")?, "Playable");
-    route_write(&song, &node, &[("/slots/0/source", envelope)])?;
+    // Under Stage 8, an audio oscillator output is still not a control
+    // modulation source, whereas an envelope control output is playable.
+    route_write(&song, &node, &[("/slots/0/source", oscillator)])?;
     Driver::new(&mut mounted.ui)
         .settle()
         .map_err(|e| e.to_string())?;
     assert_eq!(mounted.route_text(0, "status")?, "Source not played");
+    route_write(&song, &node, &[("/slots/0/source", envelope)])?;
+    Driver::new(&mut mounted.ui)
+        .settle()
+        .map_err(|e| e.to_string())?;
+    assert_eq!(mounted.route_text(0, "status")?, "Playable");
     route_write(&song, &node, &[("/slots/0/enabled", "false")])?;
     Driver::new(&mut mounted.ui)
         .settle()
@@ -2390,21 +2461,28 @@ fn a_source_the_graph_does_not_offer_is_kept_and_named() -> Result<(), Error> {
     Ok(())
 }
 
-/// A route is playable only as the owned-patch path plays it: from an LFO
-/// with no cable in either direction, into a destination cabled to the
-/// graph's output.
+/// Under Stage 8, a route plays from control signals (including cabled LFOs),
+/// macros, or physical parameter layers into any supported parameter on an
+/// active node, and refuses audio sources or destinations outside the active
+/// component.
 #[test]
 fn route_status_follows_cables_at_both_ends() -> Result<(), Error> {
     let lfo = r#"{"signal":{"node":"60","port":"out"}}"#;
+    let mod_wheel = r#"{"macro":"mod_wheel"}"#;
     let cutoff = r#"{"node":"43","parameter":{"native":"cutoff"}}"#;
-    let status = |song: Rc<RefCell<Song>>, node: GraphNode| -> Result<String, Error> {
+    let resonance = r#"{"node":"43","parameter":{"native":"resonance"}}"#;
+    let status = |song: Rc<RefCell<Song>>,
+                  node: GraphNode,
+                  source: &str,
+                  destination: &str|
+     -> Result<String, Error> {
         let mut mounted = mount_in_graph(&song, &node)?;
         route_write(
             &song,
             &node,
             &[
-                ("/slots/0/source", lfo),
-                ("/slots/0/destination", cutoff),
+                ("/slots/0/source", source),
+                ("/slots/0/destination", destination),
                 ("/slots/0/amount", "0.5"),
             ],
         )?;
@@ -2414,8 +2492,10 @@ fn route_status_follows_cables_at_both_ends() -> Result<(), Error> {
         mounted.route_text(0, "status")
     };
     let (song, node) = matrix_document()?;
-    assert_eq!(status(song, node)?, "Playable");
+    assert_eq!(status(song, node, lfo, cutoff)?, "Playable");
 
+    // Stage 8 executes cabled LFOs (including Envelope -> LFO rate_cv) and
+    // macros into Filter resonance.
     let (song, node) = matrix_document_with(|graph| {
         graph["edges"]
             .as_array_mut()
@@ -2424,14 +2504,17 @@ fn route_status_follows_cables_at_both_ends() -> Result<(), Error> {
             "from": {"node": "44", "port": "out"}, "to": {"node": "60", "port": "rate_cv"}}));
         Ok(())
     })?;
-    assert_eq!(status(song, node)?, "Source not played");
+    assert_eq!(status(song, node, lfo, cutoff)?, "Playable");
+
+    let (song, node) = matrix_document()?;
+    assert_eq!(status(song, node, mod_wheel, resonance)?, "Playable");
 
     let (song, node) = matrix_document_with(|graph| {
         let edges = graph["edges"].as_array_mut().ok_or("edges")?;
         edges.retain(|e| e["from"]["node"] != "43" && e["to"]["node"] != "43");
         Ok(())
     })?;
-    assert_eq!(status(song, node)?, "Destination not played");
+    assert_eq!(status(song, node, lfo, cutoff)?, "Destination not played");
     Ok(())
 }
 

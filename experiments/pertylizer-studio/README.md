@@ -7,7 +7,7 @@ navigation, patch layout and retained views in separate native windows.
 ## Run
 
 For the locked build, place a `pert-ui` checkout beside `pertylizer` at commit
-`fd2b4aa` (0.3.135) from
+`71cffaf` (0.3.155) from
 [pertyjons/pert-ui](https://github.com/pertyjons/pert-ui). From this directory:
 
 ```bash
@@ -93,10 +93,10 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   steps are tables. Those with more than eight rows start closed.
 - Some types draw their fields as one picture. Click a waveform button on an
   Oscillator, LFO or Sub oscillator, or use the arrow keys. Drag the A, D, S and
-  R handles of an Envelope; a stage in the warning colour has a curve V2 does not
-  play. Drag a Mixer fader, or an MSEG node or its hollow bend handle. A drag
-  writes all the fields it changed as one edit when you let go, and the dials and
-  tree follow.
+  R handles of an Envelope, or a hollow bend handle to curve Attack, Decay or
+  Release using V2's ADR-0105 power-curve law. Drag a Mixer fader, or an MSEG
+  node or its hollow bend handle. A drag writes all the fields it changed as one
+  edit when you let go, and the dials and tree follow.
 - Cards are grouped. Advanced groups start closed unless a field differs from its
   default. Hover the information icon for the module's description, and a card
   control for what it does and where its dial travels. A Parameters row's help
@@ -174,9 +174,10 @@ module's outputs or parameters under a heading of their own; a chosen one reads
 as "LFO 1 › Out". Choose a source and a destination there to add a route. The
 status beside each route says whether the owned-patch path plays it, and its
 tooltip says why not. Run `cargo run --locked -- --connection-lab`, add an LFO
-and drag its output onto the Filter's **Cutoff CV**. The owned-patch path
-takes no cable there, so the drop adds a route to the patch's matrix instead,
-adding a matrix when the patch has none with a free slot. A route marks its
+and drag its output onto the Filter's **Cutoff CV** to connect a direct control
+cable, or onto the Amplifier's **Pan CV** where the owned-patch path takes no
+direct cable so the drop adds a route to the patch's matrix instead, adding a
+matrix when the patch has none with a free slot. A route marks its
 source socket with a square and its destination dial with a small grid. The
 eye button on a route selects the matrix and outlines the cards the route
 joins.

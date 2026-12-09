@@ -780,7 +780,7 @@ pub(crate) fn project_parameters(
         controller.set_expanded(&format!("graph-{}", graph.as_u64()), true)?;
     }
     Ok(Column::new([
-        pert_ui::Tree::new(&controller, 32.)?.key("project-parameters-tree"),
+        pert_ui::Tree::new(&controller, MetricRole::ControlHeight)?.key("project-parameters-tree"),
         Label::new(status.read_only()).key("field-status"),
     ])
     .key("project-parameters"))

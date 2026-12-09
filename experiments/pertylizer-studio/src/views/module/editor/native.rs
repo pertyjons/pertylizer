@@ -11,7 +11,7 @@ use pert_ui::RuntimeError;
 use pert_ui::component::UpdateContext;
 use std::marker::PhantomData;
 use synth_core_v2::{Gain, Seconds};
-use synth_project_v2::native::{AuthoredSeconds, CurveShape, SignedAmplitude};
+use synth_project_v2::native::{AuthoredSeconds, CurveShape, SignedAmplitude, TimeMultiplier};
 use synth_project_v2::sampling::{SamplingError, UnitValue};
 use synth_project_v2::values::{LinearGain, ValueError};
 
@@ -45,6 +45,16 @@ impl Native for UnitValue {
 }
 
 impl Native for CurveShape {
+    type Error = ValueError;
+    fn from_control(value: f32) -> Result<Self, Self::Error> {
+        Self::try_from(value)
+    }
+    fn control(self) -> f32 {
+        self.as_f32()
+    }
+}
+
+impl Native for TimeMultiplier {
     type Error = ValueError;
     fn from_control(value: f32) -> Result<Self, Self::Error> {
         Self::try_from(value)
@@ -154,6 +164,8 @@ mod tests {
         assert!(!admits::<UnitValue>(1.001) && !admits::<UnitValue>(-0.001));
         assert!(admits::<CurveShape>(-1.0) && admits::<CurveShape>(1.0));
         assert!(!admits::<CurveShape>(1.5));
+        assert!(admits::<TimeMultiplier>(0.01) && admits::<TimeMultiplier>(10.0));
+        assert!(!admits::<TimeMultiplier>(0.0) && !admits::<TimeMultiplier>(-1.0));
         assert!(admits::<SignedAmplitude>(-1.5) && admits::<SignedAmplitude>(3.0));
         assert!(admits::<LinearGain>(2.5) && !admits::<LinearGain>(-0.25));
         for value in [f32::NAN, f32::INFINITY] {

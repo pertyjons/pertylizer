@@ -1,4 +1,5 @@
-//! An ADSR envelope drawn as V2 plays it, with its four stages as handles.
+//! An ADSR envelope drawn as V2 plays it (ADR-0105), with its four stage
+//! handles and three curve bend handles.
 use super::native::{Native, Typed, differs};
 use super::{Commit, Fields, graph};
 use pert_ui::GeometryError;
@@ -6,15 +7,30 @@ use pert_ui::component::*;
 use std::cell::Cell;
 use synth_core_v2::Seconds;
 use synth_project_v2::authoring::revision::ExpectedRevision;
-use synth_project_v2::native::{AuthoredSeconds, CurveShape};
+use synth_project_v2::native::{AuthoredSeconds, CurveShape, TimeMultiplier};
 use synth_project_v2::sampling::UnitValue;
 
 pub(super) const HELP: &str = "Drag A and R for their times, D for decay time and sustain level, \
-and S for the sustain level. V2 plays straight stages; a stage drawn in the warning colour \
-has a curve the renderer refuses.";
+S for the sustain level, and a hollow handle up or down to bend its stage. V2 plays \
+exact-duration power curves (ADR-0105) scaled by Time scale.";
 
 /// The share of the width the sustain plateau takes, whatever the times.
 const PLATEAU: f32 = 0.2;
+
+/// ADR-0105 power-curve progress law over normalized segment progress `t` in `[0, 1]`.
+/// Zero is linear; positive bends toward a slow start and fast finish; negative
+/// bends toward a fast start and slow finish.
+fn shape_progress(t: f32, curve: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let c = curve.clamp(-1.0, 1.0);
+    if c > 0.0 {
+        t.powf(1.0 + 4.0 * c)
+    } else if c < 0.0 {
+        1.0 - (1.0 - t).powf(1.0 + 4.0 * (-c))
+    } else {
+        t
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Handle {
@@ -31,13 +47,21 @@ const HANDLES: [Handle; 4] = [
     Handle::Release,
 ];
 
-/// Attack, decay, sustain and release, as the document holds them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Handle(Handle),
+    /// Attack (0), decay (1), or release (2) curve bend handle.
+    Bend(usize),
+}
+
+/// Attack, decay, sustain, release and their ADR-0105 curves, as the document holds them.
 #[derive(Clone, Copy, Debug)]
 struct Stages {
     attack: AuthoredSeconds,
     decay: AuthoredSeconds,
     sustain: UnitValue,
     release: AuthoredSeconds,
+    curves: [CurveShape; 3],
 }
 
 impl Stages {
@@ -48,7 +72,7 @@ impl Stages {
 }
 
 struct Drag {
-    handle: Handle,
+    target: Target,
     start: Point,
     origin: Stages,
     /// Pixels per second when the drag began. Holding it keeps the handle
@@ -64,16 +88,16 @@ pub(super) struct Envelope {
     sustain: Typed<UnitValue>,
     release: Typed<AuthoredSeconds>,
     curves: [Typed<CurveShape>; 3],
+    time_scale: Typed<TimeMultiplier>,
     commit: Commit,
     columns: usize,
     /// None until the first update has read the fields.
     stages: Option<Stages>,
-    /// Whether attack, decay and release are bent.
-    bent: [bool; 3],
+    scale_factor: Option<TimeMultiplier>,
     /// The longest time each timed stage's dial admits.
     longest: [Option<AuthoredSeconds>; 3],
     size: Cell<Size>,
-    hovered: Option<Handle>,
+    hovered: Option<Target>,
     drag: Option<Drag>,
 }
 
@@ -89,10 +113,11 @@ impl Envelope {
                 fields.typed("decay_curve")?,
                 fields.typed("release_curve")?,
             ],
+            time_scale: fields.typed("time_scale")?,
             commit,
             columns,
             stages: None,
-            bent: [false; 3],
+            scale_factor: None,
             longest: [None; 3],
             size: Cell::new(Size::ZERO),
             hovered: None,
@@ -130,7 +155,7 @@ impl Envelope {
         ])
     }
 
-    /// Where each handle sits. Sustain sits in the middle of its plateau.
+    /// Where each stage handle sits. Sustain sits in the middle of its plateau.
     fn handles(&self, stages: Stages) -> Result<[Point; 4], GeometryError> {
         let [_, peak, decayed, held, end] = self.points(stages)?;
         Ok([
@@ -139,6 +164,30 @@ impl Envelope {
             Point::new((decayed.x() + held.x()) / 2.0, held.y())?,
             end,
         ])
+    }
+
+    /// Where the three curve bend handles sit, halfway through Attack, Decay
+    /// and Release on their ADR-0105 curves.
+    fn bends(&self, stages: Stages) -> Result<[Point; 3], GeometryError> {
+        let [start, peak, decayed, held, end] = self.points(stages)?;
+        let midpoint = |from: Point, to: Point, curve: CurveShape| {
+            Point::new(
+                (from.x() + to.x()) / 2.0,
+                from.y() + (to.y() - from.y()) * shape_progress(0.5, curve.control()),
+            )
+        };
+        Ok([
+            midpoint(start, peak, stages.curves[0])?,
+            midpoint(peak, decayed, stages.curves[1])?,
+            midpoint(held, end, stages.curves[2])?,
+        ])
+    }
+
+    fn hit(&self, stages: Stages, at: Point) -> Result<Option<Target>, GeometryError> {
+        if let Some(index) = graph::nearest(&self.handles(stages)?, at) {
+            return Ok(Some(Target::Handle(HANDLES[index])));
+        }
+        Ok(graph::nearest(&self.bends(stages)?, at).map(Target::Bend))
     }
 
     fn dragged(&self, drag: &Drag, at: Point) -> Result<Stages, RuntimeError> {
@@ -155,14 +204,24 @@ impl Envelope {
             field.value((origin.control() + seconds).clamp(0.0, longest.max(origin.control())))
         };
         let mut stages = drag.origin;
-        match drag.handle {
-            Handle::Attack => stages.attack = time(&self.attack, 0, drag.origin.attack)?,
-            Handle::Decay => {
+        match drag.target {
+            Target::Handle(Handle::Attack) => {
+                stages.attack = time(&self.attack, 0, drag.origin.attack)?;
+            }
+            Target::Handle(Handle::Decay) => {
                 stages.decay = time(&self.decay, 1, drag.origin.decay)?;
                 stages.sustain = level()?;
             }
-            Handle::Sustain => stages.sustain = level()?,
-            Handle::Release => stages.release = time(&self.release, 2, drag.origin.release)?,
+            Target::Handle(Handle::Sustain) => stages.sustain = level()?,
+            Target::Handle(Handle::Release) => {
+                stages.release = time(&self.release, 2, drag.origin.release)?;
+            }
+            Target::Bend(index) => {
+                let rising = index == 0;
+                let up = (drag.start.y() - at.y()) / plot.height() * 2.0;
+                let curve = drag.origin.curves[index].control() + if rising { -up } else { up };
+                stages.curves[index] = self.curves[index].value(curve.clamp(-1.0, 1.0))?;
+            }
         }
         Ok(stages)
     }
@@ -185,6 +244,11 @@ impl Envelope {
         if differs(before.sustain, after.sustain) {
             fields.push(self.sustain.write(after.sustain)?);
         }
+        for ((field, before), after) in self.curves.iter().zip(before.curves).zip(after.curves) {
+            if differs(before, after) {
+                fields.push(field.write(after)?);
+            }
+        }
         self.commit.send(fields, drag.revision)
     }
 }
@@ -200,10 +264,13 @@ impl Component for Envelope {
             decay: self.decay.read(cx)?,
             sustain: self.sustain.read(cx)?,
             release: self.release.read(cx)?,
+            curves: [
+                self.curves[0].read(cx)?,
+                self.curves[1].read(cx)?,
+                self.curves[2].read(cx)?,
+            ],
         });
-        for (bent, curve) in self.bent.iter_mut().zip(&self.curves) {
-            *bent = curve.read(cx)?.control() != 0.0;
-        }
+        self.scale_factor = Some(self.time_scale.read(cx)?);
         for (longest, field) in
             self.longest
                 .iter_mut()
@@ -244,13 +311,13 @@ impl Component for Envelope {
                 let Some(stages) = self.stages else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let Some(index) = graph::nearest(&self.handles(stages)?, at) else {
+                let Some(target) = self.hit(stages, at)? else {
                     return Ok(InputOutcome::Ignored);
                 };
                 let plot = graph::area(self.size.get())?;
                 cx.capture_pointer()?;
                 self.drag = Some(Drag {
-                    handle: HANDLES[index],
+                    target,
                     start: at,
                     origin: stages,
                     scale: self.scale(stages, plot),
@@ -265,8 +332,7 @@ impl Component for Envelope {
                         drag.current = current;
                     }
                 } else if let Some(stages) = self.stages {
-                    let hovered =
-                        graph::nearest(&self.handles(stages)?, at).map(|index| HANDLES[index]);
+                    let hovered = self.hit(stages, at)?;
                     if hovered == self.hovered {
                         return Ok(InputOutcome::Ignored);
                     }
@@ -293,49 +359,92 @@ impl Component for Envelope {
         let Some(stages) = self.shown() else {
             return Ok(());
         };
-        let points = self.points(stages)?;
+        let [start, peak, decayed, held, end] = self.points(stages)?;
         let plot = graph::area(size)?;
         let baseline = plot.y() + plot.height();
         let accent = painter.color(ColorRole::Primary);
-        let warning = painter.color(ColorRole::Warning);
-        graph::curve(painter, &points, baseline, accent)?;
-        // A bent stage does not play: the renderer refuses any curve but zero.
-        for (segment, bent) in [(0, self.bent[0]), (1, self.bent[1]), (3, self.bent[2])] {
-            if bent {
-                painter.stroke_polyline(
-                    &[points[segment], points[segment + 1]],
-                    StrokeStyle::new(Length::new(3.0)?),
-                    warning,
-                )?;
+        let mut line = vec![start];
+        let push_stage = |line: &mut Vec<Point>, from: Point, to: Point, curve: CurveShape| {
+            let c = curve.control();
+            if c == 0.0 {
+                line.push(to);
+                return Ok::<(), GeometryError>(());
             }
+            for step in 1..=16 {
+                let t = step as f32 / 16.0;
+                line.push(Point::new(
+                    from.x() + (to.x() - from.x()) * t,
+                    from.y() + (to.y() - from.y()) * shape_progress(t, c),
+                )?);
+            }
+            Ok(())
+        };
+        push_stage(&mut line, start, peak, stages.curves[0])?;
+        push_stage(&mut line, peak, decayed, stages.curves[1])?;
+        line.push(held);
+        push_stage(&mut line, held, end, stages.curves[2])?;
+        graph::curve(painter, &line, baseline, accent)?;
+
+        let dragged = self.drag.as_ref().map(|drag| drag.target);
+        let active = dragged.or(self.hovered);
+        let outline = StrokeStyle::new(Length::new(1.5)?);
+        for (index, center) in self.bends(stages)?.into_iter().enumerate() {
+            let radius = if active == Some(Target::Bend(index)) {
+                5.0
+            } else {
+                3.5
+            };
+            painter.stroke_path(
+                &pert_ui::Path::circle(center, Length::new(radius)?).map_err(DrawError::from)?,
+                outline,
+                accent.with_alpha(0.8)?,
+            )?;
         }
-        let dragged = self.drag.as_ref().map(|drag| drag.handle);
         for (handle, center) in HANDLES.iter().zip(self.handles(stages)?) {
-            let active = dragged.or(self.hovered) == Some(*handle);
-            graph::handle(painter, center, accent, active, dragged == Some(*handle))?;
+            let target = Some(Target::Handle(*handle));
+            graph::handle(painter, center, accent, active == target, dragged == target)?;
         }
+        let factor = self.scale_factor.map_or(1.0, Native::control);
+        let effective = stages.timed() * factor;
+        let total =
+            Seconds::new(effective).map_or_else(|_| format!("{effective} s"), graph::seconds);
+        let total_caption = if (factor - 1.0).abs() > 1e-4 {
+            format!("A+D+R {total} ({factor:.2}×)")
+        } else {
+            format!("A+D+R {total}")
+        };
         graph::caption(
             painter,
-            &format!(
-                "A+D+R {}",
-                Seconds::new(stages.timed())
-                    .map_or_else(|_| format!("{} s", stages.timed()), graph::seconds)
-            ),
+            &total_caption,
             Point::new(size.width(), 2.0)?,
             ColorRole::Muted,
         )?;
-        if let Some(handle) = dragged.or(self.hovered) {
-            let text = match handle {
-                Handle::Attack => format!("Attack {}", graph::seconds(stages.attack.as_seconds())),
-                Handle::Decay => format!(
+        if let Some(target) = active {
+            let text = match target {
+                Target::Handle(Handle::Attack) => {
+                    format!("Attack {}", graph::seconds(stages.attack.as_seconds()))
+                }
+                Target::Handle(Handle::Decay) => format!(
                     "Decay {} · Sustain {:.0}%",
                     graph::seconds(stages.decay.as_seconds()),
                     stages.sustain.control() * 100.0
                 ),
-                Handle::Sustain => format!("Sustain {:.0}%", stages.sustain.control() * 100.0),
-                Handle::Release => {
+                Target::Handle(Handle::Sustain) => {
+                    format!("Sustain {:.0}%", stages.sustain.control() * 100.0)
+                }
+                Target::Handle(Handle::Release) => {
                     format!("Release {}", graph::seconds(stages.release.as_seconds()))
                 }
+                Target::Bend(0) => {
+                    format!("Attack curve {:+.0}%", stages.curves[0].control() * 100.0)
+                }
+                Target::Bend(1) => {
+                    format!("Decay curve {:+.0}%", stages.curves[1].control() * 100.0)
+                }
+                Target::Bend(2) => {
+                    format!("Release curve {:+.0}%", stages.curves[2].control() * 100.0)
+                }
+                Target::Bend(_) => String::new(),
             };
             graph::caption(painter, &text, Point::new(4.0, 2.0)?, ColorRole::OnSurface)?;
         }
@@ -355,9 +464,24 @@ impl Component for Envelope {
                 ("sustain", shown(stages.map(|s| s.sustain.control()))),
                 ("release", shown(stages.map(|s| s.release.control()))),
                 (
+                    "curves",
+                    stages
+                        .map(|s| {
+                            s.curves
+                                .iter()
+                                .map(|c| c.control().to_string())
+                                .collect::<Vec<_>>()
+                                .join(" ")
+                        })
+                        .unwrap_or_default(),
+                ),
+                (
                     "hovered",
                     self.hovered
-                        .map(|handle| format!("{handle:?}"))
+                        .map(|target| match target {
+                            Target::Handle(handle) => format!("{handle:?}"),
+                            Target::Bend(index) => format!("Bend({index})"),
+                        })
                         .unwrap_or_default(),
                 ),
                 (
@@ -365,6 +489,13 @@ impl Component for Envelope {
                     stages
                         .and_then(|stages| self.handles(stages).ok())
                         .map(|handles| super::points(&handles))
+                        .unwrap_or_default(),
+                ),
+                (
+                    "bends",
+                    stages
+                        .and_then(|stages| self.bends(stages).ok())
+                        .map(|bends| super::points(&bends))
                         .unwrap_or_default(),
                 ),
             ],

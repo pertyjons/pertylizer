@@ -268,7 +268,7 @@ pub(crate) fn mount_document(
             ToolWindow::new(
                 "modules",
                 "Modules",
-                Tree::new(&modules, 32.0)?.key("module-tree"),
+                Tree::new(&modules, MetricRole::ControlHeight)?.key("module-tree"),
             )
             .group(pert_ui::StripeGroup::End)
             .icon(Icon::Folder)
@@ -648,7 +648,7 @@ mod tests {
             let message = Driver::new(&mut ui).semantics(&status)?.name;
             assert!(ui.inspect().components.iter().any(|c|matches!(c.details.properties.get("cable_count"),Some(pert_ui::InspectValue::Text(n)) if n==expected)), "{message:?}");
             assert!(message.unwrap_or_default().contains(if expected == "3" {
-                "Unsupported"
+                "Unverified"
             } else {
                 "Connected"
             }));
@@ -860,8 +860,9 @@ mod tests {
         Ok(())
     }
 
-    /// An LFO dropped on Filter Cutoff CV, which takes no direct cable on the
-    /// owned-patch path, becomes a route in a matrix added for it. The same
+    /// An LFO dropped on Filter Cutoff CV now connects directly under Stage 8,
+    /// while an LFO dropped on Amplifier Pan CV, which takes no direct cable on
+    /// the owned-patch path, becomes a route in a matrix added for it. The same
     /// drop again is refused without an edit; another source shares the matrix.
     #[test]
     fn dragging_a_modulator_onto_a_cv_input_adds_a_matrix_route() -> TestResult {
@@ -869,6 +870,7 @@ mod tests {
             crate::song::Song::connection_lab().map_err(|e| e as Box<dyn std::error::Error>)?;
         let case = &song.case.as_ref().ok_or("fixture")?.cable;
         let filter = format!("node-{}", case.to.node.as_u64());
+        let amplifier = "node-45";
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(1650., 1000., 1.)?)?;
         let root = mount_workspace(&mut ui, song)?;
@@ -909,20 +911,29 @@ mod tests {
                 }
             })
         };
-        // Drags from a module's output to the filter's Cutoff CV, and
-        // returns the hint shown before release.
-        let drag =
-            |ui: &mut Runtime, from: &str| -> Result<Option<String>, Box<dyn std::error::Error>> {
-                let (start, end) = (
-                    socket(ui, from, "out-out")?,
-                    socket(ui, &filter, "in-cutoff_cv")?,
-                );
-                pointer(ui, start, PointerKind::Press(PointerButton::Primary))?;
-                pointer(ui, end, PointerKind::Move)?;
-                let shown = hint(ui);
-                pointer(ui, end, PointerKind::Release(PointerButton::Primary))?;
-                Ok(shown)
-            };
+        // Drags from a module's output to a target socket, returning the hint
+        // shown before release.
+        let drag_to = |ui: &mut Runtime,
+                       from: &str,
+                       to: &str,
+                       port: &str|
+         -> Result<Option<String>, Box<dyn std::error::Error>> {
+            let (start, end) = (socket(ui, from, "out-out")?, socket(ui, to, port)?);
+            pointer(ui, start, PointerKind::Press(PointerButton::Primary))?;
+            pointer(ui, end, PointerKind::Move)?;
+            let shown = hint(ui);
+            pointer(ui, end, PointerKind::Release(PointerButton::Primary))?;
+            Ok(shown)
+        };
+        // Under Stage 8, LFO out → Filter cutoff_cv connects directly as a cable.
+        assert_eq!(
+            drag_to(&mut ui, &lfo, &filter, "in-cutoff_cv")?.as_deref(),
+            Some("Release to connect")
+        );
+        assert_eq!(status(&mut ui)?, "Connected");
+
+        // Amplifier Pan CV takes no direct cable, so the drop adds a Mod Matrix route.
+        let drag = |ui: &mut Runtime, from: &str| drag_to(ui, from, amplifier, "in-pan_cv");
         assert_eq!(
             drag(&mut ui, &lfo)?.as_deref(),
             Some("Release to add a Mod matrix route")
@@ -991,14 +1002,14 @@ mod tests {
             let card = ui.find_descendant(&root, card)?.ok_or("card")?;
             property(ui, &card, "routed_outputs")
         };
-        let cutoff = |ui: &Runtime| -> Result<String, Box<dyn std::error::Error>> {
-            let card = ui.find_descendant(&root, &filter)?.ok_or("filter card")?;
-            let cell = within(ui, &card, "cutoff", "cell")?.ok_or("cutoff cell")?;
+        let pan = |ui: &Runtime| -> Result<String, Box<dyn std::error::Error>> {
+            let card = ui.find_descendant(&root, amplifier)?.ok_or("amp card")?;
+            let cell = within(ui, &card, "pan", "cell")?.ok_or("pan cell")?;
             property(ui, &cell, "marks")
         };
         assert_eq!(outputs(&ui, &lfo)?, "out-out");
         assert_eq!(outputs(&ui, envelope)?, "out-out");
-        assert!(cutoff(&ui)?.contains("matrix"));
+        assert!(pan(&ui)?.contains("matrix"));
 
         // Showing a route outlines the cards it joins.
         let action = |ui: &mut Runtime, slot: usize, part: &str| -> TestResult {
@@ -1023,17 +1034,17 @@ mod tests {
         };
         action(&mut ui, 0, "show")?;
         assert_eq!(selected(&ui).as_deref(), Some(matrix.as_str()));
-        assert_eq!(outlined(&ui), Some(format!("{lfo} {filter}")));
+        assert_eq!(outlined(&ui), Some(format!("{lfo} {amplifier}")));
 
         // Removing a route takes its marks at once; the dial keeps the
         // envelope route's mark until that route goes too.
         action(&mut ui, 0, "remove")?;
         assert_eq!(outputs(&ui, &lfo)?, "");
         assert_eq!(outlined(&ui).as_deref(), Some(""));
-        assert!(cutoff(&ui)?.contains("matrix"));
+        assert!(pan(&ui)?.contains("matrix"));
         action(&mut ui, 1, "remove")?;
         assert_eq!(outputs(&ui, envelope)?, "");
-        assert!(!cutoff(&ui)?.contains("matrix"));
+        assert!(!pan(&ui)?.contains("matrix"));
         Ok(())
     }
 
@@ -2189,6 +2200,49 @@ mod tests {
             Driver::new(&mut ui).semantics(&label)?.name.as_deref(),
             Some("mystery")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn stockholm_mounts_without_validation_issues_and_scales_module_rows_with_density() -> TestResult
+    {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
+        let root = mount(&mut ui)?;
+        Driver::new(&mut ui).settle()?;
+        assert!(
+            ui.validation_report().issues.is_empty(),
+            "{:?}",
+            ui.validation_report().issues
+        );
+        let modules = ui.find_descendant(&root, "module-tree")?.ok_or("modules")?;
+        for density in [
+            pert_ui::Density::Compact,
+            pert_ui::Density::Standard,
+            pert_ui::Density::Comfortable,
+        ] {
+            ui.theme().set_density(density)?;
+            Driver::new(&mut ui).settle()?;
+            assert!(
+                ui.validation_report().issues.is_empty(),
+                "{density:?}: {:?}",
+                ui.validation_report().issues
+            );
+            let expected = ui
+                .theme()
+                .metrics(density)?
+                .metric(MetricRole::ControlHeight);
+            let row = ui
+                .children(&modules)?
+                .into_iter()
+                .next()
+                .ok_or("module tree row")?;
+            let height = ui.bounds(&row)?.ok_or("row bounds")?.height();
+            assert!(
+                (height - expected).abs() < 0.01,
+                "{density:?}: got {height}, expected {expected}"
+            );
+        }
         Ok(())
     }
 }

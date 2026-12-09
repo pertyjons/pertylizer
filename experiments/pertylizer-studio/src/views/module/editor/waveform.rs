@@ -209,7 +209,10 @@ impl Component for Waveform {
         let surface = painter.color(ColorRole::SurfaceContainer);
         let outline = painter.color(ColorRole::Outline);
         let quiet = painter.color(ColorRole::Muted);
+        let button_shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
+        let border = Length::new(painter.metric(MetricRole::BorderWidth))?;
         let selected = self.position();
+        let focused = painter.focus_within();
         for (index, option) in self.options.iter().enumerate() {
             let rect = self.button(index)?;
             let active = selected == Some(index);
@@ -223,9 +226,8 @@ impl Component for Waveform {
             };
             painter.draw_shape(
                 rect,
-                Shape::rounded(Length::new(4.0)?),
-                ShapeStyle::fill(fill)
-                    .with_border(Length::new(1.0)?, if active { accent } else { outline }),
+                button_shape,
+                ShapeStyle::fill(fill).with_border(border, if active { accent } else { outline }),
             )?;
             let mut points = Vec::with_capacity(33);
             for step in 0..=32 {
@@ -241,6 +243,9 @@ impl Component for Waveform {
                 StrokeStyle::new(Length::new(1.5)?),
                 if active { accent } else { quiet },
             )?;
+            if focused && (active || (selected.is_none() && index == 0)) {
+                painter.focus_ring(rect, button_shape)?;
+            }
         }
         let named = self
             .hovered

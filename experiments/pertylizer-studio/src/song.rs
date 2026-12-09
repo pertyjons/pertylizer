@@ -71,6 +71,33 @@ pub(crate) fn audio_pair(source: &NodeDefinition, target: &NodeDefinition) -> bo
     )
 }
 
+fn direct_control_cable(
+    source: &NodeDefinition,
+    from_port: &str,
+    target: &NodeDefinition,
+    to_port: &str,
+) -> bool {
+    matches!(
+        (source, from_port, target, to_port),
+        (
+            NodeDefinition::Lfo(_) | NodeDefinition::Envelope(_),
+            "out",
+            NodeDefinition::Filter(_),
+            "cutoff_cv" | "res_cv"
+        ) | (
+            NodeDefinition::Lfo(_) | NodeDefinition::Envelope(_),
+            "out",
+            NodeDefinition::Amplifier(_),
+            "cv"
+        ) | (
+            NodeDefinition::Lfo(_) | NodeDefinition::Envelope(_),
+            "out",
+            NodeDefinition::Lfo(_),
+            "retrigger" | "rate_cv"
+        )
+    )
+}
+
 pub(crate) fn audio_cable(
     graph: &GraphDefinition,
     from: synth_project_v2::identity::NodeId,
@@ -94,9 +121,6 @@ pub(crate) fn check_cable(
     graph: &GraphDefinition,
     cable: &GraphConnection,
 ) -> Result<(), &'static str> {
-    if let Some(reason) = connection_limitation(graph, &cable.from, &cable.to) {
-        return Err(reason);
-    }
     let source = graph
         .nodes
         .iter()
@@ -107,16 +131,30 @@ pub(crate) fn check_cable(
         .iter()
         .find(|n| n.id == cable.to.node)
         .ok_or("Missing target")?;
-    if cable.from.port.as_str() != "out"
-        || cable.to.port.as_str() != "in"
-        || !audio_pair(&source.definition, &target.definition)
-    {
+    let is_audio = cable.from.port.as_str() == "out"
+        && cable.to.port.as_str() == "in"
+        && audio_pair(&source.definition, &target.definition);
+    let is_control = direct_control_cable(
+        &source.definition,
+        cable.from.port.as_str(),
+        &target.definition,
+        cable.to.port.as_str(),
+    );
+    if !is_audio && !is_control {
         return Err(
-            "Unverified route. Choose Oscillator out → Filter in or Filter out → Amplifier in.",
+            "Unverified route. Choose Oscillator out → Filter in, Filter out → Amplifier in, \
+             or a supported control cable.",
         );
     }
-    if graph.edges.iter().any(|e| e.to == cable.to) {
+    if is_audio && graph.edges.iter().any(|e| e.to == cable.to) {
         return Err("Audio input already connected. Disconnect its cable first.");
+    }
+    if graph
+        .edges
+        .iter()
+        .any(|e| e.from == cable.from && e.to == cable.to)
+    {
+        return Err("This cable already exists.");
     }
     let mut pending = vec![target.id];
     let mut seen = std::collections::BTreeSet::new();
@@ -135,20 +173,6 @@ pub(crate) fn check_cable(
         }
     }
     Ok(())
-}
-pub(crate) fn connection_limitation(
-    graph: &GraphDefinition,
-    from: &synth_project_v2::graph::GraphEndpoint,
-    to: &synth_project_v2::graph::GraphEndpoint,
-) -> Option<&'static str> {
-    let source = graph.nodes.iter().find(|n| n.id == from.node)?;
-    let target = graph.nodes.iter().find(|n| n.id == to.node)?;
-    if matches!(source.definition, NodeDefinition::Lfo(_)) && from.port.as_str() == "out"
-        || matches!(target.definition, NodeDefinition::Filter(_)) && to.port.as_str() == "cutoff_cv"
-    {
-        return Some("Unsupported direct connection on the owned-patch path");
-    }
-    None
 }
 struct Follower {
     node: NodeId,

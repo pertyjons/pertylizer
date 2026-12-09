@@ -1,5 +1,7 @@
 //! Patch canvas with session-local layout and project-backed editing panels.
-use super::module_frame::{Chrome, ModuleFrame, TITLE_ACTIONS_WIDTH, TITLE_HEIGHT};
+use super::module_frame::{
+    Chrome, ModuleFrame, TITLE_ACTIONS_WIDTH, TITLE_HEIGHT, title_actions_width, title_height,
+};
 use super::ports::{self, Port};
 use pert_ui::component::*;
 use pert_ui::{GeometryError, ListSelection, Runtime, TreeSource, ViewScale};
@@ -143,6 +145,8 @@ pub(crate) struct PatchCanvas {
     place_project_cards: Cell<bool>,
     /// Cards to place once their size is known.
     added: RefCell<Vec<NodeId>>,
+    title_height: Cell<f32>,
+    title_actions_width: Cell<f32>,
 }
 
 impl PatchCanvas {
@@ -273,6 +277,7 @@ impl PatchCanvas {
             Size::new(rect.width(), rect.height())?,
             &node.ports,
             endpoint.port,
+            self.title_height.get(),
         )?;
         self.transform()
             .apply(Point::new(rect.x() + socket.x(), rect.y() + socket.y())?)
@@ -418,6 +423,10 @@ impl Component for PatchCanvas {
     }
 
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        let control_height = cx.metric(MetricRole::ControlHeight);
+        self.title_height.set(title_height(control_height));
+        self.title_actions_width
+            .set(title_actions_width(control_height));
         for index in 0..cx.len() {
             let key = cx.measurement().key(index)?;
             if let Some(node) = self.nodes.iter().find(|node| card_key(node.id) == key) {
@@ -456,8 +465,8 @@ impl Component for PatchCanvas {
                     if self.rect(node)?.contains(point) {
                         hit = Some(node.id);
                         let rect = self.rect(node)?;
-                        title_hit = point.y() < rect.y() + TITLE_HEIGHT
-                            && point.x() < rect.x() + rect.width() - TITLE_ACTIONS_WIDTH;
+                        title_hit = point.y() < rect.y() + self.title_height.get()
+                            && point.x() < rect.x() + rect.width() - self.title_actions_width.get();
                         break;
                     }
                 }
@@ -677,17 +686,36 @@ impl Component for PatchCanvas {
                 let (Ok(text) | Err(text)) = result;
                 let text = painter.text(text, None, pert_ui::TextStyle::Caption)?;
                 let size = text.size();
+                let pad_x = painter.metric(MetricRole::TooltipPadding);
+                let pad_y = (pad_x * 0.75).max(2.0);
+                let box_w = size.width() + 2.0 * pad_x;
+                let box_h = size.height() + 2.0 * pad_y;
                 let x = (cursor.x() + 10.)
-                    .min(painter.size().width() - size.width() - 6.)
+                    .min(painter.size().width() - box_w)
                     .max(0.);
-                let y = (cursor.y() - size.height() - 6.).max(0.);
-                painter.fill_rect(
-                    Rect::new(x, y, size.width() + 6., size.height() + 4.)?,
-                    painter.color(ColorRole::Surface),
+                let y = (cursor.y() - box_h - 4.).max(0.);
+                let badge = Rect::new(x, y, box_w, box_h)?;
+                let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
+                painter.shadow_shape(
+                    badge,
+                    shape,
+                    BoxShadow::POPUP,
+                    painter.color(ColorRole::Shadow),
                 );
+                let fill = painter
+                    .resolve_paint(PaintRole::PopupBackground, badge)
+                    .unwrap_or_else(|| painter.color(ColorRole::Surface).into());
+                painter.draw_shape(
+                    badge,
+                    shape,
+                    ShapeStyle::fill(fill).with_border(
+                        Length::new(painter.metric(MetricRole::BorderWidth))?,
+                        painter.color(ColorRole::PanelBorder),
+                    ),
+                )?;
                 text.paint(
                     painter,
-                    Point::new(x + 3., y + 2.)?,
+                    Point::new(x + pad_x, y + pad_y)?,
                     painter.color(ColorRole::OnSurface),
                 )?;
             }
@@ -704,6 +732,7 @@ impl Component for PatchCanvas {
                     .filter(|node| Some(node.id) == self.selected)
                     .map(|node| (node, ColorRole::Primary)),
             );
+        let corner = painter.metric(MetricRole::CornerRadius);
         for (node, role) in outlined {
             let rect = self.rect(node)?;
             let view = self.transform();
@@ -715,15 +744,10 @@ impl Component for PatchCanvas {
                 rect.height() * view.scale().get(),
             )?;
             let color = painter.color(role);
-            painter.stroke_polyline(
-                &[
-                    Point::new(rect.x(), rect.y())?,
-                    Point::new(rect.x() + rect.width(), rect.y())?,
-                    Point::new(rect.x() + rect.width(), rect.y() + rect.height())?,
-                    Point::new(rect.x(), rect.y() + rect.height())?,
-                    Point::new(rect.x(), rect.y())?,
-                ],
-                StrokeStyle::new(Length::new(2.0)?),
+            painter.stroke_shape(
+                rect,
+                Shape::rounded(Length::new(corner * view.scale().get())?),
+                Length::new(2.0)?,
                 color,
             )?;
         }

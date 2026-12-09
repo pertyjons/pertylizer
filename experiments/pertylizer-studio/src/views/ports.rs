@@ -72,13 +72,18 @@ pub(super) const RAIL_WIDTH: f32 = 28.0;
 const PITCH: f32 = 24.0;
 
 /// Coordinates local to the module. Only placement depends on order within a side.
-pub(super) fn socket(size: Size, ports: &[Port], port: Port) -> Result<Point, GeometryError> {
+pub(super) fn socket(
+    size: Size,
+    ports: &[Port],
+    port: Port,
+    title_height: f32,
+) -> Result<Point, GeometryError> {
     let preceding = ports
         .iter()
         .take_while(|p| **p != port)
         .filter(|p| p.direction == port.direction)
         .count();
-    let y = super::module_frame::TITLE_HEIGHT + 36.0 + preceding as f32 * PITCH;
+    let y = title_height + 36.0 + preceding as f32 * PITCH;
     let x = match port.direction {
         PortDirection::Input => SOCKET_INSET,
         PortDirection::Output => size.width() - SOCKET_INSET,

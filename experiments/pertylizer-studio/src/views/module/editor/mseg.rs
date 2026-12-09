@@ -402,7 +402,7 @@ impl Component for Mseg {
         }
         graph::curve(painter, &line, plot.y() + plot.height(), accent)?;
         if let Some(node) = sustain.and_then(|slot| nodes.get(position(slot) + 1)) {
-            painter.fill_rect(
+            painter.fill_line(
                 Rect::new(node.x() - 0.75, plot.y(), 1.5, plot.height())?,
                 painter.color(ColorRole::Warning),
             );

@@ -249,8 +249,8 @@ impl Component for Faders {
             painter.fill_rect(Rect::new(center - 1.5, TOP, 3.0, TRACK)?, outline);
             let zero = height(Gain::SILENT)?;
             let unity = height(Gain::UNITY)?;
-            painter.fill_rect(Rect::new(center - 9.0, zero, 18.0, 1.0)?, muted);
-            painter.fill_rect(Rect::new(center - 6.0, unity, 12.0, 2.0)?, muted);
+            painter.fill_line(Rect::new(center - 9.0, zero, 18.0, 1.0)?, muted);
+            painter.fill_line(Rect::new(center - 6.0, unity, 12.0, 2.0)?, muted);
             let level = height(value)?;
             let (from, to) = (level.min(zero), level.max(zero));
             painter.fill_rect(

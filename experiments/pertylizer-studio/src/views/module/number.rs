@@ -68,6 +68,7 @@ pub(super) struct NumberValue<T: Number> {
     editor: Option<WidgetId>,
     text: String,
     shown: String,
+    hovered: bool,
     invalid: bool,
 }
 
@@ -92,6 +93,7 @@ impl<T: Number> NumberValue<T> {
             editor: None,
             text: String::new(),
             shown: String::new(),
+            hovered: false,
             invalid: false,
         }
     }
@@ -203,6 +205,7 @@ impl<T: Number> Component for NumberValue<T> {
         if self.draft.is_active() && self.revision.is_some_and(|rev| rev != snapshot.revision) {
             self.draft.end();
         }
+        self.hovered = cx.hovered();
         self.editor = cx.children().first().map(|child| child.id().clone());
         Ok(())
     }
@@ -239,12 +242,11 @@ impl<T: Number> Component for NumberValue<T> {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         if self.place == Place::Stepper {
-            p.draw_shape(
-                Rect::from_size(size),
-                Shape::rounded(Length::new(4.0)?),
-                ShapeStyle::fill(p.color(ColorRole::Background))
-                    .with_border(Length::new(1.0)?, p.color(ColorRole::Outline)),
-            )?;
+            let state = ControlState::new()
+                .hovered(self.hovered)
+                .focused(p.focus_within())
+                .invalid(self.draft.is_active() && self.invalid);
+            p.field_frame(Rect::from_size(size), state)?;
             let x = size.width() - ARROWS / 2.0;
             let color = p.color(ColorRole::Muted);
             for (tip, base) in [(0.26, 0.40), (0.74, 0.60)] {
@@ -261,9 +263,9 @@ impl<T: Number> Component for NumberValue<T> {
             }
         }
         if self.draft.is_active() {
-            if self.invalid {
+            if self.invalid && self.place != Place::Stepper {
                 let error = p.color(ColorRole::Error);
-                p.fill_rect(
+                p.fill_line(
                     Rect::new(0.0, size.height() - 1.0, size.width(), 1.0)?,
                     error,
                 );
@@ -288,13 +290,10 @@ impl<T: Number> Component for NumberValue<T> {
             Point::new(x, (size.height() - layout.size().height()) / 2.0)?,
             color,
         )?;
-        if self.place == Place::Stepper && p.focus_within() {
-            let ring = p.color(ColorRole::FocusRing);
-            p.stroke_shape(
+        if self.place != Place::Stepper && p.focus_within() {
+            p.focus_ring(
                 Rect::from_size(size),
-                Shape::rounded(Length::new(4.0)?),
-                Length::new(1.0)?,
-                ring,
+                Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
             )?;
         }
         Ok(())

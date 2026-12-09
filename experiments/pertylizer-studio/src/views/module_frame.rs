@@ -13,6 +13,14 @@ pub(crate) const TITLE_HEIGHT: f32 = 36.0;
 pub(crate) const TITLE_ACTIONS_WIDTH: f32 = 64.0;
 const FOOTER_HEIGHT: f32 = 28.0;
 
+pub(crate) fn title_height(control_height: f32) -> f32 {
+    TITLE_HEIGHT.max(control_height + 4.0)
+}
+
+pub(crate) fn title_actions_width(control_height: f32) -> f32 {
+    TITLE_ACTIONS_WIDTH.max(control_height + 32.0)
+}
+
 /// What a card says about its module's type.
 pub(crate) struct Chrome {
     title: String,
@@ -262,6 +270,9 @@ impl Component for ModuleFrame {
 
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let natural = Constraints::default();
+        let control_height = cx.metric(MetricRole::ControlHeight);
+        let title_height = title_height(control_height);
+        let actions_width = title_actions_width(control_height);
         let mut labels = Vec::new();
         for index in 0..cx.len() {
             if let Some((port, true)) = self.port(cx.key(index)?) {
@@ -274,8 +285,7 @@ impl Component for ModuleFrame {
         for index in 0..cx.len() {
             match cx.key(index)? {
                 "title" => {
-                    width =
-                        width.max(cx.measure(index, natural)?.width() + TITLE_ACTIONS_WIDTH + 12.0)
+                    width = width.max(cx.measure(index, natural)?.width() + actions_width + 12.0)
                 }
                 "footer" => width = width.max(cx.measure(index, natural)?.width() + 20.0),
                 "content" => {
@@ -293,18 +303,21 @@ impl Component for ModuleFrame {
             + 20.0;
         let mut rail_height = 0.0_f32;
         for port in &self.ports {
-            let anchor = ports::socket(Size::new(width, 0.0)?, &self.ports, *port)?;
-            rail_height = rail_height.max(anchor.y() - TITLE_HEIGHT + 12.0);
+            let anchor = ports::socket(Size::new(width, 0.0)?, &self.ports, *port, title_height)?;
+            rail_height = rail_height.max(anchor.y() - title_height + 12.0);
         }
         Ok(Size::new(
             width,
-            TITLE_HEIGHT + height.max(rail_height) + FOOTER_HEIGHT,
+            title_height + height.max(rail_height) + FOOTER_HEIGHT,
         )?)
     }
 
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let width = size.width();
         let height = size.height();
+        let control_height = cx.metric(MetricRole::ControlHeight);
+        let title_height = title_height(control_height);
+        let actions_width = title_actions_width(control_height);
         let mut labels = Vec::new();
         for index in 0..cx.len() {
             if let Some((port, true)) = self.port(cx.measurement().key(index)?) {
@@ -318,17 +331,27 @@ impl Component for ModuleFrame {
             let rect = match cx.measurement().key(index)? {
                 "title" => Rect::new(
                     12.0,
-                    8.0,
-                    (width - TITLE_ACTIONS_WIDTH - 12.0).max(0.0),
+                    (title_height - 24.0) / 2.0,
+                    (width - actions_width - 12.0).max(0.0),
                     24.0,
                 )?,
-                "status-icon" => Rect::new(width - TITLE_ACTIONS_WIDTH, 8.0, 24.0, 24.0)?,
-                "options" => Rect::new(width - 36.0, 2.0, 32.0, 32.0)?,
+                "status-icon" => Rect::new(
+                    width - actions_width,
+                    (title_height - 24.0) / 2.0,
+                    24.0,
+                    24.0,
+                )?,
+                "options" => Rect::new(
+                    width - control_height - 4.0,
+                    (title_height - control_height) / 2.0,
+                    control_height,
+                    control_height,
+                )?,
                 "content" => Rect::new(
                     left + 10.0,
-                    TITLE_HEIGHT + 10.0,
+                    title_height + 10.0,
                     (width - left - right - 20.0).max(0.0),
-                    (height - TITLE_HEIGHT - FOOTER_HEIGHT - 20.0).max(0.0),
+                    (height - title_height - FOOTER_HEIGHT - 20.0).max(0.0),
                 )?,
                 heading @ ("rail-in" | "rail-out") => {
                     let label = cx.measure(index, Constraints::default())?;
@@ -337,7 +360,7 @@ impl Component for ModuleFrame {
                     } else {
                         width - 6.0 - label.width()
                     };
-                    Rect::new(x, TITLE_HEIGHT + 5.0, label.width(), label.height())?
+                    Rect::new(x, title_height + 5.0, label.width(), label.height())?
                 }
                 "footer" => Rect::new(
                     10.0,
@@ -347,7 +370,7 @@ impl Component for ModuleFrame {
                 )?,
                 key => {
                     let (port, label) = self.port(key).ok_or(RuntimeError::Unmounted)?;
-                    let anchor = ports::socket(size, &self.ports, port)?;
+                    let anchor = ports::socket(size, &self.ports, port, title_height)?;
                     if label {
                         let label = cx.measure(index, Constraints::default())?;
                         let x = match port.direction {
@@ -381,10 +404,16 @@ impl Component for ModuleFrame {
         let surface = painter.color(ColorRole::Surface);
         let chrome = painter.color(ColorRole::SurfaceContainer);
         let border = painter.color(ColorRole::Outline);
+        let radius = painter.metric(MetricRole::CornerRadius);
+        let border_width = painter.metric(MetricRole::BorderWidth);
+        let title_height = title_height(painter.metric(MetricRole::ControlHeight));
+        let frame_rect = Rect::from_size(size);
+        let frame_shape = Shape::rounded(Length::new(radius)?);
+        let inner_radius = Length::new((radius - border_width).max(0.0))?;
         painter.draw_shape(
-            Rect::from_size(size),
-            Shape::rounded(Length::new(4.0)?),
-            ShapeStyle::fill(surface).with_border(Length::new(1.0)?, border),
+            frame_rect,
+            frame_shape,
+            ShapeStyle::fill(surface).with_border(Length::new(border_width)?, border),
         )?;
         let dark = is_dark(surface, painter.color(ColorRole::OnSurface));
         let accent = self.category.map(|category| accent(category, dark));
@@ -392,44 +421,73 @@ impl Component for ModuleFrame {
             Some(accent) => chrome.mix(accent, 0.10)?,
             None => chrome,
         };
-        painter.fill_rect(
-            Rect::new(1.0, 1.0, size.width() - 2.0, TITLE_HEIGHT - 1.0)?,
+        let top_shape = Shape::RECTANGLE
+            .with_corner(CornerPosition::TopLeft, Corner::round(inner_radius))
+            .with_corner(CornerPosition::TopRight, Corner::round(inner_radius));
+        painter.fill_shape(
+            Rect::new(
+                border_width,
+                border_width,
+                (size.width() - 2.0 * border_width).max(0.0),
+                (title_height - border_width).max(0.0),
+            )?,
+            top_shape,
             title,
-        );
+        )?;
         if let Some(accent) = accent {
-            painter.fill_rect(
-                Rect::new(1.0, 1.0, ACCENT_WIDTH, TITLE_HEIGHT - 1.0)?,
+            let accent_shape =
+                Shape::RECTANGLE.with_corner(CornerPosition::TopLeft, Corner::round(inner_radius));
+            painter.fill_shape(
+                Rect::new(
+                    border_width,
+                    border_width,
+                    ACCENT_WIDTH,
+                    (title_height - border_width).max(0.0),
+                )?,
+                accent_shape,
                 accent,
+            )?;
+        }
+        let bottom_shape = Shape::RECTANGLE
+            .with_corner(CornerPosition::BottomLeft, Corner::round(inner_radius))
+            .with_corner(CornerPosition::BottomRight, Corner::round(inner_radius));
+        painter.fill_shape(
+            Rect::new(
+                border_width,
+                size.height() - FOOTER_HEIGHT,
+                (size.width() - 2.0 * border_width).max(0.0),
+                (FOOTER_HEIGHT - border_width).max(0.0),
+            )?,
+            bottom_shape,
+            chrome,
+        )?;
+        for y in [title_height, size.height() - FOOTER_HEIGHT] {
+            painter.fill_line(
+                Rect::new(
+                    border_width,
+                    y,
+                    (size.width() - 2.0 * border_width).max(0.0),
+                    border_width,
+                )?,
+                border,
             );
         }
-        painter.fill_rect(
-            Rect::new(
-                1.0,
-                size.height() - FOOTER_HEIGHT,
-                size.width() - 2.0,
-                FOOTER_HEIGHT - 1.0,
-            )?,
-            chrome,
-        );
-        for y in [TITLE_HEIGHT, size.height() - FOOTER_HEIGHT] {
-            painter.fill_rect(Rect::new(1.0, y, size.width() - 2.0, 1.0)?, border);
-        }
         let (left, right) = self.rails.get();
-        for x in [left, size.width() - right - 1.0] {
-            if x > 0.0 && x < size.width() - 1.0 {
-                painter.fill_rect(
+        for x in [left, size.width() - right - border_width] {
+            if x > 0.0 && x < size.width() - border_width {
+                painter.fill_line(
                     Rect::new(
                         x,
-                        TITLE_HEIGHT + 1.0,
-                        1.0,
-                        size.height() - TITLE_HEIGHT - FOOTER_HEIGHT - 1.0,
+                        title_height + border_width,
+                        border_width,
+                        (size.height() - title_height - FOOTER_HEIGHT - border_width).max(0.0),
                     )?,
                     border,
                 );
             }
         }
         for port in &self.ports {
-            let center = ports::socket(size, &self.ports, *port)?;
+            let center = ports::socket(size, &self.ports, *port, title_height)?;
             let r = ports::SOCKET_RADIUS;
             let color = painter.color(port.signal.role());
             if self.connected.contains(port) {
@@ -470,6 +528,9 @@ impl Component for ModuleFrame {
                 );
             }
         }
+        painter.clip_children_shape(
+            LayerClip::new(frame_rect, frame_shape).with_inset(Length::new(border_width)?),
+        );
         Ok(())
     }
 }

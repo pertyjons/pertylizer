@@ -8,7 +8,7 @@ pub(super) struct Marks {
     pub envelope: bool,
 }
 
-pub(super) const CAPTION: f32 = 16.0;
+pub(super) const CAPTION: f32 = 18.0;
 pub(super) const READOUT: f32 = 18.0;
 const GAP: f32 = 2.0;
 

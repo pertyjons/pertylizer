@@ -97,6 +97,7 @@ pub(super) struct ProgressiveKnob {
     scale: LogScale,
     value: f32,
     editable: bool,
+    read_only: bool,
     hovered: bool,
     active: Option<Active>,
     clicks: ClickCounter,
@@ -111,6 +112,7 @@ impl ProgressiveKnob {
             scale,
             value: 0.0,
             editable: false,
+            read_only: false,
             hovered: false,
             active: None,
             clicks: ClickCounter::new(),
@@ -251,9 +253,11 @@ impl Component for ProgressiveKnob {
             .authority_status()
             .map(|status| cx.read_paint(&status))
             .transpose()?;
-        self.editable = snapshot.available
+        let available = snapshot.available
+            && cx.read_paint(&self.parameter.delivery_status())? != DeliveryStatus::Faulted;
+        self.read_only = available && !spec.is_editable();
+        self.editable = available
             && spec.is_editable()
-            && cx.read_paint(&self.parameter.delivery_status())? != DeliveryStatus::Faulted
             && matches!(
                 status,
                 None | Some(AuthorityStatus::Ready | AuthorityStatus::Resolved { .. })
@@ -281,8 +285,9 @@ impl Component for ProgressiveKnob {
 
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let control = Self::dial(p.size())?;
+        let active_contrast = self.editable || self.read_only;
         let role = |role| {
-            if self.editable {
+            if active_contrast {
                 role
             } else {
                 ColorRole::Muted
@@ -362,18 +367,16 @@ impl Component for ProgressiveKnob {
             }
         }
         if p.focus_within() {
-            p.stroke_shape(
+            p.focus_ring(
                 control,
                 Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
-                Length::new(p.metric(MetricRole::FocusWidth))?,
-                p.color(ColorRole::FocusRing),
             )?;
         }
         if self.refused.is_some() {
             p.stroke_shape(
                 Rect::from_size(p.size()),
-                Shape::rounded(Length::new(4.0)?),
-                Length::new(2.0)?,
+                Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
+                Length::new(p.metric(MetricRole::FocusWidth))?,
                 p.color(ColorRole::Error),
             )?;
         }
@@ -399,18 +402,23 @@ impl Component for ProgressiveKnob {
             .spec()
             .map(|spec| spec.name().to_owned())
             .unwrap_or_default();
-        details.semantics = Some(Semantics::new(SemanticRole::Slider).name(name).value(
-            SemanticValue::Number {
-                value: self.value.into(),
-                minimum: Some(self.scale.low),
-                maximum: Some(self.scale.high),
-            },
-        ));
+        details.semantics = Some(
+            Semantics::new(SemanticRole::Slider)
+                .name(name)
+                .value(SemanticValue::Number {
+                    value: self.value.into(),
+                    minimum: Some(self.scale.low),
+                    maximum: Some(self.scale.high),
+                })
+                .invalid(self.refused.is_some())
+                .read_only(self.read_only)
+                .disabled(!self.editable && !self.read_only),
+        );
         details
     }
 
     fn focusable(&self) -> bool {
-        self.editable
+        self.editable || self.read_only
     }
 
     fn input_reset(&mut self) {
@@ -429,6 +437,9 @@ impl Component for ProgressiveKnob {
             Some(Gesture::Drag { .. })
         );
         match e.kind() {
+            PointerKind::Press(PointerButton::Primary) if self.read_only => {
+                cx.request_focus();
+            }
             PointerKind::Press(PointerButton::Primary)
                 if self.begin(cx, Gesture::Drag { y, moved: false })? =>
             {
@@ -565,6 +576,40 @@ mod tests {
         assert!(LogScale::new(0.0, 1.0, 0.5).is_none());
         assert!(LogScale::new(1.0, 1.0, 1.0).is_none());
         assert!(LogScale::new(1.0, 10.0, 20.0).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn read_only_parameter_stays_focusable_and_refuses_edits()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use pert_ui::{
+            Element, KeyCode, Runtime, Viewport,
+            parameter::{ParameterId, ParameterSpec},
+            testing::Driver,
+        };
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
+        let spec = ParameterSpec::new("Rate", 0.0, f32::MAX, 1.0)?.read_only();
+        let (parameter, _host) = ui.parameter(ParameterId::new(1, 1, "rate")?, spec)?;
+        let scale = LogScale::new(0.01, 1000.0, 20.0).ok_or("scale")?;
+        let root = ui.mount_tree(Element::new("rate", ProgressiveKnob::new(parameter, scale)))?;
+        let mut driver = Driver::new(&mut ui);
+        driver.settle()?;
+        driver.click(&root)?;
+        assert_eq!(driver.runtime().focused(), Some(root.clone()));
+        let semantics = driver.semantics(&root)?;
+        assert!(semantics.read_only);
+        assert!(!semantics.disabled);
+        driver.key(KeyCode::ArrowUp)?;
+        driver.settle()?;
+        assert_eq!(
+            driver.semantics(&root)?.value,
+            Some(SemanticValue::Number {
+                value: 1.0,
+                minimum: Some(f64::from(0.01_f32)),
+                maximum: Some(1000.0),
+            })
+        );
         Ok(())
     }
 }

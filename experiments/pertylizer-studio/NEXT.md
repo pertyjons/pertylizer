@@ -1,12 +1,16 @@
-# Studio checkpoint — 2026-12-04
+# Studio checkpoint — 2026-12-09
 
-Studio builds against the local pert-ui checkout at 0.3.138 (commit
-`e621c83`), which added grouped choices and reports a chosen option's group in
-its value. The Mod Matrix work below is on the `studio/mod-matrix` branch,
-and the Script editor on `studio/script-editor` built from it, until they are
-merged to `main`. See the [README](README.md) for running, MCP use and the interaction walkthrough, and
-the [parameter consistency plan](parameter-consistency-plan.md) for the field
-register and its playback evidence.
+Studio builds against the local pert-ui checkout at 0.3.155 (commit
+`71cffaf`), adopting its consistency and rendering primitives: rounded card
+header/footer fills with `clip_children_shape`, `Painter::fill_line` for
+pixel-snapped dividers and graph grid lines, `Painter::focus_ring` and
+`Painter::field_frame` on custom controls, `BoxShadow::POPUP` on the cable
+drag hint, read-only parameter semantics on `ProgressiveKnob`, live
+`MetricRole::ControlHeight` row heights on control trees, and an 18-point
+caption row so `port-links` clears advisory `SmallHitArea` at default canvas
+zoom. See the [README](README.md) for running, MCP use and the interaction
+walkthrough, and the [parameter consistency plan](parameter-consistency-plan.md)
+for the field register and its playback evidence.
 
 ## Current state
 
@@ -45,9 +49,10 @@ and through a drag an editor holds the document's own types, such as
 `AuthoredSeconds`, `UnitValue`, `CurveShape` and `MsegSegmentSlot`; it converts
 at the dials' plain pert-ui numbers and reports a value outside a type rather
 than replacing it. Waveform buttons replace the card's list and faders replace
-the level table; every field keeps its tree row. The ADSR graph draws straight
-stages, as V2 plays them, and marks a bent one in the warning colour. MSEG has
-no V2 playback, so its bends are drawn as V1 shaped them.
+the level table; every field keeps its tree row. The ADSR graph draws Attack,
+Decay and Release with V2's ADR-0105 power-curve law, offers hollow bend handles
+for their curves, and reflects `time_scale` in its total duration readout. MSEG
+has no V2 playback, so its bends are drawn as V1 shaped them.
 
 Card sections are pert-ui `Grid::equal` grids whose columns touch, with 4 points
 between rows. The column minimum is the theme's dial diameter plus room for the
@@ -93,11 +98,14 @@ a format change and needs approval.
 
 ## Open work
 
-- **Mod Matrix follow-ups.** The Stockholm bass's imported direct cutoff cables
-  stay cables, which the owned-patch renderer rejects; converting them to routes
-  would need to keep their identities. A hosted Script in a slot shows as a
-  route that only its Script removes. A new card is placed at the view's top
-  left and can cover an existing card; this applies to every added module.
+- **Mod Matrix follow-ups.** Under ADR-0104 Stage 8, direct LFO → Filter
+  `cutoff_cv`/`res_cv` cables and all Stage 8 Mod Matrix sources (executable
+  control signals, all six macros, physical parameter layers, and hosted Control
+  Scripts) and destinations (filter, oscillator, amplifier, LFO, envelope,
+  sampler, and Script parameters on active nodes) are now reflected as playable
+  in Studio. A hosted Script in a slot still shows as a route that only its
+  Script removes. A new card is placed at the view's top left and can cover an
+  existing card; this applies to every added module.
 - **Script editor follow-ups.** A Script hosted in a Mod Matrix slot has no
   editor. Bindings offer native outputs and dial fields only: not another
   Script's parameters, constants or audio-signal targets, and a parameter is
@@ -107,18 +115,12 @@ a format change and needs approval.
   is in the Script's graph, not that its port or field exists; a stricter check
   must use the converter's key scheme (`seg3_time`, `slot_1_amount`) and a port
   table for every type.
-- **Envelope curves and time scale do not play.** V2's voice envelope has
-  straight stages only, and the owned-patch path refuses an Envelope whose
-  `attack_curve`, `decay_curve` or `release_curve` differs from 0, or whose
-  `time_scale` differs from 1×: the whole patch then does not render. The ADSR
-  graph draws such a stage in the warning colour, but the **Curves** and
-  **Time scale** dials say nothing. Studio: mark such a dial and give it a
-  short status such as "Not played by V2", ideally for every field whose value
-  the owned-patch path refuses, as the register records. Core V2, not Studio:
-  playing curves needs an implemented curve law in the V2 envelope
-  ([owned-patch integration](../../plans/v2/phase-10a-owned-patch-integration.md),
-  "Envelope curves/time-scale ... must execute or receive specific refusals");
-  Studio's graph should then draw the bends as V2 plays them.
+- **Envelope curves and time scale.** Completed in ADR-0104 Stage 4 (ADR-0105):
+  V2's voice envelope plays `attack_curve`, `decay_curve`, `release_curve`, and
+  `time_scale`, and Studio's ADSR graph draws and edits the power curves
+  directly with hollow bend handles and shows the scaled duration. The remaining
+  general task is marking fields whose values the owned-patch path still refuses
+  (such as `sampler/direction = PingPong`).
 - **Optional dial work.** Other open-ended times (envelope and MSEG times,
   glide, delay) could join `PROGRESSIVE`.
 - **Not connected.** Audio output, Undo/Redo, Settings → Audio, Help → About and

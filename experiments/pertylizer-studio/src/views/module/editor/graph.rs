@@ -26,16 +26,19 @@ pub(super) fn frame(painter: &mut Painter, size: Size) -> Result<(), DrawError> 
     let outline = painter.color(ColorRole::Outline);
     painter.draw_shape(
         Rect::from_size(size),
-        Shape::rounded(Length::new(4.0)?),
-        ShapeStyle::fill(surface).with_border(Length::new(1.0)?, outline),
+        Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?),
+        ShapeStyle::fill(surface).with_border(
+            Length::new(painter.metric(MetricRole::BorderWidth))?,
+            outline,
+        ),
     )?;
     let plot = area(size)?;
     let grid = outline.with_alpha(0.35)?;
     for step in 1..4 {
         let x = plot.x() + plot.width() * step as f32 / 4.0;
         let y = plot.y() + plot.height() * step as f32 / 4.0;
-        painter.fill_rect(Rect::new(x, plot.y(), 1.0, plot.height())?, grid);
-        painter.fill_rect(Rect::new(plot.x(), y, plot.width(), 1.0)?, grid);
+        painter.fill_line(Rect::new(x, plot.y(), 1.0, plot.height())?, grid);
+        painter.fill_line(Rect::new(plot.x(), y, plot.width(), 1.0)?, grid);
     }
     Ok(())
 }

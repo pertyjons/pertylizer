@@ -28,6 +28,7 @@ use synth_project_v2::{
     identity::NodeId,
     mod_matrix::{ModMatrixDefinition, ModMatrixPosition, ModulationParameter, ModulationSource},
     parameter_reference::ParameterSelector,
+    scripts::ScriptDomain,
     values::{ParameterKey, PortKey},
 };
 
@@ -74,9 +75,10 @@ fn macro_text(source: MacroSource) -> (&'static str, &'static str) {
 }
 
 /// What a slot may read and modulate in one graph, and which of those the
-/// owned-patch path plays. The register states that path's limits: a
-/// cable-free LFO output into a filter's cutoff or an oscillator's pitch,
-/// detune or frequency.
+/// owned-patch path plays. Under ADR-0104 Stage 8, active routes accept
+/// executable control signals, all six macro sources, physical parameter
+/// layers or a hosted Control Script, and target any executable modulatable
+/// parameter on an active node.
 pub(super) struct Choices {
     sources: Vec<ChoiceOption>,
     destinations: Vec<ChoiceOption>,
@@ -84,7 +86,70 @@ pub(super) struct Choices {
     /// Macros, by token.
     groups: BTreeMap<String, String>,
     playable_sources: Vec<Value>,
+    playable_parameter_sources: Vec<ModulationParameter>,
     playable_destinations: Vec<Value>,
+}
+
+fn is_control_modulation_source(def: &NodeDefinition) -> bool {
+    matches!(
+        def,
+        NodeDefinition::Lfo(_)
+            | NodeDefinition::Envelope(_)
+            | NodeDefinition::KineticModulator(_)
+            | NodeDefinition::EnvelopeFollower(_)
+            | NodeDefinition::DriftGenerator(_)
+            | NodeDefinition::ChaoticOsc(_)
+            | NodeDefinition::Euclidean(_)
+            | NodeDefinition::RandomGates(_)
+            | NodeDefinition::TuringMachine(_)
+            | NodeDefinition::BeatDetector(_)
+            | NodeDefinition::PitchTracker(_)
+    ) || matches!(def, NodeDefinition::Script(script) if script.domain() == ScriptDomain::Control)
+}
+
+fn supports_modulation_outlet(def: &NodeDefinition, port: &str) -> bool {
+    if !is_control_modulation_source(def) {
+        return false;
+    }
+    match (def, port) {
+        (NodeDefinition::KineticModulator(_), "out" | "vel" | "acc")
+        | (NodeDefinition::Euclidean(_), "gate" | "accent")
+        | (NodeDefinition::RandomGates(_), "gate" | "cv")
+        | (NodeDefinition::TuringMachine(_), "pitch" | "gate")
+        | (NodeDefinition::PitchTracker(_), "pitch_cv" | "gate")
+        | (NodeDefinition::BeatDetector(_), "out" | "gate")
+        | (NodeDefinition::ChaoticOsc(_), "out" | "out_y") => true,
+        (
+            NodeDefinition::Euclidean(_)
+            | NodeDefinition::TuringMachine(_)
+            | NodeDefinition::RandomGates(_)
+            | NodeDefinition::PitchTracker(_),
+            _,
+        ) => false,
+        (_, "out") => true,
+        _ => false,
+    }
+}
+
+fn supports_parameter_target(def: &NodeDefinition, key: &str) -> bool {
+    matches!(
+        (def, key),
+        (NodeDefinition::Filter(_), "cutoff" | "resonance")
+            | (
+                NodeDefinition::Oscillator(_),
+                "pitch" | "detune" | "frequency" | "level"
+            )
+            | (NodeDefinition::Amplifier(_), "level" | "pan")
+            | (NodeDefinition::Lfo(_), "rate" | "depth")
+            | (
+                NodeDefinition::Envelope(_),
+                "attack" | "decay" | "sustain" | "release" | "velocity_sensitivity"
+            )
+            | (
+                NodeDefinition::Sampler(_),
+                "pitch" | "level" | "velocity_sensitivity"
+            )
+    )
 }
 
 impl Choices {
@@ -99,12 +164,14 @@ impl Choices {
             destinations: vec![none()],
             groups: BTreeMap::new(),
             playable_sources: Vec::new(),
+            playable_parameter_sources: Vec::new(),
             playable_destinations: Vec::new(),
         };
         for source in MacroSource::ALL {
             let (label, help) = macro_text(source);
             let value = serde_json::to_value(ModulationSource::Macro(source))?;
             choices.group(&value, "Macros");
+            choices.playable_sources.push(value.clone());
             choices.sources.push(ChoiceOption {
                 value,
                 label: label.into(),
@@ -115,6 +182,19 @@ impl Choices {
         for node in scope.graph.nodes.iter().filter(|n| n.id != matrix) {
             let name = scope.names.module(node.id)?;
             if let NodeDefinition::Script(script) = &node.definition {
+                if script.domain() == ScriptDomain::Control {
+                    let value = serde_json::to_value(ModulationSource::Signal {
+                        node: node.id,
+                        port: PortKey::try_from("out".to_owned())?,
+                    })?;
+                    choices.group(&value, name);
+                    choices.playable_sources.push(value.clone());
+                    choices.sources.push(ChoiceOption {
+                        value,
+                        label: "Out".to_owned(),
+                        help: Some("Control output computed by this Script."),
+                    });
+                }
                 let owner = ParameterOwner::Script {
                     definition: script,
                     hosted: false,
@@ -134,10 +214,15 @@ impl Choices {
                         continue;
                     };
                     let parameter = ParameterSelector::Script(id.to_owned().try_into()?);
-                    let value = serde_json::to_value(ModulationParameter {
+                    let target = ModulationParameter {
                         node: node.id,
                         parameter,
-                    })?;
+                    };
+                    let value = serde_json::to_value(&target)?;
+                    choices.playable_parameter_sources.push(target);
+                    if audible.contains(&node.id) {
+                        choices.playable_destinations.push(value.clone());
+                    }
                     choices.group(&value, name);
                     choices.destinations.push(ChoiceOption {
                         value,
@@ -155,13 +240,7 @@ impl Choices {
                     node: node.id,
                     port: PortKey::try_from(port.key.to_owned())?,
                 })?;
-                // The owned-patch path refuses an LFO with any cable, in or out.
-                let cabled = scope
-                    .graph
-                    .edges
-                    .iter()
-                    .any(|e| e.from.node == node.id || e.to.node == node.id);
-                if variant == "lfo" && port.key == "out" && !cabled {
+                if supports_modulation_outlet(&node.definition, port.key) {
                     choices.playable_sources.push(value.clone());
                 }
                 choices.group(&value, name);
@@ -173,12 +252,18 @@ impl Choices {
             }
             let module = presentation::module(&variant);
             let mut targets: Vec<(String, String, Option<&'static str>)> = Vec::new();
-            // Pitch is a control of the oscillator rather than a stored field.
+            // Pitch is a control of oscillators and samplers rather than a stored field.
             if variant == "oscillator" {
                 targets.push((
                     "pitch".into(),
                     "Pitch".into(),
                     Some("Pitch of the oscillator."),
+                ));
+            } else if variant == "sampler" {
+                targets.push((
+                    "pitch".into(),
+                    "Pitch".into(),
+                    Some("Pitch of the sampler."),
                 ));
             }
             for domain in parameter_domains::fields(&variant) {
@@ -196,17 +281,16 @@ impl Choices {
                 ));
             }
             for (key, label, help) in targets {
-                let value = serde_json::to_value(ModulationParameter {
+                let target = ModulationParameter {
                     node: node.id,
                     parameter: ParameterSelector::Native(ParameterKey::try_from(key.clone())?),
-                })?;
-                if audible.contains(&node.id)
-                    && matches!(
-                        (variant.as_str(), key.as_str()),
-                        ("filter", "cutoff") | ("oscillator", "pitch" | "detune" | "frequency")
-                    )
-                {
-                    choices.playable_destinations.push(value.clone());
+                };
+                let value = serde_json::to_value(&target)?;
+                if supports_parameter_target(&node.definition, &key) {
+                    choices.playable_parameter_sources.push(target);
+                    if audible.contains(&node.id) {
+                        choices.playable_destinations.push(value.clone());
+                    }
                 }
                 choices.group(&value, name);
                 choices
@@ -215,6 +299,17 @@ impl Choices {
             }
         }
         Ok(choices)
+    }
+
+    fn source_playable(&self, source: &Value) -> bool {
+        if self.playable_sources.contains(source) {
+            return true;
+        }
+        matches!(
+            serde_json::from_value::<ModulationSource>(source.clone()),
+            Ok(ModulationSource::Parameter { address, .. })
+                if self.playable_parameter_sources.contains(&address)
+        )
     }
 
     fn group(&mut self, value: &Value, group: &str) {
@@ -272,11 +367,26 @@ impl Choices {
             );
         };
         if route.hosted {
-            return warning(
-                "Script route",
-                "A Script in this slot computes the route. The owned-patch path does not \
-                 play hosted scripts.",
-            );
+            return if destination.is_null() {
+                warning(
+                    "Choose a destination",
+                    "A hosted Script route needs a destination.",
+                )
+            } else if !route.enabled {
+                muted("Off", "The route is kept but does not apply.")
+            } else if !self.playable_destinations.contains(&destination) {
+                warning(
+                    "Destination not played",
+                    "The owned-patch path plays a route only into a supported modulatable \
+                     parameter on an active node.",
+                )
+            } else {
+                muted(
+                    "Script route",
+                    "A hosted Control Script computes this route at unity scale on the \
+                     owned-patch path. Studio itself has no audio output.",
+                )
+            };
         }
         match (source.is_null(), destination.is_null()) {
             (true, true) => return muted("", ""),
@@ -286,18 +396,18 @@ impl Choices {
         }
         if !route.enabled {
             muted("Off", "The route is kept but does not apply.")
-        } else if !self.playable_sources.contains(&source) {
+        } else if !self.source_playable(&source) {
             warning(
                 "Source not played",
-                "The owned-patch path plays a route only from an LFO that has no \
-                 cables, in or out.",
+                "The owned-patch path plays routes from executable control signal outputs, \
+                 all six macros, supported physical parameter layers or a hosted Control Script.",
             )
         } else if !self.playable_destinations.contains(&destination) {
             warning(
                 "Destination not played",
-                "The owned-patch path plays a route only into the cutoff of a filter, or \
-                 the pitch, detune or frequency of an oscillator, that is cabled to the \
-                 graph's output.",
+                "The owned-patch path plays a route only into a supported modulatable \
+                 parameter on an active node (filter, oscillator, amplifier, LFO, envelope, \
+                 sampler or Script).",
             )
         } else if route.amount.abs().to_bits() == 0 {
             muted(
@@ -400,23 +510,76 @@ impl<'a> Slot<'a> {
     }
 }
 
-/// The nodes the owned-patch path counts as audible: those joined to the
-/// graph's output by cables in either direction. A graph without an output
-/// has none.
+/// The nodes the owned-patch path counts as active: those feeding the
+/// graph's output through cables, enabled Mod Matrix routes, or active Script
+/// bindings. A graph without an output has none.
 fn audible(graph: &GraphDefinition) -> Vec<NodeId> {
-    let mut audible: Vec<NodeId> = graph.output.iter().map(|o| o.node).collect();
+    let mut active: Vec<NodeId> = graph.output.iter().map(|o| o.node).collect();
+    let add = |active: &mut Vec<NodeId>, id: NodeId| {
+        if !active.contains(&id) {
+            active.push(id);
+        }
+    };
     loop {
-        let before = audible.len();
+        let before = active.len();
         for edge in &graph.edges {
-            let (from, to) = (edge.from.node, edge.to.node);
-            match (audible.contains(&from), audible.contains(&to)) {
-                (true, false) => audible.push(to),
-                (false, true) => audible.push(from),
+            if active.contains(&edge.to.node) {
+                add(&mut active, edge.from.node);
+            }
+        }
+        for node in &graph.nodes {
+            match &node.definition {
+                NodeDefinition::ModMatrix(matrix) => {
+                    for slot in matrix.slots() {
+                        if !slot.enabled {
+                            continue;
+                        }
+                        let Some(destination) = &slot.destination else {
+                            continue;
+                        };
+                        if !active.contains(&destination.node) {
+                            continue;
+                        }
+                        if let Some(hosted) = &slot.script {
+                            for target in hosted.definition().bindings().referenced_nodes() {
+                                if graph.nodes.iter().any(|n| n.id == target) {
+                                    add(&mut active, target);
+                                }
+                            }
+                            continue;
+                        }
+                        match &slot.source {
+                            Some(ModulationSource::Signal { node: id, .. }) => {
+                                if graph
+                                    .nodes
+                                    .iter()
+                                    .find(|n| n.id == *id)
+                                    .is_some_and(|n| is_control_modulation_source(&n.definition))
+                                {
+                                    add(&mut active, *id);
+                                }
+                            }
+                            Some(ModulationSource::Parameter { address, .. }) => {
+                                if graph.nodes.iter().any(|n| n.id == address.node) {
+                                    add(&mut active, address.node);
+                                }
+                            }
+                            Some(ModulationSource::Macro(_)) | None => {}
+                        }
+                    }
+                }
+                NodeDefinition::Script(script) if active.contains(&node.id) => {
+                    for target in script.bindings().referenced_nodes() {
+                        if graph.nodes.iter().any(|n| n.id == target) {
+                            add(&mut active, target);
+                        }
+                    }
+                }
                 _ => {}
             }
         }
-        if audible.len() == before {
-            return audible;
+        if active.len() == before {
+            return active;
         }
     }
 }

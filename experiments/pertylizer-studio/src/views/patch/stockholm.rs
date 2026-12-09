@@ -450,20 +450,16 @@ impl PatchCanvas {
                     },
                 );
                 for (_, edge) in &here {
-                    let status =
-                        crate::song::connection_limitation(graph, &edge.from, &edge.to)
-                            .unwrap_or_else(|| {
-                                let fixture = owner.borrow().case.as_ref().is_some_and(|c| {
-                                    c.cable.graph == graph.id
-                                        && c.cable.from == edge.from
-                                        && c.cable.to == edge.to
-                                });
-                                if fixture {
-                                    "Reference fixture rendered this route. Current patch execution is unverified."
-                                } else {
-                                    "Execution support unverified for this patch"
-                                }
-                            });
+                    let fixture = owner.borrow().case.as_ref().is_some_and(|c| {
+                        c.cable.graph == graph.id
+                            && c.cable.from == edge.from
+                            && c.cable.to == edge.to
+                    });
+                    let status = if fixture {
+                        "Reference fixture rendered this route. Current patch execution is unverified."
+                    } else {
+                        "Execution support unverified for this patch"
+                    };
                     tree.add(
                         &row,
                         &format!("{row}/{}", edge.id.as_u64()),
@@ -570,6 +566,8 @@ impl PatchCanvas {
             gesture: Gesture::Idle,
             place_project_cards: Cell::new(true),
             added: RefCell::default(),
+            title_height: Cell::new(TITLE_HEIGHT),
+            title_actions_width: Cell::new(TITLE_ACTIONS_WIDTH),
         })
     }
 }
