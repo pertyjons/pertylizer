@@ -1903,12 +1903,23 @@ impl std::fmt::Debug for GraphIr {
 pub struct ScopeTuning {
     scope: ExecutionScope,
     tuning: PreparedTuning,
+    glide: crate::quantities::Seconds,
 }
 
 impl ScopeTuning {
-    /// Bind a prepared tuning to a scope.
+    /// Bind a prepared tuning to a scope with zero instrument glide.
     pub const fn new(scope: ExecutionScope, tuning: PreparedTuning) -> Self {
-        Self { scope, tuning }
+        Self {
+            scope,
+            tuning,
+            glide: crate::quantities::Seconds::ZERO,
+        }
+    }
+
+    /// Attach an instrument-level default pitch glide duration to this scope.
+    pub const fn with_glide(mut self, glide: crate::quantities::Seconds) -> Self {
+        self.glide = glide;
+        self
     }
 
     /// Which scope resolves through it.
@@ -1919,6 +1930,11 @@ impl ScopeTuning {
     /// The prepared table.
     pub const fn tuning(&self) -> &PreparedTuning {
         &self.tuning
+    }
+
+    /// Instrument-level pitch glide duration for pitched nodes in this scope.
+    pub const fn glide(&self) -> crate::quantities::Seconds {
+        self.glide
     }
 }
 
@@ -2279,6 +2295,14 @@ impl GraphIr {
             .iter()
             .find(|entry| entry.scope() == scope)
             .map(ScopeTuning::tuning)
+    }
+
+    /// The instrument-level pitch glide duration for `scope` (`Seconds::ZERO` if none).
+    pub fn scope_glide(&self, scope: ExecutionScope) -> crate::quantities::Seconds {
+        self.tunings
+            .iter()
+            .find(|entry| entry.scope() == scope)
+            .map_or(crate::quantities::Seconds::ZERO, ScopeTuning::glide)
     }
 
     /// The plan's nodes, in declaration order.
@@ -2874,6 +2898,24 @@ impl GraphIrBuilder {
         storage::record(
             &mut self.tunings,
             ScopeTuning::new(scope, tuning),
+            "builder tunings",
+            self.storage.is_some(),
+            &mut self.fault,
+        );
+        self
+    }
+
+    /// State the tuning and instrument-level pitch glide duration for one execution scope
+    /// (ADR-0104 Stage 7).
+    pub fn tuning_with_glide(
+        mut self,
+        scope: ExecutionScope,
+        tuning: PreparedTuning,
+        glide: crate::quantities::Seconds,
+    ) -> Self {
+        storage::record(
+            &mut self.tunings,
+            ScopeTuning::new(scope, tuning).with_glide(glide),
             "builder tunings",
             self.storage.is_some(),
             &mut self.fault,

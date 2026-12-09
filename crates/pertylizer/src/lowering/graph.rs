@@ -3575,14 +3575,23 @@ fn lower_module(
                             parameter("level"),
                             diagnostics,
                         )?,
-                        glide_time: quantity(
-                            synth_engine_v2::quantities::Seconds::new(voice_value(
-                                "glide_time",
+                        glide_time: {
+                            let glide = voice_value("glide_time", diagnostics)?;
+                            if glide != 0.0 {
+                                diagnostics.push(LoweringDiagnostic::refused(
+                                    parameter("glide_time"),
+                                    LoweringReason::UnsupportedParameterValue {
+                                        value: glide.to_string(),
+                                    },
+                                ));
+                                return None;
+                            }
+                            quantity(
+                                synth_engine_v2::quantities::Seconds::new(glide),
+                                parameter("glide_time"),
                                 diagnostics,
-                            )?),
-                            parameter("glide_time"),
-                            diagnostics,
-                        )?,
+                            )?
+                        },
                     },
                 },
                 ExecutionScope::Voice,
@@ -3786,14 +3795,23 @@ fn lower_module(
                             parameter("level"),
                             diagnostics,
                         )?,
-                        glide_time: quantity(
-                            synth_engine_v2::quantities::Seconds::new(voice_value(
-                                "glide_time",
+                        glide_time: {
+                            let glide = voice_value("glide_time", diagnostics)?;
+                            if glide != 0.0 {
+                                diagnostics.push(LoweringDiagnostic::refused(
+                                    parameter("glide_time"),
+                                    LoweringReason::UnsupportedParameterValue {
+                                        value: glide.to_string(),
+                                    },
+                                ));
+                                return None;
+                            }
+                            quantity(
+                                synth_engine_v2::quantities::Seconds::new(glide),
+                                parameter("glide_time"),
                                 diagnostics,
-                            )?),
-                            parameter("glide_time"),
-                            diagnostics,
-                        )?,
+                            )?
+                        },
                     },
                 },
                 ExecutionScope::Voice,
@@ -4083,14 +4101,23 @@ fn lower_module(
                             parameter("level"),
                             diagnostics,
                         )?,
-                        glide_time: quantity(
-                            synth_engine_v2::quantities::Seconds::new(voice_value(
-                                "glide_time",
+                        glide_time: {
+                            let glide = voice_value("glide_time", diagnostics)?;
+                            if glide != 0.0 {
+                                diagnostics.push(LoweringDiagnostic::refused(
+                                    parameter("glide_time"),
+                                    LoweringReason::UnsupportedParameterValue {
+                                        value: glide.to_string(),
+                                    },
+                                ));
+                                return None;
+                            }
+                            quantity(
+                                synth_engine_v2::quantities::Seconds::new(glide),
+                                parameter("glide_time"),
                                 diagnostics,
-                            )?),
-                            parameter("glide_time"),
-                            diagnostics,
-                        )?,
+                            )?
+                        },
                     },
                 },
                 ExecutionScope::Voice,
@@ -4800,14 +4827,23 @@ fn lower_module(
                             parameter("level"),
                             diagnostics,
                         )?,
-                        glide_time: quantity(
-                            synth_engine_v2::quantities::Seconds::new(voice_value(
-                                "glide_time",
+                        glide_time: {
+                            let glide = voice_value("glide_time", diagnostics)?;
+                            if glide != 0.0 {
+                                diagnostics.push(LoweringDiagnostic::refused(
+                                    parameter("glide_time"),
+                                    LoweringReason::UnsupportedParameterValue {
+                                        value: glide.to_string(),
+                                    },
+                                ));
+                                return None;
+                            }
+                            quantity(
+                                synth_engine_v2::quantities::Seconds::new(glide),
+                                parameter("glide_time"),
                                 diagnostics,
-                            )?),
-                            parameter("glide_time"),
-                            diagnostics,
-                        )?,
+                            )?
+                        },
                         seq_loop: voice_value("seq_loop", diagnostics)? > 0.5,
                     },
                 },

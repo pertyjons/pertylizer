@@ -513,6 +513,52 @@ fn seconds_per_frame(rate: SampleRate) -> f64 {
     1.0 / f64::from(rate.as_f32())
 }
 
+/// Resolve the scope-level instrument pitch glide duration for `node` (zero when unset).
+fn scope_glide_for_node(node: NodeId, ctx: &PrepareContext<'_>) -> crate::quantities::Seconds {
+    ctx.ir
+        .scope_of(node)
+        .map_or(crate::quantities::Seconds::ZERO, |scope| {
+            ctx.ir.scope_glide(scope)
+        })
+}
+
+/// Prepare a per-sample log2-frequency one-pole glide decay factor for `glide_time`.
+///
+/// `Seconds` guarantees a finite non-negative duration at construction.
+fn prepare_pitch_glide(
+    node: NodeId,
+    glide_time: crate::quantities::Seconds,
+    rate: SampleRate,
+) -> Result<crate::voice::PreparedPitchGlide, CompileError> {
+    let seconds = glide_time.as_f32();
+    if seconds == 0.0 {
+        return Ok(crate::voice::PreparedPitchGlide::SNAP);
+    }
+    let tau_samples = f64::from(seconds) * f64::from(rate.as_f32());
+    let decay = if tau_samples.is_finite() && tau_samples > 0.0 {
+        (-1.0 / tau_samples).exp().clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    crate::voice::PreparedPitchGlide::try_from_decay(decay)
+        .ok_or_else(|| insert_range(node, "glide_time"))
+}
+
+/// Prepare pitch glide for an oscillator: a positive per-oscillator `glide_time`
+/// overrides the scope's instrument glide; `0.0` inherits the scope glide.
+fn prepare_oscillator_glide(
+    node: NodeId,
+    osc_glide: crate::quantities::Seconds,
+    ctx: &PrepareContext<'_>,
+) -> Result<crate::voice::PreparedPitchGlide, CompileError> {
+    let effective = if osc_glide.as_f32() > 0.0 {
+        osc_glide
+    } else {
+        scope_glide_for_node(node, ctx)
+    };
+    prepare_pitch_glide(node, effective, ctx.rate)
+}
+
 fn prepare_silence(
     node: NodeId,
     kind: IrNodeKind,
@@ -1363,6 +1409,7 @@ fn prepare_sampler(
     };
     let map = crate::sample::prepared::SamplerMapSlot::new(ctx.plan, ctx.sampler_maps.len());
     ctx.sampler_maps.push(prepared_map);
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
 
     Ok(if matches!(kind, IrNodeKind::NoteSampler { .. }) {
         PreparedNode::NoteSampler {
@@ -1373,6 +1420,7 @@ fn prepare_sampler(
             start_offset,
             play_mode,
             direction,
+            glide,
         }
     } else {
         PreparedNode::Sampler {
@@ -1383,6 +1431,7 @@ fn prepare_sampler(
             start_offset,
             play_mode,
             direction,
+            glide,
         }
     })
 }
@@ -4327,12 +4376,11 @@ fn prepare_suboscillator(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     Ok(PreparedNode::SubOscillator {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static SUB_OSCILLATOR: NodeDeclaration = NodeDeclaration {
@@ -4346,7 +4394,11 @@ static SUB_OSCILLATOR: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_suboscillator,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::voice::SubOscillatorSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::SubOscillatorSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::SubOscillatorState>() as u64,
 };
 fn prepare_additiveosc(
@@ -4378,12 +4430,11 @@ fn prepare_additiveosc(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     Ok(PreparedNode::AdditiveOsc {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static ADDITIVE_OSC: NodeDeclaration = NodeDeclaration {
@@ -4397,7 +4448,11 @@ static ADDITIVE_OSC: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_additiveosc,
     timing: timing_additiveosc,
-    prepared_bytes: size_of::<(crate::voice::AdditiveOscSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::AdditiveOscSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::AdditiveOscState>() as u64,
 };
 fn prepare_amformant(
@@ -4423,9 +4478,11 @@ fn prepare_amformant(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::AmFormant {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static AM_FORMANT: NodeDeclaration = NodeDeclaration {
@@ -4439,7 +4496,11 @@ static AM_FORMANT: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_amformant,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::voice::AmFormantSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::AmFormantSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::AmFormantState>() as u64,
 };
 fn prepare_ringmod(
@@ -4465,9 +4526,11 @@ fn prepare_ringmod(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::RingMod {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static RING_MOD: NodeDeclaration = NodeDeclaration {
@@ -4481,7 +4544,11 @@ static RING_MOD: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_ringmod,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::voice::RingModSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::RingModSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::RingModState>() as u64,
 };
 fn prepare_mechanicalnoise(
@@ -4689,9 +4756,11 @@ fn prepare_padsynth(
             return Err(insert_range(node, key));
         }
     }
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::PadSynth {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static PAD_SYNTH: NodeDeclaration = NodeDeclaration {
@@ -4705,7 +4774,11 @@ static PAD_SYNTH: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_padsynth,
     timing: timing_padsynth,
-    prepared_bytes: size_of::<(crate::voice::PadSynthSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::PadSynthSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::PadSynthState>() as u64,
 };
 fn prepare_chaoticosc(
@@ -4775,9 +4848,7 @@ fn prepare_mathoscillator(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     check_voice_controls(
         node,
         [
@@ -4791,6 +4862,7 @@ fn prepare_mathoscillator(
     Ok(PreparedNode::MathOscillator {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static MATH_OSCILLATOR: NodeDeclaration = NodeDeclaration {
@@ -4804,7 +4876,11 @@ static MATH_OSCILLATOR: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_mathoscillator,
     timing: timing_mathoscillator,
-    prepared_bytes: size_of::<(crate::voice::MathOscillatorSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::MathOscillatorSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::MathOscillatorState>() as u64,
 };
 fn prepare_beatdetector(
@@ -4950,9 +5026,7 @@ fn prepare_fractalosc(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     check_voice_controls(
         node,
         [
@@ -4966,6 +5040,7 @@ fn prepare_fractalosc(
     Ok(PreparedNode::FractalOsc {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static FRACTAL_OSC: NodeDeclaration = NodeDeclaration {
@@ -4979,7 +5054,11 @@ static FRACTAL_OSC: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_fractalosc,
     timing: timing_fractalosc,
-    prepared_bytes: size_of::<(crate::voice::FractalOscSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::FractalOscSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::FractalOscState>() as u64,
 };
 fn euclidean_pattern(settings: crate::voice::EuclideanSettings, pattern: &mut [bool; 32]) {
@@ -5222,9 +5301,7 @@ fn prepare_granularosc(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     if !settings.level.as_f32().is_finite()
         || !(0.0..=f32::MAX).contains(&settings.grain_size.as_f32())
     {
@@ -5246,6 +5323,7 @@ fn prepare_granularosc(
     Ok(PreparedNode::GranularOsc {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static GRANULAR_OSC: NodeDeclaration = NodeDeclaration {
@@ -5259,7 +5337,11 @@ static GRANULAR_OSC: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_granularosc,
     timing: timing_granularosc,
-    prepared_bytes: size_of::<(crate::voice::GranularOscSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::GranularOscSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::GranularOscState>() as u64,
 };
 fn timing_vocaltract(_: IrNodeKind, _: SampleRate) -> NodeTiming {
@@ -5291,9 +5373,11 @@ fn prepare_vocaltract(
             ("level", settings.level.as_f32(), 0.0..=1.0),
         ],
     )?;
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::VocalTract {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static VOCAL_TRACT: NodeDeclaration = NodeDeclaration {
@@ -5307,7 +5391,11 @@ static VOCAL_TRACT: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_vocaltract,
     timing: timing_vocaltract,
-    prepared_bytes: size_of::<(crate::voice::VocalTractSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::VocalTractSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::VocalTractState>() as u64,
 };
 fn timing_spatialpanner(_: IrNodeKind, _: SampleRate) -> NodeTiming {
@@ -5423,9 +5511,11 @@ fn prepare_fof(
             ("level", settings.level.as_f32(), 0.0..=1.0),
         ],
     )?;
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::Fof {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static FOF: NodeDeclaration = NodeDeclaration {
@@ -5446,7 +5536,11 @@ static FOF: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_fof,
     timing: timing_fof,
-    prepared_bytes: size_of::<(crate::voice::FofSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::FofSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::FofState>() as u64,
 };
 fn timing_voicesynth(kind: IrNodeKind, _: SampleRate) -> NodeTiming {
@@ -5500,9 +5594,11 @@ fn prepare_voicesynth(
             ("level", settings.level.as_f32(), 0.0..=1.0),
         ],
     )?;
+    let glide = prepare_pitch_glide(node, scope_glide_for_node(node, ctx), ctx.rate)?;
     Ok(PreparedNode::VoiceSynth {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static VOICE_SYNTH: NodeDeclaration = NodeDeclaration {
@@ -5523,7 +5619,11 @@ static VOICE_SYNTH: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_voicesynth,
     timing: timing_voicesynth,
-    prepared_bytes: size_of::<(crate::voice::VoiceSynthSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::VoiceSynthSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::VoiceSynthState>() as u64,
 };
 fn prepare_sidoscillator(
@@ -5537,9 +5637,7 @@ fn prepare_sidoscillator(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     check_voice_controls(
         node,
         [("level", settings.level.as_f32(), f32::MIN..=f32::MAX)],
@@ -5547,6 +5645,7 @@ fn prepare_sidoscillator(
     Ok(PreparedNode::SidOscillator {
         settings,
         rate: ctx.rate,
+        glide,
     })
 }
 static SID_OSCILLATOR: NodeDeclaration = NodeDeclaration {
@@ -5568,7 +5667,11 @@ static SID_OSCILLATOR: NodeDeclaration = NodeDeclaration {
     taps: &[],
     prepare: prepare_sidoscillator,
     timing: undeclared_timing,
-    prepared_bytes: size_of::<(crate::voice::SidOscillatorSettings, SampleRate)>() as u64,
+    prepared_bytes: size_of::<(
+        crate::voice::SidOscillatorSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+    )>() as u64,
     state_bytes: size_of::<crate::voice::SidOscillatorState>() as u64,
 };
 fn prepare_oscillator(
@@ -5582,9 +5685,7 @@ fn prepare_oscillator(
     if !(1.0..=SampleRate::MAX_SUPPORTED.as_f32()).contains(&ctx.rate.as_f32()) {
         return Err(insert_range(node, "sample rate"));
     }
-    if settings.glide_time.as_f32() != 0.0 {
-        return Err(insert_range(node, "per-oscillator glide_time"));
-    }
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
     if !settings.frequency.as_f32().is_finite() || settings.frequency.as_f32() <= 0.0 {
         return Err(insert_range(node, "frequency"));
     }
@@ -5610,7 +5711,7 @@ fn prepare_oscillator(
             ),
         ],
     )?;
-    let prepared = crate::voice::PreparedOscillator::new(settings, ctx.rate)
+    let prepared = crate::voice::PreparedOscillator::new(settings, ctx.rate, glide)
         .map_err(|field| insert_range(node, field))?;
     Ok(PreparedNode::Oscillator(prepared))
 }
@@ -6380,10 +6481,12 @@ const fn sampler_declaration(
             crate::sample::PlayMode,
             crate::sample::PlayDirection,
             crate::sample::PitchTracking,
+            crate::voice::PreparedPitchGlide,
         )>() as u64,
         state_bytes: size_of::<(
             crate::sample::prepared::SamplerCursor,
             crate::quantities::Hertz,
+            crate::voice::PitchGlideState,
             f64,
             f64,
             crate::quantities::Velocity,
@@ -7595,10 +7698,10 @@ pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) 
             rate,
             layout,
         } => crate::convolution::initialize(*settings, *rate, *layout, buffer),
-        kernels::PreparedNode::GranularOsc { settings, rate } => {
+        kernels::PreparedNode::GranularOsc { settings, rate, .. } => {
             crate::voice::prepare_grain_table(*settings, *rate, buffer)
         }
-        kernels::PreparedNode::PadSynth { settings, rate } => {
+        kernels::PreparedNode::PadSynth { settings, rate, .. } => {
             crate::spectral::prepare_pad(*settings, *rate, buffer)
         }
         _ => true,
@@ -8647,7 +8750,11 @@ mod tests {
                     settings.vibrato_rate = crate::quantities::Hertz::new(1.0).unwrap();
                     settings.vibrato_depth = crate::quantities::PitchCents::new(240_000.0).unwrap();
                     (
-                        PreparedNode::VoiceSynth { settings, rate },
+                        PreparedNode::VoiceSynth {
+                            settings,
+                            rate,
+                            glide: crate::voice::PreparedPitchGlide::SNAP,
+                        },
                         kernels::VOICE_SYNTH,
                     )
                 }
@@ -8655,7 +8762,11 @@ mod tests {
                     settings.level = crate::quantities::Gain::new(f32::MAX).unwrap();
                     settings.density = crate::quantities::NormalizedValue::MAX;
                     (
-                        PreparedNode::GranularOsc { settings, rate },
+                        PreparedNode::GranularOsc {
+                            settings,
+                            rate,
+                            glide: crate::voice::PreparedPitchGlide::SNAP,
+                        },
                         kernels::GRANULAR_OSC,
                     )
                 }
@@ -8890,27 +9001,16 @@ mod tests {
                     assert!(crate::quantities::NormalizedValue::new(f32::NAN).is_err());
                     unit_checked += 1;
                 }
-                IrNodeKind::SubOscillator { mut settings } => {
+                IrNodeKind::SubOscillator { settings } => {
                     refuses_field!(
                         SubOscillator,
                         settings,
                         level,
                         crate::quantities::Gain::new(1.1).unwrap()
                     );
-                    settings.glide_time = crate::quantities::Seconds::new(0.1).unwrap();
-                    refuses(
-                        IrNodeKind::SubOscillator { settings },
-                        rate,
-                        "per-oscillator glide_time",
-                    );
                 }
-                IrNodeKind::AdditiveOsc { mut settings } => {
-                    settings.glide_time = crate::quantities::Seconds::new(0.1).unwrap();
-                    refuses(
-                        IrNodeKind::AdditiveOsc { settings },
-                        rate,
-                        "per-oscillator glide_time",
-                    );
+                IrNodeKind::AdditiveOsc { .. } => {
+                    refuses(kind, high_rate, "sample rate");
                 }
                 IrNodeKind::RingMod { settings } => {
                     refuses_field!(
@@ -9181,7 +9281,7 @@ mod tests {
                 _ => {}
             }
         }
-        assert_eq!(checked + unit_checked, 70);
+        assert_eq!(checked + unit_checked, 69);
     }
 
     /// `P05-S001`, extended by `P05-S002`: every registry fact about a declared kind is the

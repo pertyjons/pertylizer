@@ -222,35 +222,25 @@ pub(super) fn kind(
                 smoothness: norm(value.smoothness.as_normalized())?,
             },
         },
-        NodeDefinition::SubOscillator(value) => {
-            if value.glide_time.as_seconds().as_f32() != 0.0 {
-                return Err(unsupported(node.id, "glide_time"));
-            }
-            IrNodeKind::SubOscillator {
-                settings: synth_engine_v2::voice::SubOscillatorSettings {
-                    waveform: map_sub_osc_waveform(value.waveform),
-                    octave: map_sub_osc_octave(value.octave),
-                    level: gain(value.level.as_gain())?,
-                    glide_time: sec(value.glide_time.as_seconds())?,
-                },
-            }
-        }
-        NodeDefinition::AdditiveOsc(value) => {
-            if value.glide_time.as_seconds().as_f32() != 0.0 {
-                return Err(unsupported(node.id, "glide_time"));
-            }
-            IrNodeKind::AdditiveOsc {
-                settings: synth_engine_v2::voice::AdditiveOscSettings {
-                    tilt: norm(value.tilt.as_normalized())?,
-                    odd_even: norm(value.odd_even.as_normalized())?,
-                    brightness: norm(value.brightness.as_normalized())?,
-                    stretch: norm(value.stretch.as_normalized())?,
-                    randomize: norm(value.randomize.as_normalized())?,
-                    level: norm(value.level.as_normalized())?,
-                    glide_time: sec(value.glide_time.as_seconds())?,
-                },
-            }
-        }
+        NodeDefinition::SubOscillator(value) => IrNodeKind::SubOscillator {
+            settings: synth_engine_v2::voice::SubOscillatorSettings {
+                waveform: map_sub_osc_waveform(value.waveform),
+                octave: map_sub_osc_octave(value.octave),
+                level: gain(value.level.as_gain())?,
+                glide_time: sec(value.glide_time.as_seconds())?,
+            },
+        },
+        NodeDefinition::AdditiveOsc(value) => IrNodeKind::AdditiveOsc {
+            settings: synth_engine_v2::voice::AdditiveOscSettings {
+                tilt: norm(value.tilt.as_normalized())?,
+                odd_even: norm(value.odd_even.as_normalized())?,
+                brightness: norm(value.brightness.as_normalized())?,
+                stretch: norm(value.stretch.as_normalized())?,
+                randomize: norm(value.randomize.as_normalized())?,
+                level: norm(value.level.as_normalized())?,
+                glide_time: sec(value.glide_time.as_seconds())?,
+            },
+        },
         NodeDefinition::AmFormant(value) => IrNodeKind::AmFormant {
             settings: synth_engine_v2::voice::AmFormantSettings {
                 vowel: norm(value.vowel.as_normalized())?,
@@ -518,9 +508,6 @@ pub(super) fn kind(
             },
         },
         NodeDefinition::Oscillator(osc) => {
-            if osc.glide_time.as_seconds().as_f32() != 0.0 {
-                return Err(unsupported(node.id, "glide_time"));
-            }
             let unison_voices = ev::OscillatorUnisonCount::try_from(osc.unison_voices.as_u32())
                 .map_err(|_| unsupported(node.id, "unison_voices"))?;
             IrNodeKind::Oscillator {

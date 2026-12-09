@@ -1,6 +1,6 @@
 //! Per-subvoice filter banks and FOF grain rings run in pre-admitted history.
 use super::types::formant::{FORMANT_BW, FORMANT_FREQ, FORMANT_GAIN};
-use super::{FofSettings, VoiceSynthSettings};
+use super::{FofSettings, PitchGlideState, PreparedPitchGlide, VoiceSynthSettings};
 
 use crate::quantities::{Hertz, NormalizedValue, SampleRate};
 
@@ -18,6 +18,7 @@ pub(crate) fn history(voices: NormalizedValue, fof: bool) -> usize {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ChoirState {
     pub(crate) pitch: Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) playing: bool,
     vowel: f32,
     block_norm: f32,
@@ -26,6 +27,7 @@ impl Default for ChoirState {
     fn default() -> Self {
         Self {
             pitch: Hertz::A4,
+            glide: PitchGlideState::default(),
             playing: false,
             vowel: 0.0,
             block_norm: 1.0,
@@ -50,6 +52,15 @@ fn hash(voice: usize, note: f32, salt: f32) -> f32 {
     let h = (x.sin() * 43758.547).abs();
     h - h.floor()
 }
+/// Per-sample inputs for [`Source::sample`].
+#[derive(Clone, Copy)]
+pub(crate) struct ChoirSampleInputs {
+    pub(crate) glide: PreparedPitchGlide,
+    pub(crate) cv: [f32; 3],
+    pub(crate) block_start: bool,
+    pub(crate) connected: [bool; 2],
+}
+
 impl Source {
     fn stride(self) -> usize {
         HEADER
@@ -164,11 +175,16 @@ impl Source {
         state: &mut ChoirState,
         memory: &mut [f32],
         rate: SampleRate,
-        cv: [f32; 3],
-        block_start: bool,
-        connected: [bool; 2],
+        inputs: ChoirSampleInputs,
     ) -> [f32; 3] {
+        let ChoirSampleInputs {
+            glide,
+            cv,
+            block_start,
+            connected,
+        } = inputs;
         let [pitch_connected, vowel_connected] = connected;
+        let pitch = state.glide.next_sample(state.pitch, glide);
         if !state.playing {
             return [0.0; 3];
         }
@@ -204,7 +220,7 @@ impl Source {
             let mut random = (rec[11] as u32) << 16 | rec[3] as u32;
             let sample = match self {
                 Self::Filters(s) => {
-                    let inc = (state.pitch.as_f32() * 2.0_f32.powf(semis / 12.0) * inv).max(1e-5);
+                    let inc = (pitch.as_f32() * 2.0_f32.powf(semis / 12.0) * inv).max(1e-5);
                     // An unrepresentably large step advances whole cycles with zero fractional phase.
                     let inc = if inc.is_finite() { inc } else { f32::MAX };
                     let oq = 0.3 + s.open_quotient.as_f32() * 0.6;
@@ -251,7 +267,7 @@ impl Source {
                     } else {
                         (semis / 12.0).exp2()
                     };
-                    rec[0] += (state.pitch.as_f32() * ratio * inv).clamp(0.000001, 0.5);
+                    rec[0] += (pitch.as_f32() * ratio * inv).clamp(0.000001, 0.5);
                     let fire = rec[0] >= 1.0;
                     if fire {
                         rec[0] -= 1.0;

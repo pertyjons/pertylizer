@@ -1,5 +1,7 @@
 //! Fixed-point SID waveform generator and two-stage half-band decimator.
-use super::{SID_FREQ_REG_MAX, SID_SEQ_STEPS, SidModel, SidOscillatorSettings, SidQuality};
+use super::{
+    PitchGlideState, SID_FREQ_REG_MAX, SID_SEQ_STEPS, SidModel, SidOscillatorSettings, SidQuality,
+};
 use crate::quantities::{Hertz, SampleRate};
 const ACC_FRAC_BITS: u32 = 32;
 /// Mask keeping the accumulator within its 24.32 range (wrap at 2^24 cycles).
@@ -125,6 +127,8 @@ pub struct SidOscillatorState {
     /// the authored `freq_reg` param so playback never mutates the value the
     /// save path serializes.
     tracked_freq_reg: Option<u32>,
+    /// Per-voice pitch glide state.
+    pub(crate) glide: PitchGlideState,
     /// 23-bit noise LFSR, clocked on accumulator bit 19's rising edge.
     lfsr: u32,
     /// Previous sample's sync-input value, for MSB 0→1 edge detection.

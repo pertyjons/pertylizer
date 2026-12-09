@@ -1076,9 +1076,6 @@ fn validate_settings(
     if perf.velocity_filter_sensitivity.as_normalized().as_f32() != 0.0 {
         return Err(unsupported(instance.id, "velocity filter sensitivity"));
     }
-    if perf.glide_override.is_some() || data.default_glide.as_seconds().as_f32() != 0.0 {
-        return Err(unsupported(instance.id, "effective glide"));
-    }
     if perf.sidechain.is_some() {
         return Err(unsupported(instance.id, "sidechain"));
     }
@@ -2006,9 +2003,16 @@ fn lower_graph_ir(
         previous_port = PortId::FIRST;
     }
     let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
+    let instrument_glide = instance
+        .performance
+        .glide_override
+        .unwrap_or(data.default_glide);
+    let prepared_glide = checked(synth_engine_v2::quantities::Seconds::new(
+        instrument_glide.as_seconds().as_f32(),
+    ))?;
     let ir = ir_storage::checked_ir(
         builder
-            .tuning(ExecutionScope::Voice, prepared_tuning)
+            .tuning_with_glide(ExecutionScope::Voice, prepared_tuning, prepared_glide)
             .declaring(ownership.declarations(voices, stealing_policy(instance, ownership)?)?)
             .build(),
     )?;

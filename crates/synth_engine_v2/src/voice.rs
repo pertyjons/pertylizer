@@ -1,7 +1,9 @@
 //! Authored controls and fixed-size DSP for native voice nodes.
 
+pub(crate) mod glide;
 mod types;
 pub use crate::diagnostics::{EnvelopeTimeScaleError, OscillatorUnisonError, SidRegisterRange};
+pub use glide::{PitchGlideState, PreparedPitchGlide};
 pub use types::{
     ChaoticSystem, EasingCurve, FilterMode, FilterModel, GrainSource, GrainWindow, KineticLoopMode,
     MAX_OSCILLATOR_UNISON, MathAlgo, MechanicalNoiseType, OscillatorAntiAlias, OscillatorFmMode,
@@ -231,6 +233,7 @@ pub struct EnvelopeFollowerSettings {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SubOscillatorState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
     pub(crate) phase: crate::dsp::Phase,
 }
@@ -238,6 +241,7 @@ impl Default for SubOscillatorState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
             held: false,
             phase: crate::dsp::Phase::ZERO,
         }
@@ -248,12 +252,14 @@ impl Default for SubOscillatorState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AdditiveOscState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
 }
 impl Default for AdditiveOscState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
             held: false,
         }
     }
@@ -263,6 +269,7 @@ impl Default for AdditiveOscState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmFormantState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
     pub(crate) phase: crate::dsp::Phase,
     pub(crate) carriers: [crate::dsp::Phase; 3],
@@ -271,6 +278,7 @@ impl Default for AmFormantState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::ZERO,
+            glide: PitchGlideState::default(),
             held: false,
             phase: crate::dsp::Phase::ZERO,
             carriers: [crate::dsp::Phase::ZERO; 3],
@@ -282,6 +290,7 @@ impl Default for AmFormantState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RingModState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) held: bool,
     pub(crate) phase: crate::dsp::Phase,
 }
@@ -289,6 +298,7 @@ impl Default for RingModState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
             held: false,
             phase: crate::dsp::Phase::ZERO,
         }
@@ -585,6 +595,7 @@ pub struct PadSynthState {
     pub(crate) held: bool,
     pub(crate) phase: f64,
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) active: bool,
 }
 impl Default for PadSynthState {
@@ -593,6 +604,7 @@ impl Default for PadSynthState {
             held: false,
             phase: 0.0,
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
             active: false,
         }
     }
@@ -732,11 +744,13 @@ pub struct KeyboardPannerState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct FractalOscState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
 }
 impl Default for FractalOscState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
         }
     }
 }
@@ -913,6 +927,7 @@ pub(crate) fn prepare_grain_table(
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GranularOscState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) next: f32,
     pub(crate) playhead: f32,
     pub(crate) rng: u32,
@@ -921,6 +936,7 @@ impl Default for GranularOscState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
             next: 0.0,
             playhead: 0.0,
             rng: 42,

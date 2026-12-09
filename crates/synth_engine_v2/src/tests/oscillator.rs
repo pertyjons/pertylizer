@@ -45,7 +45,8 @@ fn default_settings() -> OscillatorSettings {
 
 fn render_mono(settings: OscillatorSettings, frames: usize) -> Vec<f32> {
     let rate = SampleRate::new(44_100.0).unwrap();
-    let prepared = PreparedOscillator::new(settings, rate).unwrap();
+    let prepared =
+        PreparedOscillator::new(settings, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut state = OscillatorState::initial(settings);
     state.trigger(settings);
     (0..frames)
@@ -245,7 +246,8 @@ fn triangle_polyblamp_rounds_corners_at_zero_and_half_without_distorting_linear_
 
     let eval_at = |mut settings: OscillatorSettings, phase: f32| {
         settings.phase = NormalizedValue::new(phase).unwrap();
-        let p = PreparedOscillator::new(settings, rate).unwrap();
+        let p = PreparedOscillator::new(settings, rate, crate::voice::PreparedPitchGlide::SNAP)
+            .unwrap();
         let mut st = OscillatorState::initial(settings);
         st.trigger(settings);
         st.frame(&p, OscillatorFrameInputs::default())[0]
@@ -420,7 +422,8 @@ fn frequency_octave_detune_and_phase_follow_exact_laws() {
     // Phase offset 0.25 shifts sine(0)=0 to sine(pi/2)=1.0 on frame 0.
     let mut phased = default_settings();
     phased.phase = NormalizedValue::new(0.25).unwrap();
-    let prepared = PreparedOscillator::new(phased, rate).unwrap();
+    let prepared =
+        PreparedOscillator::new(phased, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut state = OscillatorState::initial(phased);
     state.trigger(phased);
     let first = state.frame(&prepared, OscillatorFrameInputs::default())[0];
@@ -437,8 +440,10 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
     exp_s.fm_amount = BipolarValue::new(0.5).unwrap();
     let mut lin_s = exp_s;
     lin_s.fm_mode = OscillatorFmMode::Linear;
-    let p_exp = PreparedOscillator::new(exp_s, rate).unwrap();
-    let p_lin = PreparedOscillator::new(lin_s, rate).unwrap();
+    let p_exp =
+        PreparedOscillator::new(exp_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
+    let p_lin =
+        PreparedOscillator::new(lin_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st_exp = OscillatorState::initial(exp_s);
     let mut st_lin = OscillatorState::initial(lin_s);
     let fm_inputs = OscillatorFrameInputs {
@@ -458,8 +463,10 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
     xmod_off.cross_mod_amount = NormalizedValue::ZERO;
     let mut xmod_on = default_settings();
     xmod_on.cross_mod_amount = NormalizedValue::new(0.75).unwrap();
-    let p_off = PreparedOscillator::new(xmod_off, rate).unwrap();
-    let p_on = PreparedOscillator::new(xmod_on, rate).unwrap();
+    let p_off =
+        PreparedOscillator::new(xmod_off, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
+    let p_on =
+        PreparedOscillator::new(xmod_on, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st_off = OscillatorState::initial(xmod_off);
     let mut st_on = OscillatorState::initial(xmod_on);
     let xmod_in = OscillatorFrameInputs {
@@ -471,7 +478,12 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
     assert_ne!(out_off, out_on);
 
     // Phase modulation (PM): +0.25 turns shifts frame-0 sine from 0.0 to 1.0.
-    let p_pm = PreparedOscillator::new(default_settings(), rate).unwrap();
+    let p_pm = PreparedOscillator::new(
+        default_settings(),
+        rate,
+        crate::voice::PreparedPitchGlide::SNAP,
+    )
+    .unwrap();
     let mut st_pm = OscillatorState::initial(default_settings());
     let pm_sample = st_pm.frame(
         &p_pm,
@@ -487,7 +499,8 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
     pulse_s.waveform = OscillatorWaveform::Pulse;
     pulse_s.pulse_width = NormalizedValue::new(0.5).unwrap();
     pulse_s.anti_alias = OscillatorAntiAlias::Raw;
-    let p_pwm = PreparedOscillator::new(pulse_s, rate).unwrap();
+    let p_pwm =
+        PreparedOscillator::new(pulse_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st_pwm_zero = OscillatorState::initial(pulse_s);
     let mut st_pwm_pos = OscillatorState::initial(pulse_s);
     let mut zero_pos = 0_usize;
@@ -514,11 +527,17 @@ fn fm_modes_cross_mod_pm_pwm_and_hard_sync_affect_output() {
     let mut slave = default_settings();
     slave.waveform = OscillatorWaveform::Sawtooth;
     slave.frequency = Hertz::new(660.0).unwrap();
-    let p_slave = PreparedOscillator::new(slave, rate).unwrap();
+    let p_slave =
+        PreparedOscillator::new(slave, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st_free = OscillatorState::initial(slave);
     let mut st_sync = OscillatorState::initial(slave);
     let mut master = OscillatorState::initial(default_settings());
-    let p_master = PreparedOscillator::new(default_settings(), rate).unwrap();
+    let p_master = PreparedOscillator::new(
+        default_settings(),
+        rate,
+        crate::voice::PreparedPitchGlide::SNAP,
+    )
+    .unwrap();
     let mut free_out = Vec::new();
     let mut sync_out = Vec::new();
     for _ in 0..512 {
@@ -548,7 +567,7 @@ fn unison_stereo_spread_and_seeded_phase_random_work_deterministically() {
     s.unison_spread = NormalizedValue::new(1.0).unwrap();
     s.unison_phase_random = NormalizedValue::new(1.0).unwrap();
 
-    let p = PreparedOscillator::new(s, rate).unwrap();
+    let p = PreparedOscillator::new(s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st1 = OscillatorState::initial(s);
     let mut st2 = OscillatorState::initial(s);
     st1.trigger(s);
@@ -567,7 +586,8 @@ fn unison_stereo_spread_and_seeded_phase_random_work_deterministically() {
     // Zero spread keeps left and right identical.
     let mut centered = s;
     centered.unison_spread = NormalizedValue::ZERO;
-    let pc = PreparedOscillator::new(centered, rate).unwrap();
+    let pc =
+        PreparedOscillator::new(centered, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut stc = OscillatorState::initial(centered);
     stc.trigger(centered);
     for _ in 0..128 {
@@ -604,20 +624,11 @@ fn oscillator_preparation_refuses_invalid_settings_by_name() {
         compile(&ir, &RenderConfig::new(profile)).into_plan()
     };
 
-    let mut bad_glide = default_settings();
-    bad_glide.glide_time = Seconds::new(0.25).unwrap();
-    let err = compile_with(bad_glide).unwrap_err();
+    let mut with_glide = default_settings();
+    with_glide.glide_time = Seconds::new(0.25).unwrap();
     assert!(
-        matches!(
-            err,
-            CompileError::NodeNotPreparable {
-                fault: PreparationFault::InsertRange {
-                    field: "per-oscillator glide_time",
-                },
-                ..
-            }
-        ),
-        "unexpected error: {err:?}"
+        compile_with(with_glide).is_ok(),
+        "Stage 7 accepts non-zero per-oscillator glide_time"
     );
 
     let mut bad_freq = default_settings();
@@ -690,7 +701,8 @@ fn oscillator_preparation_refuses_invalid_settings_by_name() {
     let mut lin_s = default_settings();
     lin_s.fm_mode = OscillatorFmMode::Linear;
     lin_s.fm_amount = BipolarValue::ZERO;
-    let p_lin = PreparedOscillator::new(lin_s, rate).unwrap();
+    let p_lin =
+        PreparedOscillator::new(lin_s, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st = OscillatorState::initial(lin_s);
     st.trigger(lin_s);
     let bad = st.frame(
@@ -715,7 +727,8 @@ fn oscillator_preparation_refuses_invalid_settings_by_name() {
     let mut lin_full = default_settings();
     lin_full.fm_mode = OscillatorFmMode::Linear;
     lin_full.fm_amount = BipolarValue::new(1.0).unwrap();
-    let p_lin_full = PreparedOscillator::new(lin_full, rate).unwrap();
+    let p_lin_full =
+        PreparedOscillator::new(lin_full, rate, crate::voice::PreparedPitchGlide::SNAP).unwrap();
     let mut st_ovf = OscillatorState::initial(lin_full);
     st_ovf.trigger(lin_full);
     for huge_fm in [1.0e37_f32, -1.0e37_f32] {

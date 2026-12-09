@@ -977,7 +977,8 @@ pub(crate) fn prepare(
             .ir
             .tuning_of(ExecutionScope::Voice)
             .ok_or_else(|| unsupported(binding.instance.id, "instrument tuning"))?;
-        builder = builder.tuning(scope, tuning.clone());
+        let glide = part.ir.scope_glide(ExecutionScope::Voice);
+        builder = builder.tuning_with_glide(scope, tuning.clone(), glide);
         for disposition in part.dispositions {
             if !dispositions.contains(&disposition) {
                 source_storage::push(&mut dispositions, disposition, "project dispositions")?;

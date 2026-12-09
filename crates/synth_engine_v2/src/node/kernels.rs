@@ -576,6 +576,8 @@ pub enum PreparedNode {
         play_mode: PlayMode,
         /// The authored playback orientation.
         direction: crate::sample::PlayDirection,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// A sampler whose note slot is delivered through its trigger magnitudes.
     NoteSampler {
@@ -592,6 +594,8 @@ pub enum PreparedNode {
         play_mode: PlayMode,
         /// The authored playback orientation.
         direction: crate::sample::PlayDirection,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// A velocity scaler's authored sensitivity (ADR-0059).
     VelocityScaler {
@@ -834,6 +838,8 @@ pub enum PreparedNode {
         settings: crate::voice::SubOscillatorSettings,
         /// Stream rate.
         rate: SampleRate,
+        /// Prepared pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared AdditiveOsc controls and stream rate.
     AdditiveOsc {
@@ -841,6 +847,8 @@ pub enum PreparedNode {
         settings: crate::voice::AdditiveOscSettings,
         /// Stream rate.
         rate: SampleRate,
+        /// Prepared pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared AmFormant controls and stream rate.
     AmFormant {
@@ -848,6 +856,8 @@ pub enum PreparedNode {
         settings: crate::voice::AmFormantSettings,
         /// Stream rate.
         rate: SampleRate,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared RingMod controls and stream rate.
     RingMod {
@@ -855,6 +865,8 @@ pub enum PreparedNode {
         settings: crate::voice::RingModSettings,
         /// Stream rate.
         rate: SampleRate,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared MechanicalNoise controls and stream rate.
     MechanicalNoise {
@@ -890,6 +902,8 @@ pub enum PreparedNode {
         settings: crate::voice::PadSynthSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared ChaoticOsc voice controls.
     ChaoticOsc {
@@ -904,6 +918,8 @@ pub enum PreparedNode {
         settings: crate::voice::MathOscillatorSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared BeatDetector voice controls.
     BeatDetector {
@@ -932,6 +948,8 @@ pub enum PreparedNode {
         settings: crate::voice::FractalOscSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared Euclidean voice controls.
     Euclidean {
@@ -962,6 +980,8 @@ pub enum PreparedNode {
         settings: crate::voice::GranularOscSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared VocalTract voice controls.
     VocalTract {
@@ -969,6 +989,8 @@ pub enum PreparedNode {
         settings: crate::voice::VocalTractSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared SpatialPanner voice controls.
     SpatialPanner {
@@ -983,6 +1005,8 @@ pub enum PreparedNode {
         settings: crate::voice::FofSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared VoiceSynth voice controls.
     VoiceSynth {
@@ -990,6 +1014,8 @@ pub enum PreparedNode {
         settings: crate::voice::VoiceSynthSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared scope pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared SidOscillator voice controls.
     SidOscillator {
@@ -997,6 +1023,8 @@ pub enum PreparedNode {
         settings: crate::voice::SidOscillatorSettings,
         /// Stream sample rate.
         rate: SampleRate,
+        /// Prepared pitch glide coefficient.
+        glide: crate::voice::PreparedPitchGlide,
     },
     /// Prepared multi-waveform Oscillator voice controls and unison tables.
     Oscillator(crate::voice::PreparedOscillator),
@@ -1551,6 +1579,8 @@ pub enum NodeState {
         cursor: crate::sample::prepared::SamplerCursor,
         /// The last effective pitch applied through the composed sample control.
         pitch: Hertz,
+        /// Per-voice pitch glide state.
+        glide: crate::voice::PitchGlideState,
         /// Where in the sample the next frame is read, in frames; fractional.
         position: f64,
         /// Frames advanced per output frame: the resolved frequency over the root's, times
@@ -1832,7 +1862,7 @@ impl NodeState {
             PreparedNode::LaSynth { .. } => Self::LaSynth(Default::default()),
             PreparedNode::PadSynth { .. } => Self::PadSynth(Default::default()),
             PreparedNode::ChaoticOsc { .. } => Self::ChaoticOsc(Default::default()),
-            PreparedNode::MathOscillator { settings, rate } => {
+            PreparedNode::MathOscillator { settings, rate, .. } => {
                 Self::MathOscillator(crate::voice::MathOscillatorState::new(*settings, *rate))
             }
             PreparedNode::BeatDetector { .. } => Self::BeatDetector(Default::default()),
@@ -1913,6 +1943,7 @@ impl NodeState {
                 Self::Sampler {
                     cursor: crate::sample::prepared::SamplerCursor::initial(*map),
                     pitch: Hertz::ZERO,
+                    glide: crate::voice::PitchGlideState::default(),
                     position: 0.0,
                     rate: 0.0,
                     velocity: Velocity::FULL,
@@ -6112,6 +6143,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         play_mode,
         pitch_tracking,
         direction,
+        glide: prepared_glide,
         ..
     }
     | PreparedNode::NoteSampler {
@@ -6120,6 +6152,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         play_mode,
         pitch_tracking,
         direction,
+        glide: prepared_glide,
         ..
     }) = prepared
     else {
@@ -6132,6 +6165,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     let NodeState::Sampler {
         cursor,
         pitch,
+        glide,
         position,
         rate,
         velocity,
@@ -6150,12 +6184,14 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     let sensitivity = ramp_of(io.ramps, 1);
     let fade_total = SUSTAIN_FADE_FRAMES as f32;
     let offset = start_offset.as_f32();
+    let initial_pitch = glide.current_hz(*pitch, *prepared_glide);
     let mut run = SamplerRun {
         cursor: *cursor,
         pitch: *pitch,
+        glide: *glide,
         position: *position,
         rate: sampler_rate(
-            *pitch,
+            initial_pitch,
             source.zone.root_frequency(),
             source.zone.fine_factor(),
             *pitch_tracking,
@@ -6194,7 +6230,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                             source = selected;
                             run.cursor = cursor;
                             run.rate = sampler_rate(
-                                run.pitch,
+                                run.glide.current_hz(run.pitch, *prepared_glide),
                                 source.zone.root_frequency(),
                                 source.zone.fine_factor(),
                                 *pitch_tracking,
@@ -6236,8 +6272,9 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 }
                 SAMPLER_PITCH => {
                     run.pitch = control.value.into_frequency();
+                    run.glide.set_target(run.pitch, *prepared_glide);
                     run.rate = sampler_rate(
-                        run.pitch,
+                        run.glide.current_hz(run.pitch, *prepared_glide),
                         source.zone.root_frequency(),
                         source.zone.fine_factor(),
                         *pitch_tracking,
@@ -6246,6 +6283,17 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 SAMPLER_VELOCITY => run.velocity = Velocity::saturating(control.value.as_f32()),
                 ControlIndex::RESET => run = SamplerRun::stopped(run.cursor),
                 _ => {}
+            }
+        }
+        if !prepared_glide.is_snap() {
+            let glided_pitch = run.glide.next_sample(run.pitch, *prepared_glide);
+            if *pitch_tracking == crate::sample::PitchTracking::Follow {
+                run.rate = sampler_rate(
+                    glided_pitch,
+                    source.zone.root_frequency(),
+                    source.zone.fine_factor(),
+                    *pitch_tracking,
+                );
             }
         }
         let width = source.audio.channels.channels();
@@ -6355,6 +6403,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     (
         *cursor,
         *pitch,
+        *glide,
         *position,
         *rate,
         *velocity,
@@ -6364,6 +6413,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     ) = (
         run.cursor,
         run.pitch,
+        run.glide,
         run.position,
         run.rate,
         run.velocity,
@@ -6377,6 +6427,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
 struct SamplerRun {
     cursor: crate::sample::prepared::SamplerCursor,
     pitch: Hertz,
+    glide: crate::voice::PitchGlideState,
     position: f64,
     rate: f64,
     velocity: Velocity,
@@ -6398,6 +6449,7 @@ impl SamplerRun {
         Self {
             cursor,
             pitch: Hertz::ZERO,
+            glide: crate::voice::PitchGlideState::default(),
             position: 0.0,
             rate: 0.0,
             velocity: Velocity::FULL,
@@ -6891,8 +6943,14 @@ fn voice_cv(input: InputBuffer<'_>, out: &[f32], index: usize) -> f32 {
 
 /// Render the native SubOscillator across sample-positioned note changes.
 pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::SubOscillator { settings, rate }, NodeState::SubOscillator(memory)) =
-        (prepared, state)
+    let (
+        PreparedNode::SubOscillator {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::SubOscillator(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -6906,6 +6964,7 @@ pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = Hertz::new(event.value.as_f32().max(0.0)).unwrap_or(Hertz::ZERO);
+                memory.glide.set_target(memory.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER {
                 let raised = event.value.as_f32() > 0.0;
@@ -6916,8 +6975,9 @@ pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
             }
         }
 
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         let base = Hertz::new(
-            memory.pitch.as_f32() / crate::voice::SubOscOctave::divisor(settings.octave),
+            glided_pitch.as_f32() / crate::voice::SubOscOctave::divisor(settings.octave),
         )
         .unwrap_or(Hertz::ZERO);
         let freq = dsp_math::apply_cv(
@@ -6964,7 +7024,14 @@ pub fn sub_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
 
 /// Render the native RingMod across sample-positioned note changes.
 pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::RingMod { settings, rate }, NodeState::RingMod(memory)) = (prepared, state)
+    let (
+        PreparedNode::RingMod {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::RingMod(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -6978,6 +7045,7 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = Hertz::new(event.value.as_f32().max(0.0)).unwrap_or(Hertz::ZERO);
+                memory.glide.set_target(memory.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER {
                 let raised = event.value.as_f32() > 0.0;
@@ -6990,9 +7058,10 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 
         let dry = stage_input(io.inputs[0], io.out, i);
         let track = settings.key_track.as_f32();
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         let base = Hertz::new(
             settings.carrier_freq.as_f32() * ratio * (1.0 - track)
-                + memory.pitch.as_f32() * ratio * track,
+                + glided_pitch.as_f32() * ratio * track,
         )
         .unwrap_or(Hertz::ZERO);
         let freq = dsp_math::apply_cv(
@@ -7027,8 +7096,14 @@ pub fn ring_mod(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 
 /// Render the native AmFormant across sample-positioned note changes.
 pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::AmFormant { settings, rate }, NodeState::AmFormant(memory)) =
-        (prepared, state)
+    let (
+        PreparedNode::AmFormant {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::AmFormant(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -7049,6 +7124,7 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = Hertz::new(event.value.as_f32().max(0.0)).unwrap_or(Hertz::ZERO);
+                memory.glide.set_target(memory.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER {
                 let raised = event.value.as_f32() > 0.0;
@@ -7060,7 +7136,8 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             }
         }
 
-        if memory.pitch.as_f32() <= 0.0 {
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
+        if glided_pitch.as_f32() <= 0.0 {
             io.out[i] = 0.0;
             continue;
         }
@@ -7074,7 +7151,7 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
         }
         io.out[i] = sample * norm * settings.level.as_f32();
         let pitch = dsp_math::apply_cv(
-            memory.pitch,
+            glided_pitch,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
         );
         memory.phase =
@@ -7084,8 +7161,14 @@ pub fn am_formant(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
 
 /// Render the native AdditiveOsc across sample-positioned note changes.
 pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::AdditiveOsc { settings, rate }, NodeState::AdditiveOsc(memory)) =
-        (prepared, state)
+    let (
+        PreparedNode::AdditiveOsc {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::AdditiveOsc(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -7114,6 +7197,7 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = Hertz::new(event.value.as_f32().max(0.0)).unwrap_or(Hertz::ZERO);
+                memory.glide.set_target(memory.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER {
                 let raised = event.value.as_f32() > 0.0;
@@ -7131,8 +7215,9 @@ pub fn additive_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
         }
 
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         let base = dsp_math::apply_cv(
-            memory.pitch,
+            glided_pitch,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
         );
         let mut active = 0usize;
@@ -7412,8 +7497,14 @@ pub fn la_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<
 
 /// Read a prepared harmonic pad table at the current voice pitch.
 pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::PadSynth { settings, rate }, NodeState::PadSynth(memory)) =
-        (prepared, state)
+    let (
+        PreparedNode::PadSynth {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::PadSynth(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -7429,6 +7520,7 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = event.value.into_frequency();
+                memory.glide.set_target(memory.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER {
                 memory.held = event.value.as_f32() > 0.0;
@@ -7438,11 +7530,12 @@ pub fn pad_synth(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo
                 memory.active = true;
             }
         }
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         if !memory.active {
             io.out[i] = 0.0;
             continue;
         }
-        let base = Hertz::new(memory.pitch.as_f32().clamp(1.0, 20_000.0)).unwrap_or(Hertz::ZERO);
+        let base = Hertz::new(glided_pitch.as_f32().clamp(1.0, 20_000.0)).unwrap_or(Hertz::ZERO);
         let tuned = dsp_math::apply_cv(
             base,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
@@ -7551,8 +7644,14 @@ pub fn chaotic_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
 
 /// Render the selected algorithm with per-sample FM and two parameter CVs.
 pub fn math_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::MathOscillator { settings, rate }, NodeState::MathOscillator(memory)) =
-        (prepared, state)
+    let (
+        PreparedNode::MathOscillator {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::MathOscillator(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -7571,7 +7670,8 @@ pub fn math_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = event.value.into_frequency();
-                memory.frequency = memory.pitch;
+                memory.glide.set_target(memory.pitch, *glide);
+                memory.frequency = memory.glide.current_hz(memory.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER {
                 memory.held = event.value.as_f32() > 0.0;
@@ -7583,8 +7683,9 @@ pub fn math_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut 
                 }
             }
         }
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         memory.frequency = dsp_math::apply_fm(
-            memory.pitch,
+            glided_pitch,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
         );
         let a =
@@ -7688,8 +7789,14 @@ pub(crate) fn fractal_sine(turns: f32) -> f32 {
 }
 /// Render independently panned partials from a shared set of phase accumulators.
 pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::FractalOsc { settings, rate }, NodeState::FractalOsc(memory)) =
-        (prepared, state)
+    let (
+        PreparedNode::FractalOsc {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::FractalOsc(memory),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -7714,10 +7821,12 @@ pub fn fractal_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             }
             if event.control == SAMPLER_PITCH {
                 memory.pitch = event.value.into_frequency();
+                memory.glide.set_target(memory.pitch, *glide);
             }
         }
+        let glided_pitch = memory.glide.next_sample(memory.pitch, *glide);
         let freq = dsp_math::apply_cv(
-            memory.pitch,
+            glided_pitch,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
         )
         .as_f32();
@@ -8142,8 +8251,14 @@ fn quantize_register(semitones: f32, intervals: &[u8]) -> f32 {
 
 /// Per-grain positions, lengths and pitch ratios occupy 32 charged four-sample records.
 pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::GranularOsc { settings, rate }, NodeState::GranularOsc(s)) =
-        (prepared, state)
+    let (
+        PreparedNode::GranularOsc {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::GranularOsc(s),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -8165,14 +8280,16 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             }
             if event.control == SAMPLER_PITCH {
                 s.pitch = event.value.into_frequency();
+                s.glide.set_target(s.pitch, *glide);
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 s.playhead = 0.0;
                 s.next = 0.0;
             }
         }
+        let glided_pitch = s.glide.next_sample(s.pitch, *glide);
         let playback = dsp_math::apply_cv(
-            s.pitch,
+            glided_pitch,
             BipolarValue::saturating(voice_cv(io.inputs[0], io.out, i)),
         )
         .as_f32()
@@ -8249,7 +8366,14 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
 }
 
 pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::VocalTract { settings, rate }, NodeState::VocalTract(s)) = (prepared, state)
+    let (
+        PreparedNode::VocalTract {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::VocalTract(s),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -8268,6 +8392,7 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
             }
             if event.control == SAMPLER_PITCH {
                 s.pitch = event.value.into_frequency();
+                s.glide.set_target(s.pitch, *glide);
                 pitch_change = true;
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
@@ -8276,18 +8401,23 @@ pub fn vocal_tract(prepared: &PreparedNode, state: &mut NodeState, io: &mut Node
                 pitch_change = true;
             }
         }
+        let glided_pitch = s.glide.next_sample(s.pitch, *glide);
         if !s.playing {
             io.out[i] = 0.0;
             continue;
         }
-        if pitch_change {
-            let target = (s.pitch.as_f32() * (1.0 / rate.as_f32())).max(1e-5);
-            if s.increment == 0.0 {
-                s.increment = target;
+        if glide.is_snap() {
+            if pitch_change {
+                let target = (s.pitch.as_f32() * (1.0 / rate.as_f32())).max(1e-5);
+                if s.increment == 0.0 {
+                    s.increment = target;
+                }
+                ramp = (target - s.increment) / (io.out.len() - i) as f32;
             }
-            ramp = (target - s.increment) / (io.out.len() - i) as f32;
+            s.increment = (s.increment + ramp).max(1e-5);
+        } else {
+            s.increment = (glided_pitch.as_f32() * (1.0 / rate.as_f32())).max(1e-5);
         }
-        s.increment = (s.increment + ramp).max(1e-5);
         let cv = [
             voice_cv(io.inputs[0], io.out, i),
             voice_cv(io.inputs[1], io.out, i),
@@ -8347,13 +8477,23 @@ pub fn spatial_panner(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
 
 fn choir(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     use crate::voice::choir::Source;
-    let (source, s, rate) = match (prepared, state) {
-        (PreparedNode::Fof { settings, rate }, NodeState::Fof(s)) => {
-            (Source::Grains(*settings), s, *rate)
-        }
-        (PreparedNode::VoiceSynth { settings, rate }, NodeState::VoiceSynth(s)) => {
-            (Source::Filters(*settings), s, *rate)
-        }
+    let (source, s, rate, glide) = match (prepared, state) {
+        (
+            PreparedNode::Fof {
+                settings,
+                rate,
+                glide,
+            },
+            NodeState::Fof(s),
+        ) => (Source::Grains(*settings), s, *rate, *glide),
+        (
+            PreparedNode::VoiceSynth {
+                settings,
+                rate,
+                glide,
+            },
+            NodeState::VoiceSynth(s),
+        ) => (Source::Filters(*settings), s, *rate, *glide),
         _ => return,
     };
     if io.history.len() != history_frames(prepared) {
@@ -8370,6 +8510,7 @@ fn choir(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
             }
             if event.control == SAMPLER_PITCH {
                 s.pitch = event.value.into_frequency();
+                s.glide.set_target(s.pitch, glide);
                 start = true;
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
@@ -8386,12 +8527,15 @@ fn choir(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
             s,
             io.history,
             rate,
-            cv,
-            start,
-            [
-                !matches!(io.inputs[0], InputBuffer::Unpatched),
-                !matches!(io.inputs[1], InputBuffer::Unpatched),
-            ],
+            crate::voice::choir::ChoirSampleInputs {
+                glide,
+                cv,
+                block_start: start,
+                connected: [
+                    !matches!(io.inputs[0], InputBuffer::Unpatched),
+                    !matches!(io.inputs[1], InputBuffer::Unpatched),
+                ],
+            },
         );
         io.out[i] = mono;
         for (ch, v) in [left, right].iter().copied().enumerate() {
@@ -8405,8 +8549,14 @@ fn choir(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
 }
 
 pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
-    let (PreparedNode::SidOscillator { settings, rate }, NodeState::SidOscillator(s)) =
-        (prepared, state)
+    let (
+        PreparedNode::SidOscillator {
+            settings,
+            rate,
+            glide,
+        },
+        NodeState::SidOscillator(s),
+    ) = (prepared, state)
     else {
         return;
     };
@@ -8419,11 +8569,19 @@ pub fn sid_oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 *chip.s = crate::voice::SidOscillatorState::initial(*settings);
             }
             if event.control == SAMPLER_PITCH {
-                chip.pitch(event.value.into_frequency());
+                let hz = event.value.into_frequency();
+                chip.s.glide.set_target(hz, *glide);
+                if glide.is_snap() || hz.as_f32() <= 0.0 {
+                    chip.pitch(hz);
+                }
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 chip.s.trigger();
             }
+        }
+        if !glide.is_snap() && chip.s.glide.is_initialized() {
+            let hz = chip.s.glide.next_sample(Hertz::A4, *glide);
+            chip.pitch(hz);
         }
         let inputs = std::array::from_fn(|p| voice_cv(io.inputs[p], io.out, i));
         let (audio, msb) = chip.frame(*rate, inputs, connected, i + 1 == io.out.len());
@@ -8462,6 +8620,7 @@ pub fn oscillator(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeI
             }
             if event.control == SAMPLER_PITCH {
                 s.pitch = event.value.into_frequency();
+                s.glide.set_target(s.pitch, prepared.glide);
             }
             if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
                 s.trigger(prepared.settings);

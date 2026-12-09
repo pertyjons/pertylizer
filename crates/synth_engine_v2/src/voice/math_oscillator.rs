@@ -1,5 +1,5 @@
 //! Per-voice mathematical synthesis algorithms and delay-line cursors.
-use super::MathAlgo;
+use super::{MathAlgo, PitchGlideState};
 use crate::dsp::{BufferIndex, Phase};
 use crate::hash::RtRng;
 use crate::quantities::{Hertz, SampleRate};
@@ -29,6 +29,7 @@ pub(crate) const DELAY_SIZE: usize = 4800;
 pub struct MathOscillatorState {
     algo: MathAlgo,
     pub(crate) pitch: Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) frequency: Hertz,
     pub(crate) held: bool,
     phase: Phase,
@@ -49,6 +50,7 @@ impl MathOscillatorState {
         Self {
             algo: settings.algorithm,
             pitch: settings.frequency,
+            glide: PitchGlideState::default(),
             frequency: settings.frequency,
             held: false,
             phase: Phase::ZERO,

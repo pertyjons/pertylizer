@@ -1,5 +1,5 @@
 //! Bounded oral and nasal Kelly–Lochbaum waveguides for the native vocal tract.
-use super::VocalTractSettings;
+use super::{PitchGlideState, VocalTractSettings};
 const N_NOMINAL_SECTIONS: usize = 44;
 /// Shortest tract (fewest sections → highest formants: soprano / child).
 const N_MIN_SECTIONS: usize = 34;
@@ -103,6 +103,7 @@ pub(crate) const HISTORY: usize = 6 * (N_MAX_SECTIONS + NOSE_SECTIONS);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VocalTractState {
     pub(crate) pitch: crate::quantities::Hertz,
+    pub(crate) glide: PitchGlideState,
     pub(crate) increment: f32,
     pub(crate) playing: bool,
     phase: crate::dsp::Phase,
@@ -115,6 +116,7 @@ impl Default for VocalTractState {
     fn default() -> Self {
         Self {
             pitch: crate::quantities::Hertz::A4,
+            glide: PitchGlideState::default(),
             increment: 0.0,
             playing: false,
             phase: crate::dsp::Phase::ZERO,
@@ -130,6 +132,7 @@ impl VocalTractState {
         *self = Self {
             playing: true,
             pitch: self.pitch,
+            glide: self.glide,
             ..Self::default()
         };
     }

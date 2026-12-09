@@ -986,6 +986,7 @@ fn the_kernel_alone_plays_from_the_on_edge() {
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::Sustain,
+        glide: crate::voice::PreparedPitchGlide::SNAP,
     };
     let mut state = NodeState::initial(&prepared);
     let controls = [

@@ -162,44 +162,94 @@ fn saved_native_source_order_pitch_and_limiting_are_audible_or_invariant_as_decl
     assert!(hard.iter().zip(soft).any(|(a, b)| (a - b).abs() > 1e-4));
 }
 #[test]
-fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication() {
-    let mut glide_source = source();
-    glide_source.modules[0]["parameters"]["glide_time"] = json!(0.1);
-    let snapshot = captured_dsp_source(&glide_source);
-    let before = serde_json::to_value(snapshot.document().data()).unwrap();
-    let expected = snapshot.document().data().instruments[0]
-        .patch
-        .graph
-        .nodes
-        .iter()
-        .find(|n| {
-            matches!(
-                n.definition,
-                synth_project_v2::graph::NodeDefinition::Oscillator(_)
-            )
-        })
-        .unwrap()
-        .id;
+fn native_oscillator_and_instrument_glide_render_with_override_precedence() {
+    let with_two_notes = |snapshot: &ProjectSnapshot| {
+        let mut data = snapshot.document().candidate();
+        let template = data.patterns[0].notes[0].clone();
+        let authority = AllocationAuthority::open(data.allocation.clone());
+        let mut batch = authority.begin();
+
+        let mut first = template.clone();
+        first.id = batch.allocate().unwrap();
+        first.start = synth_project_v2::notes::ClipTick::new(0);
+        first.duration = Some(TickSpan::new(60));
+        first.pitch = MidiNote::new(60).unwrap();
+
+        let mut second = template;
+        second.id = batch.allocate().unwrap();
+        second.start = synth_project_v2::notes::ClipTick::new(80);
+        second.duration = Some(TickSpan::new(400));
+        second.pitch = MidiNote::new(72).unwrap();
+
+        data.patterns[0].notes = vec![first, second];
+        data.patterns[0].note_order = data.patterns[0].notes.iter().map(|n| n.id).collect();
+        data.editor.note_lanes.clear();
+        data.allocation = batch.candidate_snapshot(&authority).unwrap();
+        capture(data, snapshot.assets().clone())
+    };
+    let glide = |s: f32| {
+        synth_project_v2::values::GlideTime::try_from(synth_core_v2::Seconds::new(s).unwrap())
+            .unwrap()
+    };
+
+    let base_snap = with_two_notes(&captured_dsp_source(&source()));
+    let dry = render(&compile(&base_snap, MixPolicy::FloatHeadroom), 16384);
+
+    // 1. Per-oscillator glide_time = 0.1 compiles and glides audibly on Note 2.
+    let mut osc_glide_source = source();
+    osc_glide_source.modules[0]["parameters"]["glide_time"] = json!(0.1);
+    let osc_glide_snap = with_two_notes(&captured_dsp_source(&osc_glide_source));
+    let osc_glide_audio = render(&compile(&osc_glide_snap, MixPolicy::FloatHeadroom), 16384);
+    assert!(osc_glide_audio.iter().all(|v| v.is_finite()));
     assert!(
-        matches!(
-            owned_patch::compile(
-                &snapshot,
-                &requests(&snapshot),
-                profile(),
-                limits(),
-                MixPolicy::FloatHeadroom
-            ),
-            Err(owned_patch::Fault::Unsupported { owner, field })
-                if field == "glide_time"
-                    && owner == synth_project_v2::identity_table::EntityIdentity::of(expected)
-        ),
-        "0.glide_time"
-    );
-    assert_eq!(
-        serde_json::to_value(snapshot.document().data()).unwrap(),
-        before
+        dry.iter()
+            .zip(&osc_glide_audio)
+            .any(|(a, b)| (a - b).abs() > 1e-3),
+        "per-oscillator glide_time must alter Note 2 transition audio"
     );
 
+    // 2. Project default_glide = 0.1 is inherited by oscillator with glide_time = 0.0 bit-identically.
+    let mut default_glide_doc = base_snap.document().candidate();
+    default_glide_doc.default_glide = glide(0.1);
+    let default_glide_snap = capture(default_glide_doc, base_snap.assets().clone());
+    let default_glide_audio = render(
+        &compile(&default_glide_snap, MixPolicy::FloatHeadroom),
+        16384,
+    );
+    assert_eq!(
+        default_glide_audio, osc_glide_audio,
+        "oscillator glide_time == 0 must inherit instrument default_glide bit-identically"
+    );
+
+    // 3. Instrument glide_override = Some(0.0) overrides non-zero default_glide back to dry.
+    let mut override_zero_doc = default_glide_snap.document().candidate();
+    override_zero_doc.instruments[0].performance.glide_override = Some(glide(0.0));
+    let override_zero_snap = capture(override_zero_doc, base_snap.assets().clone());
+    let override_zero_audio = render(
+        &compile(&override_zero_snap, MixPolicy::FloatHeadroom),
+        16384,
+    );
+    assert_eq!(
+        override_zero_audio, dry,
+        "instrument glide_override = Some(0.0) must override default_glide"
+    );
+
+    // 4. Positive per-oscillator glide_time overrides a different instrument glide.
+    let mut osc_override_doc = osc_glide_snap.document().candidate();
+    osc_override_doc.default_glide = glide(0.4);
+    let osc_override_snap = capture(osc_override_doc, osc_glide_snap.assets().clone());
+    let osc_override_audio = render(
+        &compile(&osc_override_snap, MixPolicy::FloatHeadroom),
+        16384,
+    );
+    assert_eq!(
+        osc_override_audio, osc_glide_audio,
+        "positive per-oscillator glide_time must override instrument glide"
+    );
+}
+
+#[test]
+fn saved_native_unqualified_fields_refuse_by_actual_owner_before_program_publication() {
     // Native V2 accepts unison_voices >= 8 in the document schema, while the owned-patch
     // compiler refuses counts above 7 by owner and field name ("unison_voices").
     let base = captured_dsp_source(&source());

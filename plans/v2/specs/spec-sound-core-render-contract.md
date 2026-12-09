@@ -819,7 +819,19 @@ storage assigned to compiled signal lifetimes.
     fallback — a plan states a tuning per scope, and admission deduplicates by comparing the
     prepared tables, so two scopes naming one scale share one. The comparison is over the
     tables and not over their digests: a digest is a 64-bit hash, and two scales colliding on
-    one would make the second scope resolve every key through the first.
+    one would make the second scope resolve every key through the first. Under ADR-0104
+    Stage 7, `ScopeTuning` also carries an optional scope-level pitch glide duration (default
+    `Seconds::ZERO`, set via `GraphIrBuilder::tuning_with_glide`). All 15 pitched voice
+    generators apply per-sample log2-frequency one-pole portamento (`PreparedPitchGlide` /
+    `PitchGlideState`, decaying `remaining_log2 *= exp(-1 / (tau * fs))` prepared off-thread so
+    long glides settle cleanly to exact `target_hz` at `|remaining_log2| < 1e-11`): the 7
+    oscillator kinds use positive per-oscillator `glide_time` when non-zero and otherwise
+    inherit `ScopeTuning::glide`, while the other 8 pitched voice nodes inherit
+    `ScopeTuning::glide`. The first positive pitched note after construction,
+    `ControlIndex::RESET`, or a non-positive (`<= 0 Hz`) pitch snaps immediately; subsequent
+    positive pitch changes on the same voice glide per sample on every frame (including while
+    idle) inside the quantum for exact partition invariance (`SOUND-INV-001`), while zero
+    effective glide takes a bit-identical snap fast path.
 
     **A prepared tuning is total over the key range**, so a node always has an answer and the
     audio thread never meets a key it cannot resolve. Totality is **structural**: the prepared

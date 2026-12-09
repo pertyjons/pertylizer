@@ -35,6 +35,7 @@ fn prepared(map: SamplerMapSlot) -> PreparedNode {
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::OneShot,
+        glide: crate::voice::PreparedPitchGlide::SNAP,
     }
 }
 fn controls() -> [TimedControl; 2] {
@@ -229,6 +230,7 @@ fn unavailable_resources_silence_output_without_consuming_controls_or_changing_s
     let state = NodeState::Sampler {
         cursor: SamplerCursor::initial(map),
         pitch: Hertz::new(440.0).unwrap(),
+        glide: crate::voice::PitchGlideState::default(),
         position: 3.0,
         rate: 1.0,
         velocity: Velocity::saturating(0.5),

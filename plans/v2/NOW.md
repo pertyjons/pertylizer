@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-08
+Last updated: 2026-12-09
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -68,18 +68,26 @@ at synced rate when held or retriggered, refusing tempo-changing transport —
 V2 semantic decision approved by the maintainer 2026-12-09), seeded
 `SampleAndHold` and bidirectional C1 cosine `SmoothRandom` (`LfoSeed`, with
 per-voice instance decorrelation and fail-closed `SeedlessRandomWaveform` when
-`seed` is `None`), and stationary `rate = 0`;
-register totals now 400 Played, 33 Reference, 107 Refused, 7 DeclaredInert, 1
-Presentation, 10 Observation, with 10 executable fields retaining
-`probe_refusals`). On 2026-12-08 and 2026-12-09 the maintainer also recorded
-direction decisions in
+`seed` is `None`), and stationary `rate = 0`), and Stage 7 (per-sample
+log2-frequency pitch glide across all 7 executable oscillator kinds plus
+instrument/scope glide inheritance on all 15 pitched voice generators:
+`PreparedPitchGlide` + `PitchGlideState` in `voice/glide.rs`, `ScopeTuning`
+glide on `GraphIrBuilder::tuning_with_glide`, per-oscillator `glide_time > 0`
+overriding instrument glide `glide_override.unwrap_or(default_glide)`, first
+note after construction or `ControlIndex::RESET` snapping cleanly, zero-glide
+bit-identical fast path, and bit-for-bit partition invariance across
+`37/64/256/512`-frame host blocks; register totals now 407 Played, 33
+Reference, 100 Refused, 7 DeclaredInert, 1 Presentation, 10 Observation, with 3
+executable fields retaining `probe_refusals`). On 2026-12-08 and 2026-12-09 the
+maintainer also recorded direction decisions in
 [native-catalogue-completion.md](native-catalogue-completion.md#decisions-this-plan-needs)
 for Stage 4 (codified in ADR-0105), Stage 5 (now closed with `P05-R001`),
 Stage 6 (native V2 `lfo.retrigger` = voice assignment retrigger, now closed),
 and Stage 9 (constant-power stereo `out_l`/`out_r` plus arithmetic-mean `out` on
 `granular_osc`, noting the deliberate `-3.01 dB` center shift on `out`). Next
-actions: Stage 7 (glide on every oscillator kind, then instrument glide) onward
-in [native-catalogue-completion.md](native-catalogue-completion.md).
+actions: Stage 8 (Modulation: every registered Mod Matrix source/destination,
+direct LFO cables, and hosted Scripts) onward in
+[native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
 

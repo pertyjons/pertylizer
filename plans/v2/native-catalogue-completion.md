@@ -634,6 +634,35 @@ It does not hold:
   `last_sync_cycle`). When `retrigger` is on, voice assignment restarts at
   `phase = 0` and advances at the synced rate. Direct LFO cables remain
   Stage 8.
+- **Stage 7 pitch glide contract (verified in Stage 7):**
+  `voice/glide.rs` provides a per-sample log2-frequency one-pole portamento
+  primitive (`PreparedPitchGlide` with `decay = exp(-1 / (tau * fs))` prepared
+  off-thread in `node.rs`, and `PitchGlideState` per voice instance storing
+  `remaining_log2` decaying toward `0.0` so long glides up to and beyond 2 s
+  never stall on `f64` ULP rounding). **Precedence:** on all 7 executable
+  oscillator kinds (`Oscillator`, `SubOscillator`, `AdditiveOsc`, `FractalOsc`,
+  `GranularOsc`, `MathOscillator`, `SidOscillator`), a positive per-oscillator
+  `glide_time > 0.0` overrides the scope's instrument glide; `glide_time == 0.0`
+  inherits `ScopeTuning::glide` (lowered from
+  `perf.glide_override.unwrap_or(data.default_glide)` via
+  `GraphIrBuilder::tuning_with_glide`). All 8 other pitched voice generators
+  (`PadSynth`, `AmFormant`, `VocalTract`, `Fof`, `VoiceSynth`, `RingMod`,
+  `Sampler`, `NoteSampler`) inherit `ScopeTuning::glide`. **Lifecycle & fast
+  path:** the first positive pitched note after construction or
+  `ControlIndex::RESET` snaps immediately to target pitch; subsequent positive
+  pitch updates on the same voice glide smoothly on every sample (including
+  while idle) and settle cleanly to exact target pitch (`|remaining_log2| <
+  1e-11`); a non-positive pitch (`<= 0 Hz`) lies outside the log-frequency
+  domain, clears `initialized`, and passes through unchanged. When effective
+  glide is `0.0` (`PreparedPitchGlide::SNAP`), kernels take a
+  zero-transcendental bit-identical fast path. **Deliberate improvement over
+  V1:** V1 updates glide once per host callback block (block-size-dependent);
+  V2 advances per sample inside the 64-frame quantum for exact bit-for-bit
+  partition invariance (`SOUND-INV-001`) across `37`, `64`, `256`, and
+  `512`-frame host blocks on all 15 pitched generators. Legacy V1-parity
+  lowering (`pertylizer/src/lowering/`) therefore continues to refuse non-zero
+  `glide_time` on all oscillator kinds and `global.glide_time`.
+  `wavetable_oscillator /glide_time` unlocks with the node kind in Stage 9.
 - **Decided by the maintainer 2026-12-08 (Stage 9 — Granular oscillator
   `pan_spread`):** add constant-power stereo `out_l` and `out_r` outputs and
   set mono `out = (out_l + out_r) * 0.5` (matching `SOUND-INV-037`'s stereo

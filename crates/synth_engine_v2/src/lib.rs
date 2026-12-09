@@ -168,6 +168,10 @@ mod kernel_tests;
 mod oscillator_tests;
 
 #[cfg(test)]
+#[path = "tests/glide.rs"]
+mod glide_tests;
+
+#[cfg(test)]
 #[path = "tests/filter.rs"]
 mod filter_tests;
 

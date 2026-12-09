@@ -122,6 +122,48 @@ fn find_variant_node(snapshot: &ProjectSnapshot, variant: &str) -> GraphNode {
         .clone()
 }
 
+fn with_two_notes_for_glide(snapshot: &ProjectSnapshot) -> ProjectSnapshot {
+    let mut data = snapshot.document().candidate();
+    let template = data.patterns[0].notes[0].clone();
+    let authority = AllocationAuthority::open(data.allocation.clone());
+    let mut batch = authority.begin();
+
+    let mut first = template.clone();
+    first.id = batch.allocate().unwrap();
+    first.start = synth_project_v2::notes::ClipTick::new(0);
+    first.duration = Some(TickSpan::new(60));
+    first.pitch = MidiNote::new(60).unwrap();
+
+    let mut second = template;
+    second.id = batch.allocate().unwrap();
+    second.start = synth_project_v2::notes::ClipTick::new(80);
+    second.duration = Some(TickSpan::new(400));
+    second.pitch = MidiNote::new(72).unwrap();
+
+    data.patterns[0].notes = vec![first, second];
+    data.patterns[0].note_order = data.patterns[0].notes.iter().map(|n| n.id).collect();
+    data.editor.note_lanes.clear();
+    data.allocation = batch.candidate_snapshot(&authority).unwrap();
+    let env_id = data.instruments[0]
+        .patch
+        .graph
+        .nodes
+        .iter()
+        .find(|n| {
+            matches!(
+                n.definition,
+                synth_project_v2::graph::NodeDefinition::Envelope(_)
+            )
+        })
+        .map(|n| n.id);
+    let snap = capture(data, snapshot.assets().clone());
+    if let Some(env_id) = env_id {
+        apply_field(&snap, env_id, "/release", "0.0")
+    } else {
+        snap
+    }
+}
+
 fn with_note_shape(
     snapshot: &ProjectSnapshot,
     pitch: Option<MidiNote>,
@@ -1055,6 +1097,12 @@ impl VariantFixtures {
                     extra_tokens: Vec::new(),
                 }
             }
+            (_, "/glide_time") => CounterfactualCase {
+                snapshot: with_two_notes_for_glide(base),
+                frames: 16384,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
             ("granular_osc", _) => CounterfactualCase {
                 snapshot: with_note_shape(base, None, Some(960), None),
                 frames: 8192,
@@ -1092,7 +1140,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        10
+        3
     );
 
     let mut played_count = 0_usize;
@@ -1597,7 +1645,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (400, 33, 107, 7, 1, 10)
+        (407, 33, 100, 7, 1, 10)
     );
     assert_eq!(
         played_count

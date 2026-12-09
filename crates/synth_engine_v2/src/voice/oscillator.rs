@@ -7,7 +7,7 @@
 
 use super::{
     MAX_OSCILLATOR_UNISON, OscillatorAntiAlias, OscillatorFmMode, OscillatorSettings,
-    OscillatorWaveform,
+    OscillatorWaveform, PitchGlideState, PreparedPitchGlide,
 };
 use crate::dsp::{Phase, StereoBalance};
 use crate::dsp_math;
@@ -465,6 +465,8 @@ pub struct PreparedOscillator {
     pub rate: SampleRate,
     /// Precomputed pitch multiplier `(frequency / 440) * 2^(octave/12) * 2^(detune/1200)`.
     pub(crate) pitch_scale: f32,
+    /// Prepared pitch glide coefficient (per-oscillator `glide_time` or scope glide).
+    pub(crate) glide: PreparedPitchGlide,
     /// Per-unison-voice frequency detune multipliers.
     pub(crate) unison_detune_ratios: [f32; MAX_UNISON],
     /// Per-unison-voice constant-power stereo pan gains `(left, right)`.
@@ -483,6 +485,7 @@ impl PreparedOscillator {
     pub(crate) fn new(
         settings: OscillatorSettings,
         rate: SampleRate,
+        glide: PreparedPitchGlide,
     ) -> Result<Self, &'static str> {
         let ref_ratio = settings.frequency.as_f32() / REFERENCE_A4_HZ;
         let octave_mult = dsp_math::semitones_to_ratio(settings.octave);
@@ -521,6 +524,7 @@ impl PreparedOscillator {
             settings,
             rate,
             pitch_scale,
+            glide,
             unison_detune_ratios,
             unison_pan_gains,
             unison_norm_gain,
@@ -618,6 +622,8 @@ impl PreparedOscillator {
 pub struct OscillatorState {
     /// Current note/slot pitch in Hz before `pitch_scale` (`A4` before first note).
     pub(crate) pitch: Hertz,
+    /// Per-voice pitch glide state.
+    pub(crate) glide: PitchGlideState,
     /// Per-unison-voice phase accumulators.
     phases: [Phase; MAX_UNISON],
     /// Deterministic RNG for `unison_phase_random`.
@@ -651,6 +657,7 @@ impl OscillatorState {
     pub(crate) fn initial(settings: OscillatorSettings) -> Self {
         Self {
             pitch: Hertz::A4,
+            glide: PitchGlideState::default(),
             phases: [Phase::ZERO; MAX_UNISON],
             rng: RtRng::new(u64::from(settings.seed.as_u32()) ^ OSCILLATOR_RNG_SALT),
             prev_sync: 0.0,
@@ -692,7 +699,8 @@ impl OscillatorState {
         inputs: OscillatorFrameInputs,
     ) -> [f32; 4] {
         let settings = &prepared.settings;
-        let base_hz = (self.pitch.as_f32() * prepared.pitch_scale).clamp(0.01, 100_000.0);
+        let glided_pitch = self.glide.next_sample(self.pitch, prepared.glide);
+        let base_hz = (glided_pitch.as_f32() * prepared.pitch_scale).clamp(0.01, 100_000.0);
 
         let raw_fm = inputs.fm * settings.fm_amount.as_f32()
             + inputs.cross_mod * settings.cross_mod_amount.as_f32();

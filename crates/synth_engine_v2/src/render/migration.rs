@@ -82,6 +82,12 @@ fn step(plan: &CompiledPlan, node: NodeSlot) -> Option<&NodeStep> {
 //   state, beat-lock cycle floor, and started flag). Unchanged `PreparedNode::Lfo` migrates
 //   its full `LfoState` cleanly across slot relocation; changing waveform, tempo_sync, or seed
 //   alters `PreparedNode::Lfo` and starts the successor fresh.
+// Stage 7 (ADR-0104):
+// - Pitch glide (`PreparedPitchGlide` / `PitchGlideState`) lives exclusively on voice-scope
+//   pitched generators (all 7 oscillator kinds plus `PadSynth`, `AmFormant`, `VocalTract`,
+//   `Fof`, `VoiceSynth`, `RingMod`, `Sampler`, `NoteSampler`). None of those voice generators
+//   are Global-migration eligible, and note-driven nodes stay fresh across stopped-session
+//   migration (`note_driven`), so glide state never leaks across unrelated plans or sessions.
 const fn eligible(prepared: &PreparedNode) -> bool {
     matches!(
         prepared,

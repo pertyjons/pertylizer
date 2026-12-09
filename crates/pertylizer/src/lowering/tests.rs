@@ -585,6 +585,48 @@ fn ten_native_voice_modules_lower_from_saved_patch_fields() {
         }
     }
 }
+
+#[test]
+fn legacy_v1_lowering_refuses_nonzero_glide_time_on_all_remaining_oscillators() {
+    for kind in [
+        ModuleType::MathOscillator,
+        ModuleType::FractalOsc,
+        ModuleType::GranularOsc,
+        ModuleType::SidOscillator,
+    ] {
+        let (mut modules, mut connections) = corpus_patch("sawtooth");
+        let id = format!("{}-1", kind.prefix());
+        modules.retain(|m| m.id != "osc-1");
+        for connection in &mut connections {
+            for endpoint in [&mut connection.from, &mut connection.to] {
+                if endpoint.0 == "osc-1" {
+                    endpoint.0 = id.clone();
+                }
+            }
+        }
+        let mut osc = module(&id, kind);
+        floats(&mut osc, &[("glide_time", 0.25)]);
+        modules.push(osc);
+        let refused = lower_voice_patch(
+            instrument(),
+            &modules,
+            &connections,
+            synth_engine_v2::quantities::EventCount::NONE,
+        );
+        assert!(
+            refused.ir.is_none(),
+            "legacy V1 lowering must refuse non-zero glide_time on {kind:?}"
+        );
+        assert!(
+            refused.diagnostics.iter().any(|diagnostic| matches!(
+                diagnostic.subject(),
+                ProjectSubject::Parameter { parameter, .. } if parameter == "glide_time"
+            )),
+            "expected glide_time diagnostic for {kind:?}, got {:?}",
+            refused.diagnostics
+        );
+    }
+}
 /// `P04-R003` is discharged: the waveform the pinned corpus authors now lowers.
 #[test]
 fn the_corpus_fixtures_sawtooth_lowers_to_the_sawtooth_node() {

@@ -50,6 +50,7 @@ fn fixture() -> PitchFixture {
         velocity_sensitivity: NormalizedValue::FULL,
         start_offset: NormalizedValue::ZERO,
         play_mode: PlayMode::OneShot,
+        glide: crate::voice::PreparedPitchGlide::SNAP,
     };
     let pcm = [
         (0..4 * QUANTUM_FRAMES)

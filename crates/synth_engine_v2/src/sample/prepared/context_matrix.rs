@@ -110,12 +110,16 @@ impl Fixture {
                 "invalid context must retain the full prior player state"
             );
         } else {
-            let (cursor, pitch, position, rate, playback, held) = match context.kind {
+            let (cursor, pitch, glide, position, rate, playback, held) = match context.kind {
                 SamplerContextKind::Selected(cursor) => {
                     assert!(rest.iter().all(|sample| *sample == selected_value));
+                    let NodeState::Sampler { glide, .. } = prior else {
+                        panic!("sampler");
+                    };
                     (
                         cursor,
                         Hertz::new(440.0).unwrap(),
+                        glide,
                         f64::from(QUANTUM_FRAMES),
                         1.0,
                         Playback::Playing,
@@ -127,7 +131,15 @@ impl Fixture {
                     let NodeState::Sampler { cursor, .. } = prior else {
                         panic!("sampler");
                     };
-                    (cursor, Hertz::ZERO, 0.0, 0.0, Playback::Idle, false)
+                    (
+                        cursor,
+                        Hertz::ZERO,
+                        crate::voice::PitchGlideState::default(),
+                        0.0,
+                        0.0,
+                        Playback::Idle,
+                        false,
+                    )
                 }
             };
             assert_eq!(
@@ -135,6 +147,7 @@ impl Fixture {
                 NodeState::Sampler {
                     cursor,
                     pitch,
+                    glide,
                     position,
                     rate,
                     velocity: Velocity::FULL,
