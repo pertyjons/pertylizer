@@ -5,8 +5,8 @@
 | Status | Current |
 | Phase | 1–10B |
 | Created | 2026-08-19 |
-| Last reviewed | 2026-12-07, ADR-0104 SOUND-INV-013 V1 crate independence |
-| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081, ADR-0104 |
+| Last reviewed | 2026-12-10, ADR-0106 instrument oversampling |
+| Based on | ADR-0001, ADR-0004, ADR-0005, ADR-0021, ADR-0032, ADR-0037, ADR-0040, ADR-0041, ADR-0043, ADR-0046, ADR-0047, ADR-0049, ADR-0050, ADR-0055, ADR-0065, ADR-0027, ADR-0006, ADR-0007, ADR-0080, ADR-0081, ADR-0104, ADR-0106 |
 | Invariant prefix | `SOUND` |
 | Supersedes | — |
 | Superseded by | — |
@@ -27,9 +27,8 @@ Project lowering has its own specification. This specification does not yet defi
 Note-domain scripts, the live host, state-preserving reload, or the final
 node catalog. Those follow in [`ROADMAP.md`](../ROADMAP.md).
 
-It does not define layouts beyond `Mono` and `Stereo`, or sample-rate conversion
-and oversampling islands. ADR-0041 leaves those to later phases. ADR-0080
-supplies the explicit terminal stereo-to-mono law in `SOUND-INV-038`.
+Sample-rate conversion outside the instrument voice-sum exit and layouts beyond mono and stereo remain out of scope.
+ADR-0080 supplies the explicit terminal stereo-to-mono law in `SOUND-INV-038`.
 
 ## Terminology
 
@@ -53,7 +52,7 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0032](../decisions/ADR-0032-sample-time-and-event-timestamps.md) | Engine time, plan position, epoch, and quantum-local offsets remain distinct |
 | [ADR-0037](../decisions/ADR-0037-render-quantum-value.md) | `Q` is 64 frames, and ADR-0037 fixes it finally rather than provisionally |
 | [ADR-0040](../decisions/ADR-0040-v2-owns-its-dsp.md) | V2 owns the DSP it renders; no kernel is shared with V1 and no kernel carries a two-engine policy (clause 1's V1 dependency allowance is withdrawn by ADR-0104) |
-| [ADR-0041](../decisions/ADR-0041-interleaved-internal-channel-layout.md) | One signal is one interleaved arena region of `Q` frames of `c` channels, at a recorded offset and length |
+| [ADR-0041](../decisions/ADR-0041-interleaved-internal-channel-layout.md) | At base rate one signal is one interleaved arena region of `Q` frames of `c` channels, at a recorded offset and length |
 | [ADR-0080](../decisions/ADR-0080-explicit-terminal-mono-fold.md) | Explicit terminal half-sum with wider intermediates; direct narrowing edges still refuse |
 | [ADR-0043](../decisions/ADR-0043-event-deferral-and-late-clamp.md) | A late event is clamped forward without rewriting its stamp; its sample and control effects follow the clamped render position |
 | [ADR-0046](../decisions/ADR-0046-destination-quantum-admission.md) | Capacity is admitted before rendering; the renderer never moves an event to make a quantum fit |
@@ -63,6 +62,7 @@ storage assigned to compiled signal lifetimes.
 | [ADR-0050](../decisions/ADR-0050-transport-activation.md) | A rendering stream moves to a new mapping through one activation value adopted whole at a quantum boundary |
 | [ADR-0055](../decisions/ADR-0055-refuse-unimplemented-loop-playback.md) | A loop-bearing activation is refused at the runtime offer until sample-exact wrapping exists; the interval cannot become active-but-unenforced state |
 | [ADR-0104](../decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 catalogue rewrite; ADR-0040 clause 1's V1 dependency allowance is withdrawn, and all twelve V1/non-V2 workspace crates plus `synth_v1_import` are excluded from V2 normal/build closures (`synth_core_v2`, `synth_script_v2`, `synth_engine_v2`, `synth_project_v2`) |
+| [ADR-0106](../decisions/ADR-0106-instrument-oversampling.md) | Instrument voice-sum exit, rate and latency, pending qualification |
 
 ## Invariants
 
@@ -104,10 +104,11 @@ storage assigned to compiled signal lifetimes.
 8. **SOUND-INV-008 — Deterministic lowering.** Stable semantic identities lower
    to compact runtime slots and a deterministic schedule independent of source
    declaration order.
-9. **SOUND-INV-009 — Channel storage.** One signal occupies one arena region of
-   `c * Q` samples, frame-major: sample `(f, ch)` is at `f * c + ch`. A region
+9. **SOUND-INV-009 — Channel storage.** A signal occupies one arena region of
+   `c * F * Q` samples (F is 1 at base rate or the instrument oversampling factor), frame-major:
+   sample `(f, ch)` is at `f * c + ch`. A region
    is an offset and a length the plan records, not an index times the quantum,
-   and a mono signal is `Q` contiguous samples. A kernel is told its channel
+   and a mono signal is `F * Q` contiguous samples. A kernel is told its channel
    count and must be correct for every count its own ports admit. Channel
    layout is a property of a port and its edge and fixes the region's width; a
    layout the build cannot render is not constructible. A layout is an **ordered**
@@ -2044,6 +2045,57 @@ renders with different bits; a stolen instance reading its previous history or
 resetting another instance; reset touching unwritten history storage; a memory or
 reset-scratch charge below the allocation; overflow accepted as an exact latency;
 a zero-latency plan producing different samples.
+
+#### Instrument oversampling
+
+P08-R001 requires the following before the first non-unity instrument can render.
+
+- Compile the instrument's factor (1, 2 or 4) into the plan. Voice DSP and its
+  sum run at the effective rate. A signal in the island holds factor × Q interleaved frames at its channel
+  width for the duration of one base quantum. The sum returns to the base rate before inserts,
+  sidechains, channels and buses. Unity bypasses conversion with identical bits
+  and zero additional latency, history, tail and scratch. Check the effective
+  rate against 192,000 Hz and each kernel's supported domain. Refuse an excessive
+  rate at compilation with the instrument identity and requested rate.
+- Admit audio downsampling at the island exit. Refuse unsupported rate-crossing
+  edges by identity, including audio entry, direct connections between islands of
+  different rates, and control or gate cables crossing the boundary. Keep explicit
+  feedback at base rate under the existing Decline policy. Refuse cycles crossing a
+  rate boundary and modulation sources whose dependencies traverse a converter.
+- Base-frame events at offset n take effect at island subframe factor × n with
+  their existing ordering. Derive pitch and time-based DSP from the effective
+  rate. Keep the existing quantum duration and modulation cadence in wall time.
+  Downstream writes retain their processing-time semantics.
+- Use deterministic causal linear-phase halfband FIR decimation, in two stages
+  for 4×. Fix the decimation phase and coefficient bits during qualification.
+  Compose group delays exactly in base frames, with an integral total and no
+  intermediate rounding. Under SOUND-INV-035, Compensate aligns paths at merges
+  including a sidechain detector, and Decline reports their spread. Count the
+  output carry once. Offline trimming continues to remove only that carry.
+- Allocate history per crossing and channel before rendering. Preserve it across
+  callbacks and steals. Keep the existing transport reset and plan-swap lifecycle.
+  A factor change takes a fresh plan epoch with independent history through the
+  crossfade. Check factor × quantum and charge actual converter history, island
+  scratch, compensation and reset storage, including both plans during a swap.
+
+**Qualification before activation.**
+
+For each supported factor, verify the following against the base sample rate, fs.
+
+- A steady unit input has absolute DC error at most 0.00001. From DC through
+  0.42 × fs the response stays within ±0.01 dB. Gain over the full input band
+  stays at or below +0.01 dB. Tones above base Nyquist that fold into the
+  specified passband are attenuated by at least 96 dB relative to their input.
+- Measure impulse response at every subframe phase against a phase-aware reference.
+  Verify the declared integral group delay and exact silence beyond the declared
+  worst-case tail. Confirm that simultaneous mixed-rate paths align under Compensate
+  and that Decline reports their actual skew.
+- At fixed engine quantum and identical event times, host blocks of 37, 64, 256
+  and 512 frames yield bit-identical output. Check unity against the existing
+  render, note and envelope timing across factors, continuity of shared history
+  on a steal, clean reset and independent histories during a plan swap.
+- Exercise unsupported crossings, excessive rates, arithmetic overflow and resource
+  budget refusals before rendering. Activation requires passing the measurements.
 
 ### SOUND-INV-036 — Sidechains and explicit feedback boundaries
 

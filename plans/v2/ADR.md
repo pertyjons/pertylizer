@@ -3,7 +3,7 @@
 This is the compact status index for durable Core V2 decisions. Individual ADRs own rationale and evidence; current
 specifications own implementation semantics. Do not copy review history or measurement results into this file.
 
-Next free identifier: `ADR-0106`.
+Next free identifier: `ADR-0107`.
 
 ## Status vocabulary
 
@@ -156,6 +156,7 @@ the durable-decision test in `PROCESS.md` and normally do not need an ADR.
 | ADR-0103 | Recording commit custody and bounded retries | Accepted | 10B | [ADR](decisions/ADR-0103-recording-commit-custody-and-retries.md) | Exact attempt/result acknowledgements, final publication cut, Arm-loss enumeration and explicit close/disposal; independent semantic review complete |
 | ADR-0104 | V2 catalogue rewrite and V1 crate independence | Accepted | 10D/11/12 | [ADR](decisions/ADR-0104-v2-catalogue-and-crate-independence.md) | Full V2 rewrite, no V1 crates in V2 normal/build closures, serialization-free `synth_core_v2`, `synth_script_v2` keeping YAMS text, isolated `synth_v1_import`, test-only V1 oracles; amends `SOUND-INV-013` |
 | ADR-0105 | Envelope segment curve shaping and time scale | Accepted | 10D/11/12 | [ADR](decisions/ADR-0105-envelope-curves-and-time-scale.md) | Amends ADR-0042 clause 1: keeps exact frame counts and linear fast path at `curve == 0`, adds normalized power-curve shaping `t^(1+4c)` / `1-(1-t)^(1+4|c|)` and `time_scale` on resolved slot durations |
+| ADR-0106 | Instrument oversampling in Sound Core | Accepted | 10D/11/12 | [ADR](decisions/ADR-0106-instrument-oversampling.md) | Per-instrument rate boundary and qualification for P08-R001 |
 
 ### Reversible decisions
 

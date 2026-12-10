@@ -318,7 +318,8 @@ ground.
     in every plan shape (including Oldest in grouped multi-instrument plans and
     under mixed voice ownership), unison, velocity-to-filter, sidechain, wider transposition.
     Oversampling first discharges `P08-R001`: a Sound Core rate-extension slice
-    that defines and qualifies rate conversion, history and composed latency.
+    that implements and qualifies rate conversion, history and composed latency under
+    [ADR-0106](decisions/ADR-0106-instrument-oversampling.md).
 
 Observer modules (Oscilloscope, Signal monitor, Spectrum analyzer, Level meter)
 are not in this plan: REV-P10A assigns observation runtime, subscriptions and

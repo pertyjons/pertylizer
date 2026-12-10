@@ -1,6 +1,6 @@
 # Core V2: Current Work
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 This file contains only active Core V2 state, blockers and next actions. Durable
 contracts live in ADRs and specifications; completed Phase 3 coordination
@@ -109,7 +109,8 @@ and executes stereo, ping-pong and transport-synchronized delay. Sampler
 loops can reflect at both endpoints. The register now has 512 Played, 33
 Reference, 2 DeclaredInert, 1 Presentation and 10 Observation fields. The
 standalone host compiles 44/68 presets and 12/12 templates. Next is Stage 11,
-instrument settings, including the oversampling decision in `P08-R001`.
+instrument settings. [ADR-0106](decisions/ADR-0106-instrument-oversampling.md) fixes the oversampling contract.
+Implementation and qualification remain open under `P08-R001`.
 See [native catalogue completion](native-catalogue-completion.md).
 
 
@@ -424,7 +425,7 @@ must establish its fidelity disposition before lifting its diagnostic.
 
 | ID | Residual | Pull-forward rule |
 |---|---|---|
-| P08-R001 | Oversampling and rate islands remain unbuilt; saved nonunity oversampling is diagnosed and excludes a parity verdict. | The first Sound Core rate-extension slice, before any nonunity-rate node or saved oversampling consumer, must define rate conversion, history and composed latency and qualify them. Phase 9 inherits this before such an expansion. |
+| P08-R001 | Oversampling and rate islands remain unbuilt; saved nonunity oversampling is diagnosed and excludes a parity verdict. | The first Sound Core rate-extension slice, before any nonunity-rate node or saved oversampling consumer, must implement and qualify ADR-0106 for instrument voice islands; other rate boundaries still require their own conversion, history and latency contract and qualification. Phase 9 inherits this before such an expansion. |
 | P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback, additional distortion modes remain refused by name. | The first lowering slice for each named route must define its law, explicit graph representation and a same-input V1 oracle before lifting that refusal. Stage 10 qualifies stereo, ping-pong and tempo-following delay. Native fan-in and explicit shared feedback already exist; no saved feedback boundary is inferred. |
 
 ## Phase 9 — active
