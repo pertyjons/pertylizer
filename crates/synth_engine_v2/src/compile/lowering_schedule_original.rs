@@ -100,6 +100,10 @@ impl Lowering {
                 inputs,
                 descriptor.in_place_safe,
             )?
+            .with_host_input(matches!(
+                self.prepared_nodes.get(prepared.index()),
+                Some(PreparedNode::AudioInput { .. })
+            ))
             .with_role(role),
         ));
         Ok(node)

@@ -28,7 +28,7 @@ footer from there, and an advanced group opens when a field differs from its
 default. Texts describe what V2 does. Where the renderer accepts a single value,
 such as an envelope curve of zero, they make no claim about other values.
 
-`presentation::ports` names and describes the 200 sockets of the 53 types that
+`presentation::ports` names and describes the 202 sockets of the 53 types that
 have any. A test holds the table to the V1 catalogue, the voice metadata and the
 owned-patch renderer's port map; an input that modulates a field names it.
 Insert effects without sockets run in chain order, and Script binds its sources
@@ -52,7 +52,7 @@ than replacing it. Waveform buttons replace the card's list and faders replace
 the level table; every field keeps its tree row. The ADSR graph draws Attack,
 Decay and Release with V2's ADR-0105 power-curve law, offers hollow bend handles
 for their curves, and reflects `time_scale` in its total duration readout. MSEG
-has no V2 playback, so its bends are drawn as V1 shaped them.
+draws the same segment power curves used by its native playback kernel.
 
 Card sections are pert-ui `Grid::equal` grids whose columns touch, with 4 points
 between rows. The column minimum is the theme's dial diameter plus room for the

@@ -287,6 +287,7 @@ pub fn timed_control_scratch_bytes(
 #[derive(Debug)]
 #[must_use]
 pub struct AudioBlockMut<'a> {
+    input: Option<&'a [f32]>,
     samples: &'a mut [f32],
     frames: usize,
     layout: ChannelLayout,
@@ -318,13 +319,19 @@ impl<'a> AudioBlockMut<'a> {
         let rest = self.frames - frames;
         let layout = self.layout;
         let (head, tail) = self.samples.split_at_mut(cut);
+        let (input_head, input_tail) = self.input.map_or((None, None), |input| {
+            let (left, right) = input.split_at(cut);
+            (Some(left), Some(right))
+        });
         Ok((
             Self {
+                input: input_head,
                 samples: head,
                 frames,
                 layout,
             },
             Self {
+                input: input_tail,
                 samples: tail,
                 frames: rest,
                 layout,
@@ -340,6 +347,7 @@ impl<'a> AudioBlockMut<'a> {
     /// fault happened in.
     pub fn reborrow(&mut self) -> AudioBlockMut<'_> {
         AudioBlockMut {
+            input: self.input,
             samples: self.samples,
             frames: self.frames,
             layout: self.layout,
@@ -375,10 +383,26 @@ impl<'a> AudioBlockMut<'a> {
             });
         }
         Ok(Self {
+            input: None,
             samples,
             frames,
             layout,
         })
+    }
+
+    /// Attach live input with the same frame count, layout and interleaving as the output.
+    pub fn with_input(mut self, input: &'a [f32]) -> Result<Self, RenderError> {
+        if input.len() != self.samples.len() {
+            return Err(RenderError::InputBufferShape {
+                samples: input.len(),
+                needed: self.samples.len(),
+            });
+        }
+        if let Some(sample) = input.iter().position(|sample| !sample.is_finite()) {
+            return Err(RenderError::NonFiniteInput { sample });
+        }
+        self.input = Some(input);
+        Ok(self)
     }
 
     /// The validated interleaved span, for a host mixing separately owned renderers.
@@ -865,15 +889,10 @@ pub struct PreparedRenderer {
     /// is [`crate::stream::StreamControl`]'s — ADR-0050 clause 9 gives the two halves
     /// different owners so that a schedule can be built while this one renders.
     live_notes: crate::identity::LiveNotes,
-    /// ADR-0001 clause 5's input carry.
-    ///
-    /// Prepared at `maximum_block_size + Q` frames and **not read in this phase**: no
-    /// Phase 1 node consumes live input, and the render signature has no input block
-    /// to append. It is allocated because the contract sizes it and the report
-    /// accounts for it, and the phase that adds an input-consuming node is the one
-    /// that starts reading it. Preparing it here is what keeps that phase from
-    /// discovering it needs an allocation on the audio thread.
+    /// Host input folded to mono at ingress. All voice instances share each input quantum.
     input_carry: Vec<f32>,
+    input_frames: usize,
+    input_offset: usize,
     node_states: Vec<NodeState>,
     /// `SOUND-INV-023`'s parameter slots, one per row of the plan's target table and
     /// parallel to it by construction. Every write the loop makes to a control — a
@@ -1206,6 +1225,8 @@ impl PreparedRenderer {
             // Primed: `Q` frames of silence are already available to serve.
             carry_frames: quantum,
             live_notes,
+            input_frames: 0,
+            input_offset: 0,
             input_carry: storage.filled(carry_samples, 0.0, "renderer input carry")?,
             node_states,
             script_values: {

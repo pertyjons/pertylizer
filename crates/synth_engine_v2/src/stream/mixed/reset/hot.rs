@@ -470,6 +470,10 @@ impl<E: MixedAudioQueues> MixedResetPair<E> {
                         .renderer
                         .install_stopped_clock(successor.effective_anchor),
                 }
+                successor
+                    .audio
+                    .renderer
+                    .inherit_input(&self.active.audio.renderer);
                 core::mem::swap(&mut self.active, &mut successor);
                 core::mem::swap(&mut self.active_endpoint, &mut endpoint);
                 self.secondary = MixedResetSlot::Fading {
@@ -580,7 +584,8 @@ impl<E: MixedAudioQueues> MixedResetPair<E> {
             let fading = scratch
                 .get_mut(..samples)
                 .ok_or(MixedResetRenderError::Scratch)?;
-            let fading = AudioBlockMut::new(fading, frames, layout)
+            let fading = block
+                .with_scratch(fading, frames)
                 .map_err(|_| MixedResetRenderError::Scratch)?;
             old.render_with(&mut MixedResetFadeQueues, fading)
                 .map_err(MixedResetRenderError::Fading)?;

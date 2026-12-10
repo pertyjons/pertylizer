@@ -130,6 +130,7 @@ fn idle_refuses_wrong_layout_and_faults_on_oversized_callback() {
 fn idle_clock_exhaustion_is_terminal_without_allocating_or_reclaiming() {
     let mut subject = renderer(ChannelLayout::Mono);
     subject.clock = SampleTime::new(u64::MAX - 63);
+    subject.input_frames = subject.carry_frames;
     subject.carry_frames = 0;
     let mut output = [1.0; 64];
     let allocations = crate::render_allocation::count_allocs(|| {
@@ -160,4 +161,17 @@ fn idle_first_call_and_empty_calls_neither_allocate_nor_advance_dsp() {
     assert_eq!(allocations, 0);
     assert_eq!(output, [0.0; 1024]);
     assert_eq!(subject.clock(), SampleTime::new(448));
+}
+
+#[test]
+fn inconsistent_input_carry_silences_the_callback_and_faults_the_stream() {
+    let mut subject = renderer(ChannelLayout::Mono);
+    subject.input_frames = 1;
+    let mut output = [1.0; 64];
+    assert_eq!(
+        subject.render(block(&mut output, ChannelLayout::Mono), TimedEvents::EMPTY),
+        Err(RenderError::InputCarryInvariant)
+    );
+    assert_eq!(output, [0.0; 64]);
+    assert!(subject.diagnostics().needs_reprepare());
 }

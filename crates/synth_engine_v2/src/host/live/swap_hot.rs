@@ -167,6 +167,7 @@ impl SwappingLiveStream {
         }
         let anchor = StreamAnchor::new(at, PlanPosition::ZERO);
         candidate.renderer.install_stopped_clock(anchor);
+        candidate.renderer.inherit_input(&self.active.renderer);
         candidate.control.synchronize_replacement_anchor(anchor);
         // Advance the empty ingress horizon before admitting input in the fresh epoch.
         let mut publication = candidate
@@ -249,7 +250,8 @@ impl SwappingLiveStream {
                     return Err(LiveInputError::Configuration);
                 };
                 old.render_deferred(
-                    AudioBlockMut::new(&mut self.scratch[..samples], frames, block.layout())
+                    block
+                        .with_scratch(&mut self.scratch[..samples], frames)
                         .map_err(|_| LiveInputError::Shape)?,
                 )?;
                 for frame in 0..frames {

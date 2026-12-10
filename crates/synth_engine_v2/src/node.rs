@@ -1635,6 +1635,16 @@ pub enum NodeKindId {
     AmFormant,
     /// Native RingMod module.
     RingMod,
+    /// Native Noise module.
+    Noise,
+    /// Native Mixer module.
+    Mixer,
+    /// Native Wavetable module.
+    Wavetable,
+    /// Native Mseg module.
+    Mseg,
+    /// Native AudioInput module.
+    AudioInput,
     /// Native MechanicalNoise module.
     MechanicalNoise,
     /// Native KineticModulator module.
@@ -2811,7 +2821,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 102] = [
+static DECLARED: [&NodeDeclaration; 107] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2868,6 +2878,11 @@ static DECLARED: [&NodeDeclaration; 102] = [
     &ADDITIVE_OSC,
     &AM_FORMANT,
     &RING_MOD,
+    &NOISE,
+    &MIXER,
+    &WAVETABLE,
+    &MSEG,
+    &AUDIO_INPUT,
     &MECHANICAL_NOISE,
     &KINETIC_MODULATOR,
     &FOOGLERS,
@@ -4706,6 +4721,192 @@ static RING_MOD: NodeDeclaration = NodeDeclaration {
     )>() as u64,
     state_bytes: size_of::<crate::voice::RingModState>() as u64,
 };
+fn prepare_noise(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Noise { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Noise {
+        settings,
+        rate: ctx.rate,
+    })
+}
+static NOISE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Noise,
+    name: "noise",
+    kernel: kernels::NOISE,
+    ports: &[VOICE_CV_IN, AUDIO_OUT],
+    controls: &[VOICE_TRIGGER],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_noise,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(crate::voice::NoiseSettings, SampleRate)>() as u64,
+    state_bytes: size_of::<crate::voice::ColorNoiseState>() as u64,
+};
+const fn mono_audio_input(index: u16) -> PortSpec {
+    PortSpec::new(
+        crate::ir::PortId::new(index),
+        PortDirection::Input,
+        SignalDomain::Audio,
+        ChannelLayout::Mono,
+    )
+}
+fn prepare_mixer(
+    node: NodeId,
+    kind: IrNodeKind,
+    _ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Mixer { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::Mixer { settings })
+}
+static MIXER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Mixer,
+    name: "mixer",
+    kernel: kernels::MIXER,
+    ports: &[
+        mono_audio_input(0),
+        mono_audio_input(1),
+        mono_audio_input(2),
+        mono_audio_input(3),
+        mono_audio_input(4),
+        mono_audio_input(5),
+        mono_audio_input(6),
+        mono_audio_input(7),
+        AUDIO_OUT,
+    ],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_mixer,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::voice::MixerSettings>() as u64,
+    state_bytes: 0,
+};
+fn timing_wavetable(_: IrNodeKind, _: SampleRate) -> NodeTiming {
+    NodeTiming {
+        history: FrameCount::new(crate::voice::wavetable::SAMPLES as u64),
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_wavetable(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Wavetable { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    let glide = prepare_oscillator_glide(node, settings.glide_time, ctx)?;
+    let transpose = (settings.octave.as_f32() / 12.0 + settings.detune.as_f32() / 1200.0).exp2();
+    let transpose = crate::quantities::Ratio::new(transpose)
+        .map_err(|_| insert_range(node, "detune or octave"))?;
+    Ok(PreparedNode::Wavetable {
+        settings,
+        glide,
+        rate: ctx.rate,
+        transpose,
+    })
+}
+static WAVETABLE: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Wavetable,
+    name: "wavetable",
+    kernel: kernels::WAVETABLE,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, AUDIO_OUT],
+    controls: &[VOICE_TRIGGER, VOICE_PITCH],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_wavetable,
+    timing: timing_wavetable,
+    prepared_bytes: size_of::<(
+        crate::voice::WavetableSettings,
+        SampleRate,
+        crate::voice::PreparedPitchGlide,
+        crate::quantities::Ratio,
+    )>() as u64,
+    state_bytes: size_of::<crate::voice::WavetableState>() as u64,
+};
+fn prepare_mseg(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Mseg { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(1..=16).contains(&settings.active.as_u8()) {
+        return Err(insert_range(node, "active_count"));
+    }
+    let mut segments = settings.segments.map(|s| crate::voice::mseg::Segment {
+        frames: SegmentFrames::new(0),
+        target: s.target,
+        curve: s.curve,
+    });
+    for (segment, authored) in segments
+        .iter_mut()
+        .zip(settings.segments)
+        .take(settings.active.as_usize())
+    {
+        segment.frames = frames_in_scaled(authored.time, settings.scale, ctx.rate)
+            .ok_or_else(|| insert_range(node, "scaled segment time"))?;
+    }
+    Ok(PreparedNode::Mseg {
+        settings: crate::voice::PreparedMseg {
+            segments,
+            active: settings.active,
+            sustain: settings.sustain,
+            loop_start: settings.loop_start,
+            loop_end: settings.loop_end,
+            loop_enabled: settings.loop_enabled,
+        },
+    })
+}
+static MSEG: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Mseg,
+    name: "mseg",
+    kernel: kernels::MSEG,
+    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, CONTROL_OUT],
+    controls: &[VOICE_TRIGGER],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_mseg,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<crate::voice::PreparedMseg>() as u64,
+    state_bytes: size_of::<crate::voice::MsegState>() as u64,
+};
+fn prepare_audioinput(
+    node: NodeId,
+    kind: IrNodeKind,
+    _ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::AudioInput { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    Ok(PreparedNode::AudioInput { level: settings })
+}
+static AUDIO_INPUT: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::AudioInput,
+    name: "audio_input",
+    kernel: kernels::AUDIO_INPUT,
+    ports: &[AUDIO_OUT],
+    controls: &[],
+    in_place_safe: false,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_audioinput,
+    timing: stateless_timing,
+    prepared_bytes: size_of::<crate::quantities::Gain>() as u64,
+    state_bytes: 0,
+};
 fn prepare_mechanicalnoise(
     node: NodeId,
     kind: IrNodeKind,
@@ -5447,7 +5648,10 @@ static TURING_MACHINE: NodeDeclaration = NodeDeclaration {
 };
 fn timing_granularosc(_: IrNodeKind, rate: SampleRate) -> NodeTiming {
     NodeTiming {
-        history: FrameCount::new(crate::voice::grain_table_samples(rate.as_f32()) as u64 + 128),
+        history: FrameCount::new(
+            (crate::voice::grain_table_samples(rate.as_f32()) + crate::voice::GRAIN_POOL_SAMPLES)
+                as u64,
+        ),
         ..NodeTiming::UNDECLARED
     }
 }
@@ -5491,7 +5695,14 @@ static GRANULAR_OSC: NodeDeclaration = NodeDeclaration {
     id: NodeKindId::GranularOsc,
     name: "granular_osc",
     kernel: kernels::GRANULAR_OSC,
-    ports: &[VOICE_CV_IN, AMPLIFIER_CONTROL_IN, THIRD_CV_IN, AUDIO_OUT],
+    ports: &[
+        VOICE_CV_IN,
+        AMPLIFIER_CONTROL_IN,
+        THIRD_CV_IN,
+        AUDIO_OUT,
+        SECOND_AUDIO_OUT,
+        THIRD_AUDIO_OUT,
+    ],
     controls: &[VOICE_TRIGGER, VOICE_PITCH],
     in_place_safe: false,
     note_control: None,
@@ -6866,6 +7077,11 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::AdditiveOsc { .. } => Some(&ADDITIVE_OSC),
         IrNodeKind::AmFormant { .. } => Some(&AM_FORMANT),
         IrNodeKind::RingMod { .. } => Some(&RING_MOD),
+        IrNodeKind::Noise { .. } => Some(&NOISE),
+        IrNodeKind::Mixer { .. } => Some(&MIXER),
+        IrNodeKind::Wavetable { .. } => Some(&WAVETABLE),
+        IrNodeKind::Mseg { .. } => Some(&MSEG),
+        IrNodeKind::AudioInput { .. } => Some(&AUDIO_INPUT),
         IrNodeKind::MechanicalNoise { .. } => Some(&MECHANICAL_NOISE),
         IrNodeKind::KineticModulator { .. } => Some(&KINETIC_MODULATOR),
         IrNodeKind::Fooglers { .. } => Some(&FOOGLERS),
@@ -7003,6 +7219,11 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::AdditiveOsc { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::AmFormant { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::RingMod { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Noise { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Mixer { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Wavetable { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Mseg { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::AudioInput { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::MechanicalNoise { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::KineticModulator { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::Fooglers { .. } => declared.map(NodeDeclaration::descriptor),
@@ -7338,6 +7559,11 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::AdditiveOsc { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::AmFormant { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::RingMod { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Noise { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Mixer { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Wavetable { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Mseg { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::AudioInput { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::MechanicalNoise { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::KineticModulator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::Fooglers { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -7504,6 +7730,11 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::AdditiveOsc { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::AmFormant { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::RingMod { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Noise { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Mixer { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Wavetable { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Mseg { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::AudioInput { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::MechanicalNoise { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::KineticModulator { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::Fooglers { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -7904,6 +8135,9 @@ pub fn initialize_history(prepared: &kernels::PreparedNode, buffer: &mut [f32]) 
             rate,
             layout,
         } => crate::convolution::initialize(*settings, *rate, *layout, buffer),
+        kernels::PreparedNode::Wavetable { settings, .. } => {
+            crate::voice::wavetable::prepare(settings.bank, buffer)
+        }
         kernels::PreparedNode::GranularOsc { settings, rate, .. } => {
             crate::voice::prepare_grain_table(*settings, *rate, buffer)
         }
@@ -7991,6 +8225,9 @@ mod tests {
                 | IrNodeKind::AdditiveOsc { .. }
                 | IrNodeKind::AmFormant { .. }
                 | IrNodeKind::RingMod { .. }
+                | IrNodeKind::Noise { .. }
+                | IrNodeKind::Wavetable { .. }
+                | IrNodeKind::Mseg { .. }
                 | IrNodeKind::MechanicalNoise { .. }
                 | IrNodeKind::KineticModulator { .. }
                 | IrNodeKind::Fooglers { .. }
@@ -8050,6 +8287,7 @@ mod tests {
                     | IrNodeKind::Fof { .. }
                     | IrNodeKind::VoiceSynth { .. }
                     | IrNodeKind::VocalTract { .. }
+                    | IrNodeKind::Wavetable { .. }
                     | IrNodeKind::GranularOsc { .. }
                     | IrNodeKind::FractalOsc { .. }
                     | IrNodeKind::PitchTracker { .. }
@@ -8425,6 +8663,49 @@ mod tests {
                     mix: crate::quantities::NormalizedValue::new(0.5).unwrap(),
                     freq_ratio: crate::quantities::NormalizedValue::new(0.5).unwrap(),
                     key_track: crate::quantities::NormalizedValue::new(0.0).unwrap(),
+                },
+            },
+            IrNodeKind::Noise {
+                settings: crate::voice::NoiseSettings {
+                    color: crate::voice::NoiseColor::Pink,
+                    seed: crate::voice::VoiceNoiseSeed::new(1),
+                    level: crate::quantities::Gain::new(1.0).unwrap(),
+                },
+            },
+            IrNodeKind::Mixer {
+                settings: crate::voice::MixerSettings {
+                    input_levels: [crate::quantities::Gain::new(1.0).unwrap(); 8],
+                    master: crate::quantities::Gain::new(1.0).unwrap(),
+                    mute: false,
+                    limiter_enabled: false,
+                },
+            },
+            IrNodeKind::AudioInput {
+                settings: crate::quantities::Gain::new(1.0).unwrap(),
+            },
+            IrNodeKind::Wavetable {
+                settings: crate::voice::WavetableSettings {
+                    bank: crate::voice::WaveBank::Basic,
+                    position: crate::quantities::NormalizedValue::ZERO,
+                    detune: crate::quantities::PitchCents::new(0.0).unwrap(),
+                    octave: crate::quantities::Semitones::new(0.0).unwrap(),
+                    level: crate::quantities::Gain::new(1.0).unwrap(),
+                    glide_time: crate::quantities::Seconds::new(0.0).unwrap(),
+                },
+            },
+            IrNodeKind::Mseg {
+                settings: crate::voice::MsegSettings {
+                    segments: [crate::voice::MsegSegment {
+                        time: crate::quantities::Seconds::new(0.01).unwrap(),
+                        target: crate::quantities::NormalizedValue::MAX,
+                        curve: crate::controller::BipolarValue::ZERO,
+                    }; 16],
+                    active: crate::voice::StepCount::new(4),
+                    sustain: crate::voice::MsegSlot::new(2).unwrap(),
+                    loop_start: crate::voice::MsegSlot::new(0).unwrap(),
+                    loop_end: crate::voice::MsegSlot::new(1).unwrap(),
+                    loop_enabled: false,
+                    scale: crate::voice::EnvelopeTimeScale::UNITY,
                 },
             },
             IrNodeKind::MechanicalNoise {
@@ -8996,8 +9277,11 @@ mod tests {
                 let (table, slots) =
                     history.split_at_mut(crate::voice::grain_table_samples(rate.as_f32()));
                 table.fill(1.0);
-                for slot in slots.as_chunks_mut::<4>().0 {
-                    *slot = [0.0, 128.0, 256.0, 1.0];
+                for slot in slots
+                    .as_chunks_mut::<{ crate::voice::GRAIN_RECORD_SAMPLES }>()
+                    .0
+                {
+                    *slot = [0.0, 128.0, 256.0, 1.0, 1.0, 1.0];
                 }
             }
             let trigger = [TimedControl::parameter(
@@ -9707,6 +9991,14 @@ mod tests {
                         IrNodeKind::AdditiveOsc { .. },
                         PreparedNode::AdditiveOsc { .. }
                     )
+                    | (IrNodeKind::Noise { .. }, PreparedNode::Noise { .. })
+                    | (IrNodeKind::Mixer { .. }, PreparedNode::Mixer { .. })
+                    | (
+                        IrNodeKind::AudioInput { .. },
+                        PreparedNode::AudioInput { .. }
+                    )
+                    | (IrNodeKind::Wavetable { .. }, PreparedNode::Wavetable { .. })
+                    | (IrNodeKind::Mseg { .. }, PreparedNode::Mseg { .. })
                     | (IrNodeKind::AmFormant { .. }, PreparedNode::AmFormant { .. })
                     | (IrNodeKind::RingMod { .. }, PreparedNode::RingMod { .. })
                     | (
@@ -9878,6 +10170,8 @@ mod tests {
                 | IrNodeKind::VoiceAmplifier { .. }
                 | IrNodeKind::VectorMixer { .. }
                 | IrNodeKind::Waveshaper { .. }
+                | IrNodeKind::Mixer { .. }
+                | IrNodeKind::AudioInput { .. }
                 | IrNodeKind::MidSide { .. } => (true, false),
                 IrNodeKind::VoiceOutput { .. }
                 | IrNodeKind::Filter { .. }
@@ -9913,6 +10207,9 @@ mod tests {
                 | IrNodeKind::AdditiveOsc { .. }
                 | IrNodeKind::AmFormant { .. }
                 | IrNodeKind::RingMod { .. }
+                | IrNodeKind::Noise { .. }
+                | IrNodeKind::Wavetable { .. }
+                | IrNodeKind::Mseg { .. }
                 | IrNodeKind::MechanicalNoise { .. }
                 | IrNodeKind::KineticModulator { .. }
                 | IrNodeKind::Fooglers { .. }

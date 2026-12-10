@@ -420,6 +420,7 @@ pub struct NodeStep {
     /// rather than the stream's layout or the width of the region divided by the quantum.
     out_layout: ChannelLayout,
     io: Box<[StepInputs; 1]>,
+    host_input: bool,
     in_place_safe: bool,
     role: NodeRole,
 }
@@ -468,6 +469,7 @@ impl NodeStep {
             out,
             out_layout,
             io: step_storage::prepare(inputs)?,
+            host_input: false,
             in_place_safe,
             role: NodeRole::Unclassified,
         };
@@ -592,6 +594,16 @@ impl NodeStep {
         &self.io[0].order
     }
 
+    /// Bind the host quantum to the private first input of an audio input node.
+    pub(crate) fn with_host_input(mut self, enabled: bool) -> Self {
+        self.host_input = enabled;
+        self
+    }
+
+    pub(crate) const fn reads_host_input(&self) -> bool {
+        self.host_input
+    }
+
     /// The kernel this step calls.
     pub const fn kernel(&self) -> Kernel {
         self.kernel
@@ -694,6 +706,7 @@ impl PartialEq for NodeStep {
             && self.io[0].inputs == other.io[0].inputs
             && self.io[0].bindings == other.io[0].bindings
             && self.io[0].order == other.io[0].order
+            && self.host_input == other.host_input
             && self.in_place_safe == other.in_place_safe
             && self.role == other.role
     }
@@ -2301,6 +2314,9 @@ impl CompiledPlan {
                         | crate::node::kernels::PreparedNode::AdditiveOsc { .. }
                         | crate::node::kernels::PreparedNode::AmFormant { .. }
                         | crate::node::kernels::PreparedNode::RingMod { .. }
+                        | crate::node::kernels::PreparedNode::Noise { .. }
+                        | crate::node::kernels::PreparedNode::Wavetable { .. }
+                        | crate::node::kernels::PreparedNode::Mseg { .. }
                         | crate::node::kernels::PreparedNode::MechanicalNoise { .. }
                         | crate::node::kernels::PreparedNode::KineticModulator { .. }
                         | crate::node::kernels::PreparedNode::Fooglers { .. }

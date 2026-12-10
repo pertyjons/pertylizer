@@ -31,6 +31,17 @@ impl ModuleHost {
     }
     fn get_params(&self) -> Vec<Param> {
         match self {
+            Self::Voice(m) if m.module_type() == ModuleType::Mseg => {
+                // V1 get_params omits dormant slots; query their stored values by address.
+                m.descriptor()
+                    .parameters
+                    .iter()
+                    .map(|field| {
+                        let value = m.get_param(&field.id).unwrap();
+                        field.id.with_f32(value)
+                    })
+                    .collect()
+            }
             Self::Voice(m) => m.get_params(),
             Self::Effect(m) => m.get_params(),
         }
@@ -102,6 +113,11 @@ fn host(kind: ModuleType) -> ModuleHost {
             ModuleType::SubOscillator => Box::new(synth_modules::SubOscillator::new()),
             ModuleType::AdditiveOsc => Box::new(synth_modules::AdditiveOsc::new()),
             ModuleType::AmFormant => Box::new(synth_modules::AmFormant::new()),
+            ModuleType::Noise => Box::new(synth_modules::NoiseGenerator::new()),
+            ModuleType::Mixer => Box::new(synth_modules::Mixer::new()),
+            ModuleType::Mseg => Box::new(synth_modules::Mseg::new()),
+            ModuleType::AudioInput => Box::new(synth_modules::AudioInput::new()),
+            ModuleType::WavetableOsc => Box::new(synth_modules::WavetableOsc::new()),
             ModuleType::MechanicalNoise => Box::new(synth_modules::MechanicalNoise::new()),
             ModuleType::RingMod => Box::new(synth_modules::RingMod::new()),
             ModuleType::VectorMixer => Box::new(synth_modules::VectorMixer::new()),

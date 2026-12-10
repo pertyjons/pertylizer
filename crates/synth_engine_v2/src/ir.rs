@@ -653,6 +653,24 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::voice::RingModSettings,
     },
+    /// Native Noise voice module.
+    Noise {
+        settings: crate::voice::NoiseSettings,
+    },
+    /// Native Mixer voice module.
+    Mixer {
+        settings: crate::voice::MixerSettings,
+    },
+    /// Native Wavetable voice module.
+    Wavetable {
+        settings: crate::voice::WavetableSettings,
+    },
+    /// Native Mseg voice module.
+    Mseg {
+        settings: crate::voice::MsegSettings,
+    },
+    /// Native AudioInput voice module.
+    AudioInput { settings: crate::quantities::Gain },
     /// Native MechanicalNoise voice module.
     MechanicalNoise {
         /// Authored controls.

@@ -258,6 +258,75 @@ pub(super) fn kind(
                 key_track: norm(value.key_track.as_normalized())?,
             },
         },
+        NodeDefinition::Mixer(value) => IrNodeKind::Mixer {
+            settings: ev::MixerSettings {
+                input_levels: value.input_levels.map(|v| v.as_gain()),
+                master: gain(value.master.as_gain())?,
+                mute: value.mute,
+                limiter_enabled: value.limiter_enabled,
+            },
+        },
+        NodeDefinition::Noise(value) => IrNodeKind::Noise {
+            settings: ev::NoiseSettings {
+                color: match value.noise_type {
+                    synth_project_v2::choices::NoiseType::White => ev::NoiseColor::White,
+                    synth_project_v2::choices::NoiseType::Pink => ev::NoiseColor::Pink,
+                    synth_project_v2::choices::NoiseType::Brown => ev::NoiseColor::Brown,
+                    synth_project_v2::choices::NoiseType::Blue => ev::NoiseColor::Blue,
+                    synth_project_v2::choices::NoiseType::Violet => ev::NoiseColor::Violet,
+                    synth_project_v2::choices::NoiseType::Lfsr => ev::NoiseColor::Lfsr,
+                    synth_project_v2::choices::NoiseType::Chip => ev::NoiseColor::Chip,
+                },
+                level: gain(value.level.as_gain())?,
+                seed: ev::VoiceNoiseSeed::from_identity(node.id.as_u64()),
+            },
+        },
+        NodeDefinition::WavetableOscillator(value) => IrNodeKind::Wavetable {
+            settings: ev::WavetableSettings {
+                bank: match value.table {
+                    synth_project_v2::choices::WavetableSelect::Basic => ev::WaveBank::Basic,
+                    synth_project_v2::choices::WavetableSelect::Harmonics => {
+                        ev::WaveBank::Harmonics
+                    }
+                    synth_project_v2::choices::WavetableSelect::Pwm => ev::WaveBank::Pwm,
+                    synth_project_v2::choices::WavetableSelect::Formant => ev::WaveBank::Formant,
+                    synth_project_v2::choices::WavetableSelect::Digital => ev::WaveBank::Digital,
+                    synth_project_v2::choices::WavetableSelect::Warm => ev::WaveBank::Warm,
+                },
+                level: value.level.as_gain(),
+                position: value.position.as_normalized(),
+                glide_time: value.glide_time.as_seconds(),
+                detune: value.detune.as_cents(),
+                octave: checked(synth_engine_v2::quantities::Semitones::new(
+                    (f64::from(value.octave.as_i32()) * 12.0) as f32,
+                ))?,
+            },
+        },
+        NodeDefinition::Mseg(value) => {
+            let slot = |slot: synth_project_v2::native::MsegSegmentSlot| {
+                ev::MsegSlot::new(slot.as_u8()).map_err(|_| unsupported(node.id, "segment slot"))
+            };
+            let segments = value.segments().each_ref().map(|seg| ev::MsegSegment {
+                time: seg.time.as_seconds(),
+                target: seg.level.as_normalized(),
+                curve: BipolarValue::saturating(seg.curve.as_f32()),
+            });
+            IrNodeKind::Mseg {
+                settings: ev::MsegSettings {
+                    segments,
+                    active: ev::StepCount::new(value.active_count().as_u8()),
+                    sustain: slot(value.sustain_segment())?,
+                    loop_start: slot(value.loop_start())?,
+                    loop_end: slot(value.loop_end())?,
+                    loop_enabled: value.loop_enabled(),
+                    scale: ev::EnvelopeTimeScale::new(value.time_scale().as_f32())
+                        .map_err(|_| unsupported(node.id, "time_scale"))?,
+                },
+            }
+        }
+        NodeDefinition::AudioInput(value) => IrNodeKind::AudioInput {
+            settings: value.level.as_gain(),
+        },
         NodeDefinition::MechanicalNoise(value) => IrNodeKind::MechanicalNoise {
             settings: synth_engine_v2::voice::MechanicalNoiseSettings {
                 seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(node.id.as_u64()),

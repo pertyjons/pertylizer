@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 /// off-thread usage and storage snapshots remain outside this region.
 /// Structural continuation's authored note and parameter-group lookups join with their
 /// first mixed consumer; their cold preparation stays outside.
-const REGION: [&str; 92] = [
+const REGION: [&str; 95] = [
     "src/recording/notes/loop_capture/ordered/input/capture/transfer/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/hot.rs",
     "src/recording/notes/loop_capture/ordered/input/clock.rs",
@@ -134,6 +134,9 @@ const REGION: [&str; 92] = [
     "src/voice/filter.rs",
     "src/voice/envelope.rs",
     "src/voice/glide.rs",
+    "src/voice/mseg.rs",
+    "src/voice/noise.rs",
+    "src/voice/wavetable.rs",
     "src/output.rs",
     "src/voice/spatial.rs",
     "src/voice/choir.rs",
@@ -734,6 +737,12 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "for_voice",
         // The private stereo_insert_frames helper statically dispatches four
         // inline closures. Each body is in the scanned kernels.rs region.
+        // Local table interpolation closure, fixed scalar conversions and compiled input flag.
+        "lookup",
+        "reads_host_input",
+        "to_le_bytes",
+        "copysign",
+        "is_infinite",
         "render_wet_frame",
         "f",
         "get",
@@ -1518,7 +1527,8 @@ fn the_render_loop_imports_no_free_function() {
 /// them. Adding a name here without adding its file to [`REGION`] would be the whole
 /// check going quietly hollow, and
 /// [`the_region_modules_are_all_scanned`] is what stops that.
-const REGION_MODULES: [&str; 13] = [
+const REGION_MODULES: [&str; 14] = [
+    "wavetable",
     "spatial",
     "sid",
     "tract",

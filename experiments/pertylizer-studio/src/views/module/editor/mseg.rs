@@ -81,11 +81,11 @@ pub(super) struct Mseg {
     drag: Option<Drag>,
 }
 
-/// V1's bend over a segment's phase. Zero is straight.
+/// The native MSEG bend over a segment's phase. Zero is straight.
 fn bend(curve: f32, t: f32) -> f32 {
-    if curve > 0.01 {
+    if curve > 0.0 {
         t.powf(1.0 + 4.0 * curve)
-    } else if curve < -0.01 {
+    } else if curve < 0.0 {
         1.0 - (1.0 - t).powf(1.0 - 4.0 * curve)
     } else {
         t

@@ -873,3 +873,76 @@ fn one_million_real_note_identity_generations_reject_stale_handles() {
         "real_note_generations=1000000 stale_matches=0 finite_space_control=refused production_width_qualification=pending_representative_workload"
     );
 }
+
+#[test]
+fn live_swap_preserves_pending_stereo_capture_through_the_fade() {
+    let graph = GraphIr::builder()
+        .node(
+            SOURCE,
+            IrNodeKind::AudioInput {
+                settings: synth_engine_v2::quantities::Gain::UNITY,
+            },
+            ExecutionScope::Global,
+        )
+        .node(
+            ENVELOPE,
+            IrNodeKind::Envelope {
+                attack: Seconds::ZERO,
+                decay: Seconds::ZERO,
+                sustain: NormalizedValue::FULL,
+                release: Seconds::ZERO,
+                velocity_sensitivity: NormalizedValue::ZERO,
+                shaping: synth_engine_v2::voice::EnvelopeShaping::LINEAR,
+            },
+            ExecutionScope::Voice,
+        )
+        .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+        .connect(
+            (SOURCE, PortId::FIRST),
+            (OUTPUT, PortId::FIRST),
+            SignalDomain::Audio,
+        )
+        .declaring(live_only(4, 4))
+        .build()
+        .unwrap();
+    let mut live = SwappingLiveStream::prepare(
+        &graph,
+        common::profile(128, ChannelLayout::Stereo),
+        ENVELOPE,
+        &[source()],
+        &[],
+        EventCount::measured(16),
+        PreparedBytes::measured(8_000_000),
+    )
+    .unwrap();
+    let mut candidate = None;
+    let mut offset = 0_u16;
+    for frames in [37_u16, 27, 11, 34, 83, 64] {
+        if offset == 37 {
+            candidate = Some(live.prepare_candidate(&graph, ENVELOPE, &[]).unwrap());
+        }
+        let mut input = Vec::new();
+        for index in offset..offset + frames {
+            input.extend([f32::from(index) / 256.0, -0.5]);
+        }
+        let mut output = vec![0.0; input.len()];
+        let block = AudioBlockMut::new(&mut output, usize::from(frames), ChannelLayout::Stereo)
+            .unwrap()
+            .with_input(&input)
+            .unwrap();
+        live.render(block).unwrap();
+        for (frame, stereo) in (offset..offset + frames).zip(output.as_chunks::<2>().0) {
+            let expected = frame
+                .checked_sub(64)
+                .map_or(0.0, |captured| (f32::from(captured) / 256.0 - 0.5) * 0.5);
+            assert_eq!(
+                stereo,
+                &[expected, expected],
+                "capture at output frame {frame}"
+            );
+        }
+        offset += frames;
+    }
+    assert_eq!(Some(live.active().plan_id()), candidate);
+    assert!(live.collect_retired(|_| {}));
+}

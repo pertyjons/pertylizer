@@ -205,6 +205,7 @@ impl SessionAudio {
         }
         // Keep every fresh-generation serial/epoch/table and initial adoption debt.
         self.interrupt_pcm(crate::recording::pcm::PcmFaultReason::Binding);
+        candidate.audio.renderer.inherit_input(&self.renderer);
         core::mem::swap(self, &mut candidate.audio);
         // Retain the old take with the installed owner until explicit cold removal.
         core::mem::swap(&mut self.pcm, &mut candidate.audio.pcm);
@@ -496,7 +497,8 @@ impl SessionAudio {
             .scratch
             .get_mut(..samples)
             .ok_or(ScheduledRenderError::RunningReplacementState)?;
-        let old = AudioBlockMut::new(old_samples, frames, output.layout())
+        let old = output
+            .with_scratch(old_samples, frames)
             .map_err(|_| ScheduledRenderError::RunningReplacementState)?;
         candidate.audio.render(old)?;
         let mut head = output

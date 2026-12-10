@@ -102,10 +102,13 @@ Stage 6 (native V2 `lfo.retrigger` = voice assignment retrigger, now closed),
 Stage 8 (1Q delayed modulation, destination laws, hosted + standalone Scripts,
 now closed), and Stage 9 (constant-power stereo `out_l`/`out_r` plus
 arithmetic-mean `out` on `granular_osc`, noting the deliberate `-3.01 dB`
-center shift on `out`). Next actions: Stage 9 (Missing modules and unfinished
-module features: Noise, MSEG, Wavetable oscillator, Mixer, Audio input, and
-granular `freeze`/`pan_spread`) onward in
-[native-catalogue-completion.md](native-catalogue-completion.md).
+center shift on `out`). Stage 9 adds native Noise, MSEG, Wavetable,
+Mixer and Audio input, and completes granular freeze and stereo spread.
+The playback register now has 483 Played, 33 Reference, 26 Refused,
+5 DeclaredInert, 1 Presentation and 10 Observation fields. The standalone
+host compiles 16/68 presets and 9/12 templates. Next is Stage 10, beginning
+with the delay law, graph representation and same-input oracle for
+`P08-R002` in [native-catalogue-completion.md](native-catalogue-completion.md).
 
 ## Phase 10D — paused before native-format app integration
 

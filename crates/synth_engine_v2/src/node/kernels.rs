@@ -260,6 +260,16 @@ pub const ADDITIVE_OSC: Kernel = Kernel(additive_osc);
 pub const AM_FORMANT: Kernel = Kernel(am_formant);
 /// Native RingMod signal processor.
 pub const RING_MOD: Kernel = Kernel(ring_mod);
+/// Native Noise kernel.
+pub const NOISE: Kernel = Kernel(noise);
+/// Native Mixer kernel.
+pub const MIXER: Kernel = Kernel(mixer);
+/// Native Wavetable kernel.
+pub const WAVETABLE: Kernel = Kernel(wavetable);
+/// Native Mseg kernel.
+pub const MSEG: Kernel = Kernel(mseg);
+/// Native AudioInput kernel.
+pub const AUDIO_INPUT: Kernel = Kernel(audio_input);
 /// Native MechanicalNoise signal processor.
 pub const MECHANICAL_NOISE: Kernel = Kernel(mechanical_noise);
 /// Native KineticModulator voice processing.
@@ -880,6 +890,28 @@ pub enum PreparedNode {
         /// Prepared scope pitch glide coefficient.
         glide: crate::voice::PreparedPitchGlide,
     },
+    /// Prepared Noise controls.
+    Noise {
+        settings: crate::voice::NoiseSettings,
+        rate: SampleRate,
+    },
+    /// Prepared Mixer controls.
+    Mixer {
+        settings: crate::voice::MixerSettings,
+    },
+    /// Prepared Wavetable controls.
+    Wavetable {
+        settings: crate::voice::WavetableSettings,
+        rate: SampleRate,
+        glide: crate::voice::PreparedPitchGlide,
+        transpose: crate::quantities::Ratio,
+    },
+    /// Prepared Mseg controls.
+    Mseg {
+        settings: crate::voice::PreparedMseg,
+    },
+    /// Prepared AudioInput controls.
+    AudioInput { level: crate::quantities::Gain },
     /// Prepared MechanicalNoise controls and stream rate.
     MechanicalNoise {
         /// Authored settings.
@@ -1494,6 +1526,12 @@ pub enum NodeState {
     AmFormant(crate::voice::AmFormantState),
     /// RingMod signal history.
     RingMod(crate::voice::RingModState),
+    /// Per-instance noise generator and filter history.
+    Noise(crate::voice::ColorNoiseState),
+    /// Per-instance Wavetable state.
+    Wavetable(crate::voice::WavetableState),
+    /// Per-instance Mseg state.
+    Mseg(crate::voice::MsegState),
     /// MechanicalNoise signal history.
     MechanicalNoise(crate::voice::MechanicalNoiseState),
     /// Per-voice KineticModulator history.
@@ -1919,6 +1957,13 @@ impl NodeState {
             PreparedNode::AdditiveOsc { .. } => Self::AdditiveOsc(Default::default()),
             PreparedNode::AmFormant { .. } => Self::AmFormant(Default::default()),
             PreparedNode::RingMod { .. } => Self::RingMod(Default::default()),
+            PreparedNode::Noise { settings, .. } => {
+                Self::Noise(crate::voice::ColorNoiseState::new(settings.seed))
+            }
+            PreparedNode::Mixer { .. } => Self::Stateless,
+            PreparedNode::Wavetable { .. } => Self::Wavetable(Default::default()),
+            PreparedNode::Mseg { .. } => Self::Mseg(Default::default()),
+            PreparedNode::AudioInput { .. } => Self::Stateless,
             PreparedNode::MechanicalNoise { settings, .. } => Self::MechanicalNoise(
                 crate::voice::MechanicalNoiseState::for_seed(settings.seed.as_u32()),
             ),
@@ -1996,6 +2041,11 @@ impl NodeState {
                     .wrapping_add(ordinal.wrapping_mul(0x9E37_79B9))
                     .max(1);
                 state.rng_state = state.initial_seed;
+            }
+            (Self::Noise(state), PreparedNode::Noise { settings, .. }) => {
+                *state = crate::voice::ColorNoiseState::new(crate::voice::VoiceNoiseSeed::new(
+                    settings.seed.as_u32().wrapping_add(offset),
+                ));
             }
             (Self::MechanicalNoise(state), PreparedNode::MechanicalNoise { settings, .. }) => {
                 *state = crate::voice::MechanicalNoiseState::for_seed(
@@ -2202,6 +2252,9 @@ impl NodeState {
             | Self::Euclidean(_)
             | Self::RandomGates(_)
             | Self::TuringMachine(_)
+            | Self::Noise(_)
+            | Self::Wavetable(_)
+            | Self::Mseg(_)
             | Self::GranularOsc(_)
             | Self::VocalTract(_)
             | Self::SpatialPanner(_)
@@ -2242,8 +2295,9 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         {
             crate::voice::math_oscillator::DELAY_SIZE
         }
+        PreparedNode::Wavetable { .. } => crate::voice::wavetable::SAMPLES,
         PreparedNode::GranularOsc { rate, .. } => {
-            crate::voice::grain_table_samples(rate.as_f32()) + 128
+            crate::voice::grain_table_samples(rate.as_f32()) + crate::voice::GRAIN_POOL_SAMPLES
         }
         PreparedNode::VocalTract { .. } => crate::voice::tract::HISTORY,
         PreparedNode::SpatialPanner { .. } => crate::voice::spatial::HISTORY,
@@ -2437,6 +2491,7 @@ pub(crate) fn authored_value(
         | PreparedNode::VoiceSynth { .. }
         | PreparedNode::Fof { .. }
         | PreparedNode::VocalTract { .. }
+        | PreparedNode::Wavetable { .. }
         | PreparedNode::GranularOsc { .. }
         | PreparedNode::MathOscillator { .. }
         | PreparedNode::PadSynth { .. }
@@ -2468,6 +2523,10 @@ pub(crate) fn authored_value(
         | PreparedNode::FormantFilter { .. }
         | PreparedNode::DriftGenerator { .. }
         | PreparedNode::AmFormant { .. }
+        | PreparedNode::Noise { .. }
+        | PreparedNode::Mixer { .. }
+        | PreparedNode::Mseg { .. }
+        | PreparedNode::AudioInput { .. }
         | PreparedNode::MechanicalNoise { .. }
         | PreparedNode::KineticModulator { .. }
         | PreparedNode::Fooglers { .. }
@@ -2917,6 +2976,10 @@ pub fn bind<'a>(
         if let Some(entry) = inputs.get_mut(index) {
             *entry = resolved;
         }
+    }
+
+    if step.reads_host_input() {
+        inputs[0] = InputBuffer::Patched(resources.host_input);
     }
 
     Some(NodeIo {
@@ -6581,6 +6644,7 @@ pub const CONTROL_SOURCE: Kernel = Kernel(control_source);
 /// thing that is neither arena nor state — the step's history (`SOUND-INV-033`).
 #[derive(Debug, Default)]
 pub struct NodeResources<'a> {
+    pub host_input: &'a [f32],
     pub samples: &'a [PreparedSample],
     /// The owner-qualified map bank; missing resources preserve state and silence output.
     pub sampler_maps: crate::sample::prepared::SamplerMapResources<'a>,
@@ -8347,7 +8411,7 @@ fn quantize_register(semitones: f32, intervals: &[u8]) -> f32 {
     (octave * 12.0 + closest as f32) / 12.0
 }
 
-/// Per-grain positions, lengths and pitch ratios occupy 32 charged four-sample records.
+/// Each prepared grain record holds playback state and its stereo gains.
 pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let (
         PreparedNode::GranularOsc {
@@ -8361,12 +8425,14 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         return;
     };
     let len = crate::voice::grain_table_samples(rate.as_f32());
-    if len < 32 || io.history.len() != len + 128 {
+    if len < 32 || io.history.len() != len + crate::voice::GRAIN_POOL_SAMPLES {
         io.out.fill(0.0);
         return;
     }
     let (table, slots) = io.history.split_at_mut(len);
-    let grains = slots.as_chunks_mut::<4>().0;
+    let grains = slots
+        .as_chunks_mut::<{ crate::voice::GRAIN_RECORD_SAMPLES }>()
+        .0;
     let size = (settings.grain_size.as_f32() * 0.001 * rate.as_f32()) as usize;
     let length = size.max(16).min(len / 2) as f32;
     let mut next = 0;
@@ -8374,7 +8440,7 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
         while let Some(event) = voice_control(io.controls, &mut next, i) {
             if event.control == ControlIndex::RESET {
                 *s = Default::default();
-                grains.fill([0.0; 4]);
+                grains.fill([0.0; crate::voice::GRAIN_RECORD_SAMPLES]);
             }
             if event.control == SAMPLER_PITCH {
                 s.pitch = event.value.into_frequency();
@@ -8405,13 +8471,15 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                     * len as f32;
                 let semitones = (clock_random(&mut s.rng) * 2.0 - 1.0)
                     * (settings.pitch_spread.as_f32() * 24.0);
-                // V1 draws a pan position even though this module's authored output is mono.
-                let _pan_random = clock_random(&mut s.rng);
+                let pan = (2.0 * clock_random(&mut s.rng) - 1.0) * settings.pan_spread.as_f32();
+                let (right, left) = ((pan + 1.0) * std::f32::consts::FRAC_PI_4).sin_cos();
                 *grain = [
                     s.playhead + start,
                     0.0,
                     length,
                     crate::voice::grain_pitch_ratio(semitones),
+                    left,
+                    right,
                 ];
                 break;
             }
@@ -8419,7 +8487,8 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
                 (settings.density.as_f32() + voice_cv(io.inputs[2], io.out, i)).clamp(0.0, 1.0);
             s.next = (s.next + rate.as_f32() / (1.0 + density * 99.0)).max(1.0);
         }
-        let mut mix = 0.0;
+        let mut left = 0.0;
+        let mut right = 0.0;
         for g in &mut *grains {
             if g[1] >= g[2] {
                 g[2] = 0.0;
@@ -8444,19 +8513,25 @@ pub fn granular_osc(prepared: &PreparedNode, state: &mut NodeState, io: &mut Nod
             };
             let pos = g[0].rem_euclid(len as f32);
             let index = (pos as usize).min(len - 1);
-            mix += (table[index]
+            let sample = (table[index]
                 + (table[(index + 1) % len] - table[index]) * (pos - index as f32))
                 * env;
+            left += sample * g[4];
+            right += sample * g[5];
             g[0] += playback * g[3];
             g[1] += 1.0;
         }
-        let output = mix * settings.level.as_f32();
-        io.out[i] = if output.is_finite() {
-            output
-        } else {
-            output.signum() * f32::MAX
-        };
-        s.playhead += playback;
+        let left = finite_audio(left * settings.level.as_f32());
+        let right = finite_audio(right * settings.level.as_f32());
+        io.out[i] = left * 0.5 + right * 0.5;
+        for (port, sample) in io.auxiliary[..2].iter_mut().zip([left, right]) {
+            if let Some(output) = port.as_deref_mut().and_then(|buffer| buffer.get_mut(i)) {
+                *output = sample;
+            }
+        }
+        if !settings.freeze {
+            s.playhead += playback;
+        }
         if s.playhead >= len as f32 {
             s.playhead = s.playhead.rem_euclid(len as f32);
         }
@@ -8805,5 +8880,138 @@ fn clear_voice_outputs(io: &mut NodeIo<'_>) {
     io.out.fill(0.0);
     for outlet in io.auxiliary.iter_mut().flatten() {
         outlet.fill(0.0);
+    }
+}
+
+/// Sample-continuous noise with per-voice reproducible colour history.
+pub fn noise(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::Noise { settings, rate }, NodeState::Noise(memory)) = (prepared, state)
+    else {
+        return;
+    };
+    let mut next = 0;
+    for frame in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                memory.reset();
+            }
+        }
+        let gain =
+            finite_audio(settings.level.as_f32() + voice_cv(io.inputs[0], io.out, frame)).max(0.0);
+        io.out[frame] = gain * memory.sample(settings.color, rate.as_f32());
+    }
+}
+
+fn finite_audio(sample: f32) -> f32 {
+    if sample.is_infinite() {
+        f32::MAX.copysign(sample)
+    } else {
+        sample
+    }
+}
+
+/// Sum the eight authored channel roles with one final master gain.
+pub fn mixer(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::Mixer { settings } = prepared else {
+        return;
+    };
+    if settings.mute {
+        io.out.fill(0.0);
+        return;
+    }
+    for frame in 0..io.out.len() {
+        let mut sum = 0.0_f64;
+        for (port, gain) in settings.input_levels.iter().enumerate() {
+            sum += f64::from(voice_cv(io.inputs[port], io.out, frame)) * f64::from(gain.as_f32());
+        }
+        let output = sum * f64::from(settings.master.as_f32());
+        io.out[frame] = if settings.limiter_enabled {
+            output.tanh() as f32
+        } else {
+            finite_audio(output as f32)
+        };
+    }
+}
+
+pub fn wavetable(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Wavetable {
+            settings,
+            rate,
+            glide,
+            transpose,
+        },
+        NodeState::Wavetable(memory),
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let mut next = 0;
+    for frame in 0..io.out.len() {
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+            if event.control == SAMPLER_PITCH {
+                memory.pitch = event.value.into_frequency();
+                memory.glide.set_target(memory.pitch, *glide);
+            }
+            if event.control == SAMPLER_TRIGGER && event.value.as_f32() > 0.0 {
+                memory.phase = crate::dsp::Phase::ZERO;
+            }
+        }
+        let pitch = memory.glide.next_sample(memory.pitch, *glide);
+        let fm = BipolarValue::saturating(voice_cv(io.inputs[0], io.out, frame));
+        let frequency = dsp_math::apply_cv(pitch, fm).as_f32() * transpose.as_f32();
+        let position = settings.position.as_f32() + voice_cv(io.inputs[1], io.out, frame);
+        io.out[frame] = settings.level.as_f32()
+            * crate::voice::wavetable::read(io.history, memory.phase.as_f32(), position);
+        memory.phase = memory
+            .phase
+            .advance_fract((frequency / rate.as_f32()).clamp(0.0, 0.499));
+    }
+}
+
+pub fn mseg(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::Mseg { settings }, NodeState::Mseg(memory)) = (prepared, state) else {
+        return;
+    };
+    let mut next = 0;
+    for frame in 0..io.out.len() {
+        let mut restart = false;
+        while let Some(event) = voice_control(io.controls, &mut next, frame) {
+            if event.control == ControlIndex::RESET {
+                *memory = Default::default();
+            }
+            if event.control == SAMPLER_TRIGGER {
+                memory.note_gate = event.value.as_f32() > 0.0;
+                restart = memory.note_gate;
+            }
+        }
+        let external = !matches!(io.inputs[0], InputBuffer::Unpatched);
+        let gate = if external {
+            voice_cv(io.inputs[0], io.out, frame) > 0.5
+        } else {
+            memory.note_gate
+        };
+        let trigger = voice_cv(io.inputs[1], io.out, frame) > 0.5;
+        memory.update_gate(
+            gate,
+            (!external && restart) || (trigger && !memory.previous_trigger),
+            settings,
+        );
+        memory.previous_trigger = trigger;
+        io.out[frame] = memory.sample(settings);
+    }
+}
+
+/// Live input aligned to the current quantum and shared by every active voice.
+pub fn audio_input(prepared: &PreparedNode, _: &mut NodeState, io: &mut NodeIo<'_>) {
+    let PreparedNode::AudioInput { level } = prepared else {
+        return;
+    };
+    for frame in 0..io.out.len() {
+        let input = voice_cv(io.inputs[0], io.out, frame);
+        io.out[frame] = finite_audio(input * level.as_f32());
     }
 }

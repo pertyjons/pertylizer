@@ -26,8 +26,8 @@ fn baseline(variant: &str) -> Option<ProjectSnapshot> {
     let kind: ModuleType = serde_json::from_value(json!(name)).unwrap();
     use ModuleType::*;
     match kind {
-        AudioInput | Chorus | Eq | LevelMeter | Limiter | Mixer | Mseg | Noise | Oscilloscope
-        | Reverb | SignalMonitor | SpectrumAnalyzer | WavetableOsc => None,
+        Chorus | Eq | LevelMeter | Limiter | Oscilloscope | Reverb | SignalMonitor
+        | SpectrumAnalyzer => None,
         Amplifier | Envelope | Oscillator | Filter | StereoOutput => {
             Some(captured_dsp_source(&native_dsp::source()))
         }
@@ -1103,6 +1103,100 @@ impl VariantFixtures {
                 referents: None,
                 extra_tokens: Vec::new(),
             },
+            ("wavetable_oscillator", "/table") => CounterfactualCase {
+                snapshot: apply_field(base, node_id, "/position", "0.37"),
+                frames: 4096,
+                referents: None,
+                extra_tokens: Vec::new(),
+            },
+            ("mixer", _) => {
+                let mut data = base.document().candidate();
+                let edge = data.instruments[0]
+                    .patch
+                    .graph
+                    .edges
+                    .iter_mut()
+                    .find(|e| e.to.node == node_id)
+                    .unwrap();
+                if let Some(index) = path.strip_prefix("/input_levels/") {
+                    edge.to.port =
+                        PortKey::try_from(format!("in{}", index.parse::<usize>().unwrap() + 1))
+                            .unwrap();
+                }
+                let mut snapshot = capture(data, base.assets().clone());
+                if path == "/limiter_enabled" {
+                    snapshot = apply_field(&snapshot, node_id, "/master", "8.0");
+                }
+                CounterfactualCase {
+                    snapshot,
+                    frames: 4096,
+                    referents: None,
+                    extra_tokens: Vec::new(),
+                }
+            }
+            ("mseg", _) => {
+                let mut snapshot = with_note_shape(base, None, Some(960), None);
+                for (p, value) in [
+                    ("/active_count", "16"),
+                    ("/sustain_segment", "15"),
+                    ("/loop_end", "3"),
+                ] {
+                    snapshot = apply_field(&snapshot, node_id, p, value);
+                }
+                for index in 0..16 {
+                    snapshot = apply_field(
+                        &snapshot,
+                        node_id,
+                        &format!("/segments/{index}/time"),
+                        "0.002",
+                    );
+                    snapshot = apply_field(
+                        &snapshot,
+                        node_id,
+                        &format!("/segments/{index}/level"),
+                        if index % 2 == 0 { "0.8" } else { "0.2" },
+                    );
+                }
+                if path.starts_with("/loop_") {
+                    snapshot = apply_field(&snapshot, node_id, "/loop_enabled", "true");
+                }
+                CounterfactualCase {
+                    snapshot,
+                    frames: 8192,
+                    referents: None,
+                    extra_tokens: if path.ends_with("/time") {
+                        vec!["0.005".to_owned()]
+                    } else {
+                        Vec::new()
+                    },
+                }
+            }
+            ("granular_osc", "/pan_spread") => {
+                let mut source = native_dsp::source();
+                let id = format!("{}-1", ModuleType::GranularOsc.prefix());
+                source.modules[0] = json!({"id":id,"type":"granular_osc","position":{"x":0.0,"y":0.0},"parameters":{}});
+                source.connections[0]["from"] = json!([id, "out"]);
+                source.connections.as_array_mut().unwrap().extend([
+                    json!({"from":[id,"out"],"to":["out-1","in_l"]}),
+                    json!({"from":[id,"out"],"to":["out-1","in_r"]}),
+                ]);
+                let imported = captured_dsp_source(&source);
+                let mut data = imported.document().candidate();
+                for edge in &mut data.instruments[0].patch.graph.edges {
+                    let output = match edge.to.port.as_str() {
+                        "in_l" => "out_l",
+                        "in_r" => "out_r",
+                        _ => continue,
+                    };
+                    edge.from.port = PortKey::try_from(output.to_owned()).unwrap();
+                }
+                CounterfactualCase {
+                    snapshot: capture(data, imported.assets().clone()),
+                    frames: 8192,
+                    referents: None,
+                    extra_tokens: Vec::new(),
+                }
+            }
             ("granular_osc", _) => CounterfactualCase {
                 snapshot: with_note_shape(base, None, Some(960), None),
                 frames: 8192,
@@ -1127,13 +1221,13 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
         .filter(|d| d.probe_refusals.is_some())
         .collect();
     let tested_variants: BTreeSet<_> = tested.iter().map(|d| d.variant).collect();
-    assert_eq!((tested.len(), tested_variants.len()), (450, 60));
+    assert_eq!((tested.len(), tested_variants.len()), (524, 65));
     assert_eq!(
         (
             REGISTER.len() - tested.len(),
             variants.len() - tested_variants.len()
         ),
-        (108, 13)
+        (34, 8)
     );
     assert_eq!(
         tested
@@ -1284,7 +1378,21 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
                     .unwrap_or_else(|err| {
                         panic!("default compile failed for {variant}{}: {err}", domain.path)
                     });
-                    let base_audio = render(&default_prog, case.frames);
+                    let render_case = |program: &owned_patch::NativeProgram| {
+                        if variant == "audio_input" {
+                            let input = vec![0.25; case.frames * 2];
+                            crate::owned_patch_cases::render_partitioned_input(
+                                program,
+                                case.frames,
+                                profile(),
+                                &[37, 64, 256],
+                                Some(&input),
+                            )
+                        } else {
+                            render(program, case.frames)
+                        }
+                    };
+                    let base_audio = render_case(&default_prog);
                     assert!(
                         base_audio.iter().all(|v| v.is_finite()),
                         "nonfinite base audio for {variant}{}",
@@ -1325,12 +1433,30 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
                         ) {
                             Ok(prog) => {
                                 accepted_alts += 1;
-                                let alt_audio = render(&prog, case.frames);
+                                let alt_audio = render_case(&prog);
                                 assert!(
                                     alt_audio.iter().all(|v| v.is_finite()),
                                     "nonfinite alt audio for {variant}{} {token}",
                                     domain.path
                                 );
+                                if (variant, domain.path) == ("granular_osc", "/pan_spread") {
+                                    assert!(
+                                        alt_audio
+                                            .as_chunks::<2>()
+                                            .0
+                                            .iter()
+                                            .any(|frame| frame[0] != frame[1]),
+                                        "spread must separate the stereo channels"
+                                    );
+                                    assert!(
+                                        base_audio.as_chunks::<2>().0.iter().all(|frame| (frame
+                                            [0]
+                                            - frame[1])
+                                            .abs()
+                                            <= 2.0 * f32::EPSILON),
+                                        "centered grains must agree"
+                                    );
+                                }
                                 if audio_differs(&base_audio, &alt_audio) {
                                     changed = true;
                                     if !has_choices {
@@ -1645,7 +1771,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (407, 33, 100, 7, 1, 10)
+        (483, 33, 26, 5, 1, 10)
     );
     assert_eq!(
         played_count
@@ -1662,13 +1788,11 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .filter(|d| matches!(
                 d.playback_class,
                 PlaybackClass::DeclaredInert {
-                    stage: CatalogueStage::Stage9
-                        | CatalogueStage::Stage10
-                        | CatalogueStage::Stage11
+                    stage: CatalogueStage::Stage10 | CatalogueStage::Stage11
                 }
             ))
             .count(),
-        7
+        5
     );
 }
 

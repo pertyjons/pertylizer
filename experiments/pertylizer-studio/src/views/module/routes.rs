@@ -95,6 +95,7 @@ fn is_control_modulation_source(def: &NodeDefinition) -> bool {
         def,
         NodeDefinition::Lfo(_)
             | NodeDefinition::Envelope(_)
+            | NodeDefinition::Mseg(_)
             | NodeDefinition::KineticModulator(_)
             | NodeDefinition::EnvelopeFollower(_)
             | NodeDefinition::DriftGenerator(_)

@@ -254,6 +254,17 @@ pub(crate) fn render_partitioned(
     host: HostProfile,
     partitions: &[usize],
 ) -> Vec<f32> {
+    render_partitioned_input(program, frames, host, partitions, None)
+}
+
+pub(crate) fn render_partitioned_input(
+    program: &owned_patch::NativeProgram,
+    frames: usize,
+    host: HostProfile,
+    partitions: &[usize],
+    input: Option<&[f32]>,
+) -> Vec<f32> {
+    let mut consumed = 0;
     assert_eq!(
         program.plan().sample_rate(),
         host.capabilities().sample_rate()
@@ -277,6 +288,14 @@ pub(crate) fn render_partitioned(
         let (slice, rest) = remaining.split_at_mut(count * 2);
         remaining = rest;
         let block = AudioBlockMut::new(slice, count, ChannelLayout::Stereo).unwrap();
+        let block = if let Some(input) = input {
+            block
+                .with_input(&input[consumed..consumed + count * 2])
+                .unwrap()
+        } else {
+            block
+        };
+        consumed += count * 2;
         let allocations = allocation_counter::measure(|| {
             scheduler
                 .render(&mut renderer, &mut arbiter, block)

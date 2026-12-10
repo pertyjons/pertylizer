@@ -557,10 +557,10 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 407);
+    assert_eq!(counts["played"], 483);
     assert_eq!(counts["reference"], 33);
-    assert_eq!(counts["refused"], 100);
-    assert_eq!(counts["declared_inert"], 7);
+    assert_eq!(counts["refused"], 26);
+    assert_eq!(counts["declared_inert"], 5);
     assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);
 
@@ -586,15 +586,11 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
     );
     assert_eq!(
         field("granular_osc", "/freeze").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage9
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("granular_osc", "/pan_spread").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage9
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("compressor", "/sidechain_enabled")
@@ -642,9 +638,9 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         ("sampler", "/map", json!({"kind": "reference"})),
         ("delay", "/mode", json!({"kind": "refused"})),
         (
-            "granular_osc",
-            "/freeze",
-            json!({"kind": "declared_inert", "stage": "Stage 9"}),
+            "shimmer_reverb",
+            "/decay",
+            json!({"kind": "declared_inert", "stage": "Stage 10"}),
         ),
         ("mod_matrix", "/grid_size", json!({"kind": "presentation"})),
         ("oscilloscope", "/gain", json!({"kind": "observation"})),

@@ -211,6 +211,8 @@ impl PreparedRenderer {
             // Primed: `Q` frames of silence are already available to serve.
             carry_frames: quantum,
             live_notes,
+            input_frames: 0,
+            input_offset: 0,
             input_carry: vec![0.0; carry_frames_capacity.saturating_mul(channels)],
             node_states,
             script_values: parameter_slots

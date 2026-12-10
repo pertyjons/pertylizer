@@ -64,7 +64,7 @@ pub(super) static MODULES: &[ModulePresentation] = modules! {
         Primary "" {
             "master" "Master level" / "Master" "Level of the sum.";
             "mute" "Mute" / "Mute" "Silence the output.";
-            "limiter_enabled" "Limiter" / "Limiter" "Limit the output softly.";
+            "limiter_enabled" "Limiter" / "Limiter" "Soft-limit the summed signal with a tanh curve.";
             "input_levels/*" "Input level" / "Level" "Level of this input.";
         }
     }

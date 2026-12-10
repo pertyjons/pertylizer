@@ -3,7 +3,7 @@
 //! Covers:
 //! - `PitchGlideState` law (first-note snap, log2-frequency exponential time constant,
 //!   exact settling, `SNAP` fast path, `ControlIndex::RESET`, extreme glide durations).
-//! - Per-oscillator `glide_time` on all 7 executable oscillator kinds plus bit-for-bit
+//! - Per-oscillator `glide_time` on all 8 executable oscillator kinds plus bit-for-bit
 //!   partition invariance (`SOUND-INV-001`) across `37`, `64`, `256`, `512`-frame blocks.
 //! - Instrument/scope glide inheritance (`GraphIrBuilder::tuning_with_glide`) and
 //!   per-oscillator precedence (`osc.glide_time > 0.0` overrides scope glide).
@@ -428,9 +428,20 @@ fn pitch_glide_state_snaps_on_first_note_moves_exponentially_in_log2_and_settles
 }
 
 #[test]
-fn all_seven_oscillator_kinds_glide_and_are_partition_invariant() {
+fn all_oscillator_kinds_glide_and_are_partition_invariant() {
     let glide_on = Seconds::new(0.1).unwrap();
-    let cases: [(&str, IrNodeKind, IrNodeKind); 7] = [
+    let wavetable = |glide_time| IrNodeKind::Wavetable {
+        settings: crate::voice::WavetableSettings {
+            bank: crate::voice::WaveBank::Basic,
+            position: NormalizedValue::ZERO,
+            detune: PitchCents::new(0.0).unwrap(),
+            octave: Semitones::new(0.0).unwrap(),
+            level: Gain::new(1.0).unwrap(),
+            glide_time,
+        },
+    };
+    let cases: [(&str, IrNodeKind, IrNodeKind); 8] = [
+        ("Wavetable", wavetable(Seconds::ZERO), wavetable(glide_on)),
         (
             "Oscillator",
             IrNodeKind::Oscillator {

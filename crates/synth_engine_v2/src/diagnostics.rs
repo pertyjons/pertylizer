@@ -1056,6 +1056,8 @@ impl std::fmt::Display for CompileWarning {
 /// whole callback, invalidate both carries and publish `needs_reprepare`.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum RenderError {
+    #[error("prepared input carry is inconsistent with the output carry or callback size")]
+    InputCarryInvariant,
     #[error(
         "parameter {slot:?} permits only zero scalar writes; positive gates require note context"
     )]
@@ -1083,6 +1085,10 @@ pub enum RenderError {
         /// Already rendered frames still waiting for delivery.
         carry: FrameCount,
     },
+    #[error("live input sample {sample} is not finite")]
+    NonFiniteInput { sample: usize },
+    #[error("input block has {samples} samples but the callback requires {needed}")]
+    InputBufferShape { samples: usize, needed: usize },
     /// The caller delivered more frames than the profile's maximum block.
     ///
     /// ADR-0021 part 3's terminal stream-contract fault: output silence, both
@@ -1640,3 +1646,8 @@ mod tests {
         }
     }
 }
+
+/// Refusal for a slot outside the native MSEG address space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("MSEG slot {0} is outside 0..16")]
+pub struct InvalidMsegSlot(pub(crate) u8);

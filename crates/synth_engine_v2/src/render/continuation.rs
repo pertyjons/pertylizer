@@ -210,6 +210,8 @@ impl PreparedRenderer {
             output_carry: _,
             carry_frames: _,
             live_notes: _,
+            input_frames: _,
+            input_offset: _,
             input_carry: _,
             node_states: _,
             parameter_slots: _,

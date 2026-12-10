@@ -221,7 +221,11 @@ pub(super) static PORTS: &[(&str, &[PortPresentation])] = sockets! {
         In "density_cv" Control/Control "Density modulation" / "Density CV"
             "Modulates how many grains play." -> "/density";
         Out "out" Audio/Audio "Audio output" / "Out"
-            "The generated signal.";
+            "Arithmetic mean of the left and right grain signals.";
+        Out "out_l" Audio/Audio "Left output" / "Out L"
+            "Left channel of the grain mix.";
+        Out "out_r" Audio/Audio "Right output" / "Out R"
+            "Right channel of the grain mix.";
     }
     "keyboard_panner" {
         In "in" Audio/Audio "Audio input" / "In"

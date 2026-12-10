@@ -1239,8 +1239,12 @@ fn authored_outlet(def: &NodeDefinition, name: &str) -> Option<PortId> {
         (NodeDefinition::Fof(_), "out_r") => Some(PortId::new(2)),
         (NodeDefinition::VoiceSynth(_), "out_l") => Some(PortId::new(1)),
         (NodeDefinition::VoiceSynth(_), "out_r") => Some(PortId::new(2)),
-        (NodeDefinition::Oscillator(_), "out_l") => Some(PortId::new(1)),
-        (NodeDefinition::Oscillator(_), "out_r") => Some(PortId::new(2)),
+        (NodeDefinition::Oscillator(_) | NodeDefinition::GranularOsc(_), "out_l") => {
+            Some(PortId::new(1))
+        }
+        (NodeDefinition::Oscillator(_) | NodeDefinition::GranularOsc(_), "out_r") => {
+            Some(PortId::new(2))
+        }
         (NodeDefinition::Oscillator(_), "phase") => Some(PortId::new(3)),
         (NodeDefinition::Amplifier(_), "out_l") => Some(PortId::new(1)),
         (NodeDefinition::Amplifier(_), "out_r") => Some(PortId::new(2)),
@@ -1853,6 +1857,7 @@ fn lower_graph_ir(
             source.definition,
             NodeDefinition::Lfo(_)
                 | NodeDefinition::Envelope(_)
+                | NodeDefinition::Mseg(_)
                 | NodeDefinition::EnvelopeFollower(_)
                 | NodeDefinition::Euclidean(_)
                 | NodeDefinition::RandomGates(_)
@@ -1928,6 +1933,21 @@ fn lower_graph_ir(
                 "level_cv",
                 SignalDomain::Control,
             ) => PortId::new(1),
+            (NodeDefinition::WavetableOscillator(_), "fm", SignalDomain::Control) => PortId::FIRST,
+            (NodeDefinition::WavetableOscillator(_), "pos_cv", SignalDomain::Control) => {
+                PortId::new(1)
+            }
+            (NodeDefinition::Mseg(_), "gate", SignalDomain::Control) => PortId::FIRST,
+            (NodeDefinition::Mseg(_), "trigger", SignalDomain::Control) => PortId::new(1),
+            (NodeDefinition::Noise(_), "level_cv", SignalDomain::Control) => PortId::FIRST,
+            (NodeDefinition::Mixer(_), "in1", SignalDomain::Audio) => PortId::new(0),
+            (NodeDefinition::Mixer(_), "in2", SignalDomain::Audio) => PortId::new(1),
+            (NodeDefinition::Mixer(_), "in3", SignalDomain::Audio) => PortId::new(2),
+            (NodeDefinition::Mixer(_), "in4", SignalDomain::Audio) => PortId::new(3),
+            (NodeDefinition::Mixer(_), "in5", SignalDomain::Audio) => PortId::new(4),
+            (NodeDefinition::Mixer(_), "in6", SignalDomain::Audio) => PortId::new(5),
+            (NodeDefinition::Mixer(_), "in7", SignalDomain::Audio) => PortId::new(6),
+            (NodeDefinition::Mixer(_), "in8", SignalDomain::Audio) => PortId::new(7),
             (NodeDefinition::AdditiveOsc(_), "freq_cv", SignalDomain::Control) => PortId::new(0),
             (
                 NodeDefinition::AmFormant(_) | NodeDefinition::FormantFilter(_),

@@ -639,6 +639,11 @@ catalog! {
             key_track: synth_engine_v2::quantities::NormalizedValue::new(0.0).unwrap(),
         },
     } => IrNodeKind::RingMod { .. },
+    IrNodeKind::Noise { settings: synth_engine_v2::voice::NoiseSettings { color: synth_engine_v2::voice::NoiseColor::Pink, seed: synth_engine_v2::voice::VoiceNoiseSeed::new(1), level: synth_engine_v2::quantities::Gain::new(1.0).unwrap() } } => IrNodeKind::Noise { .. },
+    IrNodeKind::Mixer { settings: synth_engine_v2::voice::MixerSettings { input_levels: [synth_engine_v2::quantities::Gain::new(1.0).unwrap(); 8], master: synth_engine_v2::quantities::Gain::new(1.0).unwrap(), mute: false, limiter_enabled: false } } => IrNodeKind::Mixer { .. },
+    IrNodeKind::AudioInput { settings: synth_engine_v2::quantities::Gain::new(1.0).unwrap() } => IrNodeKind::AudioInput { .. },
+    IrNodeKind::Wavetable { settings: synth_engine_v2::voice::WavetableSettings { bank: synth_engine_v2::voice::WaveBank::Basic, position: synth_engine_v2::quantities::NormalizedValue::ZERO, detune: synth_engine_v2::quantities::PitchCents::new(0.0).unwrap(), octave: synth_engine_v2::quantities::Semitones::new(0.0).unwrap(), level: synth_engine_v2::quantities::Gain::new(1.0).unwrap(), glide_time: synth_engine_v2::quantities::Seconds::new(0.0).unwrap() } } => IrNodeKind::Wavetable { .. },
+    IrNodeKind::Mseg { settings: synth_engine_v2::voice::MsegSettings { segments: [synth_engine_v2::voice::MsegSegment { time: synth_engine_v2::quantities::Seconds::new(0.01).unwrap(),target: synth_engine_v2::quantities::NormalizedValue::MAX, curve: synth_engine_v2::controller::BipolarValue::ZERO };16], active:synth_engine_v2::voice::StepCount::new(4), sustain:synth_engine_v2::voice::MsegSlot::new(2).unwrap(), loop_start:synth_engine_v2::voice::MsegSlot::new(0).unwrap(),loop_end:synth_engine_v2::voice::MsegSlot::new(1).unwrap(), loop_enabled:false,scale:synth_engine_v2::voice::EnvelopeTimeScale::UNITY } } => IrNodeKind::Mseg { .. },
     IrNodeKind::MechanicalNoise {
         settings: synth_engine_v2::voice::MechanicalNoiseSettings {
             seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),

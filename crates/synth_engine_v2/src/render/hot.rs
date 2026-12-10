@@ -24,12 +24,31 @@ use crate::time::QuantumOffset;
 use crate::time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, TimeSource};
 
 impl AudioBlockMut<'_> {
+    /// Render a parallel owner into scratch using the same leading input frames.
+    #[cfg(feature = "simulated-ingress")]
+    pub(crate) fn with_scratch<'b>(
+        &'b self,
+        scratch: &'b mut [f32],
+        frames: usize,
+    ) -> Result<AudioBlockMut<'b>, RenderError> {
+        let len = scratch.len();
+        let mut block = AudioBlockMut::new(scratch, frames, self.layout)?;
+        if let Some(input) = self.input {
+            block.input = Some(input.get(..len).ok_or(RenderError::InputBufferShape {
+                samples: input.len(),
+                needed: len,
+            })?);
+        }
+        Ok(block)
+    }
+
     /// Checked subrange for the authored owner's bounded Q-sized subcalls.
     pub(crate) fn window(&mut self, start: usize, frames: usize) -> Option<AudioBlockMut<'_>> {
         let channels = self.layout.channels();
         let begin = start.checked_mul(channels)?;
         let end = start.checked_add(frames)?.checked_mul(channels)?;
         Some(AudioBlockMut {
+            input: self.input.and_then(|input| input.get(begin..end)),
             samples: self.samples.get_mut(begin..end)?,
             frames,
             layout: self.layout,
@@ -151,6 +170,8 @@ impl PreparedRenderer {
         output.samples.fill(0.0);
         self.carry_frames = 0;
         self.output_carry.fill(0.0);
+        self.input_frames = 0;
+        self.input_offset = 0;
         self.input_carry.fill(0.0);
         self.diagnostics.set_needs_reprepare();
     }
@@ -2031,6 +2052,10 @@ impl PreparedRenderer {
                         gates,
                         ramps,
                         kernels::NodeResources {
+                            host_input: self
+                                .input_carry
+                                .get(self.input_offset..self.input_offset + QUANTUM_FRAMES as usize)
+                                .unwrap_or(&[]),
                             history: history.as_mut(),
                             samples: self.plan.prepared_samples(),
                             sampler_maps: self.plan.sampler_map_resources(),
@@ -2185,6 +2210,8 @@ impl PreparedRenderer {
     /// Clock, layout, callback bounds and terminal faults use the normal render path.
     pub fn render_idle(&mut self, mut output: AudioBlockMut<'_>) -> Result<(), RenderError> {
         let quanta = self.validate_output(&mut output)?;
+        self.append_input(&output);
+        self.consume_input(quanta * QUANTUM_FRAMES as usize);
         for _ in 0..quanta {
             let next = match self.clock.checked_advance_quantum() {
                 Ok(next) => next,
@@ -2235,7 +2262,39 @@ impl PreparedRenderer {
                 maximum,
             });
         }
+        // ADR-0001 keeps exactly Q frames between the two carries: input waits
+        // while already-rendered output drains. This proves all append and
+        // consume ranges before accepting events or changing either carry.
+        if self.input_frames.checked_add(self.carry_frames) != Some(QUANTUM_FRAMES as usize)
+            || self.input_frames.saturating_add(frames) > self.input_carry.len()
+        {
+            self.fault(output);
+            return Err(RenderError::InputCarryInvariant);
+        }
         Ok(self.quanta_needed_for(frames))
+    }
+
+    fn append_input(&mut self, output: &AudioBlockMut<'_>) {
+        let end = self.input_frames + output.frames();
+        let tail = &mut self.input_carry[self.input_frames..end];
+        if let Some(input) = output.input {
+            for (value, frame) in tail.iter_mut().zip(input.chunks_exact(self.channels)) {
+                *value = match frame {
+                    [left, right] => left * 0.5 + right * 0.5,
+                    [mono] => *mono,
+                    _ => 0.0,
+                };
+            }
+        } else {
+            tail.fill(0.0);
+        }
+        self.input_frames = end;
+    }
+
+    fn consume_input(&mut self, frames: usize) {
+        self.input_carry.copy_within(frames..self.input_frames, 0);
+        self.input_frames -= frames;
+        self.input_offset = 0;
     }
 
     fn deliver_carry(&mut self, output: AudioBlockMut<'_>) {
@@ -2344,7 +2403,9 @@ impl PreparedRenderer {
 
         let mut cursor = 0;
         let mut timed = 0;
-        for _ in 0..quanta {
+        self.append_input(&output);
+        for index in 0..quanta {
+            self.input_offset = index * QUANTUM_FRAMES as usize;
             let boundary = self.clock;
             let timeline = match source {
                 TimelineSource::Anchor => {
@@ -2399,6 +2460,7 @@ impl PreparedRenderer {
         // inside a call's final quantum and made automation a function of how the host
         // partitioned its callbacks. That is precisely what ADR-0001 exists to prevent.
         self.apply_control_events(SampleTime::new(u64::MAX), cursor);
+        self.consume_input(quanta * QUANTUM_FRAMES as usize);
 
         self.deliver_carry(output);
         Ok(())
@@ -2427,12 +2489,35 @@ impl PreparedRenderer {
         self.live_notes.live_count()
     }
 
+    /// Both streams meet at a drained output boundary. Pending live input belongs to
+    /// that engine time and must reach both kernels throughout a replacement fade.
+    pub(crate) fn inherit_input(&mut self, old: &Self) {
+        let count = old.input_frames;
+        if let (Some(from), Some(into)) = (
+            old.input_carry.get(..count),
+            self.input_carry.get_mut(..count),
+        ) {
+            into.copy_from_slice(from);
+            self.input_frames = count;
+        } else {
+            self.diagnostics.set_needs_reprepare();
+        }
+    }
+
     /// Seed a fresh renderer after the outgoing carry reached zero. This removes
     /// only the new pair's priming silence, never already rendered old samples.
     pub(crate) fn install_stopped_clock(&mut self, anchor: crate::time::StreamAnchor) {
         self.clock = anchor.time();
         self.anchor = anchor;
         self.carry_frames = 0;
+        // A freshly installed epoch has no captured input preceding its boundary.
+        // Replacements copy the outgoing pending quantum at the actual handoff.
+        self.input_frames = QUANTUM_FRAMES as usize;
+        if let Some(prime) = self.input_carry.get_mut(..self.input_frames) {
+            prime.fill(0.0);
+        } else {
+            self.diagnostics.set_needs_reprepare();
+        }
     }
 }
 

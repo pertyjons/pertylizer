@@ -168,6 +168,7 @@ impl SessionAudio {
                 snapshot.clock,
                 candidate.expected_position,
             ));
+        candidate.audio.renderer.inherit_input(&self.renderer);
         candidate.audio.runtime.state = snapshot.playback;
         candidate.audio.runtime.serial = self.runtime.serial;
         candidate.audio.runtime.last_offer = self.runtime.last_offer;

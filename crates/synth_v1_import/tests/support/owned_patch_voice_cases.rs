@@ -18,7 +18,8 @@ pub(super) fn voice_snapshot(kind: ModuleType, params: &serde_json::Value) -> Pr
     let decl = json!({"id":id,"type":kind,"position":{"x":0.0,"y":0.0},"parameters":params});
     let control = matches!(
         kind,
-        ModuleType::Euclidean
+        ModuleType::Mseg
+            | ModuleType::Euclidean
             | ModuleType::RandomGates
             | ModuleType::TuringMachine
             | ModuleType::BeatDetector
@@ -50,7 +51,10 @@ pub(super) fn voice_snapshot(kind: ModuleType, params: &serde_json::Value) -> Pr
         }
     } else if matches!(
         kind,
-        ModuleType::SidOscillator
+        ModuleType::Noise
+            | ModuleType::AudioInput
+            | ModuleType::WavetableOsc
+            | ModuleType::SidOscillator
             | ModuleType::VoiceSynth
             | ModuleType::Fof
             | ModuleType::VocalTract
@@ -83,7 +87,9 @@ pub(super) fn voice_snapshot(kind: ModuleType, params: &serde_json::Value) -> Pr
         source.modules[3] = decl;
         source.connections[0]["to"] = json!([
             id,
-            if kind == ModuleType::VectorMixer {
+            if kind == ModuleType::Mixer {
+                "in1"
+            } else if kind == ModuleType::VectorMixer {
                 "in_a"
             } else {
                 "in"
@@ -363,6 +369,9 @@ fn check_at_rate(
         &mut history
     ));
     let mut heard = false;
+    let mut differs_from_legacy = false;
+    let mut centered_energy = 0.0;
+    let mut legacy_energy = 0.0;
     let mut expected = std::collections::HashMap::from([(PortName::OUT, AudioBuffer::new(64))]);
     let (primary, secondary_name) = match kind {
         ModuleType::VoiceSynth | ModuleType::Fof => (PortName::OUT, Some(PortName::OUT_L)),
@@ -502,7 +511,15 @@ fn check_at_rate(
                 );
             }
             let reference = expected[&primary][i];
-            if matches!(kind, ModuleType::PadSynth | ModuleType::PitchTracker) {
+            if kind == ModuleType::GranularOsc {
+                assert_eq!(*sample, secondary[i] * 0.5 + tertiary[i] * 0.5);
+                if params["pan_spread"] == 0.0 && params["freeze"] == false {
+                    assert!((secondary[i] - tertiary[i]).abs() <= 2.0 * f32::EPSILON);
+                    centered_energy += f64::from(*sample).powi(2);
+                    legacy_energy += f64::from(reference).powi(2);
+                }
+                differs_from_legacy |= (sample - reference).abs() > 0.000002;
+            } else if matches!(kind, ModuleType::PadSynth | ModuleType::PitchTracker) {
                 assert!(
                     (sample - reference).abs()
                         < if kind == ModuleType::PitchTracker {
@@ -574,6 +591,17 @@ fn check_at_rate(
     assert_eq!(&warm_out[17..], &fresh_out, "{kind:?} reset audio");
     assert_eq!(state, fresh, "{kind:?} reset state");
     assert_eq!(history, zero_history, "{kind:?} reset history");
+    if kind == ModuleType::GranularOsc {
+        assert!(differs_from_legacy);
+        if params["pan_spread"] == 0.0 && params["freeze"] == false {
+            assert!(legacy_energy > 0.0);
+            let change_db = 10.0 * (centered_energy / legacy_energy).log10();
+            assert!(
+                (change_db + 3.01).abs() < 0.05,
+                "center level change {change_db} dB"
+            );
+        }
+    }
     assert!(heard, "{kind:?} produced only silence");
 }
 
@@ -764,7 +792,11 @@ fn imported_clocked_controls_match_both_v1_ports() {
 }
 
 #[test]
-fn imported_granular_oscillator_matches_v1() {
+fn imported_granular_oscillator_follows_the_native_stereo_and_mono_law() {
+    check(
+        ModuleType::GranularOsc,
+        json!({"density":0.9,"position":0.28,"source":"saw","window":"hann","freeze":false,"pan_spread":0.0}),
+    );
     check(
         ModuleType::GranularOsc,
         json!({"density":0.9,"position":0.28,"source":"saw","window":"hann","freeze":true,"pan_spread":0.7}),

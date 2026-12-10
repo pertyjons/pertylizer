@@ -1539,10 +1539,7 @@ pub(crate) fn scratch_bytes(
     let sample = size_of::<f32>() as u64;
 
     let buffers = arena_samples;
-    // Two carries, per ADR-0001 clause 5. Phase 1 has no node that consumes live
-    // input, so the input carry is prepared and not read — the memory is reserved
-    // because the contract sizes it, and the phase that adds an input-consuming node
-    // is the one that starts reading it.
+    // ADR-0001 reserves interleaved output and host input carry capacity.
     let carries = carry_frames.saturating_mul(channels).saturating_mul(2);
 
     // Preparation also allocates the event scratch and the per-quantum tally, and the

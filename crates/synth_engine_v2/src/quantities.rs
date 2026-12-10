@@ -525,7 +525,7 @@ impl std::fmt::Display for Amplitude {
 /// `u32::MAX` — a little over a day at 48 kHz — and the bound is enforced where a
 /// duration becomes a count, because that is the only place a diagnostic can be produced.
 /// Zero is legal and means instantaneous.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[must_use]
 pub struct SegmentFrames(u32);
 

@@ -639,7 +639,7 @@ It does not hold:
   primitive (`PreparedPitchGlide` with `decay = exp(-1 / (tau * fs))` prepared
   off-thread in `node.rs`, and `PitchGlideState` per voice instance storing
   `remaining_log2` decaying toward `0.0` so long glides up to and beyond 2 s
-  never stall on `f64` ULP rounding). **Precedence:** on all 7 executable
+  never stall on `f64` ULP rounding). **Precedence:** on all 7 then-executable
   oscillator kinds (`Oscillator`, `SubOscillator`, `AdditiveOsc`, `FractalOsc`,
   `GranularOsc`, `MathOscillator`, `SidOscillator`), a positive per-oscillator
   `glide_time > 0.0` overrides the scope's instrument glide; `glide_time == 0.0`
@@ -659,7 +659,7 @@ It does not hold:
   V1:** V1 updates glide once per host callback block (block-size-dependent);
   V2 advances per sample inside the 64-frame quantum for exact bit-for-bit
   partition invariance (`SOUND-INV-001`) across `37`, `64`, `256`, and
-  `512`-frame host blocks on all 15 pitched generators. Legacy V1-parity
+  `512`-frame host blocks on all 15 Stage 7 pitched generators. Legacy V1-parity
   lowering (`pertylizer/src/lowering/`) therefore continues to refuse non-zero
   `glide_time` on all oscillator kinds and `global.glide_time`.
   `wavetable_oscillator /glide_time` unlocks with the node kind in Stage 9.
@@ -715,15 +715,28 @@ It does not hold:
   of per-grain gain variation on `out` (not pan-invariant). This is documented
   as an explicit unversioned change to rendered mono output level for saved
   `granular_osc` patches while keeping all document schema fields unchanged
-  (per `CLAUDE.md`'s persisted-meaning rule, Stage 9 confirms whether to keep
-  this `-3.01 dB` center shift or apply `sqrt(2)` mono-sum compensation before
-  code). The `pan_spread` audio counterfactual exercises a stereo fixture wired
+  as specified by the 2026-12-08 decision above. The implementation uses
+  the specified arithmetic mean, including its center attenuation. The `pan_spread` audio counterfactual exercises a stereo fixture wired
   to `out_l` and `out_r` to verify genuine stereo separation (`out_l != out_r`)
   rather than only mono-sum gain droop. `PortKey` validates port names
   syntactically on load, while adding `out_l`/`out_r` extends `granular_osc`'s
   declared port contract in `presentation/ports.rs` and the engine node
   (pre-Stage-9 builds refuse cables naming `out_l`/`out_r` at compilation);
-  Stage 9 records the port-contract extension explicitly before code.
+  Stage 9 adds output ports 1 and 2 as mono audio channels named
+  `out_l` and `out_r`. Port 0 remains `out` and uses the arithmetic
+  mean without compensation, retaining the approved center shift. Freeze
+  holds the launch playhead while active grains continue reading their source.
+  Stage 9 also adds seven deterministic noise colours, six native interpolated
+  wavetable banks with pitch glide, eight signed mixer channels, and a
+  sixteen-slot MSEG with gate, trigger, sustain, loop and release. Audio input
+  consumes the host block at the renderer's quantum alignment, folds stereo to
+  its arithmetic mean and supplies silence when the host omits input. The
+  owned-patch probe covers 524 fields on 65 executable types. Five more
+  presets and the Dual Oscillator Voice template compile on the standalone host.
+  The wavetable adds an eighth oscillator to the glide and partition checks.
+  The mixer sums audio ports and optionally soft-limits the sum with tanh.
+  Hybrid Resonator deliberately refuses its envelope-to-mixer cable because
+  the authored control output cannot drive an audio-domain mixer input.
 - For each kind whose V1 behaviour is not a sound design target, whether V2
   follows V1's audible result or records a difference, as ADR-0042 did.
 

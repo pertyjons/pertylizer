@@ -328,7 +328,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 94] = [
+    const DECLARED: [(&str, &str); 99] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -370,6 +370,11 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("AdditiveOsc { .. }", "ADDITIVE_OSC"),
         ("AmFormant { .. }", "AM_FORMANT"),
         ("RingMod { .. }", "RING_MOD"),
+        ("Noise { .. }", "NOISE"),
+        ("Mixer { .. }", "MIXER"),
+        ("AudioInput { .. }", "AUDIO_INPUT"),
+        ("Wavetable { .. }", "WAVETABLE"),
+        ("Mseg { .. }", "MSEG"),
         ("MechanicalNoise { .. }", "MECHANICAL_NOISE"),
         ("KineticModulator { .. }", "KINETIC_MODULATOR"),
         ("Fooglers { .. }", "FOOGLERS"),
@@ -862,6 +867,49 @@ fn discovery_and_validation_describe_the_same_ports() {
                     key_track: synth_engine_v2::quantities::NormalizedValue::new(0.0).unwrap(),
                 },
             },
+            NodeKindId::Noise => IrNodeKind::Noise {
+                settings: synth_engine_v2::voice::NoiseSettings {
+                    color: synth_engine_v2::voice::NoiseColor::Pink,
+                    seed: synth_engine_v2::voice::VoiceNoiseSeed::new(1),
+                    level: synth_engine_v2::quantities::Gain::new(1.0).unwrap(),
+                },
+            },
+            NodeKindId::Mixer => IrNodeKind::Mixer {
+                settings: synth_engine_v2::voice::MixerSettings {
+                    input_levels: [synth_engine_v2::quantities::Gain::new(1.0).unwrap(); 8],
+                    master: synth_engine_v2::quantities::Gain::new(1.0).unwrap(),
+                    mute: false,
+                    limiter_enabled: false,
+                },
+            },
+            NodeKindId::AudioInput => IrNodeKind::AudioInput {
+                settings: synth_engine_v2::quantities::Gain::new(1.0).unwrap(),
+            },
+            NodeKindId::Wavetable => IrNodeKind::Wavetable {
+                settings: synth_engine_v2::voice::WavetableSettings {
+                    bank: synth_engine_v2::voice::WaveBank::Basic,
+                    position: synth_engine_v2::quantities::NormalizedValue::ZERO,
+                    detune: synth_engine_v2::quantities::PitchCents::new(0.0).unwrap(),
+                    octave: synth_engine_v2::quantities::Semitones::new(0.0).unwrap(),
+                    level: synth_engine_v2::quantities::Gain::new(1.0).unwrap(),
+                    glide_time: synth_engine_v2::quantities::Seconds::new(0.0).unwrap(),
+                },
+            },
+            NodeKindId::Mseg => IrNodeKind::Mseg {
+                settings: synth_engine_v2::voice::MsegSettings {
+                    segments: [synth_engine_v2::voice::MsegSegment {
+                        time: synth_engine_v2::quantities::Seconds::new(0.01).unwrap(),
+                        target: synth_engine_v2::quantities::NormalizedValue::MAX,
+                        curve: synth_engine_v2::controller::BipolarValue::ZERO,
+                    }; 16],
+                    active: synth_engine_v2::voice::StepCount::new(4),
+                    sustain: synth_engine_v2::voice::MsegSlot::new(2).unwrap(),
+                    loop_start: synth_engine_v2::voice::MsegSlot::new(0).unwrap(),
+                    loop_end: synth_engine_v2::voice::MsegSlot::new(1).unwrap(),
+                    loop_enabled: false,
+                    scale: synth_engine_v2::voice::EnvelopeTimeScale::UNITY,
+                },
+            },
             NodeKindId::MechanicalNoise => IrNodeKind::MechanicalNoise {
                 settings: synth_engine_v2::voice::MechanicalNoiseSettings {
                     seed: synth_engine_v2::voice::VoiceNoiseSeed::from_identity(1),
@@ -1257,7 +1305,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        102,
+        107,
         "every kind but the output node is discoverable"
     );
     for entry in entries {
@@ -1284,6 +1332,90 @@ fn discovery_and_validation_describe_the_same_ports() {
             !entry.parameters.is_empty() || !entry.playable,
             "{}",
             entry.name
+        );
+    }
+}
+
+#[test]
+fn live_input_is_partition_invariant_and_keeps_one_quantum_of_latency() {
+    let ir = common::source_plan(IrNodeKind::AudioInput {
+        settings: Gain::new(0.5).unwrap(),
+    });
+    let plan = admit(&ir, profile(256, ChannelLayout::Mono));
+    let input: Vec<f32> = (0_u16..1024).map(|i| f32::from(i + 1) / 1024.0).collect();
+    for partition in [1, 37, 64, 127, 256] {
+        let (_, mut renderer) = StreamControl::open(
+            plan.clone(),
+            StreamAnchor::new(SampleTime::ZERO, PlanPosition::ZERO),
+        )
+        .unwrap();
+        let mut output = vec![0.0; input.len()];
+        for (samples, captured) in output.chunks_mut(partition).zip(input.chunks(partition)) {
+            let block = AudioBlockMut::new(samples, captured.len(), ChannelLayout::Mono)
+                .unwrap()
+                .with_input(captured)
+                .unwrap();
+            renderer.render(block, TimedEvents::EMPTY).unwrap();
+        }
+        let latency = synth_engine_v2::time::QUANTUM_FRAMES as usize;
+        assert!(output[..latency].iter().all(|sample| *sample == 0.0));
+        for (&actual, &captured) in output[latency..].iter().zip(&input) {
+            assert_eq!(actual, captured * 0.5);
+        }
+    }
+    let mut samples = [0.0; 2];
+    let mut block = AudioBlockMut::new(&mut samples, 1, ChannelLayout::Stereo).unwrap();
+    assert!(block.reborrow().with_input(&[0.5]).is_err());
+    assert!(block.with_input(&[f32::NAN, 1.0]).is_err());
+}
+
+#[test]
+fn mixer_soft_limits_after_signed_channel_and_master_gains() {
+    let mixer = NodeId::new(77);
+    for limiter_enabled in [false, true] {
+        let graph = GraphIr::builder()
+            .node(
+                SOURCE,
+                IrNodeKind::Constant {
+                    level: Amplitude::UNITY,
+                },
+                ExecutionScope::Global,
+            )
+            .node(
+                mixer,
+                IrNodeKind::Mixer {
+                    settings: synth_engine_v2::voice::MixerSettings {
+                        input_levels: [Gain::new(-0.25).unwrap(); 8],
+                        master: Gain::new(2.0).unwrap(),
+                        mute: false,
+                        limiter_enabled,
+                    },
+                },
+                ExecutionScope::Global,
+            )
+            .node(OUTPUT, IrNodeKind::Output, ExecutionScope::Global)
+            .connect(
+                (SOURCE, PortId::FIRST),
+                (mixer, PortId::new(7)),
+                SignalDomain::Audio,
+            )
+            .connect(
+                (mixer, PortId::FIRST),
+                (OUTPUT, PortId::FIRST),
+                SignalDomain::Audio,
+            )
+            .build()
+            .unwrap();
+        let audio = render(&admit(&graph, profile(128, ChannelLayout::Mono)), 128);
+        let expected = if limiter_enabled {
+            (-0.5_f64).tanh() as f32
+        } else {
+            -0.5
+        };
+        assert!(
+            audio[64..]
+                .iter()
+                .all(|sample| (*sample - expected).abs() < f32::EPSILON)
         );
     }
 }

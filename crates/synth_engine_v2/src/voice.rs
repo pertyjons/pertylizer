@@ -2,7 +2,9 @@
 
 pub(crate) mod glide;
 mod types;
-pub use crate::diagnostics::{EnvelopeTimeScaleError, OscillatorUnisonError, SidRegisterRange};
+pub use crate::diagnostics::{
+    EnvelopeTimeScaleError, InvalidMsegSlot, OscillatorUnisonError, SidRegisterRange,
+};
 pub use glide::{PitchGlideState, PreparedPitchGlide};
 pub use types::{
     ChaoticSystem, EasingCurve, FilterMode, FilterModel, GrainSource, GrainWindow, KineticLoopMode,
@@ -881,6 +883,10 @@ pub struct GranularOscSettings {
     pub glide_time: crate::quantities::Seconds,
 }
 
+/// Start, age, duration, pitch ratio and two constant-power gains per grain.
+pub(crate) const GRAIN_RECORD_SAMPLES: usize = 6;
+pub(crate) const GRAIN_POOL_SAMPLES: usize = 32 * GRAIN_RECORD_SAMPLES;
+
 /// Number of samples in the two-second source, capped at the V1 storage limit.
 pub(crate) fn grain_table_samples(rate: f32) -> usize {
     ((rate * 2.0) as usize).min(96_000)
@@ -891,7 +897,7 @@ pub(crate) fn prepare_grain_table(
     buffer: &mut [f32],
 ) -> bool {
     let count = grain_table_samples(rate.as_f32());
-    if count < 32 || buffer.len() != count + 128 {
+    if count < 32 || buffer.len() != count + GRAIN_POOL_SAMPLES {
         return false;
     }
     let mut random = 12345u32;
@@ -1198,3 +1204,21 @@ pub(crate) fn keyboard_position(position: f32, curve: crate::controller::Bipolar
 pub(crate) fn grain_pitch_ratio(semitones: f32) -> f32 {
     (semitones / 12.0).exp2()
 }
+
+mod noise;
+pub use noise::{ColorNoiseState, NoiseColor, NoiseSettings};
+
+/// Eight signed channel gains followed by a master gain and optional limiter.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MixerSettings {
+    pub input_levels: [crate::quantities::Gain; 8],
+    pub master: crate::quantities::Gain,
+    pub mute: bool,
+    pub limiter_enabled: bool,
+}
+
+pub(crate) mod wavetable;
+pub use wavetable::{WaveBank, WavetableSettings, WavetableState};
+
+pub(crate) mod mseg;
+pub use mseg::{MsegSegment, MsegSettings, MsegSlot, MsegState, PreparedMseg};

@@ -454,9 +454,25 @@ pub(super) fn run_package(package: Arc<ValidatedPackage>) -> ProbeOutcome {
                     }
                 }
                 EntityKind::Edge => {
+                    let graph = &imported.patch.graph;
+                    let control_to_audio_mixer = graph.edges.iter().any(|edge| {
+                        EntityIdentity::of(edge.id) == refusal_owner
+                            && edge.from.port.as_str() == "out"
+                            && edge.to.port.as_str() == "in1"
+                            && graph.nodes.iter().any(|node| {
+                                node.id == edge.from.node
+                                    && matches!(node.definition, NodeDefinition::Envelope(_))
+                            })
+                            && graph.nodes.iter().any(|node| {
+                                node.id == edge.to.node
+                                    && matches!(node.definition, NodeDefinition::Mixer(_))
+                            })
+                    });
                     assert!(
-                        field == "direct LFO cable",
-                        "unreviewed edge refusal: {field}"
+                        field == "direct LFO cable"
+                            || (field == "target port/domain" && control_to_audio_mixer),
+                        "unreviewed edge refusal: {field} in {}",
+                        imported.name
                     );
                     UnsupportedOwner::Edge
                 }
