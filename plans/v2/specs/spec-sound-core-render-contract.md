@@ -1236,9 +1236,11 @@ storage assigned to compiled signal lifetimes.
     The legacy policy continues the Phase 6 rule below.
 
     **Phase 6 plays the one-zone subset and refuses the rest by name.** A map of two or more
-    zones is refused at admission as `MapBeyondOneZone`, never played from its first; a
-    `PingPong` is refused as `DirectionNotBuilt`, never played forwards; Phase 10B
-    extends the executable directions to `Forward` and `Reverse`;
+    zones is refused at admission as `MapBeyondOneZone`, never played from its first; Phase 10B
+    supports forward and reverse traversal. Under ADR-0104 Stage 10, PingPong plays a
+    forward intro then reflects between the first and last included loop frames. Each
+    endpoint is visited once per traversal. A one-frame loop holds its sole frame.
+    OneShot and Sustain use the forward crop in this direction;
     a sample recorded at a rate other than the stream's is refused as `SampleRateMismatch`,
     never played at the stream's rate — V1's speed formula never read a source rate either,
     so the mismatch would play mis-pitched on both engines, and a rate ratio or a resampler

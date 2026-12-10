@@ -145,6 +145,8 @@ impl ExactNoteAdmissionFailure {
 
 #[derive(Debug, Error)]
 pub enum ExactNoteBuildError {
+    #[error("projected tempo map differs from the synchronized delay clock")]
+    PlanTempoMismatch,
     #[error(transparent)]
     Storage(#[from] ScheduleStorageError),
     #[error("projection rate {projected:?} differs from plan rate {planned:?}")]
@@ -215,6 +217,9 @@ pub fn admit_projected_notes<T: ProjectedNoteIntent>(
             projected: projection.sample_rate(),
             planned: plan.sample_rate(),
         });
+    }
+    if !plan.accepts_transport(projection.tempo_map()) {
+        return Err(ExactNoteBuildError::PlanTempoMismatch);
     }
     let dispositions = projection.dispositions();
     let positive = dispositions

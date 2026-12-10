@@ -290,8 +290,8 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
             AtomicEdit::single(ProjectOperation::SetParameterField {
                 node: sampler_node,
                 change: synth_project_v2::authoring::parameter_fields::FieldChange::new(
-                    "/direction",
-                    "\"PingPong\"",
+                    "/play_mode",
+                    "\"Loop\"",
                 )
                 .unwrap(),
             }),
@@ -315,7 +315,7 @@ fn real_compiler_refusal_keeps_exact_audible_program_while_editing_advances() {
         failure
             .as_slice()
             .iter()
-            .any(|d| d.message.contains("PingPong"))
+            .any(|d| d.message.contains("loop"))
     );
     assert!(matches!(
         service.finish_compilation(ticket, Err(failure)).unwrap(),

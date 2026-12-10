@@ -995,7 +995,7 @@ fn lower_project_with(
             return LoweredProject::refused(diagnostics);
         }
     };
-    let declarations = match live {
+    let mut declarations = match live {
         None => plan_declarations(notes, peak),
         Some(live) => {
             let Some(declarations) = mixed_plan_declarations(notes, peak, live) else {
@@ -1014,6 +1014,19 @@ fn lower_project_with(
             declarations
         }
     };
+    if graph.needs_delay_clock() {
+        // Performance lowering reports the tempo conversion once for the whole song.
+        match super::performance::lower_tempo(song, sample_rate, &mut Vec::new()) {
+            Ok(map) => declarations.delay_clock = Some(std::sync::Arc::new(map)),
+            Err(value) => {
+                diagnostics.push(LoweringDiagnostic::refused(
+                    ProjectSubject::Project,
+                    LoweringReason::UnsupportedParameterValue { value },
+                ));
+                return LoweredProject::refused(diagnostics);
+            }
+        }
+    }
     let ir = match graph.build(tuning, declarations) {
         Ok(ir) => &*built.insert(ir),
         Err(error) => {

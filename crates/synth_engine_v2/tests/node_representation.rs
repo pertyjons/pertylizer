@@ -328,7 +328,7 @@ fn a_widened_signal_is_copied_by_a_scheduled_kernel() {
 fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration() {
     // The variant as it is spelled in a pattern — fieldless kinds have no `{ .. }` — and
     // the declaration constant it forwards to.
-    const DECLARED: [(&str, &str); 99] = [
+    const DECLARED: [(&str, &str); 103] = [
         ("Script { .. }", "SCRIPT"),
         ("AudioScript { .. }", "AUDIO_SCRIPT"),
         ("NoteScript { .. }", "NOTE_SCRIPT"),
@@ -354,6 +354,10 @@ fn a_declared_kind_appears_in_the_registry_only_by_deferring_to_its_declaration(
         ("FrequencyShifter { .. }", "FREQUENCY_SHIFTER"),
         ("ModalResonator { .. }", "MODAL_RESONATOR"),
         ("BbdDelay { .. }", "BBD_DELAY"),
+        ("Reverb { .. }", "REVERB"),
+        ("Chorus { .. }", "CHORUS"),
+        ("Eq { .. }", "EQ"),
+        ("Limiter { .. }", "LIMITER"),
         ("ReverseGateReverb { .. }", "REVERSE_GATE_REVERB"),
         ("GranularFx { .. }", "GRANULAR_FX"),
         ("ShimmerReverb { .. }", "SHIMMER_REVERB"),
@@ -725,6 +729,46 @@ fn discovery_and_validation_describe_the_same_ports() {
                     wow_flutter: synth_engine_v2::quantities::NormalizedValue::new(0.3).unwrap(),
                     clock_noise: synth_engine_v2::quantities::NormalizedValue::new(0.2).unwrap(),
                     mix: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                },
+            },
+            NodeKindId::Reverb => IrNodeKind::Reverb {
+                settings: synth_engine_v2::inserts::ReverbSettings {
+                    room_size: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    pre_delay: synth_engine_v2::quantities::Seconds::new(0.0).unwrap(),
+                    damping: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    width: synth_engine_v2::quantities::NormalizedValue::new(1.0).unwrap(),
+                    mix: synth_engine_v2::quantities::NormalizedValue::new(0.3).unwrap(),
+                    decay: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    diffusion: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    low_cut: synth_engine_v2::quantities::Hertz::new(80.0).unwrap(),
+                },
+            },
+            NodeKindId::Chorus => IrNodeKind::Chorus {
+                settings: synth_engine_v2::inserts::ChorusSettings {
+                    rate: synth_engine_v2::quantities::Hertz::new(0.5).unwrap(),
+                    depth: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    mix: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+                    voices: synth_engine_v2::inserts::NodeVoiceCount::new(2),
+                },
+            },
+            NodeKindId::Eq => IrNodeKind::Eq {
+                settings: synth_engine_v2::inserts::EqSettings {
+                    low_frequency: synth_engine_v2::quantities::Hertz::new(200.0).unwrap(),
+                    low_gain: synth_engine_v2::quantities::Decibels::new(0.0).unwrap(),
+                    mid_frequency: synth_engine_v2::quantities::Hertz::new(1000.0).unwrap(),
+                    mid_gain: synth_engine_v2::quantities::Decibels::new(0.0).unwrap(),
+                    mid_q: synth_engine_v2::quantities::Resonance::new(1.0).unwrap(),
+                    high_frequency: synth_engine_v2::quantities::Hertz::new(4000.0).unwrap(),
+                    high_gain: synth_engine_v2::quantities::Decibels::new(0.0).unwrap(),
+                    mix: synth_engine_v2::quantities::NormalizedValue::new(1.0).unwrap(),
+                },
+            },
+            NodeKindId::Limiter => IrNodeKind::Limiter {
+                settings: synth_engine_v2::inserts::LimiterSettings {
+                    ceiling: synth_engine_v2::quantities::Decibels::new(-0.3).unwrap(),
+                    look_ahead: synth_engine_v2::quantities::Milliseconds::new(3.0).unwrap(),
+                    release: synth_engine_v2::quantities::Milliseconds::new(100.0).unwrap(),
+                    mix: synth_engine_v2::quantities::NormalizedValue::new(1.0).unwrap(),
                 },
             },
             NodeKindId::ReverseGateReverb => IrNodeKind::ReverseGateReverb {
@@ -1218,6 +1262,8 @@ fn discovery_and_validation_describe_the_same_ports() {
                 mix: synth_engine_v2::quantities::NormalizedValue::FULL,
             },
             NodeKindId::Delay => IrNodeKind::Delay {
+                sync_division: None,
+                mode: synth_engine_v2::inserts::DelayMode::Mono,
                 time_left: synth_engine_v2::quantities::DelayTime::MIN,
                 time_right: synth_engine_v2::quantities::DelayTime::MIN,
                 feedback: synth_engine_v2::quantities::DelayFeedback::ZERO,
@@ -1305,7 +1351,7 @@ fn discovery_and_validation_describe_the_same_ports() {
     let entries = catalog();
     assert_eq!(
         entries.len(),
-        107,
+        111,
         "every kind but the output node is discoverable"
     );
     for entry in entries {

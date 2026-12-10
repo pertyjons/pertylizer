@@ -14,6 +14,25 @@ fn map(bpm_value: f64) -> TempoMap {
     TempoMap::new(Bpm::new(bpm_value).expect("a valid tempo"), &[], rate()).expect("a valid map")
 }
 
+fn clock_plan(bpm: f64) -> crate::plan::CompiledPlan {
+    let ir = crate::ir::GraphIr::builder()
+        .declaring(crate::ir::PlanDeclarations {
+            delay_clock: Some(std::sync::Arc::new(map(bpm))),
+            ..Default::default()
+        })
+        .build()
+        .unwrap();
+    let host = crate::profile::HostProfile::harness(
+        rate(),
+        crate::time::FrameCount::new(256),
+        crate::quantities::ChannelLayout::Stereo,
+    )
+    .unwrap();
+    crate::compile::compile(&ir, &crate::compile::RenderConfig::new(host))
+        .into_plan()
+        .unwrap()
+}
+
 #[test]
 fn play_makes_the_anchored_tick_land_on_the_anchored_frame() {
     // The defining property of an anchor: the position it was built from maps to the time
@@ -220,7 +239,12 @@ fn replacing_the_tempo_map_re_anchors_the_transport() {
         .expect("inside");
 
     session
-        .replace_tempo_map(map(60.0), MusicalTick::new(4 * Q), SampleTime::new(96_000))
+        .replace_tempo_map(
+            map(60.0),
+            MusicalTick::new(4 * Q),
+            SampleTime::new(96_000),
+            &clock_plan(60.0),
+        )
         .expect("a valid replacement");
 
     assert_eq!(
@@ -254,10 +278,19 @@ fn a_refused_replacement_leaves_the_old_map_and_anchor_in_force() {
 
     // A tick past exact conversion range: the new map cannot place the transport, so the
     // replacement is refused before anything is swapped.
+    assert!(matches!(
+        session.replace_tempo_map(
+            map(60.0),
+            MusicalTick::ZERO,
+            SampleTime::ZERO,
+            &clock_plan(120.0)
+        ),
+        Err(SessionError::PlanTempoMismatch)
+    ));
     let unplaceable = MusicalTick::new((1_u64 << 53) + 1);
     assert!(
         session
-            .replace_tempo_map(map(60.0), unplaceable, SampleTime::ZERO)
+            .replace_tempo_map(map(60.0), unplaceable, SampleTime::ZERO, &clock_plan(60.0))
             .is_err(),
         "a map that cannot place the transport is refused"
     );

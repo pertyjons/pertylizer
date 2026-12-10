@@ -26,19 +26,17 @@ fn baseline(variant: &str) -> Option<ProjectSnapshot> {
     let kind: ModuleType = serde_json::from_value(json!(name)).unwrap();
     use ModuleType::*;
     match kind {
-        Chorus | Eq | LevelMeter | Limiter | Oscilloscope | Reverb | SignalMonitor
-        | SpectrumAnalyzer => None,
+        LevelMeter | Oscilloscope | SignalMonitor | SpectrumAnalyzer => None,
         Amplifier | Envelope | Oscillator | Filter | StereoOutput => {
             Some(captured_dsp_source(&native_dsp::source()))
         }
         ModMatrix | Lfo => Some(captured_dsp_source(&modulation_cases::source())),
         Sampler => Some(sampler_counterfactual_fixture().0),
-        Waveshaper | Phaser | Univibe | Flanger | EnsembleChorus | TransientShaper
-        | CrossoverSplitter | FrequencyShifter | ModalResonator | BbdDelay | ReverseGateReverb
-        | GranularFx | ShimmerReverb | Convolver | PhaseVocoder | SpectralBlur | Vocoder
-        | MidSide | TiltEq | Distortion | Delay | Compressor => {
-            Some(effect_cases::effect_snapshot(kind))
-        }
+        Chorus | Eq | Reverb | Limiter | Waveshaper | Phaser | Univibe | Flanger
+        | EnsembleChorus | TransientShaper | CrossoverSplitter | FrequencyShifter
+        | ModalResonator | BbdDelay | ReverseGateReverb | GranularFx | ShimmerReverb
+        | Convolver | PhaseVocoder | SpectralBlur | Vocoder | MidSide | TiltEq | Distortion
+        | Delay | Compressor => Some(effect_cases::effect_snapshot(kind)),
         _ => Some(voice_cases::voice_snapshot(kind, &json!({}))),
     }
 }
@@ -621,7 +619,11 @@ impl VariantFixtures {
     fn case(&self, variant: &str, path: &str) -> CounterfactualCase {
         if let Some((snap, map_a, map_b)) = &self.sampler {
             return CounterfactualCase {
-                snapshot: snap.clone(),
+                snapshot: if path == "/direction" {
+                    apply_field(snap, self.node_id, "/play_mode", r#""Loop""#)
+                } else {
+                    snap.clone()
+                },
                 frames: 4096,
                 referents: (path == "/map").then(|| (map_a.clone(), map_b.clone())),
                 extra_tokens: Vec::new(),
@@ -1071,8 +1073,31 @@ impl VariantFixtures {
                     extra_tokens: Vec::new(),
                 }
             }
+            ("eq", _) => {
+                let mut snapshot = base.clone();
+                for field in ["/low_gain", "/mid_gain", "/high_gain"] {
+                    snapshot = apply_field(&snapshot, node_id, field, "9");
+                }
+                CounterfactualCase {
+                    snapshot,
+                    frames: 4096,
+                    referents: None,
+                    extra_tokens: Vec::new(),
+                }
+            }
+            ("limiter", _) => {
+                let snapshot = apply_field(base, node_id, "/ceiling", "-30");
+                CounterfactualCase {
+                    snapshot,
+                    frames: 8192,
+                    referents: None,
+                    extra_tokens: vec![],
+                }
+            }
             (
                 "bbd_delay"
+                | "reverb"
+                | "chorus"
                 | "delay"
                 | "shimmer_reverb"
                 | "reverse_gate_reverb"
@@ -1089,6 +1114,9 @@ impl VariantFixtures {
                 if variant == "delay" {
                     snap = apply_field(&snap, node_id, "/time_left", "0.02");
                     snap = apply_field(&snap, node_id, "/time_right", "0.03");
+                    if path == "/sync_division" {
+                        snap = apply_field(&snap, node_id, "/tempo_sync", "true");
+                    }
                 }
                 CounterfactualCase {
                     snapshot: snap,
@@ -1221,20 +1249,20 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
         .filter(|d| d.probe_refusals.is_some())
         .collect();
     let tested_variants: BTreeSet<_> = tested.iter().map(|d| d.variant).collect();
-    assert_eq!((tested.len(), tested_variants.len()), (524, 65));
+    assert_eq!((tested.len(), tested_variants.len()), (548, 69));
     assert_eq!(
         (
             REGISTER.len() - tested.len(),
             variants.len() - tested_variants.len()
         ),
-        (34, 8)
+        (10, 4)
     );
     assert_eq!(
         tested
             .iter()
             .filter(|d| d.probe_refusals.is_some_and(|v| !v.is_empty()))
             .count(),
-        3
+        0
     );
 
     let mut played_count = 0_usize;
@@ -1771,7 +1799,7 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             presentation_count,
             observation_count,
         ),
-        (483, 33, 26, 5, 1, 10)
+        (512, 33, 0, 2, 1, 10)
     );
     assert_eq!(
         played_count
@@ -1788,11 +1816,11 @@ fn registered_fields_reach_the_owned_patch_renderer_or_have_an_explicit_refusal(
             .filter(|d| matches!(
                 d.playback_class,
                 PlaybackClass::DeclaredInert {
-                    stage: CatalogueStage::Stage10 | CatalogueStage::Stage11
+                    stage: CatalogueStage::Stage11
                 }
             ))
             .count(),
-        5
+        2
     );
 }
 

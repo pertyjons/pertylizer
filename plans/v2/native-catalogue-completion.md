@@ -325,6 +325,36 @@ are not in this plan: REV-P10A assigns observation runtime, subscriptions and
 their consumers to 10E and Phase 11 under ADR-0027, and their settings are
 classified in stage 1 as observation fields.
 
+## Stage 10 execution laws
+
+The native delay represents its routing mode in the stereo insert itself. Mono
+feeds both lines the arithmetic mean of the inputs and the filtered returns.
+Stereo feeds each line from its own input and return. PingPong swaps only the
+two returns. A left-only impulse must stay left in Stereo and alternate sides
+on successive echoes in PingPong. Free-running taps use their own times.
+Synchronized taps use the same quarter-note duration times the authored beat
+division, bounded to the delay line’s 1 ms to 2 s time range. Steps and
+linear-period ramps use the plan position of each frame. An unanchored
+frame uses the free-running times. A replacement tempo map must agree with the
+replacement render plan, and projected note admission checks the same map.
+A changed delay clock requires a fresh render plan and a cold replacement. The owned-patch oracle sends the same signal through the native and
+V1 inserts and reports their difference. An impulse independently checks the
+echo side and frame. At 44,100 Hz the left-panned 8,192-frame comparison
+measured zero peak absolute difference for both synchronized modes at 120 BPM.
+Regression coverage compares both input sides and unequal free-running taps
+with a maximum absolute error of 0.00001.
+These criteria discharge the delay portion of P08-R002.
+
+The shimmer feedback network removes DC with a 20 Hz high-pass. A tail must
+respond to both decay and damping after the first network traversal. The
+pitch-shift return takes half the gain left over from internal diffusion.
+At maximum decay, the energy in the eighth second after an impulse must be
+below one ten-thousandth of the energy in the first second. Chorus
+uses independently phased modulated delay taps. Reverb uses a damped feedback
+network following its pre-delay. EQ uses two shelves and a peaking mid band.
+Limiter uses linked stereo gain and aligns both branches to its declared
+look-ahead latency. No effect allocates in the audio callback.
+
 ## Stage 0: `synth_core_v2`
 
 ### Why a new crate rather than a cleaned `synth_core`

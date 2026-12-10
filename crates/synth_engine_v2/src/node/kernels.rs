@@ -197,6 +197,14 @@ pub const FREQUENCY_SHIFTER: Kernel = Kernel(frequency_shifter);
 pub const MODAL_RESONATOR: Kernel = Kernel(modal_resonator);
 /// Stereo BbdDelay kernel.
 pub const BBD_DELAY: Kernel = Kernel(bbd_delay);
+/// Stereo reverb kernel.
+pub const REVERB: Kernel = Kernel(reverb);
+/// Stereo chorus kernel.
+pub const CHORUS: Kernel = Kernel(chorus);
+/// Stereo eq kernel.
+pub const EQ: Kernel = Kernel(eq);
+/// Stereo limiter kernel.
+pub const LIMITER: Kernel = Kernel(limiter);
 /// Stereo ReverseGateReverb kernel.
 pub const REVERSE_GATE_REVERB: Kernel = Kernel(reverse_gate_reverb);
 /// Stereo GranularFx kernel.
@@ -433,7 +441,7 @@ pub const BITCRUSH_DISTORTION: Kernel = Kernel(bitcrush_distortion);
 /// Fixed V1 VariableDistortion kernel.
 pub const VARIABLE_CLIP_DISTORTION: Kernel = Kernel(variable_clip_distortion);
 
-/// V1's delay insert, mono mode (`SOUND-INV-033`).
+/// Stereo delay insert (`SOUND-INV-033`).
 pub const DELAY: Kernel = Kernel(delay);
 /// A declared latency, and the compiler's compensation step (`SOUND-INV-035`).
 pub const LATENCY: Kernel = Kernel(latency);
@@ -762,6 +770,40 @@ pub enum PreparedNode {
         /// Prepared stream rate.
         rate: SampleRate,
         /// Reserved history frames, per side.
+        line: usize,
+    },
+    /// Prepared reverb insert.
+    Reverb {
+        /// Authored controls.
+        settings: crate::inserts::ReverbSettings,
+        /// Stream rate.
+        rate: SampleRate,
+        /// Per-channel history frames.
+        line: usize,
+    },
+    /// Prepared chorus insert.
+    Chorus {
+        /// Authored controls.
+        settings: crate::inserts::ChorusSettings,
+        /// Stream rate.
+        rate: SampleRate,
+        /// Per-channel history frames.
+        line: usize,
+    },
+    /// Prepared equalizer mix and normalized filter coefficients.
+    Eq {
+        /// Fraction of equalized audio in the output.
+        mix: NormalizedValue,
+        /// Low shelf, mid peak and high shelf in transposed direct form II.
+        sections: [[f64; 5]; 3],
+    },
+    /// Prepared limiter insert.
+    Limiter {
+        /// Authored controls.
+        settings: crate::inserts::LimiterSettings,
+        /// Stream rate.
+        rate: SampleRate,
+        /// Per-channel history frames.
         line: usize,
     },
     /// Prepared ReverseGateReverb insert.
@@ -1166,9 +1208,12 @@ pub enum PreparedNode {
         /// The stream's rate, for the tone filter's coefficient.
         rate: f32,
     },
-    /// V1's delay in its mono mode: the five authored values, the rate, and the frames V1
-    /// keeps per side (`SOUND-INV-033`).
+    /// Stereo delay with selectable feedback routing and optional beat-synchronized taps.
     Delay {
+        /// Input and feedback routing between delay lines.
+        mode: crate::inserts::DelayMode,
+        /// Beat division read from the transport tempo map when synchronized.
+        sync_division: Option<crate::quantities::BeatDivision>,
         /// The authored left time.
         time_left: DelayTime,
         /// The authored right time.
@@ -1476,6 +1521,24 @@ pub enum NodeState {
         input_filter: [f32; 2],
         feedback_filter: [f32; 2],
     },
+    /// Mutable reverb history.
+    Reverb {
+        cursor: usize,
+        low: [f32; 2],
+        input_low: [f32; 2],
+    },
+    /// Mutable chorus history.
+    Chorus { cursor: usize, phase: f32 },
+    /// Mutable eq history.
+    Eq { memory: [[[f64; 2]; 3]; 2] },
+    /// Mutable limiter history.
+    Limiter {
+        cursor: usize,
+        gain: f32,
+        goal: f32,
+        attack_step: f32,
+        hold: usize,
+    },
     /// Mutable ReverseGateReverb state.
     ReverseGateReverb {
         capture: usize,
@@ -1638,6 +1701,8 @@ pub enum NodeState {
         glide: crate::voice::PitchGlideState,
         /// Where in the sample the next frame is read, in frames; fractional.
         position: f64,
+        /// Current leg of a reflected loop.
+        descending: bool,
         /// Frames advanced per output frame: the resolved frequency over the root's, times
         /// the fine-tune factor.
         rate: f64,
@@ -1879,6 +1944,25 @@ impl NodeState {
                 input_filter: [0.0; 2],
                 feedback_filter: [0.0; 2],
             },
+            PreparedNode::Reverb { .. } => Self::Reverb {
+                cursor: 0,
+                low: [0.0; 2],
+                input_low: [0.0; 2],
+            },
+            PreparedNode::Chorus { .. } => Self::Chorus {
+                cursor: 0,
+                phase: 0.0,
+            },
+            PreparedNode::Eq { .. } => Self::Eq {
+                memory: [[[0.0; 2]; 3]; 2],
+            },
+            PreparedNode::Limiter { .. } => Self::Limiter {
+                cursor: 0,
+                gain: 1.0,
+                goal: 1.0,
+                attack_step: 0.0,
+                hold: 0,
+            },
             PreparedNode::ReverseGateReverb { .. } => Self::ReverseGateReverb {
                 capture: 0,
                 snapshot: 0,
@@ -2007,6 +2091,7 @@ impl NodeState {
                     pitch: Hertz::ZERO,
                     glide: crate::voice::PitchGlideState::default(),
                     position: 0.0,
+                    descending: false,
                     rate: 0.0,
                     velocity: Velocity::FULL,
                     playback: Playback::Idle,
@@ -2236,6 +2321,10 @@ impl NodeState {
             | Self::FrequencyShifter { .. }
             | Self::ModalResonator { .. }
             | Self::BbdDelay { .. }
+            | Self::Reverb { .. }
+            | Self::Chorus { .. }
+            | Self::Eq { .. }
+            | Self::Limiter { .. }
             | Self::ReverseGateReverb { .. }
             | Self::GranularFx { .. }
             | Self::ShimmerReverb { .. }
@@ -2313,6 +2402,9 @@ pub fn history_frames(prepared: &PreparedNode) -> usize {
         PreparedNode::AdditiveOsc { .. } => 32,
         PreparedNode::ModalResonator { line, .. }
         | PreparedNode::BbdDelay { line, .. }
+        | PreparedNode::Reverb { line, .. }
+        | PreparedNode::Chorus { line, .. }
+        | PreparedNode::Limiter { line, .. }
         | PreparedNode::ReverseGateReverb { line, .. }
         | PreparedNode::GranularFx { line, .. }
         | PreparedNode::ShimmerReverb { line, .. }
@@ -2505,6 +2597,10 @@ pub(crate) fn authored_value(
         | PreparedNode::FrequencyShifter { .. }
         | PreparedNode::ModalResonator { .. }
         | PreparedNode::BbdDelay { .. }
+        | PreparedNode::Reverb { .. }
+        | PreparedNode::Chorus { .. }
+        | PreparedNode::Eq { .. }
+        | PreparedNode::Limiter { .. }
         | PreparedNode::ReverseGateReverb { .. }
         | PreparedNode::GranularFx { .. }
         | PreparedNode::ShimmerReverb { .. }
@@ -4562,6 +4658,220 @@ fn stereo_insert_frames_counted(
     }
 }
 
+/// Linked peak limiting with a hold spanning the look-ahead interval.
+pub fn limiter(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Limiter {
+            settings,
+            rate,
+            line,
+        },
+        NodeState::Limiter {
+            cursor,
+            gain,
+            goal,
+            attack_step,
+            hold,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let ceiling = dsp_math::db_to_linear_f32(settings.ceiling.as_f32());
+    let release = transient_coefficient(settings.release.as_f32() * 0.001, rate.as_f32());
+    stereo_insert_frames(io, 1.0, |dry, reset, left, right| {
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *cursor = 0;
+            *hold = 0;
+            *gain = 1.0;
+            *goal = 1.0;
+            *attack_step = 0.0;
+        }
+        if !left.is_empty() {
+            *cursor %= left.len();
+        }
+        let delayed = if let (Some(l), Some(r)) = (left.get_mut(*cursor), right.get_mut(*cursor)) {
+            let delayed = [*l, *r];
+            *l = dry[0];
+            *r = dry[1];
+            *cursor = (*cursor + 1) % left.len();
+            delayed
+        } else {
+            dry
+        };
+        let peak = dry[0].abs().max(dry[1].abs());
+        let target = if peak > ceiling { ceiling / peak } else { 1.0 };
+        if target < *gain {
+            *goal = goal.min(target);
+            *attack_step = attack_step.max((*gain - target) / (*line).max(1) as f32);
+            *hold = *line;
+        }
+        if *goal < *gain {
+            *gain = (*gain - *attack_step).max(*goal);
+        } else if *hold > 0 {
+            *hold -= 1;
+        } else {
+            *attack_step = 0.0;
+            *gain = target + release * (*gain - target);
+            *goal = *gain;
+        }
+        // The aligned frame also bounds rounding at the end of an attack.
+        let aligned_peak = delayed[0].abs().max(delayed[1].abs());
+        if aligned_peak > ceiling {
+            *gain = gain.min(ceiling / aligned_peak);
+        }
+        let mix = settings.mix.as_f32();
+        let scale = (1.0 - mix) + mix * *gain;
+        [delayed[0] * scale, delayed[1] * scale]
+    });
+}
+
+/// Interpolate relative to the written frame so the fractional weight stays
+/// identical when the ring cursor wraps or an input is shifted in time.
+fn relative_tap(line: &[f32], cursor: usize, delay: f32) -> f32 {
+    let len = line.len();
+    if len == 0 {
+        return 0.0;
+    }
+    let whole = (delay as usize) % len;
+    let newer = (cursor % len + len - whole) % len;
+    let older = (newer + len - 1) % len;
+    line[newer] + (line[older] - line[newer]) * delay.fract()
+}
+
+/// Stereo delay taps with evenly spaced modulation phases.
+pub fn chorus(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::Chorus { settings, rate, .. }, NodeState::Chorus { cursor, phase }) =
+        (prepared, state)
+    else {
+        return;
+    };
+    let count = settings.voices.as_u8();
+    let rate = rate.as_f32();
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *phase = 0.0;
+            *cursor = 0;
+        }
+        if !left.is_empty() {
+            *cursor %= left.len();
+        }
+        let mut wet = [0.0; 2];
+        for voice in 0..count {
+            let angle = std::f32::consts::TAU * (*phase + f32::from(voice) / f32::from(count));
+            let (s, c) = angle.sin_cos();
+            let base = 0.011 + 0.002 * f32::from(voice);
+            let span = 0.007 * settings.depth.as_f32();
+            wet[0] += relative_tap(left, *cursor, rate * (base + span * s));
+            wet[1] += relative_tap(right, *cursor, rate * (base + span * c));
+        }
+        if let (Some(l), Some(r)) = (left.get_mut(*cursor), right.get_mut(*cursor)) {
+            *l = dry[0];
+            *r = dry[1];
+            *cursor = (*cursor + 1) % left.len();
+        }
+        *phase = (*phase + settings.rate.as_f32() / rate).fract();
+        [wet[0] / f32::from(count), wet[1] / f32::from(count)]
+    });
+}
+
+/// Pre-delay feeding two damped, diffusely coupled room reflections.
+pub fn reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (
+        PreparedNode::Reverb { settings, rate, .. },
+        NodeState::Reverb {
+            cursor,
+            low,
+            input_low,
+        },
+    ) = (prepared, state)
+    else {
+        return;
+    };
+    let rate = rate.as_f32();
+    let pre = (rate * settings.pre_delay.as_f32()).round() as usize;
+    let room = 0.013 + 0.056 * settings.room_size.as_f32();
+    let damping = 0.95 - 0.88 * settings.damping.as_f32();
+    let decay = 0.17 + 0.80 * settings.decay.as_f32();
+    let coupling = 0.06 + 0.44 * settings.diffusion.as_f32();
+    let hp = 1.0 - (-std::f32::consts::TAU * settings.low_cut.as_f32() / rate).exp();
+    stereo_insert_frames(io, settings.mix.as_f32(), |dry, reset, left, right| {
+        if reset {
+            left.fill(0.0);
+            right.fill(0.0);
+            *cursor = 0;
+            *low = [0.0; 2];
+            *input_low = [0.0; 2];
+        }
+        let (Some((pl, l)), Some((pr, r))) = (
+            left.split_at_mut_checked(pre),
+            right.split_at_mut_checked(pre),
+        ) else {
+            return [0.0; 2];
+        };
+        if l.is_empty() || r.is_empty() {
+            return [0.0; 2];
+        }
+        let pos = *cursor % l.len();
+        let wet = [
+            relative_tap(l, pos, rate * room),
+            relative_tap(r, pos, rate * room * 1.173),
+        ];
+        let mut input = dry;
+        if pre > 0 {
+            let i = *cursor % pre;
+            input = [pl[i], pr[i]];
+            pl[i] = dry[0];
+            pr[i] = dry[1];
+        }
+        for ch in 0..2 {
+            input_low[ch] = flush(input_low[ch] + hp * (input[ch] - input_low[ch]));
+            input[ch] -= input_low[ch];
+            low[ch] = flush(low[ch] + damping * (wet[ch] - low[ch]));
+        }
+        l[pos] = flush(input[0] + decay * ((1.0 - coupling) * low[0] + coupling * low[1]));
+        r[pos] = flush(input[1] + decay * ((1.0 - coupling) * low[1] - coupling * low[0]));
+        *cursor = cursor.wrapping_add(1);
+        let mid = (wet[0] + wet[1]) * 0.5;
+        let side = (wet[0] - wet[1]) * 0.5 * settings.width.as_f32();
+        [mid + side, mid - side]
+    });
+}
+
+/// Two first-order bilinear shelves and an RBJ peaking mid band.
+pub fn eq(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
+    let (PreparedNode::Eq { mix, sections }, NodeState::Eq { memory }) = (prepared, state) else {
+        return;
+    };
+    stereo_insert_frames(io, mix.as_f32(), |dry, reset, _, _| {
+        if reset {
+            *memory = [[[0.0; 2]; 3]; 2];
+        }
+        let mut wet = dry;
+        for ch in 0..2 {
+            let mut x = f64::from(dry[ch]);
+            for (i, [b0, b1, b2, a1, a2]) in sections.iter().copied().enumerate() {
+                let [z1, z2] = memory[ch][i];
+                let y = b0 * x + z1;
+                memory[ch][i] = [b1 * x - a1 * y + z2, b2 * x - a2 * y].map(|z| {
+                    if z.abs() < f64::from(SUBNORMAL_GUARD) {
+                        0.0
+                    } else {
+                        z
+                    }
+                });
+                x = y;
+            }
+            wet[ch] = x as f32;
+        }
+        wet
+    });
+}
+
 fn transient_coefficient(seconds: f32, sample_rate: f32) -> f32 {
     (-1.0 / (seconds * sample_rate).max(1.0)).exp()
 }
@@ -5200,8 +5510,9 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
     let pre_samples = ((settings.pre_delay.as_f32() * rate.as_f32()) as usize).min(pre_len - 1);
     let scale = rate.as_f32() / 44100.0;
     let room = 0.5 + settings.room_size.as_f32() * 1.5;
-    let gain = 0.3 + settings.decay.as_f32() * 0.67;
+    let gain = 0.3 + settings.decay.as_f32() * 0.63;
     let damping = settings.damping.as_f32() * 0.9;
+    let dc_pole = (-std::f32::consts::TAU * 20.0 / rate.as_f32()).exp();
     let ratio = dsp_math::semitones_to_ratio(settings.pitch).clamp(0.25, 4.0);
     let reciprocal = 1.0 / rate.as_f32();
     let lfo = [0.27, 0.31, 0.29, 0.33, 0.26, 0.34, 0.28, 0.32];
@@ -5240,7 +5551,9 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
         } else {
             mono
         };
-        let input = delayed + *feedback;
+        // Share the feedback budget between the orthogonal diffusion matrix and
+        // the mono pitch-shifter return, including when decay is at its maximum.
+        let input = delayed + (1.0 - gain) * 0.5 * *feedback;
         let mut taps = [0.0; 8];
         for ch in 0..8 {
             let len = SHIMMER_BASE[ch] * 48 + 16;
@@ -5267,7 +5580,7 @@ pub fn shimmer_reverb(prepared: &PreparedNode, state: &mut NodeState, io: &mut N
                 sum += sign * taps[j];
             }
             let lp = feedback_low_pass(&mut low[ch], sum * gain, damping);
-            let hp = lp - feedback_low_pass(&mut high[ch], lp, 0.0);
+            let hp = lp - feedback_low_pass(&mut high[ch], lp, dc_pole);
             let at = offsets[ch] + cursors[ch];
             if ch % 2 == 0 {
                 left[at] = hp + input;
@@ -5866,20 +6179,15 @@ fn feedback_low_pass(state: &mut f32, input: f32, coef: f32) -> f32 {
     *state
 }
 
-/// V1's delay insert in its mono mode as a node (`SOUND-INV-033`), term for term.
+/// Stereo delay with independently timed or tempo-following taps (`SOUND-INV-033`).
 ///
-/// Per frame: each side is read from its own line at its own time — the time in frames
-/// held to the line's last frame, as V1 holds it — and that read is the side's wet sample;
-/// each read is filtered by the feedback high cut; the two dry samples and the two filtered
-/// reads are each averaged to mono, the feedback applied, the sum limited by `f32::tanh`
-/// and written into **both** lines at the write index; the index advances; and each side's
-/// output is its dry sample blended with its own **unfiltered** read by the mix. The two
-/// lines are the halves of the history the renderer keeps for this step. A
-/// sample-positioned reset — a stolen voice's, where the node runs in the voice scope —
-/// zeroes both lines, both filters and the index; an instrument-scope delay is not in any
-/// instance group and never receives one.
+/// Each line produces an unfiltered wet tap. Filtered returns are summed, kept
+/// separate or crossed according to the routing mode. A positioned reset clears
+/// both lines and filters before processing that frame.
 pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>) {
     let PreparedNode::Delay {
+        mode,
+        sync_division,
         time_left: authored_left,
         time_right: authored_right,
         feedback: authored_feedback,
@@ -5941,8 +6249,17 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
                 position = 0;
             }
         }
-        let time_left = control_at(lefts, frame, authored_left.as_f32());
-        let time_right = control_at(rights, frame, authored_right.as_f32());
+        let (time_left, time_right) = if let Some(division) = sync_division
+            && let Some(period) = io.timeline.beat_period(frame, *rate)
+        {
+            let seconds = (period * division.as_f64()).clamp(0.001, 2.0) as f32;
+            (seconds, seconds)
+        } else {
+            (
+                control_at(lefts, frame, authored_left.as_f32()),
+                control_at(rights, frame, authored_right.as_f32()),
+            )
+        };
         let feedback = control_at(feedbacks, frame, authored_feedback.as_f32());
         let mix = control_at(mixes, frame, authored_mix.as_f32());
         let wanted_tone = control_at(tones, frame, authored_tone.as_f32());
@@ -5965,14 +6282,27 @@ pub fn delay(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'_>
             feedback_low_pass(&mut states[0], delayed_left, coefficient),
             feedback_low_pass(&mut states[1], delayed_right, coefficient),
         );
-        let mono_in = (dry_left + dry_right) * 0.5;
-        let mono_fed = (fed_left + fed_right) * 0.5;
-        let written = (mono_in + mono_fed * feedback).tanh();
-        if let Some(slot) = left_line.get_mut(position) {
-            *slot = written;
+        let (left, right) = match mode {
+            crate::inserts::DelayMode::Mono => {
+                let dry = (dry_left + dry_right) * 0.5;
+                let fed = (fed_left + fed_right) * 0.5;
+                let written = (dry + fed * feedback).tanh();
+                (written, written)
+            }
+            crate::inserts::DelayMode::Stereo => (
+                (dry_left + fed_left * feedback).tanh(),
+                (dry_right + fed_right * feedback).tanh(),
+            ),
+            crate::inserts::DelayMode::PingPong => (
+                (dry_left + fed_right * feedback).tanh(),
+                (dry_right + fed_left * feedback).tanh(),
+            ),
+        };
+        if let Some(cell) = left_line.get_mut(position) {
+            *cell = left;
         }
-        if let Some(slot) = right_line.get_mut(position) {
-            *slot = written;
+        if let Some(cell) = right_line.get_mut(position) {
+            *cell = right;
         }
         position = (position + 1) % len;
         let dry_amount = 1.0 - mix;
@@ -6294,15 +6624,12 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
     else {
         return;
     };
-    if *direction == crate::sample::PlayDirection::PingPong {
-        io.out.fill(0.0);
-        return;
-    }
     let NodeState::Sampler {
         cursor,
         pitch,
         glide,
         position,
+        descending,
         rate,
         velocity,
         playback,
@@ -6326,6 +6653,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         pitch: *pitch,
         glide: *glide,
         position: *position,
+        descending: *descending,
         rate: sampler_rate(
             initial_pitch,
             source.zone.root_frequency(),
@@ -6386,6 +6714,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                         let start = source.zone.region().start().as_index();
                         let end = source.zone.region().end().as_index();
                         let span = (end - start) as f64;
+                        run.descending = false;
                         run.position = if offset > 0.001 {
                             start as f64 + span * f64::from(offset)
                         } else if *direction == crate::sample::PlayDirection::Reverse {
@@ -6443,15 +6772,22 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             None => (start, end),
         };
         let looping = matches!(play_mode, PlayMode::Loop) && loop_region.is_some();
+        let reflecting = looping && *direction == crate::sample::PlayDirection::PingPong;
         // A normalized offset of one names the exclusive crop end. Never read
         // a sentinel beyond the crop: loops normalize it before their first read,
         // and finite playback ends there. This also bounds signed pitch writes.
         if run.playback != Playback::Idle
-            && (run.position < start as f64 || run.position >= end as f64)
+            && (run.position < start as f64
+                || run.position >= end as f64
+                || (reflecting && run.position > (loop_end - 1) as f64))
         {
             if looping {
                 if let Some(region) = loop_region {
-                    run.wrap_loop(region);
+                    if reflecting {
+                        run.reflect(loop_start, loop_end, run.position - loop_start as f64);
+                    } else {
+                        run.wrap_loop(region);
+                    }
                 }
             } else {
                 run.playback = Playback::Idle;
@@ -6466,7 +6802,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             let index = whole as usize;
             let mut next = index + 1;
             if looping && next >= loop_end {
-                next = loop_start;
+                next = if reflecting { index } else { loop_start };
             } else if next >= end {
                 next = index;
             }
@@ -6503,8 +6839,27 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
             } else {
                 run.rate
             };
-            run.position += step;
-            if looping && step != 0.0 {
+            if reflecting {
+                let first = loop_start as f64;
+                let last = (loop_end - 1) as f64;
+                let next = run.position + if run.descending { -step } else { step };
+                if step != 0.0
+                    && ((next >= last && next > run.position)
+                        || (next <= first && next < run.position && run.position >= first))
+                {
+                    let distance = if run.descending {
+                        first - run.position
+                    } else {
+                        run.position - first
+                    };
+                    run.reflect(loop_start, loop_end, distance + step);
+                } else {
+                    run.position = next;
+                }
+            } else {
+                run.position += step;
+            }
+            if looping && !reflecting && step != 0.0 {
                 let span = (loop_end - loop_start) as f64;
                 let advances_reverse =
                     (*direction == crate::sample::PlayDirection::Reverse) != (run.rate < 0.0);
@@ -6524,7 +6879,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
                 {
                     run.wrap_loop(region);
                 }
-            } else if run.position >= end as f64 || run.position < start as f64 {
+            } else if !looping && (run.position >= end as f64 || run.position < start as f64) {
                 run.playback = Playback::Idle;
             }
             if run.playback == Playback::Fading {
@@ -6541,6 +6896,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         *pitch,
         *glide,
         *position,
+        *descending,
         *rate,
         *velocity,
         *playback,
@@ -6551,6 +6907,7 @@ pub fn sampler(prepared: &PreparedNode, state: &mut NodeState, io: &mut NodeIo<'
         run.pitch,
         run.glide,
         run.position,
+        run.descending,
         run.rate,
         run.velocity,
         run.playback,
@@ -6565,6 +6922,7 @@ struct SamplerRun {
     pitch: Hertz,
     glide: crate::voice::PitchGlideState,
     position: f64,
+    descending: bool,
     rate: f64,
     velocity: Velocity,
     playback: Playback,
@@ -6573,6 +6931,22 @@ struct SamplerRun {
 }
 
 impl SamplerRun {
+    fn reflect(&mut self, start: usize, end: usize, distance: f64) {
+        let span = (end - 1 - start) as f64;
+        if span == 0.0 {
+            self.position = start as f64;
+            self.descending = false;
+            return;
+        }
+        let phase = distance.rem_euclid(2.0 * span);
+        self.descending = phase >= span;
+        self.position = start as f64
+            + if self.descending {
+                2.0 * span - phase
+            } else {
+                phase
+            };
+    }
     fn wrap_loop(&mut self, region: crate::sample::LoopRegion) {
         let start = f64::from(region.start().as_u32());
         let end = f64::from(region.end().as_u32());
@@ -6587,6 +6961,7 @@ impl SamplerRun {
             pitch: Hertz::ZERO,
             glide: crate::voice::PitchGlideState::default(),
             position: 0.0,
+            descending: false,
             rate: 0.0,
             velocity: Velocity::FULL,
             playback: Playback::Idle,

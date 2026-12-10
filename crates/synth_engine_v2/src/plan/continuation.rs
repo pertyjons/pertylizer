@@ -101,6 +101,7 @@ impl CompiledPlan {
             prepared_tunings: _,
             prepared_samples: _,
             prepared_sampler_maps: _,
+            delay_clock: _,
             channel_layout: _,
             sample_rate: _,
             maximum_block_size: _,
@@ -128,6 +129,7 @@ impl CompiledPlan {
             && self.taps == other.taps
             && self.prepared_tunings == other.prepared_tunings
             && self.channel_layout == other.channel_layout
+            && self.delay_clock == other.delay_clock
             && self.sample_rate == other.sample_rate
             && self.maximum_block_size == other.maximum_block_size
             && self.max_events_per_quantum == other.max_events_per_quantum

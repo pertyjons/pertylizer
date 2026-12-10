@@ -37,6 +37,9 @@ use crate::time::{PlanPosition, SampleTime, StreamAnchor};
 /// Why the session could not answer, or could not re-anchor.
 #[derive(Debug, Clone, Copy, PartialEq, Error)]
 pub enum SessionError {
+    /// A replacement must project events and clock the active graph from the same map.
+    #[error("the replacement tempo map does not match the render plan")]
+    PlanTempoMismatch,
     /// A musical position that precedes the current anchor.
     ///
     /// Clause 27's case, reported rather than clamped. A caller that reaches this has moved
@@ -155,7 +158,11 @@ impl SessionScheduler {
         tempo: TempoMap,
         tick: MusicalTick,
         at: SampleTime,
+        plan: &crate::plan::CompiledPlan,
     ) -> Result<(), SessionError> {
+        if !plan.accepts_transport(&tempo) {
+            return Err(SessionError::PlanTempoMismatch);
+        }
         // Computed before the swap, so a map that cannot place the transport's own position
         // is refused while the old one is still the one in force.
         let position = tempo.position_of(tick)?;

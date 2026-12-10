@@ -249,6 +249,66 @@ pub(super) fn kind(
             },
             None,
         ),
+        NodeDefinition::Reverb(fx) => (
+            IrNodeKind::Reverb {
+                settings: synth_engine_v2::inserts::ReverbSettings {
+                    room_size: norm(fx.room_size.as_normalized())?,
+                    pre_delay: sec(fx.pre_delay.as_seconds())?,
+                    damping: norm(fx.damping.as_normalized())?,
+                    width: norm(fx.width.as_normalized())?,
+                    mix: norm(fx.mix.as_normalized())?,
+                    decay: norm(fx.decay.as_normalized())?,
+                    diffusion: norm(fx.diffusion.as_normalized())?,
+                    low_cut: hz(fx.low_cut.as_hertz())?,
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Chorus(fx) => (
+            IrNodeKind::Chorus {
+                settings: synth_engine_v2::inserts::ChorusSettings {
+                    rate: hz(fx.rate.as_hertz())?,
+                    depth: norm(fx.depth.as_normalized())?,
+                    mix: norm(fx.mix.as_normalized())?,
+                    voices: synth_engine_v2::inserts::NodeVoiceCount::new(parameter(
+                        node.id,
+                        "voices",
+                        u8::try_from(fx.voices.as_u32()),
+                    )?),
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Eq(fx) => (
+            IrNodeKind::Eq {
+                settings: synth_engine_v2::inserts::EqSettings {
+                    low_frequency: hz(fx.low_frequency.as_hertz())?,
+                    low_gain: db(fx.low_gain.as_decibels())?,
+                    mid_frequency: hz(fx.mid_frequency.as_hertz())?,
+                    mid_gain: db(fx.mid_gain.as_decibels())?,
+                    mid_q: parameter(
+                        node.id,
+                        "mid_q",
+                        synth_engine_v2::quantities::Resonance::new(fx.mid_q.as_f32()),
+                    )?,
+                    high_frequency: hz(fx.high_frequency.as_hertz())?,
+                    high_gain: db(fx.high_gain.as_decibels())?,
+                    mix: norm(fx.mix.as_normalized())?,
+                },
+            },
+            None,
+        ),
+        NodeDefinition::Limiter(fx) => (
+            IrNodeKind::Limiter {
+                settings: synth_engine_v2::inserts::LimiterSettings {
+                    ceiling: db(fx.ceiling.as_decibels())?,
+                    look_ahead: ms(fx.look_ahead.as_milliseconds())?,
+                    release: ms(fx.release.as_milliseconds())?,
+                    mix: norm(fx.mix.as_normalized())?,
+                },
+            },
+            None,
+        ),
         NodeDefinition::ReverseGateReverb(fx) => (
             IrNodeKind::ReverseGateReverb {
                 settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
@@ -416,15 +476,32 @@ pub(super) fn kind(
             (kind, dormant)
         }
         NodeDefinition::Delay(fx) => {
-            if fx.mode != synth_project_v2::choices::DelayMode::Mono {
-                return Err(unsupported(node.id, "delay mode"));
-            }
-            if fx.tempo_sync {
-                return Err(unsupported(node.id, "tempo_sync"));
-            }
-            let _retained_division = fx.sync_division.as_f32();
+            let mode = match fx.mode {
+                synth_project_v2::choices::DelayMode::Mono => {
+                    synth_engine_v2::inserts::DelayMode::Mono
+                }
+                synth_project_v2::choices::DelayMode::Stereo => {
+                    synth_engine_v2::inserts::DelayMode::Stereo
+                }
+                synth_project_v2::choices::DelayMode::PingPong => {
+                    synth_engine_v2::inserts::DelayMode::PingPong
+                }
+            };
             (
                 IrNodeKind::Delay {
+                    mode,
+                    sync_division: fx
+                        .tempo_sync
+                        .then(|| {
+                            parameter(
+                                node.id,
+                                "sync_division",
+                                synth_engine_v2::quantities::BeatDivision::new(
+                                    fx.sync_division.as_f32(),
+                                ),
+                            )
+                        })
+                        .transpose()?,
                     time_left: parameter(
                         node.id,
                         "time_left",
@@ -443,7 +520,7 @@ pub(super) fn kind(
                     mix: unit(fx.mix.as_normalized().as_f32())?,
                     tone: unit(fx.high_cut_position.as_normalized().as_f32())?,
                 },
-                Some("sync_division"),
+                (!fx.tempo_sync).then_some("sync_division"),
             )
         }
         NodeDefinition::Compressor(fx) => {

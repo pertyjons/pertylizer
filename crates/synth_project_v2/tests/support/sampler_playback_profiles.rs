@@ -140,6 +140,7 @@ fn one_shot_directions_crops_and_offsets_have_exact_waveforms_after_reopen() {
             0.0,
             vec![7, 6, 5, 4, 3, 2, 1, 0],
         ),
+        (PlayDirection::PingPong, crop, 0.0, vec![2, 3, 4, 5]),
         (PlayDirection::Forward, crop, 0.0, vec![2, 3, 4, 5]),
         (PlayDirection::Reverse, crop, 0.0, vec![5, 4, 3, 2]),
         (PlayDirection::Forward, crop, 0.5, vec![4, 5]),
@@ -194,6 +195,7 @@ fn loop_direction_prefix_suffix_wrap_and_release_have_exact_waveforms() {
         SampleFrameLength::new(0),
     );
     for (direction, offset, prefix, cycle) in [
+        (PlayDirection::PingPong, 0.0, vec![1], vec![2, 3, 4, 3]),
         (PlayDirection::Forward, 0.0, vec![1], vec![2, 3, 4]),
         (PlayDirection::Reverse, 0.0, vec![6, 5], vec![4, 3, 2]),
         (PlayDirection::Forward, 1.0, vec![], vec![4, 2, 3]),
@@ -220,27 +222,6 @@ fn loop_direction_prefix_suffix_wrap_and_release_have_exact_waveforms() {
 #[test]
 fn unsupported_authored_profiles_reopen_unchanged_and_refuse_by_their_actual_cause() {
     let crop = SampleRegion::new(SampleFrame::new(0), SampleFrame::new(8)).unwrap();
-    let ping_pong = snapshot(
-        PlayDirection::PingPong,
-        SamplerPlayMode::OneShot,
-        crop,
-        None,
-        UnitValue::try_from(0.0).unwrap(),
-    );
-    let (ir, host) = sampler_core_bridge::lower(
-        &ping_pong,
-        node(&ping_pong),
-        &ping_pong.document().data().tunings[0],
-        host(),
-        PreparedBytes::measured(32),
-    )
-    .unwrap();
-    let outcome = compile(&ir, &RenderConfig::new(host));
-    assert!(
-        matches!(outcome.plan(), Err(CoreCompileError::DirectionNotBuilt { node, direction: CoreDirection::PingPong }) if *node == CoreNodeId::new(1))
-    );
-    assert_eq!(node(&ping_pong).direction, PlayDirection::PingPong);
-
     let missing = snapshot(
         PlayDirection::Forward,
         SamplerPlayMode::Loop,

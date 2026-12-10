@@ -468,14 +468,6 @@ pub enum CompileError {
         /// How many zones its map holds.
         zones: usize,
     },
-    /// A sampler declares the unbuilt ping-pong direction (ADR-0026 clause 7).
-    #[error("{node} plays {direction:?}, which is not built; Forward and Reverse are supported")]
-    DirectionNotBuilt {
-        /// The sampler.
-        node: crate::ir::NodeId,
-        /// The direction it declared.
-        direction: crate::sample::PlayDirection,
-    },
     /// A trigger-addressed node did not bind exactly one own trigger destination.
     #[error("{node}'s note address must bind exactly one own trigger")]
     NoteTriggerBinding { node: crate::ir::NodeId },

@@ -14,6 +14,7 @@ enum Mapping<'a> {
 #[derive(Debug, Clone, Copy)]
 #[must_use]
 pub struct QuantumTimeline<'a> {
+    delay_clock: Option<&'a crate::tempo::TempoMap>,
     mapping: Mapping<'a>,
 }
 
@@ -21,6 +22,7 @@ impl<'a> QuantumTimeline<'a> {
     /// A linear quantum, or no position where the stream anchor does not reach it.
     pub const fn linear(start: Option<PlanPosition>) -> Self {
         Self {
+            delay_clock: None,
             mapping: Mapping::Linear(start),
         }
     }
@@ -29,6 +31,7 @@ impl<'a> QuantumTimeline<'a> {
     /// engine anchor, publish events, mint notes or enable transport looping.
     pub const fn mapped(positions: &'a [PlanPosition; QUANTUM_FRAMES as usize]) -> Self {
         Self {
+            delay_clock: None,
             mapping: Mapping::Mapped(positions),
         }
     }
@@ -37,10 +40,25 @@ impl<'a> QuantumTimeline<'a> {
     /// visits it. This kernel input does not change an engine anchor either.
     pub(crate) const fn held(position: Option<PlanPosition>) -> Self {
         Self {
+            delay_clock: None,
             mapping: Mapping::Held(position),
         }
     }
 
+    pub(crate) const fn with_delay_clock(
+        mut self,
+        map: Option<&'a crate::tempo::TempoMap>,
+    ) -> Self {
+        self.delay_clock = map;
+        self
+    }
+    pub(crate) fn beat_period(self, frame: usize, rate: f32) -> Option<f64> {
+        let offset = QuantumOffset::new(u16::try_from(frame).ok()?).ok()?;
+        Some(
+            self.delay_clock?
+                .period_at_frame(self.position_at(offset)?, rate),
+        )
+    }
     /// The position at a validated quantum offset, if representable.
     pub fn position_at(self, offset: QuantumOffset) -> Option<PlanPosition> {
         match self.mapping {

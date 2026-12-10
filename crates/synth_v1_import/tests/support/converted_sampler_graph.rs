@@ -55,6 +55,10 @@ impl ModuleHost {
 }
 fn host(kind: ModuleType) -> ModuleHost {
     match kind {
+        ModuleType::Reverb => ModuleHost::Effect(Box::new(synth_modules::effects::Reverb::new())),
+        ModuleType::Eq => ModuleHost::Effect(Box::new(synth_modules::effects::Eq::new())),
+        ModuleType::Limiter => ModuleHost::Effect(Box::new(synth_modules::effects::Limiter::new())),
+        ModuleType::Chorus => ModuleHost::Effect(Box::new(synth_modules::effects::Chorus::new())),
         ModuleType::Waveshaper => {
             ModuleHost::Effect(Box::new(synth_modules::effects::Waveshaper::new()))
         }

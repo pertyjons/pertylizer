@@ -208,7 +208,7 @@ fn imported_granular_fx_edit_reopens_with_bit_exact_v1_stereo() {
     });
 }
 #[test]
-fn imported_shimmer_reverb_edit_reopens_with_bit_exact_v1_stereo() {
+fn imported_shimmer_reverb_edit_reopens_with_native_feedback() {
     let fx = effect(
         ModuleType::ShimmerReverb,
         1,
@@ -324,7 +324,13 @@ fn check_reopened_effect(
     fx["parameters"][field] = json!(value);
     let out = render(&compile(&reopened, MixPolicy::FloatHeadroom), 8192);
     different(&before_edit, &out);
-    same(&out, &v1_chain(&dry, &[fx], true), "reopened native effect");
+    let native = render(&compile(snapshot, MixPolicy::FloatHeadroom), 8192);
+    same(&out, &native, "reopened effect");
+    if fx["type"] == "shimmer_reverb" {
+        different(&out, &v1_chain(&dry, &[fx], true));
+    } else {
+        same(&out, &v1_chain(&dry, &[fx], true), "reopened native effect");
+    }
 }
 
 fn distortion() -> serde_json::Value {
@@ -657,7 +663,11 @@ fn stereo_insert_modes_match_v1_across_capture_windows() {
         source.instrument_mix["pan"] = json!(-0.4);
         let actual = audio(&source, MixPolicy::FloatHeadroom, 22050);
         let expected = reference(&source, &[], &[fx], MixPolicy::FloatHeadroom, 22050);
-        same(&actual, &expected, kind.prefix());
+        if kind == ModuleType::ShimmerReverb {
+            different(&actual, &expected);
+        } else {
+            same(&actual, &expected, kind.prefix());
+        }
     }
     for mode in synth_core::ReverseGateMode::ALL {
         for trigger in synth_core::ReverseGateTrigger::ALL {
@@ -724,6 +734,10 @@ fn actual_saved_channel_and_master_effects_match_real_v1_processing_in_both_poli
             for policy in [MixPolicy::FloatHeadroom, MixPolicy::V1Saturation] {
                 let actual = audio(&source, policy, 44160);
                 let expected = reference(&source, &channel, &master, policy, 44160);
+                if fx["type"] == "shimmer_reverb" {
+                    different(&actual, &expected);
+                    continue;
+                }
                 same(
                     &actual,
                     &expected,
@@ -1066,11 +1080,11 @@ fn delay_retains_history_after_note_off_and_aggregate_source_caps_are_exact() {
     );
 }
 #[test]
-fn unqualified_saved_effect_modes_refuse_the_whole_candidate() {
-    for (mut fx, field, value, reason) in [
-        (delay(), "mode", json!("stereo"), "delay mode"),
-        (delay(), "mode", json!("ping_pong"), "delay mode"),
-        (delay(), "tempo_sync", json!(true), "tempo_sync"),
+fn saved_delay_modes_compile_in_channel_and_master_chains() {
+    for (mut fx, field, value) in [
+        (delay(), "mode", json!("stereo")),
+        (delay(), "mode", json!("ping_pong")),
+        (delay(), "tempo_sync", json!(true)),
     ] {
         fx["parameters"][field] = value;
         for master in [false, true] {
@@ -1081,7 +1095,14 @@ fn unqualified_saved_effect_modes_refuse_the_whole_candidate() {
             };
             let snapshot = captured_dsp_source(&source);
             assert!(
-                matches!(owned_patch::compile(&snapshot,&requests(&snapshot),profile(),limits(),MixPolicy::FloatHeadroom),Err(owned_patch::Fault::Unsupported{field,..}) if field==reason),
+                owned_patch::compile(
+                    &snapshot,
+                    &requests(&snapshot),
+                    profile(),
+                    limits(),
+                    MixPolicy::FloatHeadroom
+                )
+                .is_ok(),
                 "{field}, master={master}"
             );
         }
@@ -1358,5 +1379,54 @@ fn vocoder_window_reports_the_prepared_frame_limit_at_both_rates() {
             2048
         );
         assert_eq!(settings.window_size.as_f32(), 50.0);
+    }
+}
+
+#[test]
+fn native_delay_compares_both_inputs_and_both_time_laws_with_v1() {
+    for mode in ["stereo", "ping_pong"] {
+        for synced in [false, true] {
+            for pan in [-1, 1] {
+                let fx = effect(
+                    ModuleType::Delay,
+                    1,
+                    json!({"mode":mode,"time_left":0.012,"time_right":0.021,"feedback":0.65,"mix":1.0,"tone":0.8,"tempo_sync":synced,"sync_division":0.0625}),
+                );
+                let panned = |effects| {
+                    let mut s = source(vec![], effects);
+                    s.modules[4]["parameters"]["pan"] = json!(pan);
+                    s.instrument_mix["pan"] = json!(pan);
+                    s
+                };
+                let dry = audio(&panned(vec![]), MixPolicy::FloatHeadroom, 8192);
+                let reference = v1_chain(&dry, std::slice::from_ref(&fx), true);
+                let actual = audio(&panned(vec![fx]), MixPolicy::FloatHeadroom, 8192);
+                assert!(actual.iter().chain(&reference).all(|x| x.is_finite()));
+                let peak_difference = actual
+                    .iter()
+                    .zip(&reference)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0_f32, f32::max);
+                assert!(
+                    peak_difference <= 1e-5,
+                    "{mode}, pan {pan}, sync {synced}, peak difference {peak_difference}"
+                );
+                let quiet = usize::from(pan < 0);
+                let energy = |ch: usize| {
+                    actual
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|frame| frame[ch].abs())
+                        .fold(0.0_f32, f32::max)
+                };
+                assert!(energy(1 - quiet) > 0.0001);
+                if mode == "stereo" {
+                    assert!(energy(quiet) < 0.00001);
+                } else {
+                    assert!(energy(quiet) > 0.0001);
+                }
+            }
+        }
     }
 }

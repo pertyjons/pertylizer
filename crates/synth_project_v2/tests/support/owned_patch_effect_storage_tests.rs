@@ -162,7 +162,7 @@ fn borrowed_effect_order_and_last_replacement_match_parent_on_malformed_and_reor
     compare(&wrong, &[], ExecutionScope::Global);
     let mut unsupported = graph(vec![nodes[6].clone()]);
     if let NodeDefinition::Delay(fx) = &mut unsupported.nodes[0].definition {
-        fx.tempo_sync = true;
+        fx.time_left = serde_json::from_value(json!(3.0)).unwrap();
     }
     compare(
         &unsupported,

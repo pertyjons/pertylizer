@@ -1101,6 +1101,8 @@ fn prepare_delay(
     ctx: &mut PrepareContext<'_>,
 ) -> Result<PreparedNode, CompileError> {
     let IrNodeKind::Delay {
+        mode,
+        sync_division,
         time_left,
         time_right,
         feedback,
@@ -1110,7 +1112,19 @@ fn prepare_delay(
     else {
         return Err(declared_for_another_kind(node));
     };
+    if sync_division.is_some()
+        && ctx
+            .ir
+            .declarations()
+            .delay_clock
+            .as_deref()
+            .is_none_or(|clock| clock.sample_rate() != ctx.rate)
+    {
+        return Err(insert_range(node, "delay tempo map"));
+    }
     Ok(PreparedNode::Delay {
+        mode,
+        sync_division,
         time_left,
         time_right,
         feedback,
@@ -1280,6 +1294,7 @@ fn timing_variabledistortion(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
 /// independent read before this rule was written.
 fn timing_delay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
     let IrNodeKind::Delay {
+        mode,
         time_left,
         time_right,
         feedback,
@@ -1296,13 +1311,28 @@ fn timing_delay(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
         let frames = (time.as_f32() * rate.as_f32()).min(line.saturating_sub(1) as f32);
         f64::from(frames).ceil().max(1.0)
     };
-    let (left, right) = (frames_of(time_left), frames_of(time_right));
+    let (left, right) = if matches!(
+        kind,
+        IrNodeKind::Delay {
+            sync_division: Some(_),
+            ..
+        }
+    ) {
+        (line as f64, line as f64)
+    } else {
+        (frames_of(time_left), frames_of(time_right))
+    };
     let p = f64::from(kernels::delay_high_cut_coefficient(
         tone.as_f32(),
         rate.as_f32(),
     ));
     let feedback = f64::from(feedback.as_f32());
-    let mode = delay_loop_mode(feedback, p, left, right);
+    let mode = if mode == crate::inserts::DelayMode::Mono {
+        delay_loop_mode(feedback, p, left, right)
+    } else {
+        // Bound both independent returns, and either leg of a cross-feedback loop.
+        delay_loop_mode(feedback, p, left.max(right), left.max(right))
+    };
     let asymptotic = if mode <= 0.0 {
         0.0
     } else {
@@ -1381,9 +1411,6 @@ fn prepare_sampler(
     else {
         return Err(declared_for_another_kind(node));
     };
-    if direction == crate::sample::PlayDirection::PingPong {
-        return Err(CompileError::DirectionNotBuilt { node, direction });
-    }
     let Some(map) = ctx.ir.map_of(map) else {
         return Err(CompileError::NodeNotPreparable {
             node,
@@ -1603,6 +1630,14 @@ pub enum NodeKindId {
     ModalResonator,
     /// Stereo BbdDelay insert.
     BbdDelay,
+    /// Stereo reverb insert.
+    Reverb,
+    /// Stereo chorus insert.
+    Chorus,
+    /// Stereo eq insert.
+    Eq,
+    /// Stereo limiter insert.
+    Limiter,
     /// Stereo ReverseGateReverb insert.
     ReverseGateReverb,
     /// Stereo GranularFx insert.
@@ -2821,7 +2856,7 @@ pub(crate) fn declarations() -> &'static [&'static NodeDeclaration] {
     &DECLARED
 }
 
-static DECLARED: [&NodeDeclaration; 107] = [
+static DECLARED: [&NodeDeclaration; 111] = [
     &SCRIPT,
     &AUDIO_SCRIPT,
     &NOTE_SCRIPT,
@@ -2862,6 +2897,10 @@ static DECLARED: [&NodeDeclaration; 107] = [
     &FREQUENCY_SHIFTER,
     &MODAL_RESONATOR,
     &BBD_DELAY,
+    &REVERB,
+    &CHORUS,
+    &EQ,
+    &LIMITER,
     &REVERSE_GATE_REVERB,
     &GRANULAR_FX,
     &SHIMMER_REVERB,
@@ -3836,6 +3875,246 @@ static BBD_DELAY: NodeDeclaration = NodeDeclaration {
         usize,
     )>() as u64,
     state_bytes: size_of::<(usize, f32, u32, [f32; 2], [f32; 2])>() as u64,
+};
+fn reverb_line(settings: crate::inserts::ReverbSettings, rate: SampleRate) -> usize {
+    let pre = (settings.pre_delay.as_f32() * rate.as_f32()).round() as usize;
+    let room = (0.1 * rate.as_f32()).ceil() as usize;
+    pre.saturating_add(room).saturating_add(3)
+}
+fn timing_reverb(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::Reverb { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let history = FrameCount::new(reverb_line(settings, rate) as u64);
+    NodeTiming {
+        history,
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_reverb(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Reverb { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=2.0).contains(&settings.pre_delay.as_f32()) {
+        return Err(insert_range(node, "pre_delay"));
+    }
+    if settings.low_cut.as_f32() <= 0.0 || settings.low_cut.as_f32() >= ctx.rate.as_f32() * 0.5 {
+        return Err(insert_range(node, "low_cut"));
+    }
+    Ok(PreparedNode::Reverb {
+        settings,
+        rate: ctx.rate,
+        line: reverb_line(settings, ctx.rate),
+    })
+}
+static REVERB: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Reverb,
+    name: "reverb",
+    kernel: kernels::REVERB,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_reverb,
+    timing: timing_reverb,
+    prepared_bytes: size_of::<(crate::inserts::ReverbSettings, SampleRate, usize)>() as u64,
+    state_bytes: size_of::<(usize, [f32; 2], [f32; 2])>() as u64,
+};
+fn chorus_line(_settings: crate::inserts::ChorusSettings, rate: SampleRate) -> usize {
+    (0.035 * rate.as_f32()).ceil() as usize + 2
+}
+fn timing_chorus(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::Chorus { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let history = FrameCount::new(chorus_line(settings, rate) as u64);
+    NodeTiming {
+        history,
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_chorus(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Chorus { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=20.0).contains(&settings.rate.as_f32()) {
+        return Err(insert_range(node, "rate"));
+    }
+    if !(1.0..=4.0).contains(&f32::from(settings.voices.as_u8())) {
+        return Err(insert_range(node, "voices"));
+    }
+    Ok(PreparedNode::Chorus {
+        settings,
+        rate: ctx.rate,
+        line: chorus_line(settings, ctx.rate),
+    })
+}
+static CHORUS: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Chorus,
+    name: "chorus",
+    kernel: kernels::CHORUS,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_chorus,
+    timing: timing_chorus,
+    prepared_bytes: size_of::<(crate::inserts::ChorusSettings, SampleRate, usize)>() as u64,
+    state_bytes: size_of::<(usize, f32)>() as u64,
+};
+fn eq_sections(settings: crate::inserts::EqSettings, rate: SampleRate) -> [[f64; 5]; 3] {
+    let rate = f64::from(rate.as_f32());
+    let shelf = |hz: f32, db: f32, high: bool| {
+        let k = (std::f64::consts::PI * f64::from(hz) / rate).tan();
+        let gain = 10.0_f64.powf(f64::from(db) / 20.0);
+        let (lo, hi) = if high { (1.0, gain) } else { (gain, 1.0) };
+        [
+            (hi + k * lo) / (1.0 + k),
+            (k * lo - hi) / (1.0 + k),
+            0.0,
+            (k - 1.0) / (k + 1.0),
+            0.0,
+        ]
+    };
+    let a = 10.0_f64.powf(f64::from(settings.mid_gain.as_f32()) / 40.0);
+    let (s, c) =
+        (std::f64::consts::TAU * f64::from(settings.mid_frequency.as_f32()) / rate).sin_cos();
+    let alpha = s / (2.0 * f64::from(settings.mid_q.as_f32()));
+    let denom = 1.0 + alpha / a;
+    [
+        shelf(
+            settings.low_frequency.as_f32(),
+            settings.low_gain.as_f32(),
+            false,
+        ),
+        [
+            (1.0 + alpha * a) / denom,
+            -2.0 * c / denom,
+            (1.0 - alpha * a) / denom,
+            -2.0 * c / denom,
+            (1.0 - alpha / a) / denom,
+        ],
+        shelf(
+            settings.high_frequency.as_f32(),
+            settings.high_gain.as_f32(),
+            true,
+        ),
+    ]
+}
+fn prepare_eq(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Eq { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(-48.0..=48.0).contains(&settings.low_gain.as_f32()) {
+        return Err(insert_range(node, "low_gain"));
+    }
+    if !(-48.0..=48.0).contains(&settings.mid_gain.as_f32()) {
+        return Err(insert_range(node, "mid_gain"));
+    }
+    if !(-48.0..=48.0).contains(&settings.high_gain.as_f32()) {
+        return Err(insert_range(node, "high_gain"));
+    }
+    if !(0.05..=32.0).contains(&settings.mid_q.as_f32()) {
+        return Err(insert_range(node, "mid_q"));
+    }
+    if settings.low_frequency.as_f32() <= 0.0
+        || settings.low_frequency.as_f32() >= ctx.rate.as_f32() * 0.5
+    {
+        return Err(insert_range(node, "low_frequency"));
+    }
+    if settings.mid_frequency.as_f32() <= 0.0
+        || settings.mid_frequency.as_f32() >= ctx.rate.as_f32() * 0.5
+    {
+        return Err(insert_range(node, "mid_frequency"));
+    }
+    if settings.high_frequency.as_f32() <= 0.0
+        || settings.high_frequency.as_f32() >= ctx.rate.as_f32() * 0.5
+    {
+        return Err(insert_range(node, "high_frequency"));
+    }
+    Ok(PreparedNode::Eq {
+        mix: settings.mix,
+        sections: eq_sections(settings, ctx.rate),
+    })
+}
+static EQ: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Eq,
+    name: "eq",
+    kernel: kernels::EQ,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_eq,
+    timing: undeclared_timing,
+    prepared_bytes: size_of::<(NormalizedValue, [[f64; 5]; 3])>() as u64,
+    state_bytes: size_of::<([[[f64; 2]; 3]; 2],)>() as u64,
+};
+fn limiter_line(settings: crate::inserts::LimiterSettings, rate: SampleRate) -> usize {
+    (settings.look_ahead.as_f32() * 0.001 * rate.as_f32()).round() as usize
+}
+fn timing_limiter(kind: IrNodeKind, rate: SampleRate) -> NodeTiming {
+    let IrNodeKind::Limiter { settings } = kind else {
+        return NodeTiming::UNDECLARED;
+    };
+    let history = FrameCount::new(limiter_line(settings, rate) as u64);
+    NodeTiming {
+        history,
+        latency: history,
+        ..NodeTiming::UNDECLARED
+    }
+}
+fn prepare_limiter(
+    node: NodeId,
+    kind: IrNodeKind,
+    ctx: &mut PrepareContext<'_>,
+) -> Result<PreparedNode, CompileError> {
+    let IrNodeKind::Limiter { settings } = kind else {
+        return Err(declared_for_another_kind(node));
+    };
+    if !(0.0..=100.0).contains(&settings.look_ahead.as_f32()) {
+        return Err(insert_range(node, "look_ahead"));
+    }
+    if !(0.0..=10000.0).contains(&settings.release.as_f32()) {
+        return Err(insert_range(node, "release"));
+    }
+    if !(-96.0..=0.0).contains(&settings.ceiling.as_f32()) {
+        return Err(insert_range(node, "ceiling"));
+    }
+    Ok(PreparedNode::Limiter {
+        settings,
+        rate: ctx.rate,
+        line: limiter_line(settings, ctx.rate),
+    })
+}
+static LIMITER: NodeDeclaration = NodeDeclaration {
+    id: NodeKindId::Limiter,
+    name: "limiter",
+    kernel: kernels::LIMITER,
+    ports: &[STEREO_AUDIO_IN, STEREO_AUDIO_OUT],
+    controls: &[],
+    in_place_safe: true,
+    note_control: None,
+    taps: &[],
+    prepare: prepare_limiter,
+    timing: timing_limiter,
+    prepared_bytes: size_of::<(crate::inserts::LimiterSettings, SampleRate, usize)>() as u64,
+    state_bytes: size_of::<(usize, f32, f32, f32, usize)>() as u64,
 };
 fn reverse_gate_reverb_line(
     settings: crate::inserts::ReverseGateReverbSettings,
@@ -6725,6 +7004,8 @@ pub(crate) static DELAY: NodeDeclaration = NodeDeclaration {
     prepare: prepare_delay,
     timing: timing_delay,
     prepared_bytes: size_of::<(
+        crate::inserts::DelayMode,
+        Option<crate::quantities::BeatDivision>,
         crate::quantities::DelayTime,
         crate::quantities::DelayTime,
         crate::quantities::DelayFeedback,
@@ -6878,6 +7159,7 @@ const fn sampler_declaration(
             crate::quantities::Velocity,
             kernels::Playback,
             u32,
+            bool,
             bool,
         )>() as u64,
     }
@@ -7061,6 +7343,10 @@ pub(crate) fn declaration(kind: IrNodeKind) -> Option<&'static NodeDeclaration> 
         IrNodeKind::FrequencyShifter { .. } => Some(&FREQUENCY_SHIFTER),
         IrNodeKind::ModalResonator { .. } => Some(&MODAL_RESONATOR),
         IrNodeKind::BbdDelay { .. } => Some(&BBD_DELAY),
+        IrNodeKind::Reverb { .. } => Some(&REVERB),
+        IrNodeKind::Chorus { .. } => Some(&CHORUS),
+        IrNodeKind::Eq { .. } => Some(&EQ),
+        IrNodeKind::Limiter { .. } => Some(&LIMITER),
         IrNodeKind::ReverseGateReverb { .. } => Some(&REVERSE_GATE_REVERB),
         IrNodeKind::GranularFx { .. } => Some(&GRANULAR_FX),
         IrNodeKind::ShimmerReverb { .. } => Some(&SHIMMER_REVERB),
@@ -7203,6 +7489,10 @@ pub(crate) fn descriptor(kind: IrNodeKind) -> Option<NodeDescriptor<'static>> {
         IrNodeKind::FrequencyShifter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::ModalResonator { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::BbdDelay { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Reverb { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Chorus { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Eq { .. } => declared.map(NodeDeclaration::descriptor),
+        IrNodeKind::Limiter { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::ReverseGateReverb { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::GranularFx { .. } => declared.map(NodeDeclaration::descriptor),
         IrNodeKind::ShimmerReverb { .. } => declared.map(NodeDeclaration::descriptor),
@@ -7543,6 +7833,10 @@ pub fn prepared_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::FrequencyShifter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::ModalResonator { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::BbdDelay { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Reverb { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Chorus { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Eq { .. } => return declared.map_or(0, |d| d.prepared_bytes),
+        IrNodeKind::Limiter { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::ReverseGateReverb { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::GranularFx { .. } => return declared.map_or(0, |d| d.prepared_bytes),
         IrNodeKind::ShimmerReverb { .. } => return declared.map_or(0, |d| d.prepared_bytes),
@@ -7714,6 +8008,10 @@ pub fn state_payload_bytes(kind: IrNodeKind) -> u64 {
         IrNodeKind::FrequencyShifter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::ModalResonator { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::BbdDelay { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Reverb { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Chorus { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Eq { .. } => return declared.map_or(0, |d| d.state_bytes),
+        IrNodeKind::Limiter { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::ReverseGateReverb { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::GranularFx { .. } => return declared.map_or(0, |d| d.state_bytes),
         IrNodeKind::ShimmerReverb { .. } => return declared.map_or(0, |d| d.state_bytes),
@@ -8191,6 +8489,9 @@ mod tests {
             let timing = timing_of(kind, rate);
             let expected_latency = match kind {
                 IrNodeKind::Latency { frames } => frames,
+                IrNodeKind::Limiter { settings } => {
+                    FrameCount::new(limiter_line(settings, rate) as u64)
+                }
                 IrNodeKind::FeedbackDelay => FrameCount::QUANTUM,
                 _ => FrameCount::ZERO,
             };
@@ -8209,6 +8510,10 @@ mod tests {
                 | IrNodeKind::FrequencyShifter { .. }
                 | IrNodeKind::ModalResonator { .. }
                 | IrNodeKind::BbdDelay { .. }
+                | IrNodeKind::Reverb { .. }
+                | IrNodeKind::Chorus { .. }
+                | IrNodeKind::Eq { .. }
+                | IrNodeKind::Limiter { .. }
                 | IrNodeKind::ReverseGateReverb { .. }
                 | IrNodeKind::GranularFx { .. }
                 | IrNodeKind::ShimmerReverb { .. }
@@ -8273,6 +8578,9 @@ mod tests {
                 IrNodeKind::Flanger { .. }
                     | IrNodeKind::ModalResonator { .. }
                     | IrNodeKind::BbdDelay { .. }
+                    | IrNodeKind::Reverb { .. }
+                    | IrNodeKind::Chorus { .. }
+                    | IrNodeKind::Limiter { .. }
                     | IrNodeKind::ReverseGateReverb { .. }
                     | IrNodeKind::GranularFx { .. }
                     | IrNodeKind::ShimmerReverb { .. }
@@ -8523,6 +8831,46 @@ mod tests {
                     wow_flutter: crate::quantities::NormalizedValue::new(0.3).unwrap(),
                     clock_noise: crate::quantities::NormalizedValue::new(0.2).unwrap(),
                     mix: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                },
+            },
+            IrNodeKind::Reverb {
+                settings: crate::inserts::ReverbSettings {
+                    room_size: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    pre_delay: crate::quantities::Seconds::new(0.0).unwrap(),
+                    damping: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    width: crate::quantities::NormalizedValue::new(1.0).unwrap(),
+                    mix: crate::quantities::NormalizedValue::new(0.3).unwrap(),
+                    decay: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    diffusion: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    low_cut: crate::quantities::Hertz::new(80.0).unwrap(),
+                },
+            },
+            IrNodeKind::Chorus {
+                settings: crate::inserts::ChorusSettings {
+                    rate: crate::quantities::Hertz::new(0.5).unwrap(),
+                    depth: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    mix: crate::quantities::NormalizedValue::new(0.5).unwrap(),
+                    voices: crate::inserts::NodeVoiceCount::new(2),
+                },
+            },
+            IrNodeKind::Eq {
+                settings: crate::inserts::EqSettings {
+                    low_frequency: crate::quantities::Hertz::new(200.0).unwrap(),
+                    low_gain: crate::quantities::Decibels::new(0.0).unwrap(),
+                    mid_frequency: crate::quantities::Hertz::new(1000.0).unwrap(),
+                    mid_gain: crate::quantities::Decibels::new(0.0).unwrap(),
+                    mid_q: crate::quantities::Resonance::new(1.0).unwrap(),
+                    high_frequency: crate::quantities::Hertz::new(4000.0).unwrap(),
+                    high_gain: crate::quantities::Decibels::new(0.0).unwrap(),
+                    mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
+                },
+            },
+            IrNodeKind::Limiter {
+                settings: crate::inserts::LimiterSettings {
+                    ceiling: crate::quantities::Decibels::new(-0.3).unwrap(),
+                    look_ahead: crate::quantities::Milliseconds::new(3.0).unwrap(),
+                    release: crate::quantities::Milliseconds::new(100.0).unwrap(),
+                    mix: crate::quantities::NormalizedValue::new(1.0).unwrap(),
                 },
             },
             IrNodeKind::ReverseGateReverb {
@@ -9015,6 +9363,8 @@ mod tests {
                 mix: NormalizedValue::FULL,
             },
             IrNodeKind::Delay {
+                sync_division: None,
+                mode: crate::inserts::DelayMode::Mono,
                 time_left: crate::quantities::DelayTime::MIN,
                 time_right: crate::quantities::DelayTime::MIN,
                 feedback: crate::quantities::DelayFeedback::ZERO,
@@ -9941,6 +10291,10 @@ mod tests {
                         PreparedNode::ModalResonator { .. }
                     )
                     | (IrNodeKind::BbdDelay { .. }, PreparedNode::BbdDelay { .. })
+                    | (IrNodeKind::Reverb { .. }, PreparedNode::Reverb { .. })
+                    | (IrNodeKind::Chorus { .. }, PreparedNode::Chorus { .. })
+                    | (IrNodeKind::Eq { .. }, PreparedNode::Eq { .. })
+                    | (IrNodeKind::Limiter { .. }, PreparedNode::Limiter { .. })
                     | (
                         IrNodeKind::ReverseGateReverb { .. },
                         PreparedNode::ReverseGateReverb { .. }
@@ -10192,6 +10546,10 @@ mod tests {
                 | IrNodeKind::FrequencyShifter { .. }
                 | IrNodeKind::ModalResonator { .. }
                 | IrNodeKind::BbdDelay { .. }
+                | IrNodeKind::Reverb { .. }
+                | IrNodeKind::Chorus { .. }
+                | IrNodeKind::Eq { .. }
+                | IrNodeKind::Limiter { .. }
                 | IrNodeKind::ReverseGateReverb { .. }
                 | IrNodeKind::GranularFx { .. }
                 | IrNodeKind::ShimmerReverb { .. }
@@ -10303,6 +10661,10 @@ mod tests {
                         | IrNodeKind::FrequencyShifter { .. }
                         | IrNodeKind::ModalResonator { .. }
                         | IrNodeKind::BbdDelay { .. }
+                        | IrNodeKind::Reverb { .. }
+                        | IrNodeKind::Chorus { .. }
+                        | IrNodeKind::Eq { .. }
+                        | IrNodeKind::Limiter { .. }
                         | IrNodeKind::ReverseGateReverb { .. }
                         | IrNodeKind::GranularFx { .. }
                         | IrNodeKind::ShimmerReverb { .. }

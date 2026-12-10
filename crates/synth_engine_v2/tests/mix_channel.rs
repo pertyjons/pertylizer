@@ -712,6 +712,8 @@ fn a_channel_and_a_sum_admit_exactly_two_channels_on_every_port() {
                     mix: synth_engine_v2::quantities::NormalizedValue::FULL,
                 },
                 NodeKindId::Delay => IrNodeKind::Delay {
+                    sync_division: None,
+                    mode: synth_engine_v2::inserts::DelayMode::Mono,
                     time_left: synth_engine_v2::quantities::DelayTime::MIN,
                     time_right: synth_engine_v2::quantities::DelayTime::MIN,
                     feedback: synth_engine_v2::quantities::DelayFeedback::ZERO,

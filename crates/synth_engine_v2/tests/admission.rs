@@ -342,6 +342,7 @@ fn two_channels() -> GraphIr {
 /// A plan declaring one of everything the profile bounds, so a lowered limit bites.
 fn declared() -> PlanDeclarations {
     PlanDeclarations {
+        delay_clock: None,
         voice_groups: Vec::new(),
         voice_group_grants: Vec::new(),
         compensation: synth_engine_v2::latency::CompensationPolicy::default(),

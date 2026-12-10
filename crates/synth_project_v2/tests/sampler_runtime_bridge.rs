@@ -18,7 +18,6 @@ use synth_engine_v2::{
     publish::PublicationArbiter,
     quantities::{ChannelLayout, MidiNote as EngineMidiNote, PreparedBytes, SampleRate, Velocity},
     render::AudioBlockMut,
-    sample::PlayDirection as CoreDirection,
     schedule::{AdmittedCompiledStream, CompiledEventScheduler, CompiledPayload, PlanEvent},
     stream::StreamControl,
     time::{FrameCount, PlanPosition, QUANTUM_FRAMES, SampleTime, StreamAnchor},

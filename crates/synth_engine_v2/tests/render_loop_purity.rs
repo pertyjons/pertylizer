@@ -1113,6 +1113,8 @@ fn every_call_the_render_loop_makes_is_inside_the_checked_region() {
         "restoration_groups",
         "compiled_rows",
         "binary_search_by_key",
+        // Binary search over the immutable tempo segments with a scalar predicate.
+        "partition_point",
         // The mixed boundary preflight reads the prepared compiled producer and its
         // checked identity span. `indices` builds a stack-only Range, and the search
         // reads the already sorted compiled-row slice without allocation or locking.

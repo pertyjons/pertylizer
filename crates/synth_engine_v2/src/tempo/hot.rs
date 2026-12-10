@@ -38,6 +38,30 @@ impl TempoMap {
         Ok(PlanPosition::new(frames.round() as u64))
     }
 
+    /// Quarter-note period at an elapsed time. On a linear-period ramp,
+    /// integrating the beat length makes its square linear in elapsed seconds.
+    pub(crate) fn period_at_frame(&self, position: PlanPosition, rate: f32) -> f64 {
+        let frame = position.as_u64() as f64;
+        let hz = f64::from(rate);
+        let seconds = frame / hz;
+        let index = self
+            .segments
+            .partition_point(|segment| (segment.start_seconds * hz).round() <= frame)
+            .saturating_sub(1);
+        let Some(segment) = self.segments.get(index) else {
+            return 60.0 / Bpm::DEFAULT.as_f64();
+        };
+        let initial = 60.0 / segment.bpm.as_f64();
+        let (Some(end), Some(next)) = (segment.ramp, self.segments.get(index + 1)) else {
+            return initial;
+        };
+        let fraction = ((seconds - segment.start_seconds)
+            / (next.start_seconds - segment.start_seconds))
+            .clamp(0.0, 1.0);
+        let final_period = 60.0 / end.end_bpm.as_f64();
+        (initial * (1.0 - fraction).sqrt()).hypot(final_period * fraction.sqrt())
+    }
+
     /// The segment governing `tick`.
     ///
     /// Reverse linear: maps are short, and the same scan answers `tempo_at` and

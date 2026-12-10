@@ -170,6 +170,8 @@ pub enum LoweringReason {
     SidechainTiming,
     /// Native overlap-add retains the wrapped window tail and pitch processing wraps phase.
     SpectralReconstruction,
+    /// Native shimmer reverb recirculates its damped reflection network.
+    ShimmerFeedback,
     /// Native random streams are identified by local voice ordinal.
     RandomGateSequence,
     /// The module's type has no node kind in V2's registry.

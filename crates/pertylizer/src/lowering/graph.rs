@@ -277,6 +277,18 @@ impl GraphAccumulator {
         self.modulations.push((source, target, depth));
     }
 
+    pub(super) fn needs_delay_clock(&self) -> bool {
+        self.nodes.values().any(|(kind, _)| {
+            matches!(
+                kind,
+                IrNodeKind::Delay {
+                    sync_division: Some(_),
+                    ..
+                }
+            )
+        })
+    }
+
     /// Build the plan's graph with the voice scope's tuning and the plan's declarations.
     pub(super) fn build(
         self,
@@ -384,6 +396,22 @@ pub fn lower_voice_patch_with(
     // compiled producer's releases are in the plan with them, so it owes no release holds.
     // One simultaneous note, because one scalar gate sounds one note — the same fact that
     // makes `lower_performance` refuse an overlap.
+    if graph.needs_delay_clock() {
+        diagnostics.push(LoweringDiagnostic::refused(
+            ProjectSubject::Instrument {
+                instrument,
+                name: String::new(),
+            },
+            LoweringReason::UnsupportedParameterValue {
+                value: "tempo-synchronized delay requires the song transport".to_owned(),
+            },
+        ));
+        return LoweredGraph {
+            ir: None,
+            diagnostics,
+            identities,
+        };
+    }
     let declarations = plan_declarations(HeldNoteCount::measured(1), events_per_quantum);
     let tuning = match voice_tuning() {
         Ok(tuning) => tuning,
@@ -1240,8 +1268,8 @@ fn lower_insert_chain(
 
 /// The node kind one saved insert lowers to (`P08-S003`), or `None` with the refusal
 /// recorded. One kind with V1's law at a time, as the corpus demands them
-/// (`SOUND-INV-033`): the distortion in its soft-clip mode and the delay in its mono mode;
-/// every other mode, and every other effect type, is refused by name.
+/// (`SOUND-INV-033`): the distortion in its soft-clip mode and mono, stereo and ping-pong delay;
+/// unsupported settings are refused by name.
 ///
 /// The subjects are the caller's, because an insert is an instrument's or a return bus's
 /// (`P08-S004`) and the diagnostic names the project object either way.
@@ -2082,6 +2110,10 @@ pub(super) fn lower_insert(
             ) {
                 return None;
             }
+            diagnostics.push(LoweringDiagnostic::unrepresented(
+                subject(),
+                LoweringReason::ShimmerFeedback,
+            ));
             Some(IrNodeKind::ShimmerReverb {
                 settings: synth_engine_v2::inserts::ShimmerReverbSettings {
                     room_size: quantity(
@@ -2472,31 +2504,37 @@ pub(super) fn lower_insert(
             }
             let mode =
                 choice_or_declared_default(module, &declarations, "mode", &parameter, diagnostics)?;
-            if mode != synth_core::DelayMode::Mono.id() {
-                diagnostics.push(LoweringDiagnostic::refused(
-                    parameter("mode"),
-                    LoweringReason::OwnedByLaterPhase {
-                        capability: "a stereo or ping-pong delay mode, whose law V2 has not \
-                                     carried",
-                        owner: "P08-R002, before the first lowering consumer of this saved route",
-                    },
-                ));
-                return None;
-            }
-            // A synced time is a function of the song's tempo, and of its tempo map where it
-            // has one; refused rather than resolved at one tempo. `sync_division` is read by
-            // V1 only when synced, so it is consumed and inert here.
+            let mode = match mode.as_str() {
+                "mono" => synth_engine_v2::inserts::DelayMode::Mono,
+                "stereo" => synth_engine_v2::inserts::DelayMode::Stereo,
+                "ping_pong" => synth_engine_v2::inserts::DelayMode::PingPong,
+                _ => {
+                    diagnostics.push(LoweringDiagnostic::refused(
+                        parameter("mode"),
+                        LoweringReason::UnsupportedParameterValue {
+                            value: mode.to_string(),
+                        },
+                    ));
+                    return None;
+                }
+            };
             let synced = v1_value(module, &declarations, "tempo_sync", &parameter, diagnostics)?;
-            if synced != 0.0 {
-                diagnostics.push(LoweringDiagnostic::refused(
-                    parameter("tempo_sync"),
-                    LoweringReason::OwnedByLaterPhase {
-                        capability: "a tempo-synced delay time, which follows the song's tempo",
-                        owner: "P08-R002, before the first lowering consumer of this saved route",
-                    },
-                ));
-                return None;
-            }
+            let sync_division = if synced != 0.0 {
+                let division = v1_value(
+                    module,
+                    &declarations,
+                    "sync_division",
+                    &parameter,
+                    diagnostics,
+                )?;
+                Some(quantity(
+                    synth_engine_v2::quantities::BeatDivision::new(division),
+                    parameter("sync_division"),
+                    diagnostics,
+                )?)
+            } else {
+                None
+            };
             let time_left =
                 delay_time(module, &declarations, "time_left", &parameter, diagnostics)?;
             let time_right =
@@ -2510,6 +2548,8 @@ pub(super) fn lower_insert(
             let mix = level("mix", diagnostics)?;
             let tone = level("tone", diagnostics)?;
             Some(IrNodeKind::Delay {
+                sync_division,
+                mode,
                 time_left,
                 time_right,
                 feedback,

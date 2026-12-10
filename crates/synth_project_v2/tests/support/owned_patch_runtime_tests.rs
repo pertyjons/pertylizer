@@ -295,8 +295,8 @@ fn managed_owner_uses_real_native_ack_and_failed_compile_keeps_previous_pcm_and_
                 AtomicEdit::single(ProjectOperation::SetParameterField {
                     node,
                     change: synth_project_v2::authoring::parameter_fields::FieldChange::new(
-                        "/direction",
-                        "\"PingPong\"",
+                        "/play_mode",
+                        "\"Loop\"",
                     )
                     .unwrap(),
                 }),
@@ -325,7 +325,7 @@ fn managed_owner_uses_real_native_ack_and_failed_compile_keeps_previous_pcm_and_
                 .unwrap()
                 .diagnostics()[0]
                 .message
-                .contains("PingPong")
+                .contains("loop")
         );
         assert_eq!(storage.snapshot().diagnostic_loans.get(), 2);
         assert!(!storage.snapshot().pending);

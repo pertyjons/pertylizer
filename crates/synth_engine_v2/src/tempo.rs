@@ -190,7 +190,7 @@ pub enum TempoError {
 }
 
 /// One segment's start, so a query adds a stored prefix rather than re-walking the map.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct Segment {
     start_tick: u64,
     bpm: Bpm,
@@ -207,14 +207,14 @@ struct Segment {
 }
 
 /// The far end of a ramp segment.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct RampEnd {
     end_tick: u64,
     end_bpm: Bpm,
 }
 
 /// A plan's tempo over musical time.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct TempoMap {
     segments: Vec<Segment>,
@@ -228,6 +228,14 @@ impl TempoMap {
     pub(crate) fn bytes_held(&self) -> usize {
         self.segments.capacity() * size_of::<Segment>()
     }
+    /// Heap payload retained by a shared plan clock, including the two Arc counters.
+    pub(crate) fn shared_clock_bytes(&self) -> Option<u64> {
+        self.storage_backing_bytes()
+            .ok()?
+            .get()
+            .checked_add(u64::try_from(size_of::<(usize, usize, Self)>()).ok()?)
+    }
+
     /// Actual segment backing; the inline header and caller-created clones are separate.
     pub fn storage_backing_bytes(
         &self,

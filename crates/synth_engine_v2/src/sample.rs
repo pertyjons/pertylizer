@@ -494,15 +494,14 @@ pub enum PlayMode {
 /// "~10 ms at 48 kHz", hard-coded there and reproduced here.
 pub const SUSTAIN_FADE_FRAMES: u32 = 512;
 
-/// Which way a zone plays. Forward and Reverse are built; PingPong remains
-/// refused by name (ADR-0026).
+/// Playback direction over the selected crop and loop (ADR-0026).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PlayDirection {
     /// From the region's start toward its end.
     Forward,
     /// From the region's end toward its start.
     Reverse,
-    /// Alternating at the loop's boundaries. Not built.
+    /// Forward intro followed by reflection between the loop’s included endpoints.
     PingPong,
 }
 

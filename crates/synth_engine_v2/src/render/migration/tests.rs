@@ -46,6 +46,8 @@ fn graph(extra: bool, cutoff: f32) -> GraphIr {
         .node(
             DELAY,
             IrNodeKind::Delay {
+                sync_division: None,
+                mode: crate::inserts::DelayMode::Mono,
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.4).unwrap(),
@@ -627,6 +629,8 @@ fn scoped_plan(scope: ExecutionScope, extra: bool) -> CompiledPlan {
         .node(
             DELAY,
             IrNodeKind::Delay {
+                sync_division: None,
+                mode: crate::inserts::DelayMode::Mono,
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.4).unwrap(),

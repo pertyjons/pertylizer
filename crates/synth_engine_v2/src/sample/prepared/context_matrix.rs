@@ -145,6 +145,7 @@ impl Fixture {
             assert_eq!(
                 actual,
                 NodeState::Sampler {
+                    descending: false,
                     cursor,
                     pitch,
                     glide,

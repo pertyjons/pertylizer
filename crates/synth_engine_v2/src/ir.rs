@@ -571,6 +571,26 @@ pub enum IrNodeKind {
         /// Authored controls.
         settings: crate::inserts::BbdDelaySettings,
     },
+    /// Stereo reverb insert.
+    Reverb {
+        /// Authored controls.
+        settings: crate::inserts::ReverbSettings,
+    },
+    /// Stereo chorus insert.
+    Chorus {
+        /// Authored controls.
+        settings: crate::inserts::ChorusSettings,
+    },
+    /// Stereo eq insert.
+    Eq {
+        /// Authored controls.
+        settings: crate::inserts::EqSettings,
+    },
+    /// Stereo limiter insert.
+    Limiter {
+        /// Authored controls.
+        settings: crate::inserts::LimiterSettings,
+    },
     /// Stereo ReverseGateReverb insert.
     ReverseGateReverb {
         /// Authored controls.
@@ -865,9 +885,12 @@ pub enum IrNodeKind {
     /// path takes to attenuate the loudest repeat by 60 dB, and the renderer keeps two lines
     /// of frames for it between quanta.
     ///
-    /// V1's stereo and ping-pong modes and its tempo-synced time are not carried; the lowerer
-    /// refuses each by name.
+    /// The two feedback lines can be linked, independent or crossed.
     Delay {
+        /// Input and feedback routing between delay lines.
+        mode: crate::inserts::DelayMode,
+        /// Beat division read from the transport tempo map when synchronized.
+        sync_division: Option<crate::quantities::BeatDivision>,
         /// The left side's delay time, in V1's own domain of `0.001..=2` s.
         time_left: DelayTime,
         /// The right side's delay time.
@@ -920,7 +943,7 @@ pub enum IrNodeKind {
         start_offset: NormalizedValue,
         /// How it plays once triggered.
         play_mode: PlayMode,
-        /// Which way it plays. Forward and Reverse are built; PingPong is refused.
+        /// Playback direction over the selected crop and loop.
         direction: PlayDirection,
     },
     /// An explicitly addressed sampler. Its trigger magnitudes deliver note
@@ -939,7 +962,7 @@ pub enum IrNodeKind {
         start_offset: NormalizedValue,
         /// How it plays once triggered.
         play_mode: PlayMode,
-        /// Which way it plays. Forward and Reverse are built; PingPong is refused.
+        /// Playback direction over the selected crop and loop.
         direction: PlayDirection,
     },
     /// A pass-through that declares an observation tap on its output (`SOUND-INV-022`).
@@ -1649,6 +1672,8 @@ pub struct NoteProducerDeclaration {
 #[derive(Debug, Clone, PartialEq)]
 #[must_use]
 pub struct PlanDeclarations {
+    /// Project tempo shared by tempo-following delay inserts.
+    pub delay_clock: Option<std::sync::Arc<crate::tempo::TempoMap>>,
     /// Internal cable alignment policy; independent of host/offline presentation.
     pub compensation: crate::latency::CompensationPolicy,
     /// Every source that can start a note, and what each may hold at once.
@@ -1753,6 +1778,7 @@ pub struct AuthoredSourceDeclaration {
 impl Default for PlanDeclarations {
     fn default() -> Self {
         Self {
+            delay_clock: None,
             compensation: crate::latency::CompensationPolicy::default(),
             // Empty rather than one nominal producer: a plan that declares nothing starts no
             // notes, and inventing a producer here would give admission something to
@@ -2464,7 +2490,14 @@ impl GraphIr {
         let inputs = u64::from(self.state_records(inserted).get())
             .saturating_mul(crate::plan::NodeStep::input_bytes());
         (
-            PreparedBytes::measured(records.get().saturating_add(inputs)),
+            PreparedBytes::measured(
+                records.get().saturating_add(inputs).saturating_add(
+                    self.declarations
+                        .delay_clock
+                        .as_ref()
+                        .map_or(0, |map| map.shared_clock_bytes().unwrap_or(u64::MAX)),
+                ),
+            ),
             owner,
         )
     }
@@ -2889,6 +2922,18 @@ impl GraphIrBuilder {
             next_modulation: 0,
             storage: Some(shape),
             fault: None,
+        })
+    }
+    /// Whether the lowered graph needs the project tempo at render time.
+    pub fn needs_delay_clock(&self) -> bool {
+        self.nodes.iter().any(|node| {
+            matches!(
+                node.kind(),
+                IrNodeKind::Delay {
+                    sync_division: Some(_),
+                    ..
+                }
+            )
         })
     }
     fn actual_shape(&self) -> IrStorageShape {

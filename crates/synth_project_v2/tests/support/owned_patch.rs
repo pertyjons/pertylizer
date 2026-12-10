@@ -306,9 +306,7 @@ impl Fault {
     pub(crate) fn is_named_parameter_refusal(&self) -> bool {
         match self {
             Self::Unsupported { field, .. } => !field.is_empty(),
-            Self::Core(
-                CompileError::NodeNotPreparable { .. } | CompileError::DirectionNotBuilt { .. },
-            ) => true,
+            Self::Core(CompileError::NodeNotPreparable { .. }) => true,
             _ => false,
         }
     }
@@ -2377,6 +2375,14 @@ fn lower_graph_ir(
         previous_port = PortId::FIRST;
     }
     let voices = VoiceCount::measured(instance.performance.max_voices.as_u32());
+    let mut declarations = ownership.declarations(voices, stealing_policy(instance, ownership)?)?;
+    if builder.needs_delay_clock() {
+        declarations.delay_clock = Some(std::sync::Arc::new(sources::tempo(
+            snapshot,
+            host,
+            limits.clock,
+        )?));
+    }
     let instrument_glide = instance
         .performance
         .glide_override
@@ -2387,7 +2393,7 @@ fn lower_graph_ir(
     let ir = ir_storage::checked_ir(
         builder
             .tuning_with_glide(ExecutionScope::Voice, prepared_tuning, prepared_glide)
-            .declaring(ownership.declarations(voices, stealing_policy(instance, ownership)?)?)
+            .declaring(declarations)
             .build(),
     )?;
     core_quote.check_graph(&ir)?;

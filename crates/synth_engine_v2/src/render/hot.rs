@@ -2048,7 +2048,7 @@ impl PreparedRenderer {
                         &mut self.buffers,
                         self.plan.regions(),
                         step,
-                        timeline,
+                        timeline.with_delay_clock(self.plan.delay_clock.as_deref()),
                         gates,
                         ramps,
                         kernels::NodeResources {

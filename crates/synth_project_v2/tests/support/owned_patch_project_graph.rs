@@ -1087,9 +1087,19 @@ pub(crate) fn prepare(
         },
         "project compiled producer",
     )?;
+    let delay_clock = if builder.needs_delay_clock() {
+        Some(std::sync::Arc::new(sources::tempo(
+            snapshot,
+            host,
+            limits.clock,
+        )?))
+    } else {
+        None
+    };
     let ir = ir_storage::checked_ir(
         builder
             .declaring(PlanDeclarations {
+                delay_clock,
                 note_producers: producers,
                 held_notes: HeldNoteCount::measured(voices),
                 voices_per_instrument: maximum,

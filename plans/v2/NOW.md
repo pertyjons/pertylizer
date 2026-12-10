@@ -104,11 +104,14 @@ now closed), and Stage 9 (constant-power stereo `out_l`/`out_r` plus
 arithmetic-mean `out` on `granular_osc`, noting the deliberate `-3.01 dB`
 center shift on `out`). Stage 9 adds native Noise, MSEG, Wavetable,
 Mixer and Audio input, and completes granular freeze and stereo spread.
-The playback register now has 483 Played, 33 Reference, 26 Refused,
-5 DeclaredInert, 1 Presentation and 10 Observation fields. The standalone
-host compiles 16/68 presets and 9/12 templates. Next is Stage 10, beginning
-with the delay law, graph representation and same-input oracle for
-`P08-R002` in [native-catalogue-completion.md](native-catalogue-completion.md).
+Stage 10 adds Reverb, Chorus, EQ and Limiter, restores shimmer feedback,
+and executes stereo, ping-pong and transport-synchronized delay. Sampler
+loops can reflect at both endpoints. The register now has 512 Played, 33
+Reference, 2 DeclaredInert, 1 Presentation and 10 Observation fields. The
+standalone host compiles 44/68 presets and 12/12 templates. Next is Stage 11,
+instrument settings, including the oversampling decision in `P08-R001`.
+See [native catalogue completion](native-catalogue-completion.md).
+
 
 ## Phase 10D — paused before native-format app integration
 
@@ -422,7 +425,7 @@ must establish its fidelity disposition before lifting its diagnostic.
 | ID | Residual | Pull-forward rule |
 |---|---|---|
 | P08-R001 | Oversampling and rate islands remain unbuilt; saved nonunity oversampling is diagnosed and excludes a parity verdict. | The first Sound Core rate-extension slice, before any nonunity-rate node or saved oversampling consumer, must define rate conversion, history and composed latency and qualify them. Phase 9 inherits this before such an expansion. |
-| P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback, additional distortion/delay modes and tempo-following delay time remain refused by name. | The first lowering slice for each named route must define its law, explicit graph representation and a same-input V1 oracle before lifting that refusal. Native fan-in and explicit shared feedback already exist; no saved feedback boundary is inferred. |
+| P08-R002 | Saved multiple terminals, module-input fan-in, implicit cyclic feedback, additional distortion modes remain refused by name. | The first lowering slice for each named route must define its law, explicit graph representation and a same-input V1 oracle before lifting that refusal. Stage 10 qualifies stereo, ping-pong and tempo-following delay. Native fan-in and explicit shared feedback already exist; no saved feedback boundary is inferred. |
 
 ## Phase 9 — active
 

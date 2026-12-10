@@ -44,6 +44,8 @@ fn kind_original(
             let _retained_division = fx.sync_division.as_f32();
             (
                 IrNodeKind::Delay {
+                    sync_division: None,
+                    mode: synth_engine_v2::inserts::DelayMode::Mono,
                     time_left: parameter(
                         node.id,
                         "time_left",

@@ -16,12 +16,16 @@ use synth_project_v2::identity::SampleMapId;
 pub enum SamplerPlaybackDifference {
     HalfOpenCropEnd,
     BoundedLoopAdvance,
+    ReflectedLoopEndpoints,
 }
 impl SamplerPlaybackDifference {
     pub const fn message(self) -> &'static str {
         match self {
             Self::HalfOpenCropEnd => {
                 "Reverse native playback never reads the exclusive crop end: offset one ends finite playback, and a loop normalizes its phase before reading."
+            }
+            Self::ReflectedLoopEndpoints => {
+                "Native PingPong visits each included endpoint once and folds arbitrary overshoot; V1 repeats the upper endpoint and clamps overshoot. The loop period and pitch can differ."
             }
             Self::BoundedLoopAdvance => {
                 "Native loop advance has bounded work and a full half-open span. An initial in-crop head or tail is read before advancing, and zero rate holds it; V1 can normalize it before its first read. Reverse wrap and large-step rounding can also differ from V1."
@@ -36,7 +40,7 @@ pub fn playback_differences(
     definition: &NodeDefinition,
 ) -> impl Iterator<Item = SamplerPlaybackDifference> {
     let NodeDefinition::Sampler(sampler) = definition else {
-        return [None, None].into_iter().flatten();
+        return [None, None, None].into_iter().flatten();
     };
     [
         (sampler.start_offset == synth_project_v2::sampling::UnitValue::MAX
@@ -45,6 +49,9 @@ pub fn playback_differences(
         (sampler.play_mode == synth_project_v2::choices::SamplerPlayMode::Loop
             && sampler.direction != synth_project_v2::choices::PlayDirection::PingPong)
             .then_some(SamplerPlaybackDifference::BoundedLoopAdvance),
+        (sampler.play_mode == synth_project_v2::choices::SamplerPlayMode::Loop
+            && sampler.direction == synth_project_v2::choices::PlayDirection::PingPong)
+            .then_some(SamplerPlaybackDifference::ReflectedLoopEndpoints),
     ]
     .into_iter()
     .flatten()
@@ -57,6 +64,12 @@ mod playback_report_tests {
     #[test]
     fn converted_sampler_reports_boundary_and_loop_differences_without_rewriting_fields() {
         for (direction, mode, offset, expected) in [
+            (
+                PlayDirection::PingPong,
+                SamplerPlayMode::Loop,
+                0.0,
+                vec![SamplerPlaybackDifference::ReflectedLoopEndpoints],
+            ),
             (
                 PlayDirection::Forward,
                 SamplerPlayMode::Sustain,

@@ -557,10 +557,10 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
         };
         *counts.entry(key).or_insert(0_usize) += 1;
     }
-    assert_eq!(counts["played"], 483);
+    assert_eq!(counts["played"], 512);
     assert_eq!(counts["reference"], 33);
-    assert_eq!(counts["refused"], 26);
-    assert_eq!(counts["declared_inert"], 5);
+    assert_eq!(counts.get("refused").copied().unwrap_or(0), 0);
+    assert_eq!(counts["declared_inert"], 2);
     assert_eq!(counts["presentation"], 1);
     assert_eq!(counts["observation"], 10);
 
@@ -574,15 +574,11 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
     );
     assert_eq!(
         field("shimmer_reverb", "/decay").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage10
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("shimmer_reverb", "/damping").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage10
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("granular_osc", "/freeze").unwrap().playback_class,
@@ -610,9 +606,7 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
     );
     assert_eq!(
         field("delay", "/sync_division").unwrap().playback_class,
-        PlaybackClass::DeclaredInert {
-            stage: CatalogueStage::Stage10
-        }
+        PlaybackClass::Played
     );
     assert_eq!(
         field("mod_matrix", "/grid_size").unwrap().playback_class,
@@ -636,11 +630,11 @@ fn playback_classifications_and_notes_cover_all_register_roles() {
     for (variant, path, expected_json) in [
         ("oscillator", "/level", json!({"kind": "played"})),
         ("sampler", "/map", json!({"kind": "reference"})),
-        ("delay", "/mode", json!({"kind": "refused"})),
+        ("delay", "/mode", json!({"kind": "played"})),
         (
-            "shimmer_reverb",
-            "/decay",
-            json!({"kind": "declared_inert", "stage": "Stage 10"}),
+            "compressor",
+            "/sidechain_filter",
+            json!({"kind": "declared_inert", "stage": "Stage 11"}),
         ),
         ("mod_matrix", "/grid_size", json!({"kind": "presentation"})),
         ("oscilloscope", "/gain", json!({"kind": "observation"})),

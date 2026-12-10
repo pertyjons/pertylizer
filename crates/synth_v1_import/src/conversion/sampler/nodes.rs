@@ -602,6 +602,7 @@ impl SamplerNodeTrace {
             {
                 let name=match difference {
                     crate::authoring::saved_parameters::sampler::SamplerPlaybackDifference::HalfOpenCropEnd=>"v1_sampler_reverse_end",
+                    crate::authoring::saved_parameters::sampler::SamplerPlaybackDifference::ReflectedLoopEndpoints=>"v1_sampler_reflected_loop_endpoints",
                     crate::authoring::saved_parameters::sampler::SamplerPlaybackDifference::BoundedLoopAdvance=>"v1_sampler_loop_advance",
                 };
                 report.record_at(

@@ -1438,6 +1438,7 @@ pub struct CompiledPlan {
     /// Deduplicated at admission by comparing the frames, as the tunings are; the frames
     /// sit behind an `Arc`, so a clone of the plan shares them.
     prepared_samples: Vec<crate::sample::PreparedSample>,
+    pub(crate) delay_clock: Option<std::sync::Arc<crate::tempo::TempoMap>>,
     prepared_sampler_maps: Box<[crate::sample::prepared::PreparedSamplerMap]>,
     channel_layout: ChannelLayout,
     sample_rate: SampleRate,
@@ -1743,7 +1744,13 @@ impl CompiledPlan {
             )
             .ok()?,
         )?;
-        bytes.checked_add(self.path_latencies.prepared_bytes())
+        bytes
+            .checked_add(
+                self.delay_clock
+                    .as_ref()
+                    .map_or(Some(0), |map| map.shared_clock_bytes())?,
+            )?
+            .checked_add(self.path_latencies.prepared_bytes())
     }
 
     /// Actual backing introduced by post-lowering preparation; moved lowering/path owners are separate.
@@ -1814,6 +1821,7 @@ impl CompiledPlan {
         note_magnitudes: Vec<NoteMagnitudeTarget>,
         prepared_tunings: Vec<crate::tuning::PreparedTuning>,
         prepared_samples: Vec<crate::sample::PreparedSample>,
+        delay_clock: Option<std::sync::Arc<crate::tempo::TempoMap>>,
         prepared_sampler_maps: Box<[crate::sample::prepared::PreparedSamplerMap]>,
         channel_layout: ChannelLayout,
         sample_rate: SampleRate,
@@ -1855,6 +1863,7 @@ impl CompiledPlan {
             note_magnitudes,
             prepared_tunings,
             prepared_samples,
+            delay_clock,
             prepared_sampler_maps,
             channel_layout,
             sample_rate,
@@ -2241,6 +2250,12 @@ impl CompiledPlan {
     /// (ADR-0026). Indexed on the audio thread through one array read.
     pub fn prepared_samples(&self) -> &[crate::sample::PreparedSample] {
         &self.prepared_samples
+    }
+
+    /// Whether a musical schedule and this graph can share the same transport.
+    pub fn accepts_transport(&self, map: &crate::tempo::TempoMap) -> bool {
+        self.sample_rate == map.sample_rate()
+            && self.delay_clock.as_deref().is_none_or(|clock| clock == map)
     }
 
     /// Ordered sampler maps, owned alongside this plan's common prepared records.

@@ -157,6 +157,8 @@ pub fn ir_with_layout(live: Option<NoteProducerDeclaration>, layout: ChannelLayo
         .node(
             DELAY,
             IrNodeKind::Delay {
+                sync_division: None,
+                mode: synth_engine_v2::inserts::DelayMode::Mono,
                 time_left: DelayTime::new(0.25).expect("a transcribed time"),
                 time_right: DelayTime::new(0.25).expect("a transcribed time"),
                 feedback: DelayFeedback::new(0.45).expect("a transcribed feedback"),

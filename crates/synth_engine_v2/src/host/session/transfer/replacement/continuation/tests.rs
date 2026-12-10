@@ -263,6 +263,8 @@ fn repeated_structural_edits_keep_warm_delay_history_and_bounded_owning_custody(
     use crate::quantities::{DelayFeedback, DelayTime};
     let profile = profile(48_000.0);
     let delay = IrNodeKind::Delay {
+        sync_division: None,
+        mode: crate::inserts::DelayMode::Mono,
         time_left: DelayTime::new(0.001).unwrap(),
         time_right: DelayTime::new(0.002).unwrap(),
         feedback: DelayFeedback::new(0.4).unwrap(),
@@ -350,6 +352,8 @@ fn repeated_structural_edits_keep_warm_delay_history_and_bounded_owning_custody(
 fn structural_voice_extent_refusal_cannot_partially_transfer_global_state() {
     let profile = profile(48_000.0);
     let delay = IrNodeKind::Delay {
+        sync_division: None,
+        mode: crate::inserts::DelayMode::Mono,
         time_left: crate::quantities::DelayTime::new(0.001).unwrap(),
         time_right: crate::quantities::DelayTime::new(0.002).unwrap(),
         feedback: crate::quantities::DelayFeedback::new(0.4).unwrap(),
@@ -398,6 +402,8 @@ fn structural_voice_extent_refusal_cannot_partially_transfer_global_state() {
 fn global_automation_and_its_stamped_witness_follow_a_shifted_stable_parameter_address() {
     let profile = profile(48_000.0);
     let delay = IrNodeKind::Delay {
+        sync_division: None,
+        mode: crate::inserts::DelayMode::Mono,
         time_left: crate::quantities::DelayTime::new(0.001).unwrap(),
         time_right: crate::quantities::DelayTime::new(0.002).unwrap(),
         feedback: crate::quantities::DelayFeedback::new(0.4).unwrap(),
@@ -490,6 +496,8 @@ fn unsupported_shape_precedes_limits_and_shifted_strip_rows_obey_them() {
         &[(NodeId::new(6), strip, scope)],
     );
     let added = IrNodeKind::Delay {
+        sync_division: None,
+        mode: crate::inserts::DelayMode::Mono,
         time_left: crate::quantities::DelayTime::new(0.001).unwrap(),
         time_right: crate::quantities::DelayTime::new(0.002).unwrap(),
         feedback: crate::quantities::DelayFeedback::new(0.4).unwrap(),

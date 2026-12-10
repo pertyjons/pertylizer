@@ -54,6 +54,8 @@ fn distortion(drive: f32, tone: f32, mix: f32) -> IrNodeKind {
 
 fn delay(time_left: f32, time_right: f32, feedback: f32, mix: f32, tone: f32) -> IrNodeKind {
     IrNodeKind::Delay {
+        sync_division: None,
+        mode: synth_engine_v2::inserts::DelayMode::Mono,
         time_left: DelayTime::new(time_left).expect("in range"),
         time_right: DelayTime::new(time_right).expect("in range"),
         feedback: DelayFeedback::new(feedback).expect("in range"),

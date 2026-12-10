@@ -139,15 +139,16 @@ fn intrinsic_node_refusal(definition: &NodeDefinition, field: &str) -> bool {
         NodeDefinition::Envelope(_) => false,
         NodeDefinition::Amplifier(_) => false,
         NodeDefinition::StereoOutput(_) => false,
-        NodeDefinition::Delay(_) => matches!(
-            field,
-            "delay mode" | "tempo_sync" | "time_left" | "time_right" | "feedback"
-        ),
+        NodeDefinition::Delay(_) => matches!(field, "time_left" | "time_right" | "feedback"),
         NodeDefinition::Distortion(_) => field == "bit_depth",
         NodeDefinition::Compressor(_) => {
             matches!(field, "sidechain_filter" | "compressor settings")
         }
-        NodeDefinition::Waveshaper(_)
+        NodeDefinition::Reverb(_)
+        | NodeDefinition::Eq(_)
+        | NodeDefinition::Limiter(_)
+        | NodeDefinition::Chorus(_)
+        | NodeDefinition::Waveshaper(_)
         | NodeDefinition::Phaser(_)
         | NodeDefinition::Univibe(_)
         | NodeDefinition::Flanger(_)
@@ -468,9 +469,18 @@ pub(super) fn run_package(package: Arc<ValidatedPackage>) -> ProbeOutcome {
                                     && matches!(node.definition, NodeDefinition::Mixer(_))
                             })
                     });
+                    let stereo_amplifier_input = graph.edges.iter().any(|edge| {
+                        EntityIdentity::of(edge.id) == refusal_owner
+                            && matches!(edge.to.port.as_str(), "in_l" | "in_r")
+                            && graph.nodes.iter().any(|node| {
+                                node.id == edge.to.node
+                                    && matches!(node.definition, NodeDefinition::Amplifier(_))
+                            })
+                    });
                     assert!(
                         field == "direct LFO cable"
-                            || (field == "target port/domain" && control_to_audio_mixer),
+                            || (field == "target port/domain"
+                                && (control_to_audio_mixer || stereo_amplifier_input)),
                         "unreviewed edge refusal: {field} in {}",
                         imported.name
                     );
@@ -590,11 +600,11 @@ fn source_identity_collision_does_not_own_a_destination_effect_refusal() {
         }
     };
     let definition: NodeDefinition = serde_json::from_value(serde_json::json!({"delay":{
-        "mode":synth_project_v2::choices::DelayMode::Stereo,"time_left":0.01,"time_right":0.02,"feedback":0.4,
+        "mode":synth_project_v2::choices::DelayMode::Stereo,"time_left":3.0,"time_right":0.02,"feedback":0.4,
         "mix":0.5,"high_cut_position":0.6,"tempo_sync":false,"sync_division":2.0
     }}))
     .unwrap();
-    assert!(intrinsic_node_refusal(&definition, "delay mode"));
+    assert!(intrinsic_node_refusal(&definition, "time_left"));
     root.candidate.master.effects.nodes.push(GraphNode {
         id: foreign,
         description: "Destination-owned collision control".into(),

@@ -1119,6 +1119,8 @@ fn inserts_sit_between_the_balance_and_the_channel_in_the_orders_order() {
     assert_eq!(
         node(dly).kind(),
         IrNodeKind::Delay {
+            sync_division: None,
+            mode: synth_engine_v2::inserts::DelayMode::Mono,
             time_left: synth_engine_v2::quantities::DelayTime::new(0.25).expect("in range"),
             time_right: synth_engine_v2::quantities::DelayTime::new(0.25).expect("in range"),
             feedback: synth_engine_v2::quantities::DelayFeedback::new(0.45).expect("in range"),
@@ -1212,7 +1214,7 @@ fn saved_master_tilt_eq_matches_v1_and_refuses_pivot_clamping() {
 }
 
 #[test]
-fn saved_stereo_inserts_match_the_v1_master_at_48khz() {
+fn saved_stereo_insert_comparisons_classify_native_shimmer_feedback_at_48khz() {
     let saved = [instrument_with(0, 1.0)];
     let song = four_note_song();
     let dry = render(&saved, &song, &unity_master(), OutputPolicy::Headroom);
@@ -1298,6 +1300,23 @@ fn saved_stereo_inserts_match_the_v1_master_at_48khz() {
         );
         assert_ne!(actual.samples, dry.samples, "{kind:?}");
         assert_eq!(actual.samples.len(), expected.len());
+        if kind == ModuleType::ShimmerReverb {
+            assert!(
+                actual
+                    .diagnostics
+                    .iter()
+                    .any(|d| matches!(d.reason(), LoweringReason::ShimmerFeedback))
+            );
+            assert!(actual.samples.iter().all(|x| x.is_finite()));
+            assert!(
+                actual
+                    .samples
+                    .iter()
+                    .zip(&expected)
+                    .any(|(a, b)| (a - b).abs() > 1e-5)
+            );
+            continue;
+        }
         assert!(
             actual
                 .samples
@@ -1383,51 +1402,24 @@ fn saved_master_mid_side_matches_v1_and_refuses_gain_clamping() {
     }
 }
 
-/// A mode V2 has not carried — a distortion type other than soft clip, a delay mode other
-/// than mono, a tempo-synced time — is refused naming the parameter.
+/// The comparison lowerer reports unsupported saved settings by parameter and module.
 #[test]
 fn an_insert_mode_v2_has_not_carried_is_refused_by_name() {
-    for (module, key, value, expected) in [
-        (
-            "dst-1",
-            "type",
-            ParamValue::Choice("hard_clip".to_owned()),
-            "distortion mode",
-        ),
-        (
-            "dly-1",
-            "mode",
-            ParamValue::Choice("ping_pong".to_owned()),
-            "delay mode",
-        ),
-        (
-            "dly-1",
-            "tempo_sync",
-            ParamValue::Float(1.0),
-            "tempo-synced",
-        ),
-    ] {
-        let mut project = corpus_inserts();
-        let saved = project.instruments[0]
-            .patch
-            .modules
-            .iter_mut()
-            .find(|m| m.id == module)
-            .expect("the corpus has it");
-        saved.parameters.insert(key.to_owned(), value);
-        let rendered = render_project(&project, &project.song, 4_800, OutputPolicy::Parity);
-        assert!(rendered.samples.is_empty(), "{module}.{key}");
-        assert!(
-            rendered.diagnostics.iter().any(|d| matches!(
-                (d.severity(), d.subject(), d.reason()),
-                (Severity::Refused, ProjectSubject::Parameter { parameter, .. }, LoweringReason::OwnedByLaterPhase { capability, .. })
-                    if parameter == key && capability.contains(expected)
-            )),
-            "{module}.{key}: {:?}",
-            rendered.diagnostics
-        );
-    }
-    // And an effect V2 has no kind for at all is refused as an unsupported type.
+    let mut project = corpus_inserts();
+    let saved = project.instruments[0]
+        .patch
+        .modules
+        .iter_mut()
+        .find(|m| m.id == "dst-1")
+        .unwrap();
+    saved.parameters.insert(
+        "type".to_owned(),
+        ParamValue::Choice("hard_clip".to_owned()),
+    );
+    let rendered = render_project(&project, &project.song, 4800, OutputPolicy::Parity);
+    assert!(rendered.samples.is_empty());
+    assert!(rendered.diagnostics.iter().any(|d|matches!((d.severity(),d.subject(),d.reason()),(Severity::Refused,ProjectSubject::Parameter{parameter,..},LoweringReason::OwnedByLaterPhase{capability,..}) if parameter=="type" && capability.contains("distortion mode"))));
+    // The comparison lowerer also identifies an effect outside its own catalogue.
     let mut project = corpus_inserts();
     let mut reverb = crate::patch::ModuleState {
         id: "rev-1".to_owned(),
@@ -1760,6 +1752,8 @@ fn v2s_delay_and_distortion_are_v1s_modules_bit_for_bit() {
     let mut expected = vec![0.0_f32; input.len()];
     v1.process(&input, &mut expected, &context);
     let v2 = render(Some(IrNodeKind::Delay {
+        sync_division: None,
+        mode: synth_engine_v2::inserts::DelayMode::Mono,
         time_left: synth_engine_v2::quantities::DelayTime::new(0.25).expect("in range"),
         time_right: synth_engine_v2::quantities::DelayTime::new(0.1234).expect("in range"),
         feedback: synth_engine_v2::quantities::DelayFeedback::new(0.45).expect("in range"),

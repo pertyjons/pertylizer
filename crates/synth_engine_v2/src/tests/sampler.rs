@@ -788,7 +788,7 @@ fn polyphonic_zone_filter_uses_the_shared_prepared_record() {
 }
 
 #[test]
-fn a_map_of_two_zones_and_a_direction_not_built_are_refused_by_name() {
+fn a_legacy_map_of_two_zones_is_refused_by_name() {
     // ADR-0026 clauses 2 and 7: refused, not played from the first zone or forwards.
     let two = voice(
         vec![mono_sample()],
@@ -805,18 +805,6 @@ fn a_map_of_two_zones_and_a_direction_not_built_are_refused_by_name() {
             zones: 2
         }
     ));
-    {
-        let direction = PlayDirection::PingPong;
-        let ir = voice(
-            vec![mono_sample()],
-            SampleMap::new(vec![zone(SampleRef::new(0), None)]),
-            Authored { direction, ..PLAIN },
-        );
-        assert!(matches!(
-            refusal(&ir),
-            CompileError::DirectionNotBuilt { node: SAMPLER, direction: d } if d == direction
-        ));
-    }
 }
 
 #[test]

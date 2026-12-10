@@ -25,6 +25,8 @@ fn profile() -> HostProfile {
 
 fn delay() -> IrNodeKind {
     IrNodeKind::Delay {
+        sync_division: None,
+        mode: crate::inserts::DelayMode::Mono,
         time_left: DelayTime::new(0.25).expect("in range"),
         time_right: DelayTime::new(0.25).expect("in range"),
         feedback: DelayFeedback::new(0.45).expect("in range"),
@@ -174,4 +176,325 @@ fn a_voice_scope_delay_keeps_one_line_per_instance() {
                 * crate::node::state_bytes_per_node(),
         reported,
     );
+}
+
+#[test]
+fn delay_impulses_reach_the_authored_frame_and_channel() {
+    use crate::inserts::DelayMode;
+    use crate::node::kernels::{self, InputBuffer, NodeIo, NodeState, PreparedNode};
+    for mode in [DelayMode::Mono, DelayMode::Stereo, DelayMode::PingPong] {
+        let delay = PreparedNode::Delay {
+            mode,
+            sync_division: None,
+            time_left: DelayTime::new(0.01).unwrap(),
+            time_right: DelayTime::new(0.02).unwrap(),
+            feedback: DelayFeedback::new(0.6).unwrap(),
+            mix: NormalizedValue::FULL,
+            tone: NormalizedValue::FULL,
+            rate: 1000.0,
+            line: 2000,
+        };
+        let mut state = NodeState::initial(&delay);
+        let mut history = vec![0.0; 4000];
+        let mut dry = [0.0; 128];
+        dry[0] = 1.0;
+        let mut wet = [0.0; 128];
+        let mut inputs = [InputBuffer::Unpatched; kernels::MAX_INPUTS];
+        inputs[0] = InputBuffer::Patched(&dry);
+        kernels::DELAY.run(
+            &delay,
+            &mut state,
+            &mut NodeIo {
+                assignments: Default::default(),
+                auxiliary: Default::default(),
+                out: &mut wet,
+                channels: ChannelLayout::Stereo,
+                inputs,
+                timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
+                controls: &[],
+                ramps: &[],
+                history: &mut history,
+                samples: &[],
+                sampler_maps: Default::default(),
+                scripts: Default::default(),
+            },
+        );
+        assert!(wet[..20].iter().all(|&x| x == 0.0));
+        assert!(wet[20] > 0.4);
+        match mode {
+            DelayMode::Mono => assert!(wet[41] > 0.4),
+            DelayMode::Stereo => assert!(wet.as_chunks::<2>().0.iter().all(|pair| pair[1] == 0.0)),
+            DelayMode::PingPong => {
+                assert!(
+                    wet[..61]
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .all(|pair| pair[1] == 0.0)
+                );
+                assert!(wet[61] > 0.1);
+                assert!(wet[80] > 0.01);
+            }
+        }
+    }
+}
+
+#[test]
+fn synced_tap_reads_step_and_linear_period_at_the_mapped_frame() {
+    use crate::tempo::{Bpm, MusicalTick, TICKS_PER_QUARTER, TempoChange, TempoMap};
+    use crate::time::{QUANTUM_FRAMES, QuantumOffset, QuantumTimeline};
+    let beat = u64::from(TICKS_PER_QUARTER);
+    let initial = Bpm::new(120.0).unwrap();
+    let map = TempoMap::new(
+        initial,
+        &[
+            TempoChange::ramp(MusicalTick::new(beat), Bpm::new(60.0).unwrap()),
+            TempoChange::step(MusicalTick::new(beat * 2), initial),
+        ],
+        rate(),
+    )
+    .unwrap();
+    let mut positions = [PlanPosition::ZERO; QUANTUM_FRAMES as usize];
+    for (index, ticks) in [0, beat, beat + beat / 2, beat * 2, beat]
+        .into_iter()
+        .enumerate()
+    {
+        positions[index] = map.position_of(MusicalTick::new(ticks)).unwrap();
+    }
+    let timeline = QuantumTimeline::mapped(&positions).with_delay_clock(Some(&map));
+    for (frame, expected) in [0.5, 1.0, 0.75, 0.5, 1.0].into_iter().enumerate() {
+        assert_eq!(
+            timeline.position_at(QuantumOffset::new(frame as u16).unwrap()),
+            Some(positions[frame])
+        );
+        assert!((timeline.beat_period(frame, rate().as_f32()).unwrap() - expected).abs() < 0.0001);
+    }
+}
+
+#[test]
+fn limiter_aligns_dry_and_wet_and_preserves_the_stereo_peak_ratio() {
+    use crate::{
+        inserts::LimiterSettings,
+        node::kernels::{self, InputBuffer, NodeIo, NodeState, PreparedNode},
+        quantities::{Decibels, Milliseconds},
+    };
+    for mix in [NormalizedValue::ZERO, NormalizedValue::FULL] {
+        let delay = PreparedNode::Limiter {
+            settings: LimiterSettings {
+                ceiling: Decibels::new(-6.0).unwrap(),
+                look_ahead: Milliseconds::new(1.0).unwrap(),
+                release: Milliseconds::new(100.0).unwrap(),
+                mix,
+            },
+            rate: rate(),
+            line: 48,
+        };
+        let mut state = NodeState::initial(&delay);
+        let mut history = [0.0; 96];
+        let mut dry = [0.0; 128];
+        dry[0] = 2.0;
+        dry[1] = -0.5;
+        let mut wet = [0.0; 128];
+        let mut inputs = [InputBuffer::Unpatched; kernels::MAX_INPUTS];
+        inputs[0] = InputBuffer::Patched(&dry);
+        kernels::LIMITER.run(
+            &delay,
+            &mut state,
+            &mut NodeIo {
+                assignments: Default::default(),
+                auxiliary: Default::default(),
+                out: &mut wet,
+                channels: ChannelLayout::Stereo,
+                inputs,
+                timeline: crate::time::QuantumTimeline::linear(Some(PlanPosition::ZERO)),
+                controls: &[],
+                ramps: &[],
+                history: &mut history,
+                samples: &[],
+                sampler_maps: Default::default(),
+                scripts: Default::default(),
+            },
+        );
+        assert!(wet[..96].iter().chain(&wet[98..]).all(|&x| x == 0.0));
+        let expected = if mix == NormalizedValue::FULL {
+            10.0_f32.powf(-6.0 / 20.0)
+        } else {
+            2.0
+        };
+        assert!((wet[96] - expected).abs() < 1e-6);
+        assert_eq!(wet[97], -0.25 * wet[96]);
+    }
+}
+
+fn render_insert(
+    kind: IrNodeKind,
+    kernel: crate::node::kernels::Kernel,
+    input: &[f32],
+) -> Vec<f32> {
+    use crate::node::kernels::{self, InputBuffer, NodeIo, NodeState};
+    let plan = compile(
+        &through(kind, ExecutionScope::Global),
+        &RenderConfig::new(profile()),
+    )
+    .into_plan()
+    .unwrap();
+    let step = plan
+        .prepared_nodes()
+        .iter()
+        .find(|node| {
+            matches!(
+                node,
+                kernels::PreparedNode::ShimmerReverb { .. }
+                    | kernels::PreparedNode::Chorus { .. }
+                    | kernels::PreparedNode::Reverb { .. }
+                    | kernels::PreparedNode::Limiter { .. }
+            )
+        })
+        .unwrap();
+    let mut state = NodeState::initial(step);
+    let mut history = vec![0.0; kernels::history_frames(step) * 2];
+    let mut output = vec![0.0; input.len()];
+    for (dry, wet) in input.chunks(128).zip(output.chunks_mut(128)) {
+        let mut inputs = [InputBuffer::Unpatched; kernels::MAX_INPUTS];
+        inputs[0] = InputBuffer::Patched(dry);
+        kernel.run(
+            step,
+            &mut state,
+            &mut NodeIo {
+                assignments: Default::default(),
+                auxiliary: Default::default(),
+                out: wet,
+                inputs,
+                channels: ChannelLayout::Stereo,
+                timeline: crate::time::QuantumTimeline::linear(None),
+                controls: &[],
+                ramps: &[],
+                history: &mut history,
+                samples: &[],
+                sampler_maps: Default::default(),
+                scripts: Default::default(),
+            },
+        );
+    }
+    output
+}
+
+#[test]
+fn shimmer_impulse_decays_even_at_maximum_feedback() {
+    use crate::{
+        inserts::ShimmerReverbSettings,
+        node::kernels,
+        quantities::{Seconds, Semitones},
+    };
+    let mut input = vec![0.0; 2 * 48_000 * 8];
+    input[..2].fill(0.1);
+    for (decay, shimmer) in [(0.7, 0.35), (1.0, 0.0), (1.0, 1.0)] {
+        let kind = IrNodeKind::ShimmerReverb {
+            settings: ShimmerReverbSettings {
+                room_size: NormalizedValue::new(0.6).unwrap(),
+                decay: NormalizedValue::new(decay).unwrap(),
+                damping: NormalizedValue::new(0.4).unwrap(),
+                pre_delay: Seconds::new(0.0).unwrap(),
+                pitch: Semitones::new(12.0).unwrap(),
+                shimmer: NormalizedValue::new(shimmer).unwrap(),
+                mix: NormalizedValue::FULL,
+            },
+        };
+        let wet = render_insert(kind, kernels::SHIMMER_REVERB, &input);
+        let energy = |samples: &[f32]| samples.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>();
+        let early = energy(&wet[..96_000]);
+        let late = energy(&wet[wet.len() - 96_000..]);
+        assert!(wet.iter().all(|v| v.is_finite()));
+        assert!(
+            early > 1e-8 && late < early * 1e-4,
+            "decay {decay}, shimmer {shimmer}, first/last second energy {early} / {late}"
+        );
+    }
+}
+
+#[test]
+fn reverb_pre_delay_translates_its_impulse_and_chorus_keeps_taps_on_the_input_side() {
+    use crate::{
+        inserts::{ChorusSettings, NodeVoiceCount, ReverbSettings},
+        node::kernels,
+        quantities::{Hertz, Seconds},
+    };
+    let mut input = vec![0.0; 16384];
+    input[0] = 1.0;
+    let room = |pre| {
+        render_insert(
+            IrNodeKind::Reverb {
+                settings: ReverbSettings {
+                    room_size: NormalizedValue::ZERO,
+                    pre_delay: Seconds::new(pre).unwrap(),
+                    damping: NormalizedValue::ZERO,
+                    width: NormalizedValue::FULL,
+                    mix: NormalizedValue::FULL,
+                    decay: NormalizedValue::new(0.5).unwrap(),
+                    diffusion: NormalizedValue::FULL,
+                    low_cut: Hertz::new(80.0).unwrap(),
+                },
+            },
+            kernels::REVERB,
+            &input,
+        )
+    };
+    let first = room(0.0);
+    let delayed = room(0.01);
+    assert!(delayed[..960].iter().all(|&x| x == 0.0));
+    assert_eq!(&first[..first.len() - 960], &delayed[960..]);
+    assert!(
+        first
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .any(|pair| pair[1].abs() > 1e-5)
+    );
+    let wet = render_insert(
+        IrNodeKind::Chorus {
+            settings: ChorusSettings {
+                rate: Hertz::new(0.0).unwrap(),
+                depth: NormalizedValue::ZERO,
+                mix: NormalizedValue::FULL,
+                voices: NodeVoiceCount::DUAL,
+            },
+        },
+        kernels::CHORUS,
+        &input,
+    );
+    let frames = wet.as_chunks::<2>().0;
+    assert!(frames.iter().all(|pair| pair[1] == 0.0));
+    for at in [528, 624] {
+        assert!((frames[at][0] - 0.5).abs() < 0.001);
+    }
+}
+
+#[test]
+fn limiter_starts_its_attack_before_the_peak_and_releases_after_it() {
+    use crate::{
+        inserts::LimiterSettings,
+        node::kernels,
+        quantities::{Decibels, Milliseconds},
+    };
+    let mut input = vec![0.25; 32768];
+    input[256] = 2.0;
+    let wet = render_insert(
+        IrNodeKind::Limiter {
+            settings: LimiterSettings {
+                ceiling: Decibels::new(-6.0).unwrap(),
+                look_ahead: Milliseconds::new(1.0).unwrap(),
+                release: Milliseconds::new(10.0).unwrap(),
+                mix: NormalizedValue::FULL,
+            },
+        },
+        kernels::LIMITER,
+        &input,
+    );
+    let frames = wet.as_chunks::<2>().0;
+    assert_eq!(frames[127][0], 0.25);
+    for frame in 129..175 {
+        assert!(frames[frame][0] < frames[frame - 1][0]);
+    }
+    assert!(frames[176][0] <= 0.5012 && frames[176][0] > 0.49);
+    assert!(frames[225][0] < frames[1000][0] && (frames[8000][0] - 0.25).abs() < 1e-5);
 }

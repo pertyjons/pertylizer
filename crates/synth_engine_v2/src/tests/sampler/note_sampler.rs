@@ -272,6 +272,7 @@ fn reverse_loop_uses_the_full_half_open_period_and_bounds_large_overshoot() {
 #[test]
 fn loop_offset_one_is_normalized_before_either_orientation_reads_a_crop_sentinel() {
     for (direction, expected) in [
+        (PlayDirection::PingPong, [3.0, 4.0, 5.0, 4.0, 3.0, 4.0]),
         (PlayDirection::Forward, [4.0, 5.0, 3.0, 4.0, 5.0, 3.0]),
         (PlayDirection::Reverse, [4.0, 3.0, 5.0, 4.0, 3.0, 5.0]),
     ] {
@@ -533,4 +534,48 @@ fn direct_selected_sampler_survives_live_handoff_and_owns_retired_pcm_until_cold
     assert!(old.upgrade().is_some());
     drop(retired);
     assert!(old.upgrade().is_none());
+}
+
+#[test]
+fn reflected_loops_preserve_fractional_overshoot_in_both_directions() {
+    for (step, expected) in [
+        (8.5, [2.0, 3.0, 3.5, 4.0, 3.5]),
+        (-8.5, [2.0, 3.0, 2.5, 2.0, 2.5]),
+    ] {
+        let crop = region(2, 5);
+        let looped = LoopRegion::new(SampleFrame::new(2), SampleFrame::new(5), crop).unwrap();
+        let (ir, host) = direct(
+            vec![sample((0_u8..8).map(f32::from).collect())],
+            SampleMap::new(vec![
+                SampleZone::new(SampleRef::new(0), key(60), crop).looping(looped),
+            ]),
+            Authored {
+                direction: PlayDirection::PingPong,
+                play_mode: PlayMode::Loop,
+                velocity_sensitivity: NormalizedValue::ZERO,
+                ..PLAIN
+            },
+        );
+        let plan = admitted(&ir, host);
+        let mut events = notes(&plan, 60, 1.0, 0, 32);
+        events.push(PlanEvent::new(
+            PlanPosition::new(1),
+            CompiledPayload::SetParameter {
+                slot: plan
+                    .resolve_parameter(SAMPLER, crate::ir::parameters::SAMPLER_PITCH)
+                    .unwrap(),
+                value: crate::quantities::ParameterValue::new(
+                    step * twelve_tet().frequency_of(key(60)).as_f32(),
+                )
+                .unwrap(),
+            },
+        ));
+        let audio = render(&plan, &[events], 2);
+        for (actual, expected) in audio.iter().zip(expected) {
+            assert!(
+                (actual - expected).abs() < 1e-5,
+                "step {step}: {actual} vs {expected}"
+            );
+        }
+    }
 }

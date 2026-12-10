@@ -43,6 +43,8 @@ fn plan(profile: HostProfile, extra: bool) -> CompiledPlan {
         .node(
             NodeId::new(6),
             IrNodeKind::Delay {
+                sync_division: None,
+                mode: crate::inserts::DelayMode::Mono,
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.4).unwrap(),

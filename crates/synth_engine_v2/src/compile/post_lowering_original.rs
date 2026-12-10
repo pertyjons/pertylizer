@@ -49,6 +49,7 @@ impl Lowered {
             self.note_magnitudes,
             self.prepared_tunings,
             self.prepared_samples,
+            declarations.delay_clock.clone(),
             self.prepared_sampler_maps,
             capabilities.channel_layout(),
             capabilities.sample_rate(),

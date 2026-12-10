@@ -53,6 +53,7 @@ impl CompiledPlan {
             || other.path_latencies.compensation_records().get() != 0
             || !self.prepared_scripts.is_empty()
             || !other.prepared_scripts.is_empty()
+            || self.delay_clock != other.delay_clock
             || !self.prepared_sampler_maps.is_empty()
             || !other.prepared_sampler_maps.is_empty()
             || !self.prepared_samples.is_empty()

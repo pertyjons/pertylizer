@@ -293,7 +293,7 @@ the conservative scalar-cell reservation floor remains charged. Live identity,
 slot ownership and off-edge matching remain required even without a scalar gate.
 
 **Reverse and bounded crop playback.** `Forward` and `Reverse` are executable;
-`PingPong` remains refused by name. Reverse starts at the last crop frame when
+the Stage 10 extension below specifies `PingPong`. Reverse starts at the last crop frame when
 the offset is at most `0.001`; a larger offset uses the same normalized crop
 position as forward. The direction negates the signed effective rate. Negative
 pitch therefore reverses the effective direction; zero rate holds position.
@@ -419,3 +419,16 @@ equal temperament blocks acceptance. A refusal name or a later selection order d
 The rate-ratio and interpolation comparisons use the same prepared image's
 frames; differing-rate canonical-source preparation follows the Phase 10D
 consumer's separate falsifier, not the V1 reproduction stopping rule.
+
+### Stage 10 extension under ADR-0104
+
+PingPong reflects a looping player's fractional position between the first
+and last included loop frames. Each endpoint occurs once per turn at unit
+speed. A single-frame loop holds its one frame. Overshoot folds into the
+two-way period in constant time even when one step crosses several boundaries.
+Before entering a loop the crop head plays normally. Finite OneShot and
+Sustain crops have no repeating region: they play once in the initial forward
+direction and retain their existing release rules. This preserves the separate
+roles of play mode and direction. A loop over frames 2 through 4 at unit speed
+must produce 2, 3, 4, 3, 2, 3. No interpolation may cross a reflection into
+the crop tail.

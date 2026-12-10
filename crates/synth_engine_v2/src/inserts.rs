@@ -400,6 +400,74 @@ pub struct BbdDelaySettings {
     pub mix: crate::quantities::NormalizedValue,
 }
 
+/// Authored stereo reverb settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReverbSettings {
+    /// Room size control.
+    pub room_size: crate::quantities::NormalizedValue,
+    /// Pre delay control.
+    pub pre_delay: crate::quantities::Seconds,
+    /// Damping control.
+    pub damping: crate::quantities::NormalizedValue,
+    /// Width control.
+    pub width: crate::quantities::NormalizedValue,
+    /// Mix control.
+    pub mix: crate::quantities::NormalizedValue,
+    /// Decay control.
+    pub decay: crate::quantities::NormalizedValue,
+    /// Diffusion control.
+    pub diffusion: crate::quantities::NormalizedValue,
+    /// Low cut control.
+    pub low_cut: crate::quantities::Hertz,
+}
+
+/// Authored stereo chorus settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChorusSettings {
+    /// Rate control.
+    pub rate: crate::quantities::Hertz,
+    /// Depth control.
+    pub depth: crate::quantities::NormalizedValue,
+    /// Mix control.
+    pub mix: crate::quantities::NormalizedValue,
+    /// Voices control.
+    pub voices: NodeVoiceCount,
+}
+
+/// Authored stereo eq settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EqSettings {
+    /// Low frequency control.
+    pub low_frequency: crate::quantities::Hertz,
+    /// Low gain control.
+    pub low_gain: crate::quantities::Decibels,
+    /// Mid frequency control.
+    pub mid_frequency: crate::quantities::Hertz,
+    /// Mid gain control.
+    pub mid_gain: crate::quantities::Decibels,
+    /// Mid q control.
+    pub mid_q: crate::quantities::Resonance,
+    /// High frequency control.
+    pub high_frequency: crate::quantities::Hertz,
+    /// High gain control.
+    pub high_gain: crate::quantities::Decibels,
+    /// Mix control.
+    pub mix: crate::quantities::NormalizedValue,
+}
+
+/// Authored stereo limiter settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LimiterSettings {
+    /// Ceiling control.
+    pub ceiling: crate::quantities::Decibels,
+    /// Look ahead control.
+    pub look_ahead: crate::quantities::Milliseconds,
+    /// Release control.
+    pub release: crate::quantities::Milliseconds,
+    /// Mix control.
+    pub mix: crate::quantities::NormalizedValue,
+}
+
 /// Authored ReverseGateReverb settings.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReverseGateReverbSettings {
@@ -521,4 +589,15 @@ pub struct ConvolverSettings {
     pub brightness: crate::quantities::NormalizedValue,
     /// Dynamic.
     pub dynamic: crate::quantities::NormalizedValue,
+}
+
+/// Routing of the two stereo delay feedback lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DelayMode {
+    /// Average the inputs and returns and feed both lines.
+    Mono,
+    /// Keep each input and return on its own side.
+    Stereo,
+    /// Keep each input on its own side and cross the returns.
+    PingPong,
 }

@@ -119,6 +119,8 @@ fn targets_built(
         .node(
             DELAY,
             IrNodeKind::Delay {
+                sync_division: None,
+                mode: crate::inserts::DelayMode::Mono,
                 time_left: DelayTime::new(0.001).unwrap(),
                 time_right: DelayTime::new(0.002).unwrap(),
                 feedback: DelayFeedback::new(0.3).unwrap(),
@@ -206,6 +208,8 @@ fn targets_built(
             .node(
                 delay,
                 IrNodeKind::Delay {
+                    sync_division: None,
+                    mode: crate::inserts::DelayMode::Mono,
                     time_left: DelayTime::new(0.003).unwrap(),
                     time_right: DelayTime::new(0.004).unwrap(),
                     feedback: DelayFeedback::new(0.5).unwrap(),

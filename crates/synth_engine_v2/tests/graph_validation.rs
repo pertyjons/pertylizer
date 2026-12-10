@@ -526,6 +526,38 @@ catalog! {
             mix: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
         },
     } => IrNodeKind::BbdDelay { .. },
+IrNodeKind::Reverb { settings: synth_engine_v2::inserts::ReverbSettings {
+room_size: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+pre_delay: synth_engine_v2::quantities::Seconds::new(0.0).unwrap(),
+damping: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+width: synth_engine_v2::quantities::NormalizedValue::new(1.0).unwrap(),
+mix: synth_engine_v2::quantities::NormalizedValue::new(0.3).unwrap(),
+decay: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+diffusion: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+low_cut: synth_engine_v2::quantities::Hertz::new(80.0).unwrap(),
+}} => IrNodeKind::Reverb { .. },
+IrNodeKind::Chorus { settings: synth_engine_v2::inserts::ChorusSettings {
+rate: synth_engine_v2::quantities::Hertz::new(0.5).unwrap(),
+depth: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+mix: synth_engine_v2::quantities::NormalizedValue::new(0.5).unwrap(),
+voices: synth_engine_v2::inserts::NodeVoiceCount::new(2),
+}} => IrNodeKind::Chorus { .. },
+IrNodeKind::Eq { settings: synth_engine_v2::inserts::EqSettings {
+low_frequency: synth_engine_v2::quantities::Hertz::new(200.0).unwrap(),
+low_gain: synth_engine_v2::quantities::Decibels::new(0.0).unwrap(),
+mid_frequency: synth_engine_v2::quantities::Hertz::new(1000.0).unwrap(),
+mid_gain: synth_engine_v2::quantities::Decibels::new(0.0).unwrap(),
+mid_q: synth_engine_v2::quantities::Resonance::new(1.0).unwrap(),
+high_frequency: synth_engine_v2::quantities::Hertz::new(4000.0).unwrap(),
+high_gain: synth_engine_v2::quantities::Decibels::new(0.0).unwrap(),
+mix: synth_engine_v2::quantities::NormalizedValue::new(1.0).unwrap(),
+}} => IrNodeKind::Eq { .. },
+IrNodeKind::Limiter { settings: synth_engine_v2::inserts::LimiterSettings {
+ceiling: synth_engine_v2::quantities::Decibels::new(-0.3).unwrap(),
+look_ahead: synth_engine_v2::quantities::Milliseconds::new(3.0).unwrap(),
+release: synth_engine_v2::quantities::Milliseconds::new(100.0).unwrap(),
+mix: synth_engine_v2::quantities::NormalizedValue::new(1.0).unwrap(),
+}} => IrNodeKind::Limiter { .. },
     IrNodeKind::ReverseGateReverb {
         settings: synth_engine_v2::inserts::ReverseGateReverbSettings {
             window: synth_engine_v2::quantities::Milliseconds::new(600.0).unwrap(),
@@ -721,6 +753,8 @@ catalog! {
         mix: synth_engine_v2::quantities::NormalizedValue::FULL,
     } => IrNodeKind::VariableDistortion { .. },
     IrNodeKind::Delay {
+        sync_division: None,
+        mode: synth_engine_v2::inserts::DelayMode::Mono,
         time_left: synth_engine_v2::quantities::DelayTime::MIN,
         time_right: synth_engine_v2::quantities::DelayTime::MIN,
         feedback: synth_engine_v2::quantities::DelayFeedback::ZERO,
@@ -865,6 +899,10 @@ fn every_kernel_admits_exactly_one_channel_on_every_port() {
                 | IrNodeKind::FrequencyShifter { .. }
                 | IrNodeKind::ModalResonator { .. }
                 | IrNodeKind::BbdDelay { .. }
+                | IrNodeKind::Reverb { .. }
+                | IrNodeKind::Chorus { .. }
+                | IrNodeKind::Eq { .. }
+                | IrNodeKind::Limiter { .. }
                 | IrNodeKind::ReverseGateReverb { .. }
                 | IrNodeKind::GranularFx { .. }
                 | IrNodeKind::ShimmerReverb { .. }
