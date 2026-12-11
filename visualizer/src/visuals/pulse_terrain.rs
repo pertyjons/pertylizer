@@ -53,11 +53,11 @@ pub struct PulseTerrainMaterial {
 
 impl Material for PulseTerrainMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/pulse_terrain.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/pulse_terrain.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/pulse_terrain.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/pulse_terrain.wesl".into()
     }
 }
 
@@ -186,11 +186,7 @@ pub fn update(
     let t = time.elapsed_secs() * time_scale;
 
     // Compute raw bass from lower FFT bands
-    let mut raw_bass = 0.0;
-    for i in 0..10 {
-        raw_bass += telemetry.fft[i];
-    }
-    raw_bass = (raw_bass / 10.0) * 15.0;
+    let raw_bass = (telemetry.fft[..10].iter().sum::<f32>() / 10.0) * 15.0;
 
     // Compute raw RMS
     let raw_rms = (telemetry.rms[0] + telemetry.rms[1]) * 0.5;

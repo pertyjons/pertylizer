@@ -25,7 +25,6 @@ serde_json = { workspace = true }
 serde_path_to_error = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
-zip = { workspace = true }
 synth_core = { path = "../synth_core" }
 synth_core_v2 = { path = "../synth_core_v2" }
 synth_project_v2 = { path = "../synth_project_v2" }

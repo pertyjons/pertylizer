@@ -4,7 +4,7 @@
 // based on time, position, RMS amplitude, and spectral centroid. Colors shift
 // through HSL space driven by centroid frequency. Alpha < 1.0 for ethereal look.
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
 
 struct SpectralAuroraUniforms {
     time: f32,

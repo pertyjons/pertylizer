@@ -63,11 +63,11 @@ pub struct WaterfallMaterial {
 
 impl Material for WaterfallMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/spectral_waterfall.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/spectral_waterfall.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/spectral_waterfall.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/spectral_waterfall.wesl".into()
     }
 }
 
@@ -274,8 +274,10 @@ pub fn update(
     let scroll_fraction = state.timer / SCROLL_INTERVAL;
 
     // Update the storage buffer with latest FFT history
-    if let Some(mut buf) = buffers.get_mut(&state.buffer_handle) {
-        buf.set_data(state.history.clone());
+    if let Some(mut buf) = buffers.get_mut(&state.buffer_handle)
+        && let Some(data) = buf.cast_slice_mut::<f32>()
+    {
+        data.copy_from_slice(&state.history);
     }
 
     // Update material uniforms

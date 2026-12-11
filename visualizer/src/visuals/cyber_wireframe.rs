@@ -60,11 +60,11 @@ pub struct CyberWireframeMaterial {
 
 impl Material for CyberWireframeMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/cyber_wireframe.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/cyber_wireframe.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/cyber_wireframe.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/cyber_wireframe.wesl".into()
     }
 }
 
@@ -228,8 +228,10 @@ pub fn update(
     }
 
     // Upload heights to GPU
-    if let Some(mut buf) = buffers.get_mut(&state.buffer_handle) {
-        buf.set_data(state.smoothed_heights.clone());
+    if let Some(mut buf) = buffers.get_mut(&state.buffer_handle)
+        && let Some(data) = buf.cast_slice_mut::<f32>()
+    {
+        data.copy_from_slice(&state.smoothed_heights);
     }
 
     // Update material uniforms

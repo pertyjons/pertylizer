@@ -306,13 +306,6 @@ pub struct RmsLight;
 ///
 /// Initial values match the default Neon theme.
 fn setup_scene(mut commands: Commands) {
-    // Ambient light (Neon theme defaults)
-    commands.spawn(AmbientLight {
-        color: Color::srgb(0.05, 0.02, 0.1),
-        brightness: 30.0,
-        ..default()
-    });
-
     // RMS-driven point light (Neon theme defaults)
     commands.spawn((
         PointLight {
@@ -344,6 +337,11 @@ fn setup_scene(mut commands: Commands) {
     // HDR is now a standalone component (Hdr) instead of a field on Camera.
     commands.spawn((
         Camera3d::default(),
+        AmbientLight {
+            color: Color::srgb(0.05, 0.02, 0.1),
+            brightness: 30.0,
+            ..default()
+        },
         Hdr,
         Tonemapping::TonyMcMapface,
         Transform::from_xyz(0.0, 12.0, 25.0).looking_at(Vec3::new(0.0, 2.0, 0.0), Vec3::Y),

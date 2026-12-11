@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use std::io::{Read, Seek, SeekFrom, Write};
-use zip::{CompressionMethod, DateTime, write::SimpleFileOptions};
+use zip_v2::{CompressionMethod, DateTime, write::SimpleFileOptions};
 
 /// Validated native content or legacy source awaiting explicit conversion.
 /// Decoding alone does not grant application publication or saved-file authority.
@@ -36,7 +36,7 @@ pub fn encode<W: Write + Seek>(
 ) -> Result<(), ArchiveError> {
     let json = encode_envelope(document, assets, publication, limits.format)?;
     let envelope = DecodedEnvelope::decode(&json, limits.format)?;
-    let mut archive = zip::ZipWriter::new(writer);
+    let mut archive = zip_v2::ZipWriter::new(writer);
     for record in envelope.asset_records() {
         let asset = assets.get(record.id(), record.encoding())?;
         archive.start_file(record.path().as_str(), options())?;

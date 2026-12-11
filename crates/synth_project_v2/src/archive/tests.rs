@@ -912,6 +912,9 @@ fn misleading_footer_comments_and_semantic_extra_fields_refuse() {
         (0x9901, vec![0; 7]),
     ] {
         let bytes = zip_with_extra("project.json", json, kind, &value);
+        if matches!(kind, 0x000a | 0x5455) {
+            assert!(zip::ZipArchive::new(Cursor::new(&bytes)).is_err());
+        }
         assert!(codec::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT).is_err());
     }
     let mut ntfs = vec![0; 32];
@@ -919,6 +922,13 @@ fn misleading_footer_comments_and_semantic_extra_fields_refuse() {
     ntfs[6..8].copy_from_slice(&24_u16.to_le_bytes());
     for (kind, value) in [(0x000a, ntfs), (0x5455, vec![1, 0, 0, 0, 0])] {
         let bytes = zip_with_extra("project.json", json, kind, &value);
+        let mut v1 = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+        let mut selected = Vec::new();
+        v1.by_name("project.json")
+            .unwrap()
+            .read_to_end(&mut selected)
+            .unwrap();
+        assert_eq!(selected, json);
         assert!(matches!(
             codec::decode(&mut Cursor::new(bytes), ArchiveLimits::DEFAULT),
             Ok(DecodedArchive::Legacy { .. })

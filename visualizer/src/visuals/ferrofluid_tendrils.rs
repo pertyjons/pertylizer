@@ -47,11 +47,11 @@ pub struct FerrofluidMaterial {
 
 impl Material for FerrofluidMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/ferrofluid_tendrils.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/ferrofluid_tendrils.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/ferrofluid_tendrils.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/ferrofluid_tendrils.wesl".into()
     }
 
     fn specialize(
@@ -163,7 +163,7 @@ pub fn update(
     let fade = effect_state.fade;
 
     // Smooth tendril heights (asymmetric attack/decay)
-    for i in 0..NUM_TENDRILS {
+    for (i, height) in state.heights.iter_mut().enumerate() {
         let band_index = (i * 2) % 32;
         let mag = if band_index < telemetry.fft_bin_count {
             telemetry.fft[band_index]
@@ -172,21 +172,20 @@ pub fn update(
         };
 
         let target = (mag * MAX_HEIGHT).max(0.1) * fade;
-        let speed = if target > state.heights[i] { 5.0 } else { 2.0 };
-        state.heights[i] += (target - state.heights[i]) * speed * dt;
+        let speed = if target > *height { 5.0 } else { 2.0 };
+        *height += (target - *height) * speed * dt;
     }
 
     // Pack tendril data (x, z, height, hue)
     let hue_offset = telemetry_color::centroid_to_hue(telemetry.centroid_hz, &policy);
-    let tendril_data: Vec<[f32; 4]> = state
-        .positions
-        .iter()
-        .zip(state.heights.iter())
-        .map(|((x, z, hue), h)| [*x, *z, *h, *hue])
-        .collect();
-
-    if let Some(mut buf) = buffers.get_mut(&state.buffer_handle) {
-        buf.set_data(tendril_data);
+    if let Some(mut buf) = buffers.get_mut(&state.buffer_handle)
+        && let Some(data) = buf.cast_slice_mut::<[f32; 4]>()
+    {
+        for ((target, &(x, z, hue)), &height) in
+            data.iter_mut().zip(&state.positions).zip(&state.heights)
+        {
+            *target = [x, z, height, hue];
+        }
     }
 
     let sat = (0.7 + policy.saturation_offset).clamp(0.0, 1.0);

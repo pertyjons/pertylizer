@@ -3,7 +3,7 @@
 // Nodes displace Y based on FFT heights from a storage buffer. Color sweeps
 // radially like a radar based on time. Beat pulse modulates line brightness.
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
 
 struct CyberWireframeUniforms {
     time: f32,

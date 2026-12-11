@@ -4,7 +4,7 @@
 // per-cell shatter displacement, rotation, and hop from uniforms.
 // Cell identity derived from vertex base position in the grid.
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
 
 const GRID_SIZE: f32 = 10.0;
 const SPACING: f32 = 2.8;

@@ -3578,9 +3578,9 @@ fn production_project_archive_uses_approved_rust_codec_dependencies() {
         .next()
         .unwrap();
     for declaration in [
-        r#"zip = { workspace = true }"#,
-        r#"flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }"#,
-        r#"crc32fast = "1.5.0""#,
+        r#"zip-v2 = { workspace = true }"#,
+        r#"flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }"#,
+        r#"crc32fast = "1.5.6""#,
     ] {
         assert!(
             normal.lines().any(|line| line == declaration),
@@ -3588,11 +3588,35 @@ fn production_project_archive_uses_approved_rust_codec_dependencies() {
         );
     }
     let workspace = read(&root.join("Cargo.toml"));
-    assert!(workspace.lines().any(|line| line
-        == r#"zip = { version = "8.6.0", default-features = false, features = ["deflate"] }"#));
+    for declaration in [
+        r#"zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }"#,
+        r#"zip-v2 = { package = "zip", version = "=9.9.0", default-features = false, features = ["deflate"] }"#,
+    ] {
+        assert!(
+            workspace.lines().any(|line| line == declaration),
+            "missing qualified codec: {declaration}"
+        );
+    }
+    let app = read(&root.join("crates/pertylizer/Cargo.toml"));
+    assert!(app.lines().any(|line| line == "zip = { workspace = true }"));
+    let lock = read(&root.join("Cargo.lock"));
+    assert!(
+        !lockfile_direct_dependencies(&lock, "synth_v1_import")
+            .iter()
+            .any(|name| name == "zip")
+    );
     let fixture =
         root.join("crates/synth_project_v2/tests/fixtures/serialization_probe/Cargo.toml");
     let graph = serialization_graph(&fixture, "normal,build", false);
+    assert!(
+        graph
+            .iter()
+            .any(|(name, version)| name == "zip" && version.starts_with("v9."))
+            && !graph
+                .iter()
+                .any(|(name, version)| name == "zip" && version.starts_with("v8.")),
+        "native production dependencies must use ZIP 9 without the V1 reader"
+    );
     for expected in ["zip", "flate2", "crc32fast", "zlib-rs"] {
         assert!(
             graph.iter().any(|(name, _)| name == expected),

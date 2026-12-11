@@ -20,8 +20,9 @@ synth_project_v2 = { path = "../../.." }
 serde_json = { version = "=1.0.151", features = ["raw_value"] }
 
 [dev-dependencies]
-# Frozen derived-reader oracle for feature-selected native numeric semantics.
-serde = { version = "=1.0.229", features = ["derive"] }
+# Pin the derived-reader oracle to the qualified production version. When
+# raising it, compare all eight tagged-tuning feature unions with the old oracle.
+serde = { version = "=1.0.230", features = ["derive"] }
 
 [lints.rust]
 unsafe_code = "forbid"

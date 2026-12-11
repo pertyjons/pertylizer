@@ -132,6 +132,7 @@ pub fn show_export_dialog(
             ui.add_space(theme().spacing.xs);
 
             egui::Grid::new("export_settings_grid")
+                .striped(true)
                 .num_columns(2)
                 .spacing([12.0, 6.0])
                 .show(ui, |ui| {

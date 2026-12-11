@@ -48,11 +48,11 @@ pub struct VoronoiShatterMaterial {
 
 impl Material for VoronoiShatterMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/voronoi_shatter.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/voronoi_shatter.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/voronoi_shatter.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/voronoi_shatter.wesl".into()
     }
 
     fn specialize(

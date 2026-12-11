@@ -245,7 +245,7 @@ fn footer<R: Read + Seek>(reader: &mut R, limits: ArchiveLimits) -> Result<Foote
     })
 }
 
-/// Match the pinned ZIP reader's sequential Unicode Path overrides. Legacy
+/// Match the pinned V1 ZIP reader's sequential Unicode Path overrides. Legacy
 /// dispatch uses the effective central name; native names must also agree with
 /// their raw and local representations before publication.
 fn effective_name(raw: &[u8], extra: &[u8]) -> Result<Vec<u8>, ArchiveError> {
@@ -263,15 +263,17 @@ fn effective_name(raw: &[u8], extra: &[u8]) -> Result<Vec<u8>, ArchiveError> {
             .ok_or(ArchiveError::Structure("truncated ZIP extra field"))?;
         match kind {
             0x000a => {
-                let _metadata = zip::extra_fields::Ntfs::try_from_reader(
+                let _metadata = zip_v2::extra_fields::Ntfs::try_from_reader(
                     &mut std::io::Cursor::new(value),
                     u16::try_from(length).map_err(|_| ArchiveError::Overflow)?,
                 )?;
             }
             0x5455 => {
-                let _metadata = zip::extra_fields::ExtendedTimestamp::try_from_reader(
+                let _metadata = zip_v2::extra_fields::ExtendedTimestamp::try_from_reader(
                     &mut std::io::Cursor::new(value),
                     u16::try_from(length).map_err(|_| ArchiveError::Overflow)?,
+                    // V1 uses the strict local-header length rule in both headers.
+                    true,
                 )?;
             }
             // These alter metadata interpretation. Refuse explicitly until the

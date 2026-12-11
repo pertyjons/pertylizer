@@ -830,6 +830,7 @@ fn draw_properties(
     );
 
     egui::Grid::new("sample_properties")
+        .striped(true)
         .num_columns(2)
         .spacing([12.0, 6.0])
         .show(ui, |ui| {

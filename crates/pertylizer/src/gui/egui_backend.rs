@@ -4255,6 +4255,7 @@ impl SynthApp {
                                 ui.strong("CPU breakdown (audio thread)");
                                 ui.add_space(2.0);
                                 egui::Grid::new("cpu_breakdown_grid")
+                                    .striped(true)
                                     .num_columns(2)
                                     .spacing([14.0, 2.0])
                                     .show(ui, |ui| {

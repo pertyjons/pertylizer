@@ -63,11 +63,11 @@ pub struct ReactionDiffusionDisplayMaterial {
 
 impl Material for ReactionDiffusionDisplayMaterial {
     fn vertex_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/reaction_diffusion_display.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/reaction_diffusion_display.wesl".into()
     }
 
     fn fragment_shader() -> ShaderRef {
-        "embedded://pertylizer_visualizer/shaders/reaction_diffusion_display.wgsl".into()
+        "embedded://pertylizer_visualizer/shaders/reaction_diffusion_display.wesl".into()
     }
 }
 
@@ -77,6 +77,7 @@ impl Material for ReactionDiffusionDisplayMaterial {
 
 /// Holds handles to the ping-pong simulation textures. Extracted to render world.
 #[derive(Resource, Clone, ExtractResource)]
+#[extract_app(RenderApp)]
 pub struct ReactionDiffusionImages {
     texture_a: Handle<Image>,
     texture_b: Handle<Image>,
@@ -84,6 +85,7 @@ pub struct ReactionDiffusionImages {
 
 /// Simulation parameters driven by telemetry. Extracted to render world.
 #[derive(Resource, Clone, ExtractResource, ShaderType)]
+#[extract_app(RenderApp)]
 pub struct ReactionDiffusionParams {
     feed: f32,
     kill: f32,
@@ -312,6 +314,7 @@ fn init_compute_pipeline(
         layout: vec![layout_descriptor.clone()],
         shader,
         shader_defs: vec![],
+        constants: default(),
         entry_point: Some(Cow::from("update")),
         immediate_size: 0,
         zero_initialize_workgroup_memory: false,

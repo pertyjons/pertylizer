@@ -1,7 +1,7 @@
 // Reaction diffusion display material — renders the simulation texture as a
 // glowing organic surface with theme-aware coloring.
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
 
 struct DisplayUniforms {
     hue_base: f32,

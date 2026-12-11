@@ -4,8 +4,8 @@
 // Uses smooth minimum (smin) to blend capsules together like liquid mercury.
 // A single cube mesh serves as the raymarching bounding volume.
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
-#import bevy_pbr::mesh_view_bindings::view
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
+import bevy_pbr::render::mesh_view_bindings::view;
 
 struct FerrofluidUniforms {
     time: f32,

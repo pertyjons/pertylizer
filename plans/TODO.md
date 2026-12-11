@@ -538,9 +538,9 @@ domain.
 
 ### 3.5 Replace the vendored egui icon adapter
 
-- [ ] When upstream publishes an `egui-remixicon` release compatible with egui 0.37,
+- [ ] When upstream publishes an `egui-remixicon` release compatible with egui 0.38,
   update the workspace dependency, remove its crates.io patch and vendored directory,
-  and verify the build. The file dialog already uses upstream 0.16.
+  and verify the build. The file dialog already uses upstream 0.17.
   Track [egui-remixicon releases](https://github.com/get200/egui-remixicon/releases).
 - [ ] Visually check the piano-roll and arrangement gutter/ruler strips and exercise
   knob and note dragging after the egui upgrade. Upstream changed panel separator

@@ -59,7 +59,7 @@ pub enum ArchiveError {
     #[error("archive I/O: {0}")]
     Io(#[from] io::Error),
     #[error("archive codec: {0}")]
-    Zip(#[from] zip::result::ZipError),
+    Zip(#[source] Box<zip_v2::result::ZipError>),
     #[error(transparent)]
     Format(#[from] FormatError),
     #[error(transparent)]
@@ -70,6 +70,12 @@ pub enum ArchiveError {
     AssetData(#[from] crate::assets::AssetError),
     #[error("archive allocation: {0}")]
     Allocation(#[from] std::collections::TryReserveError),
+}
+
+impl From<zip_v2::result::ZipError> for ArchiveError {
+    fn from(error: zip_v2::result::ZipError) -> Self {
+        Self::Zip(Box::new(error))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

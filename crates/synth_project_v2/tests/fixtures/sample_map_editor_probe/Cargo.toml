@@ -12,7 +12,7 @@ publish = false
 synth_core_v2 = { path = "../../../../synth_core_v2" }
 synth_project_v2 = { path = "../../.." }
 serde_json = { version = "=1.0.151", features = ["raw_value"] }
-egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
+egui = { version = "=0.38.0", default-features = false, features = ["default_fonts"] }
 
 [lints.rust]
 unsafe_code = "forbid"

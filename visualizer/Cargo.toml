@@ -9,8 +9,8 @@ license = "MIT"
 repository = "https://github.com/pertyjons/pertylizer"
 
 [dependencies]
-bevy = "0.19.0"
-crossbeam-channel = "0.5.16"
+bevy = "0.20.1"
+crossbeam-channel = "0.5.17"
 fastrand = "2.5.0"
 rosc = "0.11.4"
 socket2 = "0.6.5"

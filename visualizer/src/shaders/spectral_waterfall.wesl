@@ -4,7 +4,7 @@
 // based on FFT history data stored in a ring buffer. The fragment shader
 // colors vertices by frequency band (hue) and magnitude (brightness).
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
 
 const NUM_BANDS: u32 = 64u;
 const NUM_ROWS: u32 = 32u;

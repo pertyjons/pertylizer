@@ -19,9 +19,9 @@ getrandom = { workspace = true }
 libm = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-zip = { workspace = true }
-flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
-crc32fast = "1.5.0"
+zip-v2 = { workspace = true }
+flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
+crc32fast = "1.5.6"
 serde_path_to_error = { workspace = true }
 sha2 = { workspace = true }
 thiserror = { workspace = true }
@@ -29,6 +29,8 @@ synth_core_v2 = { path = "../synth_core_v2" }
 synth_script_v2 = { path = "../synth_script_v2" }
 
 [dev-dependencies]
+# Read native output and construct legacy fixtures with the shipping V1 codec.
+zip = { workspace = true }
 # WAV fixture encoding/decoding in owned-patch development tests only.
 hound = { workspace = true }
 # Actual bounded public mixed-rehearsal queues; never a normal model edge.

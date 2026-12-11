@@ -4,7 +4,7 @@
 // per-cell heights (instant attack, smooth decay) and uploads via storage buffer.
 // Shader handles displacement and frequency-based coloring with Z-depth fade.
 
-#import bevy_pbr::mesh_functions::{get_world_from_local, mesh_position_local_to_clip}
+import bevy_pbr::render::mesh_functions::{get_world_from_local, mesh_position_local_to_clip};
 
 struct FftTerrainUniforms {
     num_cols: u32,

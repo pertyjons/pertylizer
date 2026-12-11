@@ -25,6 +25,19 @@ declarations introduce no V1 engine/module dependency and no system-library
 backend. Moving the codec into the model does not introduce an application-to-model
 shipping edge; product handler integration needs its own explicit decision.
 
+On 2026-12-11 the maintainer approved ZIP 9.9.0 for V2 and retained ZIP
+8.6.0 for V1 reading. The model's tests use the shipping V1 reader as their
+oracle. Before it can dispatch a legacy archive, the bounded V2 reader checks
+NTFS and timestamp metadata with ZIP 9 under the V1 acceptance rules. Tests
+compare those cases with ZIP 8 on identical archive bytes. Both versions are pinned because changing the ZIP parser can change
+which project an ambiguous legacy archive selects. The import bridge calls the
+model and has no direct ZIP dependency.
+
+The maintainer also approved flate2 1.1.11, crc32fast 1.5.6, getrandom 0.4.4,
+serde 1.0.230 and sha2 0.11.3. The old and new serde pins produced identical
+tagged-tuning digests across all eight JSON feature unions. The table above
+records the original qualification. See the [current model manifest](../../crates/synth_project_v2/Cargo.toml).
+
 ## Existing implementation and evidence
 
 The [native archive development host](../../crates/pertylizer/tests/native_archive.rs)
