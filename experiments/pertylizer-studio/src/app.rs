@@ -225,6 +225,7 @@ pub(crate) fn mount_document(
     })?;
 
     let projection = Rc::new(palette::Palette {
+        catalogue: palette::catalogue(data.sampling.maps()),
         instruments: editors,
         root: mounted.clone(),
         active: instrument_selection.active(),
@@ -232,7 +233,9 @@ pub(crate) fn mount_document(
         browser: modules.clone(),
         panels: panels.clone(),
     });
-    let palette = (!projection.instruments.is_empty()).then(|| projection.clone().element(ui));
+    let status = ui.signal(String::new());
+    let palette = (!projection.instruments.is_empty())
+        .then(|| projection.clone().element(ui, status.clone()));
     let script_editor = projection.clone().script_editor(ui, editing.clone());
     let mcp_document = endpoint
         .as_ref()
@@ -251,7 +254,13 @@ pub(crate) fn mount_document(
             .unwrap_or_else(|| TreeSource::new(outline::Outline::default()));
         browser.set_source(source)
     });
-    let editor = ToolWindowLayout::new(Element::new("canvas", canvas))
+    let canvas = Element::new("canvas", canvas);
+    let canvas = if projection.instruments.is_empty() {
+        canvas
+    } else {
+        projection.context_menu(ui, canvas, status)?
+    };
+    let editor = ToolWindowLayout::new(canvas)
         .controller(&panels)
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .window(
@@ -302,7 +311,7 @@ pub(crate) fn mount_document(
     let patch = RegionLayout::new()
         .top(Row::new(header.into_iter().chain(palette).collect::<Vec<_>>()).key("patch-heading"))
         .center(editor.key("editor"))
-        .bottom(Label::new("Drag module titles • Middle-drag / wheel to pan • Ctrl/Cmd+wheel to zoom • Home to reset • Esc to cancel").key("help"));
+        .bottom(Label::new("Right-click the background to add a module • Drag module titles • Middle-drag / wheel to pan • Ctrl/Cmd+wheel to zoom • Home to reset • Esc to cancel").key("help"));
     let mut tab_views = vec![
         Tab::new("start", "Start", Label::new("Pertylizer Studio\n\nA disposable workspace experiment.\nOpen Patch Editor to explore the example patch.\nDrag a view tab out to open its own window; close it to return.\n\nOpen and save native V2 projects from the File menu.").key("welcome")).detachable(false),
         Tab::new("patch", "Patch Editor", patch.key("patch-view")),
@@ -489,6 +498,61 @@ mod tests {
     fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) -> TestResult {
         ui.pointer_input(PointerEvent::new(point, kind))?;
         Driver::new(ui).settle()?;
+        Ok(())
+    }
+
+    #[test]
+    fn background_menu_adds_an_effect_at_the_pointer() -> TestResult {
+        let mut ui = Runtime::new();
+        let root = lab(&mut ui)?;
+        let menu = ui
+            .find_descendant(&root, "module-context")?
+            .ok_or("context")?;
+        let canvas = ui.find_descendant(&menu, "canvas")?.ok_or("canvas")?;
+        let bounds = ui.bounds(&canvas)?.ok_or("canvas bounds")?;
+        let point = Point::new(bounds.x() + 10., bounds.y() + 10.)?;
+        pointer(&mut ui, point, PointerKind::Press(PointerButton::Secondary))?;
+        pointer(
+            &mut ui,
+            point,
+            PointerKind::Release(PointerButton::Secondary),
+        )?;
+        let mut driver = Driver::new(&mut ui);
+        let groups = driver.exposed_part(&menu, "items")?;
+        let items = driver.semantics(&groups)?.items;
+        assert_eq!(
+            items.len(),
+            synth_project_v2::authoring::presentation::Category::ALL.len()
+        );
+        let index = items
+            .iter()
+            .position(|i| i.name.as_deref() == Some("Effect"))
+            .ok_or("Effects group")?;
+        driver.click_item(&groups, index)?;
+        let effects = driver.exposed_part(&menu, "submenu/Effect")?;
+        let list = driver.exposed_part(&effects, "items")?;
+        let index = driver
+            .semantics(&list)?
+            .items
+            .iter()
+            .position(|i| i.name.as_deref() == Some("BBD delay"))
+            .ok_or("BBD delay")?;
+        driver.click_item(&list, index)?;
+        driver.settle()?;
+        let selected = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find_map(|c| match c.details.properties.get("selected_module") {
+                Some(pert_ui::InspectValue::Text(k)) if !k.is_empty() => Some(k.clone()),
+                _ => None,
+            })
+            .ok_or("new effect selected")?;
+        let card = ui
+            .find_descendant(&canvas, &selected)?
+            .ok_or("effect card")?;
+        let card = ui.bounds(&card)?.ok_or("card bounds")?;
+        assert_eq!((card.x(), card.y()), (point.x(), point.y()));
         Ok(())
     }
 
@@ -1102,7 +1166,7 @@ mod tests {
                 "Disconnect Oscillator 1 · Out → Filter 1 · In",
                 "3",
             ),
-            ("add-module", "modulation", "3"),
+            ("add-module", "LFO", "3"),
         ] {
             let action = ui
                 .find_descendant(&root, button)?

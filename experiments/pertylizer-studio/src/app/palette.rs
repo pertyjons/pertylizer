@@ -13,8 +13,8 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use synth_project_v2::{
     authoring::{operations::AtomicEdit, revision::ProjectSnapshot},
     authoring::{
-        operations::{GraphEdit, GraphTarget, NativeNodeFactory, NodeDraft, ProjectOperation},
-        presentation::{self, filter, lfo},
+        operations::{GraphEdit, GraphTarget, NodeDraft, ProjectOperation},
+        presentation,
     },
     editor::NodeLayout,
     graph::NodeDefinition,
@@ -32,6 +32,7 @@ pub(super) struct InstrumentEditor {
 }
 
 pub(crate) struct Palette {
+    pub(super) catalogue: Vec<PickItem>,
     pub(super) instruments: BTreeMap<String, InstrumentEditor>,
     pub root: Rc<RefCell<Option<WidgetId>>>,
     pub active: ReadSignal<Option<String>>,
@@ -59,8 +60,39 @@ impl Editing {
 /// Apply's outcome, with the Script it was for.
 type Feedback = Option<(Editing, String)>;
 
-/// Types with a creation path in this experiment.
-const CREATABLE: [&str; 5] = ["lfo", "filter", "oscillator", "mod_matrix", "script"];
+mod creation;
+
+pub(super) fn catalogue(maps: &[synth_project_v2::sampling::SampleMap]) -> Vec<PickItem> {
+    let mut items = Vec::new();
+    for module in presentation::modules() {
+        let item = PickItem::new(module.variant, module.name)
+            .detail(module.description)
+            .kind(module.category.name());
+        if module.variant != "sampler" {
+            items.push(item);
+        } else if maps.is_empty() {
+            items.push(
+                PickItem::new(module.variant, "Sampler (requires a sample map)")
+                    .detail("This project has no sample maps")
+                    .kind(module.category.name())
+                    .disabled(true),
+            );
+        } else {
+            for map in maps {
+                items.push(
+                    PickItem::new(
+                        format!("sampler/{}", map.id().as_u64()),
+                        format!("Sampler · {}", map.name()),
+                    )
+                    .detail(module.description)
+                    .kind(module.category.name()),
+                );
+            }
+        }
+    }
+    items.sort_by(|a, b| a.label.cmp(&b.label));
+    items
+}
 
 impl Palette {
     fn apply_action(
@@ -68,6 +100,7 @@ impl Palette {
         ui: &mut Runtime,
         instrument: &str,
         kind: &str,
+        position: Option<Point>,
         proposal: Option<synth_project_v2::authoring::operations::GraphConnection>,
     ) -> Result<(), Error> {
         let editor = self
@@ -82,15 +115,14 @@ impl Palette {
         // The matrix that took a route made from a cable.
         let mut routed = None;
         let initial = song.core.snapshot();
-        let voice = &initial
+        let instance = initial
             .document()
             .data()
             .instruments
             .iter()
             .find(|i| i.id == editor.id)
-            .ok_or("Instrument removed")?
-            .patch
-            .graph;
+            .ok_or("Instrument removed")?;
+        let voice = &instance.patch.graph;
         if let Some(address) = kind.strip_prefix("reset/") {
             let (key, path) = address.split_once('/').ok_or("Unknown reset address")?;
             let node = key.parse::<u64>()?.try_into()?;
@@ -143,28 +175,19 @@ impl Palette {
                 edge: id,
             }))?;
         } else {
-            let factory = match kind {
-                "oscillator" => NativeNodeFactory::Oscillator(
-                    synth_project_v2::authoring::presentation::oscillator_preset()?,
-                ),
-                "lfo" => NativeNodeFactory::Lfo(lfo::creation_preset()?),
-                "filter" => NativeNodeFactory::Filter(filter::creation_preset()?),
-                // Grid size is presentation only; a new matrix takes the
-                // register's default.
-                "mod_matrix" => NativeNodeFactory::ModMatrix(Default::default()),
-                "script" => NativeNodeFactory::Script {
-                    domain: synth_project_v2::scripts::ScriptDomain::Control,
-                    source: crate::script::STARTER.to_owned().into(),
-                    reserve_names: crate::script::check(
-                        synth_project_v2::scripts::ScriptDomain::Control,
-                        crate::script::STARTER,
-                    )
-                    .parameters,
-                },
-                _ => return Err("Unknown module type".into()),
+            let (kind, map) = match kind.strip_prefix("sampler/") {
+                Some(id) => ("sampler", Some(id.parse::<u64>()?.try_into()?)),
+                None => (kind, None),
+            };
+            let module = presentation::module(kind).ok_or("Unknown module type")?;
+            let factory = creation::factory(kind, map)?;
+            let graph = if module.category == presentation::Category::Effect {
+                instance.channel.inserts.id
+            } else {
+                voice.id
             };
             song.apply(ProjectOperation::AddNode {
-                graph: GraphTarget::Existing(voice.id),
+                graph: GraphTarget::Existing(graph),
                 draft: NodeDraft {
                     description: String::new(),
                     factory,
@@ -182,16 +205,26 @@ impl Palette {
             .instruments
             .iter()
             .find(|i| i.id == editor.id)
-            .and_then(|instance| {
-                instance
+            .and_then(|updated_instance| {
+                updated_instance
                     .patch
                     .graph
                     .nodes
                     .iter()
-                    .find(|n| !voice.nodes.iter().any(|old| old.id == n.id))
+                    .chain(&updated_instance.channel.inserts.nodes)
+                    .find(|n| {
+                        !voice
+                            .nodes
+                            .iter()
+                            .chain(&instance.channel.inserts.nodes)
+                            .any(|old| old.id == n.id)
+                    })
             })
             .map(|n| n.id)
             .or(routed);
+        if let (Some(node), Some(point)) = (added, position) {
+            editor.memory.place_at(node, point);
+        }
         self.settle(ui, instrument, editor, &updated, added, &host)
     }
 
@@ -471,12 +504,64 @@ impl Palette {
         Ok(())
     }
 
-    pub fn element(self: Rc<Self>, ui: &Runtime) -> Element {
+    pub fn context_menu(
+        self: &Rc<Self>,
+        ui: &Runtime,
+        canvas: Element,
+        status: Signal<String>,
+    ) -> Result<Element, RuntimeError> {
+        let mut groups = Vec::new();
+        for category in presentation::Category::ALL {
+            let mut items = Vec::new();
+            for entry in self
+                .catalogue
+                .iter()
+                .filter(|e| e.kind.as_deref() == Some(category.name()))
+            {
+                let owner = self.clone();
+                let status = status.clone();
+                let kind = entry.key.clone();
+                let label = entry.label.clone();
+                let item = MenuItem::new(entry.key.clone(), entry.label.clone(), move |cx| {
+                    let kind = kind.clone();
+                    let label = label.clone();
+                    let Some(key) = owner.active.get()? else {
+                        return Ok(());
+                    };
+                    let owner = owner.clone();
+                    let status = status.clone();
+                    cx.defer(move |ui| {
+                        let position = owner
+                            .instruments
+                            .get(&key)
+                            .and_then(|e| e.memory.menu_position.take());
+                        let result = owner.apply_action(ui, &key, &kind, position, None);
+                        status.set(match result {
+                            Ok(()) => format!("Added {label}"),
+                            Err(error) => error.to_string(),
+                        })
+                    })?;
+                    Ok(())
+                });
+                items.push(if entry.disabled {
+                    item.disabled()
+                } else {
+                    item
+                });
+            }
+            groups.push(MenuItem::submenu(category.name(), category.name(), items));
+        }
+        Ok(Element::new(
+            "module-context",
+            pert_ui::ContextMenu::new(ui, canvas, groups)?,
+        ))
+    }
+
+    pub fn element(self: Rc<Self>, ui: &Runtime, status: Signal<String>) -> Element {
         let picker = QuickPickController::new(ui);
         let open = picker.clone();
         let active = self.active.clone();
         let palette = self;
-        let status = ui.signal(String::new());
         for (key, instrument) in &palette.instruments {
             let owner = Rc::downgrade(&palette);
             let instrument_key = key.clone();
@@ -491,7 +576,7 @@ impl Palette {
                     _ => false,
                 };
                 let result = cable.map_err(Error::from).and_then(|cable| {
-                    owner.apply_action(ui, &instrument_key, "connect", Some(cable))
+                    owner.apply_action(ui, &instrument_key, "connect", None, Some(cable))
                 });
                 feedback.set(match result {
                     Ok(()) if routed => "Added a Mod matrix route".to_owned(),
@@ -500,18 +585,10 @@ impl Palette {
                 })
             });
         }
+        let source = palette.clone();
         let button = Button::new("Add module", move |_| {
             if active.get()?.is_some() {
-                let items = CREATABLE
-                    .into_iter()
-                    .filter_map(presentation::module)
-                    .map(|module| {
-                        PickItem::new(module.variant, module.name)
-                            .detail(module.description)
-                            .kind(module.category.name())
-                    })
-                    .collect::<Vec<_>>();
-                open.open(items)?;
+                open.open(source.catalogue.clone())?;
             }
             Ok(())
         })
@@ -650,7 +727,7 @@ impl Palette {
             cx.defer(move |ui| {
                 done.set(Some(
                     owner
-                        .apply_action(ui, &instrument, &kind, None)
+                        .apply_action(ui, &instrument, &kind, None, None)
                         .map_err(|e| e.to_string()),
                 ))
             })?;
@@ -660,8 +737,14 @@ impl Palette {
             let Some(info) = presentation::module(&item.key) else {
                 return PickMatcher::fuzzy_score(query, &item.label);
             };
+            if [info.name, info.short_name, info.variant]
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(query.trim()))
+            {
+                return Some(u32::MAX);
+            }
             std::iter::once(info.name)
-                .chain([info.short_name])
+                .chain([info.short_name, info.category.name(), info.variant])
                 .chain(info.tags.iter().copied())
                 .filter_map(|word| PickMatcher::fuzzy_score(query, word))
                 .max()

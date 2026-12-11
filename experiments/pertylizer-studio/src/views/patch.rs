@@ -102,10 +102,17 @@ type CableProposal = Result<GraphConnection, &'static str>;
 type SubmitCable = Rc<dyn Fn(&mut Runtime, CableProposal) -> Result<(), RuntimeError>>;
 #[derive(Clone, Default)]
 pub(crate) struct CanvasMemory {
+    pub(crate) menu_position: Rc<Cell<Option<Point>>>,
     layout: Rc<RefCell<Option<CanvasLayout>>>,
     submit: Rc<RefCell<Option<SubmitCable>>>,
 }
 impl CanvasMemory {
+    pub fn place_at(&self, node: NodeId, point: Point) {
+        if let Some(layout) = self.layout.borrow_mut().as_mut() {
+            layout.positions.push((node, point));
+        }
+    }
+
     pub fn on_connect(
         &self,
         submit: impl Fn(&mut Runtime, CableProposal) -> Result<(), RuntimeError> + 'static,
@@ -457,6 +464,19 @@ impl Component for PatchCanvas {
             return Ok(InputOutcome::Ignored);
         };
         match event.kind() {
+            PointerKind::Press(PointerButton::Secondary) => {
+                let point = self.view.invert(local)?;
+                for node in &self.nodes {
+                    if self.rect(node)?.contains(point) {
+                        return Ok(InputOutcome::Handled);
+                    }
+                }
+                if !matches!(self.gesture, Gesture::Idle) {
+                    return Ok(InputOutcome::Handled);
+                }
+                self.memory.menu_position.set(Some(point));
+                return Ok(InputOutcome::Ignored);
+            }
             PointerKind::Press(PointerButton::Primary) if matches!(self.gesture, Gesture::Idle) => {
                 let point = self.view.invert(local)?;
                 let mut hit = None;
@@ -578,6 +598,9 @@ impl Component for PatchCanvas {
     ) -> Result<InputOutcome, RuntimeError> {
         if event.transition != KeyTransition::Pressed {
             return Ok(InputOutcome::Ignored);
+        }
+        if event.requests_context_menu(keyboard.modifiers()) {
+            self.memory.menu_position.set(None);
         }
         match keyboard.control_key(event) {
             KeyCode::Escape => self.cancel_input(cx),
