@@ -1836,7 +1836,7 @@ fn tooltip_sheet() -> Result<(), Error> {
     let directory = std::env::var("STUDIO_SHEET")?;
     let cases = cases();
     for (variant, anchors) in [
-        ("filter", &["cutoff", "status-icon", "name-in-in"][..]),
+        ("filter", &["cutoff", "show-info", "name-in-in"][..]),
         ("envelope", &["envelope-editor", "attack"][..]),
         ("mixer", &["faders"][..]),
         ("lfo", &["waveform-editor", "rate"][..]),
@@ -1883,6 +1883,9 @@ fn tooltip_sheet() -> Result<(), Error> {
             )?;
             ui.pointer_input(PointerEvent::new(at, PointerKind::Move))?;
             let mut driver = Driver::new(&mut ui);
+            if *anchor == "show-info" {
+                driver.click(&target).map_err(|e| e.to_string())?;
+            }
             driver.settle().map_err(|e| e.to_string())?;
             driver
                 .advance(std::time::Duration::from_millis(700))

@@ -1,7 +1,10 @@
 //! Shared chrome for the experimental patch modules.
 use super::ports::{self, Port};
 use pert_ui::component::*;
-use pert_ui::{Icon, Label, ListSelection, Menu, MenuItem, Runtime, Tooltip, View};
+use pert_ui::{
+    Button, Icon, IntoElement, Label, ListSelection, Menu, MenuItem, Popover, Runtime, Tooltip,
+    View,
+};
 use std::cell::Cell;
 use synth_engine_v2::validate::PortDirection;
 use synth_project_v2::authoring::{
@@ -11,6 +14,8 @@ use synth_project_v2::authoring::{
 
 pub(crate) const TITLE_HEIGHT: f32 = 36.0;
 pub(crate) const TITLE_ACTIONS_WIDTH: f32 = 64.0;
+const ACTION_GAP: f32 = 4.0;
+const ACTION_INSET: f32 = 4.0;
 const FOOTER_HEIGHT: f32 = 28.0;
 
 pub(crate) fn title_height(control_height: f32) -> f32 {
@@ -18,7 +23,7 @@ pub(crate) fn title_height(control_height: f32) -> f32 {
 }
 
 pub(crate) fn title_actions_width(control_height: f32) -> f32 {
-    TITLE_ACTIONS_WIDTH.max(control_height + 32.0)
+    TITLE_ACTIONS_WIDTH.max(2.0 * control_height + ACTION_GAP + ACTION_INSET)
 }
 
 /// What a card says about its module's type.
@@ -149,15 +154,19 @@ impl ModuleFrame {
                 MenuItem::new("settings", "Module settings (not connected)", |_| Ok(())).disabled(),
             ],
         )?;
+        let info_open = ui.signal(false);
+        let info = Popover::new(
+            info_open.clone(),
+            Button::icon(Icon::Info, format!("About {title}"), move |_| {
+                info_open.set(true)
+            })
+            .frameless()
+            .key("show-info"),
+            Element::new("description", Label::new(chrome.about)),
+        );
         let mut children = vec![
             Element::new("title", Label::new(title.clone())),
-            Element::new(
-                "status-icon",
-                Tooltip::new(
-                    Element::new("icon", Label::new("").leading_icon(Icon::Info)),
-                    chrome.about,
-                ),
-            ),
+            Element::new("info", info),
             Element::new("options", menu),
             content,
             Element::new(
@@ -329,24 +338,27 @@ impl Component for ModuleFrame {
         self.rails.set((left, right));
         for index in 0..cx.len() {
             let rect = match cx.measurement().key(index)? {
-                "title" => Rect::new(
-                    12.0,
-                    (title_height - 24.0) / 2.0,
-                    (width - actions_width - 12.0).max(0.0),
-                    24.0,
-                )?,
-                "status-icon" => Rect::new(
-                    width - actions_width,
-                    (title_height - 24.0) / 2.0,
-                    24.0,
-                    24.0,
-                )?,
-                "options" => Rect::new(
-                    width - control_height - 4.0,
-                    (title_height - control_height) / 2.0,
-                    control_height,
-                    control_height,
-                )?,
+                "title" => {
+                    let label = cx.measure(index, Constraints::default())?;
+                    Rect::new(
+                        12.0,
+                        (title_height - label.height()) / 2.0,
+                        (width - actions_width - 12.0).max(0.0),
+                        label.height(),
+                    )?
+                }
+                action @ ("info" | "options") => {
+                    let mut x = width - ACTION_INSET - control_height;
+                    if action == "info" {
+                        x -= control_height + ACTION_GAP;
+                    }
+                    Rect::new(
+                        x,
+                        (title_height - control_height) / 2.0,
+                        control_height,
+                        control_height,
+                    )?
+                }
                 "content" => Rect::new(
                     left + 10.0,
                     title_height + 10.0,

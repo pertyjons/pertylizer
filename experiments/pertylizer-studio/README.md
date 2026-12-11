@@ -98,8 +98,8 @@ and `cargo test --locked`. The repository CI omits this sibling-checkout experim
   node or its hollow bend handle. A drag writes all the fields it changed as one
   edit when you let go, and the dials and tree follow.
 - Cards are grouped. Advanced groups start closed unless a field differs from its
-  default. Hover the information icon for the module's description, and a card
-  control for what it does and where its dial travels. A Parameters row's help
+  default. Click the info button to open the module's description. Hover over a card
+  control to see what it does and where its dial travels. A Parameters row's help
   adds the native range and what V2 playback does with the field. The footer tells the category, and whether the type has a
   playback route.
 - Drag module titles to move them, middle-drag or scroll to pan, and use
